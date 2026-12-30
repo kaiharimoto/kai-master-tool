@@ -1185,6 +1185,32 @@ fn what_a_person_cleared_stays_cleared() {
     }
 }
 
+/// A skill two devices changed stays whole, so one of the two texts stands on both: the other is kept beside it on both, and so is one that
+/// was there before anything of it was written down (improvement 133).
+#[test]
+fn a_skill_changed_on_both_keeps_both_texts() {
+    use neue_core::ai::better::skill_versions;
+    let (pair, at) = (Pair::new(), "ai/skills/pond-folding/SKILL.md");
+    pair.desk.write(at, "As it was.\n");
+    pair.settle();
+    for (device, text) in [(&pair.desk, "The desk's.\n"), (&pair.phone, "The phone's.\n")] {
+        // As an app that writes nothing down would leave it.
+        device.write(at, text);
+        NOW.with(|now| now.set(now.get() + 60_000));
+    }
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        assert_eq!(device.read(at).as_deref(), Some("The phone's.\n"), "the newer stands");
+        let (kept, unread) = crate::ai::skill_files::kept(&device.root, "pond-folding").expect("read");
+        let texts: Vec<_> = kept.versions().into_iter().filter_map(|(_, v)| v.text).collect();
+        assert_eq!(unread, 0);
+        for text in ["As it was.\n", "The desk's.\n", "The phone's.\n"] {
+            assert_eq!(texts.iter().filter(|kept| *kept == text).count(), 1, "{text} on {}: {texts:?}", device.name);
+        }
+        assert!(kept.versions().iter().all(|(_, v)| v.how == skill_versions::FOUND));
+    }
+}
+
 /// The voice open in its editor while a sync brings another device's: what each changed stays, and two changes of the words above the
 /// entries are not laid together.
 #[test]

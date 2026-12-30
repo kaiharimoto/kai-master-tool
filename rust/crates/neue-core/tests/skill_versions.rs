@@ -265,3 +265,31 @@ fn the_words_that_are_stored_stay_what_they_are() {
     assert_eq!(version.over, skill_versions::print(OLD_APP));
     assert_eq!(of.in_force("theirs"), None);
 }
+
+/// A text put back stands in place of what it did, not of the app's own of that day.
+#[test]
+fn a_text_put_back_stands_in_place_of_what_it_did() {
+    let of = History::default().changed(None, Some(OLD_APP), &wrote(10, "mine"));
+    let of = of.kept("mine", Some(NEW_APP), &person(20)).changed(Some("mine"), Some(NEW_APP), &wrote(30, "worse"));
+    let of = of.changed(Some("worse"), Some("newest"), &Change { how: BACK, text: Some("mine"), ..person(40) });
+    assert_eq!(of.standing(Some("mine"), Some("newest")), Standing::Moved { was: Some(NEW_APP.into()) });
+    assert_eq!(of.standing(Some("mine"), Some(NEW_APP)), Standing::Same);
+}
+
+#[test]
+fn what_was_done_is_said_and_by_whom() {
+    let said = |by: &str, how: &str, text: Option<&str>| {
+        let (by, how, text) = (by.to_string(), how.to_string(), text.map(String::from));
+        skill_versions::words(&skill_versions::Version { by, how, text, ..Default::default() }, "Rin")
+    };
+    assert_eq!(said(AI, WROTE, Some("x")), "Rin wrote it");
+    assert_eq!(said(CREW, WROTE, Some("x")), "An agent of Rin's wrote it");
+    assert_eq!(said(skill_versions::CLAUDE, DELETED, None), "Claude, for you, took it away");
+    assert_eq!(said(PERSON, BACK, Some("x")), "You went back to an earlier text");
+    assert_eq!(said(PERSON, BACK, None), "You took it away");
+    assert_eq!(said("", BACK, Some("x")), "You or Claude went back to an earlier text");
+    assert_eq!(said(PERSON, KEPT, Some("x")), "You kept it, though the app's own had changed");
+    assert_eq!(said("", FOUND, Some("x")), "It was there already. Who wrote it was not kept");
+    assert_eq!(said(APP, SHIPPED, Some("x")), "The app's own");
+    assert_eq!(said("a newer word", "tried", Some("x")), "Another version of the app wrote it");
+}

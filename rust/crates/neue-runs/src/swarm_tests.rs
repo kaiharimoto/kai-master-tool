@@ -175,4 +175,12 @@ fn a_root_that_read_outside_has_every_write_held_and_deletes_nothing() {
         |path: &str| room.root.read(path).map(|text| String::from_utf8(text).expect("words")).unwrap_or_default();
     assert!(!left("ai/USER.md").contains("second") && !left("ai/guides/lamps.book.json").contains("High water"));
     assert!(!left("ai/skills/pond-folding/SKILL.md").contains("Fold once"));
+    // The skill it wrote is among that one's versions, and that it was taken back.
+    let versions = room.until("the undoing written down", |room| {
+        let files = room.root.files("ai/better/skills/pond-folding").ok()?;
+        let texts = files.iter().map(|at| String::from_utf8(room.root.read(at).expect("read")).expect("words"));
+        Some(texts.collect::<Vec<_>>()).filter(|all| all.len() == 2)
+    });
+    let (wrote, back) = (|t: &&String| t.contains("Fold once."), |t: &&String| t.contains("\"how\":\"back\""));
+    assert!(versions.iter().any(|t| wrote(&t)) && versions.iter().any(|t| back(&t)), "{versions:?}");
 }

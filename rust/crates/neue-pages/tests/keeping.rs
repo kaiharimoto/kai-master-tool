@@ -4,6 +4,7 @@
 use neue_pages_common as common;
 
 use common::window::Window;
+use neue_core::ai::better::skill_versions;
 use neue_core::duel::log::DuelHeader;
 use neue_core::model::card::Format;
 use neue_core::model::deck::Deck;
@@ -492,6 +493,37 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     window.settled();
     window.click("restore:0");
     assert_eq!((window.deck("d1").entry.name.as_str(), window.hands.app.settings().scale), ("Quiet Harbour", 2.0));
+}
+
+/// A skill of Ai's as the app opens, and as a backup is about to go over it: what it says is written down, whoever wrote it, so that a
+/// restore takes no text away (improvement 133).
+#[test]
+fn what_a_skill_said_is_kept_as_the_app_opens_and_before_a_restore() {
+    const SKILL: &str = "ai/skills/pond-folding/SKILL.md";
+    let mut window = desk();
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/skills/pond-folding").expect("a folder");
+    let texts = || -> Vec<String> {
+        let all = root.files("ai/better/skills/pond-folding").expect("listed").into_iter();
+        let mut all: Vec<_> = all
+            .filter_map(|file| {
+                skill_versions::read(&String::from_utf8(root.read(&file).expect("read")).expect("words"))
+            })
+            .collect();
+        all.sort_by_key(|v| v.at);
+        all.into_iter().filter_map(|v| v.text).collect()
+    };
+    root.write(SKILL, b"Fold once.\n").expect("written");
+    opened(&mut window, "0.4.0");
+    assert_eq!(texts(), ["Fold once.\n"]);
+    three(&mut window);
+    root.write(SKILL, b"Fold twice.\n").expect("written");
+    later(60_000);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(root.read(SKILL).expect("there"), b"Fold once.\n");
+    assert_eq!(texts(), ["Fold once.\n", "Fold twice.\n"]);
 }
 
 /// The deck on the builder is the one restored, unsaved edits or none. The edits stayed there and went over it at the next save,
