@@ -4,15 +4,16 @@
 //! reading".
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use neue_core::ai::brain::brain_items::BrainState;
+use neue_core::ai::brain::decision_check;
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::chat::MODE_PLANNER;
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::matchup_words::FORM;
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
-use neue_core::ai::report::book::guide_book;
 use neue_core::ai::seminar::seminar::{self, Seminar};
 use neue_core::ai::seminar::{seminar_codec, seminar_timeline};
 use neue_core::ai::swarm::campaign::Campaign;
@@ -22,16 +23,18 @@ use neue_core::ai::swarm::failover;
 use neue_core::ai::swarm::gap_board::GapBoard;
 use neue_core::ai::swarm::keep::keep_journal;
 use neue_core::ai::swarm::keep::keeper_calibration::{self, Cls, FIELD as FIELD_CLASS, OWN_PLAY, OWN_WORDS};
-use neue_core::ai::swarm::keep::seminar_cite;
+use neue_core::ai::swarm::keep::{seminar_cite, unit_job};
 use neue_core::ai::swarm::plan_admit::{self, Bounds};
-use neue_core::ai::swarm::progress_chapter;
 use neue_core::ai::swarm::rate::allocation::{self, FEWEST, Inputs, PLANNED, Planned, UnitResult};
 use neue_core::ai::swarm::rate::competency::{
     self, CHECKED, COVERAGE, ESTIMATE, HELD_UP, Rating, Readiness, Reading, TEACH_BACK,
 };
+use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::{
     self, DECISIONS, FIELD, GUIDE, LINES, MATCHUP, PLAN, Part, RULINGS, SIDING, WebDeck,
 };
+use neue_core::ai::swarm::rate::proved::Known;
+use neue_core::ai::swarm::rate::worth;
 use neue_core::ai::swarm::regional_view::{self, Matchup};
 use neue_core::ai::swarm::rests::{self, Look};
 use neue_core::ai::swarm::steer;
@@ -56,12 +59,16 @@ pub const STUDY_LINE: &str = "study-line";
 pub const OPPONENT_READ: &str = "opponent-read";
 /// `MATCHUP_STUDY`.
 pub const MATCHUP_STUDY: &str = "matchup-study";
+/// The game plan studied.
+pub const STUDY_PLAN: &str = unit_job::STUDY_PLAN;
+/// A decision studied.
+pub const STUDY_DECISION: &str = unit_job::STUDY_DECISION;
 /// `CHECK`: the app's own checks; no model.
 pub const CHECK: &str = "check";
 /// `SEMINAR_READ`.
 pub const SEMINAR_READ: &str = seminar_cite::SEMINAR_READ;
 /// `runnable`: the unit kinds this desk runs in this version: what the allocation may choose.
-pub const RUNNABLE: [&str; 4] = [STUDY_LINE, OPPONENT_READ, MATCHUP_STUDY, CHECK];
+pub const RUNNABLE: [&str; 6] = [STUDY_LINE, OPPONENT_READ, MATCHUP_STUDY, CHECK, STUDY_PLAN, STUDY_DECISION];
 
 /// How many units a seminar's part is given to, when each breaks off.
 const SEMINAR_TRIES: usize = 3;
@@ -69,8 +76,10 @@ const SEMINAR_TRIES: usize = 3;
 const BROKE_OFF: &str = "failed";
 
 const Z80: f64 = 1.2816;
-/// How many of each a part's coverage counts toward: the deck's openers, its decisions, its rulings, its plan.
+/// How many proven entries of each a part is taken to need: the deck's lines where no opening of it is known, one opening's lines,
+/// its decisions, its rulings, its plan.
 const TARGET_LINES: usize = 6;
+const TARGET_OPENING: usize = 2;
 const TARGET_DECISIONS: usize = 6;
 const TARGET_RULINGS: usize = 4;
 const TARGET_PRINCIPLES: usize = 4;
@@ -95,11 +104,6 @@ fn share(k: usize, n: usize) -> f64 {
     f64::from(count(k)) / f64::from(count(n))
 }
 
-/// The newest of what some entries say: when each was written or checked.
-fn dated(ps: &[&Play]) -> i64 {
-    ps.iter().map(|p| p.updated_at.max(p.check.as_ref().map_or(0, |c| c.at))).max().unwrap_or(0)
-}
-
 fn state<'a>(states: &'a [(String, BrainState)], id: &str) -> Option<&'a BrainState> {
     let item = format!("p:{id}");
     states.iter().find(|(i, _)| *i == item).map(|(_, s)| s)
@@ -117,24 +121,6 @@ struct Read<'a> {
 }
 
 impl Read<'_> {
-    fn of(&self, of: impl Fn(&Play) -> bool) -> Vec<&Play> {
-        self.book.entries.iter().filter(|p| of(p)).collect()
-    }
-
-    fn checked(&self, ps: &[&Play], what: &str) -> Option<Reading> {
-        let states: Vec<_> = ps.iter().map(|p| (*p, state(self.states, &p.id))).collect();
-        let countable: Vec<_> = states.into_iter().filter(|(_, s)| *s != Some(&BrainState::Uncheckable)).collect();
-        if countable.is_empty() {
-            return None;
-        }
-        let stands = |s: Option<&BrainState>| matches!(s, Some(BrainState::Checked | BrainState::Measured));
-        let (k, n) = (countable.iter().filter(|(_, s)| stands(*s)).count(), countable.len());
-        let (low, high) = wilson_of(k, n, Z80);
-        let source = format!("the brain's states: {k} of {n} {what} checked");
-        let at = dated(&countable.iter().map(|(p, _)| *p).collect::<Vec<_>>());
-        Some(Reading { what: CHECKED.to_string(), value: share(k, n), low, high, n: count(n), source, at })
-    }
-
     /// Of the drafts the advisor kept in an area, how many still hold: both of its classes, from inside the app and read from
     /// outside. Dated by every change that moves it: its decisions, the person's words on them, and a check that contradicted
     /// one of its items.
@@ -164,13 +150,6 @@ impl Read<'_> {
     }
 }
 
-/// A share of a number the app set, not a measurement of play: said so wherever it is shown.
-fn coverage(have: usize, of: usize, what: &str, ps: &[&Play]) -> Reading {
-    let v = if of == 0 { 0.0 } else { share(have.min(of), of) };
-    let source = format!("against a target the app set: {have} of {of} {what} kept");
-    Reading { what: COVERAGE.to_string(), value: v, low: v, high: v, n: count(of), source, at: dated(ps) }
-}
-
 impl Swarms {
     fn ratings_path(campaign: &str) -> String {
         swarm_paths::dir(campaign) + "/ratings.json"
@@ -184,16 +163,23 @@ impl Swarms {
         kept.into_iter().map(|r| (r.part.clone(), r)).collect()
     }
 
-    /// `parts(c)`: the deck's parts now, from its web and its book.
+    /// `parts(c)`: the deck's parts now, from its web, the openings the app found, and what it counted of the person's play: each
+    /// weighs how often it comes up, by the matchup's share, by what a mistake there costs.
     #[must_use]
     pub fn parts(&self, c: &Campaign) -> Vec<Part> {
-        let web: Vec<WebDeck> = self.0.home.web(&c.deck);
-        let book = guide_book::read(self.0.files.read(&guide_book::path(&c.deck)).as_deref());
-        let own = [regional_view::ID, progress_chapter::ID];
-        let chapters = book.map_or_else(Vec::new, |b| b.chapters);
-        let chapters = chapters.into_iter().filter(|ch| !own.contains(&ch.id.as_str()));
-        let chapters = chapters.map(|ch| (ch.id, PLAN.to_string())).collect();
-        parts::derive(&parts::Inputs { web, chapters, ..parts::Inputs::new(&c.deck) })
+        let (web, counted): (Vec<WebDeck>, _) = (self.0.home.web(&c.deck), self.counted(c));
+        let inputs = parts::Inputs { web, starters: counted.starters(), ..parts::Inputs::new(&c.deck) };
+        counted.weigh(&parts::derive(&inputs), &inputs.chapters)
+    }
+
+    /// What the app has counted of how the deck is played, as the cycle found it: read again as the next begins.
+    pub(super) fn counted(&self, c: &Campaign) -> Arc<Counted> {
+        if let Some(read) = held(&self.0.campaigns.counted).get(&c.id) {
+            return read.clone();
+        }
+        let read = Arc::new(self.0.home.counted(&c.deck));
+        held(&self.0.campaigns.counted).insert(c.id.clone(), read.clone());
+        read
     }
 
     /// The deck's brain with each item's state.
@@ -202,14 +188,15 @@ impl Swarms {
         Some(sight.read(&sight.view).0)
     }
 
-    /// `readings(c, parts)`: each part's, from the stores: coverage and the share checked from the brain's playbook, the
-    /// advisor's Keeps that held, and the campaign's own teach-backs. Each dated by the newest thing it counts, so that a reading
-    /// is new only when what it measures changed.
+    /// `readings(c, parts)`: each part's, of what is proven and what was played: the entries a run of the app stands behind, never how
+    /// many there are ([`proved`]); the person's own games and decisions; the advisor's Keeps that held; and the campaign's own
+    /// teach-backs. Each dated by the newest thing it counts, so that a reading is new only when what it measures changed.
     fn readings(&self, c: &Campaign, parts: &[Part]) -> Vec<(String, Vec<Reading>)> {
         let Some(view) = self.brain(&c.deck) else { return Vec::new() };
-        let journal = self.journal(&c.id);
+        let (journal, counted) = (self.journal(&c.id), self.counted(c));
         let read = Read { book: &view.book, states: &view.states, journal: &journal };
-        let own = |p: &Play| kotlin::is_blank(&p.against_id);
+        let known = Known { entries: &view.book.entries, states: &view.states };
+        let own = |p: &Play, kind: Kind| p.kind == kind && kotlin::is_blank(&p.against_id);
         let log = self.log(&c.id);
         let taught = |id: &str| {
             let of = log.iter().filter(|e| e.kind == kinds::RATED && e.unit_kind == TEACH_BACK && e.part == id);
@@ -221,44 +208,27 @@ impl Swarms {
             of.filter_map(one).collect::<Vec<_>>()
         };
         let mine = |p: &Part| -> Vec<Option<Reading>> {
+            let id = p.target.as_str();
             match p.kind.as_str() {
                 LINES => {
-                    let lines = read.of(|p| p.kind == Kind::Line && own(p));
-                    let covered = coverage(lines.len(), TARGET_LINES, "lines", &lines);
-                    vec![Some(covered), read.checked(&lines, "lines"), read.held_up(OWN_PLAY)]
+                    let proven = match counted.opening(p) {
+                        Some(o) => known.proofs("lines from this hand", TARGET_OPENING, |e| o.begins(e)),
+                        None => known.proofs("lines", TARGET_LINES, |e| own(e, Kind::Line)),
+                    };
+                    vec![Some(proven), read.held_up(OWN_PLAY)]
                 }
                 DECISIONS => {
-                    let ds = read.of(|p| p.kind == Kind::Decision && own(p));
-                    let covered = coverage(ds.len(), TARGET_DECISIONS, "decisions", &ds);
-                    vec![Some(covered), read.checked(&ds, "decisions")]
+                    vec![Some(known.proofs("decisions", TARGET_DECISIONS, |e| own(e, Kind::Decision)))]
                 }
-                RULINGS => {
-                    let rs = read.of(|p| p.kind == Kind::Ruling);
-                    let covered = coverage(rs.len(), TARGET_RULINGS, "rulings", &rs);
-                    vec![Some(covered), read.checked(&rs, "rulings")]
-                }
-                FIELD | MATCHUP | SIDING => {
-                    let against = read.of(|e| e.against_id == p.target);
-                    let has = |kinds: &[Kind]| against.iter().any(|p| kinds.contains(&p.kind));
-                    let targets = [
-                        has(&[Kind::Matchup]),
-                        has(&[Kind::Card, Kind::Principle]),
-                        has(&[Kind::Line, Kind::Decision]),
-                    ];
-                    let have = targets.into_iter().filter(|h| *h).count();
-                    let what = "targets against this deck (their plan, their choke points, your line)";
-                    vec![Some(coverage(have, 3, what, &against)), read.held_up(FIELD_CLASS)]
-                }
-                _ => {
-                    // The game plan's own principles: not a matchup's, and not the person's corrections, which are theirs.
-                    let theirs = |p: &Play| p.sources.iter().any(|s| s.note.starts_with("steer:"));
-                    let ps = read.of(|p| p.kind == Kind::Principle && own(p) && !theirs(p));
-                    let covered = coverage(ps.len(), TARGET_PRINCIPLES, "principles of the game plan", &ps);
-                    vec![Some(covered), read.held_up(OWN_WORDS)]
-                }
+                RULINGS => vec![Some(known.proofs("rulings", TARGET_RULINGS, |e| e.kind == Kind::Ruling))],
+                FIELD => vec![Some(known.field(id)), read.held_up(FIELD_CLASS)],
+                MATCHUP => vec![Some(known.against(id)), read.held_up(FIELD_CLASS)],
+                SIDING => vec![Some(known.siding(id)), read.held_up(FIELD_CLASS)],
+                // The game plan's own principles: not a matchup's, and not the person's corrections, which are theirs.
+                _ => vec![Some(known.plan(TARGET_PRINCIPLES)), read.held_up(OWN_WORDS)],
             }
         };
-        let all = |p: &Part| mine(p).into_iter().flatten().chain(taught(&p.id)).collect();
+        let all = |p: &Part| mine(p).into_iter().flatten().chain(counted.readings(p)).chain(taught(&p.id)).collect();
         parts.iter().map(|p| (p.id.clone(), all(p))).collect()
     }
 
@@ -318,7 +288,9 @@ impl Swarms {
     pub(super) fn resting(&self, c: &Campaign, parts: &[Part]) -> Result<(Vec<String>, bool), String> {
         let resting = self.look(c, parts, |l| rests::now(parts, l))?;
         let marks = steer::marks(&self.log_known(&c.id)?);
-        let wanted: Vec<Part> = parts.iter().filter(|p| steer::multiplier(&marks, &p.id, 0) > 0.0).cloned().collect();
+        let writes = self.written_for(c, parts);
+        let wanted = |p: &&Part| writes.contains(&p.id) && steer::multiplier(&marks, &p.id, 0) > 0.0;
+        let wanted: Vec<Part> = parts.iter().filter(wanted).cloned().collect();
         let every = rests::all(&wanted, &resting, &RUNNABLE);
         Ok((resting, every))
     }
@@ -378,13 +350,27 @@ impl Swarms {
         let began = log.iter().rev().find(|e| e.kind == kinds::CYCLE_BEGAN).map_or(0, |e| e.n);
         let queued: Vec<&CampaignEntry> = log.iter().filter(|e| e.n > began && e.kind == kinds::UNIT_QUEUED).collect();
         let why = |why: &str| count(queued.iter().filter(|e| e.why == why).count());
+        // An item of the planner's is one unit's work: what was queued for it this cycle is not queued again.
+        let mut given: Vec<(&str, &str, &str)> = queued
+            .iter()
+            .filter(|e| e.why == PLANNED)
+            .map(|e| (e.part.as_str(), e.unit_kind.as_str(), e.target.as_str()))
+            .collect();
+        let planned = planned.filter(move |p: &Planned| {
+            let at = given.iter().position(|g| *g == (p.part.as_str(), p.unit_kind.as_str(), p.target.as_str()));
+            at.map(|at| given.remove(at)).is_none()
+        });
         let paused = self.paused_classes(&c.id)?.into_iter().flat_map(|id| match id.split('+').next() {
             Some(OWN_PLAY) => vec![LINES, DECISIONS, RULINGS],
             Some(FIELD_CLASS) => vec![FIELD, MATCHUP, SIDING],
             _ => vec![PLAN, GUIDE],
         });
         // A kind that cannot move its part is never chosen: the app's check runs said lines alone.
-        let moves = |p: &Part, kind: &str| kind != CHECK || (p.kind == LINES && filling.said_lines > 0);
+        let writes = self.written_for(c, parts);
+        let moves = |p: &Part, kind: &str| match kind {
+            CHECK => p.kind == LINES && filling.said_lines > 0,
+            _ => writes.contains(&p.id),
+        };
         let inputs = Inputs {
             marks: parts.iter().map(|p| (p.id.clone(), steer::multiplier(&marks, &p.id, view.cycle))).collect(),
             busy,
@@ -406,6 +392,27 @@ impl Swarms {
             )
         };
         Ok(allocation::choose(&inputs, count(filling.lanes)))
+    }
+
+    /// The parts a unit may write for now, whether they rest or not. A game plan is made of something: of an entry that is proven, or
+    /// that somebody said. A decision is one the person came to often enough to be judged by. And what hardly ever comes up is
+    /// written of once.
+    fn written_for(&self, c: &Campaign, parts: &[Part]) -> Vec<String> {
+        let (counted, view) = (self.counted(c), self.brain(&c.deck));
+        let known = view.as_ref().map(|v| Known { entries: &v.book.entries, states: &v.states });
+        let made_of = |p: &Play| p.kind != Kind::Principle && known.is_some_and(|k| k.worth(p) > 0.0);
+        let something = known.is_some_and(|k| k.entries.iter().any(made_of));
+        let decided = counted.decisions.len() >= decision_check::FEWEST && counted.mistakes(None).n > 0;
+        let of = |p: &Part| match p.kind.as_str() {
+            PLAN => something,
+            DECISIONS => decided,
+            FIELD | MATCHUP | SIDING => {
+                let has = known.is_some_and(|k| k.entries.iter().any(|e| e.against_id == p.target && k.worth(e) > 0.0));
+                !worth::noted(p.weight, has)
+            }
+            _ => true,
+        };
+        parts.iter().filter(|p| of(p)).map(|p| p.id.clone()).collect()
     }
 
     /// The deck's said lines that may be checked now: one whose check keeps failing waits its backoff.
@@ -517,6 +524,27 @@ impl Swarms {
         "
                 ))
             }
+            STUDY_PLAN => kotlin::trim_indent(
+                "
+            Study this deck's game plan for its playbook: how it wins, what its opening is for, what it gives up and what it never does.
+            - Read the deck and the playbook first (get_deck, playbook_search). A plan rests on what is proven: the lines, the decisions
+              and the rulings that a run of the app stands behind.
+            - Write each principle with playbook_write (kind principle), and name the ids of the entries it rests on as its sources, such
+              as line-3. One that rests on none of them counts for nothing, and neither does one more on the same line.
+            - Where the plan lacks a proof, say in your report which line or decision is missing. Never fill the gap with a guess.
+            - What you write is a draft: the advisor keeps or undoes it after the app's gates. Save as you go.
+        ",
+            ),
+            STUDY_DECISION => kotlin::trim_indent(
+                "
+            Study a decision this deck comes to in its owner's own games, for its playbook. The mistakes listed below are where to begin.
+            - Write each with playbook_write (kind decision): its situation, its choice, why, and in its cards every card that has to be in
+              sight for it to come up. Write the choice as one typed move, such as \"s h2 m3\".
+            - Then run playbook_check on it. It is judged by the app's own search at the moments of the owner's replays where those cards
+              were in sight: three or more, or it cannot be checked. One that is not measured as right is rewritten or left out.
+            - What you write is a draft: the advisor keeps or undoes it after the app's gates. Save as you go.
+        ",
+            ),
             _ => Self::study_line_brief(&part.map_or_else(String::new, |p| format!("Focus: {}.", p.words))),
         }
     }

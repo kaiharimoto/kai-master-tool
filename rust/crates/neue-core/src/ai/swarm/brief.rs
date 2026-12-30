@@ -41,7 +41,7 @@ impl For {
     pub fn words(&self) -> String {
         let mut out: Vec<String> = Vec::new();
         let said = |label: &str, words: &str, most: usize| {
-            let words = one_line::of(words, most, false);
+            let words = one_line::of(words, most, true);
             (!kotlin::is_blank(&words)).then(|| format!("{label}: {words}"))
         };
         out.extend(said("The owner's goal", &self.goal, WORDS));
@@ -53,12 +53,12 @@ impl For {
             let words = if words.is_empty() {
                 String::new()
             } else {
-                format!(", and said: {}", one_line::of(&words, WORDS, false))
+                format!(", and said: {}", one_line::of(&words, WORDS, true))
             };
             out.push(format!("The owner marked it \u{201c}{}\u{201d}{words}", kotlin::lowercase(mark)));
         }
         let list = |head: &str, lines: &[String]| {
-            let lines: Vec<String> = lines.iter().map(|l| format!("- {}", one_line::of(l, WHY, false))).collect();
+            let lines: Vec<String> = lines.iter().map(|l| format!("- {}", one_line::of(l, WHY, true))).collect();
             (!lines.is_empty()).then(|| format!("{head}\n{}", lines.join("\n")))
         };
         out.extend(list("What the app counted:", &self.facts));

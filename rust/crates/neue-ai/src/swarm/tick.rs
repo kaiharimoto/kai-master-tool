@@ -7,17 +7,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::Scope;
 use std::time::Duration;
 
+use neue_core::ai::swarm::brief::For;
 use neue_core::ai::swarm::campaign::{Campaign, PAUSED, RUNNING};
 use neue_core::ai::swarm::campaign_decisions as decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, UNIT_QUEUED, UnitView, kinds};
 use neue_core::ai::swarm::failover::{self, Choice, Conn, Out, PATIENCE_MS, for_review};
 use neue_core::ai::swarm::gap_board::{self, GapBoard};
 use neue_core::ai::swarm::keep::draft::{Draft, OPEN, UNDONE, WAITING};
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::swarm::progress_chapter;
 use neue_core::ai::swarm::rate::allocation;
 use neue_core::ai::swarm::rate::competency::Rating;
-use neue_core::ai::swarm::rate::parts::{self, FIELD, MATCHUP, PLAN, SIDING};
+use neue_core::ai::swarm::rate::parts::{self, FIELD, MATCHUP, PLAN, Part, SIDING};
 use neue_core::ai::swarm::rests;
+use neue_core::ai::swarm::steer;
 use neue_core::ai::tool_tiers::ALLOW;
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
@@ -206,6 +209,7 @@ impl Swarms {
                 unit: unit.clone(),
                 unit_kind: choice.unit_kind.clone(),
                 part: choice.part.clone(),
+                target: choice.target.clone(),
                 why: choice.why.clone(),
                 draft: unit.clone(),
                 ..self.entry(kinds::UNIT_QUEUED)
@@ -215,6 +219,7 @@ impl Swarms {
             unit: unit.clone(),
             kind: choice.unit_kind.clone(),
             part: choice.part.clone(),
+            target: choice.target.clone(),
             state: UNIT_QUEUED,
             draft: unit,
             ..UnitView::default()
@@ -439,7 +444,8 @@ impl Swarms {
             base
         } else {
             let known = |name: &str| self.0.home.card(name).map(|(name, _)| name);
-            base + &rests::shown(&u.part, &self.log(&c.id), &self.drafts_of(&c.id), &known)
+            base + &self.what_for(c, u, part).words()
+                + &rests::shown(&u.part, &self.log(&c.id), &self.drafts_of(&c.id), &known)
         };
         let brief = if u.handovers > 0 || carried.is_some() {
             let drafts: Vec<Draft> = carried.iter().cloned().collect();
@@ -496,6 +502,48 @@ impl Swarms {
         };
         self.spent_on(&c.id, &ran.connection, &ran.spent, ran.unpriced, "a unit")?;
         self.after_unit(c, u, ran, low, stop)
+    }
+
+    /// What a unit is for, beside its job: the planner's target and reason, the person's words on its part, what the app counted of it,
+    /// and what was refused of it before.
+    fn what_for(&self, c: &Campaign, u: &UnitView, part: Option<&Part>) -> For {
+        let log = self.log(&c.id);
+        let marks = steer::marks(&log).into_iter().filter(|m| m.target == u.part).map(|m| (m.mark, m.words)).collect();
+        // The planner's reason is the one it gave this very item, in the cycle the unit was queued in.
+        let planned = |e: &&CampaignEntry| {
+            e.kind == kinds::ADMITTED && e.part == u.part && e.unit_kind == u.kind && e.target == u.target
+        };
+        let planned = log.iter().rfind(planned).filter(|_| !kotlin::is_blank(&u.target));
+        let of_part: Vec<&str> =
+            log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.part == u.part).map(|e| e.unit.as_str()).collect();
+        let mut refused: Vec<String> = Vec::new();
+        for e in self.journal(&c.id).iter().rev().filter(|e| e.outcome == JournalOutcome::Refused) {
+            // What read outside the app is not told on: its reasons may carry its words.
+            if of_part.contains(&e.unit.as_str()) && !e.outside_sourced() {
+                let why = e.reasons.first().map_or("no reason was written", String::as_str);
+                refused.push(format!("{}: {why}", e.title));
+            }
+        }
+        For {
+            goal: String::new(),
+            part: part.map(|p| p.words.clone()).unwrap_or_default(),
+            target: self.target_words(c, &u.target),
+            why: planned.map(|e| e.why.clone()).unwrap_or_default(),
+            marks,
+            facts: part.map(|p| self.counted(c).facts(p)).unwrap_or_default(),
+            refused,
+        }
+    }
+
+    /// A target as a unit is told it: an entry by its id and title, a deck by its name.
+    fn target_words(&self, c: &Campaign, target: &str) -> String {
+        if kotlin::is_blank(target) {
+            return String::new();
+        }
+        if let Some(p) = self.stored(&c.deck).and_then(|book| book.entry(target).cloned()) {
+            return format!("{} ({})", p.id, p.title);
+        }
+        self.0.home.deck_name(target).map_or_else(|| target.to_string(), |name| format!("{name} ({target})"))
     }
 
     fn requeued(
@@ -668,6 +716,7 @@ impl Swarms {
             self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
         }
         let before = held(&self.0.campaigns.cycle).get(&c.id).map(|(parts, _)| parts.clone()).unwrap_or_default();
+        held(&self.0.campaigns.counted).remove(&c.id);
         let parts = self.parts(c);
         if !before.is_empty() {
             for why in parts::changes(&before, &parts) {

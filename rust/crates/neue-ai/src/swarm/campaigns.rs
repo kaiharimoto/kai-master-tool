@@ -16,6 +16,7 @@ use neue_core::ai::swarm::campaign_decisions::{self as decisions, AtLaunch};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, CampaignView, kinds};
 use neue_core::ai::swarm::failover::{self, Out};
 use neue_core::ai::swarm::rate::competency::Rating;
+use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::Part;
 use neue_core::ai::swarm::swarm_feed::Target;
 use neue_core::ai::swarm::swarm_paths;
@@ -67,6 +68,8 @@ pub(crate) struct Campaigns {
     /// When each connection began to stay busy, until a unit on it ends otherwise.
     pub busy_since: Mutex<BTreeMap<String, i64>>,
     pub cycle: Mutex<BTreeMap<String, CycleRead>>,
+    /// What the app had counted of each campaign's deck as its cycle began.
+    pub counted: Mutex<BTreeMap<String, Arc<Counted>>>,
     /// Each line's failed checks in a row, and when the last was, by deck and line.
     pub failed_checks: Mutex<BTreeMap<String, (i32, i64)>>,
     /// The declarations whose series play in this run of the app.

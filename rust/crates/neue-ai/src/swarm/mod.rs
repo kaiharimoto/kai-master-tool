@@ -31,6 +31,7 @@ use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::keep::draft::{self, Draft, OPEN};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
+use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_feed::SwarmFeed;
 use neue_core::ai::swarm::swarm_paths;
@@ -138,6 +139,11 @@ pub trait Home: Send + Sync {
     fn held_out(&self, deck: &str, reference: &str) -> bool;
     /// The decks of the web that holds `deck`, each by its name and share.
     fn web(&self, deck: &str) -> Vec<WebDeck>;
+    /// What the app has counted of how `deck` is played: its openings, the person's judged decisions and their games.
+    fn counted(&self, deck: &str) -> Counted {
+        let _ = deck;
+        Counted::default()
+    }
     /// `deckNames[deck]`.
     fn deck_name(&self, deck: &str) -> Option<String>;
     /// `deckIsGone(deck)`: whether the library has no such deck; one that cannot be read is not taken for gone.
