@@ -648,12 +648,10 @@ fn a_trial_that_cannot_be_read_now_is_not_made_again() {
     let played = scene(given);
     let mut w = opens(&cards, &played);
     let steps = given["steps"].as_array().expect("steps");
-    let does_it =
+    let done =
         |w: &mut Window, step: &Value| does(w, &cards, &played, step).filter(|said| !said.starts_with("refused"));
-    let make = steps
-        .iter()
-        .find(|step| does_it(&mut w, step).is_some() && asked(step) == "make")
-        .expect("a trial that is made");
+    let make =
+        steps.iter().find(|step| done(&mut w, step).is_some() && asked(step) == "make").expect("a trial that is made");
     let root = w.hands.app.folder.clone().expect("a folder");
     let at = format!("{}/{}", LabPaths::FOLDER, LabPaths::plan(make["make"]["id"].as_str().expect("its name")));
     let was = root.read(&at).expect("its plan");

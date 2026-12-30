@@ -356,10 +356,9 @@ impl Duels {
 
     /// The id a replay kept now has, which no file there has.
     pub(super) fn free_id(&self, now: i64) -> String {
-        let mut at = now;
-        while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
-            at += 1;
-        }
+        let free = |at: &i64| self.store.is_none(&format!("{FOLDER}/r{at}{ENDS}"));
+        // Of so many one is free, but where the folder will not say so of any: the write is refused too, and says why.
+        let at = (now..now + 1_000).find(free).unwrap_or(now + 1_000);
         format!("r{at}")
     }
 

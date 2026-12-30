@@ -1581,11 +1581,14 @@ impl DataRoot {
     /// `file_path(..)` and `exists()`, which answer no for all of these.
     #[must_use]
     pub fn is_none(&self, relative: &str) -> bool {
-        // Where a file stands in the place of its folder there is nothing below it, however often it is asked.
-        let none = |of: io::ErrorKind| matches!(of, io::ErrorKind::NotFound | io::ErrorKind::NotADirectory);
+        let none = |error: io::Error| matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory);
         match self.inside(relative) {
-            Ok(path) => fs::symlink_metadata(path).is_err_and(|error| none(error.kind())),
-            Err(refused) => refused.number().is_some_and(|n| none(io::Error::from_raw_os_error(n).kind())),
+            Ok(path) => fs::symlink_metadata(path).is_err_and(none),
+            // Below a file there is nothing, and never will be while it stands there: held for something, whoever asks would wait for ever.
+            Err(_) => relative.match_indices('/').any(|(at, _)| {
+                let above = self.inside(&relative[..at]);
+                above.is_ok_and(|path| fs::symlink_metadata(path).is_ok_and(|there| there.is_file()))
+            }),
         }
     }
 

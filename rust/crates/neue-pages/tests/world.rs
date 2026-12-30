@@ -1102,3 +1102,17 @@ fn a_world_of_broken_files_is_drawn_or_left() {
         assert!(begun.elapsed() < Duration::from_secs(10), "{n} took {:?}", begun.elapsed());
     }
 }
+
+/// Where nothing can be said of any name in the World's folder, a world is refused and said, and no free name is looked for without end.
+#[cfg(unix)]
+#[test]
+fn a_world_where_nothing_can_be_looked_at_is_refused_and_not_looked_for_without_end() {
+    let mut w = window();
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    let at = root.file_path("world").expect("its place");
+    let _ = std::fs::remove_dir_all(&at);
+    std::os::unix::fs::symlink(elsewhere.path(), &at).expect("linked");
+    world(&mut w, |x, app| x.create(app, "Kept?", None, YOU));
+    assert_eq!(std::fs::read_dir(elsewhere.path()).expect("listed").count(), 0);
+}

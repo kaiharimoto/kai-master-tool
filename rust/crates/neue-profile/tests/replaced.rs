@@ -67,7 +67,7 @@ fn only_what_is_surely_not_there_is_none() {
     let root = DataRoot::open_at(&dir.path().join("preview")).expect("a folder of the preview's own");
     root.create_dir("ai/decks").expect("made");
     root.write("ai/a.md", b"a").expect("written");
-    for none in ["b.md", "ai/b.md", "nowhere/b.md", "ai/a.md/b.md", "ai/a.md/c/b.md"] {
+    for none in ["b.md", "ai/b.md", "nowhere/b.md", "ai/a.md/b.md", "ai/a.md/b/c.md"] {
         assert!(root.is_none(none), "{none}");
     }
     root.refuse("ai/a.md", 1);
