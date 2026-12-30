@@ -59,6 +59,8 @@ pub(crate) struct Laid {
     pub unread: usize,
     /// No report can be made here, for how far the last ones told does not read.
     pub stuck: bool,
+    /// The last reading came to nothing, so this is what was there before it.
+    pub old: bool,
 }
 
 /// `read` as the pages of it: first what the person has not seen, all of it together, then what they saw as new since the app opened, as they saw it (`kept`); then each that is not among
@@ -78,7 +80,7 @@ fn laid(read: &Read, kept: &[Vec<String>]) -> Laid {
     let others: Vec<Vec<String>> = others.map(|path| vec![path.clone()]).collect();
     sets.extend(others);
     let pages = sets.into_iter().map(|paths| shown(read, paths)).collect();
-    Laid { pages, new, unread: read.unread, stuck: read.own.is_none() }
+    Laid { pages, new, unread: read.unread, stuck: read.own.is_none(), old: false }
 }
 
 fn shown(read: &Read, paths: Vec<String>) -> Shown {
@@ -189,6 +191,8 @@ pub(crate) fn settle(app: &mut App) -> bool {
                 .is_some_and(|page| page.paths.iter().any(|path| !nights.kept.iter().any(|set| set.contains(path))));
             nights.laid = laid;
             nights.read = true;
+        } else {
+            nights.laid.old = true;
         }
         let again = std::mem::take(&mut nights.again);
         // Told once, and of what is there to be read.

@@ -293,9 +293,11 @@ fn a_night_just_made_is_the_one_that_opens() {
     neue_pages::nights::made(&mut w.hands.app);
     settles(&mut w);
     assert!(!w.mentions("What it came to is on one page."), "{:?}", w.said());
+    assert!(w.mentions("could not be read just now") && w.mentions("The second"), "{:?}", w.said());
     acts.changes(|kept| kept.nights = Some(again));
     settles(&mut w);
     assert!(w.mentions("What it came to is on one page."), "{:?}", w.said());
+    assert!(!w.mentions("could not be read just now"), "{:?}", w.said());
     // One made while a page is open is told of, and *Read it* turns that page to it: there is still one.
     let mut three = acts.at(|kept| kept.nights.clone()).expect("there");
     let more = read(vec![("c3", 3_000, vec![write(3, "The third")], HERE)]);
@@ -443,6 +445,16 @@ fn claude_reads_the_page_the_person_reads() {
     for said in telling::said(&page) {
         assert!(first.contains(&said.words) && w.mentions(&said.words), "{}: {first}", said.words);
     }
+}
+
+/// Where they never could be read it says so, and not that there is none.
+#[test]
+fn a_page_that_never_could_be_read_says_so() {
+    let (mut w, _) = desk();
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("could not be read just now"), "{:?}", w.said());
+    assert!(!w.mentions("There is none yet") && !w.mentions("Reading\u{2026}"), "{:?}", w.said());
 }
 
 /// With Ai off nothing says there is one.
