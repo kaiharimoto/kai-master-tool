@@ -756,4 +756,6 @@ seminar's speech stops a rule only by a plain instruction. That commit is read a
 **132, whole as built (`3ff86bde70`): yes**, all its commits together, on the builder's full check ending green. The form of asking first
 (`d8dd59e1c7`): yes. Known: a rule that wants a run refuses a new line too; to be closed by running it before it is written, never by letting it in unchecked.
 
-Expected: the build of asking first, 133's kept answers rewritten, 129's build, the scripted night.
+**129, the build (`3ad439e763`): one must, then yes.** *Read it* pressed before the new report is laid out opens the night before. All else read and right.
+
+Expected: 129's mend, the build of asking first, 133's kept answers rewritten, the scripted night.
