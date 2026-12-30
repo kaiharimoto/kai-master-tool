@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::kotlinx::Map;
 use neue_core::sync::sync::{self, SyncState, Version};
-use neue_profile::{DataRoot, STORE_MARK};
+use neue_profile::{DataRoot, Refusal, STORE_MARK};
 
 use super::items::{FOLDERS, travels};
 
@@ -61,11 +61,12 @@ pub(super) fn held_text(root: &DataRoot, at: &str) -> Result<Option<String>, Str
 /// The files a sync goes by that are there and cannot be read, for the log: what [`HELD`] says stops it names none.
 pub(super) fn unreadable(root: &DataRoot) -> Vec<String> {
     let own = root.list("sync").unwrap_or_default().into_iter().map(|name| format!("sync/{name}"));
-    let marks = FOLDERS.iter().filter(|(folder, _)| is_there(root, folder)).flat_map(|(folder, _)| {
-        let inside = if SEVERAL.contains(folder) { root.list(folder).unwrap_or_default() } else { Vec::new() };
-        let inside = inside.into_iter().map(move |name| format!("{folder}/{name}/{STORE_MARK}"));
-        inside.chain([format!("{folder}/{STORE_MARK}")])
-    });
+    let marks =
+        FOLDERS.iter().filter(|(folder, _)| is_there(root, folder).is_ok_and(|there| there)).flat_map(|(folder, _)| {
+            let inside = if SEVERAL.contains(folder) { root.list(folder).unwrap_or_default() } else { Vec::new() };
+            let inside = inside.into_iter().map(move |name| format!("{folder}/{name}/{STORE_MARK}"));
+            inside.chain([format!("{folder}/{STORE_MARK}")])
+        });
     own.chain(marks).filter(|at| !root.is_none(at) && root.read(at).is_err()).collect()
 }
 
@@ -76,7 +77,7 @@ pub(super) fn unreadable(root: &DataRoot) -> Vec<String> {
 /// It is there and cannot be read: the folder may be the one that agreed.
 fn mark_of(root: &DataRoot, folder: &str) -> Result<Option<String>, String> {
     // One that is gone, or that something else stands in the place of, has none.
-    if !is_there(root, folder) {
+    if !is_there(root, folder)? {
         return Ok(None);
     }
     Ok(held_text(root, &format!("{folder}/{STORE_MARK}"))?.filter(|mark| !mark.is_empty()))
@@ -92,8 +93,32 @@ fn knows(marks: &str, mark: &str) -> bool {
     marks.split(' ').any(|known| known == mark)
 }
 
-fn is_there(root: &DataRoot, folder: &str) -> bool {
-    root.file_path(folder).is_ok_and(|at| std::fs::symlink_metadata(at).is_ok_and(|there| there.is_dir()))
+/// Whether there is such a folder. One of which nothing can be said now is asked for again, and then the sync ends: taken for one that went,
+/// what was agreed of all in it would be let go of (B1417).
+///
+/// # Errors
+///
+/// Nothing can be said of it still ([`HELD`]).
+fn is_there(root: &DataRoot, folder: &str) -> Result<bool, String> {
+    for again in 1..=TRIES {
+        if root.is_none(folder) {
+            return Ok(false);
+        }
+        match root.file_path(folder) {
+            Ok(at) => {
+                if let Ok(there) = std::fs::symlink_metadata(at) {
+                    return Ok(there.is_dir());
+                }
+            }
+            // A link that leads out of the data folder is no folder here, and is named as what is in them is listed.
+            Err(Refusal::Outside { .. }) => return Ok(false),
+            Err(_) => {}
+        }
+        if again < TRIES {
+            std::thread::sleep(TRY_AGAIN);
+        }
+    }
+    Err(HELD.to_string())
 }
 
 /// The marks as they were agreed: none where there were none yet, and nothing where the file is there and says nothing that reads
@@ -161,15 +186,26 @@ impl Stores {
         let unmarked: Vec<String> = held(items).into_iter().filter(|folder| !agreed.contains_key(folder)).collect();
         // A folder that is not there at all is lost whatever was agreed; but Kotlin's Forget everything took those in Ai's away whole, and
         // never Ai's own.
-        let forgotten = |folder: &str| folder.starts_with("ai/") && is_there(root, "ai");
-        lost.extend(unmarked.iter().filter(|folder| !forgotten(folder) && !is_there(root, folder)).cloned());
+        let ai = is_there(root, "ai")?;
+        for folder in unmarked.iter().filter(|folder| !(ai && folder.starts_with("ai/"))) {
+            if !is_there(root, folder)? {
+                lost.insert(folder.clone());
+            }
+        }
         let mut there: Vec<String> = Vec::new();
-        for (folder, _) in FOLDERS.iter().filter(|(folder, _)| is_there(root, folder)) {
-            there.push((*folder).to_string());
-            if SEVERAL.contains(folder) {
-                let inside = root.list(folder).unwrap_or_default().into_iter();
+        for (folder, _) in FOLDERS {
+            if !is_there(root, folder)? {
+                continue;
+            }
+            there.push(folder.to_string());
+            if SEVERAL.contains(&folder) {
+                let inside = root.list(folder).map_err(|_| HELD.to_string())?.into_iter();
                 let inside = inside.filter(|name| !name.starts_with('.') && travels(folder, &format!("{name}/x.json")));
-                there.extend(inside.map(|name| format!("{folder}/{name}")).filter(|at| is_there(root, at)));
+                for at in inside.map(|name| format!("{folder}/{name}")) {
+                    if is_there(root, &at)? {
+                        there.push(at);
+                    }
+                }
             }
         }
         let marked = |folder: String| {
@@ -200,7 +236,7 @@ impl Stores {
     /// A mark cannot be read.
     pub fn stand(&self, root: &DataRoot) -> Result<bool, String> {
         for (folder, mark) in &self.began {
-            if !is_there(root, folder) || *mark != mark_of(root, folder)? {
+            if !is_there(root, folder)? || *mark != mark_of(root, folder)? {
                 return Ok(false);
             }
         }
@@ -257,7 +293,7 @@ impl Stores {
                     all.insert(folder, has);
                 }
                 // Made by this sync; or one that could not be marked before. Until it has a mark it is as one from before the marks.
-                None if same && is_there(root, &folder) => made.push((folder, crate::library::new_id())),
+                None if same && is_there(root, &folder)? => made.push((folder, crate::library::new_id())),
                 // A mark no folder has.
                 _ => {
                     all.insert(folder, crate::library::new_id());

@@ -105,7 +105,7 @@ pub(super) fn is_here(root: &DataRoot, library: &neue_store::Database, path: &st
     if let Some(id) = path.strip_prefix(WEBS).and_then(|name| name.strip_suffix(".json")) {
         return neue_store::prefs::webs(library).map_or(true, |webs| webs.value.by_id(Some(id)).is_some());
     }
-    place(path, cfg!(windows)).is_none_or(|at| root.stamp(&at).is_ok())
+    place(path, cfg!(windows)).is_none_or(|at| !root.is_none(&at))
 }
 
 /// What came in this sync, by the word its screens go by (`changed`).
@@ -553,7 +553,8 @@ impl<'a> Items<'a> {
         moved: &str,
     ) -> Result<Put, SyncError> {
         let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
-        let there = self.root.size(at).is_ok();
+        // One that is there and cannot be looked at now is read, which says so.
+        let there = !self.root.is_none(at);
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
         let gone_on = || {
             // One rewritten with the length and the time it had is read again by the next, or it would stop each.
@@ -572,7 +573,7 @@ impl<'a> Items<'a> {
             // Asked again once the new one is on the disk, which takes a moment: what is written here meanwhile stays.
             let same = || {
                 let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
-                now.as_deref() == was && (now.is_some() || self.root.size(at).is_err())
+                now.as_deref() == was && (now.is_some() || self.root.is_none(at))
             };
             if !self.together.borrow_mut().write_if(at, bytes, same).map_err(unwritten)? {
                 return Err(gone_on());
