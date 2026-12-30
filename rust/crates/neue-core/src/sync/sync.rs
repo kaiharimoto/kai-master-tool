@@ -15,7 +15,6 @@ use super::guide_history::GuideHistory;
 use super::hash_order::HashOrdered;
 use super::sha256;
 use super::taken::Was;
-use crate::ai::better::skill_versions;
 use crate::ai::crew::schedules;
 use crate::ai::feedback;
 use crate::ai::predict::predictions;
@@ -457,8 +456,6 @@ pub enum ConflictRule {
     GuideBook,
     /// `GUIDE_NOTES`: the reader's marks in a guide.
     GuideNotes,
-    /// The versions of a skill of Ai's: both sides'. Rust's own.
-    SkillVersions,
 }
 
 impl ConflictRule {
@@ -507,8 +504,6 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::BrainMarks
     } else if within("ai/brain/", "/archive.json") {
         ConflictRule::BrainArchive
-    } else if ai.is_some_and(|ai| skill_versions::of(ai).is_some()) {
-        ConflictRule::SkillVersions
     } else {
         // The remote's letters too: each is one device's alone, so the newer is the one.
         ConflictRule::Newer
