@@ -3716,6 +3716,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "questions",
         "sync_engine::joined joins two trays with it, which neue-core's questions asks",
     ),
+    ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
