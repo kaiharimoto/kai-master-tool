@@ -442,6 +442,8 @@ fn a_swarm_that_ends_has_a_report_to_read() {
     let made = room.until("its report", |room| Some(nights(room)).filter(|made| !made.is_empty()));
     room.press("ai:nights");
     room.until("the page", |room| room.host.lay_out()?.placed.press_at("nights:close"));
+    // Once what is newest is read it is shown, and the person has seen it.
+    room.until("it is seen", |room| room.root.read("ai/run/nights-seen.json").ok());
     // Away from the window, which is asked for the library.
     let runs = room.runs.clone();
     let reads = begun(move || runs.nights());
