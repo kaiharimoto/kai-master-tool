@@ -60,6 +60,8 @@ pub struct Updates {
     installs: Option<Arc<installers::Fetch>>,
     /// How much of the installer is here, of a hundred, while it comes (`downloading`, `progress`).
     coming: Option<u64>,
+    /// Whether Android would not take it from this app until the person allows that.
+    leave: bool,
     came: (Sender<Came>, Receiver<Came>),
     checking: bool,
     available: Option<Update>,
@@ -75,6 +77,7 @@ impl Held for Updates {
         Updates {
             installs: None,
             coming: None,
+            leave: false,
             came: channel(),
             checking: false,
             available: None,
@@ -98,6 +101,16 @@ pub fn installers_by(app: &mut App, fetch: Arc<installers::Fetch>) {
 /// How much of the newer version's installer is here, of a hundred, while it comes.
 pub fn coming(app: &App) -> Option<u64> {
     app.held::<Updates>()?.coming
+}
+
+/// The installer is here, and Android has opened its page where this app is allowed to install it. The person comes back from there to
+/// what to do next, however long they were away: a note alone was gone by then.
+pub fn asks_leave(app: &mut App) {
+    if asking(app) {
+        app.with(|updates: &mut Updates, _| updates.leave = true);
+    } else {
+        app.note(format!("Allow installing updates for {NAME}, then press Download again"));
+    }
 }
 
 /// What to fetch for the newer version, where this window can fetch it and GitHub said enough to check it by.
@@ -222,7 +235,10 @@ pub fn follow(app: &mut App) -> bool {
         };
         app.with(|updates: &mut Updates, _| updates.coming = coming);
         match ended {
-            Some(Ok(name)) => app.asked.push(Ask::OpenInstaller(name)),
+            Some(Ok(name)) => {
+                app.with(|updates: &mut Updates, _| updates.leave = false);
+                app.asked.push(Ask::OpenInstaller(name));
+            }
             Some(Err(why)) => app.note(format!("Download failed: {why}")),
             None => {}
         }
@@ -388,6 +404,10 @@ impl Dialog for Newer {
 
     fn describes(&self, app: &App) -> Option<String> {
         let has = available(app).is_some_and(|update| update.installer.is_some());
+        if app.held::<Updates>().is_some_and(|updates| updates.leave) {
+            let then = format!("Allow installing updates for {NAME}, then press Download again.");
+            return Some(format!("You have {}. The new version is downloaded. {then}", app.version));
+        }
         let then = if wanted(app).is_some() {
             "The installer downloads and opens."
         } else if has {
