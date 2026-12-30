@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 56.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 57.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -84,7 +84,11 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1425** Where the journal of a sync that did not end (`sync/taken.jsonl`) is held for more than a tenth of a second as the app opens, B1285's look is not made
 - **B1430** A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone
 
-**In the Kotlin app alone, or in its tests: 83.** They go when it does: B1374, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1420, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1413, B1416, B1412, B1410, B1355, B1365, B1421, B1424, B1426, B1427, B1428, B1429, B63, B64, B65, B66, B67, B90, B619.
+*In tests, CI and tools*
+
+- **B1432** (Rust alone) A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's…
+
+**In the Kotlin app alone, or in its tests: 84.** They go when it does: B1374, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1420, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1413, B1416, B1412, B1410, B1355, B1365, B1421, B1424, B1426, B1427, B1428, B1429, B792, B63, B64, B65, B66, B67, B90, B619.
 
 ## Serious
 
@@ -1021,6 +1025,7 @@ These need odd input, or are only words.
 | B1428 | An update on Android that has come while the person is in another app is never offered to be installed: Android opens no page over another app, and says nothing of it. The person has to press *Download* again. By reading (release-prep/installs). | `neue/platform/Download.android.kt`; Rust `NeueActivity.java` (`install`) | Open in Kotlin alone, left there. Mended in Rust: it is handed over as the person comes back. Test: `an_update_that_came_out_of_sight_is_handed_over_as_the_person_comes_back`, and `tools/release/update-on-android.py` (6) |
 | B1429 | A download of an update that is cut off says that GitHub closed the connection before it had answered. It had, and half of the file was here. Seen on the stand-in (release-prep/installs). | `neue/platform/` (`downloadSaid`); Rust `neue-pages/src/installers.rs` (`take`) | Open in Kotlin alone, left there, where the file is fetched from its beginning again. Mended in Rust: "the download was cut off. It goes on from there next time" |
 | B1430 | A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone: whoever listens cannot read a guide in the app. The same guide saved as a page (HTML) is ordinary text. By reading (release-prep/installs). | `neue/ai/reader/`; Rust `neue-pages/src/reader/` | Open in both. After the switch, in the Rust app |
+| B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Open in Kotlin alone, left there; mended in Rust. [More](bugs/B792.md) |
 
 ## In tests, CI and tools
 
@@ -1033,15 +1038,15 @@ These need odd input, or are only words.
 | B67 | Two wrong ports were once reported as missed and caught on the next run. The cause is not known. | `cargo xtask mutants` ([R6](R6.md), R6.2) | Open |
 | B90 | Kotlin's studio keeps the field it last read outside the folder a picture is given, so one picture's lists can stand in the next. | `neue/NeueHolders.kt:372`, `studio` (`--data`) | Open. The lead's drawing script clears it |
 | B619 | With the random inputs on, two of Kotlin's parity tests fail: `ai-evidence` gives two cases one name, and reading everything back runs out of memory. Neither says anything of the app. | `app/core/src/jvmTest/…/parity/` | Open |
-| B791 | Photo beside Ai's box does nothing, and says nothing, once the camera was refused for good. | `MainActivity.kt` (`photo`); Rust `neue-android/src/asks.rs` | Mended in both. [More](bugs/B791.md) |
-| B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Mended in Rust. Open in Kotlin. [More](bugs/B792.md) |
-| B793 | Over a soft keyboard Ai's greeting is squeezed into what is left of the panel, and what does not fit cannot be reached. | `neue/ai/AiChat.kt` (`Greeting`); Rust `neue-pages/src/ai/` | Mended in both. [More](bugs/B793.md) |
+| B1432 | A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's pictures that the Rust app writes anew. Until the switch none is. | `neue-pages/tests/answers.rs` | Open in Rust alone, a test's own. hunt/pages mends it for after the switch |
 
 
 ## Fixed
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| Photo beside Ai's box does nothing, and says nothing, once the camera was refused for good (B791). | `MainActivity.kt` (`photo`); Rust `neue-android/src/asks.rs` | Both apps. [More](bugs/B791.md) |
+| Over a soft keyboard Ai's greeting is squeezed into what is left of the panel, and what does not fit cannot be reached (B793). | `neue/ai/AiChat.kt` (`Greeting`); Rust `neue-pages/src/ai/` | Both apps. [More](bugs/B793.md) |
 | Somebody who typed on a keyboard plugged into a phone or a tablet the moment they had tapped a field lost the first letters: the text input beside the page takes no key until it is shown, and the app wrote none of those it got instead. In a dialog, after Back had put the soft keyboard away, every letter was lost (B1431). Rust alone. Found by the walk of Android's update, twice in seven. | `neue-android/src/shell.rs`, `keys.rs`, `text.rs`, `NeueActivity.java` | 30 December, Rust: a keyboard's keys go to the app alone, each in its turn among the fingers by its time, and are written as the desk writes them, accents and `AltGr` too. Tests: `a_letter_typed_after_a_tap_is_heard_after_it` and those beside it; the walk types with no moment after its tap |
 | A sync whose own notes are held by another program for a moment (the state, the place, the library's mark, or a folder's) took them for ones that are not there (B1417). It then met the place afresh: an edit made here and not sent yet gave way to what the place has, where the newer wins (a replay, `SOUL.md`, a skill). On Windows such a moment is some thousandths of a second, by a virus scanner or a backup; never met by a person as far as known. Found by a look at every store (hunt/platform). | `sync/SyncMemory.kt`, `sync/SyncStores.kt` (`mark`); Rust `neue-pages/src/sync/memory.rs` (`text`, `read`, `publishes`), `sync/stores.rs` (`mark_of`) | Fixed in both: it is asked for three times, and then the sync ends, says so and changes nothing. In Kotlin out with 1.3.9. In Rust the log names the file, once; and the shelf's list, the libraries set aside and a store's own folder are asked for the same way. Left in Kotlin, small: where such a file can never be read again, nothing names it. `whatASyncGoesByHeldStopsItAndAnEditHereIsStillToldOn`, `whatASyncGoesByHeldAsItEndsLosesNothingAfterIt`; `what_a_sync_goes_by_held_stops_it_and_an_edit_here_is_still_told_on`, `what_a_sync_goes_by_held_as_it_ends_loses_nothing_after_it`, `what_stops_a_sync_is_named_in_the_log_once`, `a_place_nothing_can_be_said_of_is_not_an_empty_one` |
 | A course study, a trial or a crew that begins in the moment `SOUL.md` cannot be read puts the default words over the person's own (B1418). By reading (hunt/platform). | Rust `neue-pages/src/study/engine.rs` (`soul`) | Fixed in Rust, where alone it was; in a crew's and a talk's words too (`neue-runs/src/talk.rs`). `a_study_never_writes_over_who_ai_is` |
