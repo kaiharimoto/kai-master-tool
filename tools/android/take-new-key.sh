@@ -18,12 +18,15 @@ for patch in docs/release/release-yml.patch docs/release/rust-release-sign.patch
   [ -e "$workflow" ] || { echo "take-new-key: no $workflow any more, so its patch goes unused"; continue; }
   patches+=("$patch") workflows+=("$workflow")
 done
+# The key's own patch ends the start by a tag, in the same lines.
+by_hand=docs/release/release-by-hand.patch
+if [ -e "$by_hand" ] && git apply --check -R "$by_hand" 2> /dev/null; then git apply -R "$by_hand"; fi
 both=$(mktemp)
 trap 'rm -f "$both"' EXIT
 sed "s/KAIS-PRINT-IN-SMALL-LETTERS-WITHOUT-COLONS/$print/" "${patches[@]}" > "$both"
 git apply --check "$both"
 git apply "$both"
-rm -f docs/release/release-yml.patch docs/release/rust-release-sign.patch
+rm -f docs/release/release-yml.patch docs/release/rust-release-sign.patch "$by_hand"
 ! grep -n 'KAIS-PRINT' "${workflows[@]}" || { echo "take-new-key: a place for the print is left" >&2; exit 1; }
 # The release has a job more, which has to have passed in its trial (tools/release/passed.py).
 python3 -I tools/release/passed-try.py --write
