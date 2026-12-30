@@ -483,7 +483,7 @@ on this device), `telling` (what Ai and a report are told). For the pieces that 
   in your own form, the deck's print, and `key`, **what it comes to** (cards, counts, plan, scope), the same for every way of writing it. By kind, `of` and
   `key` two changes are one. `by`, `outside` and the deck are the run's to say, never a model's.
 - **To do**: a row in `neue-pages/src/tray/deeds.rs`. It compares `was`, `deck` and `key` (worked out again from `data`) with what stands, and fails in words
-  where they differ. Its undoing is given what it made.
+  where they differ. Its undoing is given what it made, and `says` puts the change in words out of the data: the person sees that beside Ai's sentence.
 - **A report and a goal** ask `telling::brought(&tray, from, to)`.
 
 **The file shows, and sets nothing going** (the lead, 30 December). A yes is carried out on the device where it was pressed, at once, by that device's own

@@ -230,6 +230,9 @@ fn a_yes_counts_for_what_was_shown_and_nothing_else() {
     assert_eq!((q.state(), both.open().len()), (State::Open, 1));
     let lapsed = q.lapsed().expect("a yes that counts no more");
     assert_eq!(lapsed.words, "Yes");
+    // By the clock alone: this was brought before the yes, where it was not heard of.
+    assert!(q.since(lapsed).is_empty());
+    assert_eq!(q.since(&Event { at: 2, ..lapsed.clone() }).len(), 1);
     assert_eq!(telling::known(&both).expect("told").matches("said yes").count(), 0);
     // Said again to what stands now, it counts; and a sync of the older file changes nothing about it.
     let again = says(&both, &id, true, "", 20);
@@ -497,6 +500,38 @@ fn trays_of_several_devices_are_one_in_any_order() {
     }
 }
 
+/// Two devices of one name, at one moment: whatever tells two lines apart puts them in one order on both.
+#[test]
+fn lines_of_one_moment_stand_in_one_order_on_every_device() {
+    let (tray, id) = held(&Tray::of("d"), &ask(CLAIM), 1);
+    let print = tray.get(&id).expect("there").print();
+    let line = |kind: &str, words: &str, via: &str, to: &str, made: &str| Event {
+        at: 9,
+        kind: kind.into(),
+        words: words.into(),
+        on: "one".into(),
+        via: via.into(),
+        to: to.into(),
+        made: vec![made.to_string()],
+    };
+    let first = line(tray::NO, "a", "desk", &print, "x");
+    for other in [
+        line(tray::YES, "a", "desk", &print, "x"),
+        line(tray::NO, "b", "desk", &print, "x"),
+        line(tray::NO, "a", "phone", &print, "x"),
+        line(tray::NO, "a", "desk", "0f", "x"),
+        line(tray::NO, "a", "desk", &print, "y"),
+    ] {
+        let with = |e: &Event| {
+            let mut tray = tray.clone();
+            tray.questions.0[0].1.events = vec![e.clone()];
+            tray
+        };
+        let (a, b) = (with(&first), with(&other));
+        assert_eq!(tray::join(&a, &b), tray::join(&b, &a), "{other:?}");
+    }
+}
+
 /// One change put in different words on two devices that had not met: once either is answered, the other is not asked.
 #[test]
 fn one_change_asked_on_two_devices_is_answered_once() {
@@ -505,6 +540,7 @@ fn one_change_asked_on_two_devices_is_answered_once() {
     let both = tray::join(&desk, &phone);
     assert_eq!((both.all().count(), both.open().len()), (2, 1), "one of the two is shown");
     let other = both.all().find(|q| q.id != id).expect("there").id.clone();
+    assert_eq!(both.twins(both.get(&id).expect("there")).map(|q| &q.id).collect::<Vec<_>>(), [&other]);
     for yes in [true, false] {
         let said = says(&both, &id, yes, "", 3);
         assert!(said.open().is_empty());

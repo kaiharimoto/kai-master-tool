@@ -31,8 +31,12 @@ fn undoes(_: &mut App, deck: &str, _: &Question, made: &[String]) -> Result<(), 
     Ok(())
 }
 
+fn says(_: &App, q: &Question) -> String {
+    format!("Read by the app: {}", q.does.as_ref().map_or("", |d| &d.data))
+}
+
 /// The tests' own kind of change.
-pub(super) const KINDS: &[Kind] = &[Kind { name: "test", does, undoes }];
+pub(super) const KINDS: &[Kind] = &[Kind { name: "test", says, does, undoes }];
 
 fn did() -> Vec<String> {
     DID.take()
@@ -234,6 +238,21 @@ fn a_change_this_version_does_not_know_is_said_and_a_deck_takes_its_record_along
     let id = desk.asks("Two Moths go out", "test");
     assert!(desk.says(&id, true).is_err());
     assert_eq!(desk.tray().get(&id).map(Question::state), Some(State::Open));
+}
+
+/// The person says yes to the change as the app reads it, and one it cannot read says so before they do.
+#[test]
+fn a_change_is_shown_as_the_app_reads_it() {
+    let mut desk = here();
+    let (one, two) = (desk.asks("Three Harbours come in", "test"), desk.asks("Two Moths go out", "of a later version"));
+    let tray = desk.tray();
+    let says = |id: &str| deeds::says(&desk.app, tray.get(id).expect("there"));
+    assert_eq!((says(&one).as_deref(), says(&two).as_deref()), (Some("Read by the app: in: 3"), Some(deeds::UNKNOWN)));
+    let mut other = here();
+    let words = Ask { does: None, ..ask("The Loom stays", "test") };
+    let (was, held) = hold(&mut other.app, DECK, &words).expect("read");
+    let Held::New(tray, id) = held else { panic!("{was:?}") };
+    assert_eq!(deeds::says(&other.app, tray.get(&id).expect("there")), None);
 }
 
 /// A file that says it is another deck's is answered in nobody's name.

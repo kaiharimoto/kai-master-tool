@@ -129,7 +129,10 @@ fn question(kit: &Kit, app: &App, of: &Of, q: &Question) -> Vec<Node> {
         let said = "You said yes to it before it stood like this, so it is asked once more.";
         let said = kit.words(said, false, false);
         parts.push(said);
-        if !new.is_empty() {
+        if new.is_empty() {
+            let said = "What is new came from another device, and was there before your yes was heard of.";
+            parts.push(kit.words(said, false, true));
+        } else {
             parts.push(part(kit, "New since then", new));
         }
     }
@@ -147,6 +150,9 @@ fn question(kit: &Kit, app: &App, of: &Of, q: &Question) -> Vec<Node> {
     parts.push(part(kit, "For", points(kit, &q.pro, "Nothing was given for it.")));
     parts.push(part(kit, "Against", points(kit, &q.con, "Nothing was given against it.")));
     parts.push(part(kit, "A yes changes", vec![kit.words(&q.changes, false, false)]));
+    if let Some(change) = super::deeds::says(app, q) {
+        parts.push(part(kit, "The change itself", vec![kit.words(&change, false, false)]));
+    }
     // What the person said to the like of it, before Ai's word on how this is another.
     let earlier: Vec<Node> =
         q.like.iter().filter_map(|id| tray.get(id)).map(|o| kit.words(&earlier(tray, o), false, false)).collect();
