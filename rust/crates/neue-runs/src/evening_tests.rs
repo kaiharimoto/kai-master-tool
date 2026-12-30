@@ -6,6 +6,8 @@
 #[cfg(target_os = "linux")]
 mod plans;
 mod talking;
+#[cfg(target_os = "linux")]
+mod whole_night_tests;
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
