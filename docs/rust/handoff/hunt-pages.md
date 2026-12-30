@@ -253,5 +253,7 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 - **46** An empty account is told from a busy one however its maker says it, and a campaign goes on with the next account at once, as it does for 402. OpenAI's code was known to the
   wire; Google's and Anthropic's are told by the maker's own words beside its own kind. The app's code puts "The connection has no credit left: " in front of such a failure, as it
   puts *key* and *busy*, and the campaign goes by that alone. With Anthropic and Gemini a person now reads "There is no credit left with the provider: …" too.
+- **61** Ai writes nothing over a web's or an event's notes that are longer than an answer holds (15,000 characters and more): it says why, and to tell the person. It reads such notes with
+  their middle cut out too, so what it leaves out it may never have seen. It may still add to them, with all of them standing in what it writes.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.

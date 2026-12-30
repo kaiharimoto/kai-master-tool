@@ -262,6 +262,9 @@ fn set_event(app: &mut App, i: &Object) -> Said {
     if let (Some(id), None) = (deck_id, deck(app, deck_id)?) {
         return Ok(Answer::fail(format!("No deck {id}.")));
     }
+    if let Some(why) = super::webs::too_long(&base.notes, string("notes")) {
+        return Ok(Answer::fail(why));
+    }
     let given = |key: &str, was: &Option<String>| string(key).map(String::from).or_else(|| was.clone());
     let starred = field.and_then(|w| w.entries.into_iter().find(|e| e.mine)).map(|e| e.deck_id);
     let lists = [DECKLIST_PAPER, DECKLIST_NEURON, DECKLIST_ONLINE];
