@@ -4,6 +4,7 @@
 pub mod ablation;
 pub(crate) mod again;
 pub mod answer;
+pub mod apart;
 pub(crate) mod at_table;
 pub mod cards;
 pub mod chart;

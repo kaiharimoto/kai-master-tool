@@ -11,6 +11,7 @@ use neue_core::duel::effects::fx_asks;
 use neue_core::model::card::CardId;
 
 use super::answer::CARD;
+use super::apart;
 use super::context::Context;
 use super::course::{self, Studies};
 use super::crew;
@@ -122,6 +123,7 @@ pub fn enable(app: &mut App, on: bool) {
     if !on {
         setup::put_away(app);
         stops(app);
+        apart::stops_all(app);
         hearing::off(app);
     }
     app.update_settings(|s| s.ai.enabled = on);
@@ -192,6 +194,7 @@ pub fn stops_on(app: &mut App, conversation: &str) {
     if app.held::<AiState>().is_some_and(on) {
         stops(app);
     }
+    apart::within(app, conversation, stops);
 }
 
 /// `losesDeck(deckId)`: the deck called `id` was deleted, whoever did (B1303): an answer in a conversation that is about that deck
@@ -213,6 +216,8 @@ pub(crate) fn loses_deck(app: &mut App, id: &str) {
     if let Some(engine) = engine {
         ends |= engine.working().iter().any(|(at, _)| on.contains(at));
         for conversation in &on {
+            ends |= apart::is(app, conversation);
+            apart::within(app, conversation, stops);
             engine.stop(conversation);
         }
     }
@@ -250,7 +255,7 @@ pub fn drafts(app: &mut App, words: &str) {
 pub fn new_chat(app: &mut App) {
     set_open(app, true);
     if open(app) {
-        app.with(|ai: &mut AiState, _| ai.new_chat());
+        app.with(|ai: &mut AiState, app| ai.new_chat(app));
     }
 }
 
@@ -565,7 +570,7 @@ fn at_work(app: &App) -> Vec<String> {
     let agents: usize = crews::engine(app).map_or(0, |engine| engine.working().iter().map(|(_, n)| n).sum());
     let studies = app.held::<Study>();
     let all = [
-        (app.held::<AiState>().is_some_and(AiState::running), "its answer".to_string()),
+        (app.held::<AiState>().is_some_and(AiState::running) || apart::answers(app), "its answer".to_string()),
         (agents > 0, if agents == 1 { "an agent".to_string() } else { format!("{agents} agents") }),
         (studies.is_some_and(Study::runs), "a course study".to_string()),
         (studies.is_some_and(Study::sits), "an exam".to_string()),
@@ -986,6 +991,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
     if ai.session().is_some_and(|s| s.id == id) {
         ai.show(None);
     }
+    apart::gone(app, &id);
     crews::does(app, crews::REVIEW, move |engine| engine.gone(&id).err());
     look(ai, app);
 }
@@ -1007,7 +1013,7 @@ fn choose_row(app: &mut App, at: usize) {
             ai.writing = None;
         }),
         Some(Shown::Tool(tool)) if !tool.off => match tool.name.as_str() {
-            "New conversation" => app.with(|ai: &mut AiState, _| ai.new_chat()),
+            "New conversation" => app.with(|ai: &mut AiState, app| ai.new_chat(app)),
             directory::FROM_SETUP => {
                 setup::put_away(app);
                 app.with(|ai: &mut AiState, _| ai.back());
@@ -1038,6 +1044,7 @@ fn choose_row(app: &mut App, at: usize) {
 pub fn shut(app: &mut App) {
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.closes());
+        apart::closes(app);
     }
     crews::settles(app);
 }
@@ -1074,10 +1081,10 @@ pub fn open_kept(app: &mut App, id: &str) {
         return;
     }
     app.with(|ai: &mut AiState, app| {
-        if !ai.running()
+        if ai.may_leave(app)
             && let Some(session) = ai.newest(app, id)
         {
-            ai.puts_on(session);
+            ai.puts_on(app, session);
         }
     });
     set_open(app, true);
@@ -1101,22 +1108,30 @@ impl AiState {
     /// As it is now, and not as it was when the reading began: an answer or a scheduled run's report may have come since, and what
     /// is on screen is what its next message is kept with (B1295).
     fn open_previewed(&mut self, app: &mut App) {
-        if self.running() {
+        if !self.may_leave(app) {
             return;
         }
         let Some((id, Read::Here(_))) = self.directory.preview.take() else { return };
         if let Some(session) = self.newest(app, &id) {
-            return self.puts_on(session);
+            return self.puts_on(app, session);
         }
         // Deleted meanwhile, on another device say.
         app.note(directory::GONE);
         look(self, app);
     }
 
-    fn puts_on(&mut self, session: AiSession) {
+    fn puts_on(&mut self, app: &mut App, session: AiSession) {
+        // Read again where it is: nothing leaves.
+        if self.running() && self.session().is_some_and(|s| s.id == session.id) {
+            self.history_open = false;
+            return;
+        }
+        self.parts(app);
         self.problem = None;
         self.leaves_for(Some(&session.id));
-        self.show(Some(session));
+        if !self.rejoins(app, &session.id) {
+            self.show(Some(session));
+        }
         self.come_back();
         self.history_open = false;
     }

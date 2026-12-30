@@ -20,6 +20,7 @@ use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_core::ydk::file_names;
 use neue_pages::ai::AiState;
+use neue_pages::ai::apart;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::Exams;
@@ -128,7 +129,7 @@ const UNITS: &str = "Heavy Swarm: ";
 /// Kotlin's list (`restartBlockers`), in its order and its words: `tests/waits.rs` holds it to that list. Something new that a
 /// restart would cut short is a line in both.
 const WORK: [Work; 33] = [
-    ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
+    ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running) || apart::answers(app)),
     (SWARM, |app| !crews::at_work(app).is_empty()),
     (UNITS, |app| crews::units_at_work(app).is_some()),
     ("a course study", |app| {

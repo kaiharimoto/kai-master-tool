@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::{Beat, Crews, Engine, Job, Made, Panel, REVIEW, Read, Seen, Wish, Wishes, does};
 use crate::ai::AiState;
+use crate::ai::apart;
 use crate::ai::crew::start;
 use crate::shell::App;
 use crate::tools::Host;
@@ -61,6 +62,7 @@ pub(super) fn sees(app: &App) -> Seen {
         }),
         run_connection: host.and_then(|host| host.talk.run_connection.clone()),
         plan: ai.map(|ai| ai.todos.clone()).unwrap_or_default(),
+        aside: apart::seen(app),
         deck,
         web,
         asks: crate::tray::asks(app),
@@ -222,7 +224,7 @@ fn grants(app: &mut App) -> bool {
         match wish {
             Wish::Fresh(to) => {
                 let begun = app.with(|ai: &mut AiState, app| {
-                    if ai.running() {
+                    if !ai.may_leave(app) {
                         return Err("Wait for the answer under way.".to_string());
                     }
                     ai.begins_crew(app).ok_or_else(|| "Set up a connection first.".to_string())
@@ -230,20 +232,27 @@ fn grants(app: &mut App) -> bool {
                 let _ = to.send(begun);
             }
             Wish::Say { conversation, words, by, plan, to } => {
-                let said = app.with(|ai: &mut AiState, app| {
-                    // On another connection than the one in use, what is said begins another conversation.
-                    let on = app.settings().ai.connection().map(|c| c.id.clone());
-                    let there =
-                        ai.session().is_some_and(|s| s.id == conversation && s.connection == on) && !ai.running();
-                    if !there {
-                        return false;
-                    }
-                    if let Some(plan) = plan {
-                        ai.todos = plan;
-                    }
-                    // Said, and refused as it began, nobody answers it.
-                    ai.says(app, &words, &by) && ai.running()
-                });
+                let says = |app: &mut App| {
+                    app.with(|ai: &mut AiState, app| {
+                        // On another connection than the one in use, what is said begins another conversation.
+                        let on = ai.connection(app).map(|c| c.id);
+                        let there =
+                            ai.session().is_some_and(|s| s.id == conversation && s.connection == on) && !ai.running();
+                        if !there {
+                            return false;
+                        }
+                        if let Some(plan) = plan {
+                            ai.todos = plan;
+                        }
+                        // Said, and refused as it began, nobody answers it.
+                        ai.says(app, &words, &by) && ai.running()
+                    })
+                };
+                let said = if apart::is(app, &conversation) {
+                    apart::within(app, &conversation, says) == Some(true)
+                } else {
+                    says(app)
+                };
                 let _ = to.send(said);
             }
             Wish::Confirm { title, detail, action, to, gone } => {

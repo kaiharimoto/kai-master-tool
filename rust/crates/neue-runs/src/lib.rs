@@ -10,6 +10,8 @@ use neue_profile::DataRoot;
 pub mod apart;
 #[cfg(test)]
 mod bad_days_tests;
+#[cfg(test)]
+mod beside_tests;
 mod brains;
 #[cfg(test)]
 mod checks_tests;
