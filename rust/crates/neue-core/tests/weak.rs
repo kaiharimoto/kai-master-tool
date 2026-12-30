@@ -88,6 +88,8 @@ fn the_largest_loss_stands_first() {
         assert!(l.loss > 0.0 && l.loss < lost, "{l:?}");
     }
     assert!((of.lines[1].loss - 29.9).abs() < 0.2, "{}", of.lines[1].loss);
+    // Two of two may be chance: less than one of them surely was lost.
+    assert_eq!(of.lines.iter().map(weak::Weak::slight).collect::<Vec<_>>(), [false, false, false, true]);
 }
 
 #[test]
@@ -304,6 +306,8 @@ fn only_the_persons_games_with_the_deck_as_it_is() {
     assert_eq!((known.len(), known[0].lost, known[0].kind.days()), (1, 12, 56));
     // The low end of twelve of twelve is 0.757: 0.257 beyond even, of twelve, a quarter of them.
     assert!((known[0].loss - 0.772).abs() < 0.01, "{}", known[0].loss);
+    // Three of the eight weeks' twelve surely were, though they weigh less than one.
+    assert!(!known[0].slight());
     assert_eq!(found(&|g| g.by = Some("ai".into())), []);
     assert_eq!(found(&|g| g.deck_print = Some("before".into())), []);
     assert_eq!(found(&|g| g.deck_print = Some("now, as it was printed before".into())), known);

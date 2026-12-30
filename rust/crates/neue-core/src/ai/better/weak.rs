@@ -212,6 +212,14 @@ pub struct Weak {
     pub files: Vec<String>,
 }
 
+impl Weak {
+    /// Whether less than one was surely lost, of those of its own days: next to nothing, though it is something.
+    #[must_use]
+    pub fn slight(&self) -> bool {
+        self.loss * long_to_double(self.kind.days()) / long_to_double(DAYS) < 1.0
+    }
+}
+
 /// What a week took, and what stands proven that was first proven in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Cost {
