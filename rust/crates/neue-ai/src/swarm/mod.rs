@@ -201,6 +201,8 @@ pub enum Moment {
     LoopBegins,
     /// No campaign was seen to run, and the computer is still held awake.
     NoneRuns,
+    /// A unit's crew has ended and its lane is free, and its end is not written yet.
+    UnitEnds,
 }
 
 /// Heavy Swarm, for the app's life.

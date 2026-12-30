@@ -45,6 +45,8 @@ pub(super) struct Runs<'a> {
     pub carried: Option<Draft>,
     pub against: &'a str,
     pub kind: &'a str,
+    /// Its end is a campaign's to write down: until it is, it is among those ending.
+    pub ends: bool,
     /// The campaign step's own pinned model, empty for none, where the connection is a campaign order's step: the order decides
     /// the connection and the pin wins over the worker's route. None for a unit started by hand, which is routed as any worker.
     pub pin: Option<&'a str>,
@@ -199,6 +201,7 @@ impl Swarms {
                 carried: None,
                 against: "",
                 kind: "",
+                ends: false,
                 pin: None,
                 since: self.0.crews.stops(),
                 began: &|_, _| Ok(()),
@@ -392,7 +395,11 @@ impl Swarms {
             crews.cancel(&conversation, &ids[0]);
         }
         outside();
+        if of.ends {
+            held(&self.0.campaigns.ending).insert(of.unit.to_string());
+        }
         drop(at_work);
+        self.0.home.moment(Moment::UnitEnds);
         let crew = crews.of(&conversation).snapshot();
         let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
