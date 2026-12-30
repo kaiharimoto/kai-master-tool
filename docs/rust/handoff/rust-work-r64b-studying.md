@@ -517,9 +517,15 @@ tray's `against` is the nearest), what works differently now (133). Each is a ne
 - **Critic A's reading of the build** (30 December: one must, two shoulds, one could; all are mended): the page shows *Reading* until what is newest is read, so *Read it* never opens the night
   before; the note comes once the report is laid out, and turns a page that is open to it; *See* leaves the page only once the conversation is on screen, else says why; "2 lines of play".
 
-**Next**: critic A's look at that diff, then the kept answers in one last commit.
+- **Critic A said yes** to the whole at `dd96c63a96` (30 December). Their last point is in too: a reading that comes to nothing is said over the page (`90de29b80e`).
+- **The kept answers are `e975888919`, alone**, written by the Rust app on this tree, so the questions' and the goals' stand in it too: eight lanes, three of Ai's conversations, 36 pictures of Ai's panel. What
+  moved: the new tools and folders, the feedback's words, "≈41k" to "≈42k", and the start dialog's *Keep this computer awake*, which came with the night's runs. Whoever joins this leaves it out and
+  writes it anew.
+- **An orchestrator's answer ended because its budget is spent** (hunt/ai, `f53c667bc7`) is logged with `crew_carry_on::SPENT`, and `taking::ended` reads that as "its budget ran out". Read, not
+  run: that commit is not in this tree.
 
-**Tried**: `neue-core --test nights` (36), `neue-ai --test nights` (7), `neue-pages --test nights` (11), over the real engine `neue-runs --lib a_swarm_that_ends`, all of neue-operator, the laws in
+**Tried**: `neue-core --test nights` (36), `neue-ai --test nights` (7), `neue-pages --test nights` (12), over the real engine `neue-runs --lib a_swarm_that_ends`, all of neue-operator, the laws in
 neue-lanes and neue-pages that read these files, clippy over the crates touched, 26 planted mistakes in what was built after the form: 22 noticed at first, the other 4 once tests were added. The pictures were looked at, desk and phone.
-**Not run**: the whole of parity. `ai-words` differs by a deck's folders, `ai-catalogue` and `ai-tiers` by the tray's and the goals' tools, the operator's by `desk_report`: all are written with the last commit.
-`docs/release/STORES.md` is made again there too.
+**Then, on the last commit**: the whole of parity (407 lanes, 71,714 cases, none differing), `neue-pages` its library's tests, `tools`, `ai_shots` and `nights`, and the laws of neue-lanes. Every other picture and
+script of the pages was run just before it and agreed.
+**Not run**: Windows, Mac, Android.
