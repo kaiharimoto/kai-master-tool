@@ -764,4 +764,7 @@ seminar's speech stops a rule only by a plain instruction. That commit is read a
 
 **129's kept answers (`e975888919`): yes**, with `d9c5cf2fe5`'s two lines in `tests/answers.rs`, without which its words' test panics.
 
-Expected: the build of asking first, the scripted night.
+**132: yes, with `9165c135a7`;** the builder's full check ended. **Asking first, the build (`a568edade2`): not yet.** A change to the deck
+leaves the question dead for good, and a reason of Ai's is shown bare among the app's own words. Both are with the builder.
+
+Expected: asking first mended, the scripted night.
