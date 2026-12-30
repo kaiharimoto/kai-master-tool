@@ -16,6 +16,7 @@ pub mod line_reach;
 pub mod line_read;
 pub mod mapper_corroboration;
 pub mod matchup_words;
+pub mod own_line;
 #[allow(clippy::module_inception)]
 pub mod playbook;
 pub mod playbook_edits;

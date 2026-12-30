@@ -516,7 +516,7 @@ read that kind of message; an older phone shows nothing of it. What no reader ha
 
 Ai reads what was answered by `held_questions`, and is told as it asks; it is put in no prompt, which every run would pay for.
 
-**Kai's second answer: the plan, only its judge of guide entries built, and nothing calls it** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
+**Kai's second answer: the plan; its two judges are built, and nothing calls them** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
 question). *Taint means Keep* stands as it is until this is joined.
 
 - **Who judges**: code alone, as the write is put down, from the write itself, the deck's ledger and its prints. `operator_keep::verified` is the
@@ -527,7 +527,11 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **No file decides**: ledger and playbook come by sync, so they say what was asked and never what was found. A line's check is run again here.
 - **Each entry alone**; the proven of a write go in and the rest of it is the one question. **What takes anything out or another's place** is a question whole.
 - **Judged again as it goes in** (its content, and that its place has not changed); at most 20 a deck in a run; **a no holds for the content**, by the check too.
-- To come: a line (the app's own words for its steps, title and board, all else empty: sources, confidence and whom it is against too), the way in and back, and the question.
+- **A line** (`ai/playbook/own_line.rs`): the app's own title, steps and board, read back to be the same, every other field empty (sources, against and its id too), and
+  followed here again. An effect no test has looked at is trusted as everywhere, and the check's note names it; one that spends a card or uses an effect the line does not
+  name is a question. Only first or second, never *either*, as one of them alone is run.
+- To come: the way in (off the window's thread; the write, the place and the deck's print looked at once more; a new id only; a ledger record or the run's check with it),
+  the way back, the app's own form told to Ai as it writes, and the question for the rest.
 - **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
   profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
 - **Undo** is missing for what is kept: `Reviews::undo` takes a waiting write only. It takes one kept by the check too, as long as what it wrote stands.
