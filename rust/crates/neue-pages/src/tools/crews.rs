@@ -71,6 +71,12 @@ pub trait Unit: Send + Sync + Debug {
     ///
     /// As [`Self::drafted`]'s.
     fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String>;
+    /// A decision or a ruling measured, which has no check to put on it: whether it held, and what was found.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::drafted`]'s.
+    fn measured(&self, play: &Play, held: bool, verdict: &str, words: &str, at: i64) -> Result<(), String>;
 }
 
 /// What a write may change, as text just before it ran: a file's name and what it said, none where there was none.

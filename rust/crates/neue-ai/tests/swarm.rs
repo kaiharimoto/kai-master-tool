@@ -27,6 +27,7 @@ use neue_ai::swarm::unit::{RanCheck, Unit};
 use neue_ai::swarm::{Checked, Home, Local, Moment, Swarms, files};
 use neue_ai::traces::Clock as _;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
+use neue_core::ai::brain::brain_checks;
 use neue_core::ai::chat::{Part, ToolResult};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
@@ -153,6 +154,23 @@ impl Home for Desk {
             }
         }
         write(&self.files, &book);
+        Checked::default()
+    }
+
+    fn prove(&self, deck: &str, ids: &[String]) -> Checked {
+        let book = read(&self.files, deck);
+        let proves = held(&self.proves).clone();
+        let mut had = brain_checks::read(self.files.read(&brain_checks::path(deck)).as_deref());
+        for p in book.entries.iter().filter(|p| ids.contains(&p.id)) {
+            let state = if proves.as_ref().is_none_or(|ids| ids.contains(&p.id)) { "measured" } else { "contradicted" };
+            let print = line_print(p);
+            let record = format!(
+                r#"{{"item":"p:{}","kind":"decision","print":"{print}","state":"{state}","why":"Made up.","at":5}}"#,
+                p.id
+            );
+            had = brain_checks::put(&had, plain(&record));
+        }
+        self.files.write(&brain_checks::path(deck), Some(&brain_checks::write(&had))).expect("kept");
         Checked::default()
     }
 
@@ -1197,6 +1215,42 @@ fn a_campaign_waits_for_the_cards() {
     *held(&bed.desk.refuses) = None;
     *held(&bed.desk.cards) = read_them;
     comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
+}
+
+/// A decision's Keep is held to the same: measured again as it is stored, its record kept beside the playbook, and out again where the
+/// person's own replays speak against it.
+#[test]
+fn a_decisions_keep_is_measured_or_taken_back() {
+    let bed = bed();
+    let c = bed.campaign("deck-choice");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let choice = Play {
+        situation: "They open on two answers.".into(),
+        choice: "s h2 m3".into(),
+        why: "It stops the second.".into(),
+        cards: vec!["Made Answer".into()],
+        ..Play { kind: Kind::Decision, ..principle("decision-1") }
+    };
+    let unmeasured = adding(&c, &choice);
+    bed.put(&unmeasured);
+    assert!(bed.judge(&unmeasured).contains("no run behind it"), "no advisor sees one that was not measured");
+
+    let d = checked(Draft { id: "d2".into(), ..unmeasured.clone() });
+    bed.put(&d);
+    *held(&bed.desk.proves) = Some(Vec::new());
+    let said = bed.judge(&d);
+    assert!(said.starts_with("Refused: the check at Keep did not prove decision-"), "{said}");
+    assert!(read(bed.files(), &c.deck).entries.is_empty(), "taken back out");
+
+    let d = Draft { id: "d3".into(), ..d };
+    bed.put(&d);
+    *held(&bed.desk.proves) = None;
+    let said = bed.judge(&d);
+    assert!(said.starts_with("Kept by the advisor: decision-"), "{said}");
+    let kept = read(bed.files(), &c.deck).entries;
+    let records = bed.files().read(&brain_checks::path(&c.deck)).expect("its record");
+    assert!(kept.len() == 1 && records.contains(&format!("p:{}", kept[0].id)));
 }
 
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
