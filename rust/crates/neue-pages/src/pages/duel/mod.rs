@@ -7,7 +7,7 @@
 use crate::effects::asks;
 pub(crate) use library::ai_name;
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use neue_core::board::board_card::DuelPhase;
@@ -117,6 +117,8 @@ pub(crate) struct Duel {
     conceding: bool,
     /// Where the pointer is, in the window's pixels; none for a finger, or out of the page.
     at: Option<(f32, f32)>,
+    /// Whether the table last drawn had the height of the page ([`Duel::beside`]).
+    beside: Cell<bool>,
     /// How far the clock the page is given is ahead of the wall's.
     ahead: Option<i64>,
     /// The card read last, on a phone.
@@ -163,12 +165,20 @@ impl Duel {
         let [left, top, right, bottom] = drawn.placed.whole(TABLE)?;
         let d = drawn.density;
         let size = ((right - left) / d, (bottom - top) / d);
-        self.laid(app, duels, size, (left as i32, top as i32), d)
+        self.laid(app, duels, size, (left as i32, top as i32), d, self.beside.get())
     }
 
-    /// The table laid out `size` dp big, with the dice lying out on it.
-    fn laid(&self, app: &App, duels: &Duels, size: (f32, f32), at: (i32, i32), density: f32) -> Option<Scene> {
-        let mut scene = Scene::of(app, duels, size, at, density, self.riffle(app, duels))?;
+    /// The table laid out `size` dp big, with the dice lying out on it; `beside` as [`Scene::of`] has it.
+    fn laid(
+        &self,
+        app: &App,
+        duels: &Duels,
+        size: (f32, f32),
+        at: (i32, i32),
+        density: f32,
+        beside: bool,
+    ) -> Option<Scene> {
+        let mut scene = Scene::of(app, duels, size, at, density, self.riffle(app, duels), beside)?;
         let mut dice = self.dice.borrow_mut();
         dice.see(&scene.state, duels.replay.is_some());
         scene.out = dice.out(&scene.stage);
@@ -219,7 +229,8 @@ impl Duel {
             return false;
         }
         let d = kit.density;
-        let laid = self.laid(app, duels, (room.width as f32 / d, room.height as f32 / d), (room.left, room.top), d);
+        let size = (room.width as f32 / d, room.height as f32 / d);
+        let laid = self.laid(app, duels, size, (room.left, room.top), d, true);
         laid.is_some_and(|scene| scene.layout.inspector.is_some_and(|card| card.width >= INSPECTOR_MIN))
     }
 
@@ -248,7 +259,8 @@ impl Duel {
     ) -> Option<Node> {
         let d = kit.density;
         let dp = (size.0 as f32 / d, size.1 as f32 / d);
-        let mut scene = self.laid(app, duels, dp, at, d)?;
+        self.beside.set(beside);
+        let mut scene = self.laid(app, duels, dp, at, d, beside)?;
         let rows = Self::rows_beside(kit, app, duels, &mut scene, beside);
         duels.layout.replace(Some(scene.layout.clone()));
         let view = self.view(kit, app, duels, &scene);

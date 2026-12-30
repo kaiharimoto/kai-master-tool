@@ -29,6 +29,7 @@ use super::duels::Duels;
 use super::rails::keys;
 use super::scene::seen_box;
 use super::table::{Layers, View};
+use crate::builder::Form;
 use crate::parts;
 use crate::shell::App;
 use crate::shell::Row;
@@ -292,7 +293,8 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let s = v.state();
     let short = v.layout().phases_compact();
     let own = v.layout().phase_boxes();
-    let low = own.iter().any(|b| b.slot.height < PHASE_MIN);
+    // Nor are their own boxes as tall as two lines on a phone lying down.
+    let low = v.app.builder.form == (Form::Phone { tall: false }) || own.iter().any(|b| b.slot.height < PHASE_MIN);
     let (boxes, lines) = if short && (enlarged(v) || low) { boxes_by_words(v.layout()) } else { (own, 2) };
     let ends = if s.solo { "Next turn" } else { "End turn" };
     // One size for the whole column, the longest of its words the one that decides.
