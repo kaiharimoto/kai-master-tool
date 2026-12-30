@@ -35,8 +35,7 @@ import threading
 import time
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-# Where day_six.py is until the rewrite's tools are put away, and where it is then.
-sys.path[:0] = [f"{ROOT}/tools/rewrite", f"{ROOT}/tools/release"]
+sys.path.insert(0, f"{ROOT}/tools/rewrite")
 import day_six  # noqa: E402
 from day_six import APP, Gone  # noqa: E402
 

@@ -209,11 +209,8 @@ fn a_walk_that_keeps_pictures_of_the_app_itself_takes_the_network_away_first() {
     let fetches = ["tools/android/rehearse-update.sh", "tools/release/update-on-android.py"];
     for (path, host) in fetches.iter().flat_map(|path| neue_net::HOSTS.map(|host| (path, host))) {
         let text = read(path);
-        let shut = |line: &str| {
-            line.split_once('=').is_some_and(|(name, of)| {
-                name.trim_end() == "SHUT" && [format!(" {host} "), format!("\"{host}\"")].iter().any(|h| of.contains(h))
-            })
-        };
+        let named = [format!(" {host} "), format!("\"{host}\"")];
+        let shut = |line: &str| line.starts_with("SHUT") && named.iter().any(|name| line.contains(name));
         assert!(text.lines().any(shut), "{path}: {host} is not shut");
     }
 }
