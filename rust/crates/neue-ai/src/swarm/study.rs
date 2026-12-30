@@ -336,6 +336,7 @@ impl Swarms {
         self.save_draft(&start)?;
         let unit = Arc::new(unit);
         held(&self.0.units).insert(conversation.clone(), unit.clone());
+        self.works(of.unit);
         let at_work = AtWork { swarms: self, unit: unit.clone() };
         let cut = || {
             let crew = crews.of(&conversation).snapshot();

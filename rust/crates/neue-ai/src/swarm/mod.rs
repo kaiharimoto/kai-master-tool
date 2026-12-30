@@ -15,6 +15,7 @@ pub mod keeper;
 mod land;
 mod looks;
 pub mod measures;
+mod places;
 pub mod review;
 pub mod scheduler;
 pub mod study;
@@ -201,6 +202,8 @@ pub enum Moment {
     LoopBegins,
     /// No campaign was seen to run, and the computer is still held awake.
     NoneRuns,
+    /// A unit was begun, and nothing of it is at work yet.
+    UnitBegins,
     /// A unit's crew has ended and its lane is free, and its end is not written yet.
     UnitEnds,
 }
