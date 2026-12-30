@@ -932,6 +932,12 @@ fn a_yes_to_a_plan_is_spent_once_it_is_done() {
     let answered = |tray: &Tray| telling::held(tray, &Held::Answered(State::Yes, id.clone()));
     assert!(answered(&yes).ends_with("Go by the plan that stands until it is done."));
     assert!(answered(&done(&tray, &id, 2)).ends_with("Go by it."));
+    let (words, of) = held(&none, &ask(CLAIM), 1);
+    let words = says(&words, &of, true, "", 2);
+    assert!(
+        telling::line(&words, words.get(&of).expect("it")).ends_with("the person said yes"),
+        "a yes to words alone"
+    );
     let failed = asking::became(&yes, &id, &Became::Failed("It moved.".into()), &Here { now: 3, ..DESK });
     assert_ne!(key(&failed, &first), key(&none, &first), "what could not be done answers nothing");
     let told = telling::known(&failed).expect("told");
