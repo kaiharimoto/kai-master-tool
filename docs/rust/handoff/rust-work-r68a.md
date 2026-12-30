@@ -593,4 +593,7 @@ Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
   Claude, so a start is refused where any connection the panel's own orders would ask is Codex.
 - **Known and left**: a root that waits for its agents reads a note as that wait ends (thirty minutes at most), since waking it is the
   orchestrator's own (127). A note to a task that ends unread is not told; to a root it is.
+- **After critic A's reading**: kai's pause stands against an end and a new start too; a mark or a Go on led as Claude's wakes no part that
+  rests (`rests.rs`, `last`); one Go on in six hours after a pause since nobody could do the work.
+- **To weigh**: Codex is looked for as a campaign starts or goes on; a Codex connection added later is asked all the same.
 - **Left**: the goal (`op goal`, once 127's record is read).
