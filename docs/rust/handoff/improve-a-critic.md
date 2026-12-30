@@ -777,4 +777,6 @@ before any of this, on the lead's line too: the lead has it, for a number.
 
 **Asking first, fitted to the tray reviewer B passed (`a09a8a6610`, siding's part): yes.**
 
+**B1446 for the lead's line (`2b895dc55d`, a patch on `1883c26c35`): yes**, tried with the mend and without it.
+
 Expected: improve-a's kept answers, the scripted night.
