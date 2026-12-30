@@ -2008,3 +2008,6 @@ decisions are at the top of each section, each with its date (UTC).
   - The first mend made a refused place "something", and whoever looks for a free name then looked for ever, on the window's thread. hunt/platform mended that for replays and libraries set aside after the lead asked; the lead found the same for a new World and a seminar's start and mended both.
     Each test hangs on the code as it was.
   - B1424 (`sync/seen.json`) was found by Reviewer A by reading. Mended in Rust by the lead as the others are: asked for three times, then the sync ends. Its test falls without the mend. It is left in Kotlin, as B1420 and B1421 are; B1425 is a row in both.
+- **30 December, 03:15 UTC. kai's week does not wait for Android's new key.** The last Kotlin release, 1.90.n and 2.0.0 are signed by the key of today unless kai's print is there before; each of them goes over the other. The new key then comes in a release of its own, after 2.0.0. It was to be first
+  of all, for a phone that has taken it refuses every app without it; that holds as before, and is why it is never put into the week's own build.
+- Four searches for a free name (a replay, a World, a seminar, a library set aside) end after a hundred looks and open no file (Reviewer A: a thousand reads of refused files are some 20 seconds with the window still).
