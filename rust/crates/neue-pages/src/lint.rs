@@ -10,12 +10,15 @@ use std::cell::RefCell;
 use neue_core::ai::brain::brain_items;
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::evidence::evidence::Source;
-use neue_core::ai::lint::claim::{self, Claim};
+use neue_core::ai::lint::claim::{self, Claim, Move};
 use neue_core::ai::lint::rule::{self, EVERY, Rules};
 use neue_core::ai::lint::standing::{self, Held, Judged, Kept};
 use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::seminar::{seminar, seminar_codec};
 use neue_core::json::{Element, Object, to_text};
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
+use neue_core::siding::deck_siding::{SidePlan, Turn};
 
 use crate::library::now;
 use crate::shell::App;
@@ -151,11 +154,28 @@ impl Deck {
         Ok(())
     }
 
+    /// That Ai saved `plan` at `place`.
+    pub(crate) fn saved(&mut self, app: &App, place: &str, plan: &Move) {
+        self.own.wrote(place, plan, now());
+        let _ = self.keep(app, "", "");
+    }
+
     /// The rules as whoever writes for the deck is told them.
     pub(crate) fn brief(&self, app: &App) -> String {
         let of = |rules: &Rules| standing::brief(rules, &self.held, &app.builder.cards, TOLD);
         [of(&self.own), of(&self.every)].into_iter().filter(|b| !b.is_empty()).collect::<Vec<_>>().join("\n")
     }
+}
+
+/// A plan's moves by its cards' names.
+pub(crate) fn moves_of(cards: &CardIndex, turn: Turn, plan: &SidePlan) -> Move {
+    let each = |ids: &[CardId]| ids.iter().filter_map(|id| cards.by_id(*id)).map(|c| c.name.clone()).collect();
+    Move { going: claim::turn(Some(turn)).into(), out: each(&plan.out), into: each(&plan.into) }
+}
+
+/// Where a plan stands: its matchup and its turn.
+pub(crate) fn plan_at(matchup: &str, turn: Turn) -> String {
+    format!("{matchup}:{}", claim::turn(Some(turn)))
 }
 
 /// A call of a tool on `deck` as it is kept with the rule that refused it, with whether it may come back with no press of the

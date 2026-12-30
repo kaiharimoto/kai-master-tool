@@ -8,7 +8,8 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 | **The form**: a rule as data, its five kinds, when one counts, how two devices' copies join | `neue-core/src/ai/lint/`, `ai/rules/<deck>.json` | Built |
 | **The refusal**: every door Ai writes through asks it | `KeepGates` (G14), `playbook_write`, `set_siding_plan`, the guide's writer, the deck's notes | Built |
 | **The list** the person sees, with Off and Undo | Ai's brain, what it knows of a deck, *Rules*; `neue-pages/src/lint/by_hand.rs` | Built |
-| ***Never again*** on what Ai wrote, and mistakes noticed by code | Siding, the playbook | Next |
+| ***Never again*** on what Ai wrote | Siding, on a plan as Ai saved it; the brain, on an entry; `neue-pages/src/ai/again.rs` | Built |
+| **Ai fills in the form**, and code notices mistakes | a tool that only drafts; the engine, the fact-check, an undo | Next |
 | **Asking first**: Ai asks before it changes a siding plan that exists, both side by side | 126's question tray holds the question | After 126's form is read |
 
 ## The form
@@ -68,3 +69,13 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **What an agent or a study wrote waits for the person's press on it**, since it may rest on words from outside the app. That press is their Keep.
 - **A number that was proved in the conversation it came from** needs its proof anew, so such an entry may be refused as it comes back, and that is said.
 - **The person alone sets a rule's hand.** A test reads the sources: no tool, no action and nothing of the operator's names it.
+
+## Never again
+
+- **The person says what was wrong**, and the narrowest is offered first: one card, against this deck, on this turn. The whole exchange, everyone and both turns are a
+  press away. Of an entry: something it says of a card, a card whose claims need proof, a source, or a phrase.
+- **A plan is known for Ai's while it stands as Ai saved it.** The rules file keeps a print of each plan Ai saved, so nothing is added to the siding of a deck. A plan the
+  person changed is theirs, and has nothing to press.
+- **What is written already stays** until the person changes it: a rule only refuses.
+- **Sided so by hand, a rule against it stops at once**, and a note says which. Only what that change brought in counts, so a card taken back stops nothing.
+- **A rule that waits says so as it is made**, and why: the person's earlier words are against it, or a run is.

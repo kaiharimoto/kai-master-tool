@@ -1053,3 +1053,29 @@ fn what_is_taken_back_is_not_said() {
         assert!(refused(&out, told), "{told}");
     }
 }
+
+/// Which cards a text names, as they are printed; and a plan of Ai's is known for Ai's while it stands as it was saved, on both devices.
+#[test]
+fn a_plan_ai_saved_is_known_until_it_is_changed() {
+    let cards = cards();
+    assert_eq!(forms::named("Hold Lantern Fox. fox and Fox Den, then Lantern Fox again.", &cards), [FOX, "Fox Den"]);
+    let of = |going: &str, out: &[&str]| Move { going: going.into(), out: names(out), into: names(&[KITE]) };
+    let mut rules = Rules::default();
+    rules.wrote("m-1:second", &of(claim::SECOND, &[FOX, REED]), 5);
+    assert!(rules.is_ais("m-1:second", &of(claim::SECOND, &[REED, FOX])), "in any order");
+    for (place, plan) in [
+        ("m-1:second", of(claim::SECOND, &[FOX])),
+        ("m-1:second", of(claim::SECOND, &[FOX, FOX, REED])),
+        ("m-1:second", of(claim::FIRST, &[FOX, REED])),
+        ("m-2:second", of(claim::SECOND, &[FOX, REED])),
+    ] {
+        assert!(!rules.is_ais(place, &plan), "{place} {plan:?}");
+    }
+    assert_ne!(rule::plan_print(&of("", &[FOX])), rule::plan_print(&of("", &[REED])));
+    let old = rule::write(&rules).expect("written");
+    rules.wrote("m-1:second", &of(claim::SECOND, &[FOX]), 6);
+    let new = rule::write(&rules).expect("written");
+    let one = rule::merge(None, &old, &new);
+    assert_eq!((one.as_deref(), rule::merge(None, &new, &old).as_deref()), (Some(new.as_str()), Some(new.as_str())));
+    assert!(!rule::write(&Rules::default()).expect("written").contains("wrote"), "nothing where there is nothing");
+}

@@ -6,9 +6,10 @@
 //! comes back by a press on it alone, which is the person's Keep of it.
 
 use neue_core::ai::chat::{AiSession, MODE_WRITE};
+use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::lint::forms;
-use neue_core::ai::lint::rule::{self, OFF, Refused, Reminder, Rule, Rules, UNDONE};
-use neue_core::ai::lint::standing::{self, Standing};
+use neue_core::ai::lint::rule::{self, Mistake, OFF, PERSON, Refused, Reminder, Rule, Rules, Says, UNDONE};
+use neue_core::ai::lint::standing::{self, Made, Standing};
 use neue_core::ai::report::book::guide_book;
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlin;
@@ -152,6 +153,58 @@ pub(crate) fn set(app: &mut App, deck: &str, (every, id): (bool, &str), hand: Ha
     Ok(said)
 }
 
+/// The person marked something of Ai's wrong: a rule made of it, theirs. What it says and how it stands, in words.
+///
+/// # Errors
+///
+/// It is no rule, and why; nothing was changed.
+pub(crate) fn make(app: &App, deck: &str, says: Says, mistake: Mistake, for_every: bool) -> Result<String, String> {
+    let all = of(app, deck).map_err(|_| unreadable())?;
+    // The first rule of a deck finds nothing read yet of what it is to be held to.
+    let held = super::held(app, deck);
+    let cards = &app.builder.cards;
+    let sentence = forms::sentence(&says);
+    let home = forms::home(&says, cards, deck, for_every).to_string();
+    let mut rules = if home == EVERY { all.every } else { all.own };
+    let (Made::New(id) | Made::Again(id) | Made::Refused(id)) =
+        standing::make(&mut rules, says, PERSON, mistake, &held, cards)?;
+    let stands = rules.rule(&id).map(|r| standing::stands(r, &held, cards));
+    files::write(app, &rule::path(&home), &rule::write(&rules).map_err(|why| why.what)?)?;
+    Ok(match stands {
+        Some(Standing::Waits { why, .. }) => {
+            format!("The rule waits: {why}. It is in Ai\u{2019}s brain, under the deck\u{2019}s rules.")
+        }
+        _ => sentence,
+    })
+}
+
+/// The person sided it so themselves, from `before` to `after`: whichever rules refuse what they did now and did not before stop at
+/// once. Those rules, each as its sentence.
+pub(crate) fn sided(app: &App, deck: &str, before: &Claim, after: &Claim) -> Vec<String> {
+    let cards = &app.builder.cards;
+    let mut stopped = Vec::new();
+    for home in [deck, EVERY] {
+        let said = changed(app, home, |rules| {
+            let news: Vec<String> = rules
+                .rules
+                .iter()
+                .filter(|(_, r)| r.hand.is_empty() && !forms::refuses(&r.says, before, cards))
+                .map(|(id, _)| id.clone())
+                .collect();
+            let mut now_so = rules.clone();
+            let ids = standing::right(&mut now_so, after, ("you sided it so yourself", false), cards, now());
+            let ids: Vec<&String> = ids.iter().filter(|id| news.contains(id)).collect();
+            for id in &ids {
+                rules.put(id, now_so.rule(id)?.clone());
+            }
+            let said = |id: &&String| rules.rule(id).map(|r| forms::sentence(&r.says));
+            (!ids.is_empty()).then(|| ids.iter().filter_map(said).collect::<Vec<_>>())
+        });
+        stopped.extend(said.unwrap_or_default());
+    }
+    stopped
+}
+
 /// Whether what was refused may come back with no press on it: the conversation on the panel wrote it, and no agent and no study.
 fn by_itself(held: &str) -> bool {
     matches!(parse(held), Ok(Element::Object(call)) if call.get("byItself").and_then(Element::content) == Some("true"))
@@ -291,7 +344,7 @@ pub(crate) fn forget(app: &App, deck: &str, (every, id): (bool, &str)) -> Result
 mod tests {
     use neue_core::ai::crew::agent_role;
     use neue_core::ai::lint::claim;
-    use neue_core::ai::lint::rule::{Mistake, PERSON, Says, WORDS};
+    use neue_core::ai::lint::rule::WORDS;
     use neue_core::deck::deck_groups_codec::StoredGroups;
     use neue_core::model::card::{Card, CardId};
     use neue_core::model::deck::Deck;

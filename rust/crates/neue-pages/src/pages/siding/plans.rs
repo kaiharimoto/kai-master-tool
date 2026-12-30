@@ -3,12 +3,12 @@
 
 use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{SidePlan, Turn, balance_words, counted};
-use neue_kit::kit::Role;
+use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::{IN, OUT, Sheet, TURN, WHY, holds};
+use super::{AGAIN, IN, OUT, Sheet, TURN, WHY, holds};
 use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
@@ -47,6 +47,12 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
         Modifier::Press(if active { press } else { press.caption("Side this turn") }),
     ]);
     let mut parts = vec![head];
+    // Over the cards: under the reason it would be out of sight.
+    if sheet.model.is_ais(turn) {
+        let again = kit.action("Never again", ActionStyle::default()).pressing(Press::new(format!("{AGAIN}{at}")));
+        let row = vec![kit.label(&format!("{} chose this", sheet.app.assistant()), true), again];
+        parts.push(Node::row(kit.px(8.0), Bias::CENTER, row));
+    }
     parts.extend(sheet.effect(turn, &plan).map(|words| {
         let words = kit.nu_text(&words, Role::Text, kit.colors.ink, Some(2), TextAlign::Left);
         words.with(Modifier::Padding(0, kit.px(4.0), 0, 0))

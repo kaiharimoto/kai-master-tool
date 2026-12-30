@@ -17,6 +17,7 @@ use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::lint;
 use neue_pages::tools::{Caller, Host};
+use neue_pages::webs::Webs;
 use serde_json::{Value, json};
 
 const FOE: &str = "The made-up foe";
@@ -465,5 +466,160 @@ fn no_tool_and_no_action_sets_a_rules_hand() {
     assert_eq!(uses("standing::yes("), ["lint/by_hand.rs"]);
     for of in ["by_hand::set(", "by_hand::put_back(", "by_hand::forget("] {
         assert_eq!(uses(of), ["ai/memory/ruled.rs"], "{of}");
+    }
+    assert_eq!(uses("by_hand::make("), ["ai/again.rs"]);
+    assert_eq!(uses("by_hand::sided("), ["pages/siding/mod.rs"]);
+    let mut opens = uses("Again::new(");
+    opens.sort_unstable();
+    assert_eq!(opens, ["ai/memory/brain.rs", "pages/siding/mod.rs"]);
+}
+
+// ---- never again -----------------------------------------------------------------------------------------------------------
+
+impl Room {
+    /// Siding open on this deck against the foe, going second.
+    fn sides(&mut self) {
+        let deck = self.deck.clone();
+        self.w.hands.app.with(|webs: &mut Webs, app| {
+            webs.side(app, &deck, None);
+            webs.editor.turn = neue_core::siding::deck_siding::Turn::Second;
+        });
+        self.settles();
+    }
+}
+
+/// A plan Ai saved is marked wrong where it stands: the one card first, for this matchup and turn, in the person's own words. From then
+/// on Ai is refused it, and a plan of the person's own has nothing to press.
+#[test]
+fn a_plan_of_ais_is_marked_wrong_on_siding() {
+    let mut r = Room::new();
+    let plan = r.plan(FOE, &r.out);
+    assert!(!r.asked("set_siding_plan", &r.plan(FOE, &r.other)).is_error);
+    r.sides();
+    assert!(r.w.has("siding:again:1"));
+    // Saved while the page is open, the newer one is known for Ai's as well.
+    assert!(!r.asked("set_siding_plan", &plan).is_error);
+    assert!(r.w.has("siding:again:1") && !r.w.has("siding:again:0"), "{:?}", r.w.said());
+    r.press("siding:again:1");
+    let one = format!("Never side out {}", r.out);
+    assert!(r.w.says(&one) && r.w.says("Never this whole exchange") && r.w.says(&format!("Against {FOE}")));
+    r.press("again:why");
+    r.w.typed("It stops them.");
+    r.press("again:done");
+    let rules = r.rules(&r.deck);
+    let [(_, made)] = rules.rules.as_slice() else { panic!("{rules:?}") };
+    assert_eq!((made.from.as_str(), made.mistakes[0].why.as_str()), (rule::PERSON, "It stops them."));
+    assert_eq!((made.says.out.as_slice(), made.says.into.len()), (std::slice::from_ref(&r.out), 0));
+    assert_eq!((made.says.against.as_str(), made.says.going.as_str()), (FOE, claim::SECOND));
+    let said = r.asked("set_siding_plan", &plan);
+    assert!(said.is_error && said.content.contains("(It stops them.)"), "{}", said.content);
+    // Another matchup is left to the other checks; for everyone and both turns it is not.
+    assert!(!r.asked("set_siding_plan", &r.plan("Another foe", &r.out)).is_error);
+    r.press("siding:again:1");
+    r.press("again:against");
+    r.press("again:turns");
+    r.press("again:done");
+    let mut first = r.plan("A third foe", &r.out);
+    first["turn"] = json!("first");
+    assert!(r.asked("set_siding_plan", &first).is_error, "for both turns now");
+}
+
+/// A plan with the card in it already is changed by hand elsewhere: that says nothing of the rule.
+#[test]
+fn another_change_to_the_same_plan_stops_no_rule() {
+    let mut r = Room::new();
+    let mut plan = r.plan(FOE, &r.out);
+    plan["turn"] = json!("first");
+    assert!(!r.asked("set_siding_plan", &plan).is_error);
+    let id = r.never_out();
+    r.sides();
+    r.press("siding:card:side:1");
+    let siding = r.sided();
+    assert!(siding.contains(&r.out), "{siding}");
+    assert!(!r.w.has("siding:again:0"), "it was changed");
+    assert!(r.rules(&r.deck).rule(&id).expect("it").stopped.is_none());
+}
+
+/// The person sides it so themselves: the rule that says never to stops at once, and they are told. Their own plan is no plan of Ai's.
+#[test]
+fn siding_it_by_hand_stops_the_rule_against_it() {
+    let mut r = Room::new();
+    let other = r.other.clone();
+    assert!(!r.asked("set_siding_plan", &r.plan(FOE, &other)).is_error);
+    let id = r.never_out();
+    r.sides();
+    assert!(r.w.has("siding:again:1"));
+    let counts = |r: &Room| r.rules(&r.deck).rule(&id).expect("it").stopped.is_none();
+    // Another card taken back is no word against it.
+    let builder = &r.w.hands.app.builder;
+    let id_of = |name: &str| builder.cards.by_name(name).expect("a card").id.0;
+    let taken = id_of(&other);
+    r.press(&format!("siding:out:1:{taken}:0"));
+    assert!(counts(&r) && !r.w.has("siding:again:1"), "changed, it is not Ai's any more");
+    r.press("siding:card:main:0");
+    assert!(!counts(&r), "{:?}", r.w.said());
+    assert!(r.w.mentions("Stopped, since you sided it so yourself: Never side out"), "{:?}", r.w.said());
+    assert!(!r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error);
+}
+
+/// An entry Ai learned is marked wrong in the brain: what it says of a card, or a phrase; the rules beside it have it at once.
+#[test]
+fn an_entry_of_ais_is_marked_wrong_in_the_brain() {
+    let mut r = Room::new();
+    let entry = json!({ "op": "add", "entry": { "kind": "principle", "title": "Hold it", "sources": ["a forum"],
+        "body": format!("{} can be used twice in one turn, so hold it for their second monster.", r.out) } });
+    assert!(!r.asked("playbook_write", &entry).is_error);
+    let own = json!({ "op": "add", "entry": { "kind": "principle", "title": "My own", "sources": ["the person, 2026-12-30"],
+        "body": "Hold the first card for their second monster, and never for their first." } });
+    r.asked("playbook_write", &own);
+    let book = r.read(&format!("playbooks/{}.json", r.deck)).expect("a playbook");
+    let mut book: Value = serde_json::from_str(&book).expect("JSON");
+    // As the app keeps what the person said in a conversation.
+    let mine =
+        book["entries"].as_array_mut().expect("entries").iter_mut().find(|e| e["title"] == "My own").expect("it");
+    (mine["confidence"], mine["sources"]) = (json!("STATED"), json!([{ "ref": "the person, 2026-12-30" }]));
+    r.put(&format!("playbooks/{}.json", r.deck), &book.to_string());
+    hands::open_brain(&mut r.w.hands.app, &format!("brain/{}", r.deck));
+    r.settles();
+    let marks = r.w.does("ai:again:");
+    assert_eq!(marks.len(), 1, "what the person said themselves is no mistake of Ai's: {:?}", r.w.said());
+    let mark = format!("ai:again:{}", marks[0]);
+    r.press(&mark);
+    let label = format!("Something it says of {} is not true", r.out);
+    // The first of them, and the words it is about are asked for.
+    r.press("again:pick:3");
+    assert!(r.w.has("again:words") && r.w.says("Some words are never to be written"));
+    r.press("again:pick:0");
+    assert!(r.w.says(&label), "{:?}", r.w.said());
+    assert!(r.w.why_not("again:done").is_some(), "the words first");
+    r.press("again:words");
+    r.w.typed("is used once a week");
+    r.press("again:done");
+    assert!(r.w.mentions("this rule would not have stopped the mistake"), "{:?}", r.w.said());
+    r.press("again:words");
+    (0..19).for_each(|_| r.w.key("backspace"));
+    r.w.typed("can be used twice");
+    r.press("again:done");
+    assert!(r.w.says("Rules (1)"), "{:?}", r.w.said());
+    let wrong = json!({ "op": "add", "entry": { "kind": "principle", "title": "Again", "sources": ["a replay"],
+        "body": format!("{} can be used twice in a turn, which is why it is the best opener here.", r.out) } });
+    let said = r.asked("playbook_write", &wrong);
+    assert!(said.content.contains("Not true of"), "{}", said.content);
+}
+
+/// The dialog is whole on a phone held either way.
+#[test]
+fn never_again_is_reached_on_a_phone() {
+    let mut r = Room::new();
+    let plan = r.plan(FOE, &r.out);
+    assert!(!r.asked("set_siding_plan", &plan).is_error);
+    r.sides();
+    r.press("siding:again:1");
+    let lying = (Form::Phone { tall: false }, (800, 360));
+    let upright = (Form::Phone { tall: true }, (360, 740));
+    for (form, size) in [lying, upright, (Form::Tablet, (800, 1280))] {
+        for name in ["again:pick:1", "again:against", "again:why", "again:done", "again:cancel"] {
+            r.w.hands.brings(form, size, 1.3, name);
+        }
     }
 }

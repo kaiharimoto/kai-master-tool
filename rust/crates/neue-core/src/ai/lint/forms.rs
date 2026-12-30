@@ -251,6 +251,15 @@ pub(super) fn refusal(says: &Says, why: &str) -> String {
     format!("a rule of this deck refuses it: {}{why}", sentence(says))
 }
 
+/// The cards named in words, as they are printed, each once.
+#[must_use]
+pub fn named(text: &str, index: &CardIndex) -> Vec<String> {
+    let all = sentences(std::iter::once(&text.to_string()), index);
+    let each =
+        all.iter().flat_map(|s| s.names.iter().filter(|n| n.2).map(|(from, to, _)| s.words[*from..*to].join(" ")));
+    distinct(each.filter_map(|name| index.by_name(&name)).map(|card| card.name.clone()))
+}
+
 /// Whether what a rule says refuses `c`. Its words alone are read, and in doubt it does not.
 #[must_use]
 pub fn refuses(s: &Says, c: &Claim, index: &CardIndex) -> bool {

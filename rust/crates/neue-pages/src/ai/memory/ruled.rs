@@ -39,6 +39,11 @@ impl Rulebook {
         Self { deck: deck.to_string(), all: by_hand::listed(app, deck), shown: false, note: None }
     }
 
+    /// They are read again.
+    pub fn look(&mut self, app: &App) {
+        self.all = by_hand::listed(app, &self.deck);
+    }
+
     /// Whether the list stands in the place of what is known.
     pub fn shown(&self) -> bool {
         self.shown
@@ -75,7 +80,7 @@ impl Rulebook {
             return;
         };
         self.note = Some(said.unwrap_or_else(|why| format!("Not done: {why}"))).filter(|w| !kotlin::is_blank(w));
-        self.all = by_hand::listed(app, &self.deck);
+        self.look(app);
     }
 
     /// What stands over the list: its own action, and what came of the last press.
