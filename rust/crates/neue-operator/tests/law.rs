@@ -96,6 +96,7 @@ fn its_tools_are_not_ais() {
         names::RESTART,
         names::LAB,
         names::CAMPAIGN,
+        names::GOAL,
     ];
     assert_eq!(acts.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), named);
     assert!(acts.iter().all(|t| names::operate().contains(t)));

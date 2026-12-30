@@ -14,12 +14,16 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile::{self, FREE_HAND, OVERNIGHT, RunProfile, STUDY};
 use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager;
-use neue_core::ai::goal::record::{self, AI, APP, CLAUDE, DROPPED, GoalBook, MET, OPEN};
+use neue_core::ai::goal::record::{self, AI, APP, CLAUDE, DONE, DROPPED, GoalBook, MET, OPEN, PLAN, Wanted};
 use neue_core::ai::operator_words;
 use neue_core::model::deck::Deck;
+use neue_core::operator::goal_seat::{self, Said};
+use neue_core::operator::held_questions::Told;
 use neue_core::search::card_index::CardIndex;
 use neue_pages::ai::{AiState, hands};
+use neue_pages::goals;
 use neue_pages::library;
+use neue_pages::operator::{self, AtDesk, View};
 
 use crate::crews::tests::{Room, Says};
 use crate::table_tests::cards;
@@ -455,4 +459,91 @@ fn a_night_of_reading_goes_on_while_what_it_reads_is_new() {
     assert_eq!(cues.len(), 4, "one after each new card: {cues:#?}");
     assert!(cues.iter().all(|t| t.text().contains("what you read last was new")));
     assert_eq!(book(&room, &id), None, "it may write nothing, and works on no goals");
+}
+
+/// Claude at the desk, as a test hears what it is told.
+#[derive(Default)]
+struct Hears(Mutex<Vec<(String, String)>>);
+
+impl AtDesk for Hears {
+    fn view(&self) -> View {
+        View::default()
+    }
+    fn address(&self, _: i32) -> String {
+        String::new()
+    }
+    fn command(&self, _: i32, _: &str) -> String {
+        String::new()
+    }
+    fn token(&self) -> Option<String> {
+        None
+    }
+    fn regenerate(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn dismiss(&self, _: &str) {}
+    fn keeps_running(&self) -> bool {
+        false
+    }
+    fn tunnels(&self) -> bool {
+        false
+    }
+    fn test(&self) {}
+    fn tells(&self, kind: &'static str, told: Vec<Told>) {
+        self.0.lock().expect("held").extend(told.into_iter().map(|t| (kind.to_string(), t.words)));
+    }
+}
+
+/// A goal Claude set from its seat (improvement 130) is worked on by the night here, and by none where it only came by a sync; Claude hears of
+/// each that is over, and what the night proved is what moved between the two.
+#[test]
+fn a_goal_claude_set_is_worked_on_here_and_claude_hears_how_it_ended() {
+    let on: Arc<Mutex<String>> = Arc::default();
+    let its = on.clone();
+    let mut room = room(move |_, last| {
+        let deck = its.lock().expect("held").clone();
+        match () {
+            () if last.contains("\"role\":\"tool\"") => Says::Words("Done."),
+            () if last.contains("Side against Bells") => sided(&deck, "Bells"),
+            () => Says::Words("I looked at it."),
+        }
+    });
+    let id = deck(&mut room);
+    on.lock().expect("held").clone_from(&id);
+    let claude = Arc::new(Hears::default());
+    operator::stands(&mut room.host.app, claude.clone());
+    let set = |room: &mut Room, name: &str, words: &str| {
+        let proves = Some(vec![Wanted { kind: PLAN.into(), of: String::new(), count: 1 }]);
+        let says = Said { words: Some(words.into()), why: None, proves };
+        goals::changed_at_the_desk(&mut room.host.app, &id, |book, parts, _| {
+            goal_seat::set(book, name, &says, parts, 1_000)
+        })
+        .expect("set")
+    };
+    let theirs = set(&mut room, "elsewhere", "Side against Lamps");
+    // As if it had come from another device: the book says it, and nothing here does.
+    room.root.write("ai/run/goals.json", b"{}").expect("written");
+    set(&mut room, "here", "Side against Bells");
+    let talk = begins(&mut room, overnight(&id));
+    why_over(&mut room, &talk);
+    let book = book(&room, &id).expect("the deck's goals");
+    assert_eq!((book.goals["here"].state.as_str(), book.goals["here"].tried.len()), (DONE, 1));
+    assert_eq!(book.goals["elsewhere"], theirs.goals["elsewhere"], "nobody worked on it here");
+    let told = claude.0.lock().expect("held").clone();
+    assert!(told.iter().all(|(kind, _)| kind == "goal"), "{told:?}");
+    let of = |words: &str| told.iter().filter(|(_, said)| said.contains(words)).count();
+    assert_eq!(
+        (of("is reached: \u{201c}Side against Bells\u{201d} (here, set by you)"), of("Lamps")),
+        (1, 0),
+        "{told:?}"
+    );
+    assert_eq!(
+        (of("is dropped: \u{201c}Learn the lanterns\u{201d}"), of("found nothing left to do")),
+        (1, 1),
+        "{told:?}"
+    );
+    let proved = book.goals.values().flat_map(|g| g.tried.values()).map(|p| p.found.len()).sum::<usize>();
+    let crews = room.runs.crews();
+    let moved = usize::try_from(crews.moved(&talk) - crews.kept_work(&talk)).expect("more");
+    assert!(proved >= 1 && moved == proved, "{moved} of {proved}");
 }

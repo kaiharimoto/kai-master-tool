@@ -18,7 +18,7 @@ use neue_core::ai::crew::{crew_awake, crew_clearing, crew_history, crew_log, cre
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::feedback;
-use neue_core::ai::goal::{manager, record};
+use neue_core::ai::goal::{asked, manager, record};
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::predict::predictions;
 use neue_core::ai::proposals::proposals;
@@ -127,6 +127,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/schedules.json", Whole, |t| schedules::write(&schedules::read(Some(t))).ok()),
     ("ai/run/confirmed.json", Whole, |t| schedules::write_confirmed(&schedules::read_confirmed(Some(t))).ok()),
     ("ai/run/awake.json", Whole, |t| Some(crew_awake::write(crew_awake::read(Some(t))))),
+    ("ai/run/goals.json", Whole, |t| Some(asked::write(&asked::read(t)?))),
     ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
     ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
     ("ai/swarm/*/log.jsonl", Lines, |t| {

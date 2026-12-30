@@ -16,6 +16,7 @@ use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::doing::{self, Doing};
 use neue_core::ai::questions::tray::{self, Question, State, Tray};
 use neue_core::operator::held_questions;
+use neue_core::operator::operator_inbox::QUESTION;
 use neue_store::decks;
 
 use crate::library::now;
@@ -156,9 +157,7 @@ fn keep(app: &mut App, deck: &str, was: &Tray, next: &Tray) -> Result<(), String
     if let Some(claude) = operator::desk(app) {
         let name = if deck.is_empty() { None } else { name_of(app, deck) };
         let told = held_questions::told(name.as_deref().unwrap_or(NO_DECK), was, next);
-        if !told.is_empty() {
-            claude.questions(told);
-        }
+        claude.tells(QUESTION, told);
     }
     read_again(app);
     Ok(())

@@ -98,8 +98,10 @@ pub const SETTING: &str = "setting";
 pub const CAMPAIGN: &str = "campaign";
 /// What the person answered to a question held for them ([`super::held_questions::decisions`]).
 pub const QUESTION: &str = "question";
+/// A deck's goal that was set, or is over ([`super::goal_seat::decisions`]).
+pub const GOAL: &str = "goal";
 /// `KINDS`.
-pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING, CAMPAIGN, QUESTION];
+pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING, CAMPAIGN, QUESTION, GOAL];
 
 fn or_else<'a>(text: &'a str, other: &'a str) -> String {
     if kotlin::is_blank(text) { other } else { text }.to_string()

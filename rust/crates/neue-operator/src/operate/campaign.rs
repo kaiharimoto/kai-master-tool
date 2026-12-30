@@ -95,7 +95,7 @@ impl Center {
                     return Err(format!("Campaign {id} is paused already."));
                 }
                 runs.pause(id, &led)?;
-                self.shows(format!("Claude paused {}.", c.name));
+                self.shows("a campaign", format!("Claude paused {}.", c.name));
                 Ok(format!(
                     "Paused {id} ({}): what is under way ends, and nothing new begins. op go_on takes it up.",
                     c.name
@@ -105,13 +105,13 @@ impl Center {
                 allowed(campaign_seat::going_on(&it.stands(), &runs.desk(), now))?;
                 asks_no_shell(&*runs, Some(c), "Going on with a campaign")?;
                 runs.go_on(id, &led)?;
-                self.shows(format!("Claude went on with {}.", c.name));
+                self.shows("a campaign", format!("Claude went on with {}.", c.name));
                 Ok(format!("Going on with {id} ({}). Your inbox hears of its pauses, its rests and its end.", c.name))
             }
             "end" => {
                 allowed(campaign_seat::ending(&it.stands(), now))?;
                 runs.end(id, &led)?;
-                self.shows(format!("Claude ended {}.", c.name));
+                self.shows("a campaign", format!("Claude ended {}.", c.name));
                 Ok(format!("Ended {id} ({}) for good. What it drafted stays for review.", c.name))
             }
             "mark" => {
@@ -129,16 +129,7 @@ impl Center {
 
     /// One begun in Claude's name on the deck named, or the one open in the builder: a deck that is saved, as the start card asks.
     fn starts_campaign(&self, runs: &dyn CampaignRuns, input: &Object, why: &str) -> Operated {
-        let asked = trimmed(input, "deck").map(str::to_string);
-        let deck = self.window().does(move |host| {
-            let id =
-                asked.or_else(|| host.app.builder.deck_id.clone()).ok_or("Open a saved deck first, or name one.")?;
-            let library = host.app.library.as_deref().ok_or("The library is not open.")?;
-            let stored =
-                neue_store::decks::by_id(library, &id).map_err(|_| "The library could not be read just now.")?;
-            stored.map(|stored| (id.clone(), stored.entry.name)).ok_or("There is no such deck in the library.")
-        });
-        let (deck, deck_name) = deck.map_err(late)?.map_err(str::to_string)?;
+        let (deck, deck_name) = self.saved_deck(input)?;
         let files = self.files()?;
         let mut all = Vec::new();
         for found in files.inside("ai/swarm").iter().filter(|f| f.folder) {
@@ -153,7 +144,7 @@ impl Center {
         asks_no_shell(runs, None, "A campaign")?;
         let name = trimmed(input, "name").unwrap_or(&deck_name);
         let c = runs.start(&deck, name, &campaign_seat::led(why)).map_err(|why| format!("Not started: {why}"))?;
-        self.shows(format!("Claude started a Heavy Swarm campaign on {deck_name}."));
+        self.shows("a campaign", format!("Claude started a Heavy Swarm campaign on {deck_name}."));
         Ok(format!(
             "Started campaign {} on {deck_name}, on the panel's own orders. It goes on until it is paused, day and night; its advisor \
              keeps or undoes what it writes, and kai can reverse each. Your inbox hears of its pauses, its rests and its end.",
@@ -162,9 +153,9 @@ impl Center {
     }
 
     /// The person sees what was done for them, and still does in the morning: the note stays until it is dismissed.
-    fn shows(&self, words: String) {
-        self.says(&format!("Claude at your desk: a campaign: {}", words.split_whitespace().nth(1).unwrap_or_default()));
-        // A window that does not answer shows no note: it is in the campaign's log and in this server's all the same.
+    pub(super) fn shows(&self, what: &str, words: String) {
+        self.says(&format!("Claude at your desk: {what}: {}", words.split_whitespace().nth(1).unwrap_or_default()));
+        // A window that does not answer shows no note: it is in what was changed and in this server's log all the same.
         let _ = self.window().does(move |host| {
             host.app.notes.beside(Note::new(words).staying());
             host.invalidate();

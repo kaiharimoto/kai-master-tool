@@ -118,7 +118,9 @@ pub fn reach(tool: &str, op: Option<&str>, person_only: bool, confirm: bool, cha
         // The harness lab: its reads are open, a stop narrows, and making, starting, judging or deciding is a change.
         operator_tools::LAB if op == Some(lab_desk::STOP) => Reach::Narrowing,
         operator_tools::LAB if lab_desk::reads(op) => Reach::Open,
-        operator_tools::LAB => Reach::Changing,
+        // A deck's goals: read, or changed.
+        operator_tools::GOAL if op == Some("read") => Reach::Open,
+        operator_tools::LAB | operator_tools::GOAL => Reach::Changing,
         // A campaign: a pause narrows and its parts are a read; one begun, gone on with, marked or ended for good is an exception.
         operator_tools::CAMPAIGN => match op {
             Some("start") => Reach::Always,

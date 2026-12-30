@@ -1127,3 +1127,20 @@ fn a_run_that_always_moves_something_ends_all_the_same() {
     assert!(why.contains("120 pieces of work"), "{why}");
     assert_eq!(night.book.nothing_left, None, "it was not for want of work");
 }
+
+/// What a conversation proved is what the app wrote down of its own pieces of work, each proof once.
+#[test]
+fn what_a_run_proved_is_counted_by_the_apps_own_record() {
+    let of = |run: &str, found: &[&str]| Piece {
+        run: run.into(),
+        found: found.iter().map(ToString::to_string).collect(),
+        ..piece(1)
+    };
+    let mut goal = record::goal(CLAUDE, "Know the bell line", "", "", 1);
+    for (n, p) in [of("c1", &["a", "b"]), of("c1", &["b"]), of("c2", &["d"])].into_iter().enumerate() {
+        goal.tried.insert(n.to_string(), p);
+    }
+    let mut book = GoalBook::new("deck-1");
+    book.goals.insert("g1".into(), goal);
+    assert_eq!(["c1", "c2", "c3"].map(|c| judge::proved_by(&book, c)), [2, 1, 0]);
+}

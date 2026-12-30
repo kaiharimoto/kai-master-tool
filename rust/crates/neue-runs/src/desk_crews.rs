@@ -91,7 +91,7 @@ impl CrewRuns for AtDesk {
             event(&format!("Claude at your desk: what Ai's runs used could not be read: {why}"));
         }
         let taint = crews.reviews().outside().for_claude(conversation);
-        Measured { taint, changes: crews.kept_work(conversation), spent: spent.ok() }
+        Measured { taint, changes: crews.moved(conversation), spent: spent.ok() }
     }
 
     fn begun_here(&self, conversation: &str) {

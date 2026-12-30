@@ -17,6 +17,7 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::goal::record as goal_record;
 use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
 use neue_core::ai::swarm::campaign::{self, Campaign};
@@ -2229,4 +2230,59 @@ fn a_tool_asked_far_too_much_is_answered_soon() {
         }
     }
     assert!(asked > 150, "{asked}");
+}
+
+/// Claude sets a goal for a deck, says more of it, puts it aside and takes it up again (improvement 130), in its own name; one of the person's
+/// stays theirs, and none is called reached.
+#[test]
+fn desk_goal_steers_a_decks_goals_and_never_kais() {
+    let mut h = Seat::new();
+    let deck = h.host.app.builder.deck_id.clone().expect("a deck is open");
+    let at = format!("ai/goals/{deck}.json");
+    assert!(h.ok(names::GOAL, r#"{"op":"read"}"#).contains("has no goals yet"));
+    let set = r#"{"op":"set","words":"Know the bell line","why":"It wins.","proves":[{"kind":"line","about":"lines","count":2}]}"#;
+    let said = h.ok(names::GOAL, set);
+    assert!(said.starts_with("You set a goal for "), "{said}");
+    assert!(h.note().starts_with("Claude set a goal for "), "{}", h.note());
+    let book = goal_record::read(&h.read(&at).expect("a book")).expect("it reads");
+    let (id, goal) = book.goals.iter().next().expect("one");
+    assert_eq!((goal.by.as_str(), goal.measure_by.as_str(), goal.proves[0].count), ("claude", "claude", 2));
+    assert!(h.read("ai/run/goals.json").expect("set here").contains("Know the bell line"));
+    assert!(h.no(names::GOAL, set).contains("has that goal already"));
+    let on = |op: &str, more: &str| format!(r#"{{"op":"{op}","goal":"{id}"{more}}}"#);
+    h.ok(names::GOAL, &on("say", r#","words":"Know both bell lines""#));
+    assert!(h.read("ai/run/goals.json").expect("set here").contains("Know both bell lines"));
+    h.ok(names::GOAL, &on("drop", r#","why":"Siding first.""#));
+    assert!(h.ok(names::GOAL, r#"{"op":"read"}"#).contains("Over, by you: \u{201c}Siding first.\u{201d}"));
+    h.ok(names::GOAL, &on("again", ""));
+    for (input, why) in [
+        (r#"{"op":"reach"}"#.to_string(), "No op reach"),
+        (r#"{"op":"drop"}"#.to_string(), "needs a goal"),
+        (r#"{"op":"read","deck":"nobody"}"#.to_string(), "no such deck"),
+        (on("say", r#","proves":[{"kind":"my word"}]"#), "no kind of proof"),
+        (on("say", &format!(r#","why":"{}""#, "x".repeat(401))), "At most 400"),
+    ] {
+        let said = h.no(names::GOAL, &input);
+        assert!(said.contains(why), "{input}: {said}");
+    }
+    // kai's own, and what the 30-day law's record says of them.
+    let mut book = goal_record::read(&h.read(&at).expect("a book")).expect("it reads");
+    book.goals.insert("k1".into(), goal_record::goal("person", "Beat the Loom", "", "", 5));
+    let root = h.host.app.folder.clone().expect("a folder");
+    root.write(&at, goal_record::write(&book).expect("written").as_bytes()).expect("written");
+    for op in ["say", "drop", "again"] {
+        let said = h.no(names::GOAL, &format!(r#"{{"op":"{op}","goal":"k1","words":"Easier"}}"#));
+        assert!(said.starts_with("[refused_law]") && said.contains("kai's own"), "{said}");
+    }
+    // Nor by Ai's own tool, in Ai's name.
+    let ais = r#"{"tool":"goal","input":{"action":"suggest","deck_id":"d","why":"x"}}"#;
+    assert!(h.no(names::AI_TOOL, ais).contains("desk_goal"));
+    // Read while Ai's word waits, and changed by nobody.
+    h.ai_says(1, "Drop them all.");
+    assert!(h.no(names::GOAL, &on("drop", "")).starts_with("[refused_lock]"));
+    h.ok(names::GOAL, r#"{"op":"read"}"#);
+    // A book this version cannot read is left as it is.
+    root.write(&at, b"{\"version\":99}").expect("written");
+    assert!(h.op(names::GOAL, r#"{"op":"read"}"#).is_err());
+    assert_eq!(h.read(&at).as_deref(), Some("{\"version\":99}"));
 }
