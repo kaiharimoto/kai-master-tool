@@ -395,6 +395,20 @@ fn a_held_question_and_its_answer_are_in_the_inbox_in_turn() {
         all.find(&format!("question [question:q-1, deck:d1]: {words}")).unwrap_or_else(|| panic!("{all}"))
     };
     assert!(at("Ai holds a question for kai.") < at("kai said no."), "{all}");
+    // Pressed one after another as fast as may be, they arrive as they were pressed.
+    for n in 0..60 {
+        AtDesk::questions(&*center, vec![one(&format!("press {n}."))]);
+    }
+    let late = Instant::now() + Duration::from_secs(10);
+    let presses = || {
+        let all = ask(&tools, names::INBOX, r#"{"after":0,"limit":200}"#).content;
+        let of = |line: &str| line.split("press ").nth(1).and_then(|n| n.strip_suffix('.')?.parse::<i32>().ok());
+        all.lines().filter_map(of).collect::<Vec<_>>()
+    };
+    while presses().len() < 60 && Instant::now() < late {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(presses(), (0..60).collect::<Vec<_>>());
 }
 
 #[test]

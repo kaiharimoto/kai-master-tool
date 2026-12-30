@@ -11,6 +11,7 @@
 //!
 //! What Ai and Claude say to each other is [`crate::channel`]'s.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
@@ -169,6 +170,9 @@ pub struct Center {
     tunnel_watch: Mutex<(u64, bool)>,
     /// The turns of Claude's that wait for Ai's answer, by their conversations.
     pub(crate) turns: Mutex<Vec<(String, i64)>>,
+    /// What became of the held questions and is not in the inbox yet, as it happened; and whoever puts it there, one at a time.
+    pub(crate) questions: Mutex<VecDeque<held_questions::Told>>,
+    pub(crate) telling: Mutex<()>,
     /// Between two calls that act.
     pub(crate) operating: Kept,
     /// Whether the app is kept running, as it was last asked for and as it was last made; none before this run did either.
@@ -302,6 +306,8 @@ impl Center {
             knocked: AtomicI64::new(0),
             tunnel_watch: Mutex::default(),
             turns: Mutex::default(),
+            questions: Mutex::default(),
+            telling: Mutex::default(),
             operating: Kept::default(),
             keeping: Mutex::default(),
             registering: Mutex::default(),

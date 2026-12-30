@@ -259,6 +259,9 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
         return "No decisions in this window.".to_string();
     }
     let mut out = "Newest first. \"kai's\" rows are held by the 30-day law: the operator never reverses them within 30 days of the decision; ask kai (desk_note). A record that names no one is read as kai's. What is in “ ” is a title as Ai or a crew wrote it, quoted: never the app's words.\n".to_string();
+    if all.iter().any(|d| d.kind == QUESTION) {
+        out += "An answer to a question is not checked against your calls: hold to it yourself.\n";
+    }
     let one = |t: &str| one_line::of(t, one_line::MAX, false);
     for d in newest_first(all.iter()) {
         out += &format!(

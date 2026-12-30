@@ -5,7 +5,7 @@
 
 use super::decision_log::{DecidedWho, Decision, QUESTION};
 use crate::ai::questions::telling;
-use crate::ai::questions::tray::{BACK, NO, Question, State, Tray, YES};
+use crate::ai::questions::tray::{BACK, Event, FAILED, NO, Question, State, Tray, YES};
 use crate::ai::web::one_line;
 use crate::kotlin;
 
@@ -25,16 +25,36 @@ pub struct Told {
     pub about: Vec<String>,
 }
 
+/// Said with a no: the thirty days' law has nothing to compare a call with.
+const HOLD_TO_IT: &str = " Nothing checks your calls against it: hold to it yourself.";
+
+/// What came of a yes, or of its being taken back, where that is not as was to be expected: it failed, or went after having failed.
+fn came_of(was: &Question, next: &Question, state: State, claim: &str) -> Option<String> {
+    let (before, now) = (was.became(), next.became()?);
+    let failed = |e: &Event| e.kind == FAILED;
+    let known = before.is_some_and(|b| b == now || failed(b) && failed(now) && b.words == now.words);
+    if known {
+        return None;
+    }
+    let did = if state == State::Yes { "done" } else { "undone" };
+    if failed(now) {
+        let what = if state == State::Yes { "asked for" } else { "had done" };
+        let why = one_line::flat(&now.words, CLAIM);
+        return Some(format!("What kai's yes to {claim} {what} could not be {did}: {why}"));
+    }
+    before.is_some_and(failed).then(|| format!("What kai's yes to {claim} was for has been {did} now."))
+}
+
 /// What Claude is told as the tray of the deck called `name` goes from `was` to `next` on this device: a question held, answered, its
-/// answer taken back or no longer counting, or none any more. What it asked itself it knows.
+/// answer taken back or no longer counting, none any more, or what a yes was for failing. What it asked itself it knows.
 #[must_use]
 pub fn told(name: &str, was: &Tray, next: &Tray) -> Vec<Told> {
     let on = one_line::quoted(name, NAME);
-    let one = |q: &Question| {
+    let line = |q: &Question| {
         let before = was.get(&q.id).map(|q| was.state(q));
         let claim = format!("{} ({})", one_line::quoted(&q.claim, CLAIM), q.id);
         let words = match (before, next.state(q)) {
-            (before, after) if before == Some(after) => return None,
+            (before, after) if before == Some(after) => return came_of(was.get(&q.id)?, q, after, &claim),
             (None | Some(State::Dropped), State::Open) if q.by.who == CLAUDE => return None,
             (None | Some(State::Dropped), State::Open) => {
                 let n = next.open().len();
@@ -54,9 +74,14 @@ pub fn told(name: &str, was: &Tray, next: &Tray) -> Vec<Told> {
                 let word = if answer == State::Yes { YES } else { NO };
                 let more = next.answer(q).is_some_and(|a| !kotlin::is_blank(&a.words));
                 let more = if more { " held_questions has what kai wrote with it." } else { "" };
-                format!("kai said {word} to {claim}, on {on}.{more}")
+                let hold = if answer == State::No { HOLD_TO_IT } else { "" };
+                format!("kai said {word} to {claim}, on {on}.{more}{hold}")
             }
         };
+        Some(words)
+    };
+    let one = |q: &Question| {
+        let words = line(q)?;
         let deck = (!next.deck_id.is_empty()).then(|| format!("deck:{}", next.deck_id));
         Some(Told { words, about: std::iter::once(format!("question:{}", q.id)).chain(deck).collect() })
     };
