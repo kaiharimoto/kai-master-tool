@@ -18,6 +18,7 @@ use neue_core::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, ro
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::feedback;
+use neue_core::ai::goal::record;
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::predict::predictions;
 use neue_core::ai::proposals::proposals;
@@ -95,6 +96,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/exams/*.sitting.json", Whole, |t| author_exam::write_sitting(&author_exam::read_sitting(Some(t), None)?).ok()),
     ("ai/exams/*.json", Whole, |t| author_exam::write(&author_exam::read(Some(t))).ok()),
     ("ai/proposals/*.json", Whole, |t| proposals::encode(&proposals::decode(Some(t))).ok()),
+    ("ai/goals/*.json", Whole, |t| record::write(&record::read(t)?).ok()),
     ("ai/predictions.json", Whole, |t| predictions::write(&predictions::read(Some(t))).ok()),
     ("ai/feedback.jsonl", Lines, |t| Some(feedback::write(&feedback::read(Some(t))))),
     ("ai/traces/*.jsonl", Lines, |t| Some(lines(t, |one| run_trace::line(run_trace::read(one).first()?).ok()))),
