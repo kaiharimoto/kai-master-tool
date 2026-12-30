@@ -28,7 +28,7 @@ On the lead's 78dc1dadc1, from the commit "Begin again from the lead's line". Ru
 - `world_page.rs`: a window laid at the left edge calls the index out, which is wider now, so the test's hand leaves it before it takes the window's bar.
 - The commits of 113 and 118 come without `docs/IMPROVEMENTS.md` and `improve-a.md`, which are others' to write. `docs/improve/` has their records.
 
-**Read by Reviewer A** on 2f9c9ab56c: yes to the tabs and index, the hand, siding, a card's name and 113. 118 was sent back, for naming a best card by luck, and is mended after the pictures.
+**Read by Reviewer A** on 2f9c9ab56c: yes to the tabs and index, the hand, siding, a card's name and 113. 118 was sent back, for naming a best card by luck. It is mended after the pictures (d6beb78279, with tests in 0c183a62dc and 064a219209), and has its yes too.
 
 **Whoever joins second with `hunt/pages`** runs `keeping.rs` on both together: that branch changes `backups.rs` too.
 
