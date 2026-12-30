@@ -341,9 +341,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1431 anew** (`e6c7206b8`, `36e1afeea`; read at `bfa0a9adf`): agreed to. The model does what the Java and the shell do, as far as reading
   tells; with a caret put anywhere by a tap it loses no letter either. One small gap, which need hold nothing up: a word said while there is
   no window or no field was dropped without being kept as what the input method holds, so that the next letter was taken for the first word.
-  `tests/said_unseen.patch` mends it, with a test. Clippy reads Android's Rust clean with it, the switch's build too.
+  `tests/said_unseen.patch` mended it, and is in at `2b44da212`. Clippy reads Android's Rust clean with it, the switch's build too.
   Thirteen mistakes made in its rules: ten fall in its tests, two change nothing a person sees, and one, a word put right in another field than
-  its own, fell nowhere; the patch has a test for it now. `f30879aa2`, the walk's own: agreed to.
+  its own, fell nowhere; `tests/word_put_right.patch` has a test for it. `f30879aa2`, the walk's own: agreed to.
 - The walk since (`6b7e177be`): agreed to, by reading.
 - `tests/android_check.sh` has the compiler and clippy read the Rust that only Android compiles, with no SDK: `ebbf18004` passes, with the
   patch and, by the compiler, without it and with the switch's feature too. It links and runs nothing. The Java is still by reading.
