@@ -28,7 +28,7 @@ Entries 124 and 125 are in both apps since 1.3.8 and 1.3.9 (B1391 to B1400): rea
 | 133, two parts | r710a-sync | **The first part has critic A's yes: a7fe1402a, edb124e0d, 9d6a44ae3, 11a85a7f6; it joins with the builder's last commit of kept answers.** What of it needs nothing from kai: the old text of every skill Ai changes, kept and undoable; and the list of what is weak, made by code from what is recorded already. **Nothing that proposes, tries or changes by itself yet** | `neue-core/src/ai/better/`, `ai/better/` | Critic A |
 | 133, the release | release-prep/security | A release that refuses itself unless every test passed on that very commit. **In since 30 December (5affbdc6d)** | `tools/release/` | Critic A |
 | Redesigns | usability/practice | **Reviewer A's yes (30 December): a341423b0, 3c97ce9d7, 09801ecfd, 784861b3c, e55947b90, 51124ab60, a59749286, a3fc927a8, and 113 as 3fa25c4ef, c49c20a06. Not yet 118 (97487af2b, a39728919).** The redesigns critic A said yes to (10, 11, 13, 14, the phone's tabs) and entries 113 and 118, laid anew on today's line, one run of commits each. Nothing new | theirs | Reviewer A |
-| Small faults | hunt/pages | B1386, B1387, B1388, B1403, B1405, B1406, B1408, B1409, B1425, and rows 41, 42, 43, 49, 50, 51, 53, 54, 57 and 62 of `docs/rust/LATER.md`: what is small and in Rust alone. Then B1432, and row 39 in two pieces, its form first | theirs | Reviewer A |
+| Small faults | hunt/pages | **Reviewer A's yes (30 December): 08235bd9c, db30a3d3d, 792104570, 5a8525443, 24c152a7c, 4d1b9eafd, 0abbcb895, 03f7525e2, 6ab125eba, 1b707af97, 2311b3a6c, 07ff4ada9, abdc11f7f, 769a0d4a4, a9cccc9be, 6d04649dd, 87196b7e1, e12f319ca, 89cd1222f, d5e2df5a5, and 75edc6b1f (B1432). Not yet 01df34a35 (row 51) and 1ff6951cf (row 57); edf998481 is kept answers, made anew at the join. Row 39's form is read: its first piece is begun.** B1386, B1387, B1388, B1403, B1405, B1406, B1408, B1409, B1425, and rows 41, 42, 43, 49, 50, 51, 53, 54, 57 and 62 of `docs/rust/LATER.md`: what is small and in Rust alone. Then B1432, and row 39 in two pieces, its form first | theirs | Reviewer A |
 
 A piece's **form comes first**: its types, how it is stored and read, its rules as pure functions, and their tests, in commits of their own. Its
 reader reads that before the rest is built, and whoever needs it takes it by its commits. Do not build your own copy of another's form.
@@ -55,6 +55,9 @@ Then read `docs/rust/start/CLAUDE.md` and your area's page beside it: they are h
   person sets is kept in such a file too, for this device.
 - **Nothing gets looser on the way.** *Taint means Keep* holds until 126's second half is joined; budgets, tiers and the person's own controls stay
   where they are. What Ai proposes never decides, measures or undoes itself.
+- **A line from the web that plays by effects Ai wrote is asked, and never goes in by itself** (reviewer B, 30 December). Neither app calls an effect tested today: `FxStatus` has the word and
+  nothing says it. So the engine following such a line proves it by Ai's own reading of the card. Opening odds and what a card's printed text says go in by themselves once the check has worked them out again.
+  Lines go in too once a script's tests are run, which is a piece of its own and not a looser judge.
 - **No model is asked and nothing is paid for.** Tests use scripted answers. A piece is done when its simulation in the report fails on today's
   line and passes on yours, and when each check was seen failing on a planted mistake.
 - **Kept answers** (`fixtures/`): a lane or picture your work moves on purpose is written by the Rust app itself, as `docs/rust/start/CLAUDE.md` says. For
