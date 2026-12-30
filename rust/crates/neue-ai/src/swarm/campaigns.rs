@@ -3,7 +3,7 @@
 //! each cost and warns once a day past the line, and never stops on it. One instance of the app runs them; one made on another
 //! desk, or brought back from a backup, waits for the person's Go on. What a loop does at each step is [`super::tick`]'s.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread;
@@ -67,6 +67,8 @@ pub(crate) struct Campaigns {
     /// When each connection began to stay busy, until a unit on it ends otherwise.
     pub busy_since: Mutex<BTreeMap<String, i64>>,
     pub cycle: Mutex<BTreeMap<String, CycleRead>>,
+    /// The units whose crews have ended, and that are still judged and written down: their lanes are free, and their parts are not.
+    pub ending: Mutex<BTreeSet<String>>,
     /// Each line's failed checks in a row, and when the last was, by deck and line.
     pub failed_checks: Mutex<BTreeMap<String, (i32, i64)>>,
     /// The declarations whose series play in this run of the app.

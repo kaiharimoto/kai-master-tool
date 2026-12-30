@@ -50,6 +50,15 @@ fn rated<'a>(ratings: &'a [(String, Rating)], part: &str) -> Option<&'a Rating> 
     ratings.iter().find(|(id, _)| id == part).map(|(_, r)| r)
 }
 
+/// A unit until its end is written down, or it is queued again ([`super::campaigns::Campaigns::ending`]).
+struct Ending<'a>(&'a Swarms, &'a str);
+
+impl Drop for Ending<'_> {
+    fn drop(&mut self) {
+        held(&self.0.0.campaigns.ending).remove(self.1);
+    }
+}
+
 impl Swarms {
     /// `quiet(c)`: whether its quiet hours hold now: no model is asked in them, not a unit's, the advisor's or the planner's.
     fn quiet(&self, c: &Campaign) -> bool {
@@ -182,6 +191,9 @@ impl Swarms {
         // at a time.
         let full = |u: &&UnitView| stuck.iter().filter(|o| o.part == u.part).count() >= MOST_WAIT;
         resting.extend(stuck.iter().filter(full).map(|u| u.part.clone()));
+        // Nor for one a unit of which is being judged: what that comes to may be that it rests (B1405).
+        let ending = held(&self.0.campaigns.ending).clone();
+        resting.extend(view.running().filter(|u| ending.contains(&u.unit)).map(|u| u.part.clone()));
         // Every free lane chosen at once, its shares counted across the cycle; read again as each unit ends.
         let filling = Filling {
             lanes: if again > 0 { free.min(again) } else { free },
@@ -461,6 +473,7 @@ impl Swarms {
             };
             self.append(&c.id, line).map(|_| ())
         };
+        let _ending = Ending(self, &u.unit);
         let ran = self.run_unit(
             &Runs {
                 campaign: &c.id,
@@ -471,6 +484,7 @@ impl Swarms {
                 carried,
                 against,
                 kind: &u.kind,
+                ends: true,
                 pin: Some(pin),
                 since,
                 began: &began,

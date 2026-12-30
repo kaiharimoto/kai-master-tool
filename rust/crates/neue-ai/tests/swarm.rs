@@ -2507,6 +2507,42 @@ fn nobody_plans_a_campaign_whose_every_part_is_enough() {
     bed.swarms.stop(&c.id).expect("written");
 }
 
+/// A unit's lane is free as its crew ends, and its end is written a moment later: nothing more is begun for its part in between, for it
+/// may be about to rest (B1405).
+#[test]
+fn a_part_whose_unit_is_ending_is_given_no_other() {
+    let bed = studies("deck-enough", another);
+    let (asked, over) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (count, done) = (asked.clone(), over.clone());
+    bed.at(Moment::UnitEnds, move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        while !done.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+    let looks = Arc::new(AtomicUsize::new(0));
+    let looked = looks.clone();
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        looked.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    }));
+    let c = Campaign { lanes: Lanes { per_connection: 1, ..Lanes::default() }, ..bed.campaign("deck-enough") };
+    bed.keep(&c);
+    let others = ["plan", "decisions", "field:deck-field", "matchup:deck-field", "siding:deck-field"];
+    for (n, part) in (2..).zip(others) {
+        let mark = CampaignEntry { target: part.into(), part: ENOUGH.into(), ..line(n, 1, kinds::STEER) };
+        bed.log(&c.id, &mark);
+    }
+    bed.swarms.restore();
+    comes("its crew has ended", || asked.load(Ordering::SeqCst) == 1);
+    let since = looks.load(Ordering::SeqCst);
+    comes("it looks again", || looks.load(Ordering::SeqCst) > since + 10);
+    assert_eq!(bed.queued_after(&c, "lines", 0), 1, "its end is not written yet");
+    over.store(true, Ordering::SeqCst);
+    comes("the next", || bed.queued_after(&c, "lines", 0) > 1);
+    bed.swarms.stop(&c.id).expect("written");
+}
+
 /// A night in which every unit brings something new and nobody keeps any of it: it goes on past twenty drafts that wait, told
 /// once, and no part of it rests.
 #[test]
