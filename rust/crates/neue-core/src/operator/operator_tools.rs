@@ -250,7 +250,7 @@ fn measures() -> ToolSpec {
 fn feedback() -> ToolSpec {
     reading(
         FEEDBACK,
-        "kai's one-tap feedback (AUTONOMY §3): good, not good or not now on a crew's write or a Heavy Swarm decision, the newest tap on each, with when and where it was given (the desk or a phone). Ground truth the loop is graded by: kai's alone, so nothing here writes it — read it, never tap it. With no tap for 7 days the loop is held to fixes and measurement (A14), as the digest says. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "kai's one-tap feedback (AUTONOMY §3): good, not good or not now on a crew's write or a Heavy Swarm decision, the newest tap on each, with when and where it was given (the desk or a phone). Ground truth the loop is graded by: kai's alone, so nothing here writes it — read it, never tap it. With no tap for 7 days the digest says so, and nothing is held back for it: what kai undid, kept and answered is in desk_report, desk_decisions and the question tray. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
             b.integer("offset", "Where to continue, from the last page's footer.", false, Some(0), None);
         }),
