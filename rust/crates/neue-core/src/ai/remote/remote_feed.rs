@@ -205,7 +205,10 @@ fn ask(a: &Ask) -> Ask {
     let Some(q) = &a.question else { return a.clone() };
     let points = q.pro.iter().chain(&q.con).flat_map(|p| [p.text.as_str(), &p.from]);
     let its = [a.deck_name.as_str(), &a.change, &q.claim, &q.why, &q.changes, &q.unlike].into_iter();
-    let more = q.outside.iter().chain(&a.earlier).map(String::as_str);
+    // The change as data is signed with the rest and has to come with it, so it counts as the words do.
+    let data = q.does.iter().flat_map(|d| [d.data.as_str(), &d.was, &d.key, &d.of]);
+    let events = q.events.iter().map(|e| e.words.as_str());
+    let more = q.outside.iter().chain(&a.earlier).map(String::as_str).chain(data).chain(events);
     if whole(&its.chain(points).chain(more).collect::<Vec<_>>()) {
         return a.clone();
     }
