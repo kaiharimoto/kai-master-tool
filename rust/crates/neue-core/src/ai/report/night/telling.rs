@@ -1,9 +1,9 @@
 //! What the person reads: several reports laid into one page, and the app's words for it. The words of others stand beside them, quoted.
 
 use super::report::{
-    ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE, Item, LEFT, Line, NEW,
-    OTHER, OVER, PARTS, PAUSED, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS,
-    WORKING,
+    AI, ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE, Item, LEFT,
+    Line, NEW, OTHER, OVER, PARTS, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, SWARM, TRAY,
+    UNDONE, UNSEEN, WAITS, WORKING,
 };
 use crate::ai::goal::record as goal;
 use crate::ai::web::one_line;
@@ -236,12 +236,18 @@ impl Page {
         }
     }
 
-    /// Whether the time brought nothing at all, as far as every record says.
+    /// Whether the time brought nothing at all, as far as every record says, whatever it cost.
     #[must_use]
     pub fn is_quiet(&self) -> bool {
-        let spent = self.cost.dollars > 0.0 || self.cost.plan > 0 || self.cost.unpriced > 0;
         let said = !self.rows.is_empty() || !self.aims.is_empty() || !self.hidden.is_empty() || !self.unread.is_empty();
-        !spent && !said && self.newer == 0
+        !said && self.newer == 0
+    }
+
+    /// Whether its runs are told of: of a night that brought nothing, one that simply ended is no news.
+    #[must_use]
+    pub fn tells_runs(&self) -> bool {
+        let ended = |(run, _): &(Run, String)| run.how == OVER && run.why.is_empty();
+        !self.runs.iter().all(|run| self.is_quiet() && ended(run))
     }
 
     /// The things of `part`.
@@ -310,6 +316,93 @@ fn counted<'a>(rows: impl Iterator<Item = &'a Row>) -> String {
     of.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
+/// One of a thing, with a capital: "A line", "An agent that needs your answer".
+fn one(what: &str) -> String {
+    let (one, _) = noun(what);
+    let an = if one.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" };
+    format!("{an} {one}")
+}
+
+impl Row {
+    /// What stands for it where it has no name to show.
+    fn nameless(&self) -> String {
+        let id = self.item.as_ref().map(|i| i.id.as_str()).unwrap_or_default();
+        match (self.line.part.as_str(), self.line.what.as_str()) {
+            (UNSEEN, tool) => changes(tool).map_or_else(|| "Something else".to_string(), capital),
+            // Its own name in the run's log.
+            (FAILED, _) => format!("Agent {}", one_line::flat(id.rsplit('/').next().unwrap_or(id), 60)),
+            (WAITS, "agent") => format!("Agent {}", one_line::flat(id, 60)),
+            (_, "front") => "The guide\u{2019}s front".to_string(),
+            (_, what) if self.line.outside => format!("{}, written after reading outside the app", one(what)),
+            (_, what) => one(what),
+        }
+    }
+
+    /// What became of it, in a word or two.
+    fn became(&self) -> Option<&'static str> {
+        let item = self.item.as_ref()?;
+        match (self.line.part.as_str(), self.line.what.as_str(), item.how.as_str()) {
+            (ANSWERED, "yes", _) => Some("you said yes"),
+            (ANSWERED, ..) => Some("you said no"),
+            (WAITS | LEFT | FAILED, ..) | (.., "") => None,
+            (.., NEW) => Some("new"),
+            (.., GONE) => Some("taken out"),
+            (.., CHECKED) => Some("run again, its words as they were"),
+            _ => Some("changed"),
+        }
+    }
+
+    /// It as the page lists it: what it is called, quoted where somebody named it, and what is to be known of it: what it is, what became of
+    /// it, and whose words the name is in. `assistant` is what Ai is called.
+    #[must_use]
+    pub fn words(&self, assistant: &str) -> (String, Vec<String>) {
+        let name = Some(self.name()).filter(|n| !n.is_empty());
+        let whose = match self.line.whose.as_str() {
+            AI if name.is_some() => Some(format!("{assistant}\u{2019}s name for it")),
+            PERSON if name.is_some() => Some("your words".to_string()),
+            _ => None,
+        };
+        let kind = name.is_some().then(|| noun(&self.line.what).0.to_string());
+        let proven = self.item.as_ref().filter(|i| i.proven && i.how != GONE).map(|_| "proven by a run".to_string());
+        let quiet = kind.into_iter().chain(self.became().map(str::to_string)).chain(proven).chain(whose);
+        (name.unwrap_or_else(|| self.nameless()), quiet.collect())
+    }
+
+    /// Where its record is, for one who cannot `opens` it with a press.
+    #[must_use]
+    pub fn elsewhere(&self, opens: Opens) -> Option<String> {
+        match (opens, self.line.from.kind.as_str()) {
+            (Opens::There, _) => Some("Its record is on that device.".to_string()),
+            (Opens::Newer, _) => Some("Its record is a newer version\u{2019}s.".to_string()),
+            (Opens::Here, PROPOSALS) => Some("Apply and Not now stand in the conversation it was made in.".to_string()),
+            (Opens::Here, GOALS | CREW | SWARM | TRAY) => None,
+            (Opens::Here, _) => self.line.from.file().map(|file| format!("ai/{file}")),
+        }
+    }
+}
+
+fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
+/// Whether what stands under a sentence of `part`'s is listed one by one.
+#[must_use]
+pub fn lists(part: &str) -> bool {
+    [CHANGED, UNDONE, UNSEEN, DROPPED, WAITS, ANSWERED, FAILED, LEFT].contains(&part)
+}
+
+/// A run in a sentence; `begun` is when it began, in words.
+#[must_use]
+pub fn ran(run: &Run, begun: &str) -> String {
+    let what = if run.from.kind == SWARM { "Heavy Swarm" } else { "A swarm" };
+    let tasks = match run.tasks {
+        0 => String::new(),
+        all => format!(" {} of {all} pieces of work ended done.", run.done),
+    };
+    format!("{what} from {begun}: {}.{tasks}", stands(run))
+}
+
 /// What a tool changes of which nothing keeps what it was; none for one that is not of those.
 #[must_use]
 pub fn changes(tool: &str) -> Option<&'static str> {
@@ -375,7 +468,8 @@ pub const UNREAD: &str = "unread";
 #[must_use]
 pub fn said(page: &Page) -> Vec<Said> {
     if page.is_quiet() {
-        let words = "Nothing was changed, and nothing waits for you.".to_string();
+        let cost = spent(page).map(|words| format!(" {words}")).unwrap_or_default();
+        let words = format!("Nothing was changed, and nothing waits for you.{cost}");
         return vec![Said { part: CHANGED, words }];
     }
     let mut out: Vec<Said> = Vec::new();
@@ -506,8 +600,7 @@ fn spent(page: &Page) -> Option<String> {
 }
 
 /// How a run stands, in words.
-#[must_use]
-pub fn stands(run: &Run) -> String {
+fn stands(run: &Run) -> String {
     let how = match run.how.as_str() {
         WORKING => "still at work",
         OVER => "ended",

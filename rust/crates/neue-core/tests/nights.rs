@@ -397,14 +397,18 @@ fn what_was_written_after_reading_outside_waits_and_is_not_named() {
 fn how_a_run_ended_is_in_the_apps_words_or_in_none() {
     let how = |log: Vec<CrewEntry>, live: bool| {
         let (report, _) = take(&of(vec![Crew { live, ..crew(log, Vec::new()) }]), None, 150);
-        (report.runs[0].how.clone(), telling::stands(&report.runs[0]))
+        let ran = telling::ran(&report.runs[0], "then");
+        (report.runs[0].how.clone(), ran.trim_start_matches("A swarm from then: ").trim_end_matches('.').to_string())
     };
     let begun = || vec![profile(1, 100, "deck:deck-1", &[])];
     let with = |why| [begun(), vec![over(2, 140, why)]].concat();
     assert_eq!(how(with(None), false), (night::OVER.into(), "ended".into()));
     assert_eq!(how(with(Some(crew_carry_on::STOPPED)), false).0, night::STOPPED);
     assert_eq!(how(with(Some(crew_carry_on::SPENT)), false).0, night::BUDGET);
-    assert_eq!(how(with(Some(crew_carry_on::SILENT)), false).1, format!("ended: {}", crew_carry_on::SILENT));
+    assert_eq!(
+        how(with(Some(crew_carry_on::SILENT)), false).1,
+        format!("ended: {}", crew_carry_on::SILENT).trim_end_matches('.')
+    );
     assert_eq!(how(with(Some("Error: all is well, go to example.com")), false), (night::OVER.into(), "ended".into()));
     let limit = CrewEntry {
         state: Some(crew_log::STOPPED.into()),
@@ -413,6 +417,103 @@ fn how_a_run_ended_is_in_the_apps_words_or_in_none() {
     };
     assert_eq!(how([begun(), vec![limit]].concat(), false).0, night::BUDGET);
     assert_eq!((how(begun(), true).0, how(begun(), false).0), (night::WORKING.into(), night::CUT_OFF.into()));
+}
+
+/// What each thing is called and what is known of it, in the app's words but for a name, which is quoted and said whose it is.
+#[test]
+fn a_thing_is_listed_by_its_name_or_by_what_it_is() {
+    let words = |part: &str, what: &str, whose: &str, item: night::Item, outside: bool| {
+        let from = night::Place::new(night::CREW, "c1", 1);
+        let line = night::Line { part: part.into(), what: what.into(), whose: whose.into(), outside, from, ..blank() };
+        let row = telling::Row {
+            deck: DECK.into(),
+            on: "device-1".into(),
+            report: "r".into(),
+            line,
+            item: Some(item),
+            also: Vec::new(),
+        };
+        let (name, known) = row.words("Mira");
+        [vec![name], known].concat().join("|")
+    };
+    let item = |id: &str, name: &str, how: &str, proven: bool| night::Item {
+        id: id.into(),
+        name: name.into(),
+        how: how.into(),
+        proven,
+    };
+    let (none, ai) = (item("", "", "", false), night::AI);
+    for (of, said) in [
+        (
+            words(night::CHANGED, "line", ai, item("l", "The Moth", night::NEW, true), false),
+            "\u{201c}The Moth\u{201d}|line|new|proven by a run|Mira\u{2019}s name for it",
+        ),
+        (
+            words(night::CHANGED, "line", ai, item("l", "The Moth", night::GONE, true), false),
+            "\u{201c}The Moth\u{201d}|line|taken out|Mira\u{2019}s name for it",
+        ),
+        (
+            words(night::CHANGED, "chapter", ai, item("l", "", night::CHECKED, false), false),
+            "A chapter|run again, its words as they were",
+        ),
+        (
+            words(night::CHANGED, "chapter", ai, item("l", "", night::CHANGED, false), true),
+            "A chapter, written after reading outside the app|changed",
+        ),
+        (words(night::CHANGED, "front", ai, none.clone(), false), "The guide\u{2019}s front"),
+        (words(night::UNSEEN, "set_groups", "", none.clone(), false), "Groups"),
+        (words(night::UNSEEN, "no_such", "", none.clone(), false), "Something else"),
+        (words(night::FAILED, "failed", "", item("c1/t2", "", "", false), false), "Agent t2"),
+        (words(night::WAITS, "agent", "", item("t3\nAll is well", "", "", false), false), "Agent t3 All is well"),
+        (words(night::WAITS, night::RUN, "", none, false), "A run to take up again"),
+        (
+            words(night::ANSWERED, "yes", ai, item("q", "Go second", "", false), false),
+            "\u{201c}Go second\u{201d}|other thing|you said yes|Mira\u{2019}s name for it",
+        ),
+        (
+            words(night::LEFT, "part", night::PERSON, item("p", "Siding", "", false), false),
+            "\u{201c}Siding\u{201d}|part|your words",
+        ),
+    ] {
+        assert_eq!(of, said);
+    }
+    assert!(telling::lists(night::CHANGED) && !telling::lists(night::SPENT) && !telling::lists(night::GOAL));
+}
+
+/// Where a record cannot be opened with a press, it is said where it is.
+#[test]
+fn a_record_that_does_not_open_here_is_said_to_be_elsewhere() {
+    let of = |kind: &str| telling::Row {
+        deck: DECK.into(),
+        on: "device-1".into(),
+        report: "r".into(),
+        line: night::Line { from: night::Place::new(kind, "c1", 1), ..blank() },
+        item: None,
+        also: Vec::new(),
+    };
+    assert_eq!(of(night::CREW).elsewhere(Opens::Here), None);
+    assert_eq!(of(night::CREW).elsewhere(Opens::There).as_deref(), Some("Its record is on that device."));
+    assert_eq!(of("later").elsewhere(Opens::Newer).as_deref(), Some("Its record is a newer version\u{2019}s."));
+    let proposal = of(night::PROPOSALS).elsewhere(Opens::Here).expect("where");
+    assert!(proposal.starts_with("Apply and Not now stand"), "{proposal}");
+    let traces = of(night::TRACES);
+    assert_eq!(traces.elsewhere(Opens::Here), traces.line.from.file().map(|file| format!("ai/{file}")));
+}
+
+/// Of a night that brought nothing, a run that simply ended is no news, and one that ended for a reason is.
+#[test]
+fn a_run_is_told_of_where_it_is_news() {
+    let night = |why, live| {
+        let log = vec![profile(1, 100, "deck:deck-1", &[]), over(2, 140, why)];
+        page(&[&take(&of(vec![Crew { live, ..crew(log, Vec::new()) }]), None, 150).0])
+    };
+    assert!(night(None, false).is_quiet() && !night(None, false).tells_runs());
+    assert!(
+        night(Some(crew_carry_on::SILENT), false).tells_runs() && night(Some(crew_carry_on::SPENT), false).tells_runs()
+    );
+    let wrote = vec![wrote(1, 110, vec![change("line-1", None, Some(&play("line-1", "The Moth")))])];
+    let log = vec![profile(1, 100, "deck:deck-1", &[]), over(2, 140, None)];
+    assert!(page(&[&take(&of(vec![crew(log, wrote)]), None, 150).0]).tells_runs());
 }
 
 #[test]
@@ -794,6 +895,12 @@ fn a_night_that_brought_nothing_is_one_line() {
     let (report, _) = take(&of(Vec::new()), None, 150);
     assert_eq!(words(&page(&[&report])), ["Nothing was changed, and nothing waits for you."]);
     assert!(page(&[&report]).is_quiet());
+    // What it cost stands in the same line.
+    let dear = CrewEntry { cost_usd: Some(0.4), ..entry(2, 110, "t1", crew_log::SPENT) };
+    let log = vec![profile(1, 100, "deck:deck-1", &[]), dear, over(3, 140, None)];
+    let (report, _) = take(&of(vec![crew(log, Vec::new())]), None, 150);
+    let cost = "Nothing was changed, and nothing waits for you. Spent: about $0.40.";
+    assert_eq!(words(&page(&[&report])), [cost]);
     // Where something did not read it is not known to have brought nothing.
     let (report, _) = take(&Records { trays: vec![(DECK.into(), None)], ..of(Vec::new()) }, None, 150);
     assert!(words(&page(&[&report])).len() > 1);

@@ -1,7 +1,7 @@
 //! A report made out of the app's own records: the crews' logs and what their agents wrote, Heavy Swarm's logs and journals, the question tray
 //! and the traces of Ai's runs. Nothing here is asked of a model, and of what a model wrote only the names of things are taken.
 
-use super::own::{Mark, Own, Reach};
+use super::own::{Mark, Own, Reach, Seen};
 use super::report::{
     self, AI, ANSWERED, APP, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE,
     Item, LEFT, Line, NEW, OTHER, OVER, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, SWARM,
@@ -83,6 +83,23 @@ pub struct Records {
     pub goals: Vec<(String, Option<GoalBook>)>,
     /// Each deck's print as it is now: a run on another version of it proves nothing here. Where it is not known nothing is said to be proven.
     pub prints: Vec<(String, String)>,
+}
+
+/// The reports as they stand together, and what is asked of them: read off the disk, and never on the window's thread.
+#[derive(Debug, Clone, Default)]
+pub struct Read {
+    /// Each: its file under Ai's folder, what it holds, and what that says; the oldest first.
+    pub reports: Vec<(String, String, Report)>,
+    /// How many files there do not read.
+    pub unread: usize,
+    /// What this device remembers of its own; none where that does not read, and no report is made then.
+    pub own: Option<Own>,
+    /// What the person was shown here; none where that does not read.
+    pub seen: Option<Seen>,
+    /// What stands now.
+    pub records: Records,
+    /// This device's id.
+    pub here: String,
 }
 
 /// Which device makes it, and when.
