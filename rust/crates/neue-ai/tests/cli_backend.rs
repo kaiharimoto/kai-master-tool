@@ -3,6 +3,8 @@
 //! neither is ever run, and every token, name and model here is made up.
 
 mod common;
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 use std::cell::Cell;
 use std::fs;
@@ -17,6 +19,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
 use neue_core::ai::queued::Queued;
 use neue_net::live::Stop;
+use quick::quick;
 
 const TOKEN: &str = "tok-in-memory";
 const INIT: &str = r#"out {"type":"system","subtype":"init","session_id":"s1","model":"made-up-1","mcp_servers":[]}"#;
@@ -492,27 +495,29 @@ fn a_stop_is_answered_within_a_second_in_every_state() {
     ];
     for state in states {
         for queue in [true, false] {
-            let mut one = One::claude(state);
-            let (stop, pid) = (one.stop.clone(), one.app.at("pid"));
-            let stopping = std::thread::spawn(move || {
-                eventually("there", || pid.exists());
-                std::thread::sleep(Duration::from_millis(100));
-                stop.stop();
-                Instant::now()
+            quick(Duration::from_millis(900), || {
+                let mut one = One::claude(state);
+                let (stop, pid) = (one.stop.clone(), one.app.at("pid"));
+                let stopping = std::thread::spawn(move || {
+                    eventually("there", || pid.exists());
+                    std::thread::sleep(Duration::from_millis(100));
+                    stop.stop();
+                    Instant::now()
+                });
+                let mut after = 0;
+                let (stop, mut none) = (one.stop.clone(), Vec::new);
+                let inbox: Option<&mut dyn FnMut() -> Vec<Queued>> = if queue { Some(&mut none) } else { None };
+                let words = "z".repeat(1024 * 1024);
+                let end = one.backend.turn(&request(&words), inbox, &mut |_| {
+                    after += usize::from(stop.stopped());
+                    ControlFlow::Continue(())
+                });
+                let answered = Instant::now();
+                let stopped = stopping.join().expect("stopped");
+                assert_eq!((end, after), (ControlFlow::Break(()), 0), "{state:?}");
+                eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
+                answered.saturating_duration_since(stopped)
             });
-            let mut after = 0;
-            let (stop, mut none) = (one.stop.clone(), Vec::new);
-            let inbox: Option<&mut dyn FnMut() -> Vec<Queued>> = if queue { Some(&mut none) } else { None };
-            let words = "z".repeat(1024 * 1024);
-            let end = one.backend.turn(&request(&words), inbox, &mut |_| {
-                after += usize::from(stop.stopped());
-                ControlFlow::Continue(())
-            });
-            let answered = Instant::now();
-            let stopped = stopping.join().expect("stopped");
-            assert_eq!((end, after), (ControlFlow::Break(()), 0), "{state:?}");
-            assert!(answered.saturating_duration_since(stopped) < Duration::from_millis(900), "{state:?}");
-            eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
         }
     }
     // Before it began: nothing is started.

@@ -3,7 +3,6 @@
 //!
 //! Parity lane: `swarm-journal`.
 
-use super::chapter;
 use super::draft::{Draft, Who};
 use crate::ai::crew::crew_review::EntryChange;
 use crate::ai::swarm::campaign_log::{line_of, lines_of, next_of};
@@ -351,10 +350,6 @@ pub fn agreement(all: &[JournalEntry], of: &JournalEntry, device: &str, now: i64
 /// `KeepJournal.title(d)`: its first entry's kind and title, a line's steps counted.
 #[must_use]
 pub fn title(d: &Draft) -> String {
-    if chapter::is(d) {
-        let of = d.ops.first().and_then(|op| chapter::chapter(Some(&op.after)));
-        return of.map_or_else(|| capital(&d.kind), |c| format!("{}: {}", capital(&d.kind), take(&c.title, 90)));
-    }
     let after = d.after();
     let Some(first) = after.first() else { return capital(&d.kind) };
     let steps = match first.steps.len() {

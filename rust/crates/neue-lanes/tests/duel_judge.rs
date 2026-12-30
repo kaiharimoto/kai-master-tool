@@ -6,12 +6,10 @@ use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::card_script::{FxTag, Kind, Opt};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
-use neue_core::duel::record::hand_count::HandCount;
 use neue_core::duel::replay::replays;
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::state::SEAT_UIDS;
 use neue_lanes::duel_evening::judge::judged;
-use neue_lanes::duel_evening::typed;
 
 fn int(n: usize) -> i32 {
     i32::try_from(n).expect("a small number")
@@ -163,21 +161,4 @@ fn log_code(log: &Log, uid: i32) -> i32 {
     let end = int(log.record.entries.len());
     let table = replays::timeline(&log.record).at(end).expect("a table that stands").0;
     table.card(uid).map_or(0, |c| c.code)
-}
-
-/// What a match's record counts of its typed moves (B1068), beside what the judge finds in its log. The record reads no card's
-/// text, so it also counts a monster that by its text asks for no Tributes; and it gives a turn's one Normal Summon to the
-/// turn's player alone, where the judge gives it to whoever came first.
-#[test]
-fn a_records_count_misses_nothing_the_judge_finds() {
-    let mut all = HandCount::default();
-    for n in 1..=4 {
-        let (_, broken, counted) = typed::judged(n);
-        let of = |words: &str| int(broken.iter().filter(|b| b.contains(words)).count());
-        assert_eq!(counted.attacks, of("attacks twice"), "match {n}");
-        assert!(counted.tributes >= of("Tributes and not"), "match {n}: {counted:?} {broken:#?}");
-        assert!(counted.normals >= of("is Normal Summon"), "match {n}: {counted:?} {broken:#?}");
-        all = all.and(&counted);
-    }
-    assert!(all.normals > 0 && all.tributes > 0 && all.attacks > 0, "{all:?}");
 }

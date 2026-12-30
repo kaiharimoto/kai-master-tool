@@ -118,6 +118,7 @@ com/fasterxml/jackson/module/jackson-modules-java8/2.21.10/jackson-modules-java8
 com/fasterxml/oss-parent/56/oss-parent-56.pom	fd491f78857424106d2e3d605bcd799b53d31a565cdc868463ca7e875db45a50
 com/fasterxml/oss-parent/58/oss-parent-58.pom	5670e6ac1c4ddcc9d413cf87997a5da2efaa4d2abe439363af9ef102a0a09e40
 com/fasterxml/oss-parent/69/oss-parent-69.pom	3856d584aaa1c8e33ce94c67244f71f6f70538a259ffe8e781761b9faaad875f
+com/fasterxml/oss-parent/75/oss-parent-75.pom	fcbbf1c18c9047e6917d384f2064e21b42a58fc85fb0523a9e2e015eff7c619d
 com/github/victools/jsonschema-generator-bom/4.38.0/jsonschema-generator-bom-4.38.0.pom	a88e0edc7e30b49de928fbc34d967a72d059861805549d136604e2d7c178562b
 com/github/victools/jsonschema-generator-parent/4.38.0/jsonschema-generator-parent-4.38.0.pom	ef31a6018a77a7bad412f266af4c2be26918c8eacd793aac1ec29c8577ad9c95
 com/github/victools/jsonschema-generator/4.38.0/jsonschema-generator-4.38.0.jar	ade4aeb301db4028ac6bcba016c31405677e37aae6eebaf13c99de3fdb3531b4
@@ -869,6 +870,8 @@ org/jetbrains/kotlin/kotlin-reflect/1.9.25/kotlin-reflect-1.9.25.jar	0f8386ddfd6
 org/jetbrains/kotlin/kotlin-reflect/1.9.25/kotlin-reflect-1.9.25.pom	3c3b6e60d8047e692374a5e33877cd4520689f31058cda86055adb1eb901f751
 org/jetbrains/kotlin/kotlin-reflect/2.0.21/kotlin-reflect-2.0.21.jar	3ad2fcad0c09ddc0922debab4444d612144b7b465b75a8bb7587e20ddfafd799
 org/jetbrains/kotlin/kotlin-reflect/2.0.21/kotlin-reflect-2.0.21.pom	02ab7aeab03c68f40103026e5e9c277360cbc360818a5b2e36b9a3a9d8e8b049
+org/jetbrains/kotlin/kotlin-reflect/2.1.21/kotlin-reflect-2.1.21.jar	bcd75a36ca4ad8e06117214ed807f8dea2fe61a71e07f91ca14f4335024b8463
+org/jetbrains/kotlin/kotlin-reflect/2.1.21/kotlin-reflect-2.1.21.pom	ed79e02bf08ec715ecbcd1e2d7a45362d7aa7c33f92ef675e6dfa4a4931bcc5f
 org/jetbrains/kotlin/kotlin-reflect/2.3.21/kotlin-reflect-2.3.21.jar	33e37d9dfa86c7a29ab34e975b5f4a1287b458878611051f3485652220c1a2cb
 org/jetbrains/kotlin/kotlin-reflect/2.3.21/kotlin-reflect-2.3.21.pom	7e3c2fe5cf3494a9b47525580c38c35c43d6e3682e6a0b2f565954e19a72d639
 org/jetbrains/kotlin/kotlin-script-runtime/2.4.10/kotlin-script-runtime-2.4.10.jar	f4a5b30c2fdfbe386b097101b7989dbeea3743c06396136664784e08e15c6899
@@ -1101,6 +1104,8 @@ org/junit/junit-bom/5.11.4/junit-bom-5.11.4.module	a9a4f27be94e99b9d570162d246a8
 org/junit/junit-bom/5.11.4/junit-bom-5.11.4.pom	19d4b747b204805325b6334553296f986562277a4ac1cb5e593a5e4c4f5e4115
 org/junit/junit-bom/5.12.2/junit-bom-5.12.2.module	de70ac5d91a52656d8890a6d23b9e04d99b99b1a0402530decad71bf31b2735e
 org/junit/junit-bom/5.12.2/junit-bom-5.12.2.pom	cef80fec86454f6806bfb0df24669b5c6f32e2cb728539ea859f47dfdc9bbc17
+org/junit/junit-bom/5.14.1/junit-bom-5.14.1.module	278acb11ccc9998694224386f96fb4941a22edb42cb446c92e0f1f33014b6b48
+org/junit/junit-bom/5.14.1/junit-bom-5.14.1.pom	01b01dfa366550b40ac5760548a7d728b6109d17c451e83864d1e5e0ce862c94
 org/jvnet/staxex/stax-ex/1.8.1/stax-ex-1.8.1.jar	20522549056e9e50aa35ef0b445a2e47a53d06be0b0a9467d704e2483ffb049a
 org/jvnet/staxex/stax-ex/1.8.1/stax-ex-1.8.1.pom	8fc84f36ce6da6ce8c893b6538199a7f69a69a0706d9b17a3ee6a3a09452eed6
 org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1.jar	f3520a0e2e22d550f1216a456be233eb5385bf08e3219407dece7a16369eb38f

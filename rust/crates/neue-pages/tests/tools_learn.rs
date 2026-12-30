@@ -9,12 +9,10 @@ use std::time::Duration;
 use common::window::Window;
 use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
 use neue_core::ai::course::replay_library;
-use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
-use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
@@ -915,49 +913,28 @@ fn notes_are_taken_added_to_and_held_to_their_sections_by_the_step_whose_they_ar
 
 /// A Heavy Swarm unit's draft, as a list of what it was handed.
 #[derive(Debug, Default)]
-struct Drafts {
-    did: Mutex<Vec<String>>,
-    deck: String,
-    /// The chapter of the guide it writes, and what it teaches.
-    chapter: Option<(String, Vec<String>)>,
-    book: Mutex<Option<GuideBook>>,
-}
+struct Drafts(Mutex<Vec<String>>, String);
 
 impl Unit for Drafts {
     fn deck(&self) -> &str {
-        &self.deck
+        &self.1
     }
     fn overlay(&self, stored: &Playbook) -> Playbook {
         let own = Play::new("principle-90", Kind::Principle, "Its own draft");
-        let choice = Play::new("decision-91", Kind::Decision, "Its own choice");
-        Playbook { entries: stored.entries.iter().cloned().chain([own, choice]).collect(), ..stored.clone() }
+        Playbook { entries: stored.entries.iter().cloned().chain([own]).collect(), ..stored.clone() }
     }
     fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], _: &[Source]) -> Result<(), String> {
         let titles = changed.iter().filter_map(|id| after.entry(id)).map(|p| format!("drafted {}", p.title));
-        self.did.lock().expect("held").extend(titles);
+        self.0.lock().expect("held").extend(titles);
         Ok(())
     }
     fn ran(&self, p: &Play, verdict: &str, _: &str, _: Option<Check>, _: i64) -> Result<(), String> {
-        self.did.lock().expect("held").push(format!("ran {} {verdict}", p.id));
-        Ok(())
-    }
-    fn chapter(&self) -> Option<(String, Vec<String>)> {
-        self.chapter.clone()
-    }
-    fn guide(&self, stored: &GuideBook) -> GuideBook {
-        self.book.lock().expect("held").clone().unwrap_or_else(|| stored.clone())
-    }
-    fn chaptered(&self, _: &GuideBook, after: &GuideBook, _: &[Source]) -> Result<(), String> {
-        *self.book.lock().expect("held") = Some(after.clone());
-        Ok(())
-    }
-    fn measured(&self, p: &Play, held: bool, verdict: &str, _: &str, _: i64) -> Result<(), String> {
-        self.did.lock().expect("held").push(format!("measured {} {verdict} {held}", p.id));
+        self.0.lock().expect("held").push(format!("ran {} {verdict}", p.id));
         Ok(())
     }
     fn saw(&self, ids: &[String], stored: &Playbook) {
         let kept = ids.iter().filter(|id| stored.entry(id).is_some()).map(|id| format!("saw {id}"));
-        self.did.lock().expect("held").extend(kept);
+        self.0.lock().expect("held").extend(kept);
     }
 }
 
@@ -968,7 +945,7 @@ fn at_work(unit: &Arc<Drafts>) -> impl FnOnce() -> Caller + Send + 'static {
         let agent = Agent {
             crew: "swarm-1".into(),
             task: "t1".into(),
-            role: if unit.chapter.is_some() { agent_role::chapter_writer() } else { agent_role::worker() },
+            role: neue_core::ai::crew::agent_role::named(Some("worker")).expect("a role"),
             mode: chat::MODE_CHAT.into(),
             connection: None,
             turns: Vec::new(),
@@ -989,7 +966,7 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
         Playbook { entries: vec![Play::new("principle-1", Kind::Principle, "Kept")], next: 2, ..Playbook::new(&deck) };
     let before = playbook::write(&kept).expect("written");
     put(&w, &format!("ai/playbooks/{deck}.json"), &before);
-    let unit = Arc::new(Drafts { deck: deck.clone(), ..Drafts::default() });
+    let unit = Arc::new(Drafts(Mutex::default(), deck.clone()));
     w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
     let mut ask = |tool: &str, input: &str| asked_by(&mut w, at_work(&unit), tool, input);
     let found = ask("playbook_search", "{}");
@@ -1002,6 +979,7 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     let wrote = ask("playbook_write", &one("principle", "Hold the lantern"));
     assert!(!wrote.is_error && wrote.content.contains("A draft for the advisor's Keep"), "{}", wrote.content);
     for (tool, input, why) in [
+        ("playbook_write", one("decision", "Hold or play"), "cannot run its check yet"),
         ("playbook_write", r#"{"op":"remove","id":"principle-1"}"#.to_string(), "left to the person and Sleep"),
         ("playbook_read", r#"{"deck_id":"another","ids":["principle-1"]}"#.to_string(), " alone."),
     ] {
@@ -1010,67 +988,12 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     }
     let ran = ask("playbook_check", r#"{"ids":["principle-90","line-7"]}"#);
     assert!(!ran.is_error && ran.content.contains("No entry line-7."), "{}", ran.content);
-    // A decision is drafted, and measured where a line is followed: with no moment of the person's to judge it at, it does not hold.
-    let wrote = ask("playbook_write", &one("decision", "Hold or play"));
-    assert!(!wrote.is_error && wrote.content.contains("one no run stands behind is refused"), "{}", wrote.content);
-    let both = ask("playbook_check", r#"{"ids":["principle-90","decision-91"]}"#);
-    assert!(both.is_error && both.content.contains("a call takes one or the other"), "{}", both.content);
-    let measured = ask("playbook_check", r#"{"ids":["Decision-91"]}"#);
-    assert_eq!(measured.summary, "Measured 1 drafted entry: 0 held", "{}", measured.content);
     assert_eq!(
-        *unit.did.lock().expect("held"),
-        [
-            "saw principle-1",
-            "drafted Hold the lantern",
-            "ran principle-90 unread",
-            "drafted Hold or play",
-            "measured decision-91 uncheckable false"
-        ]
+        *unit.0.lock().expect("held"),
+        ["saw principle-1", "drafted Hold the lantern", "ran principle-90 unread"]
     );
     let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
     assert_eq!(String::from_utf8(now).expect("text"), before, "the playbook is as it was");
-}
-
-/// A unit that writes a chapter drafts it with the guide's own tool, which holds its numbers and its cards as it does anybody's; it reads
-/// its own chapter back, writes no other and no playbook, and the guide on the disk stays as it was. A unit of the playbook's writes
-/// no guide.
-#[test]
-fn a_unit_writes_its_chapter_as_a_draft_and_nothing_else_of_the_guide() {
-    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
-    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
-    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
-    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let taught = Play { body: "It opens 41 % of hands.".into(), ..Play::new("line-1", Kind::Line, "The opening") };
-    let kept = Playbook { entries: vec![taught], next: 2, ..Playbook::new(&deck) };
-    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&kept).expect("written"));
-    let chapter = Some(("the-lines".to_string(), vec!["line-1".to_string()]));
-    let unit = Arc::new(Drafts { deck: deck.clone(), chapter, ..Drafts::default() });
-    let writes = |id: &str, text: &str| {
-        let blocks = serde_json::json!([{ "type": "text", "text": text }]);
-        let sections = serde_json::json!([{ "title": "How to open", "blocks": blocks }]);
-        let chapter = serde_json::json!({ "id": id, "title": "The lines", "sections": sections });
-        serde_json::json!({ "action": "write_chapter", "chapter": chapter }).to_string()
-    };
-    let good =
-        "Open with the starter you hold, which comes in 41 % of hands. Then search the card that carries the line on.";
-    let mut ask = |unit: &Arc<Drafts>, tool: &str, input: &str| asked_by(&mut w, at_work(unit), tool, input);
-    let wrong = ask(&unit, "reader_guide", &writes("the-lines", &good.replace("41", "63")));
-    assert!(wrong.is_error && wrong.content.contains("nothing computed"), "{}", wrong.content);
-    let wrote = ask(&unit, "reader_guide", &writes("the-lines", good));
-    assert!(!wrote.is_error && wrote.content.contains("A draft for the advisor's Keep"), "{}", wrote.content);
-    let back = ask(&unit, "reader_guide", r#"{"action":"read_chapter","id":"the-lines"}"#);
-    assert!(back.content.contains("Then search the card"), "{}", back.content);
-    for action in ["set_front", "remove_chapter", "set_outline", "read_home"] {
-        let said = ask(&unit, "reader_guide", &format!(r#"{{"action":"{action}","id":"the-lines"}}"#));
-        assert!(said.is_error && said.content.contains("writes its own chapter"), "{action}: {}", said.content);
-    }
-    let said = ask(&unit, "playbook_write", r#"{"op":"add","entries":[{"kind":"principle","title":"One"}]}"#);
-    assert!(said.is_error && said.content.contains("not one of a worker's tools"), "{}", said.content);
-    let studies = Arc::new(Drafts { deck: deck.clone(), ..Drafts::default() });
-    let said = ask(&studies, "reader_guide", &writes("the-lines", good));
-    assert!(said.is_error && said.content.contains("not one of a worker's tools"), "{}", said.content);
-    let root = w.hands.app.folder.clone().expect("a folder");
-    assert!(root.read(&format!("ai/guides/{deck}.book.json")).is_err(), "nothing is in the guide before a Keep");
 }
 
 /// What a unit's gates would refuse of a matchup it is told as it writes, while it can still mend it, and nothing of the call is
@@ -1082,7 +1005,7 @@ fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
     let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
     let known = w.hands.app.builder.cards.cards().first().expect("a card").name.clone();
     w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let unit = Arc::new(Drafts { deck: deck.clone(), ..Drafts::default() });
+    let unit = Arc::new(Drafts(Mutex::default(), deck.clone()));
     let entry = |body: &str, card: &str, from: &str| {
         let mut entry = serde_json::json!({
             "kind": "matchup", "title": "Against the made-up foe", "against": "The made-up foe", "sources": [from],
@@ -1105,10 +1028,10 @@ fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
         assert!(said.is_error && said.content.contains(why), "{}", said.content);
         assert!(said.content.starts_with("Not written, nothing of this call"), "{}", said.content);
     }
-    assert!(unit.did.lock().expect("held").is_empty(), "nothing was drafted");
+    assert!(unit.0.lock().expect("held").is_empty(), "nothing was drafted");
     let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", &entry("", &known, list));
     assert!(!wrote.is_error, "{}", wrote.content);
-    assert_eq!(*unit.did.lock().expect("held"), ["drafted Against the made-up foe"]);
+    assert_eq!(*unit.0.lock().expect("held"), ["drafted Against the made-up foe"]);
     let chat = asked_by(&mut w, Caller::default, "playbook_write", &nobody);
     assert!(!chat.is_error && chat.content.contains("No Such Lantern"), "{}", chat.content);
 }
@@ -1166,7 +1089,7 @@ fn a_unit_means_its_own_deck_with_another_open() {
     let open = w.hands.app.builder.deck_id.clone().expect("another deck");
     assert_ne!(open, studied);
     w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let unit = Arc::new(Drafts { deck: studied.clone(), ..Drafts::default() });
+    let unit = Arc::new(Drafts(Mutex::default(), studied.clone()));
     for input in ["{}", r#"{"deck_id":"open"}"#] {
         let read = asked_by(&mut w, at_work(&unit), "get_deck", input);
         assert!(!read.is_error && read.content.contains(&studied) && !read.content.contains(&open), "{}", read.content);
@@ -1174,7 +1097,7 @@ fn a_unit_means_its_own_deck_with_another_open() {
     let entry = r#"{"op":"add","entry":{"kind":"principle","title":"Hold the lantern","body":"Hold it for their starter, and never for their second monster.","sources":["Ai's own study"]}}"#;
     let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", entry);
     assert!(!wrote.is_error, "{}", wrote.content);
-    assert_eq!(*unit.did.lock().expect("held"), ["drafted Hold the lantern"]);
+    assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
 }
 
 /// A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them.

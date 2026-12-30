@@ -13,7 +13,6 @@ use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::{self, MatchTable, Reaches};
 use neue_core::duel::net::duel_wire;
 use neue_core::duel::record::duel_results::Engine;
-use neue_core::duel::record::hand_count::HandCount;
 use neue_core::duel::search::ladder::bench;
 use neue_core::json::{Element, Object};
 
@@ -74,13 +73,13 @@ impl MatchPlayer for Typist {
     }
 }
 
-/// The match of this number: how many moves it holds, what of it breaks a rule of the game, and what its record counts.
+/// The match of this number: how many moves it holds, and what of it breaks a rule of the game.
 ///
 /// # Panics
 ///
 /// Where a table does not stand.
 #[must_use]
-pub fn judged(n: i32) -> (usize, Vec<String>, HandCount) {
+pub fn judged(n: i32) -> (usize, Vec<String>) {
     let kit = bench::kit();
     let mut dice = Dice(u64::try_from(i64::from(n) * 1_000_003).expect("a seed"));
     let facts = kit.facts.clone();
@@ -98,9 +97,7 @@ pub fn judged(n: i32) -> (usize, Vec<String>, HandCount) {
     let players = vec![typist(), typist()];
     let engines = vec![Engine::default(), Engine::default()];
     let mut run = AiMatch::new(table, players, engines, Rc::new(RefCell::new(|_: &str| {})), None);
-    let end = run.run().expect("a table that holds").expect("nobody stops it");
-    let seats = end.result.map(|r| r.seats).unwrap_or_default();
-    let counted = seats.iter().filter_map(|s| s.by_hand.as_ref()).fold(HandCount::default(), |all, c| all.and(c));
+    run.run().expect("a table that holds").expect("nobody stops it");
     let g = &run.table.game;
-    (g.cursor, judge::judged(&g.record("", None, None, 0), g.floor, &kit), counted)
+    (g.cursor, judge::judged(&g.record("", None, None, 0), g.floor, &kit))
 }

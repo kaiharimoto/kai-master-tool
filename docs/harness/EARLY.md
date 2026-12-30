@@ -23,10 +23,10 @@ Entries 124 and 125 are in both apps since 1.3.8 and 1.3.9 (B1391 to B1400): rea
 | 127, 123 | hunt/ai | The goal record, and an orchestrator that outlives the panel and a restart. Then the switch *Keep this computer awake*, and a night of reading alone that goes on while what it reads is new | `neue-core/src/ai/goal/`, `ai/goals/<deck>.json` | Reviewer B |
 | 128 | r62-book | First the twenty-two patches of `docs/rust/handoff/referee/`, laid anew on today's line. Then Heavy Swarm on the plan, the decisions and the guide | `neue-core/src/ai/swarm/` | Reviewer A |
 | 129 | r64b | The morning report. **It begins when the forms of 126 and 127 are pushed and read**; the lead says when. Then kai's fourth answer | `neue-core/src/ai/report/night/`, `ai/reports/` | Critic A |
-| 130 | r68a | Claude's seat: start, pause, steer and set the goal of a run; turns that go on while something moves; campaign events in the inbox | `neue-operator/`, `neue-core/src/operator/` | Critic A |
+| 130 | r68a | **Read whole, critic A's yes at e954705d5; the goal waits for 127's form, held questions for 126's.** Claude's seat: start, pause, steer and set the goal of a run; turns that go on while something moves; campaign events in the inbox | `neue-operator/`, `neue-core/src/operator/` | Critic A |
 | 131 | hunt/duel | Whether a night made Ai better: both versions of the playbook on the same hands, by the app's own search; a seat on a plan's app | `neue-core/src/duel/match/series/` | Reviewer A |
 | 133, two parts | r710a-sync | What of it needs nothing from kai: the old text of every skill Ai changes, kept and undoable; and the list of what is weak, made by code from what is recorded already. **Nothing that proposes, tries or changes by itself yet** | `neue-core/src/ai/better/`, `ai/better/` | Critic A |
-| 133, the release | release-prep/security | A release that refuses itself unless every test passed on that very commit. See first what `rust-release.yml` asks already. `.github/` is the lead's: hand over a patch beside your note | `tools/release/` | Critic A |
+| 133, the release | release-prep/security | A release that refuses itself unless every test passed on that very commit. **In since 30 December (5affbdc6d)** | `tools/release/` | Critic A |
 | Redesigns | usability/practice | The redesigns critic A said yes to (10, 11, 13, 14, the phone's tabs) and entries 113 and 118, laid anew on today's line, one run of commits each. Nothing new | theirs | Reviewer A |
 | Small faults | hunt/pages | B1386, B1387, B1388, B1403, B1405, B1406, B1408, B1409, B1425, and rows 39, 41, 42, 43, 49, 50, 51, 53, 54, 57 and 62 of `docs/rust/LATER.md`: what is small and in Rust alone | theirs | Reviewer A |
 
@@ -64,11 +64,23 @@ Then read `docs/rust/start/CLAUDE.md` and your area's page beside it: they are h
 - **It has to join.** Commits are taken one by one onto the lead's line: small, each building, no merge commits after the first. Every few days, and when
   the lead says so, lay them on the newest line again.
 - **The repository is public**: made-up cards, decks and names alone. The report's own examples name printed cards; yours do not.
-- A number for a bug or an improvement is asked of the lead first. Messages: when a form is ready to be read, when a piece is done with its reader's
-  yes, when you are blocked. Everything else is in your handoff note.
+- **A file that came by sync shows, and never sets anything going.** A yes is carried out once: on the device where kai pressed it, by the function their click
+  would call, or at the desk by the phone's signed letter, checked there again. What a device did is written with its id, and the others only show it. This holds for
+  questions (126), goals (127), rules (132) and what a night found (129) alike.
+- A number for a bug or an improvement is asked of the lead first. **What is ready to be read goes to its reader straight away**, by a message of your
+  own (the sessions' ids are in the list below). The lead hears of a piece with its reader's yes, and of what blocks you. Everything else is in your handoff note.
 
 ## The order it joins in
 
 After kai's week, and after 2.0.0: the referee's mends and the small faults; the redesigns; 132; 126; asking before a siding plan is changed; 127 with 123;
 129; the web without a Keep; 130; 128; 131; the parts of 133. The rest of 133 comes last, and its private repository, its key and turning it on are kai's.
 Before a real night is trusted, one whole night is played with scripted answers from a model that lies, repeats itself, wanders and ticks boxes.
+
+## Where to write
+
+| | Session |
+| --- | --- |
+| Reviewer A | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer B | session_01Sk61mRKqRdxxGtfv68C11u |
+| Critic A | session_01Sk61mTTQeAcP6kqnk8NKru |
+| The lead | the session that began yours |

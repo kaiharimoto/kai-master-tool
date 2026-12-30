@@ -16,7 +16,6 @@ use crate::ai::playbook::playbook;
 use crate::ai::proposals::proposals;
 use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
 use crate::ai::seminar::seminar;
-use crate::ai::swarm::swarm_paths;
 use crate::kotlin;
 
 /// `ReportLog.path(deckId)`.
@@ -59,7 +58,6 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
         playbook_words(deck_id),
         author_exam::path(deck_id),
         brain_checks::path(deck_id),
-        swarm_paths::taught(deck_id),
     ];
     out.extend(
         exam_files

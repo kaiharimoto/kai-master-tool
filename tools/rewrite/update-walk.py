@@ -172,7 +172,10 @@ $said = @{ held = $held; listed = $listed; opens = $opens } | ConvertTo-Json -Co
     def holds(self, path):
         """Another program that has `path` open and lets nobody else change it, as one that looks through files does."""
         words = f"$f = [IO.File]::Open('{path}', 'Open', 'Read', 'Read'); 'held'; Start-Sleep 3600"
-        holder = subprocess.Popen(["powershell", "-NoProfile", "-Command", words], stdout=subprocess.PIPE, text=True)
+        # In a console of its own: an installer asks a program that holds a file to end by a Ctrl C to everything in its console, and this
+        # walk and whatever began it would end with it, without a word.
+        apart = subprocess.CREATE_NO_WINDOW
+        holder = subprocess.Popen(["powershell", "-NoProfile", "-Command", words], stdout=subprocess.PIPE, text=True, creationflags=apart)
         if holder.stdout.readline().strip() != "held":
             fail(f"{path} could not be held open")
         return holder
