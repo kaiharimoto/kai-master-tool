@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 
 use neue_core::ai::questions::asking::{Ask, Held};
 use neue_core::ai::questions::tray::{Asker, Deed};
+use neue_core::ai::remote::remote_feed;
 use neue_profile::DataRoot;
 
 use super::deeds::Kind;
@@ -54,7 +55,10 @@ const DECK: &str = "deck-1";
 fn here() -> Here {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-    Here { app: crate::sync::app_in(&root), root, _dir: dir }
+    let mut app = crate::sync::app_in(&root);
+    app.builder.deck_id = Some(DECK.into());
+    app.update_settings(|s| s.ai.enabled = true);
+    Here { app, root, _dir: dir }
 }
 
 fn ask(claim: &str, kind: &str) -> Ask {
@@ -263,4 +267,69 @@ fn a_tray_that_names_another_deck_is_not_shown() {
     let text = tray::encode(&desk.tray()).expect("written").replace("\"deckId\":\"deck-1\"", "\"deckId\":\"deck-9\"");
     write_file(&desk.app, &tray::path(DECK), &text).expect("written");
     assert!(read(&desk.app, DECK).is_err());
+}
+
+impl Here {
+    /// What a paired phone has of the question `id`, as it came to it, and its letter.
+    fn letter(&mut self, id: &str, yes: bool) -> Decide {
+        read_again(&mut self.app);
+        let feed = remote_feed::RemoteFeed { asks: asks(&self.app).to_vec(), ..remote_feed::RemoteFeed::default() };
+        let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read").asks;
+        let a = there.iter().find(|a| a.question.as_ref().is_some_and(|q| q.id == id)).expect("shown");
+        let print = telling::print_ask(a).expect("whole");
+        Decide { deck: a.deck.clone(), id: id.into(), yes, why: "Said on the train".into(), print, approval: None }
+    }
+}
+
+/// A phone's signed yes is taken by its desk, over what it showed, and done there, once: a letter that comes twice does nothing the second time,
+/// a taking back between them included.
+#[test]
+fn a_phones_yes_is_done_by_its_desk_once() {
+    let mut desk = here();
+    ready(&mut desk.app);
+    let id = desk.asks("Three Harbours come in", "test");
+    let letter = desk.letter(&id, true);
+    assert_eq!(decided(&mut desk.app, &letter, "phone-1"), Ok("You said yes.".to_string()));
+    assert_eq!(did(), ["did deck-1 in: 3"]);
+    let said = desk.tray().get(&id).and_then(Question::answer).cloned().expect("answered");
+    assert_eq!((said.on.as_str(), said.via.as_str(), said.words.as_str()), ("phone-1", "phone", "Said on the train"));
+    assert_eq!(desk.last(&id), (tray::DONE.to_string(), crate::sync::device_name(&desk.app)), "the desk did it");
+    assert!(asks(&desk.app).is_empty());
+    let twice = decided(&mut desk.app, &letter, "phone-1");
+    assert_eq!(twice, Err("You said yes to that already.".to_string()));
+    desk.back(&id).expect("undone");
+    did();
+    let twice = decided(&mut desk.app, &letter, "phone-1");
+    assert!(twice.as_ref().is_err_and(|why| why.contains("not as your phone showed it")), "{twice:?}");
+    assert_eq!((did(), desk.tray().get(&id).map(Question::state)), (Vec::new(), Some(State::Open)));
+    // A no is signed and taken the same way.
+    let letter = desk.letter(&id, false);
+    assert!(decided(&mut desk.app, &letter, "phone-1").is_ok_and(|said| said.contains("not asked again")));
+    assert!(did().is_empty());
+}
+
+#[test]
+fn a_phones_yes_is_to_what_it_was_shown_alone() {
+    let mut desk = here();
+    ready(&mut desk.app);
+    let id = desk.asks("Three Harbours come in", "test");
+    let letter = desk.letter(&id, true);
+    let point = tray::Point { text: "It lost since".into(), from: String::new(), outside: false, at: 0 };
+    hold(&mut desk.app, DECK, &Ask { con: vec![point], ..ask("Three Harbours come in", "test") }).expect("held");
+    assert!(decided(&mut desk.app, &letter, "phone-1").is_err());
+    let now = desk.letter(&id, true);
+    for wrong in [
+        Decide { print: String::new(), ..now.clone() },
+        Decide { deck: "deck-2".into(), ..now.clone() },
+        Decide { id: "q-1".into(), ..now.clone() },
+    ] {
+        assert!(decided(&mut desk.app, &wrong, "phone-1").is_err(), "{wrong:?}");
+    }
+    assert_eq!((did(), desk.tray().get(&id).map(Question::state)), (Vec::new(), Some(State::Open)));
+    // One that is taken and cannot be done says both.
+    FAILS.set(true);
+    let said = decided(&mut desk.app, &now, "phone-1");
+    FAILS.set(false);
+    assert!(said.as_ref().is_ok_and(|w| w.contains("is taken") && w.contains("changed since")), "{said:?}");
+    assert_eq!(desk.left(&id), Some(Left::ToDo));
 }

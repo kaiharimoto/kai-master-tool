@@ -502,3 +502,9 @@ Decided: thirty wait at most, a deck. A copy of a deck takes no questions with i
 A run about no saved deck holds nothing and is told so. A crew over several decks asks about the open one. An entry whose id is not made of what it asks is
 left in the file and shown to nobody. **Kotlin** never writes the file, syncs it as any other, and leaves it when a deck is deleted or everything forgotten.
 Lanes that move by it, written with the last commit: `ai-words`, and by the tools `--test tools`.
+
+**A phone** has its own dialog, whose answers are its own (a yes there does what that phone can do). In *Your desk* it sees its desk's questions one at a
+time (`RemoteFeed.asks`; one of more than 2,000 characters goes as a name, to be read at the desk), and sends a signed `decide` (yes and no alike) over the
+print of all it showed (`telling::print_ask`): the deck, the question, the change as the desk reads it, the earlier noes. The desk's window
+(`tray::decided`) works the print out again and takes it as a press there. Nothing buzzes for a question: it can wait. An older desk says it does not
+read that kind of message; an older phone shows nothing of it. What no reader has: a phone's taking back at its desk (it is done at the desk).

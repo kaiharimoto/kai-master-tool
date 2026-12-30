@@ -730,6 +730,56 @@ fn a_press_answers_what_was_drawn_and_one_at_a_time() {
     assert!(held(&pocket.sent).is_empty(), "nothing goes while a message is on its way");
 }
 
+/// The tray on the phone: one question at a time, whole, and both answers signed over what it shows, the person's words with them.
+#[test]
+fn a_question_of_the_tray_is_answered_from_the_phone() {
+    let ask = |id: &str, claim: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","change":"Read by the desk: in 3","earlier":["Two come in — you said no"],
+            "question":{{"id":"{id}","at":1,"claim":"{claim}","why":"It lost twice.","changes":"Three come in.",
+            "for":[{{"text":"Lost 3 of 3","from":"duel_records"}}],"against":[{{"text":"One seminar says otherwise","outside":true}}]}}}}"#
+        )
+    };
+    let long = r#"{"deck":"d1","deckName":"Lanterns","title":"A long one","tooLong":true}"#;
+    let feed =
+        format!(r#"{{"asks":[{},{},{long}]}}"#, ask("q-1", "The Harbour comes in"), ask("q-2", "The Moth goes out"));
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    for words in [
+        "Your yes or no",
+        "Lanterns \u{b7} 1 of 3",
+        "The Harbour comes in",
+        "It lost twice.",
+        "Lost 3 of 3",
+        "One seminar says otherwise",
+        "read outside the app",
+        "Three come in.",
+        "Read by the desk: in 3",
+        "Two come in \u{2014} you said no",
+    ] {
+        assert!(says(&window, words), "{words}");
+    }
+    assert!(!says(&window, "The Moth goes out"));
+    let feed = held(&pocket.live).feed.clone().expect("a feed");
+    let print = |at: usize| neue_core::ai::questions::telling::print_ask(&feed.asks[at]).expect("whole");
+    window.click("desk:why");
+    window.typed("Only going second");
+    let (said, asked) = sent(&mut window, &pocket, &format!("desk:ask-no:{}", print(0)));
+    let wanted = format!(
+        r#"{{"type":"decide","deck":"d1","id":"q-1","yes":false,"why":"Only going second","print":"{}"}}"#,
+        print(0)
+    );
+    assert_eq!((said, asked.as_str()), (wanted, "The Harbour comes in\nThree come in.\nRead by the desk: in 3"));
+    // The next has none of its words; and one that is not shown whole has nothing to press.
+    window.click("desk:ask-next");
+    assert!(says(&window, "The Moth goes out") && !there(&window, &format!("desk:ask-yes:{}", print(0))));
+    let (said, _) = sent(&mut window, &pocket, &format!("desk:ask-yes:{}", print(1)));
+    assert!(said.contains(r#""yes":true"#) && !said.contains("why"), "{said}");
+    window.click("desk:ask-next");
+    assert!(says(&window, "A long one") && says(&window, "Too long for the phone"));
+    assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
+}
+
 #[test]
 fn a_swarm_is_started_from_the_phone() {
     let (mut window, pocket) = with_feed(FEED);

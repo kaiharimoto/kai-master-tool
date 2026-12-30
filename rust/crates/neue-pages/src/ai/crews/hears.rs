@@ -63,6 +63,7 @@ pub(super) fn sees(app: &App) -> Seen {
         plan: ai.map(|ai| ai.todos.clone()).unwrap_or_default(),
         deck,
         web,
+        asks: crate::tray::asks(app),
     }
 }
 

@@ -13,9 +13,9 @@ use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::feedback;
 use neue_core::ai::remote::door_throttle;
 use neue_core::ai::remote::remote_devices::RemoteDevice;
-use neue_core::ai::remote::remote_feed::{self, Change, Crew, Profile, Question, RemoteFeed, Sched, Task};
+use neue_core::ai::remote::remote_feed::{self, Ask, Change, Crew, Profile, Question, RemoteFeed, Sched, Task};
 use neue_core::ai::remote::remote_mail;
-use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
+use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
 use neue_core::ai::swarm::keep::keeper_calibration;
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, Row, SwarmFeed};
@@ -148,6 +148,16 @@ pub trait App: Send + Sync {
 
     /// `FeedbackStore.tap(target, kind, via)`: whether it was marked.
     fn tap(&self, target: &str, kind: &str, via: &str) -> bool;
+
+    /// The tray's questions that wait, as the phone is shown them.
+    fn asks(&self) -> Vec<Ask>;
+
+    /// The person's signed yes or no to one of them, by the phone called `device`: held to what stands, then done here.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not taken.
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String>;
 
     /// Heavy Swarm, while its switch is on and it was started.
     fn swarm(&self) -> Option<&dyn Swarm>;
@@ -363,6 +373,7 @@ impl<'a> RemoteDesk<'a> {
             deck: deck.as_ref().map(|d| d.id.clone()).unwrap_or_default(),
             deck_name: deck.map(|d| d.name).unwrap_or_default(),
             swarm: self.app.swarm().and_then(|s| fitted(&s.shown())),
+            asks: self.app.asks(),
         }
     }
 
@@ -428,6 +439,7 @@ impl<'a> RemoteDesk<'a> {
                     done.map(|()| "Confirmed to run on this desk.".to_string())
                 }
             },
+            RemoteMessage::Decide(m) => app.decide(m, &taken(&device.name, 60)),
             RemoteMessage::SwarmReverse(_)
             | RemoteMessage::SwarmReverseBatch(_)
             | RemoteMessage::SwarmSteer(_)
