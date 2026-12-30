@@ -160,7 +160,9 @@ fn marks_that_are_held_stop_the_sync_and_an_emptied_folder_is_still_told_on() {
 fn what_a_sync_goes_by_held_stops_it_and_an_edit_here_is_still_told_on() {
     let at = "duel/replays/r1.json";
     let mark = format!("{}/{}", store_of(at), neue_profile::STORE_MARK);
-    for held in ["sync/state.json", "sync/place.txt", "sync/library.txt", "sync/aside.txt", "sync/lists.txt", &mark] {
+    let own = ["state.json", "place.txt", "library.txt", "aside.txt", "lists.txt", "seen.json"]
+        .map(|name| format!("sync/{name}"));
+    for held in own.iter().chain([&mark]) {
         let pair = agreed();
         if pair.desk.read(held).is_none() {
             pair.desk.write(held, "");

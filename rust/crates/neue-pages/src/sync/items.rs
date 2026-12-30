@@ -162,7 +162,7 @@ impl<'a> Items<'a> {
         Ok(Self {
             window,
             root: root.clone(),
-            seen: RefCell::new(SeenTimes::read(root, Rc::clone(&clock))),
+            seen: RefCell::new(SeenTimes::read(root, Rc::clone(&clock))?),
             shelf: RefCell::new(Shelf::read(root)?),
             version: version.to_string(),
             changed: RefCell::default(),

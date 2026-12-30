@@ -2078,7 +2078,7 @@ fn a_conversation_is_asked_whose_it_is_once_while_it_stands() {
     const AT: &str = "ai/sessions/one.json";
     let (chat, seat) = (r#"{"mode":"chat","x":"y"}"#, r#"{"mode":"ai-vs-ai","x":1}"#);
     let pair = Pair::new();
-    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now));
+    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now)).expect("read");
     pair.desk.write(AT, chat);
     assert!(!seen().open(AT, &listed(&pair.desk.root, AT)));
     pair.settle();
@@ -2109,7 +2109,7 @@ fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
     pair.desk.write(AT, seat);
     let meta = listed(root, AT);
     let items = Items::new(&pair.desk, root, "1", Rc::new(now), &BookLock::default()).expect("read");
-    let mut seen = seen::SeenTimes::read(root, Rc::new(now));
+    let mut seen = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     root.remove_file(AT).expect("away for a moment");
     let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
     assert_eq!(said, "A conversation on this device could not be read: one.json. Sync again.");
@@ -2125,14 +2125,14 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let pair = Pair::new();
     let root = &pair.desk.root;
     pair.desk.write("ai/a.txt", "one");
-    let mut times = seen::SeenTimes::read(root, Rc::new(now));
+    let mut times = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     let first = times.at("prefs/x", "h");
     assert_eq!(times.at("prefs/x", "h"), first);
     let item = times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read");
     times.save();
     let taken = times.agree("prefs/y", "h");
     times.save();
-    let mut times = seen::SeenTimes::read(root, Rc::new(now));
+    let mut times = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
     assert_eq!(times.at("prefs/y", "h"), taken, "and what was taken from another device");
     assert!(times.at("prefs/x", "other") > first);
