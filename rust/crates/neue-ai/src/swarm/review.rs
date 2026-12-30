@@ -4,6 +4,7 @@
 use neue_core::ai::operator_words;
 use neue_core::ai::remote::remote_messages::STEER_MARKS;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
+use neue_core::ai::swarm::keep::chapter;
 use neue_core::ai::swarm::keep::draft::{Draft, HELD, KEPT, REFUSED, UNDONE};
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates;
@@ -170,7 +171,11 @@ impl Swarms {
 
     /// `undoKeep(…)`: a Keep's entries out again, if the store allows, and what was built on it said.
     fn undo_keep(&self, of: &Of<'_>) -> Result<String, String> {
-        let taken = self.taken_out(&of.draft.deck, |now| keep_apply::undo(now, &of.standing.undo));
+        let taken = if Self::is_chapter(&of.draft) {
+            Some(self.undo_chapter(&of.draft))
+        } else {
+            self.taken_out(&of.draft.deck, |now| keep_apply::undo(now, &of.standing.undo))
+        };
         let Some(taken) = taken else { return Ok("The playbook cannot be read.".to_string()) };
         if let Err(err) = taken {
             // The held line keeps the undo it could not apply: a later Keep sees that its entries are still there.
@@ -201,6 +206,9 @@ impl Swarms {
     fn keep_by_hand(&self, of: &Of<'_>) -> Result<String, String> {
         if self.0.home.deck_is_gone(&of.draft.deck) {
             return Ok("Not kept: its deck is not in the library any more. The draft stays as it is.".to_string());
+        }
+        if chapter::is(&of.draft) {
+            return self.chapter_by_hand(&of.draft, &of.reversal(JournalOutcome::Kept, self.now()));
         }
         let Some(stored) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.

@@ -8,6 +8,7 @@
 //! Swarm asks of the app beside what its crews do goes through [`Home`].
 
 pub mod campaigns;
+pub mod chapters;
 pub mod feed;
 pub mod files;
 pub mod judge;
@@ -57,7 +58,7 @@ pub const PREFIX: &str = "swarm-";
 /// `HAND`: the start of a hand campaign's id: a unit started at the desk by hand, with a log and no campaign file.
 pub const HAND: &str = "desk-";
 /// `DRAFTED`: the writes a unit makes that become drafts; every other write of a unit's crew is refused by the host.
-pub const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
+pub const DRAFTED: [&str; 3] = ["playbook_write", "playbook_check", "reader_guide"];
 /// `ORPHAN`: said when a unit's crew writes with no unit at work: a campaign stopped, an app restarted.
 pub const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
 

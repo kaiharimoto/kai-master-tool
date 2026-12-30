@@ -181,6 +181,13 @@ fn coverage(worth: f64, target: usize, source: String, ps: &[&Play]) -> Reading 
     Reading { what: COVERAGE.to_string(), value: v, low: v, high: v, n: count(target), source, at: dated(ps) }
 }
 
+/// How much of what is proven the guide teaches: `taught` of `all`.
+#[must_use]
+pub fn taught(taught: usize, all: usize, at: i64) -> Reading {
+    let source = format!("the guide teaches {taught} of {all} proven entries as they stand");
+    Reading { at, ..coverage(whole(taught), all, source, &[]) }
+}
+
 /// Of `n` things `k`, with their range; none where there was none.
 fn share(what: &str, (k, n): (i32, i32), source: String, at: i64) -> Option<Reading> {
     let (k, n) = (usize::try_from(k).ok()?, usize::try_from(n).ok().filter(|n| *n > 0)?);

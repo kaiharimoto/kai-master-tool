@@ -47,7 +47,7 @@ struct Landed {
 }
 
 /// `refusal(decided, gate, why)`: a gate's line, never the person's reversal or the advisor's.
-fn refusal(decided: &JournalEntry, gate: &str, why: String) -> JournalEntry {
+pub(super) fn refusal(decided: &JournalEntry, gate: &str, why: String) -> JournalEntry {
     JournalEntry {
         outcome: JournalOutcome::Refused,
         by: by_gate(gate),
@@ -87,6 +87,9 @@ impl Swarms {
         decided: &JournalEntry,
         recovered: Option<&JournalEntry>,
     ) -> Result<String, String> {
+        if Self::is_chapter(d) {
+            return self.land_chapter(d, decided);
+        }
         let waits = |why: &str, wait_for: &str| self.waits(d, WAITING, why, wait_for, Some(decided));
         if !self.on() {
             return waits(OFF_LANDS, READ);

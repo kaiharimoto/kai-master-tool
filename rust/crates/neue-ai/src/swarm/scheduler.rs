@@ -34,7 +34,7 @@ use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::{
     self, DECISIONS, FIELD, GUIDE, LINES, MATCHUP, PLAN, Part, RULINGS, SIDING, WebDeck,
 };
-use neue_core::ai::swarm::rate::proved::Known;
+use neue_core::ai::swarm::rate::proved::{self, Known};
 use neue_core::ai::swarm::rate::worth;
 use neue_core::ai::swarm::regional_view::{self, Matchup};
 use neue_core::ai::swarm::rests::{self, Look};
@@ -64,12 +64,14 @@ pub const MATCHUP_STUDY: &str = "matchup-study";
 pub const STUDY_PLAN: &str = unit_job::STUDY_PLAN;
 /// A decision studied.
 pub const STUDY_DECISION: &str = unit_job::STUDY_DECISION;
+/// A chapter of the guide written.
+pub const CHAPTER: &str = unit_job::CHAPTER;
 /// `CHECK`: the app's own checks; no model.
 pub const CHECK: &str = "check";
 /// `SEMINAR_READ`.
 pub const SEMINAR_READ: &str = seminar_cite::SEMINAR_READ;
 /// `runnable`: the unit kinds this desk runs in this version: what the allocation may choose.
-pub const RUNNABLE: [&str; 6] = [STUDY_LINE, OPPONENT_READ, MATCHUP_STUDY, CHECK, STUDY_PLAN, STUDY_DECISION];
+pub const RUNNABLE: [&str; 7] = [STUDY_LINE, OPPONENT_READ, MATCHUP_STUDY, CHECK, STUDY_PLAN, STUDY_DECISION, CHAPTER];
 
 /// How many units a seminar's part is given to, when each breaks off.
 const SEMINAR_TRIES: usize = 3;
@@ -169,7 +171,8 @@ impl Swarms {
     #[must_use]
     pub fn parts(&self, c: &Campaign) -> Vec<Part> {
         let (web, counted): (Vec<WebDeck>, _) = (self.0.home.web(&c.deck), self.counted(c));
-        let inputs = parts::Inputs { web, starters: counted.starters(), ..parts::Inputs::new(&c.deck) };
+        let mut inputs = parts::Inputs { web, starters: counted.starters(), ..parts::Inputs::new(&c.deck) };
+        inputs.chapters = self.chapters_of(c, &parts::derive(&inputs));
         counted.weigh(&parts::derive(&inputs), &inputs.chapters)
     }
 
@@ -198,6 +201,7 @@ impl Swarms {
         let read = Read { book: &view.book, states: &view.states, journal: &journal };
         let known = Known { entries: &view.book.entries, states: &view.states };
         let own = |p: &Play, kind: Kind| p.kind == kind && kotlin::is_blank(&p.against_id);
+        let chapters = self.taught(&c.deck).unwrap_or_default();
         let log = self.log(&c.id);
         let taught = |id: &str| {
             let of = log.iter().filter(|e| e.kind == kinds::RATED && e.unit_kind == TEACH_BACK && e.part == id);
@@ -225,6 +229,10 @@ impl Swarms {
                 FIELD => vec![Some(known.field(id)), read.held_up(FIELD_CLASS)],
                 MATCHUP => vec![Some(known.against(id)), read.held_up(FIELD_CLASS)],
                 SIDING => vec![Some(known.siding(id)), read.held_up(FIELD_CLASS)],
+                GUIDE => {
+                    let (taught, all) = Self::teaching(&view, &chapters, p, parts);
+                    vec![Some(proved::taught(taught, all, chapters.iter().map(|t| t.at).max().unwrap_or(0)))]
+                }
                 // The game plan's own principles: not a matchup's, and not the person's corrections, which are theirs.
                 _ => vec![Some(known.plan(TARGET_PRINCIPLES)), read.held_up(OWN_WORDS)],
             }
@@ -412,9 +420,15 @@ impl Swarms {
         let made_of = |p: &Play| p.kind != Kind::Principle && known.is_some_and(|k| k.worth(p) > 0.0);
         let something = known.is_some_and(|k| k.entries.iter().any(made_of));
         let decided = counted.decisions.len() >= decision_check::FEWEST && counted.mistakes(None).n > 0;
+        let taught = self.taught(&c.deck).ok();
         let of = |p: &Part| match p.kind.as_str() {
             PLAN => something,
             DECISIONS => decided,
+            // Nothing is left to teach where the guide teaches all of it by the words it has now.
+            GUIDE => taught.as_ref().zip(view.as_ref()).is_some_and(|(chapters, view)| {
+                let (taught, all) = Self::teaching(view, chapters, p, parts);
+                taught < all
+            }),
             FIELD | MATCHUP | SIDING => {
                 let has = known.is_some_and(|k| k.entries.iter().any(|e| e.against_id == p.target && k.worth(e) > 0.0));
                 !worth::noted(p.weight, has)

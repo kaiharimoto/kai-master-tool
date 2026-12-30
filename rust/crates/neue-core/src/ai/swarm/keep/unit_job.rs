@@ -33,6 +33,7 @@ pub fn words(kind: &str, against: &str) -> String {
             .to_string(),
         STUDY_DECISION => "Study a decision the deck comes to in its own games, and what to choose there (a study-decision unit)."
             .to_string(),
+        CHAPTER => "Write a chapter of the deck's guide on what is proven (a chapter unit).".to_string(),
         SEMINAR_READ => {
             "Read a part of the owner's seminar and write down what it teaches, each entry quoting it (a seminar-read unit)."
                 .to_string()
