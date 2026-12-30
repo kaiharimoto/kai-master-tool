@@ -18,7 +18,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
-use super::crews::block::Block;
+use super::crews::block::{Block, REPORTS_WAIT};
 use super::directory::file;
 use super::face;
 use super::rows::{Entry, Reply, Who, check_line};
@@ -278,7 +278,9 @@ impl Talk<'_> {
             return None;
         }
         let words = unanswered::words(&session.turns, &session.mode, ai.opened_at)?;
-        let carried = self.crew().is_some_and(|crew| crew.carries_on());
+        let crew = self.crew();
+        let carried = crew.as_ref().is_some_and(Block::carries_on);
+        let words = if crew.is_some_and(|crew| crew.reports_wait()) { REPORTS_WAIT } else { words };
         (!carried && !self.elsewhere(session)).then_some(words)
     }
 

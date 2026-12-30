@@ -109,6 +109,9 @@ fn changed(w: &CrewWrite) -> String {
     }
 }
 
+/// What is said once a swarm's agents are done and the answer they work for broke off (LATER 50): it is never asked for by itself.
+pub(in crate::ai) const REPORTS_WAIT: &str = "The agents are done, but the answer broke off before their reports were read. Say \u{201c}go on\u{201d} and Ai reads them.";
+
 /// The block, for the conversation on screen.
 pub struct Block<'a> {
     kit: &'a Kit,
@@ -135,6 +138,13 @@ impl<'a> Block<'a> {
         // Asked of the crews themselves: what is shown of them comes a moment later.
         let crew = self.crews.engine.as_ref().and_then(|engine| engine.shown(self.conversation));
         crew.is_some_and(|crew| !crew.over && resumes(&crew))
+    }
+
+    /// Whether every agent of it is done, with nobody left to read what they report: asked where its root was cut off and is not
+    /// carried on by itself.
+    pub(in crate::ai) fn reports_wait(&self) -> bool {
+        let ended = |t: &TaskView| t.state.ended() && !(t.state == TaskState::Stopped && t.resumable);
+        self.crews.shown.as_ref().is_some_and(|crew| !crew.tasks.is_empty() && crew.tasks.iter().all(ended))
     }
 
     fn space(&self, units: i32) -> i32 {

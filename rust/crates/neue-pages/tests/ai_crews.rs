@@ -122,6 +122,30 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     assert_eq!(ways, ["ai:crew:stop", "ai:crew:stop:t1"]);
 }
 
+/// A swarm that does not go on by itself, cut off as the app was closed: once its agents are done, that their reports wait for a
+/// word of the person's is said, and only then (LATER 50).
+#[test]
+fn a_swarm_whose_answer_broke_off_says_that_its_reports_wait() {
+    const WAIT: &str = "The agents are done, but the answer broke off before their reports were read.";
+    let (mut w, _, acts) = desk(TALL);
+    let mut cut = long(1);
+    cut.turns.truncate(1);
+    show(&mut w, cut.clone());
+    let mut stands = |w: &mut Window, second: TaskState, heads: &str| {
+        let tasks = vec![task("t1", TaskState::Done, "", ""), task("t2", second, "", "")];
+        acts.changes(|kept| kept.shown = vec![("long".into(), crew(tasks, None))]);
+        until(w, "the block", |w| w.says(heads) && w.mentions(&format!("scout \u{b7} {}", second.word())));
+        w.mentions(WAIT)
+    };
+    assert!(!stands(&mut w, TaskState::Stopped, "Agents \u{b7} 0 working of 2"), "one is still to be taken up");
+    assert!(!stands(&mut w, TaskState::Running, "Agents \u{b7} 1 working of 2"), "one is at work");
+    assert!(stands(&mut w, TaskState::Failed, "Agents \u{b7} 0 working of 2"), "{:?}", w.said());
+    // Answered, nothing waits.
+    show(&mut w, long(1));
+    w.settled();
+    assert!(!w.mentions(WAIT));
+}
+
 #[test]
 fn a_crew_the_person_started_says_its_budget_and_its_question() {
     let (mut w, _, acts) = desk(TALL);
