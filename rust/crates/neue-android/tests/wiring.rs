@@ -354,7 +354,7 @@ fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
     let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
     let java = words(include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"));
     assert!(java.contains(
-        "public void setOnKeyListener(View.OnKeyListener input) { super.setOnKeyListener((view, code, event) -> \
+        "public void setOnKeyListener(View.OnKeyListener beside) { input = (InputConnection) beside; super.setOnKeyListener((view, code, event) -> \
          (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event)); }"
     ));
     let shell = words(include_str!("../src/shell.rs"));
@@ -365,12 +365,34 @@ fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
     // Android's glue tells of a moment's keys before its fingers: each waits for those before it.
     for line in [
         "waiting.waits(key.event_time(), heard);",
-        "InputEvent::MotionEvent(motion) => self.keys_before(&mut waiting, Some(motion.event_time())),",
-        "_ => self.keys_before(&mut waiting, None), } self.hears(event)",
+        "self.keys_before(&mut waiting, Some(time));",
+        "while let Some(said) = said.pop_front_if(|said| said.after < time / 1_000_000) { self.wrote(&said); }",
+        "let mut said = typing::take_said(); let app = self.app.clone(); let Ok(mut events) = app.input_events_iter()",
     ] {
         assert!(shell.contains(line), "{line}");
     }
     assert_eq!(shell.matches("self.key(").count(), 1, "by no other way");
+    // And the two sides hear of each other by the app's own road alone, each word with the number of the telling it was made from.
+    for theirs in
+        ["set_text_input_state", "show_soft_input", "hide_soft_input", "set_ime_editor_info", "InputEvent::TextEvent"]
+    {
+        assert!(!shell.contains(theirs), "{theirs} goes by the library's");
+    }
+    let tells = java.split_once("private void tells(String text, String[] of) {").expect("it is told").1;
+    let steps = [
+        "setImeEditorInfoFields(",
+        "telling = 0;",
+        "input.setState(",
+        "telling = Long",
+        "setSoftKeyboardActive(true",
+        "Rust.wrote(",
+    ];
+    let places: Vec<usize> = steps.iter().map(|step| tells.find(step).expect("a step")).collect();
+    assert!(places.is_sorted(), "one after the other: {places:?}");
+    let says = java.split_once("public void stateChanged(State now, boolean dismissed) {").expect("it says").1;
+    assert!(
+        says.starts_with(" if (telling != 0) { Rust.wrote(telling, now.text,") && !java.contains("super.stateChanged")
+    );
 }
 
 /// Android 16 sends no key for Back: the activity asks for it beforehand, only while the app has something to close, and Rust is told

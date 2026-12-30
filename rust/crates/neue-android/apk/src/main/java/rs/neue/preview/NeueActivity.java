@@ -32,6 +32,8 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
+import android.text.Editable;
+import android.text.Selection;
 import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
@@ -56,6 +58,8 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.androidgamesdk.GameActivity;
+import com.google.androidgamesdk.gametextinput.InputConnection;
+import com.google.androidgamesdk.gametextinput.State;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -156,6 +160,10 @@ public final class NeueActivity extends GameActivity {
     static final int DRAWN = 37;
     /** Words for whatever reads the screen, over a page it is told nothing of: the one over the first copy. */
     static final int ANNOUNCE = 38;
+    /** What the field that has the keys holds, for the text input beside the page ({@link #tells}). */
+    static final int TELLS = 39;
+    /** The soft keyboard put away. */
+    static final int HUSHED = 40;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -237,6 +245,11 @@ public final class NeueActivity extends GameActivity {
     private ConnectivityManager.NetworkCallback online;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
+
+    /** The text input beside the page, the number of what it was last told, 0 before it, and when the last finger came. */
+    private InputConnection input;
+    private long telling;
+    private long touched;
 
     /** Whether the app can be seen, and what waits until it can: Android lets nobody open a page over another app, and says nothing. */
     private boolean inSight;
@@ -756,6 +769,12 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case FEEL:
                         getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case TELLS:
+                        tells(first, second.split(" "));
+                        break;
+                    case HUSHED:
+                        input.setSoftKeyboardActive(false, 0);
                         break;
                     case ANNOUNCE:
                         mSurfaceView.announceForAccessibility(first);
@@ -1358,11 +1377,45 @@ public final class NeueActivity extends GameActivity {
     protected InputEnabledSurfaceView createSurfaceView() {
         return new InputEnabledSurfaceView(this) {
             @Override
-            public void setOnKeyListener(View.OnKeyListener input) {
+            public void setOnKeyListener(View.OnKeyListener beside) {
+                input = (InputConnection) beside;
                 super.setOnKeyListener((view, code, event) ->
                         (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event));
             }
         };
+    }
+
+    /**
+     * The text input told that the field with the keys holds {@code text}: the telling's number and what is chosen, and for a field that
+     * has just taken them what its keyboard is to be, which is shown then. All of it here, one after the other on this thread, and
+     * answered with what the input holds now ({@code src/typing.rs} says why).
+     */
+    private void tells(String text, String[] of) {
+        if (of.length > 3) {
+            setImeEditorInfoFields(Integer.parseInt(of[3]), Integer.parseInt(of[4]), Integer.parseInt(of[5]));
+        }
+        telling = 0;
+        input.setState(new State(text, Integer.parseInt(of[1]), Integer.parseInt(of[2]), -1, -1));
+        telling = Long.parseLong(of[0]);
+        if (of.length > 3) {
+            input.setSoftKeyboardActive(true, 0);
+        }
+        Editable holds = input.getEditable();
+        Rust.wrote(telling, holds.toString(), Selection.getSelectionStart(holds), Selection.getSelectionEnd(holds), -1, -1, touched);
+    }
+
+    /** The text input says what it holds: with the number of the telling that was made from, and never by the way of the library's own. */
+    @Override
+    public void stateChanged(State now, boolean dismissed) {
+        if (telling != 0) {
+            Rust.wrote(telling, now.text, now.selectionStart, now.selectionEnd, now.composingRegionStart, now.composingRegionEnd, touched);
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        touched = event.getEventTime();
+        return super.dispatchTouchEvent(event);
     }
 
     // Android's own asking is answered too, where it asks (`takesBack` and the one beside it): lint knows only the other half.

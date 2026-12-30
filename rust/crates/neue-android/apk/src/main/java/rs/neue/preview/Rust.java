@@ -73,6 +73,12 @@ final class Rust {
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
 
+    /**
+     * What the text input beside the page holds, and what of it is chosen and still being made: made from the telling {@code telling},
+     * and heard after the finger that came at {@code after} ({@code src/typing.rs}).
+     */
+    static native void wrote(long telling, String text, int from, int to, int making, int made, long after);
+
     /** The most the file an ask of {@code NeueActivity}'s brings may hold, in bytes ({@code src/limits.rs}). */
     static native long most(int ask);
 
