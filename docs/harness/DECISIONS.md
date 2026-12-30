@@ -2040,3 +2040,8 @@ decisions are at the top of each section, each with its date (UTC).
   the update put back where the app says nothing, and the one kept.
 - **30 December, 06:45 UTC. Nothing in `rust-release.yml` asks whether the tests passed** (release-prep/security, by reading). With `publish` it takes whatever `main` is. Until it is mended nothing is published without that session's script saying yes for the commit;
   the workflow asks the script itself, for `publish` alone, before the last 1.90 of kai's week. This does not wait for the switch, unlike the rest of [the early builds](EARLY.md).
+- **30 December, 07:05 UTC. The switch trial made anew (52697002633) never began**: Maven Central refused a download (429) for `oss-parent-75.pom`, which came with 1.3.9's Jackson and stood in no list of ours. It and four files beside it (JUnit's bill of
+  materials, `kotlin-reflect` 2.1.21) are in `maven-files.tsv` now, each with Maven Central's own sum. Tried with an empty Gradle home and Maven Central shut off: without that one file it falls just so, with it `:core`'s tests and the whole APK build. The trial is
+  asked for again on this commit.
+- **30 December, 07:05 UTC. The script that says whether a commit may be released is there** (`tools/release/passed.py` on `release-prep/security`, 5e0e880613), with critic A to read. Decided with it: a test that fell on a commit is a no for that commit for good, also after a
+  green rerun, and the mend is a new commit; a machine that never came or a download that broke may be started again. `rust-window-walk.yml` is not on its list: it is asked by hand.
