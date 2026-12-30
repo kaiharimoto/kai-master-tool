@@ -3,7 +3,7 @@
 Begun again from the lead's `78dc1dadc1` on 30 December. What is under the next heading of this size is older work of this branch, joined long ago or
 handed over.
 
-**Where it stands: both forms have critic A's yes. The first is built** and waits for critic A's reading; the second is being built and nothing in the app uses it yet.
+**Where it stands: both forms have critic A's yes, and both are built** and wait for critic A's reading of the builds.
 
 | Form | File | Its tests |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ handed over.
 - **Blind work and the exam** see no old text: nothing that makes a prompt or answers a tool reads `ai/better/`. *Forget everything* takes the folder with it here; the Kotlin
   app's leaves it.
 - **What it costs a sync**: a file a version, asked for one at a time by a new device's first sync. Ai rewriting one skill thirty times in a night is thirty small files.
-- **Synced and backed up** as any file under `ai/`. A Kotlin app carries them and never writes one; a test of that against its own source comes with the build.
+- **Synced and backed up** as any file under `ai/`. A Kotlin app carries them and never writes one: `neue-lanes/tests/sync_pins.rs` asks its own source.
 
 ## What is weak
 
@@ -50,6 +50,19 @@ handed over.
 - **The place for 126, 127 and 132** is `Records::{questions, goals, rules}`, handed in as `Tally`. Until each is there `Found::absent` says so, and what is recorded in
   its place is read: the person's No to a tool and to a proposal, the agents' tasks that came to nothing, Heavy Swarm's gates.
 
+### Its build
+
+- **The reader**, `neue-pages/src/ai/weak/read.rs`, away from the window. It writes nothing: a test holds every file to what it said before. From the window it is handed
+  what only that has: Prep's games, the decks' prints and the crews at work, whose unfinished tasks are not lost (those of an app that ended are).
+- **What does not read is named**, a whole file or a line of one, and what stands beside it is counted. Only a last line still being written is passed by in silence.
+- **The window**, `ai/weak/mod.rs` and `words.rs`: outcomes, then effort, then what proven things cost, then what is not counted and why. A line names two files, and all of
+  them on a press.
+- **The switch**, Settings, Ai's runs, *What is weak*; its list is there only while it is on. It is kept in `ai/better/device.json`, which `backup::paths::ai_private` keeps
+  out of a sync and a backup, so it is off on every device until somebody turns it on there. Kotlin has no word for that path; no lane asks it of one.
+- **Ai's own seat** at this device's table is read off the duels' records here, since the ledger of games has none of them: only where Ai played its seat itself, so not the
+  app's own search, not where the person moved for it, and not one played on from a replay.
+- **When 126, 127 or 132 has a file**, it is read in `read.rs` into `Records::{questions, goals, rules}`, and its line under *Not counted* goes by itself.
+
 ## Decided with the reader
 
 `skill_manage` gains an optional `why`, one line of Ai's, kept with the version. It is shown as Ai's word, and nothing is counted or ranked by it.
@@ -61,12 +74,9 @@ was not seen (a version that cannot be written let the skill be changed), and ha
 
 ## Kept answers that move
 
-All for the first part, and written in one last commit alone: `ai-catalogue` (`skill_manage` has `why`), `memory_and_the_guide` in `neue-pages/tests/tools.rs` (the versions
-beside each skill that is written, and the size of the tools' words), and the count of tokens in the panel's pictures (`ai_shots`, 41k to 42k).
-
-## What comes next
-
-The build of the second: its reader, away from the window; its window; and its switch, off, in a file of this device's own.
+In one last commit alone, once both builds have their yes: `ai-catalogue` (`skill_manage` has `why`), `memory_and_the_guide` in `neue-pages/tests/tools.rs` (the versions
+beside each skill that is written, and the size of the tools' words), the count of tokens in the panel's pictures (`ai_shots`, 41k to 42k), and `settings-catalogue` (two rows
+after the lab's).
 
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 

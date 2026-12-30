@@ -228,6 +228,20 @@ const READERS: &[Reader] = &[
         again: |t| Some(Ok(ai::crew::crew_awake::write(ai::crew::crew_awake::read(Some(t))))),
     },
     Reader {
+        name: "ai/better/skill_versions.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"at":5,"by":"ai","how":"wrote","why":"it was missed twice","mode":"chat","session":"s1","text":"---\nname: pond-folding\n---\n\nFold.","over":"a1"}"#,
+            r#"{"at":90,"by":"person","how":"deleted"}"#,
+        ],
+        // A version is written once and never again, so no field a newer app put in one is ever lost.
+        keeps: &[],
+        again: |t| {
+            let v = ai::better::skill_versions::read(t)?;
+            Some(ai::better::skill_versions::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/crew/crew_clearing.rs read",
         lanes: &[],
         samples: &[

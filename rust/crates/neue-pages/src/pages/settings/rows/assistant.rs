@@ -424,7 +424,11 @@ impl Sheet<'_> {
     pub(super) fn runs(&mut self) {
         let name = self.app.assistant().to_string();
         for label in catalog::rows(SettingsTopic::Runs) {
-            if !shows(self.app, SettingsTopic::Runs, label) || self.lab(label) || (label == "Remote" && self.remote()) {
+            if !shows(self.app, SettingsTopic::Runs, label)
+                || self.lab(label)
+                || self.weak(label)
+                || (label == "Remote" && self.remote())
+            {
                 continue;
             }
             if label == "Usage" {
