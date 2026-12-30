@@ -209,6 +209,13 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/crew/crew_awake.rs read",
+        lanes: &[],
+        samples: &[r#"{"swarms":true}"#],
+        keeps: &[],
+        again: |t| Some(Ok(ai::crew::crew_awake::write(ai::crew::crew_awake::read(Some(t))))),
+    },
+    Reader {
         name: "ai/crew/crew_clearing.rs read",
         lanes: &[],
         samples: &[
@@ -338,6 +345,27 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::feedback::read(Some(t));
             Some(Ok(ai::feedback::write(&v)))
+        },
+    },
+    Reader {
+        name: "ai/goal/manager.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deck":"d1","works":true,"first":"g-1","asked":"Learn the lanterns","goal":"plan","known":[{"key":"entry:e1","kind":"line","of":"lines","says":"The lantern first"}],"turns":4,"pieces":2}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(Ok(ai::goal::manager::write(&ai::goal::manager::read(t)?))),
+    },
+    Reader {
+        name: "ai/goal/record.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deckId":"d1","goals":{"plan":{"words":"Know the plan by heart","part":"plan","weight":{"often":0.5,"from":"the opening odds"},"said":{"at":5},"why":"Every game turns on it","whyBy":"ai","reasoned":{"at":6},"proves":[{"kind":"entry","of":"plan","count":3}],"measureBy":"app","measured":{"at":5},"state":"dropped","outside":["why"],"ended":{"at":9,"why":"2 pieces of work in a row proved nothing new for it, at 1 of 3.","print":"p1"},"againAt":5,"stands":{"at":9},"madeAt":5,"tried":{"p-1":{"at":7,"run":"s-1","did":"The lantern first","found":["entry:e1"]},"p-2":{"at":8,"run":"s-1","refused":["It reached no board"],"outside":true}},"found":{"entry:e0":{"kind":"entry","of":"plan","says":"Hold the bell","at":5,"before":true,"gone":8},"entry:e1":{"kind":"entry","of":"plan","says":"Lead with the lantern","at":7,"play":{"id":"","kind":"CARD","title":"Lead with the lantern","cards":["Lantern"]}}}},"g-1":{"words":"Win going second","by":"person","said":{"theirs":2,"at":2},"stands":{"theirs":2,"at":2},"madeAt":2}},"nothingLeft":{"at":10,"why":"Nothing worthwhile is left.","print":"p1"}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::goal::record::read(t)?;
+            Some(ai::goal::record::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -1541,6 +1569,7 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-core/src/ai/code/code_reading.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/crew/crew_clearing.rs", "when old crews were last looked for: two whole numbers"),
     ("neue-core/src/ai/feedback/mod.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/goal/manager.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/report/book/guide_card_links.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_entry.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_status.rs", "whole numbers, words and switches: it cannot fail"),
