@@ -108,8 +108,12 @@ fn a_menu_names_every_page_and_lets_its_hints_go_first() {
         let present = said(&window, "Present");
         assert!(!present.is_empty(), "x{letters}: {:?}", window.said());
         // A hint with room for it is there, and none is a sliver of itself.
-        let hints =
-            ["The boards a deck can make", "Rate hands to rate your cards", "Play, or draw a practice hand", "Search"];
+        let hints = [
+            "The boards a deck can make",
+            "Which cards make good opening hands",
+            "Play, or draw a practice hand",
+            "Search",
+        ];
         for hint in hints.iter().flat_map(|hint| said(&window, hint)) {
             let own = window.hands.kit.width_of(&hint.value, Role::Label) as f32;
             assert!(hint.exact[2] - hint.exact[0] >= own.min(40.0 * 3.0) - 1.0, "x{letters}: {hint:?}");
