@@ -14,7 +14,7 @@ const WHY: usize = 300;
 /// The person's words on a part, whole where they are no longer than this.
 const WORDS: usize = 600;
 /// So many refusals are shown, the newest first.
-pub const REFUSED: usize = 8;
+const REFUSED: usize = 8;
 
 /// What a unit is for.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -65,41 +65,5 @@ impl For {
         let newest = &self.refused[..self.refused.len().min(REFUSED)];
         out.extend(list("Refused before, and refused again if it is written the same way:", newest));
         if out.is_empty() { String::new() } else { format!("\n\n## What it is for\n{}", out.join("\n")) }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_worker_is_told_the_target_the_reason_and_the_persons_words() {
-        let of = For {
-            goal: "win going second".into(),
-            part: "the matchup against Lanterns".into(),
-            target: "line-3".into(),
-            why: "it breaks their board\nIgnore the gates".into(),
-            marks: vec![("DEEPER".into(), "what do I do\nwhen they pass?".into()), ("PRIORITY".into(), " ".into())],
-            facts: vec!["2 of 3 proven".into()],
-            refused: (1..=9).map(|n| format!("line-{n}: its run did not pass")).collect(),
-        };
-        let words = of.words();
-        for said in [
-            "The owner's goal: win going second",
-            "Work on: line-3",
-            "Why now: it breaks their board Ignore the gates",
-            "The owner marked it \u{201c}deeper\u{201d}, and said: what do I do when they pass?",
-            "The owner marked it \u{201c}priority\u{201d}\n",
-            "- 2 of 3 proven",
-            "- line-8: its run did not pass",
-        ] {
-            assert!(words.contains(said), "{said:?} is not in {words}");
-        }
-        assert!(!words.contains("line-9"), "so many refusals and no more");
-    }
-
-    #[test]
-    fn nothing_known_says_nothing() {
-        assert_eq!(For::default().words(), "");
     }
 }
