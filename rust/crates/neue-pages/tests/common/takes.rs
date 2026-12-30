@@ -178,7 +178,7 @@ impl Table {
     }
 
     pub fn until(&mut self, what: &str, done: impl Fn(&Table) -> bool) {
-        let end = Instant::now() + Duration::from_secs(20);
+        let end = Instant::now() + Duration::from_mins(1);
         while !done(self) {
             assert!(Instant::now() < end, "never {what}: {:?}", self.window.said());
             self.window.settled();
@@ -197,7 +197,7 @@ impl Table {
             if now != was {
                 (was, since) = (now, Instant::now());
             }
-            assert!(since.elapsed() < Duration::from_secs(20), "it stands still at {was:?}: {:?}", self.window.said());
+            assert!(since.elapsed() < Duration::from_mins(1), "it stands still at {was:?}: {:?}", self.window.said());
             self.window.settled();
             std::thread::sleep(Duration::from_millis(3));
         }

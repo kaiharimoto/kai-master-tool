@@ -2,6 +2,7 @@
 //! stands and its latest line, the questions that wait, and what the agents wrote, each with Keep and Undo. Words, never colour.
 
 use neue_core::ai::crew::crew_budget::ASK_AT;
+use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
@@ -163,10 +164,13 @@ impl<'a> Block<'a> {
         let working = crew.active().count();
         let head = kit.label(&format!("Agents \u{b7} {working} working of {}", crew.tasks.len()), false);
         let mut head = vec![head.weighted(1.0, true)];
-        if working > 0 {
+        if working > 0 || self.crews.waits.is_some() {
             head.push(self.does("Stop all", STOP_ALL.to_string()));
         }
         let mut parts = vec![Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
+        if let Some(at) = self.crews.waits {
+            parts.push(kit.words(&crew_carry_on::waits(&self.app.clock(at)), false, true));
+        }
         parts.extend(crew.tasks.iter().map(|t| self.task(t)));
         let used = crew.spent.read() + crew.spent.output;
         if used > 0 {

@@ -19,12 +19,14 @@ use std::time::{Duration, Instant};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, Role, ToolResult, ToolUse};
 use neue_core::ai::compaction;
+use neue_core::ai::held;
 use neue_core::ai::learn_tools;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::providers::providers;
 use neue_core::ai::queued::Queued;
 use neue_core::duel::Thrown as TableThrown;
 use neue_core::duel::ai::strength;
+use neue_core::duel::log::SeatSetup;
 use neue_core::duel::lounge::lounge_talk;
 use neue_core::duel::matches::ai_match::{Asking, CueResult, Cut, MatchPlayer};
 use neue_core::duel::matches::match_prompt::{self, Playing};
@@ -192,6 +194,13 @@ impl ModelBackend for Counted {
 const SILENT: &str = "the model stopped without an answer";
 const REFUSED: &str = "the provider refused the connection";
 const FAILED: &str = "the provider could not answer";
+const OFF: &str = "Ai was turned off";
+const REMOVED: &str = "the connection it ran on was removed";
+
+/// Whether a session gave no answer because its model may be asked no more, which is no failure of the seat's.
+pub(crate) fn no_more(why: Option<&str>) -> bool {
+    why.is_some_and(|why| [OFF, REMOVED].contains(&why))
+}
 
 /// Ai as the Lounge's rooms may have it, on the person's own connection (`NeueLoungeAi`).
 pub struct Players<'a> {
@@ -206,6 +215,8 @@ pub(crate) struct SeatOf<'a> {
     pub seat: i32,
     pub name: &'a str,
     pub deck: &'a str,
+    /// What the seat was dealt.
+    pub dealt: &'a SeatSetup,
     /// The person across; none for another seat of Ai's.
     pub against: Option<&'a str>,
     /// The person's own library deck it plays; none for a friend's, which nothing of theirs applies to.
@@ -281,7 +292,10 @@ impl<'a> Players<'a> {
     /// `player(seat, …)`: a session for one seat of a room's table.
     pub(crate) fn player(&self, of: &SeatOf<'_>) -> Result<Ready, String> {
         let learned = match (of.library, self.reach()) {
-            (Some(deck), Ok(reach)) => reach.learned(self.app, deck, of.deck),
+            (Some(library), Ok(reach)) => {
+                let (deck_id, deck_name) = (Some(library.to_string()), of.deck.to_string());
+                reach.learned(self.app, &SeatSetup { deck_id, deck_name, ..of.dealt.clone() })
+            }
             _ => Learned::default(),
         };
         let who = Playing {
@@ -510,12 +524,12 @@ impl Desk {
             match event {
                 AgentEvent::Failed { auth, message, .. } => {
                     let silent = message.eq_ignore_ascii_case(&format!("{SILENT}."));
-                    because.set(if *auth {
-                        REFUSED
-                    } else if silent {
-                        SILENT
-                    } else {
-                        FAILED
+                    because.set(match () {
+                        () if message.starts_with(held::AI_OFF) => OFF,
+                        () if message.starts_with(held::REMOVED) => REMOVED,
+                        () if *auth => REFUSED,
+                        () if silent => SILENT,
+                        () => FAILED,
                     });
                 }
                 // The last thing it says to this cue, never an earlier one's.

@@ -7,6 +7,8 @@
 mod panel;
 mod swarm;
 
+pub use crate::tray::decided;
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;

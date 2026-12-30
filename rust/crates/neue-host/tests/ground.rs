@@ -42,12 +42,26 @@ fn frames(host: &mut Host) -> usize {
     count
 }
 
+/// Until the ground's thread has made its first step, however long it takes to begin.
+fn begins(host: &mut Host) {
+    let given_up = Instant::now() + Duration::from_mins(3);
+    loop {
+        host.tick();
+        if host.take_redraw() {
+            return;
+        }
+        assert!(Instant::now() < given_up, "the ground never moves");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[test]
 fn the_ground_moves_while_somebody_is_there_and_lets_it() {
     let mut host = material();
     // Over the bar: over the deck its cards would lean, a frame at a time.
     host.dispatch(Input::Moved(400.0, 10.0));
     frames(&mut host);
+    begins(&mut host);
     let moving = frames(&mut host);
     assert!((2..=7).contains(&moving), "fifteen a second at most: {moving} in 400 ms");
     host.set_focused(false);

@@ -415,6 +415,27 @@ async function pulse(at) {
   })
 }
 
+/** Whether two pictures show the same, point by point: the browser may write one picture as two different files. */
+async function samePicture(browser, one, other) {
+  if (one.equals(other)) return true
+  const page = await browser.newPage()
+  const same = await page.evaluate(async files => {
+    const points = await Promise.all(files.map(async file => {
+      const picture = new Image()
+      picture.src = 'data:image/png;base64,' + file
+      await picture.decode()
+      const canvas = document.createElement('canvas')
+      ;[canvas.width, canvas.height] = [picture.width, picture.height]
+      const pen = canvas.getContext('2d')
+      pen.drawImage(picture, 0, 0)
+      return [picture.width, ...pen.getImageData(0, 0, picture.width, picture.height).data]
+    }))
+    return points[0].length === points[1].length && points[0].every((point, i) => point === points[1][i])
+  }, [one, other].map(file => file.toString('base64')))
+  await page.close()
+  return same
+}
+
 /** The page on paper: every chapter and section, and the last words of each. */
 async function print(at, file) {
   const { page, where } = at
@@ -463,7 +484,7 @@ async function walk(kind) {
         const top = await at.page.screenshot()
         // The page does not follow the system into the dark: it is the same picture.
         tops[mood.scheme + mood.motion] = top
-        if (mood.scheme === 'dark') check(at.where, top.equals(tops['light' + mood.motion]), 'looks otherwise than in the light')
+        if (mood.scheme === 'dark') check(at.where, await samePicture(browser, top, tops['light' + mood.motion]), 'looks otherwise than in the light')
         if (mood.scheme === 'light') fs.writeFileSync(path.join(shots, `${kind}-${path.basename(name, '.html')}-${frame.name}${mood.motion === 'reduce' ? '-still' : ''}.png`), top)
         await at.close()
       }

@@ -37,6 +37,10 @@ import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 import kotlin.coroutines.resume
 
+/** What notes said that [now] took the place of, for the answer: they may be the person's, and there is no Undo for them (B1312). */
+internal fun replaced(was: String, now: String?): String =
+    if (now == null || was.isBlank() || was == now) "" else "\nThe notes before, which these took the place of: “$was”. If the person wrote them, put back what should stay."
+
 /** What a meta tool answered: for the model, for the chat, and whether it failed. */
 internal class MetaAnswer(
     val content: String,

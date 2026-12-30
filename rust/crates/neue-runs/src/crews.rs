@@ -34,6 +34,8 @@ use neue_core::ai::crew::crew_review::{BOOK, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::playbook::playbook::Playbook;
+use neue_core::ai::remote::remote_feed::Ask;
+use neue_core::ai::remote::remote_messages::Decide;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::kotlinx;
@@ -41,8 +43,10 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
 use neue_pages::ai::crews::{self as page, Beat, Campaigns, Routed, Row, Wish, Wishes};
+use neue_pages::ai::hands;
 use neue_pages::playbooks;
 use neue_pages::reader::shelf;
+use neue_pages::remote;
 use neue_pages::shell::{self, BookLock};
 use neue_pages::tools::crews::Agent;
 use neue_pages::tools::helpers;
@@ -290,6 +294,28 @@ impl Begins for Window {
     fn begin(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
         self.started(brief, profile, None).map(|_| ())
     }
+
+    fn stops(&self, conversation: &str) {
+        let conversation = conversation.to_string();
+        let done = self.asks(|to| {
+            Wish::Does(Box::new(move |app| {
+                hands::stops_on(app, &conversation);
+                let _ = to.send(());
+            }))
+        });
+        // None: the window closed, and its answer with it.
+        done.unwrap_or_default();
+    }
+
+    fn asks(&self) -> Vec<Ask> {
+        self.wishes.seen().asks.to_vec()
+    }
+
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String> {
+        let (answer, device) = (answer.clone(), device.to_string());
+        let done = self.wishes.does(move |app| remote::decided(app, &answer, &device));
+        done.unwrap_or_else(|| Err("The window closed.".to_string()))
+    }
 }
 
 /// The crews, as the page and the conversation's run have them.
@@ -340,7 +366,7 @@ pub fn runs(
         let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
-        let standing = Arc::new(Standing { made: swarms.clone(), makes });
+        let standing = Arc::new(Standing { root: window.root.clone(), made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
         made = Some(runs.clone());
@@ -383,9 +409,16 @@ impl Runs {
         self.window.started(brief, profile, Some(by))
     }
 
+    /// `AiState.stopCrew(conversation)`: its crew stopped from elsewhere than the panel: its agents, and its orchestrator where that is
+    /// answering. It waits for the window.
+    pub fn stops(&self, conversation: &str) {
+        self.window.stops(conversation);
+        self.crews.stop(conversation);
+    }
+
     /// A draft of Heavy Swarm's decided by Claude at the desk, for the person.
-    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
-        self.standing.decides(row, to, why)
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String {
+        self.standing.decides(row, to, why, law)
     }
 
     /// Whether Heavy Swarm runs.
@@ -465,6 +498,10 @@ impl page::Engine for Runs {
         self.crews.shown(conversation)
     }
 
+    fn waits(&self, conversation: &str) -> Option<i64> {
+        self.crews.waits(conversation)
+    }
+
     fn used(&self, conversation: &str) -> Option<f64> {
         self.crews.budgeted(conversation)?.shown_used()
     }
@@ -490,6 +527,18 @@ impl page::Engine for Runs {
 
     fn stop(&self, conversation: &str) {
         self.crews.stop(conversation);
+    }
+
+    fn studying(&self, deck: &str) -> Vec<String> {
+        self.crews.studying(deck)
+    }
+
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        self.crews.schedules().loses_deck(deck)
+    }
+
+    fn stop_all(&self) {
+        self.crews.stop_all();
     }
 
     fn cancel(&self, conversation: &str, task: &str) {

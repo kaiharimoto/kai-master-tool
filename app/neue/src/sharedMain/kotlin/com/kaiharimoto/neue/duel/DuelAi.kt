@@ -38,7 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
-import com.kaiharimoto.neue.ai.playbook
+import com.kaiharimoto.neue.ai.tablePlaybook
 import com.kaiharimoto.neue.ai.printsNow
 import com.kaiharimoto.neue.ai.aiScriptsOf
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -209,6 +209,16 @@ internal fun tableGuide(guide: String): String {
     return MemoryBudget.pick(entries, DuelGuide.GUIDE_BUDGET, kind = MemoryKind.GUIDE, scope = "guide").lines()
 }
 
+/**
+ * The seat Ai plays at this screen's own table, or null: it takes its turns, is spoken to there, or [deals] a duel for its own
+ * seat now.
+ */
+internal fun aiSitsAt(h: NeueHolders, deals: Boolean): Int? {
+    val g = h.duel.game ?: return null
+    val d = h.neue.prefs.duel
+    return d.aiSeat.takeIf { aiAtTable(h) && !g.state.solo && (d.aiPlays || h.duel.aiSession != null || deals) }
+}
+
 /** Whether Ai sits at this table: on, and not a networked table (there the log is the other player's). */
 internal fun aiAtTable(h: NeueHolders): Boolean = h.neue.prefs.ai.enabled && h.duel.role == null && h.duel.game != null
 
@@ -220,6 +230,8 @@ internal fun aiAtTable(h: NeueHolders): Boolean = h.neue.prefs.ai.enabled && h.d
 internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
     val duels = h.duel
     val g = duels.game ?: return false
+    // Ai sits at this screen's own table alone.
+    if (duels.role != null) return false
     // A cue given while Ai answers waits for it (1.0.85; before, it was dropped with a note).
     if (h.ai.running) {
         duels.queuedCue = cue.name to words
@@ -244,7 +256,7 @@ internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
  * What every cue carries (1.0.85): Ai's seat and knowledge, what happened since it last read, **the table as
  * its seat sees it** (so it need not spend a round on duel_state), and its watches — then the ask.
  */
-private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> {
+internal fun cueContext(h: NeueHolders, ask: String, said: String): List<String> {
     val duels = h.duel
     val g = duels.game ?: return listOf(ask)
     val d = h.neue.prefs.duel
@@ -285,7 +297,8 @@ private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> 
         add("The table now, as your seat sees it (duel_state only if you need it again):")
         add(DuelBrief.describe(s, viewer, duels.catalog, g.header.seed, seat, duels.tally(viewer), duels.rulings))
         // The playbook's entries for this position (mastery, 1.1.43): what Ai learned about the hand and board in front of it.
-        g.header.seats.getOrNull(seat)?.deckId?.let { id -> h.ai.playbook(id) }?.takeIf { it.entries.isNotEmpty() }?.let { book ->
+        g.header.seats.getOrNull(seat)?.let { dealt -> dealt.deckId?.let { h.ai.tablePlaybook(it, dealt) } }?.takeIf { it.entries.isNotEmpty() }?.let { book ->
+            // What is disproved on this deck is never among them, whatever the switch says; the rest of
             // W.2b's retrieval only when the person turned it on: otherwise the table reads exactly as it did.
             val by = if (h.ai.prefs.brainRetrieval) brainByState(h, book) else null
             DuelGuide.playbook(book, DuelPosition.of(s, seat, viewer, duels.catalog, against = knownOpponent(h, seat)), by = by).takeIf { it.isNotBlank() }?.let(::add)
@@ -307,7 +320,7 @@ private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> 
  */
 internal fun cueTriggered(h: NeueHolders) {
     val duels = h.duel
-    val g = duels.game ?: return
+    val g = duels.game?.takeIf { duels.role == null } ?: return
     val hits = duels.fired
     if (hits.isEmpty() || h.ai.running) return
     duels.fired = emptyList()

@@ -530,10 +530,13 @@ impl Center {
             return;
         }
         if root.size(&path(name)).is_ok_and(|size| i64::try_from(size).is_ok_and(|size| size > LIMIT)) {
-            if let (Some(before), Ok(bytes)) = (before, root.read(&path(name))) {
-                let _ = root.write(&path(before), &bytes);
+            // One that is to be put aside goes only once it is: not read now, it grows until it is (B1423).
+            let aside = before.is_none_or(|before| {
+                root.read(&path(name)).is_ok_and(|bytes| root.write(&path(before), &bytes).is_ok())
+            });
+            if aside {
+                let _ = root.remove_file(&path(name));
             }
-            let _ = root.remove_file(&path(name));
         }
         if let Err(why) = root.append(&path(name), text.as_bytes()) {
             // Kotlin says nothing of a call it could not write down.

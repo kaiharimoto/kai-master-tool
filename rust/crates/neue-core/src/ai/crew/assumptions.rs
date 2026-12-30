@@ -20,6 +20,19 @@ pub fn assumed_no(tool: &str, title: &str) -> String {
     )
 }
 
+/// `Assumptions.STANDS_MS`: how long what the orchestrator asks the person stands in a run that uses its whole budget unattended
+/// (`RunProfile::asks_near_end`): the person may be sitting there as it begins, and it is not to stand all night.
+pub const STANDS_MS: u64 = 10 * 60_000;
+
+/// `Assumptions.UNANSWERED`: what the orchestrator hears of a question of its own that nobody answered in that time.
+pub const UNANSWERED: &str = "Nobody answered in ten minutes: the person is away. Do not guess: put it in hold_question, go on with what does not rest on it, and say in your report what waits for them.";
+
+/// `Assumptions.unanswered(asked)`: what the conversation says of it, by what was asked.
+#[must_use]
+pub fn unanswered(asked: &str) -> String {
+    format!("Nobody answered in ten minutes, so it went on: {asked}")
+}
+
 /// `Assumptions.of(turns)`: each assumption, in order, once.
 #[must_use]
 pub fn of(turns: &[ChatTurn]) -> Vec<String> {

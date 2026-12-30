@@ -5,7 +5,10 @@ import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.SyncTaken
+import com.kaiharimoto.mastertool.core.sync.Taken
 import com.kaiharimoto.mastertool.core.sync.Version
+import com.kaiharimoto.mastertool.core.sync.Was
 import com.kaiharimoto.neue.ai.AiFiles
 import java.io.File
 import java.io.FileOutputStream
@@ -56,7 +59,7 @@ internal class SyncMemory(
 
     /** The broken copies of a device's list that syncs stopped at or go on without, as `SyncCopies` wrote them last. */
     var copies: String
-        get() = File(dir, COPIES).readTextOrNull().orEmpty()
+        get() = runCatching { File(dir, COPIES).readText() }.getOrDefault("")
         // One that cannot be written down is only tried again.
         set(value) { runCatching { AiFiles(dir).write(COPIES, value) } }
 
@@ -71,7 +74,7 @@ internal class SyncMemory(
 
     /** Whether what is on disk was agreed with [where], by the library that is here now. */
     suspend fun holds(where: String): Boolean =
-        placeFile.readTextOrNull() == where && asideFile.readTextOrNull().orEmpty().lines().containsAll(aside()) && marked()
+        placeFile.heldText() == where && asideFile.heldText().orEmpty().lines().containsAll(aside()) && marked()
 
     /**
      * What an app before the mark agreed has none, and holds by the rest. A mark that cannot be read is no library's, and an
@@ -80,7 +83,7 @@ internal class SyncMemory(
     private suspend fun marked(): Boolean {
         val own = library.mark()
         if (own == "") return false
-        return !markFile.exists() || own != null && own in markFile.readTextOrNull().orEmpty().lines()
+        return !markFile.exists() || own != null && own in markFile.heldText().orEmpty().lines()
     }
 
     /** Whether it [holds] and has its mark, and one alone: nothing is to be written while nothing changed. */
@@ -93,9 +96,10 @@ internal class SyncMemory(
         val holds = holds(where)
         // One with none is given one now: a library that is gone by the end has none either.
         was = library.mark()?.takeIf { it.isNotEmpty() } ?: newMark().also { library.mark(it) }
-        val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
+        val stored = stateFile.heldText()?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() }
         onDisk = stored
         goesOn = stored != null && stored.device.isNotBlank() && holds
+        undone = emptyMap()
         val state = if (stored != null && goesOn) resumed(stored)
             else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
         return if (stores == null) state else state.copy(items = stores.begin(state.items))
@@ -114,8 +118,10 @@ internal class SyncMemory(
         // One agreed before there were marks is held too, by the mark [read] gave the library: its place stays where it is.
         val held = holds(where) && library.mark() == was
         val finished = finished()
+        // Read before anything is written: one that another program holds ends the sync here.
+        val came = if (held) lines(was) else emptyList()
         if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
-        if (held) carryOver(next)
+        carryOver(came, next)
         // The names are waited for before each word that is built on them (B1266): these before the library is another, the state before
         // the mark that says it is this one's, and that before what tells of the rest is let go.
         WholeFiles.settle(dir)
@@ -143,46 +149,41 @@ internal class SyncMemory(
 
     /** This device's list that says [at] is about to be put into the store. Where that cannot be written down, it is not put there. */
     fun publishes(at: Long) {
-        AiFiles(dir).write(listsFile.name, "${listsFile.readTextOrNull().orEmpty()}$at\n")
+        AiFiles(dir).write(listsFile.name, "${listsFile.heldText().orEmpty()}$at\n")
         // Its name too: the list at the place would else be taken for that of a device put back to an older copy.
         WholeFiles.settle(dir)
     }
 
     /** Whether the list that says [at] was put there by a sync that ended before [write]. */
-    fun published(at: Long): Boolean = at.toString() in listsFile.readTextOrNull().orEmpty().lines()
+    fun published(at: Long): Boolean = at.toString() in listsFile.heldText().orEmpty().lines()
+
+    /** The deletions that were written down and may not have been done, of what [read] read. */
+    var undone: Map<String, SyncTaken.Undone> = emptyMap()
+        private set
 
     /**
      * What came whole in syncs that ended early, laid over [stored]: agreed all the same. A line cut off in the middle is passed over,
-     * and so are those of another agreement: each says which library's it is by the mark it had. The last word on a thing is what is here,
-     * though it be the older: an older deletion, met while the list with the newer edit was away. One left behind once the state was
-     * written, or of an app that did not say which it was laid over, says only what is newer.
+     * and so are those of another agreement: each says which library's it is by the mark it had.
      */
-    private fun resumed(stored: SyncState): SyncState {
-        val items = stored.items.toMutableMap()
-        lines(was).forEach {
-            val over = it.lastSync == stored.lastSync
-            it.items.forEach { (path, v) -> if (over || items[path]?.let(v::newerThan) != false) items[path] = v }
-        }
-        return if (items == stored.items) stored else stored.copy(items = items)
-    }
+    private fun resumed(stored: SyncState): SyncState = SyncTaken.over(stored, lines(was)).also { undone = it.undone }.state
 
     /** What came for the library marked [mark]. */
-    private fun lines(mark: String): List<SyncState> = takenFile.readTextOrNull().orEmpty().lines()
-        .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
+    private fun lines(mark: String): List<Taken> = takenFile.heldText().orEmpty().lines()
+        .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(Taken.serializer(), it) }.getOrNull() } }
         .filter { it.device == mark }
 
-    private fun line(taken: SyncState) = "\n" + Sync.json.encodeToString(SyncState.serializer(), taken) + "\n"
+    private fun line(taken: Taken) = "\n" + Sync.json.encodeToString(Taken.serializer(), taken) + "\n"
 
-    /** That each of [came] is as its version says, laid over the state as it is kept. */
-    private fun line(came: Map<String, Version>) = line(SyncState(was, came, onDisk?.lastSync ?: 0))
+    /** That each of [came] is as its version says, laid over the state as it is kept; and [gone], as it is before it goes. */
+    private fun line(came: Map<String, Version>, gone: Map<String, Was> = emptyMap()) = line(Taken(was, came, onDisk?.lastSync ?: 0, gone))
 
     /**
-     * What came for the library marked [was] written down for the mark it is to have too, before it has it: ended with the one and
-     * without the state, it is still known for what came.
+     * What [came] for the library marked [was] written down for the mark it is to have too, before it has it: ended with the one and
+     * without the state, it is still known for what came. All of it at once and on the disk: an edit's line there without that of the
+     * deletion after it would say that this device deleted it (B907).
      */
-    private fun carryOver(next: String) {
-        val again = lines(was)
-        if (again.isNotEmpty()) takenFile.appendText(again.joinToString("") { line(it.copy(device = next)) })
+    private fun carryOver(came: List<Taken>, next: String) {
+        if (came.isNotEmpty()) append(came.joinToString("") { line(it.copy(device = next)) })
     }
 
     /** Each of [came] came as its version in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
@@ -192,14 +193,17 @@ internal class SyncMemory(
         runCatching { takenFile.appendText(line(came)) }
     }
 
-    /** [path] is about to go, as [version] says: on the disk before it does (B907). */
-    fun deletes(path: String, version: Version) {
+    /** [lines] behind what is there, their bytes waited for. */
+    private fun append(lines: String) = FileOutputStream(takenFile, true).use { out ->
+        out.write(lines.encodeToByteArray())
+        out.fd.sync()
+    }
+
+    /** [path], which is as [gone] says, is about to go, as [version] says: on the disk before it does (B907). */
+    fun deletes(path: String, version: Version, gone: Was?) {
         if (!goesOn) return
         try {
-            FileOutputStream(takenFile, true).use { out ->
-                out.write(line(mapOf(path to version)).encodeToByteArray())
-                out.fd.sync()
-            }
+            append(line(mapOf(path to version), listOfNotNull(gone?.let { path to it }).toMap()))
             // Its name too, where it is the first line there is.
             WholeFiles.settle(dir)
         } catch (e: IOException) {
@@ -207,12 +211,23 @@ internal class SyncMemory(
         }
     }
 
+    /**
+     * As the app opens, before the person can put anything back: of what was about to go as it ended, all that is not [here] any more did
+     * go, and that is written down. What is found there after this was made or put back since, whatever its sum and its time (B1285).
+     */
+    suspend fun began(here: suspend (String) -> Boolean) {
+        if (!takenFile.exists()) return
+        val mark = library.mark()?.takeIf { it.isNotEmpty() } ?: return
+        val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull() ?: return
+        val lines = runCatching { lines(mark) }.getOrNull() ?: return
+        val gone = SyncTaken.over(stored, lines).undone.filterNot { here(it.key) }
+        if (gone.isNotEmpty()) append(line(Taken(mark, gone.mapValues { it.value.said }, stored.lastSync)))
+    }
+
     /** Whether what was agreed is written down to its end: the library has one mark. */
-    private fun finished() = markFile.readTextOrNull()?.lines()?.size == 1
+    private fun finished() = markFile.heldText()?.lines()?.size == 1
 
     private fun newMark() = UUID.randomUUID().toString()
-
-    private fun File.readTextOrNull() = runCatching { readText() }.getOrNull()
 
     private companion object {
         const val COPIES = "copies.txt"
@@ -224,15 +239,10 @@ internal class SyncMemory(
  * never synced. To be looked at alone: what a sync goes by is [SyncMemory.read]'s.
  */
 internal fun lastSynced(dir: File): SyncState? {
-    fun read(text: String) = runCatching { Sync.json.decodeFromString(SyncState.serializer(), text) }.getOrNull()
-    val stored = runCatching { File(dir, "state.json").readText() }.getOrNull()?.let(::read) ?: return null
-    val items = stored.items.toMutableMap()
-    runCatching { File(dir, "taken.jsonl").readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }.mapNotNull(::read)
-        .forEach {
-            val over = it.lastSync == stored.lastSync
-            it.items.forEach { (path, v) -> if (over || items[path]?.let(v::newerThan) != false) items[path] = v }
-        }
-    return stored.copy(items = items)
+    val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), File(dir, "state.json").readText()) }.getOrNull() ?: return null
+    val taken = runCatching { File(dir, "taken.jsonl").readLines() }.getOrDefault(emptyList()).filter { it.isNotBlank() }
+        .mapNotNull { runCatching { Sync.json.decodeFromString(Taken.serializer(), it) }.getOrNull() }
+    return SyncTaken.over(stored, taken).state
 }
 
 /** The mark's row in the app's database. */

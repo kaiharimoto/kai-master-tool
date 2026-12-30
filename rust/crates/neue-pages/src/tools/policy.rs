@@ -16,16 +16,18 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
+use neue_core::ai::held::{held_now, limited};
 use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
+use neue_core::ai::question_tools;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
+use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 
@@ -109,7 +111,7 @@ const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
-        let caller = Caller { within: Within::default(), ..caller };
+        let caller = Caller { within: Within::default(), outside: Vec::new(), ..caller };
         let input = call.input.clone();
         Judged {
             call,
@@ -220,6 +222,9 @@ impl Host {
                 if let Some(why) = self.in_a_world(app, j) {
                     return Next::Step(Step::Over(Answer::fail(why)));
                 }
+                if name == question_tools::HOLD {
+                    self.question_of(app, j);
+                }
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
             }
@@ -294,9 +299,20 @@ impl Host {
         self.permit(app, j, spec)
     }
 
+    /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
+    /// which the log shows only where its thinking is shown. The answer's steps say no more than that it was done, then
+    /// (`cameOf`).
+    fn keeps_to_itself(&self, app: &mut App) -> bool {
+        self.talk.session.as_ref().is_some_and(|s| s.mode == MODE_DUEL)
+            && !app.settings().duel.ai_thinking
+            && crate::pages::duel::seen_by_both(app).is_some()
+    }
+
     /// The panel told what runs, and a write of a profiled crew's root marked for its crew's review.
     fn show(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) {
-        let (line, tool) = (describe(&spec.name, &j.input), spec.name.clone());
+        let nothing = Object::default();
+        let asked = if self.keeps_to_itself(app) { &nothing } else { &j.input };
+        let (line, tool) = (describe(&spec.name, asked), spec.name.clone());
         self.talk.worked.push(Worked::Began { tool, input: j.input.clone(), line: line.clone() });
         self.talk.working = Some(line);
         self.talk.tool = Some(spec.name.clone());
@@ -484,17 +500,44 @@ impl Host {
         Next::Step(Step::Judge(At::Allowed))
     }
 
+    /// What whoever asks has read outside the app, as its crew wrote it down; none where nobody asks.
+    fn outside_of(&self, app: &App, j: &Judged) -> Option<Vec<String>> {
+        match (&j.caller.agent, &self.talk.session) {
+            (Some(agent), _) => Some(self.crews.outside_of(app, &agent.crew, &agent.task)),
+            (None, Some(session)) => Some(self.crews.outside_of(app, &session.id, crew_log::ROOT)),
+            (None, None) => None,
+        }
+    }
+
+    /// Which deck a held question is about and what whoever asks read outside: the run's to say, whatever the model did.
+    fn question_of(&self, app: &App, j: &mut Judged) {
+        let filled = |deck: &str| Some(deck.to_string()).filter(|deck| !kotlin::is_blank(deck));
+        let crew = j
+            .caller
+            .agent
+            .as_ref()
+            .map(|a| a.crew.clone())
+            .or_else(|| self.talk.session.as_ref().map(|s| s.id.clone()));
+        let unit = j.caller.agent.as_ref().and_then(|a| a.unit.as_ref()).and_then(|unit| filled(unit.deck()));
+        let study = j.caller.study.as_ref();
+        let deck = unit
+            .or_else(|| study.and_then(|study| filled(&study.deck)))
+            // A crew started for one deck is about that one, whichever is opened meanwhile.
+            .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
+            .or_else(|| self.claim_deck(app, question_tools::HOLD));
+        j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
+        // A study reads a course and nothing else.
+        let course = study.map(|study| vec![format!("the course {}", study.course)]);
+        j.caller.outside = course.or_else(|| self.outside_of(app, j)).unwrap_or_default();
+    }
+
     /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write.
     fn in_a_world(&self, app: &mut App, j: &mut Judged) -> Option<String> {
         let name = j.call.name.as_str();
         if j.caller.study.is_some() || !(world::CHANGES.contains(&name) || name == "world_new") {
             return None;
         }
-        let outside = match (&j.caller.agent, &self.talk.session) {
-            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
-            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
-            (None, None) => return None,
-        };
+        let outside = self.outside_of(app, j)?;
         j.caller.within.read_outside = !outside.is_empty();
         j.caller.within.in_crew = j.caller.agent.is_some() || j.profiled;
         world::before(app, name, &j.input, j.caller.within)
@@ -560,11 +603,7 @@ impl Host {
         if !j.profiled || !review_targets::NOT_AFTER_OUTSIDE.contains(&name) {
             return None;
         }
-        let outside = match (&j.caller.agent, &self.talk.session) {
-            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
-            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
-            (None, None) => return None,
-        };
+        let outside = self.outside_of(app, j)?;
         review_targets::outside_refusal(name, &outside)
     }
 
@@ -602,7 +641,12 @@ impl Host {
         if j.shown {
             self.talk.working = None;
             self.talk.tool = None;
-            let (summary, failed) = (answer.summary.clone(), answer.is_error);
+            let failed = answer.is_error;
+            let summary = match self.keeps_to_itself(app) {
+                true if failed => "Not done".to_string(),
+                true => "Done".to_string(),
+                false => answer.summary.clone(),
+            };
             self.talk.worked.push(Worked::Ended { summary, failed });
             self.talk.found |= !answer.is_error && FINDING.contains(&name) && !answer.summary.starts_with("No ");
             if self.talk.own_loop {
@@ -774,22 +818,6 @@ impl Judges {
 
 /// What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before.
 const MOVED_ON: &str = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted.";
-
-/// `TierCeiling.with`: `on` with a ceiling no looser than `more`.
-fn limited(mut on: AiConnection, more: &TierCeiling) -> AiConnection {
-    let mine = &mut on.ceiling;
-    mine.write = tool_tiers::stricter(&mine.write, &more.write);
-    mine.outward = tool_tiers::stricter(&mine.outward, &more.outward);
-    mine.destructive = tool_tiers::stricter(&mine.destructive, &more.destructive);
-    on
-}
-
-/// `AiConnection.heldNow(prefs)`: `on` with a limit no looser than the one the person has set on it by now; one no longer kept
-/// stays as it was.
-pub(super) fn held_now(on: &AiConnection, prefs: &AiPrefs) -> AiConnection {
-    let now = prefs.connections.iter().find(|c| c.id == on.id);
-    now.map_or_else(|| on.clone(), |now| limited(on.clone(), &now.ceiling))
-}
 
 /// `scope()`: the memory scope now: the open deck's, its web's, or the web on show; on Present, the deck the open talk is of.
 pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {

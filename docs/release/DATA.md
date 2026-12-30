@@ -130,11 +130,11 @@ last Kotlin release before it must not add one (`tools/release/kotlin-stores.sh`
 
 ### A sync that goes on over the switch
 
-`tools/rewrite/stores.sh --sync <folder>`, last on 24 December 2026, made-up data. A desk with one of every store and a tablet synced in a
+`tools/rewrite/stores.sh --sync <folder>`, last on 30 December 2026 with 1.3.9's code, made-up data. A desk with one of every store and a tablet synced in a
 folder with the Kotlin app. The Rust app opened the desk's folder, synced, added a card, deleted a deck, added a line to a note
 the tablet had written, and synced again. Then Kotlin synced the tablet, and the desk with Kotlin put back on it.
 
-- The desk took what the tablet had sent. It sent nothing of its own but the letter to its paired phone.
+- The desk took what the tablet had sent. It sent nothing of its own but the letter to its paired phone, and that only where Kotlin had not sent it yet. Both were tried.
 - The tablet got the three changes and no other. Its own deck and note stayed.
 - Kotlin, put back on the desk, had nothing to take, to merge or to choose between.
 

@@ -150,6 +150,8 @@ pub struct Inputs<'a> {
     pub planned_this_cycle: i32,
     /// Units chosen this cycle, by part.
     pub chosen_this_cycle: HashMap<String, i32>,
+    /// The parts that rest (`Rests`): no unit writes for one, and what measures it goes on.
+    pub resting: Vec<String>,
 }
 
 impl Inputs<'_> {
@@ -177,11 +179,13 @@ impl Inputs<'_> {
             starved_this_cycle: 0,
             planned_this_cycle: 0,
             chosen_this_cycle: HashMap::new(),
+            resting: Vec::new(),
         }
     }
 
     fn can(&self, p: &Part, kind: &str) -> bool {
-        self.runnable.iter().any(|k| k == kind) && (self.moves)(p, kind)
+        let rests = writing(&p.kind) == Some(kind) && self.resting.contains(&p.id);
+        !rests && self.runnable.iter().any(|k| k == kind) && (self.moves)(p, kind)
     }
 
     fn mark(&self, p: &Part) -> f64 {

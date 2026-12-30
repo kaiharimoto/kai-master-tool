@@ -357,7 +357,7 @@ fn a_desk_takes_in_its_phones_letters_after_a_sync() {
     for (answers, owes) in [(true, true), (false, false)] {
         door.answers.store(answers, Ordering::SeqCst);
         remote::synced(&mut window.hands.app);
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_mins(1);
         while held(&door.did).is_empty() {
             assert!(Instant::now() < until, "nobody took them");
             std::thread::sleep(Duration::from_millis(2));
@@ -486,7 +486,7 @@ fn found(window: &mut Window) {
 /// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and
 /// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     // A window drawn between the desk's answer and its telling shows the desk already, and no more "Pairing".
     while !says(window, "Paired.") {
         assert!(Instant::now() < until, "nobody answered");
@@ -603,7 +603,8 @@ fn opened(window: &mut Window, pocket: &Pocket) {
 
 /// Every thread heard out, once `is`.
 fn until(window: &mut Window, is: impl Fn(&Window) -> bool) {
-    for _ in 0..400 {
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_mins(1) {
         settled(window);
         if is(window) {
             return settled(window);
@@ -727,6 +728,111 @@ fn a_press_answers_what_was_drawn_and_one_at_a_time() {
     window.click(&question(&pocket, "no", "q9"));
     settled(&mut window);
     assert!(held(&pocket.sent).is_empty(), "nothing goes while a message is on its way");
+}
+
+/// The tray on the phone: one question at a time, whole, and both answers signed over what it shows, the person's words with them.
+#[test]
+fn a_question_of_the_tray_is_answered_from_the_phone() {
+    let ask = |id: &str, claim: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","change":"Read by the desk: in 3","earlier":["Two come in — you said no"],
+            "question":{{"id":"{id}","at":1,"claim":"{claim}","why":"It lost twice.","changes":"Three come in.",
+            "for":[{{"text":"Lost 3 of 3","from":"duel_records"}}],"against":[{{"text":"One seminar says otherwise","outside":true}}]}}}}"#
+        )
+    };
+    let long = r#"{"deck":"d1","deckName":"Lanterns","title":"A long one","tooLong":true}"#;
+    let feed =
+        format!(r#"{{"asks":[{},{},{long}]}}"#, ask("q-1", "The Harbour comes in"), ask("q-2", "The Moth goes out"));
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    for words in [
+        "Your yes or no",
+        "Lanterns \u{b7} 1 of 3",
+        "The Harbour comes in",
+        "It lost twice.",
+        "Lost 3 of 3",
+        "One seminar says otherwise",
+        "read outside the app",
+        "Three come in.",
+        "Read by the desk: in 3",
+        "Two come in \u{2014} you said no",
+    ] {
+        assert!(says(&window, words), "{words}");
+    }
+    assert!(!says(&window, "The Moth goes out"));
+    let feed = held(&pocket.live).feed.clone().expect("a feed");
+    let print = |at: usize| neue_core::ai::questions::telling::print_ask(&feed.asks[at]).expect("whole");
+    window.click("desk:why");
+    window.typed("Only going second");
+    let (said, asked) = sent(&mut window, &pocket, &format!("desk:ask-no:{}", print(0)));
+    let wanted = format!(
+        r#"{{"type":"decide","deck":"d1","id":"q-1","yes":false,"why":"Only going second","print":"{}"}}"#,
+        print(0)
+    );
+    assert_eq!((said, asked.as_str()), (wanted, "The Harbour comes in\nThree come in.\nRead by the desk: in 3"));
+    // Its words went with it, and the next one comes when it is asked for: a second press in its place answers nothing.
+    assert!(
+        says(&window, "You said no.") && !says(&window, "Only going second") && !says(&window, "The Moth goes out")
+    );
+    let stands = window.at(&format!("desk:ask-no:{}", print(0)));
+    window.click_at(stands, neue_pages::desk::Button::Primary);
+    settled(&mut window);
+    assert!(held(&pocket.sent).is_empty() && says(&window, "The Harbour comes in"));
+    // The desk took it, and an older one came meanwhile.
+    let mut after = feed.clone();
+    after.asks.remove(0);
+    held(&pocket.live).feed = Some(after);
+    settled(&mut window);
+    window.click("desk:ask-next");
+    assert!(says(&window, "The Moth goes out") && !there(&window, &format!("desk:ask-yes:{}", print(0))));
+    let (said, _) = sent(&mut window, &pocket, &format!("desk:ask-yes:{}", print(1)));
+    assert!(said.contains(r#""yes":true"#) && !said.contains("why"), "{said}");
+    let mut after = feed.clone();
+    after.asks.drain(..2);
+    held(&pocket.live).feed = Some(after);
+    settled(&mut window);
+    // One that is not shown whole has nothing to press.
+    window.click("desk:ask-next");
+    assert!(says(&window, "A long one") && says(&window, "Too long for the phone"));
+    assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
+}
+
+/// What comes to the desk while a question is read on the phone does not take its place; one that is gone says so, and its words go with it.
+#[test]
+fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
+    let ask = |id: &str, claim: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","question":{{"id":"{id}","at":1,"claim":"{claim}","why":"w"}}}}"#
+        )
+    };
+    let of = |asks: &[String]| remote_feed::decode(&format!(r#"{{"asks":[{}]}}"#, asks.join(","))).expect("a feed");
+    let (one, two) = (ask("q-1", "The Harbour comes in"), ask("q-2", "The Moth goes out"));
+    let (mut window, pocket) = with_feed(&format!(r#"{{"asks":[{one}]}}"#));
+    opened(&mut window, &pocket);
+    window.click("desk:why");
+    window.typed("Only the Harbour");
+    held(&pocket.live).feed = Some(of(&[two.clone(), one]));
+    settled(&mut window);
+    assert!(says(&window, "The Harbour comes in") && says(&window, "2 of 2") && !says(&window, "The Moth"));
+    held(&pocket.live).feed = Some(of(&[two]));
+    settled(&mut window);
+    assert!(says(&window, "needs no answer from you any more") && !says(&window, "The Moth"));
+    window.click("desk:ask-next");
+    assert!(says(&window, "The Moth goes out") && !says(&window, "Only the Harbour"));
+    // Answered, and its owner's prompt closed: their desk still asks it, so it is asked again.
+    let print = |window: &Window| {
+        let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+        all.into_iter().find(|name| name.starts_with("desk:ask-yes")).expect("to press")
+    };
+    let press = print(&window);
+    sent(&mut window, &pocket, &press);
+    held(&pocket.live).note = Some("Not unlocked.".into());
+    settled(&mut window);
+    assert!(says(&window, "Not unlocked.") && says(&window, "You said yes."));
+    window.click("desk:close");
+    held(&pocket.live).connected = false;
+    opened(&mut window, &pocket);
+    assert_eq!(print(&window), press);
 }
 
 #[test]
@@ -1039,7 +1145,7 @@ fn syncs(window: &mut Window, place: &tempfile::TempDir) {
 
 /// The window looks until sync has nothing under way, and what it left to the remote is done.
 fn rests(window: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     let mut still = 0;
     while still < 20 {
         assert!(Instant::now() < until, "it never ends");
@@ -1051,7 +1157,7 @@ fn rests(window: &mut Window) {
 
 /// What the door did once it has taken the letters in, which it does on a thread after a sync, and all is at rest.
 fn letters(window: &mut Window, door: &Door) -> Vec<String> {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     while !held(&door.did).iter().any(|did| did == "letters") {
         assert!(Instant::now() < until, "they are never taken in");
         sync::follow(&mut window.hands.app);

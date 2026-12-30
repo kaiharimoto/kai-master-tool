@@ -16,8 +16,8 @@ use neue_ai::helping::{Places, Reaching};
 use neue_ai::judged::Judged;
 use neue_ai::mcp_desk::{self, McpHandle};
 use neue_ai::private_folders;
-use neue_ai::remote::Files;
 use neue_ai::remote::ai_files::AiFiles;
+use neue_ai::remote::{Files, kept};
 use neue_ai::talk::{self, Desk, Talk, Talker};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
@@ -74,7 +74,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
     }
     let clock = Arc::new(Here { ahead: app.zone });
     let (talks, traces) = (Talks::new(root.clone()).logged(event), Traces::new(root.clone(), clock));
-    let models = Models::new(root.clone(), secrets.clone(), desk);
+    let models = Models::new(root.clone(), secrets.clone(), desk).held_to(app.ai_now.clone());
     let reaching = helps(app, &models, &traces);
     let calls = app.with(|host: &mut Host, _| host.calls());
     let coded = Helpers::new(reaching.clone(), calls);
@@ -130,7 +130,9 @@ fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
 
 /// `files.soul(name)`: who Ai is, written the first time it is read and never over one that could not be.
 pub fn soul(files: &AiFiles, name: &str) -> String {
-    let (soul, writes) = soul_of(files.read(persona::FILE), name);
+    // Read and judged in one look: another thread's, that found it in between, would let the default go over it (B1418).
+    let Ok(kept) = kept(files, persona::FILE) else { return persona::default(name) };
+    let (soul, writes) = soul_of(kept, name);
     if writes && let Err(why) = files.write(persona::FILE, Some(&soul)) {
         event(&format!("who Ai is could not be written down: {why}"));
     }
@@ -280,18 +282,11 @@ impl Run for Desktop {
     fn answer(&mut self, _: u64, _: Answer) {}
 
     fn stop(&mut self) -> Option<AiSession> {
-        let talk = self.talk.take()?;
-        self.served = None;
-        // One that ended before it was stopped may have told of its end already: what it left is the last it told.
-        talk.stop().or_else(|| {
-            let told = std::iter::from_fn(|| talk.next());
-            told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
-        })
+        self.lets_go(Talk::stop)
     }
 
     fn closes(&mut self) -> Option<AiSession> {
-        let left = self.talk.take().and_then(|talk| talk.leave());
-        self.served = None;
+        let left = self.lets_go(Talk::leave);
         let until = Instant::now() + CLOSING;
         if !self.talker.talks().settle_within(CLOSING) {
             crate::event("closing: a conversation was not kept in time");
@@ -417,6 +412,17 @@ impl Run for Desktop {
 }
 
 impl Desktop {
+    /// The answer under way ended by `ends`, and the conversation as it left it.
+    fn lets_go(&mut self, ends: impl FnOnce(&Talk) -> Option<AiSession>) -> Option<AiSession> {
+        let talk = self.talk.take()?;
+        self.served = None;
+        // One that ended before that may have told of its end already: what it left is the last it told.
+        ends(&talk).or_else(|| {
+            let told = std::iter::from_fn(|| talk.next());
+            told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
+        })
+    }
+
     fn read(&self, path: &str) -> Option<String> {
         String::from_utf8(self.root.read(&format!("ai/{path}")).ok()?).ok()
     }
@@ -492,6 +498,10 @@ struct Queue(Arc<dyn Inbox>);
 impl talk::Inbox for Queue {
     fn take(&self) -> Vec<Queued> {
         self.0.take()
+    }
+
+    fn waits(&self) -> bool {
+        self.0.waits()
     }
 }
 

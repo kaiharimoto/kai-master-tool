@@ -21,6 +21,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.util.zip.ZipFile
+import com.kaiharimoto.neue.sync.SeenTimes
+import com.kaiharimoto.neue.sync.NeueSyncLocal
 import java.io.IOException
 import java.nio.file.Files
 import java.util.Collections
@@ -86,6 +89,32 @@ class FlushedTogetherTest {
         h.backups.restore(h.backups.list().first { it.file == backup })
         until { h.backups.revision >= was + 2 && h.backups.working == null }
         made += h.backups.list().filter { it.file.lastModified() >= backup.lastModified() && it.file !in made }.map { it.file }
+    }
+
+    /** What a sync, a restore or a save of either app leaves beside a file's place where the app is ended is nobody's: neither sent nor backed up. */
+    @Test
+    fun whatAnEndedAppLeftHalfWrittenIsNeitherSentNorBackedUp() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.prep.load()
+        until { h.webs.loaded && h.prep.loaded }
+        val folders = listOf("ai/decks", "ai/sessions", "duel/replays", "shootout/$stamp", "world/$stamp", "effects/goldfish", "present/$stamp", "deckversions/$stamp", "art/custom/$stamp")
+        val whole = folders.map { file("$it/$stamp.json").apply { parentFile.mkdirs() }.also { f -> f.writeText("{}") } }
+        val mine = whole.map { File(it.parentFile, ".${it.name}.0a1b2c3d.ahead.tmp") }
+        val others = whole.flatMap { listOf(File(it.parentFile, ".${it.name}.tmp"), File(it.parentFile, "${it.name}.writing-1-2.tmp")) }
+        (mine + others).forEach { made += it; it.writeText("half of it") }
+        made += folders.filter { stamp in it }.map { File(Platform.dataDir, it) }
+        val sent = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L }).snapshot().keys
+        assertTrue("duel/replays/$stamp.json" in sent && "ai/decks/$stamp.json" in sent, "$sent")
+        assertEquals(emptyList(), sent.filter { it.endsWith(".tmp") })
+        // The sync's own are taken away as it looks; written anew, a backup has none either.
+        assertEquals(emptyList(), mine.filter { it.exists() && "/art/" !in it.invariantSeparatorsPath }.map { it.path })
+        mine.forEach { it.writeText("half of it") }
+        val before = h.backups.list().map { it.file.name }.toSet()
+        h.backups.backUpNow()
+        until { h.backups.working == null && h.backups.list().any { it.file.name !in before } }
+        val names = ZipFile(h.backups.list().first { it.file.name !in before }.file.also { made += it }).use { zip -> zip.entries().toList().map { it.name } }
+        assertTrue("duel/replays/$stamp.json" in names && "ai/decks/$stamp.json" in names, "$names")
+        assertEquals(emptyList(), names.filter { it.endsWith(".tmp") })
     }
 
     @Test
@@ -201,6 +230,27 @@ class FlushedTogetherTest {
         assertTrue(order.size > 40)
         assertEquals(emptyList(), left())
         assertEquals(emptyList(), root.walkTopDown().filter { it.name.endsWith(".tmp") }.map { it.name }.toList())
+
+        // Agreed with it now, this device writes down what comes: once the folder of each thing is waited for, and before its list.
+        val later = "duel/replays/$stamp-later.json"
+        val bytes = """{"sent":"later"}""".encodeToByteArray()
+        File(root, "blobs/${Sha256.hex(bytes)}").writeBytes(bytes)
+        val more = Manifest("tablet", "Tablet", 20, items + (later to Version(Sha256.hex(bytes), 20, "tablet")))
+        File(root, "devices/tablet.json").writeText(Sync.json.encodeToString(Manifest.serializer(), more))
+        val told = { later in runCatching { File(Platform.dataDir, "sync/taken.jsonl").readText() }.getOrDefault("") }
+        val happened = Collections.synchronizedList(ArrayList<String>())
+        WholeFiles.settle = { folder ->
+            wasSettle(folder)
+            if (folder == file(later).parentFile && file(later).isFile) happened += if (told()) "waited for after it was told of" else "waited for"
+        }
+        WholeFiles.place = { from, to ->
+            if (to.parentFile == File(root, "devices")) happened += if (told()) "told of before the list" else "not told of"
+            wasPlace(from, to)
+        }
+        withContext(Dispatchers.Main) { h.sync.syncNow() }
+        until { file(later).isFile && !h.sync.running }
+        assertEquals(null, h.sync.problem)
+        assertEquals(listOf("waited for", "told of before the list"), happened.toList())
     }
 
     /** One without the pause in its log runs, and spends: the log's name is on the disk before anything else of the campaign has its own. */

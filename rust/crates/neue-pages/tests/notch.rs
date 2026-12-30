@@ -3,6 +3,8 @@
 
 use neue_pages_common as common;
 
+use std::sync::OnceLock;
+
 use common::frame::Framed;
 use common::hands::Hands;
 use neue_kit::kit::Kit;
@@ -10,6 +12,7 @@ use neue_kit::layout::Placed;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::shell::{Drawn, SETTLES};
+use neue_pages::world::Worlds;
 
 /// Whether the page is asked for once more after `input` and the page it leads to, and how many cards were read on the way.
 fn again(hands: &mut Hands, input: Input<'_>) -> bool {
@@ -74,6 +77,12 @@ fn laid(framed: &mut Framed, kit: &Kit) -> Placed {
     placed
 }
 
+/// The wall's clock, stopped where it was first looked at.
+fn stood() -> i64 {
+    static AT: OnceLock<i64> = OnceLock::new();
+    *AT.get_or_init(neue_pages::library::now)
+}
+
 /// Where a move of the pointer asks for no layout, the page is the one it was: what stands over it alone is drawn anew.
 #[test]
 fn a_move_that_lays_nothing_out_leaves_the_page_as_it_would_be_laid_out() {
@@ -104,6 +113,10 @@ fn a_move_that_lays_nothing_out_leaves_the_page_as_it_would_be_laid_out() {
         let mut framed = shot.scene().framed;
         // Ai's face looks at the pointer by itself, a step at a time.
         neue_pages::ai::face::hold_still(&mut framed.app, true);
+        // The World's taskbar says the time, and a minute that turns between two moves is no move's doing.
+        if page == "world" {
+            framed.app.with(|worlds: &mut Worlds, _| (worlds.clock, worlds.desk.clock) = (stood, stood));
+        }
         let (size, kit) = (framed.size, framed.kit());
         let mut placed = laid(&mut framed, &kit);
         let mut shown = common::window::painted(size, |canvas| placed.paint(canvas));

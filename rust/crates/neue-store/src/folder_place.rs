@@ -46,6 +46,12 @@ impl FolderPlace {
         Self { folder: folder.to_path_buf(), ahead: RefCell::default(), own: own() }
     }
 
+    /// Where a file is written before it takes `path`'s place, under a name no other device writes to: another may be at the same
+    /// content in the same folder, on a share, and one of two took the other's half-written file.
+    fn beside(&self, path: &Path) -> Option<PathBuf> {
+        Some(path.with_file_name(format!(".{}.{}{LEFT}", path.file_name()?.to_str()?, self.own)))
+    }
+
     /// Where `name`'s file is, its parts plain names. Each folder on the way down from the person's own is a real one.
     fn at(&self, name: &str) -> Result<PathBuf, SyncError> {
         plain(name)?;
@@ -106,15 +112,21 @@ fn own() -> String {
     format!("{:016x}", RandomState::new().hash_one(std::process::id()))
 }
 
+/// Whether `name` is a file an app of ours was writing there: under its device's own word, or as those before Kotlin's 1.3.8 called it,
+/// by the file's name alone. Another program's in the folder is not (Syncthing's begin with its name).
+fn half_of_ours(name: &str) -> bool {
+    let Some(name) = name.strip_prefix('.') else { return false };
+    let old = |name: &str| {
+        let hash = name.len() == 64 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        hash || name.strip_suffix(".json").is_some_and(|id| !id.is_empty() && !id.contains('.'))
+    };
+    name.ends_with(LEFT) || name.strip_suffix(".tmp").is_some_and(old)
+}
+
 /// Whether `entry` was left by a sync that was ended.
 fn left(entry: &fs::DirEntry) -> bool {
     let old = |meta: fs::Metadata| meta.modified().ok().and_then(|at| at.elapsed().ok()).is_some_and(|ago| ago > A_DAY);
-    entry.file_name().to_str().is_some_and(|name| name.ends_with(LEFT)) && entry.metadata().is_ok_and(old)
-}
-
-/// Where a file is written before it takes `path`'s place.
-fn beside(path: &Path) -> Option<PathBuf> {
-    Some(path.with_file_name(format!(".{}.tmp", path.file_name()?.to_str()?)))
+    entry.file_name().to_str().is_some_and(half_of_ours) && entry.metadata().is_ok_and(old)
 }
 
 /// One left by a sync that was cut off, or a link in its place, goes first.
@@ -181,8 +193,7 @@ impl SyncStore for FolderPlace {
             // What cannot be is said by `write`, and so is a folder that is gone, which is never made again.
             let path = self.at(&name).ok()?;
             path.parent().and_then(|folder| fs::create_dir_all(folder).ok())?;
-            // Another device may be at the same content in the same folder, on a share.
-            let beside = path.with_file_name(format!(".{}.{}{LEFT}", path.file_name()?.to_str()?, self.own));
+            let beside = self.beside(&path)?;
             Some((path, beside, bytes))
         });
         self.ahead.borrow_mut().write(files.collect());
@@ -194,7 +205,7 @@ impl SyncStore for FolderPlace {
 
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
         let path = self.at(name)?;
-        let (Some(folder), Some(beside)) = (path.parent(), beside(&path)) else {
+        let (Some(folder), Some(beside)) = (path.parent(), self.beside(&path)) else {
             return Err(SyncError::Fault(format!("{name} is no file's name")));
         };
         let mut ahead = self.ahead.borrow_mut();

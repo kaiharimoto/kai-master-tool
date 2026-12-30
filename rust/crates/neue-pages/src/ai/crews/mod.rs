@@ -80,6 +80,10 @@ pub trait Engine: Send + Sync {
     fn with_ai(&self, on: bool, heavy: bool);
     /// At once: `shown[conversation]`: its crew, as the panel shows it.
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot>;
+    /// At once: until when its root waits for its provider (`waits[conversation]`); none where it does not.
+    fn waits(&self, _conversation: &str) -> Option<i64> {
+        None
+    }
     /// At once: `budgeted(conversation)?.shownUsed()`: how much of its budget is used; none where that cannot be measured.
     fn used(&self, conversation: &str) -> Option<f64>;
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
@@ -92,6 +96,22 @@ pub trait Engine: Send + Sync {
     fn reply(&self, question: &str, yes: bool);
     /// At once: every agent of its crew stopped.
     fn stop(&self, conversation: &str);
+    /// At once: `studying(deck)`: the conversations whose crews the person started on that deck and no other, still going.
+    fn studying(&self, deck: &str) -> Vec<String> {
+        let _ = deck;
+        Vec::new()
+    }
+    /// `schedules.losesDeck(deck)`: this desk's schedules on that deck alone are paused. Whether any was.
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        let _ = deck;
+        Ok(false)
+    }
+    /// At once: every crew stopped, as Ai is turned off.
+    fn stop_all(&self);
     /// At once: one agent, and those it started.
     fn cancel(&self, conversation: &str, task: &str);
     /// At once: a number that is another whenever the reviews are (`reviews.revision`).
@@ -244,6 +264,8 @@ pub trait Campaigns: Send + Sync {
     ///
     /// All of it ended, and that could not be written down.
     fn stop(&self, campaign: &str) -> Result<(), String>;
+    /// `deckGone(deck)`: the deck was deleted: what studies it ends, and is waited for a moment. With nothing ever begun, nothing.
+    fn deck_gone(&self, deck: &str);
     /// `reverse(campaign, n, to, DESK, "")`: a Keep undone, or what was undone or held kept, by the person: the gates run
     /// again first. What came of it, in words.
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String;
@@ -321,6 +343,7 @@ pub struct Crews {
     /// The panel's conversation's crew, as it last was.
     pub(super) shown: Option<CrewSnapshot>,
     pub(super) used: Option<f64>,
+    pub(super) waits: Option<i64>,
     pub(super) tray: Vec<Row>,
     /// The conversation that was in the panel when it was last looked at.
     was: Option<String>,
@@ -352,6 +375,7 @@ impl Held for Crews {
             told: 0,
             shown: None,
             used: None,
+            waits: None,
             tray: Vec::new(),
             was: None,
             with_ai: None,
@@ -437,6 +461,11 @@ pub fn sleeps_by(app: &mut App, sleep: Arc<dyn Sleeps>) {
 /// Who holds what is learned of a deck, for a course's study and its exam; none where no crews run, and nothing is held.
 pub fn learns(app: &App) -> Option<Arc<dyn Learns>> {
     app.held::<Crews>()?.learns.clone()
+}
+
+/// What asks something of the window from a thread of its own.
+pub(crate) fn window(app: &App) -> Option<Wishes> {
+    Some(app.held::<Crews>()?.wishes.clone())
 }
 
 /// Heavy Swarm, where it runs: whether its switch is on is the caller's to ask.

@@ -11,6 +11,20 @@ const CHECK: &str = "crates/neue-core/src/ai/check/fact_check.rs";
 /// The wrong ports.
 pub const MUTANTS: &[Mutant] = &[
     Mutant {
+        lane: "fact-check",
+        file: CHECK,
+        from: "if !running {\n        ends(last, asked);",
+        to: "{\n        ends(last, asked);",
+        what: "an answer still being written said to be unchecked",
+    },
+    Mutant {
+        lane: "fact-check",
+        file: CHECK,
+        from: "if table { asked && worth_checking_coach(&text) }",
+        to: "if table { worth_checking_coach(&text) }",
+        what: "Ai's own play at the table owed a check",
+    },
+    Mutant {
         lane: "web-search",
         file: SEARCH,
         from: "hits.len() >= limit",

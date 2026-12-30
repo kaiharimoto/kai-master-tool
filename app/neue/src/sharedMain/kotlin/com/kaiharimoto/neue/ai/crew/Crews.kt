@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEnds
 import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
@@ -20,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
@@ -63,6 +65,8 @@ import com.kaiharimoto.neue.ai.rootCutOff
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
+import com.kaiharimoto.neue.ai.heldNow
+import com.kaiharimoto.neue.ai.heldToSettings
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
@@ -83,6 +87,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One agent of a crew at work, carried in its coroutine's context (as [com.kaiharimoto.neue.ai.course.StudyRun] is for a
@@ -317,6 +322,10 @@ class Crews(private val ai: AiState) {
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */
     fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }
 
+    /** The conversations whose crews the person started on the deck [deckId] and no other, and that have not ended. */
+    internal fun studying(deckId: String): Set<String> =
+        synchronized(engines) { profiles.filter { (id, p) -> p.studies(deckId) && engines[id]?.ended == false }.keys.toSet() }
+
     private val profiles = HashMap<String, RunProfile>()
 
     /**
@@ -351,9 +360,34 @@ class Crews(private val ai: AiState) {
         conversation?.let { budgeted(it) }?.rootBusy()
     }
 
+    /** The supervisor's look at each conversation's root that is still to come; an answer that begins takes it away (B1301). */
+    internal val looks = ConcurrentHashMap<String, Any>()
+
+    /** The conversations whose root waits for its provider ([CrewCarryOn.WAIT_MS]), and until when. */
+    internal val waits = mutableStateMapOf<String, Long>()
+
+    /** How long that is; a test's is shorter. */
+    internal var waitMs = CrewCarryOn.WAIT_MS
+
+    /** How many waits each has made with no answer of its provider's between them; and how many end its run, fewer in a test. */
+    internal val waitsInRow = ConcurrentHashMap<String, Int>()
+    internal var waitsMost = CrewCarryOn.WAITS_MOST
+
+    /** An answer began in [conversation], or its run is over: the look to come lets go. */
+    internal fun letsLook(conversation: String) {
+        looks.remove(conversation)
+        waits.remove(conversation)
+    }
+
     /** The root's answer is done: the crew's run ends once no agent works. */
     /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
     fun rootDone(conversation: String?, why: String? = null) {
+        conversation?.let {
+            letsLook(it)
+            waitsInRow.remove(it)
+            // What the supervisor remembers of its cues is this run's.
+            ai.carryMemos.remove(it)
+        }
         val engine = conversation?.let { budgeted(it) } ?: return
         // The root's last words are on the disk before the log says that it is done (B474): an app ended between the two would
         // take the run for over and never ask for them again. The log's one thread is held, or a later line would go first.
@@ -679,26 +713,28 @@ class Crews(private val ai: AiState) {
      * Forget everything (the review of W.2a): every crew stopped and let go, nothing they write after this kept, and this
      * desk's schedules taken out of the synced list — the other desks' stay, or a sync would delete them everywhere. The
      * caller empties the folders after; the crews' folder is emptied again on the writing thread, behind any write already
-     * under way.
+     * under way. 1 where the list could not be written.
      */
-    fun forget() {
+    fun forget(): Int {
         synchronized(shownLock) {
             era++
             shown.clear()
         }
         val all = synchronized(engines) {
-            engines.values.toList().also {
+            engines.toMap().also {
                 engines.clear()
                 profiles.clear()
             }
         }
-        all.forEach { e ->
+        all.values.forEach { e ->
             e.close()
             work.launch { e.cancelAll() }
         }
         synchronized(full) { full.clear() }
-        schedules.forgetHere()
+        reviews.forget(all.keys)
+        val unkept = runCatching { schedules.forgetHere() }.onFailure { DiagnosticLog.event("the forgotten schedules could not be taken out: ${it::class.simpleName}") }.isFailure
         writer.launch { repeat(2) { runCatching { SyncStores.empty(File(ai.files.root, CrewLog.FOLDER)) } } }
+        return if (unkept) 1 else 0
     }
 
     /**
@@ -718,7 +754,29 @@ class Crews(private val ai: AiState) {
     fun stop(conversation: String?) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
         work.launch { engine.cancelAll() }
+        // Its root was to be cued in a moment, and nothing is past a Stop.
+        if (looks.containsKey(conversation)) rootDone(conversation, CrewCarryOn.STOPPED)
     }
+
+    /** Every crew stopped, whichever conversation began it, waiting tasks and all (Ai turned off, B1335): how many agents were at work. */
+    fun stopAll(): Int {
+        // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
+        stops.incrementAndGet()
+        val open = synchronized(engines) { engines.toMap() }
+        val working = open.filterValues { it.snapshot().active.isNotEmpty() }
+        val agents = working.values.sumOf { it.snapshot().active.size }
+        cutOff += working.keys
+        open.keys.forEach(::stop)
+        return agents
+    }
+
+    /** How often [stopAll] was asked: a unit begun before the last of them, whose crew came after it, does not go on. */
+    internal val stops = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The crews [stopAll] cut off, until whoever waits for one has asked: their work is not done, nor stopped by the person. */
+    private val cutOff: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    internal fun wasCutOff(conversation: String): Boolean = cutOff.remove(conversation)
 
     /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
     fun has(conversation: String): Boolean = synchronized(engines) { conversation in engines }
@@ -866,7 +924,16 @@ class Crews(private val ai: AiState) {
             null
         }
         val model = try {
-            ai.agentBackends?.invoke(connection) ?: ai.newBackend(connection, served)
+            // What its run's connection, and its own, may do now holds for its provider's web too, as it does for its tools.
+            // One that holds its web already is ended for it only by what was tightened, on the connections it began on: never by
+            // the panel's going over to another.
+            val began = listOfNotNull(judgedOn, ai.runConnection ?: ai.prefs.connection)
+            fun open(of: List<AiConnection>): Boolean = ai.prefs.let { p -> of.all { ToolTiers.serverWeb(p, it.heldNow(p)) } }
+            HeldBackend(
+                ai.agentBackends?.invoke(connection)?.let { ai.heldToSettings(connection, it) } ?: ai.newBackend(connection, served),
+                web = { open(listOfNotNull(judgedOn, ai.runConnection ?: ai.prefs.connection)) },
+                webEnds = { open(began) },
+            )
         } catch (t: Throwable) {
             served?.stop()
             throw t

@@ -509,3 +509,117 @@ fn a_picture_that_is_not_here_is_asked_for_once_until_the_folder_is_read_again()
     settle(&mut present);
     assert!(present.picture(&name).is_some());
 }
+
+/// Two edits wait as a restore puts both back: the copy kept of the first wrote the second over what came back (B1337).
+#[test]
+fn of_two_that_wait_neither_is_written_over_what_a_restore_put_back() {
+    for order in [["p", "q"], ["q", "p"]] {
+        for refused in [true, false] {
+            let (_dir, root) = folder();
+            let mut present = holder(&root);
+            for id in ["p", "q"] {
+                present.create(talk(id));
+                present.flush_now();
+            }
+            let files = Files::new(Some(root.clone()));
+            let as_it_was = files.read_all().library;
+            for id in ["p", "q"] {
+                let one = as_it_was.iter().find(|p| p.id == id).expect("there");
+                present.open_it(one);
+                present.rename(&format!("{id} edited"));
+                if refused {
+                    root.remove_file(&format!("present/{id}.json")).expect("gone");
+                    in_the_way(&root, id);
+                    present.flush_now();
+                }
+            }
+            if refused {
+                for one in &as_it_was {
+                    cleared(&root, &one.id);
+                    files.write(one, 1).expect("put back");
+                }
+            }
+            present.open = None;
+            let waited = present.pending.len();
+            let back = order.map(|id| Presentation::clone(as_it_was.iter().find(|p| p.id == id).expect("there")));
+            let said = present.put_back(back.to_vec());
+            present.flush_now();
+            settle(&mut present);
+            assert_eq!(said.matches("is kept as").count(), waited, "{said}");
+            let here = Files::new(Some(root.clone())).read_all().library;
+            assert_eq!(here.iter().filter(|p| p.name.ends_with(" edited (copy)")).count(), waited);
+            if refused {
+                assert_eq!(waited, 2);
+                assert!(["p", "q"].iter().all(|id| on_disk(&root, id).is_some_and(|p| p.name == "A made-up talk")));
+            }
+        }
+    }
+}
+
+/// A write that waits for its turn at the file as the restore ends landed on what came back (B1337).
+#[test]
+fn a_write_already_on_its_way_is_not_put_over_what_a_restore_put_back() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    present.create(talk("p"));
+    present.flush_now();
+    let kept = root.read("present/p.json").expect("kept");
+    present.rename("Changed since");
+    let (late, turn) = (Arc::clone(&present.pending[0].of), present.pending[0].turn);
+    present.came_back([("present/p.json", kept.as_slice())].into_iter());
+    present.files.write(&late, turn).expect("passed over");
+    assert_eq!(root.read("present/p.json").expect("there"), kept);
+    // What is changed after is written as ever.
+    present.rename("Changed after");
+    present.flush_now();
+    assert_eq!(on_disk(&root, "p").expect("there").name, "Changed after");
+}
+
+/// The library shows what a restore put back too, and no other's: opened from there as it was, the next edit of it would be of the
+/// version it replaced.
+#[test]
+fn what_a_restore_put_back_is_what_the_library_opens() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    for id in ["q", "p"] {
+        present.create(talk(id));
+        present.flush_now();
+    }
+    let kept = root.read("present/p.json").expect("kept");
+    for id in ["q", "p"] {
+        let it = present.library.iter().find(|p| p.id == id).cloned().expect("there");
+        present.open_it(&it);
+        present.rename(&format!("{id} since"));
+        present.flush_now();
+    }
+    present.rename("p refused");
+    present.open = None;
+    root.write("present/p.json", &kept).expect("put back");
+    present.came_back([("present/p.json", kept.as_slice())].into_iter());
+    let called = |id: &str| present.library.iter().find(|p| p.id == id).map(|p| p.name.clone());
+    assert_eq!((called("p").as_deref(), called("q").as_deref()), (Some("A made-up talk"), Some("q since")));
+}
+
+/// The editor goes to a slide the restored one has, and holds nothing of what it had on the one before; a slide that is there still
+/// stays in view.
+#[test]
+fn a_restored_presentation_is_open_at_a_slide_it_has() {
+    for (at, then) in [("s2", "s2"), ("s9", "s1")] {
+        let (_dir, root) = folder();
+        let mut present = holder(&root);
+        present.create(talk("p"));
+        present.flush_now();
+        let kept = root.read("present/p.json").expect("kept");
+        present.edit("A slide more", None, |mut p, _| {
+            p.slides.push(Slide { elements: vec![Element::new("z", Element::TEXT)], ..Slide::new("s9") });
+            p
+        });
+        present.flush_now();
+        present.turn_to(Some(at));
+        (present.selection, present.writing) = (vec!["z".into()], Some("z".into()));
+        root.write("present/p.json", &kept).expect("put back");
+        present.came_back([("present/p.json", kept.as_slice())].into_iter());
+        assert_eq!(present.slide().map(|slide| slide.id.as_str()), Some(then), "from {at}");
+        assert_eq!((present.selection.len(), present.writing.as_deref()), (0, None));
+    }
+}

@@ -14,7 +14,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-cloud",
         file: DAV,
-        from: "let till = hrefs.get(i + 1).map_or(said.len(), |next| next.start);",
+        from: "let till = hrefs.get(i + 1).map_or(said.len(), |next| places[next.start]);",
         to: "let till = said.len();",
         what: "a file's length read off the next one",
     },

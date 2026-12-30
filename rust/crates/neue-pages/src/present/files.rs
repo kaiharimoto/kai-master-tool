@@ -86,7 +86,7 @@ impl Files {
     }
 
     fn there(root: &DataRoot, file: &str) -> bool {
-        root.file_path(file).is_ok_and(|path| path.exists())
+        !root.is_none(file)
     }
 
     /// Whether there is nothing in `file` that a write could take: `FileToChange` has it for none.
@@ -146,6 +146,18 @@ impl Files {
         root.create_dir(FOLDER).and_then(|()| root.write(&file, text.as_bytes())).map_err(|why| why.to_string())?;
         written.last.insert(p.id.clone(), turn);
         Ok(())
+    }
+
+    /// The presentation the entry `name` of a backup is, where its file here holds the very `bytes` of it: a restore put it back.
+    /// The file has `turn` then, so that an older write already on its way is passed over and does not land on what came back.
+    pub fn is_back(&self, name: &str, bytes: &[u8], turn: i64) -> Option<Presentation> {
+        let id = name.strip_prefix(FOLDER)?.strip_prefix('/')?.strip_suffix(".json").filter(|id| valid_id(id))?;
+        let mut turns = self.turns();
+        let there = self.root.as_ref()?.read(name).ok()?;
+        let back = (there == bytes).then(|| present_codec::decode(std::str::from_utf8(bytes).ok()))?;
+        let back = back.filter(|p| p.id == id)?;
+        turns.last.insert(back.id.clone(), turn);
+        Some(back)
     }
 
     /// No write of `id` still on its way brings its file back.

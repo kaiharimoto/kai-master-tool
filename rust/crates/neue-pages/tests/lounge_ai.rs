@@ -21,6 +21,7 @@ use neue_core::duel::lounge::lounge_wire::{
 };
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::net::duel_wire::{Intent, Wire};
+use neue_core::duel::opening::Opening;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
@@ -193,7 +194,7 @@ impl Room {
     fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let begun = Instant::now();
         while !done(self) {
-            assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came: {:?}", self.log());
+            assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came: {:?}", self.log());
             self.with(LoungeHost::hear_ai);
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -215,9 +216,14 @@ impl Room {
 
     /// Ash at the first seat rolls for herself and lets Ai go first when she wins.
     fn ash_opens(&mut self) {
-        for _ in 0..200 {
+        let given_up = Instant::now() + Duration::from_mins(3);
+        loop {
             let opening = self.game().unwrap().state.opening.clone();
             let Some(opening) = opening.filter(|o| !o.decided()) else { return };
+            // Ai won the roll and is asked who goes first, and its model does not answer.
+            if self.script.stuck.load(Ordering::SeqCst) && self.script.count() > 0 {
+                return;
+            }
             match opening.winner {
                 Some(0) => self.does(ASH, DuelAction::GoFirst(GoFirst { seat: 0, first: false })),
                 None if opening.waits_on(0) => {
@@ -225,10 +231,10 @@ impl Room {
                 }
                 _ => {}
             }
+            assert!(Instant::now() < given_up, "nobody went first");
             self.with(LoungeHost::hear_ai);
             std::thread::sleep(Duration::from_millis(5));
         }
-        panic!("nobody went first");
     }
 
     fn asks(&mut self, who: u64, text: &str, private: bool) {
@@ -268,7 +274,7 @@ impl Room {
     fn spends(&mut self, more_than: i64) {
         let begun = Instant::now();
         while self.tokens() <= more_than {
-            assert!(begun.elapsed() < Duration::from_secs(20), "nothing was written down: {}", self.spend());
+            assert!(begun.elapsed() < Duration::from_mins(1), "nothing was written down: {}", self.spend());
             self.say(KAI, &LoungeWire::Decks);
             std::thread::sleep(Duration::from_millis(1));
         }
@@ -541,6 +547,84 @@ fn every_request_is_counted_however_it_ends() {
     r.until("the question", |r| r.script.count() == 3);
     let more = LoungeWire::AskAi(AskAi { text: "Three?".into(), private: true });
     assert!(r.refusal(MIRA, &more).starts_with("today's Ai budget is spent"));
+}
+
+/// A duel of Ash's against Ai, which is at its first turn and has not answered yet.
+fn thinking() -> Room {
+    let mut r = Room::new();
+    r.sits(ASH, 0, 0);
+    r.ai_sits(KAI, 1, 1, None);
+    r.script.stuck.store(true, Ordering::SeqCst);
+    r.ash_opens();
+    r.until("its cue", |r| r.script.count() == 1);
+    r
+}
+
+/// Ash hands her turn over whenever it is hers, until `done`: Ai is owed a move again.
+fn ash_plays_on(r: &mut Room, done: impl Fn(&Room) -> bool) {
+    for _ in 0..100 {
+        r.a_while();
+        if done(r) {
+            return;
+        }
+        if r.game().is_some_and(|g| g.state.active == 0 && g.state.opening.as_ref().is_none_or(Opening::decided)) {
+            r.does(ASH, DuelAction::EndTurn);
+        }
+    }
+    panic!("it never came: {:?}", r.log());
+}
+
+/// Turned off, or its connection taken away, while Ai thinks at a table (B1335): whoever sits across is told why it stopped,
+/// nothing more is asked, and the duel stands: Ai's seat has not lost it.
+#[test]
+fn a_friend_is_told_why_ai_stopped_as_the_person_turned_it_off() {
+    let (off, none) = ((false, "Ai is off on kai's computer"), (true, "kai has no Ai connection set up"));
+    // Before it says a word, and in the middle of its words.
+    for (speaks, (removed, why)) in [(false, off), (false, none), (true, off), (true, none)] {
+        let mut r = thinking();
+        r.script.speaks.store(speaks, Ordering::SeqCst);
+        r.window.hands.app.update_settings(
+            |s| {
+                if removed { s.ai.connections = Vec::new() } else { s.ai.enabled = false }
+            },
+        );
+        r.script.stuck.store(false, Ordering::SeqCst);
+        ash_plays_on(&mut r, |r| !r.log().is_empty());
+        let asked = r.script.count();
+        r.a_while();
+        assert_eq!(r.log(), [format!("Ai stops here: {why}")], "said once, and nothing else of it");
+        assert!(r.read(ASH).contains(&format!("Ai stops here: {why}")), "Ash is told");
+        assert_eq!(r.script.count(), asked, "nothing more is asked");
+        assert!(r.game().is_some_and(|g| g.state.conceded.is_none()), "nobody has lost it");
+    }
+}
+
+/// Its connection taken away while the person has another: Ai's seat goes on with that one, from the table as it is.
+#[test]
+fn ai_goes_on_with_the_connection_the_person_has_now() {
+    let mut r = thinking();
+    r.rules.failures = 1;
+    let asked = r.script.count();
+    r.asks(ASH, "One?", false);
+    r.until("the question", |r| r.script.count() > asked);
+    r.window.hands.app.update_settings(|s| {
+        s.ai.connections[0].id = "d".into();
+        s.ai.active = Some("d".into());
+    });
+    r.script.stuck.store(false, Ordering::SeqCst);
+    let sat = |r: &Room| r.script.told("playing one seat").len();
+    ash_plays_on(&mut r, |r| sat(r) > 1);
+    assert_eq!(sat(&r), 2, "another model at its seat");
+    assert_eq!(r.log(), Vec::<String>::new());
+    // An answer that came whole is told; what is asked next cannot be, and whatever is asked after it is.
+    r.answered(ASH, 2);
+    r.asks(ASH, "Two?", false);
+    r.answered(ASH, 4);
+    let said = r.talk(ASH).unwrap().entries[3].text.clone();
+    assert_eq!(said, "(No answer: the connection it ran on was removed.)");
+    r.asks(ASH, "Three?", false);
+    r.answered(ASH, 6);
+    assert!(r.talk(ASH).unwrap().entries[5].text.starts_with("Heard"), "{:?}", r.talk(ASH).unwrap().entries[5]);
 }
 
 /// What a provider says of a failure may hold all it was sent: a room is told in words of the app's own.

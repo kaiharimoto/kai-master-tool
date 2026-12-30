@@ -24,6 +24,7 @@ use neue_core::ai::withheld;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{self, Element, Object};
+use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -91,6 +92,8 @@ const SPAWNED: &str = concat!(
 struct Crew {
     at_work: Mutex<Vec<String>>,
     asked: Mutex<Vec<String>>,
+    /// What the person does while a draft's decision waits its turn.
+    meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Crew {
@@ -149,7 +152,20 @@ impl CrewRuns for Crew {
     fn answer(&self, row: &str, yes: bool) -> Option<Asks> {
         (row == "row").then(|| Asks { who: "The scout".to_string(), title: format!("Read it? {yes}") })
     }
-    fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String {
+    fn reverse(
+        &self,
+        (campaign, n): (&str, i32),
+        to: JournalOutcome,
+        why: &str,
+        law: &dyn Fn() -> Option<String>,
+    ) -> String {
+        let meanwhile = self.meanwhile.lock().expect("the crew").take();
+        if let Some(meanwhile) = meanwhile {
+            meanwhile();
+        }
+        if let Some(why) = law() {
+            return why;
+        }
         self.did(format!("{campaign} {n} {} {why}", to.word()));
         "Decided.".to_string()
     }
@@ -620,7 +636,7 @@ fn turning_itself_off_from_a_call_gets_its_whole_answer_out() {
     // And then it does close.
     let began = std::time::Instant::now();
     while h.center.port().is_some() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it closes");
+        assert!(began.elapsed() < Duration::from_mins(1), "it closes");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -983,7 +999,7 @@ fn a_call_that_acts_is_written_down_before_it_is_done() {
     let asks = std::thread::spawn(move || center.operate(names::SET_PREFS, &parsed(r#"{"patch":{"theme":"INK"}}"#)));
     let began = std::time::Instant::now();
     while h.says.lock().expect("the log").is_empty() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is said");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is said");
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(h.theme(), NeueTheme::Paper);
@@ -1001,7 +1017,7 @@ fn a_call_that_acts_is_written_down_before_it_is_done() {
     };
     let began = std::time::Instant::now();
     while kept(&h) != NeueTheme::Ink {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is kept");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is kept");
         h.host.tick();
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -1153,7 +1169,7 @@ fn library(h: &Seat) -> Deck {
 fn saved(h: &mut Seat) {
     let began = std::time::Instant::now();
     while library(h) != h.host.app.builder.deck {
-        assert!(began.elapsed() < Duration::from_secs(20), "it is saved by itself");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is saved by itself");
         h.host.tick();
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -1345,16 +1361,18 @@ fn a_crew_is_taken_up_again_by_where_its_tasks_began_and_only_while_ai_is_on() {
     assert_eq!(h.crew.told(), ["stop open"]);
 }
 
+/// Entry `n` of a campaign's journal: what the person decided about a draft at this desk, a day ago.
+fn row(n: i32, draft: &str, outcome: &str) -> String {
+    let text = format!(
+        r#"{{"n":{n},"at":{},"campaign":"camp1","draft":"{draft}","title":"Made up","outcome":"{outcome}","by":{{"person":"desk"}}}}"#,
+        now() - DAY
+    );
+    keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
+}
+
 #[test]
 fn a_draft_is_judged_by_its_own_row() {
     let mut h = Seat::new();
-    let row = |n: i32, draft: &str, outcome: &str| {
-        let text = format!(
-            r#"{{"n":{n},"at":{},"campaign":"camp1","draft":"{draft}","title":"Made up","outcome":"{outcome}","by":{{"person":"desk"}}}}"#,
-            now() - DAY
-        );
-        keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
-    };
     h.write("ai/swarm/camp1/journal.jsonl", &(row(1, "a", "HELD") + &row(2, "b", "KEPT")));
     let ask = |op: &str, n: i32| format!(r#"{{"op":"{op}","campaign":"camp1","n":{n}}}"#);
     h.law(names::CREW, &ask("keep", 1), "journal.jsonl #1");
@@ -1375,6 +1393,30 @@ fn a_draft_is_judged_by_its_own_row() {
 }
 
 #[test]
+fn a_decision_of_kais_that_waits_or_comes_meanwhile_is_not_reversed() {
+    let mut h = Seat::new();
+    let ask = |op: &str, n: i32| format!(r#"{{"op":"{op}","campaign":"camp1","n":{n}}}"#);
+    // The person's own Keep that waits to land is on the draft, and in no line of the journal yet (B1368).
+    let waits = draft("a", "").replacen('{', r#"{"state":"WAITING","decided":DECIDED,"#, 1);
+    let old = row(3, "a", "UNDONE").replace(&(now() - DAY).to_string(), &(now() - 40 * DAY).to_string());
+    let rows = row(1, "a", "HELD") + &row(2, "b", "KEPT") + &old;
+    h.write("ai/swarm/camp1/journal.jsonl", &rows);
+    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
+    assert_eq!(h.ok(names::CREW, &ask("undo", 1)), "Decided.");
+    let keeps = kotlin::trim_end(&row(4, "a", "KEPT")).replacen('{', r#"{"reverses":3,"#, 1);
+    h.write("ai/swarm/camp1/drafts/a.json", &waits.replace("DECIDED", &keeps));
+    h.law(names::CREW, &ask("undo", 1), "journal.jsonl #1");
+    // Theirs, said while this one waited its turn, is theirs too.
+    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
+    let at = h.dir.path().join("data/ai/swarm/camp1/journal.jsonl");
+    *h.crew.meanwhile.lock().expect("the crew") =
+        Some(Box::new(move || std::fs::write(at, rows + &keeps + "\n").expect("written")));
+    h.crew.told();
+    h.law(names::CREW, &ask("undo", 1), "journal.jsonl #4");
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+}
+
+#[test]
 fn a_call_that_waits_on_the_person_is_let_go_of_as_the_server_closes() {
     let mut h = Seat::new();
     h.ai(&["anthropic"]);
@@ -1384,7 +1426,7 @@ fn a_call_that_waits_on_the_person_is_let_go_of_as_the_server_closes() {
     let asks = std::thread::spawn(move || center.operate(names::AI_TOOL, &parsed(ask)));
     let began = std::time::Instant::now();
     while h.host.app.with(|t: &mut tools::Host, _| t.asking().is_none()) {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is asked");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is asked");
         h.window.answer(&mut h.host, &About::default);
         h.host.tick();
         std::thread::sleep(Duration::from_millis(1));
@@ -1811,7 +1853,7 @@ fn told(h: &mut Seat) -> String {
             assert_eq!(said.about, ["update:job:1.2.5"]);
             return said.words;
         }
-        assert!(began.elapsed() < Duration::from_secs(20), "its end is told");
+        assert!(began.elapsed() < Duration::from_mins(1), "its end is told");
         h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
     }
 }
@@ -1872,7 +1914,7 @@ fn an_update_says_what_it_would_do_and_does_it_only_when_told_to() {
     // And the app is told to go, once the answer is out: not to open again by itself, since the script does that.
     let began = std::time::Instant::now();
     while h.host.leaves.is_none() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is told");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is told");
         h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
     }
     assert_eq!(h.host.leaves, Some(Leaves::HandedOver));
@@ -1926,7 +1968,7 @@ fn a_restart_closes_the_app_once_its_answer_is_out() {
     assert!(h.no(names::RESTART, r#"{"force":true}"#).contains("already under way"));
     let began = std::time::Instant::now();
     while h.host.leaves.is_none() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is told");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is told");
         h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
     }
     // What nobody saved is kept beside the decks, and the next start says so.

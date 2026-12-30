@@ -6,6 +6,8 @@ use std::sync::{Arc, OnceLock};
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::playbook::playbook::Playbook;
+use neue_core::ai::remote::remote_feed::Ask;
+use neue_core::ai::remote::remote_messages::Decide;
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_feed::SwarmFeed;
 use neue_core::kotlin;
@@ -28,6 +30,20 @@ pub trait Begins: Follows {
     ///
     /// Why nothing was started: Ai answers now, or is off.
     fn begin(&self, brief: &str, profile: &RunProfile) -> Result<(), String>;
+
+    /// `AiState.stopCrew(conversation)`'s first half: its orchestrator stopped where that is answering in the panel, which would else
+    /// go on and start others (B1399). Come back from once it was.
+    fn stops(&self, conversation: &str);
+
+    /// The tray's questions, as the window last read them.
+    fn asks(&self) -> Vec<Ask>;
+
+    /// A phone's signed answer to one, taken by the window: come back from once it was, and what it does is done.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not taken.
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String>;
 }
 
 /// This desk's own runs.
@@ -89,6 +105,7 @@ impl Runs for OnDesk {
     }
 
     fn stop(&self, conversation: &str) {
+        self.window.stops(conversation);
         self.crews.stop(conversation);
     }
 
@@ -98,6 +115,14 @@ impl Runs for OnDesk {
 
     fn start(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
         self.window.begin(brief, profile)
+    }
+
+    fn asks(&self) -> Vec<Ask> {
+        self.window.asks()
+    }
+
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String> {
+        self.window.decide(answer, device)
     }
 
     fn swarm(&self) -> Option<&dyn Swarm> {

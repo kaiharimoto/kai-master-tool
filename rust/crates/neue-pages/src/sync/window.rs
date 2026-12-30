@@ -12,12 +12,20 @@ use neue_store::decks::StoredDeck;
 use neue_store::{decks, prefs};
 
 use super::memory;
+use crate::ai::AiState;
+use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
+use crate::present::holder::Presentations;
 use crate::shell::App;
 use crate::webs::Webs;
+use crate::world::Worlds;
 
 /// `NeueSyncLocal.WEBS`.
 pub(super) const WEBS: &str = "webs/";
+/// `NeueSyncLocal.REPLAYS`.
+const REPLAYS: &str = "duel/replays/";
+/// What the World's editor writes in: its own folders, and that of the written effects.
+const EDITED: [&str; 2] = ["world/", "effects/"];
 /// `NeueSyncLocal.PREP`.
 pub(super) const PREP: &str = "prefs/prep.json";
 /// `SyncedPrefs.PATH` and `SyncedPrefs.FORMAT_PATH`.
@@ -195,9 +203,10 @@ fn held(text: &str) -> Put {
 }
 
 /// Decks that came put in the library in one step (`Window::put_decks`).
-pub(super) fn put_decks(app: &App, came: &[DeckCame], now: i64) -> Vec<Option<Put>> {
+pub(super) fn put_decks(app: &mut App, came: &[DeckCame], now: i64) -> Vec<Option<Put>> {
     let none = || came.iter().map(|_| None).collect();
     let Some(library) = &app.library else { return none() };
+    let mut arrived = Vec::new();
     let one = |came: &DeckCame| -> Result<Option<Put>, SyncError> {
         let DeckCame { id, deck, was } = came;
         let here = decks::by_id(library, id).map_err(fault)?;
@@ -206,14 +215,22 @@ pub(super) fn put_decks(app: &App, came: &[DeckCame], now: i64) -> Vec<Option<Pu
             return Ok(None);
         }
         let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
-        Ok(Some(held(&deck_text(&saved.map_err(unwritten)?)?)))
+        let saved = saved.map_err(unwritten)?;
+        let put = held(&deck_text(&saved)?);
+        arrived.push(saved);
+        Ok(Some(put))
     };
     let Ok(step) = library.unchecked_transaction() else { return none() };
     let put: Result<Vec<_>, _> = came.iter().map(one).collect();
-    match put {
-        Ok(put) if step.commit().is_ok() => put,
-        _ => none(),
+    let committed = put.is_ok() && step.commit().is_ok();
+    let Ok(put) = put else { return none() };
+    if !committed {
+        return none();
     }
+    for saved in &arrived {
+        app.builder.came_elsewhere(saved);
+    }
+    put
 }
 
 fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str>, now: i64) -> Result<Put, SyncError> {
@@ -236,9 +253,13 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     let Some(deck) = deck else {
         decks::delete(library, id).map_err(unwritten)?;
         // What runs for it ends here too, as the person's own press ends it (B342, B350).
+        crate::ai::hands::loses_deck(app, id);
         crate::study::deck_gone(app, id);
         crate::ai::playbook_series::deck_gone(app, id);
+        crate::tray::deck_gone(app, id);
+        crate::ai::swarm::deck_gone(app, id, None);
         crate::site::deleted_elsewhere(app, id);
+        app.builder.gone_behind(id);
         // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
         // Said last: what is up on the site is said in Settings as well.
         if app.builder.deck_id.as_deref() == Some(id) {
@@ -253,11 +274,40 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
     let saved = saved.map_err(unwritten)?;
     let put = held(&deck_text(&saved)?);
+    app.builder.came_elsewhere(&saved);
     // The one open here is on the builder from this moment (`B330`): an edit made before the sync has ended is of what came.
     if app.builder.deck_id.as_deref() == Some(id) {
         app.builder.load(saved);
     }
     Ok(put)
+}
+
+/// The name of a document right in `folder`, where `path` is one.
+fn document<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+    path.strip_prefix(folder)?.strip_suffix(".json").filter(|name| !name.contains('/'))
+}
+
+/// `standsOpen(path)`: whether `path` is of a kind that may stand open here: the screen holds what the file does, and writes all of
+/// it back.
+pub(super) fn stands_open(path: &str) -> bool {
+    ["ai/sessions/", "present/", REPLAYS].iter().chain(&EDITED).any(|folder| path.starts_with(folder))
+}
+
+/// `openHere(path, bytes)`: what came for `path` put on screen where that is what is open there, so that the next change is made to it
+/// and not written over it (B1380). False while the screen holds what its file does not: it waits.
+pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
+    if let Some(file) = document(path, "ai/sessions/") {
+        return app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
+    }
+    if let Some(id) = document(path, "present/") {
+        let held = app.held::<Presentations>().is_some();
+        return !held || app.with(|present: &mut Presentations, _| present.came_elsewhere(id, text));
+    }
+    if let Some(id) = document(path, REPLAYS) {
+        return app.held::<Duels>().is_none() || app.with(|duels: &mut Duels, _| duels.replay_came(id, text));
+    }
+    let edited = EDITED.iter().any(|folder| path.starts_with(folder)) && app.held::<Worlds>().is_some();
+    !edited || app.with(|worlds: &mut Worlds, _| worlds.came_elsewhere(path, text))
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices

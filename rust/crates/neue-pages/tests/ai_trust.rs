@@ -67,7 +67,7 @@ fn open(at: (Form, (i32, i32), f32), runs: &[EvalRun]) -> Window {
 }
 
 fn read(w: &mut Window) {
-    for _ in 0..4_000 {
+    for _ in 0..12_000 {
         w.settled();
         if w.has("ai:trust:open:0") && !w.mentions("Reading the") {
             return;

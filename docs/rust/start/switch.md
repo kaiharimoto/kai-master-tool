@@ -72,9 +72,10 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | --- | --- | --- |
 | `rust.yml` | Loses its Kotlin jobs, gains two of `build-app.yml`'s | Not touched |
 | `guide-walk.yml` | Loses Kotlin's pages | Stays |
-| `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml`, `rust-power-cut.yml` | Stay | Stay, their tools in `tools/walk/`; the last loses Kotlin's folder |
+| `rust-window-walk.yml`, `rust-operator-walk.yml`, `rust-update-walk.yml`, `rust-power-cut.yml` | Stay | Stay, their tools in `tools/walk/`; the last keeps the folder Kotlin wrote, and cuts the Rust app alone |
 | `rust-android.yml`, `rust-release.yml`, `rust-soak.yml`, `rust-android-day.yml`, `rust-lounge-evening.yml` | Stay | Stay |
 | `rust-switch-trial.yml` | Stays: it proves the way back | **Stays**, for as long as anybody may have the Kotlin app |
+| `rust-day-six.yml` | Goes, with `tools/rewrite/day_six.py`: day 6 is over by then | |
 | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |
 | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | Stay | Go: they build Kotlin's APK |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Go: there is no preview beside the app. (Keep `release-rust-preview.yml` if kai wants a way to try before a release) | |

@@ -104,6 +104,7 @@ kotlin {
                 implementation(libs.zxing.core)
                 // Ai's Anthropic connection (1.0.43): the official SDK, on both targets.
                 implementation(libs.anthropic.java)
+                implementation(project.dependencies.platform(libs.jackson.bom))
             }
         }
         jvmMain {

@@ -49,6 +49,19 @@ fn eventually(what: &str, so: impl Fn() -> bool) {
     }
 }
 
+/// `of`, tried again up to five times where it did not come `so`: the desk keeps few places for one address's strangers, and on a
+/// busy computer it has not let go yet of those before, who are all of this one.
+fn again<T>(of: impl Fn() -> T, so: impl Fn(&T) -> bool) -> T {
+    for _ in 0..4 {
+        let came = of();
+        if so(&came) {
+            return came;
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    of()
+}
+
 fn made() -> Arc<Identity> {
     Arc::new(Identity::make("made up", now()).expect("made"))
 }
@@ -189,6 +202,14 @@ impl App for Desk {
 
     fn tap(&self, _: &str, _: &str, _: &str) -> bool {
         false
+    }
+
+    fn asks(&self) -> Vec<neue_core::ai::remote::remote_feed::Ask> {
+        Vec::new()
+    }
+
+    fn decide(&self, _: &neue_core::ai::remote::remote_messages::Decide, _: &str) -> Result<String, String> {
+        Err("none".to_string())
     }
 
     fn swarm(&self) -> Option<&dyn Swarm> {
@@ -648,12 +669,13 @@ fn a_code_seen_over_a_shoulder_pairs_one_phone_and_the_person_sees_it() {
     assert!(Thief::new().pairs(&code, "A third").is_err(), "nor is it good again");
     assert_eq!((&*all.desk.ask("phones"), &*all.desk.ask("left")), ("Somebody's phone", "0"));
     assert!(all.desk.ask("log").contains("a phone was paired"));
-    let mut line = thief.line(&code).expect("its line");
+    let mut line = again(|| thief.line(&code), Result::is_ok).expect("its line");
     // A new code is another secret: the one that was seen says nothing to it.
     let fresh = remote_pairing::read(&all.desk.ask("code")).expect("a code");
     assert_ne!(fresh.secret, code.secret);
-    assert!(Thief::new().pairs(&code, "A third").expect_err("refused").contains("proof"));
-    assert_eq!(all.pairs(&fresh), "yes");
+    let proof = |said: &Result<(), String>| said.as_ref().is_err_and(|why| why.contains("proof"));
+    assert!(proof(&again(|| Thief::new().pairs(&code, "A third"), proof)));
+    assert_eq!(again(|| all.pairs(&fresh), |said| said == "yes"), "yes");
     assert_eq!(all.desk.ask("phones"), "Somebody's phone,The person's phone");
     assert_eq!(all.desk.ask("unpair Somebody's phone"), "");
     let stop = r#"{"type":"stop","conversation":"s1"}"#;

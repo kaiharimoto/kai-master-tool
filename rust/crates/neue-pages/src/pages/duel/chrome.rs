@@ -14,7 +14,7 @@ use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::kotlin;
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_frames::{STRIP_HEAD, Z_CHAIN, Z_STRIP};
-use neue_core::layout::duel_layout::{DuelLayout, DuelSpot, PHASE_SPACING, PhaseBox, PhaseKind};
+use neue_core::layout::duel_layout::{DuelLayout, DuelSpot, PHASE_MIN, PHASE_SPACING, PhaseBox, PhaseKind};
 use neue_core::layout::slot::Slot;
 use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
@@ -159,7 +159,8 @@ fn enlarged(v: &View<'_>) -> bool {
 }
 
 /// The kit the score column's words are set with: larger letters no larger than keeps `words` whole beside the table and each stack
-/// of them within its box, since the column cannot grow and End turn has to be read (B1241).
+/// of them within its box, since the column cannot grow and End turn has to be read (B1241;
+/// `phaseLetters`).
 fn beside(v: &View<'_>, words: &[(&str, Role)], stacks: &[(&[Role], f32)]) -> Kit {
     let (kit, l, larger) = (v.kit, v.layout(), enlarged(v));
     let room = l.log.map_or(l.width, |log| log.left) - l.turn.left;
@@ -259,10 +260,11 @@ fn in_slot(kit: &Kit, slot: Slot, said: Vec<Node>) -> Node {
         .outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))])
 }
 
-/// The boxes of a short column for larger letters, and how many lines the phase now has: each as tall as its words ask at their own
+/// The boxes of a short column for larger letters, or for one whose three are lower than a press may be (a phone lying down, B1257),
+/// and how many lines the phase now has: each as tall as its words ask at their own
 /// size and the rest shared; where that is more than there is, the phase next is left out, which the phase now's menu has, and then
 /// the turn over the phase (B1241).
-fn boxes_for_larger(l: &DuelLayout) -> (Vec<PhaseBox>, usize) {
+fn boxes_by_words(l: &DuelLayout) -> (Vec<PhaseBox>, usize) {
     const TWO: f32 = 36.0;
     const ONE: f32 = 20.0;
     let room = l.phases.bottom() - l.turn.top;
@@ -288,8 +290,9 @@ fn boxes_for_larger(l: &DuelLayout) -> (Vec<PhaseBox>, usize) {
 pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let s = v.state();
     let short = v.layout().phases_compact();
-    let (boxes, lines) =
-        if short && enlarged(v) { boxes_for_larger(v.layout()) } else { (v.layout().phase_boxes(), 2) };
+    let own = v.layout().phase_boxes();
+    let low = own.iter().any(|b| b.slot.height < PHASE_MIN);
+    let (boxes, lines) = if short && (enlarged(v) || low) { boxes_by_words(v.layout()) } else { (own, 2) };
     let ends = if s.solo { "Next turn" } else { "End turn" };
     // One size for the whole column, the longest of its words the one that decides.
     let turn = format!("Turn {}", s.turn);

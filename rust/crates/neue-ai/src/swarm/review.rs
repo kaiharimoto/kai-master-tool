@@ -66,14 +66,34 @@ impl Swarms {
         print: Option<&str>,
         stop: &Stop,
     ) -> Result<String, Stopped> {
-        let _turn = self.0.judging.enter(stop)?;
-        // Checked with the turn held: a decision that moved since is refused, never applied on top of what the phone showed.
-        if let Some(print) = print {
+        let stale = || {
+            // A decision that moved since is refused, never applied on top of what the phone showed.
+            let print = print?;
             match self.row_of(campaign, n) {
-                None => return Ok(format!("No entry {n}.")),
-                Some(row) if row.print != print => return Ok(STALE.to_string()),
-                Some(_) => {}
+                None => Some(format!("No entry {n}.")),
+                Some(row) => (row.print != print).then(|| STALE.to_string()),
             }
+        };
+        self.reverse_if((campaign, n), to, by, &stale, stop)
+    }
+
+    /// [`Swarms::reverse`], where `not` has nothing against it once it is its turn: what it says is the answer, and nothing is
+    /// decided.
+    ///
+    /// # Errors
+    ///
+    /// It was stopped while it waited its turn.
+    pub fn reverse_if(
+        &self,
+        (campaign, n): (&str, i32),
+        to: JournalOutcome,
+        by: Said<'_>,
+        not: &dyn Fn() -> Option<String>,
+        stop: &Stop,
+    ) -> Result<String, Stopped> {
+        let _turn = self.0.judging.enter(stop)?;
+        if let Some(why) = not() {
+            return Ok(why);
         }
         Ok(self
             .reverse_now(campaign, n, to, by)
@@ -147,9 +167,9 @@ impl Swarms {
 
     /// `undoKeep(…)`: a Keep's entries out again, if the store allows, and what was built on it said.
     fn undo_keep(&self, of: &Of<'_>) -> Result<String, String> {
-        let Some(book) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
-        let back = keep_apply::undo(&book, &of.standing.undo);
-        if let Err(err) = back.and_then(|back| self.0.sleep.save(&back)) {
+        let taken = self.taken_out(&of.draft.deck, |now| keep_apply::undo(now, &of.standing.undo));
+        let Some(taken) = taken else { return Ok("The playbook cannot be read.".to_string()) };
+        if let Err(err) = taken {
             // The held line keeps the undo it could not apply: a later Keep sees that its entries are still there.
             let why = format!("{} — could not undo cleanly: {err}", of.by.why);
             let by = Reversal {
@@ -176,6 +196,9 @@ impl Swarms {
     /// `keepByHand(…)`: the person keeps what the advisor undid or held: the gates run again on today's stores, and its lines are
     /// checked again on the stored entries, as the advisor's Keep is.
     fn keep_by_hand(&self, of: &Of<'_>) -> Result<String, String> {
+        if self.0.home.deck_is_gone(&of.draft.deck) {
+            return Ok("Not kept: its deck is not in the library any more. The draft stays as it is.".to_string());
+        }
         let Some(stored) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
         let last = keep_journal::last_undo(&of.all, &of.draft.id);
@@ -184,7 +207,12 @@ impl Swarms {
                 "Not kept: its entries are still in the playbook from before. Undo them there first.".to_string()
             );
         }
-        let Some(gates) = self.gates(&of.draft, &stored) else {
+        let cards = self.0.home.cards();
+        if cards.cards().is_empty() {
+            let why = "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment.";
+            return Ok(why.to_string());
+        }
+        let Some(gates) = self.gates(&of.draft, &stored, &cards) else {
             return Ok("Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string());
         };
         if let Some(first) = gates.first() {

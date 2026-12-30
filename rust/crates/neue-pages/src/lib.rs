@@ -62,6 +62,7 @@ mod awake_clock;
 pub mod backups;
 pub mod banlists;
 pub mod brain_work;
+pub mod brought;
 pub mod builder;
 #[cfg(test)]
 mod builder_asked;
@@ -147,6 +148,7 @@ pub mod study;
 pub mod sync;
 pub mod tools;
 pub mod tournaments;
+mod tray;
 pub mod unsaved;
 pub mod updates;
 pub mod versions;

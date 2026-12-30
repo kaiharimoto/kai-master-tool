@@ -21,7 +21,7 @@ pub mod study;
 mod tick;
 pub mod unit;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -34,6 +34,8 @@ use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_feed::SwarmFeed;
 use neue_core::ai::swarm::swarm_paths;
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 use neue_profile::DataRoot;
@@ -138,8 +140,24 @@ pub trait Home: Send + Sync {
     fn web(&self, deck: &str) -> Vec<WebDeck>;
     /// `deckNames[deck]`.
     fn deck_name(&self, deck: &str) -> Option<String>;
+    /// `deckIsGone(deck)`: whether the library has no such deck; one that cannot be read is not taken for gone.
+    fn deck_is_gone(&self, deck: &str) -> bool {
+        let _ = deck;
+        false
+    }
+    /// The print of `deck` as it is saved now (`Ledger.fingerprint`); empty where it cannot be read.
+    fn deck_print(&self, deck: &str) -> String;
     /// A card by its name: its own, and its text.
     fn card(&self, name: &str) -> Option<(String, String)>;
+    /// `deckOf(id)`: a deck as it is kept: the builder's while it is open there, else the library's.
+    fn deck(&self, id: &str) -> Option<Deck> {
+        let _ = id;
+        None
+    }
+    /// Every card there is (`h.builder.index`).
+    fn cards(&self) -> Arc<CardIndex> {
+        Arc::default()
+    }
     /// `AiLearn.keep(deck, listOf(draft))`: the person's own correction kept in the playbook: the answer in words.
     fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String;
     /// `BookLocks.with(deck)`: `step` run while nothing else writes the deck's guide book.
@@ -175,6 +193,8 @@ pub trait Home: Send + Sync {
 /// The moments a test can hold open ([`Home::moment`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
+    /// A unit is in its campaign's log as begun, and has no crew yet.
+    UnitStarts,
     /// The last look of the loop over waiting drafts found none, and it has not ended.
     HandLoopEnds,
     /// What an app that ended left under way was read, and is about to be queued again.
@@ -212,6 +232,8 @@ pub(crate) struct Of {
     pub feed: Mutex<Option<SwarmFeed>>,
     pub reading: AtomicBool,
     pub last_unit: Mutex<String>,
+    /// The decks deleted since the app opened: a unit that was at work there as it went has its draft judged by nobody (B1320).
+    pub gone: Mutex<BTreeSet<String>>,
     pub campaigns: Campaigns,
 }
 
@@ -290,6 +312,7 @@ impl Swarms {
                 feed: Mutex::default(),
                 reading: AtomicBool::new(false),
                 last_unit: Mutex::default(),
+                gone: Mutex::default(),
                 campaigns: Campaigns::default(),
             }
         });
@@ -387,6 +410,21 @@ impl Swarms {
         self.0.drafts_at.fetch_add(1, Ordering::SeqCst);
         self.0.home.changed();
         done
+    }
+
+    /// The person starts something on `deck`: it is there again.
+    pub(super) fn found(&self, deck: &str) {
+        held(&self.0.gone).remove(deck);
+    }
+
+    /// `dropWaiting(deck)`: what still waits of the deck's drafts waits no more, and asks no advisor.
+    pub(super) fn drop_waiting(&self, deck: &str) {
+        let drafts = self.campaign_ids().into_iter().flat_map(|id| self.drafts(&id));
+        for d in
+            drafts.filter(|d| d.deck == deck && [draft::WAITING, draft::AWAITING_KEEPER].contains(&d.state.as_str()))
+        {
+            self.say_unwritten(self.save_draft(&Draft { state: draft::UNDONE.to_string(), ..d }));
+        }
     }
 
     /// Whether a draft is past its unit: waiting for the advisor, or decided.

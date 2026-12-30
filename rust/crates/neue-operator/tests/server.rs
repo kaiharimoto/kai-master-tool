@@ -367,6 +367,58 @@ fn a_session_begun_on_another_builds_tools_hears_they_changed() {
     assert!(open.post(&rpc("ping", "{}"), &[]).header("Content-Type").starts_with("application/json"));
 }
 
+#[test]
+fn what_is_written_down_of_a_call_holds_no_key() {
+    let open = Open::new();
+    let called = format!(r#"{{"name":"{SECRET}","arguments":{{"text":"The word is {SECRET}."}}}}"#);
+    let came = open.post(&rpc("tools/call", &called), &[("User-Agent", &format!("agent {SECRET}"))]);
+    assert_eq!(came.status, 200, "{}", came.body);
+    open.call(names::NOTE, &format!(r#"{{"text":"The word is {SECRET}."}}"#));
+    let calls = open.desk.logged();
+    // A tool nobody has is refused before anything is called, and nothing is written down of it.
+    assert_eq!(calls.len(), 1);
+    assert!(calls[0].input.contains(&format!("The word is {}.", neue_core::ai::withheld::KEY)), "{}", calls[0].input);
+    for call in &calls {
+        let kept = [&call.tool, &call.input, &call.client, &call.why].map(String::as_str).join(" ");
+        assert!(!kept.contains("sk-PLANTED") && call.reads.iter().all(|r| !r.contains("sk-PLANTED")), "{kept}");
+    }
+}
+
+#[test]
+fn connections_that_send_no_more_do_not_shut_the_door() {
+    use std::io::Write as _;
+    let open = Open::new();
+    #[allow(clippy::disallowed_types)] // The test's own knocks.
+    let idle: Vec<_> = (0..100)
+        .map(|_| {
+            let mut one = std::net::TcpStream::connect(("127.0.0.1", open.port)).expect("in");
+            // One that was sent away for the next may be gone already.
+            let _ = one.write_all(b"POST /mcp HTTP/1.1\r\nHost: x\r\n");
+            one
+        })
+        .collect();
+    assert_eq!(open.ping(&[]), 200);
+    assert_eq!(idle.len(), 100);
+}
+
+#[test]
+fn what_decides_who_may_come_in_is_said_once() {
+    let open = Open::new();
+    let auth = format!("Bearer {}", open.desk.token());
+    let ping = rpc("ping", "{}");
+    let twice = |name, first: &str, then: &str| {
+        let mut said = vec![("Content-Type", "application/json")];
+        if name != "Authorization" {
+            said.push(("Authorization", auth.as_str()));
+        }
+        said.extend([(name, first), (name, then)]);
+        http(open.port, "POST", "/mcp", &said, ping.as_bytes()).status
+    };
+    assert_eq!(twice("Authorization", &auth, "Bearer x"), 400);
+    assert_eq!(twice("Origin", "http://127.0.0.1", "https://evil.example"), 400);
+    assert_eq!(twice(VISITOR, "160.79.104.1", "127.0.0.1"), 400);
+}
+
 // ---- Rust's own ------------------------------------------------------------------------------------------------------
 
 #[test]
@@ -495,7 +547,7 @@ fn a_second_call_of_a_batch_is_not_made_once_the_server_is_off() {
         // The person turns it off while the first is answered.
         let off = server.lock().expect("the server").take();
         std::thread::spawn(move || drop(off));
-        for _ in 0..500 {
+        for _ in 0..6_000 {
             if std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
                 return Err("off".to_string());
             }

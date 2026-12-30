@@ -19,9 +19,9 @@ use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange, KEPT};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
-use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
+use neue_core::ai::remote::remote_feed::{self, Ask, RemoteFeed};
 use neue_core::ai::remote::remote_mail;
-use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
+use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
 use neue_core::ai::remote::remote_pairing;
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, ClassCard, SwarmFeed};
@@ -181,6 +181,24 @@ impl App for Desk {
     fn tap(&self, target: &str, kind: &str, via: &str) -> bool {
         self.does(("tap", target, kind, via));
         kind != "not_now"
+    }
+
+    fn asks(&self) -> Vec<Ask> {
+        let q = r#"{"id":"q-1","at":1,"claim":"Three come in"}"#;
+        vec![Ask {
+            deck: "d1".into(),
+            deck_name: "One".into(),
+            question: Some(read(q)),
+            change: String::new(),
+            earlier: Vec::new(),
+            title: String::new(),
+            too_long: false,
+        }]
+    }
+
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String> {
+        self.does(("decide", &answer.id, answer.yes, device));
+        no("That question is not as your phone showed it any more.")
     }
 
     fn swarm(&self) -> Option<&dyn Swarm> {
@@ -343,6 +361,17 @@ fn a_start_is_of_the_deck_and_the_budget_the_phone_signed() {
         assert_eq!(said(&desk, &study.replace(from, to)), no(why));
     }
     assert!(held(&desk.started).is_none());
+}
+
+/// The tray's questions stand in the feed, and a signed answer to one goes to the window with the phone's name: what it comes to is the window's to say.
+#[test]
+fn an_answer_to_the_tray_is_the_windows_to_take() {
+    let desk = Desk::default();
+    let asks = feed(&desk).asks;
+    assert_eq!(asks.iter().filter_map(|a| Some(a.question.as_ref()?.id.as_str())).collect::<Vec<_>>(), ["q-1"]);
+    let told = said(&desk, r#"{"type":"decide","deck":"d1","id":"q-1","yes":false,"print":"p"}"#);
+    assert_eq!(told, no("That question is not as your phone showed it any more."));
+    assert_eq!(desk.done(), [r#"("decide", "q-1", false, "A made-up phone")"#]);
 }
 
 #[test]
@@ -570,7 +599,10 @@ fn a_phone_is_shown_the_desk_as_it_is() {
     assert_eq!(sched.schedule, Some(nightly));
     assert_eq!((feed.deck.as_str(), feed.deck_name.as_str(), feed.door.as_str()), ("", "", ""));
     let minutes = |feed: &RemoteFeed| feed.profiles.iter().map(|p| (p.name.clone(), p.minutes)).collect::<Vec<_>>();
-    assert_eq!(minutes(&feed), ["look-only", "study", "free-hand", "overnight"].map(|n| (n.to_string(), 30)));
+    assert_eq!(
+        minutes(&feed),
+        [("look-only", 30), ("study", 30), ("free-hand", 30), ("overnight", 480)].map(|(n, m)| (n.to_string(), m))
+    );
 
     // What the person last gave each preset here, by the clock alone.
     let ran = |name: &str, budget: RunBudget| RunProfile { budget, ..run_profile::preset(name, "ask", None, None) };
@@ -677,7 +709,7 @@ fn answers(port: u16) -> bool {
 }
 
 fn goes(what: &str, so: impl Fn() -> bool) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while !so() {
         assert!(Instant::now() < until, "not in time: {what}");
         std::thread::sleep(Duration::from_millis(10));

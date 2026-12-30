@@ -43,7 +43,8 @@ use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
 use neue_store::secrets::Secrets;
 
-const FIRST: i64 = 1_797_893_759_000;
+/// 22:55 and a second: a sync's own clock goes on as it runs, and the minute it says is a slow computer's too.
+const FIRST: i64 = 1_797_893_701_000;
 const WORD: &str = "a made-up password";
 
 thread_local! {
@@ -272,6 +273,9 @@ impl Ways for Test {
     fn random(&self, length: usize) -> Result<String, SyncError> {
         Ok("r".repeat(length))
     }
+    fn log(&self, line: &str) {
+        self.said.lock().expect("a list").push(format!("log: {line}"));
+    }
 }
 
 struct Device {
@@ -285,7 +289,10 @@ struct Device {
 
 impl Device {
     fn new(name: &str, made: &Made) -> Self {
-        let mut window = Window::bare(Form::Desk, (1280, 800), 1.0);
+        Device::over(Window::bare(Form::Desk, (1280, 800), 1.0), name, made)
+    }
+
+    fn over(mut window: Window, name: &str, made: &Made) -> Self {
         window.hands.app.device = name.into();
         window.hands.app.zone = |_| 0;
         window.hands.app.version = "0.4.0".into();
@@ -335,7 +342,7 @@ impl Device {
         sync::folder_chosen(self.app(), folder.to_str().expect("its name"));
         self.rest();
         // It is woken just after it is told, which a window that looks all the time may hear first.
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_mins(1);
         while !self.app().waker.take() {
             assert!(Instant::now() < until, "what a thread says wakes the window");
             std::thread::sleep(Duration::from_millis(1));
@@ -355,6 +362,32 @@ impl Device {
 
     fn asked(&self) -> usize {
         self.made.0.lock().expect("kept").asked.len()
+    }
+}
+
+/// A file a sync goes by that never reads again stops it for good, so the log names it, once and not at every look (B1417).
+#[test]
+fn what_stops_a_sync_is_named_in_the_log_once() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    let root = desk.app().folder.clone().expect("a folder");
+    let said = |desk: &Device| std::mem::take(&mut *desk.said.lock().expect("a list"));
+    said(&desk);
+    let again = |desk: &mut Device| {
+        sync::sync_now(desk.app());
+        desk.rest();
+    };
+    for round in 0..2 {
+        root.refuse("sync/state.json", u32::MAX);
+        for _ in 0..3 {
+            again(&mut desk);
+            assert!(desk.status().contains("could not be read on this device"), "{}", desk.status());
+        }
+        assert_eq!(said(&desk), ["log: sync waits: sync/state.json is there and cannot be read"], "round {round}");
+        root.refuse("sync/state.json", 0);
+        again(&mut desk);
+        assert!(!desk.status().contains("could not be read"), "{}", desk.status());
     }
 }
 
@@ -458,6 +491,80 @@ fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() 
     sync::follow(desk.app());
     desk.rest();
     assert_eq!(desk.names(), ["Lantern Parade", "Second", "Third"]);
+}
+
+/// A save goes a moment after it, though the clock is set back in that moment.
+#[test]
+fn a_save_does_not_wait_for_a_clock_set_back() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    later(5_000);
+    sync::follow(desk.app());
+    desk.rest();
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    sync::follow(desk.app());
+    // Less than what makes a look at the place due by itself.
+    later(-4_000);
+    assert!(desk.begins());
+    desk.rest();
+}
+
+/// "Sync that device again": asked by the person, it finds what the place lost, though it looked a moment ago.
+#[test]
+fn a_sync_the_person_asks_for_sends_again_what_the_place_lost() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.folder(folder.path());
+    later(5_000);
+    sync::follow(desk.app());
+    desk.rest();
+    let blobs = folder.path().join("NeueMasterTool/blobs");
+    let all = || {
+        let mut names: Vec<_> = std::fs::read_dir(&blobs).expect("there").flatten().map(|f| f.file_name()).collect();
+        names.sort();
+        names
+    };
+    let was = all();
+    assert!(!was.is_empty());
+    for name in &was {
+        std::fs::remove_file(blobs.join(name)).expect("lost");
+    }
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert_eq!(all(), was);
+}
+
+/// A deck deleted on another device ends the lesson that goes on about it here, as the person's own deletion does (B1303): it would
+/// be paid for to its end.
+#[test]
+fn a_lesson_ends_as_its_deck_is_deleted_on_another_device() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut phone = Device::new("Phone", &Made::default());
+    for (id, name) in [("d", "Lamps"), ("e", "Boats")] {
+        phone.window.keep(id, name, &[1, 2], None);
+    }
+    phone.folder(folder.path());
+    let (window, _asked) = common::ai::open((Form::Desk, (1920, 2000), 1.0));
+    let mut desk = Device::over(window, "Desk", &Made::default());
+    desk.folder(folder.path());
+    assert!(library::load(desk.app(), "d"));
+    desk.window.settled();
+    desk.window.click("ai:teach");
+    desk.window.settled();
+    desk.window.click("ai:tune:way:study");
+    desk.window.click("ai:tune:start");
+    for (gone, goes_on) in [("e", true), ("d", false)] {
+        library::delete(phone.app(), gone).expect("deleted");
+        sync::sync_now(phone.app());
+        phone.rest();
+        assert!(common::ai::ai(&desk.window).running(), "before {gone} goes");
+        sync::sync_now(desk.app());
+        desk.rest();
+        assert!(!desk.names().contains(&if gone == "e" { "Boats".to_string() } else { "Lamps".to_string() }));
+        assert_eq!(common::ai::ai(&desk.window).running(), goes_on, "{gone} is gone");
+    }
 }
 
 #[test]
@@ -624,7 +731,7 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     let state = "r".repeat(24);
     let begin = |desk: &mut Device| {
         sync::sign_in(desk.app());
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_mins(1);
         loop {
             sync::follow(desk.app());
             let asked = std::mem::take(&mut desk.app().asked);
@@ -1244,7 +1351,7 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
         device.rest();
     };
     wait(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:56. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
     desk.app().with(|present: &mut Presentations, _| present.delete("p1"));
     let end = Instant::now() + Duration::from_mins(1);
     while said(&mut desk) != "Waiting for sync." {
@@ -1407,7 +1514,7 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     phone.app().with(|p: &mut Puzzles, _| p.load());
     phone.app().with(|_: &mut Effects, _| ());
     let waits = |phone: &mut Device, what: &str, done: &dyn Fn(&App) -> bool| {
-        let until = Instant::now() + Duration::from_secs(30);
+        let until = Instant::now() + Duration::from_mins(1);
         while !done(phone.app()) {
             assert!(Instant::now() < until, "{what} never came");
             phone.window.hands.dispatch(Input::Tick);

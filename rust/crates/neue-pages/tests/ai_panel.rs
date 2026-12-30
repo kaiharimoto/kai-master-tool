@@ -180,10 +180,17 @@ fn a_connection_that_reads_the_queue_late_says_so_and_a_message_waiting_is_chang
     assert!(w.says("Queued \u{b7} sent when it finishes"));
     w.click("ai:remove:1");
     assert_eq!(queued(&w), ["two"]);
+    // Nor is it given back once the app was ended at this moment; the one that waits is.
+    let kept = |w: &Window| {
+        let read = w.hands.app.folder.as_ref().expect("a folder").read("ai/run/unsent.json");
+        read.map(|bytes| String::from_utf8(bytes).expect("words")).unwrap_or_default()
+    };
+    assert!(kept(&w).contains("\"two\"") && !kept(&w).contains("\"one\""), "{}", kept(&w));
     w.click("ai:box");
     w.typed("and");
     w.click("ai:edit:2");
     assert_eq!((queued(&w).len(), draft(&w).as_str()), (0, "and\ntwo"));
+    assert!(kept(&w).contains("and\\ntwo") && !kept(&w).contains("\"two\""), "{}", kept(&w));
 }
 
 fn asks(what: Asked) -> Told {
@@ -595,10 +602,7 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     let row = called(&w, "ai:directory:row:").len();
     assert_eq!(row, 2);
     w.typed("lanterns");
-    for _ in 0..50 {
-        w.settled();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
+    w.until("one alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
     w.key("enter");
     found(&mut w, "Open conversation");
     w.click("ai:directory:delete");
@@ -611,6 +615,49 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     assert!(ai(&w).session().is_none(), "the one on screen was it");
     w.key("escape");
     assert!(w.has("ai:box"), "Esc goes back to the conversation");
+}
+
+/// B1295: what is opened is the conversation as it is by then: carried on as it was when the reading began, its next save wrote over
+/// the answer that came meanwhile.
+#[test]
+fn a_conversation_read_behind_more_is_opened_as_it_is_by_then() {
+    let (mut w, made) = open((Form::Desk, (1920, 1600), 1.0));
+    let read = |w: &mut Window, title: &str| {
+        w.click("ai:more");
+        found(w, title);
+        w.typed(title);
+        w.until("it alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
+        w.key("down");
+        w.key("enter");
+        found(w, "Open conversation");
+    };
+    // The one on screen, whose answer comes while it is read.
+    send(&mut w, "How many heron lanterns?");
+    read(&mut w, "How many heron lanterns?");
+    let ended = grown(&made, vec![ChatTurn::assistant("Three of them.", 0)]);
+    tell(&mut w, &made, [session(ended), OVER]);
+    assert!(w.says("Three of them."), "it is read as it goes on: {:?}", w.said());
+    w.click("ai:directory:open");
+    send(&mut w, "And kettles?");
+    let turns = |made: &Made| {
+        let begun = &made.0.borrow().begun;
+        begun.last().expect("begun").session.turns.iter().map(ChatTurn::text).collect::<Vec<_>>()
+    };
+    assert_eq!(turns(&made), ["How many heron lanterns?", "Three of them.", "And kettles?"]);
+    tell(&mut w, &made, [OVER]);
+    // Another's, whose file says more by then: a scheduled run's report, or what another device wrote.
+    kept(&w, "b", "Paper boats", "How many boats?");
+    read(&mut w, "Paper boats");
+    kept(&w, "b", "Paper boats", "How many boats, all told?");
+    w.click("ai:directory:open");
+    assert!(w.says("How many boats, all told?"), "{:?}", w.said());
+    // Gone meanwhile, it is said so, and the one on screen stays behind the rows.
+    kept(&w, "c", "Paper kites", "How many kites?");
+    read(&mut w, "Paper kites");
+    w.hands.app.folder.as_ref().expect("a folder").remove_file("ai/sessions/c.json").expect("gone");
+    w.click("ai:directory:open");
+    assert!(w.says("This conversation is no longer available.") && w.has("ai:directory:find"), "{:?}", w.said());
+    assert_eq!(ai(&w).session().map(|s| s.id.as_str()), Some("b"));
 }
 
 #[test]

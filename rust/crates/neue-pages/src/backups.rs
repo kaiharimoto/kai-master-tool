@@ -27,6 +27,7 @@ use neue_kit::tokens::tokens;
 use neue_profile::{DataRoot, Refusal};
 use neue_store::adopt::Stops;
 use neue_store::backup::{self as store, Backup, Made, Newer, Restored};
+use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::start::{self, Began};
 
@@ -38,6 +39,7 @@ use crate::own_art;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{After, App, Dialog, Held, Menu, Note, Row, Waker};
 use crate::webs::{self, Webs};
+use crate::world::Worlds;
 use crate::{prep, present, world};
 
 /// The folder in the preview's own, and the file in it that says which version last opened it.
@@ -85,6 +87,8 @@ struct Stood(NeuePreferences, Format, bool);
 enum Told {
     /// What it is doing now, or nothing.
     Working(Option<&'static str>),
+    /// A restore is over that stopped before its end, or never began.
+    NotRestored,
     /// The folder holds others than it did.
     Changed,
     /// Said.
@@ -93,6 +97,8 @@ enum Told {
     Lasting(String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
+    /// A backup is read whole, how things are is kept, and its files are put in the place of these from now on.
+    PutsBack,
     /// A backup's decks and files put back: its settings documents go over what the window holds now, once that is written, and what to
     /// say then.
     Restored(Box<Backup>, String),
@@ -100,7 +106,7 @@ enum Told {
     /// they were.
     Settled(Box<Backup>, String, Put, Box<Stood>, u64),
     /// It stopped before its end for want of room, with so many decks back: what did change is read again all the same.
-    Full(usize),
+    Full(Box<Backup>, usize),
 }
 
 /// `BackupCenter`.
@@ -118,6 +124,10 @@ pub struct Backups {
     clock: fn() -> i64,
     /// Whether a restore's settings are on their way into the library.
     settling: bool,
+    /// Whether a backup is being put back: Auto save waits (B1357).
+    restoring: bool,
+    /// The open deck as the library had it before.
+    stood: Option<StoredDeck>,
     /// Whether what is asked for is done before it returns: a test's.
     at_once: bool,
 }
@@ -133,6 +143,8 @@ impl Held for Backups {
             came_from: Arc::default(),
             clock: library::now,
             settling: false,
+            restoring: false,
+            stood: None,
             at_once: false,
         };
         made.read(app);
@@ -207,7 +219,7 @@ impl Backups {
         if self.at_once {
             run();
         } else if let Err(why) = thread::Builder::new().name("backups".into()).spawn(run) {
-            self.working = None;
+            (self.working, self.restoring) = (None, false);
             let _ = self.told.0.send(Told::Note(format!("{NOT_MADE}: {why}")));
         }
     }
@@ -355,6 +367,7 @@ impl Work {
                 self.say(Told::Lasting(words));
             }
         }
+        neue_store::start::clear_halves(&self.root);
     }
 
     /// The backup that is due where `from` was here last, if one is. A library that cannot be read is no library with nothing in it.
@@ -380,11 +393,12 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let done = self.put_back(name, bytes);
         self.say(match done {
-            Ok((_, done, _)) if done.full => Told::Full(done.decks),
+            Ok((backup, done, _)) if done.full => Told::Full(Box::new(backup), done.decks),
             // Its settings are still to come.
             Ok((backup, _, said)) => return self.say(Told::Restored(Box::new(backup), said)),
             Err(said) => Told::Note(said),
         });
+        self.say(Told::NotRestored);
         self.say(Told::Working(None));
         self.say(Told::Changed);
     }
@@ -405,6 +419,7 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
+        self.say(Told::PutsBack);
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let made = date(backup.manifest.at, self.zone, now);
         let out = without(done.decks_left()) + &left_out(&done.unnamed(), &done.unwritten()) + &same(&done.folded());
@@ -827,9 +842,59 @@ fn at_a_table(app: &mut App) -> bool {
     open
 }
 
+/// Edits of the open deck not saved yet, saved before a restore: they would go over the restored one at the next save, and are in no
+/// backup but the one made first. Whether they are; where not, that is said, and nothing is restored.
+fn edits_kept(app: &mut App) -> bool {
+    if app.folder.is_none() {
+        return true;
+    }
+    if !library::keep_standing(app) {
+        return false;
+    }
+    let open = app.builder.deck_id.clone();
+    let stood = app.library.as_deref().zip(open).and_then(|(library, id)| decks::by_id(library, &id).ok().flatten());
+    app.with(|backups: &mut Backups, _| (backups.restoring, backups.stood) = (true, stood));
+    true
+}
+
+/// `stored` is opened while a backup is put back: from now on it is the one an edit is measured by, or the edit would go over the
+/// restored deck at the next save (B1370).
+pub(crate) fn opened_meanwhile(app: &mut App, stored: &StoredDeck) {
+    if restoring(app) {
+        app.with(|backups: &mut Backups, _| backups.stood = Some(stored.clone()));
+    }
+}
+
+/// Whether a backup is being put back: Auto save waits, or what it saves would go over a deck just restored.
+#[must_use]
+pub fn restoring(app: &App) -> bool {
+    app.held::<Backups>().is_some_and(|backups| backups.restoring)
+}
+
+/// The open deck shown as it was restored, where it was; what was changed here meanwhile (`saysOther`) is a step of Undo,
+/// which is said.
+fn over_edits(app: &mut App) -> String {
+    let stood = app.with(|backups: &mut Backups, _| {
+        backups.restoring = false;
+        backups.stood.take()
+    });
+    let now = stood.and_then(|was| {
+        let now = decks::by_id(app.library.as_deref()?, &was.entry.id).ok()??;
+        let other =
+            (&now.entry.name, &now.entry.deck, &now.extended) != (&was.entry.name, &was.entry.deck, &was.extended);
+        other.then_some(now)
+    });
+    let Some(now) = now else { return String::new() };
+    let name = now.entry.name.clone();
+    if !app.builder.restored_over(now) {
+        return String::new();
+    }
+    format!(". \u{201c}{name}\u{201d} was changed here meanwhile: Undo brings that back")
+}
+
 /// The backup in `bytes`, a file called `name` the person chose, put back.
 pub fn restore(app: &mut App, name: String, bytes: Vec<u8>) {
-    if at_a_table(app) {
+    if at_a_table(app) || !edits_kept(app) {
         return;
     }
     begin(app, Some(RESTORING), move |work| work.restore(&name, &bytes));
@@ -837,13 +902,14 @@ pub fn restore(app: &mut App, name: String, bytes: Vec<u8>) {
 
 /// The one in the folder called `file` put back.
 fn restore_kept(app: &mut App, file: String) {
-    if at_a_table(app) {
+    if at_a_table(app) || !edits_kept(app) {
         return;
     }
     begin(app, Some(RESTORING), move |work| match work.root.read(&format!("{DIR}/{file}")) {
         Ok(bytes) => work.restore(&file, &bytes),
         Err(why) => {
             work.say(Told::Note(failed(why)));
+            work.say(Told::NotRestored);
             work.say(Told::Working(None));
         }
     });
@@ -859,18 +925,25 @@ pub fn follow(app: &mut App) -> bool {
         any = true;
         match one {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
+            Told::NotRestored => app.with(|backups: &mut Backups, _| backups.restoring = false),
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
+            // Not before: of a file that turns out damaged nothing is put back, and what was refused is owed still.
+            Told::PutsBack => world::lets_go_of_refused(app),
             // The settings are left: they are written after, and would not fit.
-            Told::Full(decks) => {
+            Told::Full(backup, decks) => {
+                let kept = present::holder::restored(app, &backup);
                 settle(app);
                 read_back(app, kept_pages::From::Backup);
-                app.note(full(decks));
+                let undo = over_edits(app);
+                app.note(full(decks) + &kept + &undo);
             }
             // By the library's own thread: the window waits for no slow disk here either.
             Told::Restored(backup, said) => {
+                // First: what was refused as the restore began is not written over what came back.
+                let said = said + &present::holder::restored(app, &backup);
                 settle(app);
                 let stood = Box::new(stood(app));
                 let tell = app.with(|backups: &mut Backups, _| {
@@ -902,6 +975,7 @@ pub fn follow(app: &mut App) -> bool {
                 app.with(|backups: &mut Backups, _| (backups.working, backups.settling) = (None, false));
                 reread(app);
                 read_back(app, kept_pages::From::Backup);
+                let said = said + &over_edits(app);
                 let connect = store::to_connect(&backup, app.settings());
                 app.note(match settings {
                     Ok(left) => {
@@ -984,9 +1058,19 @@ fn read_back(app: &mut App, from: kept_pages::From) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
+    if app.held::<Worlds>().is_some() {
+        app.with(|worlds: &mut Worlds, _| worlds.owes_nothing());
+    }
     kept_pages::read_again(app, |_| true, from);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
+    }
+    // One that Undo would bring back comes as it is kept now, or the next save would put what it was over what was restored.
+    for id in app.builder.decks_behind() {
+        let stored = app.library.as_deref().and_then(|library| neue_store::decks::by_id(library, &id).ok().flatten());
+        if let Some(stored) = stored {
+            app.builder.came_elsewhere(&stored);
+        }
     }
     app.follow_rules();
 }
@@ -1006,6 +1090,11 @@ pub fn at_once(app: &mut App, clock: fn() -> i64) {
 /// For a test: `clock` is the time to them, and a thread that asks for it waits for as long as `clock` does.
 pub fn timed(app: &mut App, clock: fn() -> i64) {
     app.with(|backups: &mut Backups, _| backups.clock = clock);
+}
+
+/// For a test: what is held while one is made or put back, so that whoever holds it keeps it waiting.
+pub fn turn(app: &mut App) -> Arc<Mutex<()>> {
+    app.with(|backups: &mut Backups, _| Arc::clone(&backups.turn))
 }
 
 /// An older Neue opened first keeps the decks as they are now, and what was asked for is let go ([`start`]).
@@ -1130,6 +1219,7 @@ impl Dialog for Restoring {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::model::deck::Deck;
 
     /// How many files were cut off in their saving, and where they are, are in the note of the first start.
     #[test]
@@ -1194,6 +1284,106 @@ mod tests {
             let webs = prefs::webs(app.library.as_ref().expect("a library")).expect("read").value.webs;
             assert_eq!(webs.iter().map(|web| web.name.as_str()).collect::<Vec<_>>(), ["Lake"], "{meanwhile}");
             assert_eq!(app.notes.said().map(|note| note.words().to_string()).as_deref(), Some("Restored"));
+        }
+    }
+
+    /// The disk filled as a backup was put back: what came back is shown, the settings stay, and Auto save goes on.
+    #[test]
+    fn a_restore_the_disk_ran_out_under_is_over() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut app = crate::sync::app_in(&root);
+        at_once(&mut app, || 1_000);
+        let save = |app: &App, name: &str| {
+            let library = app.library.as_deref().expect("a library");
+            decks::save(library, "d1", name, &Deck::default(), None, "", 5).expect("a deck");
+        };
+        save(&app, "Lantern Parade");
+        app.update_settings(|settings| settings.scale = 1.5);
+        back_up(&mut app);
+        let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
+        let backup = store::read(&root.read(&format!("{DIR}/{file}")).expect("there")).expect("one");
+        app.update_settings(|settings| settings.scale = 1.25);
+        save(&app, "Marsh Choir");
+        assert!(library::load(&mut app, "d1") && edits_kept(&mut app) && restoring(&app));
+        // As the thread does.
+        save(&app, "Lantern Parade");
+        app.with(|backups: &mut Backups, _| {
+            backups.told.0.send(Told::Full(Box::new(backup), 1)).expect("told");
+        });
+        assert!(follow(&mut app));
+        assert!(!restoring(&app));
+        assert_eq!(app.builder.name, "Lantern Parade");
+        assert!((app.settings().scale - 1.25).abs() < f32::EPSILON);
+        let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+        assert!(said.starts_with(&full(1)), "{said}");
+    }
+
+    /// An edit the disk refused as a restore began was written over the presentation it put back, at the next write of any (B1337). It is
+    /// the step Undo goes back to where it is open, and a copy where it is not.
+    #[test]
+    fn an_edit_that_was_refused_is_not_written_over_what_a_restore_put_back() {
+        use neue_core::present::present_model::{Presentation, Slide};
+        use present::holder::Presentations;
+        for open in [true, false] {
+            let dir = tempfile::tempdir().expect("a scratch folder");
+            let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+            let mut app = crate::sync::app_in(&root);
+            at_once(&mut app, || 1_000);
+            let on_disk = |id: &str| {
+                let read = present::files::Files::new(Some(root.clone())).read_all().library;
+                read.iter().find(|p| p.id == id).map(|p| p.name.clone())
+            };
+            app.with(|present: &mut Presentations, _| {
+                present.create(Presentation { slides: vec![Slide::new("s")], ..Presentation::new("p", "As it was") });
+                present.flush_now();
+            });
+            back_up(&mut app);
+            let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
+            let backup = store::read(&root.read(&format!("{DIR}/{file}")).expect("there")).expect("one");
+            app.with(|present: &mut Presentations, _| present.rename("Changed since"));
+            root.remove_file("present/p.json").expect("taken away");
+            root.create_dir("present/p.json/in the way").expect("made");
+            settle(&mut app);
+            app.with(|present: &mut Presentations, _| {
+                assert!(present.saving(), "refused");
+                if !open {
+                    present.close();
+                    // It is tried once more as it closes, away from the window, which a restore waits for before it begins.
+                    present.flush_now();
+                    assert!(present.saving(), "refused again");
+                }
+            });
+            std::fs::remove_dir_all(root.file_path("present/p.json").expect("inside")).expect("out of the way");
+            let library = neue_store::open(&root).expect("a library");
+            assert!(!store::restore_work(&library, &root, &backup, 2_000).full);
+            assert_eq!(on_disk("p").as_deref(), Some("As it was"));
+            let told = Told::Restored(Box::new(backup), "Restored".into());
+            app.with(|backups: &mut Backups, _| backups.told.0.send(told)).expect("told");
+            follow(&mut app);
+            follow(&mut app);
+            present::holder::closing(&mut app);
+            assert_eq!(on_disk("p").as_deref(), Some("As it was"), "open: {open}");
+            let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+            app.with(|present: &mut Presentations, _| {
+                assert!(!present.saving());
+                if open {
+                    assert!(
+                        said.ends_with(
+                            "\u{201c}Changed since\u{201d} had not been saved: Undo in Present brings it back"
+                        ),
+                        "{said}"
+                    );
+                    assert_eq!(present.open().map(|p| p.name.as_str()), Some("As it was"));
+                    assert!(present.undo());
+                    present.flush_now();
+                } else {
+                    assert!(said.ends_with("is kept as \u{201c}Changed since (copy)\u{201d}"), "{said}");
+                    let names = present::files::Files::new(Some(root.clone())).read_all().library;
+                    assert!(names.iter().any(|p| p.name == "Changed since (copy)"));
+                }
+            });
+            assert_eq!(on_disk("p").as_deref(), Some(if open { "Changed since" } else { "As it was" }));
         }
     }
 

@@ -160,8 +160,11 @@ impl Frames {
 struct HoursKeeper {
     root: Arc<DataRoot>,
     version: String,
+    /// What the file held as the app was launched, with the launch and the minutes since; those alone while it cannot be read.
     hours: RunHours,
     unsaved: u32,
+    /// When the app was launched and how many minutes ago, while the file has not been read: it is not written over (B1423).
+    unread: Option<(i64, i64)>,
 }
 
 impl HoursKeeper {
@@ -171,11 +174,20 @@ impl HoursKeeper {
     const FOLDER: &str = operator_log::FOLDER;
 
     fn launched(root: Arc<DataRoot>, version: &str, now: i64) -> Self {
-        let kept = root.read(&Self::file()).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-        let hours = RunHours::read(kept.as_deref()).launched(version, now);
-        let mut keeper = Self { root, version: version.to_string(), hours, unsaved: 0 };
+        let kept = Self::kept(&root);
+        let unread = kept.is_none().then_some((now, 0));
+        let hours = kept.unwrap_or_default().launched(version, now);
+        let mut keeper = Self { root, version: version.to_string(), hours, unsaved: 0, unread };
         keeper.save();
         keeper
+    }
+
+    /// The hours the file holds; none while it is there and cannot be read.
+    fn kept(root: &DataRoot) -> Option<RunHours> {
+        match root.read(&Self::file()) {
+            Ok(bytes) => Some(RunHours::read(Some(&String::from_utf8_lossy(&bytes)))),
+            Err(_) => root.is_none(&Self::file()).then(RunHours::default),
+        }
     }
 
     fn file() -> String {
@@ -185,6 +197,9 @@ impl HoursKeeper {
     fn minute(&mut self, now: i64) {
         self.hours = self.hours.ticked(&self.version, now, 1);
         self.unsaved += 1;
+        if let Some((_, minutes)) = &mut self.unread {
+            *minutes += 1;
+        }
         if self.unsaved >= Self::EVERY {
             self.save();
         }
@@ -197,6 +212,16 @@ impl HoursKeeper {
     }
 
     fn save(&mut self) {
+        if let Some((launched, minutes)) = self.unread {
+            let Some(kept) = Self::kept(&self.root) else { return };
+            // The minutes after the launch, as they were counted.
+            let last = self.hours.versions.iter().map(|span| span.last).max().unwrap_or(launched);
+            self.hours = kept.launched(&self.version, launched);
+            if minutes > 0 {
+                self.hours = self.hours.ticked(&self.version, last, minutes);
+            }
+            self.unread = None;
+        }
         let written = self
             .root
             .create_dir(Self::FOLDER)
@@ -433,6 +458,31 @@ mod tests {
         assert_eq!(said[5], format!("closed \u{b7} {memory} \u{b7} {frames}"));
         assert_eq!(said.len(), 6);
         assert!(Log::started(root, "two").previous.expect("a run").closed);
+    }
+
+    /// The hours held for a while as the app opens are not begun again over: what was counted meanwhile is added once they read (B1423).
+    #[test]
+    fn hours_that_cannot_be_read_now_are_added_to_and_not_begun_again() {
+        const NOON: i64 = 1_797_811_200_000;
+        const MINUTE: i64 = 60_000;
+        let (_dir, root, _) = health();
+        let at = HoursKeeper::file();
+        root.write(&at, RunHours::default().launched("1.2.2", 5).ticked("1.2.2", 9, 600).write().as_bytes())
+            .expect("kept");
+        let was = root.read(&at).expect("kept");
+        let whole = RunHours::read(std::str::from_utf8(&was).ok());
+        root.refuse(&at, u32::MAX);
+        let mut keeper = HoursKeeper::launched(Arc::clone(&root), "1.2.3", NOON);
+        for n in 1..=i64::from(HoursKeeper::EVERY) {
+            keeper.minute(NOON + n * MINUTE);
+        }
+        root.refuse(&at, 0);
+        assert!(root.read(&at).expect("kept") == was, "written over");
+        keeper.minute(NOON + 11 * MINUTE);
+        keeper.closing();
+        let said = String::from_utf8(root.read(&at).expect("kept")).expect("words");
+        let counted = whole.launched("1.2.3", NOON).ticked("1.2.3", NOON + 11 * MINUTE, 11);
+        assert_eq!(said, counted.write());
     }
 
     /// A clock set back, or a laptop closed for a night, changes neither what was counted nor what comes first.

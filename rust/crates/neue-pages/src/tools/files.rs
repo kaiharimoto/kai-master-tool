@@ -88,7 +88,7 @@ pub(crate) fn playbook(app: &App, deck: &str) -> Option<Playbook> {
 
 /// Whether a file of Ai's is there, read or not.
 pub(super) fn there(app: &App, path: &str) -> bool {
-    app.folder.as_ref().is_some_and(|root| root.size(&format!("{FOLDER}/{path}")).is_ok())
+    app.folder.as_ref().is_some_and(|root| !root.is_none(&format!("{FOLDER}/{path}")))
 }
 
 /// The files below a folder of Ai's, by their paths from it, in order.
@@ -183,6 +183,39 @@ pub(crate) fn carry_learning(app: &App, from: &str, to: &str) {
     }
 }
 
+/// What is copied as it is for a copy of a deck (`carryMeasurements`): the goldfish's runs, the Mapper's library and the combos, never
+/// over the copy's own. What a training of the Mapper's works in stays: it is large, and is made again by the next.
+///
+/// # Errors
+///
+/// The first file the folder would not take, in words: the rest are written all the same.
+pub(crate) fn carry_files(root: &DataRoot, from: &str, to: &str) -> Result<(), String> {
+    let fish = |deck: &str| format!("{EFFECTS}/{}", goldfish_result::path(deck));
+    let boards = |deck: &str| format!("{EFFECTS}/{}/", mapper_files::deck(deck));
+    let mut files = vec![(fish(from), fish(to))];
+    files.extend(deck_learning::outside(from).into_iter().zip(deck_learning::outside(to)));
+    let (ours, theirs) = (boards(from), boards(to));
+    if from != to && root.files(theirs.trim_end_matches('/')).unwrap_or_default().is_empty() {
+        let all = root.files(ours.trim_end_matches('/')).unwrap_or_default();
+        let kept = all.into_iter().filter(|file| !file.starts_with(&format!("{ours}train/")));
+        files.extend(kept.filter_map(|file| {
+            let copy = format!("{theirs}{}", file.strip_prefix(&ours)?);
+            Some((file, copy))
+        }));
+    }
+    let mut all_kept = Ok(());
+    for (file, copy) in files {
+        let Ok(bytes) = root.read(&file) else { continue };
+        if !root.is_none(&copy) {
+            continue;
+        }
+        let folder = copy.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let kept = root.create_dir(folder).and_then(|()| root.write(&copy, &bytes));
+        all_kept = all_kept.and(kept.map_err(|why| why.to_string()));
+    }
+    all_kept
+}
+
 /// `forgetDeckLearning`, with the goldfish's runs and the Mapper's library (`Effects.forgetDeck`, `Mappers.forgetDeck`):
 /// everything the app keeps of a deck that is deleted, from [`deck_learning`]'s one list.
 pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
@@ -194,7 +227,7 @@ pub(crate) fn forget_deck(root: &DataRoot, deck: &str) {
     let mut folders: Vec<String> = deck_learning::folders(deck).iter().map(ours).collect();
     folders.push(seminar::audio_dir(deck));
     folders.push(format!("{EFFECTS}/{}", mapper_files::deck(deck)));
-    gone.extend(folders.iter().flat_map(|dir| root.files(dir).unwrap_or_default()));
+    gone.extend(folders.iter().flat_map(|dir| root.files_and_halves(dir).unwrap_or_default()));
     for file in gone {
         // One that is not there, or cannot be removed, is of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
@@ -255,6 +288,40 @@ mod tests {
         assert_eq!((says("guides/a.md"), says("guides/a.book.json")), ("- of a".into(), "a's book".into()));
     }
 
+    /// Nor what lies outside Ai's folder: a combo, the goldfish's runs and the boards the copy has made since are its own, and what
+    /// it has not is carried. Of the Mapper's folder a copy with a library of its own takes nothing.
+    #[test]
+    fn a_copys_own_combos_runs_and_boards_are_never_written_over() {
+        let (folder, _app) = app();
+        let root = folder.root();
+        let of = |deck: &str| {
+            let board = |name: &str| format!("{EFFECTS}/{}/library/{name}.json", mapper_files::deck(deck));
+            let combos = deck_learning::outside(deck).remove(0);
+            [combos, format!("{EFFECTS}/{}", goldfish_result::path(deck)), board("one"), board("two")]
+        };
+        let put = |path: &str, text: &str| {
+            root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+            root.write(path, text.as_bytes()).expect("written");
+        };
+        let says = |path: &str| root.read(path).ok().map(|bytes| String::from_utf8(bytes).expect("words"));
+        let (from, to, bare) = (of("a"), of("b"), of("c"));
+        for path in &from {
+            put(path, "a's");
+        }
+        // One of each, but the second board.
+        for path in &to[..3] {
+            put(path, "b's own");
+        }
+        for copy in ["b", "c", "a"] {
+            carry_files(root, "a", copy).expect("carried");
+        }
+        let own = Some("b's own".to_string());
+        assert_eq!(to.each_ref().map(|path| says(path)), [own.clone(), own.clone(), own, None]);
+        for path in from.iter().chain(&bare) {
+            assert_eq!(says(path).as_deref(), Some("a's"), "{path}");
+        }
+    }
+
     /// Everything kept of a deck goes with it, wherever it stands, and nothing of another's.
     #[test]
     fn a_deck_deleted_takes_all_that_is_its_own_and_nothing_of_anothers() {
@@ -274,7 +341,19 @@ mod tests {
             root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
             root.write(path, b"kept").expect("written");
         }
+        // Each lies half written too, as Kotlin was ended at it, and one of them has nothing else left of it (B1375).
+        let half = |path: &String| {
+            let place = root.file_path(path).expect("inside");
+            let name = place.file_name().and_then(|name| name.to_str()).expect("a name");
+            [format!(".{name}.tmp"), format!(".{name}.0a1b2c3d.ahead.tmp")].map(|half| place.with_file_name(half))
+        };
+        for path in gone.iter().chain(&stays).flat_map(half) {
+            std::fs::write(path, b"words").expect("left");
+        }
+        std::fs::remove_file(root.file_path(&gone[0]).expect("inside")).expect("gone");
         forget_deck(root, "deck-1");
+        let halves = |paths: &[String]| paths.iter().flat_map(half).filter(|half| half.exists()).count();
+        assert_eq!((halves(&gone), halves(&stays)), (0, 2 * stays.len()));
         let there = |paths: &[String]| paths.iter().filter(|path| root.size(path).is_ok()).count();
         assert_eq!((there(&gone), there(&stays)), (0, stays.len()));
     }

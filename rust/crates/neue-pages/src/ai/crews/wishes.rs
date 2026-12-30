@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use neue_core::ai::remote::remote_feed::Ask;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::ai::crew::start::Proposal;
@@ -40,6 +41,8 @@ pub struct Seen {
     pub deck: Option<(String, String)>,
     /// The web that deck belongs to.
     pub web: Option<String>,
+    /// The tray's questions, as a phone is shown them.
+    pub asks: Arc<Vec<Ask>>,
 }
 
 /// One wish.

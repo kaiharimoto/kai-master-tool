@@ -7,8 +7,8 @@ import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.async.threads
 import com.kaiharimoto.mastertool.core.files.inItsPlace
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.neue.platform.LocalHttp
 import com.kaiharimoto.neue.platform.Platform
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.Channel
@@ -26,8 +26,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.io.IOException
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import java.security.SecureRandom
@@ -304,7 +302,7 @@ actual object AiDesk {
     actual fun startMcp(handle: suspend (authorization: String?, body: String) -> McpReply): McpHandle? = runCatching {
         val token = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
         // Loopback only: nothing off this machine can reach it, and the token keeps other programs on it out.
-        val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        val server = LocalHttp.create()
         val pool = Executors.newCachedThreadPool(Background.threads("the app's MCP server"))
         server.executor = pool
         server.createContext("/mcp") { exchange ->

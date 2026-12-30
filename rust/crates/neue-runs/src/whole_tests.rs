@@ -32,7 +32,7 @@ fn door() -> (Arc<AtomicBool>, impl Fn() + Send + Sync + 'static) {
     let open = Arc::new(AtomicBool::new(false));
     let seen = open.clone();
     (open, move || {
-        for _ in 0..4_000 {
+        for _ in 0..12_000 {
             if seen.load(Ordering::SeqCst) {
                 return;
             }
@@ -236,6 +236,54 @@ fn a_queued_message_ai_has_read_is_not_given_back() {
     opens_the_one(&mut after);
     assert_eq!(words_of(&after), ["How many lanterns?", "Yes"]);
     assert_eq!(box_of(&after), "Yes", "the second of the same words, and not the first: {}", count(&asked));
+}
+
+/// Closed in the moment in which Ai has ended and the window has not heard of it yet: what it had read is in the conversation and
+/// not in the box as well, and what it had not is in the box (B1296).
+#[test]
+fn a_queued_message_is_in_one_place_where_ai_ends_as_the_app_closes() {
+    for read in [true, false] {
+        let (open, waits) = door();
+        let (step, steps) = door();
+        let (mut room, _) = Room::new(move |body| {
+            if heard(body) == 0 {
+                steps();
+                return Says::Calls("get_deck", "{}");
+            }
+            waits();
+            Says::Words("There are three.")
+        });
+        room.says("How many lanterns?");
+        works(&mut room);
+        if read {
+            room.says("And paper ones?");
+        }
+        // A tool is the window's to answer: it hears until then, and nothing after.
+        step.store(true, Ordering::SeqCst);
+        let id = room.talk().expect("it").id;
+        let kept = |room: &Room| {
+            let text = room.root.read(&format!("ai/sessions/{id}.json")).unwrap_or_default();
+            String::from_utf8_lossy(&text).into_owned()
+        };
+        room.until("the tool is answered", |room| kept(room).contains("tool_result").then_some(()));
+        if !read {
+            room.says("And paper ones?");
+        }
+        open.store(true, Ordering::SeqCst);
+        for _ in 0..12_000 {
+            if kept(&room).contains("There are three.") {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(room.host.app.held::<AiState>().is_some_and(AiState::running), "the window has not heard");
+        hands::shut(&mut room.host.app);
+        room.host.closing();
+        let mut after = room.cut();
+        opens_the_one(&mut after);
+        let (told, boxed) = if read { (2, "") } else { (1, "And paper ones?") };
+        assert_eq!((words_of(&after).len(), box_of(&after).as_str()), (told, boxed));
+    }
 }
 
 /// Stopped, what waited is in the box: ended then, it is there once; sent from there, it is nowhere else.

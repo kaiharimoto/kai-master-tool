@@ -420,3 +420,112 @@ At 801fee545 (c5d547556 and B1239's half): `:neue` 1,605, one failed and one ski
 was `AfterUndoTest.aSearchUnderWayEndsWithUndo`, a test's own: the search thinks for half a second, once, and the test looked for that
 between two frames. With frames of a second it fails each time. Mended by looking and undoing on the window's own thread (c72e41691); the
 lead's line has r78a's mend of the same.
+
+# Paused on 26 December, 18:16 UTC (kai's word: the week's usage)
+
+- **Pull request 26**: yes with f47492d33a. The walk's "looks otherwise in the dark" is mended too (f0d627d380): it compared files, not pictures.
+- **B909 is B1281**, the same hole mended twice, and the two change `coming` in two ways. Keep one: B1281 (5194871b90, 14debb0a38) or B909
+  (cc856c7539, f6bfe9a18a). In Rust each was laid over 884ac20bf with this branch, and each holds the other's tests and the play.
+- **Whether anything else has that hole**: no, by reading both apps. Only decks are put in place ahead of their turn. Files are laid beside
+  and take their place at their turn; webs and settings are written at theirs.
+- **The play of B1239, B1281 and B1285 together**, Rust: 60 seeds green over B909's head and over B1281's (411 syncs ended early, 244 with
+  decks here ahead, 115 with a deletion said); 116 sync tests, none failed, in each.
+
+# Gone on, 28 December
+
+- **The play is a test in both apps** (B1239, B1281 and B1285 together; `NEUE_PLAYS` plays more): `sync/tests.rs` and `SyncRefusalTest`. Played
+  400 seeds each, green: Rust 2,751 syncs ended early, Kotlin 1,508. With B1281 or B1285 taken out it fails in both.
+- **What such an end leaves** (`*.ahead.tmp`, `*.writing-*.tmp`, `.name.tmp`) is never sent, never backed up and never read as the file, in
+  both apps: each has a test, which fails when the filters are out. The next sync takes its own app's away. The other app's stay until somebody
+  deletes them: Kotlin's `.ahead.tmp` under Rust, Rust's `.writing-` under Kotlin.
+- Not played: the disk itself cut (r62-book's), and a restore cut in the middle.
+
+# B1375: what either app left half written (28 December, Rust alone)
+
+- `neue_profile::halves` says by its name what a file is a half of: this app's `x.writing-<process>-<n>.tmp`; Kotlin's `.x.<eight>.ahead.tmp`,
+  `.x.tmp`, `x.tmp` of long ago, and `.guide-`, `.pack-`, `pending-<n>.tmp`, which do not say of what.
+- **As the app opens** (`Backups::opened`, after the first start has kept its copy, on its own thread, the folder held): those a day old, in the
+  folders the app writes. Not in a kept copy, a browser's profile or a seminar's sound; not `x.tmp`, which a person may have named so; and not
+  `.x.tmp` with no `x` beside it, which may be the last that was written (B1082).
+- **With its file, at once** (`DataRoot::remove_file`), there or not; and a folder deleted whole asks `files_and_halves`.
+- Left: what `recovered/cut-off` holds of a deck deleted since stays there, as the person was told where it lies.
+
+# What stands open while a sync comes in (B1382 to B1384, 28 December)
+
+The table is hunt/ai's (`hunt-ai.md`). Kotlin's half of the three is this branch's, with r76b's mend over it; Rust's is hunt/ai's with
+d954b2f87a over it. Its rule changed: what a screen holds is known to be unsaved by what the save said, never by comparing it with the file,
+or what a sync left half way is taken for the person's own. In Rust it now holds an app's code, a written effect and a world not open too.
+
+Not in that table, read and not mended. Each only between the file's coming and the sync's end, and no written words but the last:
+
+| Open here | What may go | Where |
+|---|---|---|
+| Shootout's leans | The other device's steps, by the next lean changed here | `shootout/ShootoutReading.kt:100`; Rust `shootout/reading.rs` |
+| An effect's review | The other device's *seen*, by one pressed here | `effects/Effects.kt:330` |
+| A puzzle's answer | The other device's answer | `mapper/MapperPuzzles.kt:228` |
+| The World's desktop | Where its windows stood | `world/desk/WorldDeskState.kt:137` |
+| One seminar written out on two desks at once | One of the two transcripts of the same sound | `seminar/Seminars.kt:350` |
+
+Well, by reading: combos, house rulings, the lists of effects asked and played, the goldfish, the Mapper's suite, Shootout's hands and rubric,
+Ai's proposals, the settings. The duel in play does not travel.
+
+`backups::tests::an_edit_that_was_refused_is_not_written_over_what_a_restore_put_back` fell now and then on a busy machine, before this work
+too: the test's own fault, mended on the lead's line (251c92ea76). What is real behind it is B1386.
+
+Done for tonight; r76b reads d954b2f87a. The whole of neue-pages was not run on it, nor Android or the rest of `:neue` on the Kotlin half.
+
+# 126, the question tray (from 30 December; `docs/harness/EARLY.md`)
+
+**The form** is `neue-core/src/ai/questions/`: `tray` (what is kept, `ai/questions/<deck>.json`), `asking` (in, and answered), `doing` (what an answer does,
+on this device), `telling` (what Ai and a report are told). For the pieces that stand on it:
+
+- **To ask**: `asking::hold(&tray, &Ask {…}, now)`. A change goes in `does` (`Deed`): its kind, what it changes (`of`), the change and what stands there now
+  in your own form, the deck's print, and `key`, **what it comes to** (cards, counts, plan, scope), the same for every way of writing it. By kind, `of` and
+  `key` two changes are one. `by`, `outside` and the deck are the run's to say, never a model's.
+- **To do**: a row in `neue-pages/src/tray/deeds.rs`. It compares `was`, `deck` and `key` (worked out again from `data`) with what stands, and fails in words
+  where they differ. Its undoing is given what it made, and `says` puts the change in words out of the data: the person sees that beside Ai's sentence.
+- **A report and a goal** ask `telling::brought(&tray, from, to)`.
+
+**The file shows, and sets nothing going** (the lead, 30 December). A yes is carried out on the device where it was pressed, at once, by that device's own
+record (`ai/run/questions.json`: no sync, no backup). What came of it stands under the question with the device's name. A yes that came by a sync does
+nothing here and gives nothing to press. What this device did is undone when the person takes the yes back here, or says no here; after a no from another
+device it is theirs to press.
+
+**A yes counts for what was shown**, by its print, wherever more is brought: then it is asked again, with what is new. A no counts whatever is found. The
+person's last word is in the print, so a letter that comes twice is taken once.
+
+**A no is never asked again**: the same words in other signs or capitals, with words put to them or left out, or the same change under any words. *Not*, *no*
+and the like make a claim another. Another change of the same thing is held with the no beside it; after two noes, for one list of the deck, no more.
+A claim in quite other words with no change to compare is another question to the code: only Ai's word and the person see that it is not.
+
+Decided: thirty wait at most, a deck. A copy of a deck takes no questions with it. A backup put back is joined with what is there, so a no since then holds.
+A run about no saved deck holds nothing and is told so. A crew over several decks asks about the open one. An entry whose id is not made of what it asks is
+left in the file and shown to nobody. **Kotlin** never writes the file, syncs it as any other, and leaves it when a deck is deleted or everything forgotten.
+Lanes that move by it, written with the last commit: `ai-words`, and by the tools `--test tools`.
+
+**A phone** has its own dialog, whose answers are its own (a yes there does what that phone can do). In *Your desk* it sees its desk's questions one at a
+time (`RemoteFeed.asks`; one of more than 2,000 characters goes as a name, to be read at the desk), and sends a signed `decide` (yes and no alike) over the
+print of all it showed (`telling::print_ask`): the deck, the question, the change as the desk reads it, the earlier noes. The desk's window
+(`tray::decided`) works the print out again and takes it as a press there. Nothing buzzes for a question: it can wait. An older desk says it does not
+read that kind of message; an older phone shows nothing of it. What no reader has: a phone's taking back at its desk (it is done at the desk).
+
+Ai reads what was answered by `held_questions`, and is told as it asks; it is put in no prompt, which every run would pay for.
+
+**Kai's second answer: the plan, only its judge of guide entries built, and nothing calls it** (what Ai read on the web goes in without a Keep once the check proves it, with undo; the rest is a
+question). *Taint means Keep* stands as it is until this is joined.
+
+- **Who judges**: code alone, as the write is put down, from the write itself, the deck's ledger and its prints. `operator_keep::verified` is the
+  start and is not enough: there Claude has read the words, and here nobody has. A proven number may have a sentence beside it that no check knows.
+- **The app writes it itself, and takes Ai's only where it is that, letter for letter** (reviewer B's A to G; `ai/crew/proven_alone.rs`). For a guide: a sentence of
+  opening odds, from what `hand_odds` was asked and worked out again now, or whole sentences of a card's text under its printed name. No list of allowed words:
+  those can still say something false together.
+- **No file decides**: ledger and playbook come by sync, so they say what was asked and never what was found. A line's check is run again here.
+- **Each entry alone**; the proven of a write go in and the rest of it is the one question. **What takes anything out or another's place** is a question whole.
+- **Judged again as it goes in** (its content, and that its place has not changed); at most 20 a deck in a run; **a no holds for the content**, by the check too.
+- To come: a line (the app's own words for its steps, title and board, all else empty: sources, confidence and whom it is against too), the way in and back, and the question.
+- **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
+  profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
+- **Undo** is missing for what is kept: `Reviews::undo` takes a waiting write only. It takes one kept by the check too, as long as what it wrote stands.
+- **It is said**: "the app proved it: …" with its proofs under the write, apart from the person's own Keep; the report counts them.
+- **The rest**: one question a write (kind `crew-write`, `of` its conversation and number, `key` its content), the words whole, where they are from, and before and
+  after. Yes keeps it. **No undoes it**, for which `Kind` gets a row of its own; a write is one question and not one for each entry. More than thirty wait in the review as today.

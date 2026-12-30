@@ -547,3 +547,100 @@ How long the host takes to answer one message, on four cores, the network left o
   minutes. 9 and 26 duels ended and as many were written down; the app held at most 33 MB in the first; nobody was sent a card that
   was not theirs to see, nor asked for its picture.
 - Firefox and WebKit are the workflow's to run.
+
+## An evening with the bounds in it, at both hosts (26 December, on the lead's base 6121d3437)
+
+- `evening.py` watches for every bound now: whatever a friend is told of one, or refused with 413, 429 or 503, is a fault, and at the end
+  it says how near the evening came to each. Whoever loses says something after each duel (a joined face, a toned hand, Hebrew,
+  accents), and it has to arrive whole. After the evening the app is closed and opened again, twenty hours later by the Rust app's
+  clock: Rin and Ash come back to the same names and the same Decks, and play with them.
+- **Nobody met a bound**, at either host: 10 new guests in the busiest hour of the 20 let in, 13 duels of the 60 kept, 103 moves of the
+  10,000 taken.
+- Rust's host, an hour and a half ten times as fast, on the base before (c5d547556): 16 duels ended and 16 written down. An hour of
+  it on 6121d3437: 13 and 13, and it went well. Kotlin's host, one real hour on 6121d3437 with the page of the last release: 10 ended and 10 written down,
+  everybody in again after it was closed and after it was ended by force. That run ended with one fault, the script's own: it asked for a
+  table that was still on its way to a slow phone, and the table's later duels were not played. It waits now; Kotlin's hour was not
+  played again after that.
+- The bounds and the sleeping host beside one another: read through in `host.rs` and `LoungeHost.kt`, and one more test in each. A
+  Lounge that is full lets nobody go for the hours the computer slept: who was away is away from now on, and has their minute again.
+- A page of before, as Kotlin's last release has it, is told to be loaded anew once the app was opened again, and asks for the passcode and
+  the name then. The script does as it is told now.
+- **Not seen**: Kotlin's new page (the `web` job's to build), Firefox and WebKit (the workflow's), a real tunnel. A hundred people at the
+  door is not an evening and was not tried; the bounds themselves are held by their own tests.
+
+# A table with other people, and what else its host does (26 December, on the lead's base 0357a9490)
+
+Read through both apps: `Duels.kt` and its parts, `DuelNetTable.kt`, `LoungeClient.kt`, `LoungeCenter.kt`, `SearchSeat.kt`, `DuelMatches.kt`, the
+page's effects, and in Rust `duels.rs`, `net.rs`, `room.rs`, `combos.rs`, `with_ai.rs`, `search_seat.rs`, `matches.rs`, `replays.rs`, `center.rs`.
+
+- Mended: B1308, B1309, B1310, B1321, B1322.
+- **Holds, by reading**: another page and back (the network is heard whatever page is on show); a puzzle and *Solve this turn* are refused
+  at a table of two; Ai vs Ai does not begin there; a Deck sided or saved is not the one at the table, which was copied as they sat
+  down; a sync never brings a duel in play; a backup is not put back while a table is open; a duel over the local network is in its file
+  after a crash, and stands at the host's seat when it is read back.
+- **Left**: the duels in the Lounge's rooms are only in memory, so an app that crashes or is ended by force loses them, in both apps. They
+  would need a file each as they are played.
+- **Not seen**: a phone that is locked while it hosts for another device, and two real devices.
+
+# A phone that hosts a table and is locked, and the app closed with duels on (26 December)
+
+By reading, and in a test as far as a test goes. No phone was used: what Android does here is from its documentation.
+
+- **The screen went out by itself** while the other player was thinking (B1340). Mended in both apps: it stays on at an open table, for the
+  host and for the guest, until the game is over or the table is left.
+- **Locked by hand, or another app opened**: nothing holds the app awake for a table, as Ai's work does. For the first minutes the app
+  hears and answers as before. Later Android may stop its network, or stop it altogether.
+  - *What the other player is told*: Rust's guest is told after 25 seconds without an answer that the table closed, to join again with the
+    same code, and that the last move may not have arrived. If the phone's system still answers for an app that stands still, the guest
+    reads *Online*, and a second move is answered with "That is on its way". Kotlin's guest is told only once something is sent.
+  - *Unlocked*: the seat, the code and the duel stand. The host reads that the other player left and can join again with the same code. On
+    another Wi-Fi address that code leads nowhere.
+  - *A move made in between*: if the line held it is made once, on waking. If not, it was never made: the guest makes it again. Tests:
+    `aHostThatSlept`, `a_host_that_slept`.
+  - *The app ended by Android meanwhile*: the duel is kept, and nobody can go on with it (B1341).
+- **Left**: holding the app awake while a table is open, as for Ai's work, with its notice. That is a page's worth and not a mend.
+- `tools/lounge/evening.py` closes the app, and ends it by force, with duels under way at two tables, held there until it has gone.
+  Closed: both are among the replays, and every friend is told, at Rust's host. Ended by force: both are lost (LATER, 60).
+
+# Paused here (26 December, 17:55 UTC)
+
+- Everything is pushed; nothing is half done in the code.
+- **Kotlin's evening** was stopped after half an hour of its hour. By then the app had been closed with duels under way at two tables:
+  both were among the replays, and every friend was told. Not reached: ended by force, the evening's end and the next day.
+- **To look at**: one fault in it, at 0:17 as the tunnel ended: "never saw Mira's `e h1 s4` done". Likely the script's, since the line
+  went as it was typed; not looked into.
+- **Next**: that evening to its end. Rust's was played through; the last mend of the script (a word said again where the line went) was
+  not played after.
+- **Then**: read hunt/duel's B1338 and B1339, its `saveSending` and `flushNow`, and the seat of a new duel, when they come. What is left of
+  the seam goes over its join.
+- B1340 in `MainActivity.kt` was not compiled here: the job that builds the APK has to.
+
+# On the line of 5dc23857d (28 December)
+
+- **Rust's evening** with the mended script, an hour and twelve minutes ten times as fast: it went well. Closed with duels under way at two
+  tables: both among the replays. Ended by force: both lost (LATER, 60). The next day: everybody's names and decks. 13 ended, 13 written down.
+- **The fault at 0:17** was the script's. It typed before Kotlin's box stood, and the letters were the table's own keys: *end* went to the
+  next phase and drew a card, as the replay kept of it shows. It waits for the box now, and after a tunnel for everybody's page.
+- **Read**: the seat come back to after a room (B1338), sitting across from Ai (B1339), `saveSending`, `flushNow`, how much waits for each
+  player, a Deck laid open before a duel. Nothing found. One more test: Ai given the seat while its player was in a room.
+- **Kotlin's evening** at its own pace, an hour and a half to its end, with the page of neue-v1.3.7. Closed with duels under way at two
+  tables: both among the replays, and everybody told. Ended by force: both lost (LATER, 60). 12 ended, 12 written down, and the next day
+  names and decks were there. It wrote down two faults:
+  - *Lee was never told that the Lounge closed* was the script's: a phone's line brings it some seconds late. It waits for that now.
+  - A move said as the tunnel fell was "on its way" ever after: B1199, which the published page still has and this line mended.
+- **A fault of Kotlin's Lounge page, in 1.3.7 and on the line**: every second press of `/` did nothing, and what was typed after it was the
+  table's own keys: *draw* drew a card, *end* went to the next phase and drew one. This is also what the fault at 0:17 was, not a slow page.
+  The key opens the box and comes up in the box's own field; the table, which was not told, took it for held. Seen in Chromium with the key
+  held for 90 ms: every second time at one player's page, never at the other's, whose key was handed on to the table. Mended: the browser
+  says itself whether a key repeats, as the Rust page has always asked it. The page cannot be compiled here (two libraries of its web build
+  are not in this machine's store), so `GuestApp.kt` and `Web.kt` wait for CI's `web` job. It has no number yet.
+
+# The phones' walk taps by a table (29 December)
+
+- `tools/lounge/walk-phone.js` has one table of places, `PLACES`: the page's own name for what is tapped, the page's width, x and y. It taps
+  by name alone. `the_phones_walk_taps_what_it_means` (`neue-pages/tests/lounge_guest.rs`) reads the table and goes the same way on a page of
+  393 by 659 and of 412 by 839, then lying down: what stands at each place, and 6 dp to each side of it, must be what is meant.
+- Seen failing with *Log* 44 lower upright, and with the log's tab 44 lower lying down. It takes half a second.
+- It found one place about to go: *Paste* and *Add* on the wider phone were tapped 4 dp inside their upper edge. The words over them take three
+  lines there too. Both are tapped in the middle now.
+- Walked in Chromium as both phones, with the page built from this tree: all of it held. Not walked in WebKit, which is not on this machine.

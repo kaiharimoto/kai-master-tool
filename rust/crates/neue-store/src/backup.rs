@@ -19,6 +19,8 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, PrepDoc, TierPrefs, UiPreferences, WebLibrary};
+use neue_core::sync::sync::{self, ConflictRule};
+use neue_core::sync::sync_merges;
 use neue_profile::names::Names;
 use neue_profile::together::{self, Together};
 use neue_profile::{DataRoot, Refusal};
@@ -543,7 +545,8 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
         left = rest;
         let written =
             some.iter().filter(|(name, _, out)| !out && in_the_way(root, name, system.windows, system.names).is_none());
-        let written: Vec<_> = written.map(|(name, data, _)| (*name, as_restored(name, data).into_owned())).collect();
+        let written: Vec<_> =
+            written.map(|(name, data, _)| (*name, as_restored(root, name, data).into_owned())).collect();
         together.ahead(written);
         for (name, data, out) in some {
             if done.full {
@@ -555,7 +558,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
             } else if *out {
                 done.refused(name, false);
             } else {
-                match (system.puts)(&mut together, name, &as_restored(name, data)) {
+                match (system.puts)(&mut together, name, &as_restored(root, name, data)) {
                     Ok(()) => {
                         system.names.made(name);
                         done.files += 1;
@@ -571,8 +574,21 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
 }
 
 /// The bytes the entry `name` of a backup is put back with: a campaign's as they are.
-fn as_restored<'a>(name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
-    if paths::route(name) == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) }
+fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
+    if paths::route(name) == paths::Route::AiCampaign {
+        return Cow::Borrowed(data);
+    }
+    with_answers(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
+}
+
+/// A deck's questions with what is there now: what the person has said no to since the backup is not asked again for its sake. None for every other
+/// file, and where one of the two does not read.
+fn with_answers(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
+    if sync::rule(name) != ConflictRule::Questions {
+        return None;
+    }
+    let now = root.read(name).ok()?;
+    sync_merges::questions(text(&now)?, text(data)?).map(String::into_bytes)
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
@@ -958,6 +974,43 @@ mod tests {
 
     fn written(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
         put(root, &mut Together::new(root), name, data)
+    }
+
+    /// What a sync, a restore or a save of either app leaves beside a file's place where the app is ended is nobody's.
+    #[test]
+    fn what_an_ended_app_left_half_written_is_not_backed_up() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (from, root) = store(&dir.path().join("a"));
+        let whole = [
+            "ai/decks/a.md",
+            "ai/guides/a.book.json",
+            "ai/sessions/a.json",
+            "deckversions/a/a.json",
+            "duel/replays/a.json",
+            "effects/goldfish/a.json",
+            "present/a/a.json",
+            "shootout/a/alone.json",
+            "world/a/files/a.js",
+        ];
+        for at in whole {
+            let (folder, name) = at.rsplit_once('/').expect("a folder");
+            root.create_dir(folder).expect("a folder");
+            root.write(at, b"{}").expect("written");
+            let place = root.file_path(at).expect("inside");
+            for half in [
+                format!(".{name}.0a1b2c3d.ahead.tmp"),
+                format!(".{name}.tmp"),
+                format!("{name}.tmp"),
+                format!("{name}.writing-1-2.tmp"),
+                format!("{name}.writing-{}-9.tmp", std::process::id()),
+            ] {
+                std::fs::write(place.with_file_name(half), b"half of it").expect("left");
+            }
+        }
+        let backup = read(&write(&from, &root, &made("By hand")).expect("written")).expect("read");
+        let names: Vec<&str> = backup.entries().map(|(name, _)| name).filter(|name| name.contains("/a")).collect();
+        assert_eq!(names.iter().filter(|name| whole.contains(*name)).count(), whole.len(), "{names:?}");
+        assert_eq!(names.len(), whole.len(), "{names:?}");
     }
 
     #[test]
@@ -1384,7 +1437,7 @@ mod tests {
                 if path.is_dir() {
                     folders.push(path);
                 } else {
-                    found.push(path.strip_prefix(dir).expect("under it").to_string_lossy().into_owned());
+                    found.push(path.strip_prefix(dir).expect("under it").to_string_lossy().replace('\\', "/"));
                 }
             }
         }
