@@ -160,9 +160,13 @@ pub fn of_plan((against_id, against): (&str, &str), plan: Move, why: &str) -> Cl
     }
 }
 
-/// What the person said, without what they asked: "do we side out this card?" tells nobody to.
+/// What the person said, without what they asked: "do we side out this card?" tells nobody to. Nothing, where they complain: an order in
+/// the same breath may be the one they complain of.
 #[must_use]
 pub fn of_speech(text: &str) -> Claim {
+    if forms::complains(text) {
+        return Claim::default();
+    }
     let mut told = String::new();
     for part in text.split_inclusive(['.', ';', '!', '?', '\n']) {
         if !part.ends_with('?') {

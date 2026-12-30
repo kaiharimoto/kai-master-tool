@@ -1312,6 +1312,7 @@ fn a_complaint_stops_no_rule_of_the_persons() {
         "Never side out Lantern Fox.",
         "I side out Lantern Fox",
         "Siding out Lantern Fox again!",
+        "Siding out Lantern Fox against them",
         "Side out Lantern Fox and I lost.",
         "Side out Lantern Fox again and I delete you.",
         "Side out Lantern Fox against Marsh.\nThis is wrong, I told you before.",
@@ -1437,6 +1438,8 @@ fn what_was_said_in_passing_makes_no_rule_wait() {
     let (moves, sided) = (never_out(FOX, "", ""), || plan("", "", &[FOX], &[]));
     let waits = |how: Standing| matches!(how, Standing::Waits { yes: true, .. });
     assert_eq!(how(&twice(FOX), wrong(), PEOPLE, true), Standing::Counts);
+    let asked = "Side out Lantern Fox. Why did you write that?";
+    assert_eq!(how(&moves, sided(), asked, true), Standing::Counts, "a complaint beside the order");
     assert_eq!(how(&proof, wrong(), PEOPLE, true), Standing::Counts);
     assert_eq!(how(&moves, sided(), "Ai told me to side out Lantern Fox and I lost.", true), Standing::Counts);
     assert!(waits(how(&moves, sided(), "Side out Lantern Fox against them.", true)));

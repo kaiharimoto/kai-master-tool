@@ -237,9 +237,6 @@ pub fn right(
 pub fn heard(rules: &mut Rules, text: &str, index: &CardIndex, when: i64) -> Vec<String> {
     let claim = claim::of_speech(text);
     let mut out = Vec::new();
-    if forms::complains(text) {
-        return out;
-    }
     for (id, rule) in &mut rules.rules {
         let newer = when > rule.yes.max(rule.made) && rule.stopped.as_ref().is_none_or(|s| s.proved || when > s.when);
         if newer && rule.hand.is_empty() && forms::instructs(&rule.says, &claim, index) {

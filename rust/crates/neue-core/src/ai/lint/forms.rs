@@ -431,7 +431,7 @@ fn moves(s: &Says, out: &[String], into: &[String]) -> bool {
 /// when. All else they say of a card may be a complaint about Ai, and stops nothing.
 #[must_use]
 pub(super) fn instructs(s: &Says, c: &Claim, index: &CardIndex) -> bool {
-    !c.texts.iter().any(|t| complains(t)) && told_so(s, c, index, true)
+    told_so(s, c, index, true)
 }
 
 /// Whether a message says a word no plain order has.
