@@ -21,6 +21,7 @@ import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.drawable.Icon;
+import android.icu.util.ULocale;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
@@ -45,6 +46,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 import android.window.OnBackInvokedDispatcher;
 import android.window.SystemOnBackInvokedCallbacks;
 import androidx.activity.EdgeToEdge;
@@ -70,7 +73,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The preview's builder: GameActivity, which runs the Rust library's {@code android_main} on a thread of its own, with
@@ -250,6 +256,11 @@ public final class NeueActivity extends GameActivity {
     private InputConnection input;
     private long telling;
     private long touched;
+
+    /** The keys that went past the input method as they were pressed, and are held; and what of a language says whether they may. */
+    private final Set<Integer> straight = new HashSet<>();
+    private static final List<String> LETTERS = Arrays.asList("Latn", "Grek", "Cyrl");
+    private static final List<String> MADE = Arrays.asList("ja", "ko", "vi", "yue", "zh");
 
     /** Whether the app can be seen, and what waits until it can: Android lets nobody open a page over another app, and says nothing. */
     private boolean inSight;
@@ -1386,7 +1397,57 @@ public final class NeueActivity extends GameActivity {
                 super.setOnKeyListener((view, code, event) ->
                         (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event));
             }
+
+            @Override
+            public boolean onKeyPreIme(int code, KeyEvent event) {
+                return goesStraight(code, event) || super.onKeyPreIme(code, event);
+            }
         };
+    }
+
+    /**
+     * A key of a keyboard's own, done with before the input method hears of it. Android hands it to that one first, and Android 16's
+     * keeps the letters and writes them itself: whatever it writes while the app tells it what a field holds goes to a connection that
+     * is no more, and is lost without a word (B1431). Where a letter is a key it is needed for none of them. A key that is let go of
+     * goes the way it was pressed.
+     */
+    private boolean goesStraight(int code, KeyEvent event) {
+        if (code == KeyEvent.KEYCODE_BACK || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
+            return false;
+        }
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            return straight.remove(code) && onKeyUp(code, event);
+        }
+        if (event.getAction() != KeyEvent.ACTION_DOWN || !straight.contains(code) && !aLetterIsAKey()) {
+            return false;
+        }
+        boolean taken = onKeyDown(code, event);
+        if (taken) {
+            straight.add(code);
+        }
+        return taken;
+    }
+
+    /**
+     * Whether what is written with the input method now has a key for each letter: a language in Latin, Greek or Cyrillic script. The
+     * others are made of several keys by the input method, which has to have them. One that names no language is asked for all the
+     * device's.
+     */
+    @SuppressWarnings("deprecation")
+    private boolean aLetterIsAKey() {
+        InputMethodSubtype now = getSystemService(InputMethodManager.class).getCurrentInputMethodSubtype();
+        String tag = now == null ? "" : now.getLanguageTag();
+        if (now != null && tag.isEmpty()) {
+            tag = now.getLocale().replace('_', '-');
+        }
+        String[] tags = (tag.isEmpty() ? getResources().getConfiguration().getLocales().toLanguageTags() : tag).split(",");
+        for (String one : tags) {
+            ULocale likely = ULocale.addLikelySubtags(ULocale.forLanguageTag(one));
+            if (!LETTERS.contains(likely.getScript()) || MADE.contains(likely.getLanguage())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -1403,6 +1464,7 @@ public final class NeueActivity extends GameActivity {
         telling = Long.parseLong(of[0]);
         if (of.length > 3) {
             input.setSoftKeyboardActive(true, 0);
+            Say.line("NeueKeys", aLetterIsAKey() ? "a keyboard's go straight to the page" : "a keyboard's go by the input method");
         }
         Editable holds = input.getEditable();
         Rust.wrote(telling, holds.toString(), Selection.getSelectionStart(holds), Selection.getSelectionEnd(holds), -1, -1, touched);

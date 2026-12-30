@@ -347,8 +347,9 @@ fn an_update_that_came_out_of_sight_is_handed_over_as_the_person_comes_back() {
     }
 }
 
-/// The text input beside the page takes no key until it is shown, and one that came before was lost (B1431). So a keyboard's keys go past
-/// it to the app, which has them in one row with the fingers and writes them itself; and no letter of a secret stands in the log.
+/// The text input beside the page takes no key until it is shown, and one that came before was lost; and one Android 16's input method
+/// keeps while it is told something is lost too (B1431). So a keyboard's keys go past both to the app, which has them in one row with the
+/// fingers and writes them itself; and no letter of a secret stands in the log.
 #[test]
 fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
     let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -357,6 +358,15 @@ fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
         "public void setOnKeyListener(View.OnKeyListener beside) { input = (InputConnection) beside; super.setOnKeyListener((view, code, event) -> \
          (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event)); }"
     ));
+    for line in [
+        "public boolean onKeyPreIme(int code, KeyEvent event) { return goesStraight(code, event) || super.onKeyPreIme(code, event); }",
+        "if (code == KeyEvent.KEYCODE_BACK || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) { return false; }",
+        "return straight.remove(code) && onKeyUp(code, event);",
+        "!straight.contains(code) && !aLetterIsAKey()) { return false; } boolean taken = onKeyDown(code, event);",
+        "if (!LETTERS.contains(likely.getScript()) || MADE.contains(likely.getLanguage())) { return false; }",
+    ] {
+        assert!(java.contains(line), "{line}");
+    }
     let shell = words(include_str!("../src/shell.rs"));
     let key = shell.split_once("fn key(&mut self, key: &Heard) {").expect("it hears keys").1;
     let key = key.split_once(" fn heard(").expect("each by its turn").0;

@@ -353,6 +353,83 @@ fn the_clock_lost_letters_in_the_middle_of_a_name_and_the_number_loses_none() {
     }
 }
 
+/// The input method, which Android hands a keyboard's keys first: it hears late that it has another connection, keeps the letters once
+/// it has one, and those it writes to a connection that is no more are lost.
+#[derive(Default)]
+struct Beside {
+    news: VecDeque<i64>,
+    keys: VecDeque<char>,
+    begun: Option<i64>,
+    writes: VecDeque<(i64, char)>,
+}
+
+/// `words` typed on a keyboard as `input text` types them, each key once the one before is done with, in a field that has just been
+/// tapped: what stands there in the end where the input method has the keys `first`, and where they go straight to the app.
+fn struck(words: &str, seed: u64, first: bool) -> String {
+    let mut chance = Chance(seed);
+    let (mut activity, mut app, mut beside) = (Activity::default(), App::new(), Beside::default());
+    let (mut letters, mut time, mut connection) = (words.chars(), 0, 0);
+    // How long the input method takes to begin, and the app to look.
+    let (late, slow) = (1 + chance.of(40), 1 + chance.of(20));
+    app.goes(&mut activity);
+    for _ in 0..3_000 {
+        match chance.of(6) {
+            0 | 1 if beside.keys.is_empty() => {
+                let Some(letter) = letters.next() else { continue };
+                time += 1;
+                if first {
+                    beside.keys.push_back(letter);
+                } else {
+                    activity.person.push_back((time, Does::Key(Some(letter))));
+                }
+            }
+            // Its keys may overtake the news.
+            2 | 3 => match (beside.keys.front().copied(), beside.begun) {
+                (Some(letter), begun) if beside.news.is_empty() || chance.of(2) == 0 => {
+                    beside.keys.pop_front();
+                    match begun {
+                        Some(connection) => beside.writes.push_back((connection, letter)),
+                        None => activity.person.push_back((time, Does::Key(Some(letter)))),
+                    }
+                }
+                _ if chance.of(late) == 0 => beside.begun = beside.news.pop_front().or(beside.begun),
+                _ => {}
+            },
+            4 => {
+                activity.hears_the_person();
+                if let Some((to, letter)) = beside.writes.pop_front()
+                    && to == connection
+                {
+                    activity.holds = text::after_key(&activity.holds, None, Some(letter)).expect("written");
+                    activity.says();
+                }
+                if !activity.tellings.is_empty() {
+                    activity.takes_a_telling();
+                    connection += 1;
+                    beside.news.push_back(connection);
+                }
+            }
+            _ if chance.of(slow) == 0 => app.goes(&mut activity),
+            _ => {}
+        }
+    }
+    settles(&mut activity, &mut app);
+    app.fields[0].0.clone()
+}
+
+/// What the walks of Android 16 saw later that day, once the number had come: "Pr Lamp" and "Half a queon".
+#[test]
+fn a_key_the_input_method_has_first_may_be_lost_and_one_that_goes_past_it_is_not() {
+    for (words, seen) in [("Paper Lamp", "Pr Lamp"), ("Half a question", "Half a queon")] {
+        let mut found = BTreeSet::new();
+        for seed in 1..=20_000 {
+            assert_eq!(struck(words, seed, false), words, "seed {seed}");
+            found.insert(struck(words, seed, true));
+        }
+        assert!(found.contains(words) && found.contains(seen), "{seen:?} is not among the {} it left", found.len());
+    }
+}
+
 #[test]
 fn two_changes_of_one_text_are_both_there() {
     let was = held("teh lamp", 3);

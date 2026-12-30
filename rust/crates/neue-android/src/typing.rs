@@ -8,8 +8,13 @@
 //! activity's thread takes one after the other, and every word that comes back has the number of the telling it was made from, in a row
 //! that drops none. The first word after a telling is what the input method then holds; what differs after it, the person did.
 //!
-//! What stays open: a letter of a keyboard's and one of the soft keyboard's in the same moment may stand in either order; and what the
-//! input method puts in another word's place, as it corrects one, is let go of where the person has gone to another field meanwhile.
+//! None of it helps a letter the input method never got to write. Android hands it a keyboard's keys before the app, Android 16's keeps
+//! them once it has begun, and what it writes to a connection a telling has just replaced is dropped. So where a letter is a key they go
+//! past it (`NeueActivity.goesStraight`).
+//!
+//! What stays open: that same loss in a language made of several keys to a letter, whose keys the input method has to have (B1437); a
+//! letter of a keyboard's and one of the soft keyboard's in the same moment may stand in either order; and what the input method puts in
+//! another word's place, as it corrects one, is let go of where the person has gone to another field meanwhile.
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
