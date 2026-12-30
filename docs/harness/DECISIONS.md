@@ -2049,3 +2049,9 @@ decisions are at the top of each section, each with its date (UTC).
   publishes as GitHub's own bot, whose tags start nothing, so only a release finished by hand would meet it. `docs/release/release-by-hand.patch` ends that start; it goes in with the release's own check, once critic A has read both.
   - Before the real one, `rust-release.yml` is run once with `publish` on for a commit that has to be refused.
   - A job that fell because a package host refused a download may count as passed once the same code went green later, judged from that job's own log; a test that fell may not.
+- **30 December, 07:35 UTC. The release trial (52692013604) fell on the arm Mac by its own test**: the made-up camera's pictures were counted on a machine that stood still again and again (a sleep of 33 ms took up to 190), so four came at once and two of them had a place: 58 of 87. Made to stand
+  still for 160 ms at a time, this machine gives the same 58 of 87, and 90 of 90 once it is let be. The bound stays and the measure is taken again for three minutes; the fault it is there for (one of two pictures that come together thrown away) falls each of 46 times. The packages of that run
+  are made and are used for the week's boxes; the trial is asked for again whole, on the commit that has the release's own check.
+- **30 December, 07:35 UTC. The walk from an account in other letters (52680765442) never ended for the preview, in both accounts at one step**: as the newer version goes over the older while another program holds a file of it. The likely cause, not proved yet: Windows' installer asks that program
+  to end by a Ctrl C to everything in its console, which was the walk's own too. The holder has a console of its own now, and the script outside says at once when the walk was ended. Asked for again by hand. The app itself installed, updated and was put back from both accounts, and `app` (Kotlin, Rust
+  over it, and back) is green from both.
