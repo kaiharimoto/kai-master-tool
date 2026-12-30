@@ -231,12 +231,15 @@ fn a_place_nothing_can_be_said_of_is_not_an_empty_one() {
     let agreed = memory::on_disk(root).expect("a state").items;
     let app = pair.desk.app.borrow();
     let library = app.library.as_deref().expect("a library");
-    let holds = |place: &str, asks: &dyn Fn() -> bool| {
+    let mut empty = Vec::new();
+    let mut holds = |place: &str, asks: &dyn Fn() -> bool| {
         assert!(asks(), "{place}: as it is");
         root.refuse_place(place, true);
         let went = asks();
         root.refuse_place(place, false);
-        assert!(!went, "{place} was taken for one with nothing in it");
+        if went {
+            empty.push(place.to_string());
+        }
     };
     holds("sync/shelf.json", &|| Shelf::read(root).is_ok());
     holds("backups/unread", &|| memory::aside(root).is_ok());
@@ -244,7 +247,10 @@ fn a_place_nothing_can_be_said_of_is_not_an_empty_one() {
         holds(folder, &|| Stores::begin(root, &agreed).is_ok());
     }
     root.refuse_place("duel/replays/r1.json", true);
-    assert!(items::is_here(root, library, "duel/replays/r1.json"), "it was told as gone");
+    if !items::is_here(root, library, "duel/replays/r1.json") {
+        empty.push("duel/replays/r1.json".to_string());
+    }
+    assert!(empty.is_empty(), "taken for places with nothing in them: {empty:?}");
 }
 
 #[test]
