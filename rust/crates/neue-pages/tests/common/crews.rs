@@ -9,6 +9,7 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::{self, Resolved};
+use neue_core::ai::report::night::taking::Read;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::crews::{self, Beat, Campaigns, Engine, Made as Runs, Routed, Row, Standing, Wishes};
@@ -42,6 +43,8 @@ pub struct Kept {
     pub keeping: bool,
     pub units: usize,
     pub working: Vec<(String, usize)>,
+    /// The reports of the nights, as they were read.
+    pub nights: Option<Read>,
 }
 
 #[derive(Clone, Default)]
@@ -125,6 +128,10 @@ impl Engine for Acts {
 
     fn cancel(&self, of: &str, task: &str) {
         self.did(format!("cancel {of} {task}"));
+    }
+
+    fn nights(&self) -> Option<Read> {
+        self.at(|kept| kept.nights.clone())
     }
 
     fn reviewed(&self) -> u64 {

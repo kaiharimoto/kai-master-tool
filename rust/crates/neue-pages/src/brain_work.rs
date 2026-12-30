@@ -16,6 +16,7 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::WebEntry;
 use neue_profile::DataRoot;
+use neue_store::decks;
 
 use crate::ai::AiState;
 use crate::ai::crews::Wishes;
@@ -73,6 +74,12 @@ pub fn open_print(window: &Wishes, deck: &str) -> String {
     let of = deck.to_string();
     let prints = window.does(move |app| brain::prints_now(app, &of)).unwrap_or_default();
     prints.into_iter().next().unwrap_or_default()
+}
+
+/// Every deck of the library's, by its id; none where it cannot be read, or the window closed.
+#[must_use]
+pub fn deck_ids(window: &Wishes) -> Option<Vec<String>> {
+    window.does(|app| decks::ids(app.library.as_deref()?).ok()).flatten()
 }
 
 /// The print of a deck as it is saved now, or as it is open; empty where it cannot be read, or the window closed.

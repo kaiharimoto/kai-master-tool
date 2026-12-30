@@ -27,6 +27,7 @@ use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunPro
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::held;
 use neue_core::ai::providers::providers::{Os, Provider};
+use neue_core::ai::report::night::report as night;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::swarm::swarm_paths;
@@ -420,6 +421,61 @@ fn over(room: &Room, id: &str) -> bool {
 
 fn cues(room: &Room) -> usize {
     room.talk().map_or(0, |t| t.turns.iter().filter(|t| t.by == crew_carry_on::BY).count())
+}
+
+/// What was told of the nights, and the files it is in.
+fn nights(room: &Room) -> Vec<String> {
+    room.root.files("ai/nights").unwrap_or_default()
+}
+
+/// A swarm that ends has one report, made without anybody asking, and the window says that it is there and opens it; none is made while it
+/// works, nor a second as the app is opened again.
+#[test]
+fn a_swarm_that_ends_has_a_report_to_read() {
+    let (mut room, id) = parts(|_| None);
+    room.runs.launch(false);
+    room.until("its parts are done", |room| {
+        let done = over(room, &id);
+        assert!(done || nights(room).is_empty(), "{:?}", nights(room));
+        done.then_some(())
+    });
+    let made = room.until("its report", |room| Some(nights(room)).filter(|made| !made.is_empty()));
+    room.press("ai:nights");
+    room.until("the page", |room| room.host.lay_out()?.placed.press_at("nights:close"));
+    // Away from the window, which is asked for the library.
+    let runs = room.runs.clone();
+    let reads = begun(move || runs.nights());
+    room.until("it is read", |_| reads.is_finished().then_some(()));
+    let read = reads.join().expect("ended").expect("read");
+    let (.., report) = &read.reports[0];
+    assert_eq!((read.reports.len(), read.unread, report.runs.len()), (1, 0, 1));
+    let desk = AtDesk(room.runs.clone());
+    let reads = begun(move || (desk.report(0), desk.report(1)));
+    room.until("Claude read it", |_| reads.is_finished().then_some(()));
+    let (first, none) = reads.join().expect("ended");
+    assert!(first.expect("a page").contains("Nothing was changed, and nothing waits for you.") && none.is_err());
+    assert_eq!((report.runs[0].from.of.as_str(), report.runs[0].how.as_str()), (id.as_str(), night::OVER));
+    assert!(read.seen.expect("read").unseen(&[read.reports[0].0.clone()]).is_empty());
+    room.until("some looks more", |room| {
+        thread::sleep(Duration::from_millis(500));
+        (nights(room) == made).then_some(())
+    });
+    let again = room.cut();
+    thread::sleep(Duration::from_secs(1));
+    assert_eq!(nights(&again), made);
+}
+
+/// A morning is six o'clock where the person is.
+#[test]
+fn a_morning_begins_at_six_here() {
+    let hour = 3_600_000;
+    let day = 24 * hour;
+    let at = |now: i64, ahead: i64| super::morning(now, ahead);
+    assert_eq!(at(5 * hour, 0), 6 * hour - day);
+    assert_eq!(at(6 * hour, 0), 6 * hour);
+    assert_eq!(at(day + 5 * hour, 0), 6 * hour);
+    assert_eq!((at(5 * hour, hour), at(4 * hour, hour)), (5 * hour, 5 * hour - day));
+    assert_eq!(at(9 * hour, -3 * hour), 9 * hour);
 }
 
 /// The person writes to a swarm's root as it stops short of its parts: the root answers them first, for less or for longer than
