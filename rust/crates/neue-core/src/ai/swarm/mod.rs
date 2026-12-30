@@ -14,6 +14,7 @@
 //!
 //! Running a unit is R6.7's.
 
+pub mod brief;
 pub mod campaign;
 pub mod campaign_decisions;
 pub mod campaign_log;
