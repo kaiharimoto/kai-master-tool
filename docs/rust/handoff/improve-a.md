@@ -9,11 +9,11 @@ and so is the list with Off and Undo (`neue-pages/src/lint/by_hand.rs`, `ai/memo
 The new tool moves every lane that lists the tools.
 
 **What waits for whom** (31 December, 00:10 UTC). Critic A said yes to 132 whole as built: the form, the doors, the list, drafting, asking before a siding plan is changed, and a line run before it is
-written (up to `78fa2bdd9a`), each on a full check of the last tip with nothing red but what the new tools and files must move. Reviewer B said yes to 126 whole at `9db699dd80`, and all of
+written (up to `78fa2bdd9a`), each on a full check of the last tip with nothing red but what the new tools and files must move. Reviewer B said yes to 126 whole at `a257865609`, and all of
 `rust-work/r67c` up to it is picked here, each commit as it is but for three: `tray/deeds.rs` has siding's row beside the review's, in every commit that changes a row; the last of them carries the fitting of
 [the siding question](../../improve/asking-before-a-siding-plan.md) to its `Reading`; and `only_here.rs` names `rule_draft` too. Joined after r67c, the picks fall away, and `tray/siding.rs` goes in as it
 stands at the tip. **B1446** (open in both apps): the review took its picture of the playbook before `playbook_check` ran the engine, so what the person wrote meanwhile was put down to the agent and went with
-its Undo. Mended for every tool that waits in `78fa2bdd9a` (`Reply::Writes`, `Host::pictured`), with a test over the real review.
+its Undo. Mended for every tool that waits in `78fa2bdd9a` (`Reply::Writes`, `Host::pictured`), with a test over the real review; it is on the lead's line by itself already, with a test for an agent's check, so `78fa2bdd9a`'s part of it falls away at the join.
 
 **Branch.** This session may push to `improve/a` alone, so each improvement is its own run of commits here, named by its
 page in `docs/improve/`, and not a branch of its own. The lead can cut a branch from any of them.
