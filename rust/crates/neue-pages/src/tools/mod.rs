@@ -40,6 +40,7 @@ mod predict;
 mod prep;
 mod present;
 mod roles;
+mod ruled;
 mod rulings;
 mod seminars;
 mod settings;
@@ -709,6 +710,7 @@ impl Held for Host {
             Box::new(roles::Roles),
             Box::new(code::Code),
             Box::new(claude::Claude),
+            Box::new(ruled::Ruled),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.android;

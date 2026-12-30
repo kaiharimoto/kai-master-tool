@@ -1,7 +1,10 @@
 //! A rule for every mistake Ai makes (`ai/lint/`): made, tested, counted, stopped, kept and joined. Every card and word is made up.
 
+use neue_core::ai::ai_tools;
+use neue_core::ai::check::fact_check::{self, Claim as Claimed, Verdict};
 use neue_core::ai::lint::claim::{self, Claim, Move};
 use neue_core::ai::lint::forms;
+use neue_core::ai::lint::notice;
 use neue_core::ai::lint::rule::{self, Mistake, Rule, Rules, Says};
 use neue_core::ai::lint::standing::{self, Held, Kept, Made, Standing};
 use neue_core::ai::playbook::playbook::{Check, Going, Kind, Play, Source, Step, line_print};
@@ -332,7 +335,7 @@ fn a_rule_said_again_is_one_rule_with_both_mistakes() {
     assert_eq!(standing::stands(r, &held, &index), Standing::Counts, "the person's word makes it theirs");
     // The first is kept, which it is tested on, and the last ones.
     for when in 300..330 {
-        standing::make(&mut rules, again.clone(), rule::AI, second(when), &held, &index).expect("again");
+        standing::make(&mut rules, again.clone(), rule::PERSON, second(when), &held, &index).expect("again");
     }
     let whens: Vec<i64> = rules.rule(&id).expect("it").mistakes.iter().map(|m| m.when).collect();
     assert_eq!((whens.len(), whens[0], whens[rule::MISTAKES - 1]), (rule::MISTAKES, 100, 329));
@@ -1078,4 +1081,176 @@ fn a_plan_ai_saved_is_known_until_it_is_changed() {
     let one = rule::merge(None, &old, &new);
     assert_eq!((one.as_deref(), rule::merge(None, &new, &old).as_deref()), (Some(new.as_str()), Some(new.as_str())));
     assert!(!rule::write(&Rules::default()).expect("written").contains("wrote"), "nothing where there is nothing");
+}
+
+// ---- drafted by Ai, and noticed by the app -----------------------------------------------------------------------------------
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+fn a_line(cards: &[&str]) -> Play {
+    let step = |c: &&str| Step { card: (*c).into(), action: "Special Summon it".into(), result: String::new() };
+    Play { steps: cards.iter().map(step).collect(), updated_at: 5, ..Play::new("line-1", Kind::Line, "The loop") }
+}
+
+/// The engine searched every way of a line that stood: what is said of its cards together needs a run, and the rule
+/// only watches.
+#[test]
+fn a_line_that_cannot_be_played_asks_for_a_run_of_its_cards() {
+    let index = cards();
+    let line = a_line(&[KITE, FOX, FOX, REED]);
+    let of = |cards: &[&str], at| notice::of_run(&a_line(cards), at, "", DAY + 5, &index).map(|(says, _)| says.cards);
+    assert_eq!(of(&[FOX, FOX], 1), None, "of one card alone it would be on everything ever said of it");
+    assert_eq!(of(&[KITE, FOX, FOX, REED], 0), Some(names(&[KITE, FOX, REED])));
+    assert_eq!(of(&[KITE, FOX], 2), Some(names(&[KITE, FOX])), "the board");
+    assert_eq!(of(&[KITE, FOX], -1), None, "a hand that cannot be dealt says nothing of the line");
+    let (says, wrong) = notice::of_run(&line, 3, " it stops ", DAY + 5, &index).expect("a rule");
+    assert_eq!((says.form.as_str(), says.proof.as_str()), (rule::PROOF, forms::ENGINE));
+    assert_eq!((wrong.place.as_str(), wrong.why.as_str(), wrong.when), ("playbook:line-1", "it stops", DAY + 5));
+    let mut rules = Rules::default();
+    standing::make(&mut rules, says.clone(), rule::NOTICED, wrong, &Held::default(), &index).expect("made");
+    let made = rules.rule(&rule::id(&says)).expect("it");
+    assert_eq!(standing::stands(made, &Held::default(), &index), Standing::Watches);
+    let of_some = claim::of_run(&a_line(&[KITE, FOX]), false, false);
+    assert!(!forms::refuses(&says, &of_some, &index), "another line, of fewer of them, is another matter");
+    assert!(notice::of_run(&line, 3, "", DAY + 4, &index).is_none(), "mended in the sitting it was written in");
+    let card = Play { kind: Kind::Card, ..line };
+    assert!(notice::of_run(&card, 3, "", DAY + 5, &index).is_none());
+    assert!(notice::of_run(&a_line(&[FOX, "No such card"]), 1, "", DAY + 5, &index).is_none());
+    assert!(notice::of_run(&a_line(&[]), 0, "", DAY + 5, &index).is_none());
+}
+
+/// A claim the check found wrong is not true of its one card, in its own words; and nothing is made of what is no such claim.
+#[test]
+fn a_claim_found_wrong_is_not_true_of_its_card() {
+    let index = cards();
+    let claim = |text: &str| Claimed {
+        claim: text.into(),
+        verdict: Verdict::Wrong,
+        correction: "It is used once per turn".into(),
+        source: "card_info".into(),
+        kind: fact_check::FACT.into(),
+        checked: true,
+    };
+    let of = |c: &Claimed| notice::of_fact(c, 9, &index);
+    let (says, wrong) = of(&claim("[[Lantern Fox]] can be used twice in one turn.")).expect("a rule");
+    assert_eq!((says.cards.clone(), says.words.as_str()), (names(&[FOX]), "can be used twice in one turn"));
+    assert_eq!((wrong.why.as_str(), wrong.place.as_str()), ("It is used once per turn (card_info)", "chat"));
+    assert!(forms::refuses(&says, &wrong.claim, &index), "it refuses the mistake it came from");
+    for text in [
+        "Lantern Fox beats Quiet Reed every time",
+        "The fox can be used twice",
+        "Hold Lantern Fox for their second monster",
+        "Lantern Fox opens in 42% of hands",
+        "Lantern Fox can be used twice. It is good",
+        "Lantern Fox wins",
+    ] {
+        assert!(of(&claim(text)).is_none(), "{text}");
+    }
+    let good = claim("Lantern Fox can be used twice in one turn");
+    let none = |c: Claimed| assert!(of(&c).is_none(), "{c:?}");
+    none(Claimed { verdict: Verdict::Unsure, ..good.clone() });
+    none(Claimed { checked: false, ..good.clone() });
+    none(Claimed { kind: fact_check::OPINION.into(), ..good.clone() });
+    none(Claimed { correction: " ".into(), ..good.clone() });
+    none(Claimed { source: String::new(), ..good.clone() });
+    assert!(of(&good).is_some());
+}
+
+/// Ai's draft of a rule the person made adds its mistake, and changes nothing of theirs.
+#[test]
+fn whoever_has_less_to_say_changes_nothing_of_a_rule() {
+    let index = cards();
+    let held = Held::default();
+    let quote = |quote: &str| Says { quote: quote.into(), ..twice(FOX) };
+    let mut rules = Rules::default();
+    let wrong = |when| mistake(words(&format!("Lantern Fox can be used twice, {when}"), &[]), "Mine.", when);
+    let theirs = quote("once per turn");
+    standing::make(&mut rules, theirs.clone(), rule::PERSON, wrong(1), &held, &index).expect("made");
+    let id = rule::id(&theirs);
+    let again = |rules: &mut Rules, from: &str, when| {
+        standing::make(rules, quote("You can target 1 card in the GY"), from, wrong(when), &held, &index).expect("made")
+    };
+    for (n, from) in [rule::AI, rule::NOTICED, rule::PROVED].into_iter().enumerate() {
+        assert_eq!(again(&mut rules, from, 10), Made::Again(id.clone()));
+        let rule = rules.rule(&id).expect("it");
+        assert_eq!((rule.says.quote.as_str(), rule.from.as_str()), ("once per turn", rule::PERSON));
+        assert_eq!(rule.mistakes.len(), n + 2);
+    }
+    for when in 20..40 {
+        standing::make(&mut rules, theirs.clone(), rule::PERSON, wrong(when), &held, &index).expect("made");
+    }
+    let full = rules.rule(&id).expect("it").mistakes.clone();
+    assert_eq!(full.len(), rule::MISTAKES);
+    again(&mut rules, rule::AI, 99);
+    assert_eq!(rules.rule(&id).expect("it").mistakes, full, "none of theirs makes room for Ai's");
+    again(&mut rules, rule::PERSON, 100);
+    assert_eq!(rules.rule(&id).expect("it").says.quote, "You can target 1 card in the GY");
+}
+
+/// What the app noticed has more to say than what Ai only thinks, whichever came first and on whichever device.
+#[test]
+fn noticed_outranks_a_draft_and_still_watches() {
+    let (index, held) = (cards(), Held::default());
+    let one = |from: &str| {
+        let mut rules = Rules::default();
+        let wrong = mistake(words("Lantern Fox can be used twice", &[]), "", 1);
+        standing::make(&mut rules, twice(FOX), from, wrong, &held, &index).expect("made");
+        rules
+    };
+    let id = rule::id(&twice(FOX));
+    let mut both = one(rule::AI);
+    let wrong = mistake(words("Lantern Fox can be used twice", &[]), "", 2);
+    standing::make(&mut both, twice(FOX), rule::NOTICED, wrong, &held, &index).expect("made");
+    assert_eq!(both.rule(&id).expect("it").from, rule::NOTICED);
+    let text = |r: &Rules| rule::write(r).expect("written");
+    let (a, b) = (text(&one(rule::AI)), text(&one(rule::NOTICED)));
+    let joined = rule::read(rule::merge(None, &a, &b).as_deref()).expect("read");
+    let rule = joined.rule(&id).expect("it");
+    assert_eq!(rule.from, rule::NOTICED);
+    assert_eq!(standing::stands(rule, &held, &index), Standing::Watches);
+}
+
+/// Only so many wait for a first look, and only so many reminders of Ai's own stand.
+#[test]
+fn what_waits_for_a_first_look_is_counted() {
+    let mut rules = Rules::default();
+    let rule = |from: &str| Rule { from: from.into(), ..Rule::default() };
+    for (id, one) in [
+        ("a", rule(rule::AI)),
+        ("b", rule(rule::NOTICED)),
+        ("c", rule(rule::PERSON)),
+        ("d", rule(rule::PROVED)),
+        ("g", rule("a later version's word")),
+        ("e", Rule { yes: 4, ..rule(rule::AI) }),
+        ("f", Rule { hand: rule::OFF.into(), ..rule(rule::AI) }),
+    ] {
+        rules.put(id, one);
+    }
+    assert_eq!(notice::waiting(&rules), 3);
+    for n in 0..notice::REMINDERS {
+        assert!(!notice::reminded(&rules));
+        rules.remind(&format!("Mind the made-up thing {n}"), "order", false, 1);
+        rules.remind(&format!("The person says {n}"), "order", true, 1);
+    }
+    assert!(notice::reminded(&rules));
+    rules.reminders[0].1.gone = 5;
+    assert!(!notice::reminded(&rules));
+    const { assert!(notice::WAITING > 1 && notice::LONGEST > 1) };
+}
+
+/// The tool offers the five forms and a reminder, names no field that sets a rule's hand, a yes or whose it is, and only drafts.
+#[test]
+fn the_tool_only_drafts() {
+    let tool = ai_tools::named(notice::DRAFT).expect("it is offered");
+    assert_eq!(*tool, notice::tool());
+    let fields = tool.schema.get("properties").and_then(Element::as_object).expect("fields");
+    for no in ["hand", "yes", "from", "right", "off", "made", "proved"] {
+        assert!(fields.get(no).is_none(), "{no}");
+    }
+    let forms = fields.get("form").and_then(Element::as_object).and_then(|f| f.get("enum"));
+    let Some(Element::Array(all)) = forms else { panic!("{forms:?}") };
+    let all: Vec<&str> = all.iter().filter_map(Element::content).collect();
+    assert_eq!(all, [&rule::FORMS[..], &[notice::REMINDER]].concat());
+    assert!(!ai_tools::read_only().iter().any(|t| t == notice::DRAFT) && fields.get(notice::SIDING).is_none());
+    assert!(forms::is_phrase("can be used twice") && !forms::is_phrase("twice"));
 }

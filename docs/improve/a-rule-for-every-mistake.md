@@ -9,7 +9,8 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 | **The refusal**: every door Ai writes through asks it | `KeepGates` (G14), `playbook_write`, `set_siding_plan`, the guide's writer, the deck's notes | Built |
 | **The list** the person sees, with Off and Undo | Ai's brain, what it knows of a deck, *Rules*; `neue-pages/src/lint/by_hand.rs` | Built |
 | ***Never again*** on what Ai wrote | Siding, on a plan as Ai saved it; the brain, on an entry; `neue-pages/src/ai/again.rs` | Built |
-| **Ai fills in the form**, and code notices mistakes | a tool that only drafts; the engine, the fact-check, an undo | Next |
+| **Ai fills in the form**, and code notices mistakes | `rule_draft`; the engine, the fact-check; `neue-core/src/ai/lint/notice.rs`, `neue-pages/src/lint/drafted.rs` | Built |
+| **A reason asked for** after an undo, a No or *Not good* | 126's question tray asks it | After 126's form is read |
 | **Asking first**: Ai asks before it changes a siding plan that exists, both side by side | 126's question tray holds the question | After 126's form is read |
 
 ## The form
@@ -79,3 +80,28 @@ kai, 28 December 2026: "Add the ability to add a lint rule every time it makes a
 - **What is written already stays** until the person changes it: a rule only refuses.
 - **Sided so by hand, a rule against it stops at once**, and a note says which. Only what that change brought in counts, so a card taken back stops nothing.
 - **A rule that waits says so as it is made**, and why: the person's earlier words are against it, or a run is.
+
+## Drafted by Ai, and noticed by the app
+
+- **Neither decides.** A rule Ai drafts (`rule_draft`) and one the app makes of what it noticed (`noticed`) both only watch until the person's yes. So does one whose
+  maker this version does not know. What Ai gives sets no yes, no hand and not whose the rule is: the tool takes no such field, and a test reads its source.
+- **The mistake has to be there and Ai's**: an entry of the playbook that is not the person's word, a siding plan as Ai saved it, or Ai's own words in this
+  conversation, letter for letter. The person's words beside it are kept only where they wrote them in this conversation.
+- **Only the conversation on the panel drafts.** An agent, a study, a crew's root and Claude at the desk say the mistake in their report. Nor does a session whose
+  answers are held out from what Ai learns.
+- **What the app notices, and the one rule it makes of it:**
+
+| What happened | The rule |
+| --- | --- |
+| The engine searched every way of a line of Ai's that had stood for a day, and none made it | What is said of exactly that line's cards together needs a run |
+| The check of an answer found a claim wrong that begins with one card and says one thing of it, with no number | That is not true of the card |
+
+- **A disproof is no proof of the rule.** The run shows that one line cannot be played, and the check is a model's. So neither rule counts by itself, as the blueprint
+  has it for a proof: this is the smaller choice, and critic A's to judge.
+- **What is mended in the sitting it was written in made no mistake**, and nothing is made of a line the person gave, of a deck that changed meanwhile, or of the exam.
+- **Whoever has less to say changes nothing of a rule.** Ai's draft of a rule the person made adds its mistake, and never its quote; it pushes none of theirs out.
+- **Twenty rules at most wait for a first look**, and ten reminders of Ai's own stand. A reminder is told to whoever writes with no yes before it, so none is taken from a
+  conversation that read from outside the app.
+- **Mended with it:** what a rule refused of a crew's root came back by itself when the rule was turned off, though the root had read from outside or its writes wait for
+  a Keep. It waits for the person's press now, as an agent's does.
+- **Not here:** which rules are new and which stopped, for a morning report. The app has none yet; the list says both.

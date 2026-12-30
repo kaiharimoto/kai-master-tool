@@ -35,6 +35,8 @@ pub const FORMS: [&str; 5] = [MOVE, UNTRUE, PROOF, SOURCE, WORDS];
 pub const PERSON: &str = "person";
 /// The app proved it.
 pub const PROVED: &str = "proof";
+/// The app noticed it, and what it makes of it is no proof: it watches, as Ai's own do.
+pub const NOTICED: &str = "noticed";
 /// Ai thinks so.
 pub const AI: &str = "ai";
 
@@ -138,7 +140,7 @@ kotlinx_class! {
     pub struct Rule {
         /// What it says.
         "says" => pub says: Says = Says::default(),
-        /// Whose it is: [`PERSON`], [`PROVED`] or [`AI`].
+        /// Whose it is: [`PERSON`], [`PROVED`], [`NOTICED`] or [`AI`].
         "from" => pub from: String = AI.to_string(),
         /// When it was made.
         "made" => pub made: i64 = 0,
@@ -543,8 +545,18 @@ fn later<'a, T: Typed>(a: &'a T, b: &'a T, when: impl Fn(&T) -> i64) -> &'a T {
     }
 }
 
+/// Whether a rule only watches until the person has said yes: every one but theirs and what is proved, and so one whose maker is
+/// not known here.
+pub(super) fn first_look(rule: &Rule) -> bool {
+    rule.yes == 0 && ![PERSON, PROVED].contains(&rule.from.as_str())
+}
+
+/// How much whoever a rule is from has to say: the person the most.
+pub(super) fn rank(from: &str) -> usize {
+    [AI, NOTICED, PROVED, PERSON].iter().position(|w| *w == from).unwrap_or(0)
+}
+
 fn one_rule(a: &Rule, b: &Rule) -> Rule {
-    let rank = |r: &Rule| [AI, PROVED, PERSON].iter().position(|w| *w == r.from).unwrap_or(0);
     let hand = later(a, b, |r| r.hand_at);
     let stopped = match (&a.stopped, &b.stopped) {
         // The person's word decides something, and a proof kept here only tells why.
@@ -562,7 +574,7 @@ fn one_rule(a: &Rule, b: &Rule) -> Rule {
     refused.retain(|(k, r)| from.as_ref().is_none_or(|from| (r.when, k) >= (from.0, &from.1)));
     let mut out = Rule {
         says: newest_says(a, b).clone(),
-        from: if rank(a) < rank(b) { b.from.clone() } else { a.from.clone() },
+        from: if rank(&a.from) < rank(&b.from) { b.from.clone() } else { a.from.clone() },
         made: a.made.min(b.made),
         mistakes: first_and_last(distinct(mistakes)),
         yes: a.yes.max(b.yes),

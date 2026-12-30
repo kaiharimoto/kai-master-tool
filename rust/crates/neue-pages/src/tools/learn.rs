@@ -40,7 +40,7 @@ use super::{Answer, Desk, Group, Reply, brain, crews, files, units, wrote};
 use crate::ai::review;
 use crate::effects;
 use crate::library::now;
-use crate::lint;
+use crate::lint::{self, drafted};
 use crate::mapper::Mappers;
 use crate::pages::duel::Duels;
 use crate::playbooks::{UNREADABLE, save};
@@ -149,7 +149,7 @@ pub(super) fn in_view(desk: &mut Desk<'_>) -> Option<String> {
 }
 
 /// The same, with whether the conversation is the duel's own.
-pub(super) fn deck_in_view(app: &mut App, at_table: bool) -> Option<String> {
+pub(crate) fn deck_in_view(app: &mut App, at_table: bool) -> Option<String> {
     let seated = at_table.then(|| {
         app.with(|duels: &mut Duels, app| {
             let g = duels.game.as_ref()?;
@@ -887,6 +887,15 @@ pub(crate) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<
     }
     if after != before {
         save(app, &after)?;
+    }
+    for (play, verdict, words, _) in ran.iter().filter_map(|(_, ran)| ran.as_ref()).filter(|_| !moved) {
+        // As it is kept now, and of Ai's alone: what the person wrote is no mistake of its.
+        let stands = before.entry(&play.id).filter(|p| line_print(p) == line_print(play));
+        if let (Verdict::Stopped { at, .. }, Some(p)) = (verdict, stands)
+            && !drafted::persons(p)
+        {
+            said.extend(drafted::run_disproved(app, deck, p, (*at, words)));
+        }
     }
     let did = format!("Checked {} line{s} on the engine: {verified} verified", ran.len());
     Ok(Answer::ok(said.join("\n"), did))

@@ -3878,6 +3878,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/lint/claim.rs", "Claim", "../neue-core/tests/lint.rs"),
     ("ai/lint/forms.rs", "forms", "../neue-core/tests/lint.rs"),
     ("ai/lint/forms.rs", "Across", "../neue-core/tests/lint.rs"),
+    ("ai/lint/notice.rs", "notice", "../neue-core/tests/lint.rs"),
     ("ai/lint/rule.rs", "rule", "../neue-core/tests/lint.rs"),
     ("ai/lint/rule.rs", "Says", "../neue-core/tests/lint.rs"),
     ("ai/lint/rule.rs", "Mistake", "../neue-core/tests/lint.rs"),

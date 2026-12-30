@@ -8,7 +8,7 @@ use crate::search::card_index::CardIndex;
 use super::claim::{self, Claim};
 use super::forms::{self, refuses};
 use super::rule::{
-    self, AI, FORMS, Mistake, OFF, PERSON, Rule, Rules, Says, Stopped, UNDONE, UNTRUE, WORDS, first_and_last,
+    self, FORMS, Mistake, OFF, PERSON, Rule, Rules, Says, Stopped, UNDONE, UNTRUE, WORDS, first_and_last,
 };
 
 /// Something kept, which a rule must not refuse.
@@ -36,7 +36,7 @@ pub struct Held {
 pub enum Standing {
     /// It refuses.
     Counts,
-    /// Ai only thinks so: it marks what it would refuse, until the person says yes.
+    /// Ai only thinks so, or the app noticed it: it marks what it would refuse, until the person says yes.
     Watches,
     /// It refuses nothing until the person has seen why: against something proved, which no yes outweighs, or against their words.
     Waits {
@@ -95,7 +95,7 @@ pub fn stands(rule: &Rule, held: &Held, index: &CardIndex) -> Standing {
     if let Some(stopped) = rule.stopped.as_ref().filter(|x| !x.proved && x.when >= rule.yes) {
         return Standing::Stopped(stopped.why.clone());
     }
-    if rule.from == AI && rule.yes == 0 { Standing::Watches } else { Standing::Counts }
+    if rule::first_look(rule) { Standing::Watches } else { Standing::Counts }
 }
 
 /// What the rules say of something Ai wrote.
@@ -161,10 +161,14 @@ pub fn make(
     let (now, id) = (mistake.when, rule::id(&says));
     if let Some(was) = rules.rule(&id) {
         let mut rule = was.clone();
-        rule.mistakes.push(mistake);
+        // Whoever has less to say than the one a rule is from adds the mistake to it, and takes nothing of theirs away.
+        let less = rule::rank(from) < rule::rank(&rule.from);
+        if !less || rule.mistakes.len() < rule::MISTAKES {
+            rule.mistakes.push(mistake);
+        }
         rule.mistakes = first_and_last(rule.mistakes);
         // The card's text as it is now, where it is quoted anew: the quote is no part of what makes it this rule.
-        if !says.quote.is_empty() {
+        if !says.quote.is_empty() && !less {
             rule.says.quote = says.quote;
         }
         let person = from == PERSON;
@@ -175,7 +179,7 @@ pub fn make(
             if set {
                 (rule.hand, rule.hand_at) = (String::new(), now);
             }
-        } else if from != AI && rule.from == AI {
+        } else if rule::rank(from) > rule::rank(&rule.from) {
             rule.from = from.into();
         }
         rules.put(&id, rule);

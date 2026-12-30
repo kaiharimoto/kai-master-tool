@@ -14,6 +14,8 @@ use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::{PARTS_MAX, RunProfile};
+use neue_core::ai::lint::claim;
+use neue_core::ai::lint::rule::{self, Mistake, Rule, Rules, Says as Ruled};
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId, Format};
@@ -1862,4 +1864,45 @@ fn a_plan_keeps_every_part_a_crew_may_have_and_its_own_items() {
     let mut asked = |n: usize| common::mapper::asked(&mut w, "todo_write", &format!(r#"{{"items":[{}]}}"#, items(n))).1;
     assert_eq!(asked(PARTS_MAX + 20), "Plan shown: 60 of 60 done.");
     assert_eq!(asked(90), "Plan shown: 60 of 60 done.");
+}
+
+/// What a rule refused of a conversation that read from outside for its crew, or whose crew's writes wait for a Keep, does not come
+/// back by itself; and neither drafts a rule. One with nothing of either does both.
+#[test]
+fn a_crews_root_gets_nothing_back_without_the_persons_press() {
+    let outside = || Double { outside: Arc::new(Mutex::new(vec!["web_fetch".into()])), ..Double::default() };
+    let made: [(Double, bool); 3] = [(Double::default(), true), (outside(), false), (profile(PROFILE), false)];
+    for (n, (crews, alone)) in made.into_iter().enumerate() {
+        let mut u = real(crews).free();
+        u.w.hands.app.builder.deck_id = None;
+        neue_pages::library::save_builder(&mut u.w.hands.app).expect("the deck is kept");
+        let at = format!("ai/rules/{}.json", u.w.hands.app.builder.deck_id.as_deref().expect("a deck"));
+        let root = u.w.hands.app.folder.clone().expect("a folder");
+        root.create_dir("ai/rules").expect("made");
+        let says = Ruled { form: rule::WORDS.into(), words: "lantern loop".into(), ..Ruled::default() };
+        let claim = claim::of_words(vec!["The lantern loop.".into()], Vec::new());
+        let wrong = Mistake { claim, ..Mistake::default() };
+        let id = rule::id(&says);
+        let mut rules = Rules::default();
+        rules.put(&id, Rule { says, from: rule::PERSON.into(), mistakes: vec![wrong], ..Rule::default() });
+        root.write(&at, rule::write(&rules).expect("written").as_bytes()).expect("written");
+        let said = u.panel("memory", r#"{"action":"add","scope":"guide","text":"Go into the lantern loop at once."}"#);
+        assert!(said.is_error && said.content.contains("lantern loop"), "{n}: {}", said.content);
+        let kept = root.read(&at).expect("there");
+        let kept = rule::read(Some(&String::from_utf8(kept).expect("text"))).expect("read");
+        let (_, refused) = kept.rule(&id).expect("it").to_put_back()[0];
+        assert!(refused.held.contains(&format!("\"byItself\":{alone}")), "{n}: {}", refused.held);
+        let draft = r#"{"form":"reminder","mistake":"Say which turn a plan is for","sort":"turn"}"#;
+        assert_eq!(u.panel("rule_draft", draft).is_error, !alone, "{n}");
+    }
+}
+
+/// Nothing is begun again for a deck that is gone from the library.
+#[test]
+fn no_rule_is_drafted_for_a_deck_that_is_gone() {
+    let mut u = real(Double::default()).free();
+    let draft = r#"{"form":"reminder","mistake":"Say which turn a plan is for","sort":"turn"}"#;
+    let said = u.panel("rule_draft", draft);
+    assert!(said.is_error && said.content.contains("not in the library any more"), "{}", said.content);
+    assert!(u.w.hands.app.folder.as_ref().expect("a folder").read("ai/rules/deck-open.json").is_err());
 }
