@@ -1443,8 +1443,14 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert_eq!((on_disk("p").as_deref(), on_disk("q")), (Some("As it was"), None));
         // Over, whatever came of it, both are written.
+        root.create_dir(DIR).expect("made");
+        root.write(HALF, b"one.nmtbackup").expect("written");
         app.with(|backups: &mut Backups, _| backups.told.0.send(Told::NotRestored)).expect("told");
         follow(&mut app);
+        assert!(
+            root.read(HALF).is_err(),
+            "it did not end with the app, and the next start says nothing of it (LATER 53)"
+        );
         app.with(|present: &mut Presentations, _| present.flush_now());
         assert_eq!((on_disk("p").as_deref(), on_disk("q").as_deref()), (Some("Changed since"), Some("As it was")));
     }

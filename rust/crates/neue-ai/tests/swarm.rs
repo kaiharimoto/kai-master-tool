@@ -2563,10 +2563,24 @@ fn a_place_that_comes_free_goes_to_the_campaign_that_has_fewer() {
         }
         vec![answers("Nothing more.")]
     });
-    let looks: Arc<AtomicUsize> = Arc::default();
-    let looked = looks.clone();
+    // How often each has looked, the first the first to; and whether the second waits, having looked.
+    let looks: Arc<Mutex<Vec<(thread::ThreadId, usize)>>> = Arc::default();
+    let waits: Arc<AtomicBool> = Arc::default();
+    let (looked, held_back) = (looks.clone(), waits.clone());
     *held(&bed.desk.pace) = Some(Arc::new(move || {
-        looked.fetch_add(1, Ordering::SeqCst);
+        let me = thread::current().id();
+        let at = {
+            let mut looked = held(&looked);
+            let at = looked.iter().position(|(who, _)| *who == me).unwrap_or(looked.len());
+            if at == looked.len() {
+                looked.push((me, 0));
+            }
+            looked[at].1 += 1;
+            at
+        };
+        while at == 1 && held_back.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(1));
+        }
         1_000
     }));
     let begun = ["deck-one", "deck-two"].map(|deck| {
@@ -2575,19 +2589,27 @@ fn a_place_that_comes_free_goes_to_the_campaign_that_has_fewer() {
         c
     });
     let at_work = |n: usize| bed.swarms.view(&begun[n].id).running().count();
-    let looks_again = || {
-        let since = looks.load(Ordering::SeqCst);
-        comes("both look again", || looks.load(Ordering::SeqCst) > since + 12);
+    let looks_again = |who: usize, times: usize| {
+        let of = || held(&looks).get(who).map_or(0, |(_, n)| *n);
+        let since = of();
+        comes("it looks again", || of() > since + times);
     };
     bed.swarms.go_on(&begun[0].id).expect("begun");
     comes("the first has every place", || at_work(0) == 4);
     bed.swarms.go_on(&begun[1].id).expect("begun");
-    looks_again();
+    looks_again(1, 6);
     assert_eq!((at_work(0), at_work(1)), (4, 0));
     for more in 1..=2 {
+        // The first looks first, and more than once, before the second hears that a place is free.
+        waits.store(true, Ordering::SeqCst);
+        let begun_by_then = bed.said(&begun[0], kinds::UNIT_BEGAN);
         left.fetch_add(1, Ordering::SeqCst);
-        comes("one ends, and its place is taken", || left.load(Ordering::SeqCst) == 0 && at_work(0) + at_work(1) == 4);
-        looks_again();
+        comes("one ends", || at_work(0) == 4 - more || bed.said(&begun[0], kinds::UNIT_BEGAN) > begun_by_then);
+        looks_again(0, 3);
+        waits.store(false, Ordering::SeqCst);
+        comes("its place is taken", || at_work(0) + at_work(1) == 4);
+        looks_again(0, 6);
+        looks_again(1, 6);
         assert_eq!((at_work(0), at_work(1)), (4 - more, more));
     }
     for c in &begun {
