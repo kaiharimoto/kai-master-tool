@@ -1131,7 +1131,15 @@ pub struct DataRoot {
     library: Option<Box<DataRoot>>,
     /// What lay half written in the folders something was deleted from.
     halves: halves::Seen,
+    /// The files a test has refused, and how often still.
+    #[cfg(feature = "testing")]
+    refused: Refused,
 }
+
+/// Of each file, how often it is still to be read, and then to be refused ([`DataRoot::refuse_after`]).
+#[cfg(feature = "testing")]
+#[derive(Debug, Clone, Default)]
+struct Refused(std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, (u32, u32)>>>);
 
 /// A data folder of its own in the temporary folder ([`DataRoot::scratch`]), removed when dropped.
 #[derive(Debug)]
@@ -1244,6 +1252,8 @@ impl DataRoot {
             taken: true,
             library: None,
             halves: halves::Seen::default(),
+            #[cfg(feature = "testing")]
+            refused: Refused::default(),
         })
     }
 
@@ -1417,6 +1427,8 @@ impl DataRoot {
             taken: false,
             library: None,
             halves: halves::Seen::default(),
+            #[cfg(feature = "testing")]
+            refused: Refused::default(),
         })
     }
 
@@ -1443,6 +1455,8 @@ impl DataRoot {
             taken: true,
             library: None,
             halves: halves::Seen::default(),
+            #[cfg(feature = "testing")]
+            refused: Refused::default(),
         })
     }
 
@@ -1554,6 +1568,45 @@ impl DataRoot {
         self.inside(relative)
     }
 
+    /// Whether nothing is at `relative`, surely. What is there and cannot be looked at now is not nothing, nor is a path the wall or the
+    /// system refuses: whoever writes what it made of none would write over it (B1422). Asked before a file is taken for none, never
+    /// `file_path(..)` and `exists()`, which answer no for all of these.
+    #[must_use]
+    pub fn is_none(&self, relative: &str) -> bool {
+        let none = |error: io::Error| error.kind() == io::ErrorKind::NotFound;
+        self.inside(relative).is_ok_and(|path| fs::symlink_metadata(path).is_err_and(none))
+    }
+
+    /// The next `times` a file is read here, it is refused, as one is that another program holds; every clone of this root holds to it.
+    /// **Only in a test** (the `testing` feature).
+    #[cfg(feature = "testing")]
+    pub fn refuse(&self, relative: &str, times: u32) {
+        self.refuse_after(relative, 0, times);
+    }
+
+    /// The same once it was read `reads` times more.
+    #[cfg(feature = "testing")]
+    pub fn refuse_after(&self, relative: &str, reads: u32, times: u32) {
+        let mut refused = self.refused.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        refused.insert(relative.to_string(), (reads, times));
+    }
+
+    #[cfg(feature = "testing")]
+    fn refuses(&self, relative: &str) -> Result<(), Refusal> {
+        let mut refused = self.refused.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match refused.get_mut(relative) {
+            Some((0, left @ 1..)) => {
+                *left -= 1;
+                Err(Refusal::Io { path: relative.to_string(), error: "a test holds it".to_string() })
+            }
+            Some((reads @ 1.., _)) => {
+                *reads -= 1;
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Holds the folder for this process ([`lock`]), trying for `wait`; none while another process holds it to the end.
     ///
     /// # Errors
@@ -1569,6 +1622,8 @@ impl DataRoot {
     /// Windows refuses a file for the moment in which another takes its place, though both are whole: read then, a file that is
     /// there would be none. So it is asked again for a moment (B1413). What another program holds is refused after it, as before.
     pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
+        #[cfg(feature = "testing")]
+        self.refuses(relative)?;
         let once = || {
             let path = self.inside(relative)?;
             fs::read(&path).map_err(|error| io(&path, &error))

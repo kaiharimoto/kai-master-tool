@@ -192,9 +192,7 @@ impl Effects {
     /// The asked list as it is to be changed: what its file holds now, which a sync may have brought since the library was read.
     /// One that is there and cannot be read is never written over.
     fn asked_now(&mut self, app: &App) -> Result<FxAsked, String> {
-        let there = |root: &neue_profile::DataRoot| {
-            root.file_path(&format!("{FOLDER}/{ASKED}")).is_ok_and(|path| path.exists())
-        };
+        let there = |root: &neue_profile::DataRoot| !root.is_none(&format!("{FOLDER}/{ASKED}"));
         let Some(root) = app.folder.as_ref().filter(|root| there(root)) else { return Ok(self.shelf.asked.clone()) };
         let read = text(root, ASKED);
         let read = read.and_then(|text| kotlinx::decode::<FxAsked>(&text, &fx_library::JSON).ok());

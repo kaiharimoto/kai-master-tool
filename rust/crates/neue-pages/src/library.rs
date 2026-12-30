@@ -1008,23 +1008,34 @@ pub fn versions(root: &DataRoot, id: &str) -> Vec<DeckVersion> {
 
 /// The same, given up between two files once `hurries`: none then.
 pub(crate) fn versions_unless(hurries: &AtomicBool, root: &DataRoot, id: &str) -> Option<Vec<DeckVersion>> {
-    let read = |file: &String| {
+    read_versions(hurries, root, id).map(|(all, _)| all)
+}
+
+/// The same for whoever writes another: none too where one is there and is not handed over now. Taken for none it would be made again over
+/// itself, its label, its date and what it came from gone, or left out of what the next one came from (B1420). The next save makes it.
+fn every_version(hurries: &AtomicBool, root: &DataRoot, id: &str) -> Option<Vec<DeckVersion>> {
+    read_versions(hurries, root, id).filter(|(_, whole)| *whole).map(|(all, _)| all)
+}
+
+/// The versions that read, and whether every file of them was handed over.
+fn read_versions(hurries: &AtomicBool, root: &DataRoot, id: &str) -> Option<(Vec<DeckVersion>, bool)> {
+    let folder = deck_versions::dir(id);
+    let (files, mut whole) =
+        root.files(&folder).map_or_else(|_| (Vec::new(), root.is_none(&folder)), |all| (all, true));
+    let mut all = Vec::new();
+    for file in files.iter().filter(|f| f.strip_suffix(".json").is_some()) {
+        // What was read of them before is not all of them.
         if hurries.load(Ordering::SeqCst) {
             return None;
         }
-        let text = String::from_utf8(root.read(file).ok()?).ok()?;
-        deck_versions::decode(&text)
-    };
-    let mut all: Vec<DeckVersion> = root
-        .files(&deck_versions::dir(id))
-        .unwrap_or_default()
-        .iter()
-        .filter(|f| f.strip_suffix(".json").is_some())
-        .filter_map(read)
-        .collect();
+        match root.read(file) {
+            // One that a power cut left short says nothing, and is made again.
+            Ok(bytes) => all.extend(String::from_utf8(bytes).ok().and_then(|text| deck_versions::decode(&text))),
+            Err(_) => whole &= root.is_none(file),
+        }
+    }
     all.sort_by_key(|v| v.at);
-    // What was read of them before is not all of them.
-    (!hurries.load(Ordering::SeqCst)).then_some(all)
+    (!hurries.load(Ordering::SeqCst)).then_some((all, whole))
 }
 
 /// Whether the app closes on a drive that is slow, where no version of a deck is waited for.
@@ -1068,7 +1079,7 @@ fn versioned(
     if saved.deck.main.is_empty() || holds(root, saved, cards) {
         return None;
     }
-    let made = deck_versions::next(&versions_unless(hurries, root, saved.deck_id)?, saved, cards)?;
+    let made = deck_versions::next(&every_version(hurries, root, saved.deck_id)?, saved, cards)?;
     Some((deck_versions::path(&made.deck_id, &made.print), deck_versions::encode(&made).ok()?))
 }
 

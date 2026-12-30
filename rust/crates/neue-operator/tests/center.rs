@@ -338,6 +338,38 @@ fn a_missed_check_in_is_said_once_and_stays_until_it_is_dismissed() {
     assert!(next.view().missed.is_empty());
 }
 
+/// The readers held for a moment are not begun again over, and are read by the next call (B1423).
+#[test]
+fn readers_that_cannot_be_read_now_are_kept() {
+    let place = Place::new();
+    place.write("operator/readers.json", r#"{"other":{"cursor":7,"at":1,"every":5}}"#);
+    let tools = Tools::new(Arc::clone(&place.center()) as Arc<dyn Desk>, Arc::default());
+    let names =
+        || operator_inbox::read_readers(place.read("operator/readers.json").as_deref()).0.into_iter().map(|(n, _)| n);
+    place.root.refuse("operator/readers.json", 1);
+    ask(&tools, names::HELLO, r#"{"reader":"reader-1"}"#);
+    assert!(names().any(|name| name == "other"));
+    ask(&tools, names::HELLO, r#"{"reader":"reader-1"}"#);
+    assert_eq!(names().collect::<Vec<_>>(), ["other", "reader-1"]);
+}
+
+/// A log past its limit that cannot be put aside now grows until it can (B1423).
+#[test]
+fn a_log_that_cannot_be_put_aside_is_not_let_go_of() {
+    let place = Place::new();
+    let center = place.center();
+    let old = "x".repeat(usize::try_from(operator_log::LIMIT).expect("a length")) + "\n";
+    place.write("operator/log.jsonl", &old);
+    let call = || Desk::called(&*center, OperatorCall::new(now(), "here", "127.0.0.1", names::CREW));
+    let long = |name: &str| place.read(name).map_or(0, |text| text.len());
+    place.root.refuse("operator/log.jsonl", u32::MAX);
+    call();
+    assert!(long("operator/log.jsonl") > old.len(), "it is gone");
+    place.root.refuse("operator/log.jsonl", 0);
+    call();
+    assert!(long("operator/log.1.jsonl") > old.len() && long("operator/log.jsonl") < 1_000);
+}
+
 // ---- The inbox and its waits -------------------------------------------------------------------------------------------
 
 #[test]

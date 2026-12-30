@@ -821,7 +821,7 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     memory::took(root, &before, vec![("decks/a.json".to_string(), version(was.at - 1))]);
     let resumed = |state: &SyncState| {
         let mut state = state.clone();
-        assert!(memory::resume(root, &mut state, "here", &mark).is_some());
+        assert!(memory::resume(root, &mut state, "here", &mark).expect("read").is_some());
         state.items.0
     };
     assert_eq!(resumed(&kept), kept.items.0);
@@ -2146,13 +2146,13 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
 fn what_was_agreed_is_one_places_and_one_librarys() {
     let pair = Pair::new();
     let root = &pair.desk.root;
-    let fresh = memory::read(root, "folder:/a", "m1", false);
+    let fresh = memory::read(root, "folder:/a", "m1", false).expect("read");
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
     memory::write(root, &state, "folder:/a", ("m0", "m1"), &[], || Ok(true)).expect("written");
-    assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
+    assert_eq!(memory::read(root, "folder:/a", "m1", false).as_ref(), Ok(&state));
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
-        let other = memory::read(root, place, mark, false);
+        let other = memory::read(root, place, mark, false).expect("read");
         assert_eq!((other.device, other.last_sync), (state.device.clone(), 0), "its name is kept");
     }
 }
@@ -2516,9 +2516,10 @@ fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
     pair.settle();
     pair.desk.drop_deck("a");
     pair.sync(&pair.desk);
-    // As on a full disk, where a file can go and no word be written.
+    // As on a disk that filled up once the sync had begun, where a file can go and no word be written.
     let taken = pair.phone.dir.path().join("data/sync/taken.jsonl");
-    std::fs::create_dir(&taken).expect("in the way");
+    let at = taken.clone();
+    pair.phone.meanwhile.replace(Some(Box::new(move |_: &Device| std::fs::create_dir(&at).expect("in the way"))));
     let why = pair.phone.sync(&pair.place()).expect_err("not written down").to_string();
     assert!(why.starts_with("What was synced could not be written down"), "{why}");
     assert_eq!(pair.phone.decks(), ["Fern", "Moss"]);

@@ -187,7 +187,7 @@ impl<'b, 'c> Table<'b, 'c> {
     /// What the file holds now; none where there is none, or one with nothing in it. One that does not read (torn, or a newer
     /// version's) is not taken for none, and is not written over.
     fn there(&self) -> Result<Option<ShootoutLog>, String> {
-        if self.root.file_path(&self.path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
+        if self.root.is_none(&self.path) {
             return Ok(None);
         }
         let bytes = self.root.read(&self.path).map_err(|why| why.to_string())?;

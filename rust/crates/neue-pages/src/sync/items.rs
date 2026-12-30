@@ -130,6 +130,8 @@ pub(super) struct Items<'a> {
     pub agrees: RefCell<Option<memory::Over>>,
     /// The deletions that a sync that ended early wrote down, and may not have done.
     pub undone: RefCell<Vec<Undone>>,
+    /// The times of this device's lists that earlier syncs put into the store and may not have ended after ([`memory::lists`]).
+    pub lists: RefCell<String>,
     /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
     passed: RefCell<HashSet<String>>,
     /// The folders as the sync began with them.
@@ -169,6 +171,7 @@ impl<'a> Items<'a> {
             art: Cell::default(),
             agrees: RefCell::default(),
             undone: RefCell::default(),
+            lists: RefCell::default(),
             passed: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
@@ -241,7 +244,8 @@ impl<'a> Items<'a> {
                 out.insert(path, item);
             }
         }
-        if self.stores.borrow().as_ref().is_some_and(|stores| !stores.stand(&self.root)) {
+        let stand = self.stores.borrow().as_ref().map_or(Ok(true), |stores| stores.stand(&self.root));
+        if !stand.map_err(SyncError::Said)? {
             return Err(SyncError::said("A folder on this device changed while it was read. Sync again."));
         }
         Ok(out)
@@ -778,7 +782,7 @@ impl SyncLocal for Items<'_> {
     }
 
     fn published(&self, at: i64) -> bool {
-        memory::published(&self.root, at)
+        memory::published(&self.lists.borrow(), at)
     }
 
     fn took(&self, path: &str, version: &Version) {
