@@ -758,4 +758,6 @@ seminar's speech stops a rule only by a plain instruction. That commit is read a
 
 **129, the build (`3ad439e763`): one must, then yes.** *Read it* pressed before the new report is laid out opens the night before. All else read and right.
 
-Expected: 129's mend, the build of asking first, 133's kept answers rewritten, the scripted night.
+**133, the kept answers: yes** (`d182d4e739` with `6f7eb412c0`, `d9c5cf2fe5`, `f9385fa107`). All of 133 that was sent is read.
+
+Expected: 129's mend, the build of asking first, the scripted night.
