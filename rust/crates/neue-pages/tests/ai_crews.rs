@@ -406,9 +406,17 @@ fn a_start_that_begins_nothing_keeps_its_brief() {
     assert_eq!(acts.done(), ["start Read the lanterns|look-only|20"]);
     assert!(w.says("Read the lanterns"), "the brief stays");
     acts.at(|kept| kept.refuses = None);
+    // This computer is kept awake where that is chosen here, and that is said before the swarm begins.
+    assert!(w.mentions("The screen may still turn off."));
+    w.click("ai:start:awake:0");
+    assert!(acts.done().is_empty(), "nothing is chosen before Start");
     w.click("ai:start:start");
     until(&mut w, "it is begun", |w| !w.has("ai:start:start"));
-    assert_eq!(acts.done().len(), 1);
+    assert_eq!(acts.done(), ["kept awake true", "start Read the lanterns|look-only|20"]);
+    // The next one begins on what was chosen last, and off is off.
+    start::open(&mut w.hands.app, None);
+    w.hands.lay_out();
+    w.is_set(&[("tm", "On")]);
 }
 
 /// Summed up by the run and not by the page: what the panel asks for, and what it says came of it.
