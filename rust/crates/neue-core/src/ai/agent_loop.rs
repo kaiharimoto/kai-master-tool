@@ -147,6 +147,18 @@ pub trait ModelBackend {
         inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()>;
+
+    /// [`turn`](Self::turn), the run's own tools handed to it as well: a backend whose loop is its own may be asked for them while it
+    /// works, where they are this run's alone and not the app's. Nobody else needs them, and by itself none is run.
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        _tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.turn(request, inbox, emit)
+    }
 }
 
 impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
@@ -165,6 +177,16 @@ impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
         (**self).turn(request, inbox, emit)
+    }
+
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        (**self).turn_with(request, inbox, tools, emit)
     }
 }
 
@@ -362,7 +384,7 @@ impl AgentLoop {
                     Some(f) => Some(&mut **f),
                     None => None,
                 };
-                backend.turn(&asked, inbox, &mut |event| match event {
+                backend.turn_with(&asked, inbox, tools, &mut |event| match event {
                     BackendEvent::TextDelta(text) => {
                         said = true;
                         emit(AgentEvent::Text(text))

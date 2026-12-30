@@ -450,6 +450,78 @@ fn a_seats_conversation_only_ever_grows_at_its_end() {
     assert_eq!(kept, 12, "the record keeps every turn");
 }
 
+/// What a program was asked: the conversation it was to go on with, its rounds, and what the tools it asked for answered.
+type AskedOf = Rc<RefCell<Vec<(Option<String>, Option<i32>, String)>>>;
+
+/// A program that goes round by itself and keeps the conversation, a new one whenever it is given none.
+struct Program(AskedOf);
+
+impl ModelBackend for Program {
+    fn runs_own_loop(&self) -> bool {
+        true
+    }
+
+    fn turn(
+        &mut self,
+        _: &TurnRequest,
+        _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        _: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        panic!("it is asked with its seat's tools")
+    }
+
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let call = ToolUse {
+            id: "c".into(),
+            name: "duel_state".into(),
+            input: Object::default(),
+            extra: None,
+            extra_from: String::new(),
+        };
+        let answer = tools.run(&call).expect("run").content;
+        let n = self.0.borrow().len();
+        self.0.borrow_mut().push((request.resume.clone(), request.max_turns, answer));
+        emit(BackendEvent::Session(request.resume.clone().unwrap_or_else(|| format!("k{n}"))))?;
+        emit(BackendEvent::Finished {
+            stop: StopReason::End,
+            turn: Some(ChatTurn::assistant("Passing.", 0)),
+            usage: None,
+            text: String::new(),
+            served: String::new(),
+        })
+    }
+}
+
+/// A plan's program asks its seat's tools itself, goes round no oftener than the match would, and goes on with one conversation until
+/// a new page is begun: then with another, or the page would not be all it is sent.
+#[test]
+fn a_program_goes_on_with_its_own_conversation_a_page_at_a_time() {
+    let asked: AskedOf = Rc::default();
+    let ask = Asking { system: "system".into(), steps: 4, budget: 8_000, ..Asking::default() };
+    let mut player = AgentPlayer::new(Box::new(Program(asked.clone())), ask, Rc::new(|| 0), AiSession::new("s"));
+    let mut pages = vec![0];
+    for i in 0..6 {
+        player.cue(&format!("[cue {i}]\n{}", "the table ".repeat(400)), &mut Yes).expect("an answer");
+        if player.sent()[0].text().starts_with(ai_match::NEW_PAGE) && player.sent().len() == 2 {
+            pages.push(i);
+        }
+    }
+    let asked = asked.borrow();
+    assert!(asked.iter().any(|(resume, ..)| resume.is_some()), "it goes on with one: {asked:?}");
+    assert!(pages.len() > 1 && asked.iter().all(|(_, rounds, answer)| *rounds == Some(4) && answer == "ok"));
+    for (i, (resume, ..)) in asked.iter().enumerate() {
+        let page = *pages.iter().rfind(|page| **page <= i).expect("a page");
+        let expected = (page != i).then(|| format!("k{page}"));
+        assert_eq!(*resume, expected, "cue {i} of pages {pages:?}");
+    }
+}
+
 // ---- MatchCommunicationTest -----------------------------------------------------------------------------------------
 
 #[test]
