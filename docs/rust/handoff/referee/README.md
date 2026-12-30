@@ -79,7 +79,7 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
    ```
 
    Twenty-one answers are written: `duel-stores` 1, `ladder-book` 9, `match-run` 2, `search-versions` 2, `search-worlds` 2, one in each of the others but
-   `match-series` and `search-ratings`, which step 2 alone makes whole. The whole run must then say `parity: 407 lanes, 69308 cases, 0 differing` (the numbers of
+   `match-series` and `search-ratings`, which step 2 alone makes whole. The whole run must then say `parity: 407 lanes, 71714 cases, 0 differing` (the numbers of
    that base). Before steps 2 and 3 it says 69 differing, in those twelve lanes and in no other.
 4. **The evening and the hands**: `cargo run --release -p xtask -- duel-gate --out r.txt`, read, then `duel-gate --write` (12 minutes on four threads),
    and `duel-gate --hands --write`. The evening's print here was `1981cb6951a4e245`; the hands' was `3d65c122e156b3fe`, 100 of the 1,000 tables not as kept (patches 14 and 16).
@@ -101,7 +101,7 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
 
 2 and 3 were played through here with a `fixtures/SWITCHED` of my own, and put back.
 
-## What was seen with all of them in, on that base
+## What was seen with all of them in, on the base of 26 December
 
 **The evening, all thousand duels** (`duel-gate --rules`, 13 minutes): 0 rules of the game broken with nothing let by as known, and no link left unresolved. 32 times the
 table chose other materials for a player.
@@ -130,4 +130,5 @@ guessing the other hand helps (4 to 2, p 0.343), or that Strong does.
 - In a match a Set monster is turned up though such an unwritten card may have negated the attack (patch 22): the match's table holds no book of the written effects.
 - In a match the first answer is still taken for the other player's choice (B57), and materials are chosen again there only, not at a person's table.
 - Several Field Spells picked and Set at once are not told of B1192.
-- Each patch was tested as it was made and the whole set at the end; after they were put in their last order, and on this base, only the end was built.
+- On `f3272875cc` each patch was tried by itself: clippy clean, its test passing with it and failing (or not building) without it, but for 19, which is tests alone. Steps 2 and 3
+  were played there too and put back. Steps 4 and 6, the evening, the hands and the ladder, are of the base of 26 December: their numbers above were not played again.

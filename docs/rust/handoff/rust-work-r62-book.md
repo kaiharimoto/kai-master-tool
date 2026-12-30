@@ -492,14 +492,15 @@ guide's book among them. The red team's points it answers are B4, B6 and B8.
   finder's points, drawn toward an ordinary mistake's 10 as if that many more had been counted, and never under half or over twice.
   What nobody counted weighs nothing either way.
 - **What a rating rests on** (`rate/proved.rs`): what a run or the person's own word proves, whole; a named source by half where no run could prove
-  it; nothing otherwise. A principle counts by the proven entries it names, each once. Forty of any content rate 0 now, where four rated 100 %.
+  it, and all of a plan's sources together never past half of it; nothing otherwise, nor for what a run spoke against. The same line written twice is one. A principle counts by the proven entries it names, each once. Forty of any content rate 0 now, where four rated 100 %.
 - **What was counted** (`rate/counted.rs`): the Mapper's openings, the person's decisions judged, their games. Nothing of an exam.
 - **What a worker is told** (`brief.rs`): the part, the planner's target and reason, the person's marks and words, what the app counted, what was refused.
-  A reason is one line, marked as the planner's, and gives no permission.
+  A reason is one line, said to be the planner's, a model's and not the owner's, and gives no permission.
 - **A chapter** (`keep/chapter.rs`): an ordinary draft over `guide:<deck>`, one chapter whole. It names the proven entries it teaches, with a print of
   their words; one that changed or fell refuses it, and so does a card that is neither in the deck nor in one of them. The
   campaign writes over its own chapters as it left them (`ai/swarm/gates-<deck>/taught.json`: backed up, deleted with the deck, never synced). A chapter the person or
-  another writer made or changed waits for the person, whatever an advisor says.
+  another writer made or changed waits for the person, whatever an advisor says; so does one with their open suggestion, note, highlight or tick on it, asked again as it
+  lands, and one whose state beforehand does not read. Kept over their own by the person, it is theirs still (`Taught::theirs`). Taken back, what was only planned stands planned again.
 - **The units** (`neue-ai/src/swarm/`): seven kinds run, with `study-plan`, `decisions` and `chapter` new. A unit's decisions and rulings are measured by
   `playbook_check` where the person played them, and again at a Keep (`Home::prove`); without a proof they are refused or taken back.
 - **The tool** (`neue-pages/src/tools/guide.rs`): under a campaign `reader_guide` reads as before and writes one chapter, into the draft. A worker on chapters
@@ -508,9 +509,12 @@ guide's book among them. The red team's points it answers are B4, B6 and B8.
 **The goal** (127): `brief::For::goal` is empty until `hunt/ai`'s form has its reader's yes. Then it is `judge::brief` of the open goal whose part is
 the unit's (they name parts as `rate/parts.rs` does), and `Home` gets one more read.
 
-**Checked.** `swarm_studies.rs` (26), `neue-ai`'s swarm, crews and law tests, `neue-pages`' `ai_swarm`, `tools_learn`, `tools_crews` and laws, the backup's, coverage, clippy.
+**Checked.** `swarm_studies.rs` (27), `neue-ai`'s swarm, crews and law tests, `neue-pages`' `ai_swarm`, `tools_learn`, `tools_crews` and laws, the backup's, coverage, clippy.
 The lanes `swarm-rate`, `swarm-campaign` and `ai-words` answer otherwise on purpose and were written by the Rust app. No test that reads Kotlin's source
 moved. In `coverage.rs` the new names stand as Rust's own.
+
+**Reviewer A's first reading** (30 December): eleven points, all mended, and the nine faults no test saw have one each. A deck is rare by its share alone,
+never by what a mistake there costs; a chapter the person took out of the guide teaches nobody, and is not written again.
 
 **Left out, knowingly.** Rulings have no part of their own, for nothing says how often one comes up. `teach-back`, `series` and `map` units still
 do not run. A decision is measured at the person's own replays only: with none kept, the unit has nothing to measure at and is not chosen.
