@@ -1627,8 +1627,34 @@ fn an_edit_beside_the_question_of_a_damaged_backup_is_neither_held_up_nor_lost()
         assert_eq!(stands, if yes { ("There", 1, false) } else { ("Marsh Choir", 2, true) });
         assert!(!backups::restoring(&window.hands.app));
         assert_eq!(window.deck("g2").entry.name, stands.0);
-        assert_eq!(kept(&window).len(), usize::from(yes), "of how things were, the edit with them");
+        let held = kept(&window);
+        assert_eq!(held.len(), usize::from(yes));
+        // The edit is in the backup of how things were: it is nowhere else once the rest is over it.
+        for entry in held {
+            let root = window.hands.app.folder.clone().expect("a folder");
+            let bytes = root.read(&format!("backups/{}", entry.file)).expect("its bytes");
+            let backup = neue_store::backup::read(&bytes).expect("it reads");
+            let (_, g2) = backup.entries().find(|(name, _)| *name == "decks/g2.json").expect("the deck");
+            let g2: serde_json::Value = serde_json::from_slice(g2).expect("a deck");
+            assert_eq!((g2["name"].as_str(), g2["main"].as_array().map(Vec::len)), (Some("Marsh Choir"), Some(2)));
+        }
     }
+}
+
+/// A table opened to another device while the question of a damaged backup stands is left first, as with a whole one.
+#[test]
+fn the_rest_of_a_damaged_backup_waits_for_an_open_table_to_be_left() {
+    let two = r#"{"id":"g2","name":"There","main":[900000001]}"#;
+    let mut hurt = zipped(&[("decks/g1.json", r#"{"id":"g1"}"#), ("decks/g2.json", two), ("manifest.json", MANIFEST)]);
+    hurt[43 + 5] ^= 0x55;
+    let mut window = desk();
+    window.keep("g2", "Marsh Choir", &[4, 5, 6], None);
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), hurt);
+    window.settled();
+    window.hands.app.with(|duels: &mut Duels, _| duels.net.role = Some(neue_pages::pages::duel::net::Role::Host));
+    window.click("hurt:yes");
+    assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+    assert_eq!((window.deck("g2").entry.name.as_str(), kept(&window).len()), ("Marsh Choir", 0));
 }
 
 /// B1004: a backup whose list of entries was cut off at its end is read entry by entry, as Kotlin reads every one.
