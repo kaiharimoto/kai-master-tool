@@ -279,6 +279,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         3,
         "for the library's thread or whoever holds its file, no longer than whoever waits said",
     ),
+    (
+        "neue-store/src/start.rs",
+        1,
+        "for whoever holds the app's own word of who was here last to let it go, five times at most, a twenty-fifth of a second apart",
+    ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
     ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
