@@ -81,6 +81,12 @@ impl Told {
         self.all.push((held, None));
     }
 
+    /// Whether `held`, heard at `now`, undoes what was typed since: an older telling come back, or what was `known` already while the
+    /// field `stands` otherwise. A moment's keys are heard before what the input method says, and it was told of none of them yet.
+    pub fn undoes(&self, held: &Held, known: &Held, stands: Option<&Held>, now: i64) -> bool {
+        self.is_late(held, now) || (held == known && stands.is_some_and(|stands| stands != held))
+    }
+
     /// Whether `held`, heard at `now`, is an older telling come back.
     pub fn is_late(&self, held: &Held, now: i64) -> bool {
         let last = self.all.last().is_some_and(|(told, _)| told == held);
@@ -134,6 +140,18 @@ mod tests {
         // The same words come to stand again: not late.
         told.told(held("htt", 3, 3), 120);
         assert!(!told.is_late(&held("htt", 3, 3), 121) && told.is_late(&held("http", 4, 4), 121));
+    }
+
+    /// The field is tapped and told of, empty; the next frame hears two letters, and then the input method begun anew with nothing in it.
+    #[test]
+    fn what_was_known_already_undoes_no_letter_of_the_same_moment() {
+        let (nothing, typed) = (held("", 0, 0), held("ht", 2, 2));
+        let mut told = Told::default();
+        told.told(nothing.clone(), 100);
+        assert!(!told.is_late(&nothing, 110), "it is the last telling, and so not an older one");
+        assert!(told.undoes(&nothing, &nothing, Some(&typed), 110));
+        assert!(!told.undoes(&nothing, &nothing, Some(&nothing), 110), "nothing was typed");
+        assert!(!told.undoes(&held("a", 1, 1), &nothing, Some(&nothing), 110), "the person's");
     }
 
     #[test]

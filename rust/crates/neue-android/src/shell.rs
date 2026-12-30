@@ -1076,6 +1076,10 @@ impl Shell {
         if mouse {
             return self.mouse(motion, (left, top));
         }
+        // An accent waits for a letter of the field it was typed in.
+        if action == MotionAction::Down {
+            self.accent = None;
+        }
         let mut fingers = Vec::new();
         for pointer in motion.pointers() {
             let at = (pointer.x() - left as f32, pointer.y() - top as f32);
@@ -1193,7 +1197,12 @@ impl Shell {
         let (ctrl, shift, alt) = keys::modifiers(meta);
         let types = types.filter(|_| !ctrl);
         if self.host.companion.as_ref().is_some_and(|open| open.field.is_some()) && !ctrl && name != Some("escape") {
-            self.companion_key(name, types);
+            // Enter ends the field, as the soft keyboard's own does.
+            if name == Some("enter") {
+                self.let_go_of_keys();
+            } else {
+                self.companion_key(name, types);
+            }
             return;
         }
         // Never what a key or a password is, which each of its letters would tell.
@@ -1237,8 +1246,10 @@ impl Shell {
                 let made = accent.and_then(|accent| map.get_dead_char(accent, letter).ok().flatten());
                 Some(made.unwrap_or(letter)).filter(|letter| !letter.is_control())
             }
+            // With Alt or Control it is a shortcut's key, and waits for no letter.
             Ok(KeyMapChar::CombiningAccent(accent)) => {
-                self.accent = Some(accent);
+                let (ctrl, _, alt) = keys::modifiers(key.meta_state().0);
+                self.accent = (!ctrl && (!alt || keys::writes(key.meta_state().0))).then_some(accent);
                 None
             }
             _ => None,
@@ -1280,7 +1291,8 @@ impl Shell {
         let caret = text::byte(&state.text, state.selection.end);
         let from = text::byte(&state.text, state.selection.start);
         let held = (state.text.clone(), (from.min(caret), from.max(caret)));
-        if self.told.is_late(&held, self.host.now()) {
+        let stands = self.keys().map(|(_, text, caret)| (text.to_string(), caret));
+        if self.told.undoes(&held, &self.held, stands.as_ref(), self.host.now()) {
             say(IME, "what it was told before came back: nothing is written of it");
             return InputStatus::Handled;
         }
