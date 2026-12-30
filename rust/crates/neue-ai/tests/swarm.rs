@@ -2542,6 +2542,11 @@ fn claude_is_told_that_a_campaign_paused_rests_and_ended() {
         heard.iter().all(|w| w.starts_with(&format!("Campaign {} paused: ", c.id)) && w.contains("404")),
         "{heard:?}"
     );
+    // The person's own pause over it is the one Claude may not go on from, so it is told, and once.
+    let was = heard.len();
+    bed.swarms.pause(&c.id).expect("written");
+    bed.swarms.pause(&c.id).expect("written");
+    assert_eq!(told(&bed, &c)[was..], [format!("Campaign {} paused: by the person", c.id)]);
 }
 
 /// Claude is told that a part rests, and nothing of Claude's takes it up again: a mark of its own, or a pause and a Go on, would let
