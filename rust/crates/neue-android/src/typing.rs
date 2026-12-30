@@ -93,6 +93,11 @@ impl<F: Clone + PartialEq> Typing<F> {
         self.last
     }
 
+    /// The field the telling `number` was of; none for one of long ago.
+    pub fn field_of(&self, number: i64) -> Option<&F> {
+        self.all.iter().find(|told| told.number == number).map(|told| &told.field)
+    }
+
     /// The field of the last telling.
     pub fn field(&self) -> Option<&F> {
         self.all.back().map(|told| &told.field)

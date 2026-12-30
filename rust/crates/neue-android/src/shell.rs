@@ -1306,13 +1306,30 @@ impl Shell {
         Some(((keys, name), held))
     }
 
-    /// What the input method said, written in the field it is of.
+    /// What the input method said, written in the field it is of. The log has what became of it, and how long it is; of a key's or a
+    /// password's field, or of a word that may be one's, nothing.
     fn wrote(&mut self, said: &Said) {
         if self.measure().is_none() {
             return;
         }
         let Some((field, stands)) = self.stands() else { return };
+        let open = |of: &Named| of.0 != Keys::Secret;
+        let tells = open(&field) && self.tellings.field_of(said.telling).is_some_and(open);
         let became = self.tellings.hears(said, &field, &stands);
+        if tells {
+            let (letters, caret) = (said.held.0.chars().count(), said.held.0[..said.held.1.1].chars().count());
+            let making = said.composing.map_or(0, |(from, to)| said.held.0[from..to].chars().count());
+            let became = match &became {
+                Became::Heard => "as it holds what it was told".to_string(),
+                Became::Nothing => "nothing new".to_string(),
+                Became::Written((text, _), _) => format!("written, now {} letters", text.chars().count()),
+                Became::Gone => "of a field before".to_string(),
+            };
+            say(
+                IME,
+                &format!("said after {}: {letters} letters, caret {caret}, making {making}: {became}", said.telling),
+            );
+        }
         let Became::Written((text, (from, at)), composing) = became else { return };
         if self.host.companion.is_some() {
             if !self.host.companion_typed(&text, at, composing) {
@@ -1386,6 +1403,10 @@ impl Shell {
         }
         if let Err(why) = platform::ask(&self.app, what::TELLS, text, &of) {
             say(IME, &format!("the input method is not told: {why}"));
+        }
+        if keys != Keys::Secret {
+            let letters = |to: usize| text[..to.min(text.len())].chars().count();
+            say(IME, &format!("told {telling}: {} letters, caret {}", letters(text.len()), letters(*to)));
         }
         if fresh {
             say(IME, &format!("keyboard asked for: {keys:?} has the keys"));
