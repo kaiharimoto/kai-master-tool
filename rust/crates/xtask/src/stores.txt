@@ -92,7 +92,7 @@ ai/predictions.json | Chances Ai gave, and how they came out | opened | neue-pag
 ai/feedback.jsonl | Good, not good and not now | opened | neue-pages/src/ai/feedback.rs :: root.append
   core/ai/feedback/Feedback.kt : feedback.jsonl
 ai/questions/*.json | What Ai asked and waits for the person's yes or no on, and their answers | format | neue-core/src/ai/questions/tray.rs :: "questions"
-ai/nights/*/*.json | What a night of Ai's work came to for a deck | format | neue-core/src/ai/report/night/report.rs :: "nights"
+ai/nights/*/*.json | What a night of Ai's work came to for a deck | opened | neue-ai/src/nights.rs :: fn reports
 ai/traces/*.jsonl | What each run of Ai did and cost | opened | neue-ai/src/traces.rs :: run_trace::file
   core/ai/trace/RunTrace.kt : *.jsonl
   neue/platform/Diagnostics.kt : @"ai/${TraceBook.FOLDER}"
