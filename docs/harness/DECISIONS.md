@@ -2089,3 +2089,5 @@ decisions are at the top of each section, each with its date (UTC).
   for this commit, and the next one is asked again.
 - **30 December, 12:00 UTC. B1431 is open again, and the four runs on `a53313c9a` cannot let a release go.** On Android 16 the walk of the update lost letters from the middle of a name, where it was green before the mend: a slow device says late what it was told before, and the mend counts that late only for half a
   second. The next mend goes by order in place of time, and is held by a model with thousands of drawn delays, not by three cases made by hand. The runs go on to their end for what else they have to say; the four begin anew on the commit that has the mend.
+- **30 December, 12:20 UTC. Android's walk fell on the tablet by its own hand** (run 52732730148, job 163218801148): it read the open deck's name the moment a note stood there and as many cards were counted, which the deck before it had too. Its own last line says the copy had come ("Lantern Parade, 72 cards"). It waits for the name now. On
+  the phone the same walk was green.
