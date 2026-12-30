@@ -3,8 +3,7 @@
 Begun again from the lead's `78dc1dadc1` on 30 December. What is under the next heading of this size is older work of this branch, joined long ago or
 handed over.
 
-**Where it stands: both forms and the build of the first have critic A's yes**, the last once the kept answers are written and the whole parity has run. The build of the
-second waits for critic A's reading.
+**Where it stands: both forms and both builds have critic A's yes**, and what it asked for beside them is in.
 
 | Form | File | Its tests |
 | --- | --- | --- |
@@ -60,6 +59,8 @@ second waits for critic A's reading.
 - **What does not read is named**, a whole file or a line of one, and what stands beside it is counted. Only a last line still being written is passed by in silence.
 - **The window**, `ai/weak/mod.rs` and `words.rs`: outcomes, then effort, then what proven things cost, then what is not counted and why. A line names two files, and all of
   them on a press.
+- **Next to nothing**: a line of which less than one was surely lost, of those of its own days (`Weak::slight`), waits on a press at its group's end. A phone names a line's
+  files on a press of their own.
 - **The switch**, Settings, Ai's runs, *What is weak*; its list is there only while it is on. It is kept in `ai/better/device.json`, which `backup::paths::ai_private` keeps
   out of a sync and a backup, so it is off on every device until somebody turns it on there. Kotlin has no word for that path; no lane asks it of one.
 - **Ai's own seat** at this device's table is read off the duels' records here, since the ledger of games has none of them: only where Ai played its seat itself, so not the

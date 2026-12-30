@@ -6,7 +6,7 @@ use neue_core::ai::chat::{MODE_CHAT, MODE_TUNE};
 use neue_core::ai::trace::run_trace;
 
 /// Where there is no line.
-pub(super) const NONE: &str = "Nothing that is recorded shows a loss that is more than chance.";
+pub(super) const NONE: &str = "Nothing recorded was lost, but for games that went about even.";
 
 pub(super) fn group(group: Group) -> &'static str {
     match group {
@@ -51,12 +51,33 @@ fn about(about: &About, named: &dyn Fn(&str) -> Option<String>, assistant: &str)
 }
 
 pub(super) fn title(line: &Weak, named: &dyn Fn(&str) -> Option<String>, assistant: &str) -> String {
-    let what = kind(line.kind);
+    // A deck's games are the person's, who lost them; Ai's own seat is said for itself.
+    let yours = line.kind == Kind::GameLost && matches!(line.about, About::Deck(..));
+    let what = if yours { "Your games lost" } else { kind(line.kind) };
     about(&line.about, named, assistant).map_or_else(|| what.to_string(), |about| format!("{what}: {about}"))
 }
 
 pub(super) fn count(line: &Weak) -> String {
     format!("{} of {} in {} days", line.lost, line.of, line.kind.days())
+}
+
+/// The lines that are next to nothing, `many` of them, shown or to be shown.
+pub(super) fn small(many: usize, shown: bool) -> String {
+    match (shown, many) {
+        (true, _) => "Hide the smaller ones".to_string(),
+        (false, 1) => "1 smaller one".to_string(),
+        (false, n) => format!("{n} smaller ones"),
+    }
+}
+
+/// What names a line's files, or no more than the `few` that stand by themselves.
+pub(super) fn naming(all: bool, few: usize) -> &'static str {
+    match (all, few) {
+        (true, 0) => "Hide the files",
+        (true, _) => "Name fewer",
+        (false, 0) => "Name the files",
+        (false, _) => "Name every file",
+    }
 }
 
 /// The first `most` of a line's files, and how many more there are.

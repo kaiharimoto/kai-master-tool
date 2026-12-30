@@ -42,6 +42,10 @@ fn runs_topic(w: &mut Window) {
     let topic = SettingsTopic::Runs;
     w.go(PageId::Settings);
     let place = SettingsTopic::ENTRIES.iter().position(|t| *t == topic).expect("a topic");
+    // A phone keeps its topics behind a press.
+    if w.has("settings:topics") {
+        w.click("settings:topics");
+    }
     w.click(&format!("settings:family:{}", topic.family().ordinal()));
     w.click(&format!("settings:topic:{place}"));
 }
@@ -55,11 +59,20 @@ fn window() -> Window {
     w
 }
 
-/// Turned on, opened, and read.
+/// Turned on, opened, and read, with every line of it shown.
 fn opened(w: &mut Window) {
     w.click(ON);
+    lists(w);
+}
+
+fn lists(w: &mut Window) {
     w.click(LIST);
     crews::until(w, "the list", |w| !w.says("Reading\u{2026}") && w.says("What proven things cost"));
+    for name in ["ai:weak:small:0", "ai:weak:small:1"] {
+        if w.has(name) {
+            w.click(name);
+        }
+    }
 }
 
 /// Every file of the data folder but the library's own, with what it says.
@@ -206,7 +219,7 @@ fn each_record_has_its_line_and_each_line_its_files() {
     opened(&mut w);
     let said = w.said();
     let expect = [
-        ("Games lost: Lantern Parade", "12 of 12 in 56 days", "From neue-rs-store.db"),
+        ("Your games lost: Lantern Parade", "12 of 12 in 56 days", "From neue-rs-store.db"),
         (
             "Games lost: Ai at the table against you",
             "12 of 12 in 56 days",
@@ -230,7 +243,7 @@ fn each_record_has_its_line_and_each_line_its_files() {
     // Outcomes before effort, the most surely lost first in each.
     let order = [
         "What the work came to",
-        "Games lost: Lantern Parade",
+        "Your games lost: Lantern Parade",
         "What it took",
         "Runs that failed or ran out of steps: course",
         "Work that came to nothing: the scout",
@@ -252,6 +265,28 @@ fn each_record_has_its_line_and_each_line_its_files() {
     assert!(all.exact[3] - all.exact[1] >= 40.0, "cut to a line: {:?}", all.exact);
     w.click(&place);
     assert!(!w.mentions("duel/records/r9.json"));
+}
+
+/// Lines that are next to nothing wait on a press at the end of their group, and a phone names a line's files on one.
+#[test]
+fn what_is_next_to_nothing_waits_on_a_press() {
+    let mut w = common::ai::window((Form::Phone { tall: true }, (1080, 9000), 2.625)).0;
+    w.keep("d1", "Lantern Parade", &[0, 1], None);
+    recorded(&mut w);
+    put(&w, "ai/better/device.json", "{\"weak\":true}");
+    runs_topic(&mut w);
+    w.click(LIST);
+    crews::until(&mut w, "the list", |w| w.says("What proven things cost"));
+    let small = "Undone by you or Claude: a crew's write to the guide";
+    assert!(w.says("Your games lost: Lantern Parade") && w.says("5 smaller ones") && w.says("1 smaller one"));
+    assert!(!w.mentions(small) && !w.mentions("neue-rs-store.db"), "{:?}", w.said());
+    w.click("ai:weak:small:0");
+    assert!(w.says(small) && w.says("Hide the smaller ones") && w.says("1 smaller one"), "{:?}", w.said());
+    w.click("ai:weak:files:0");
+    assert!(w.says("From neue-rs-store.db") && w.says("Hide the files"), "{:?}", w.said());
+    w.click("ai:weak:files:0");
+    w.click("ai:weak:small:0");
+    assert!(!w.mentions(small) && !w.mentions("neue-rs-store.db"), "{:?}", w.said());
 }
 
 /// Looking changes nothing: not a record, not a setting.
@@ -307,7 +342,7 @@ fn a_game_in_the_lounge_names_its_record() {
     }
     opened(&mut w);
     let said = w.said();
-    let line = said.iter().position(|s| s == "Games lost: Lantern Parade").unwrap_or_else(|| panic!("{said:?}"));
+    let line = said.iter().position(|s| s == "Your games lost: Lantern Parade").unwrap_or_else(|| panic!("{said:?}"));
     let files = "From duel/records/l0.json, duel/records/l1.json and 10 more files";
     assert_eq!((said[line + 1].as_str(), said[line + 2].as_str()), ("12 of 12 in 56 days", files));
     assert!(!w.mentions(TYPED));
@@ -340,8 +375,7 @@ fn what_does_not_read_is_said() {
     put(&w, "ai/traces/torn.jsonl", &format!("{{\"started\":1,\"mo\n{failed}"));
     put(&w, "ai/sessions/s9.json", "{\"id\":");
     put(&w, "ai/evidence/d1.json", "[{");
-    w.click(LIST);
-    crews::until(&mut w, "the list", |w| w.says("What proven things cost"));
+    lists(&mut w);
     assert!(w.says("4 of 4 in 14 days"), "{:?}", w.said());
     let unread = "Not read, or not whole, so some of it is not counted: ai/evidence/d1.json, ai/sessions/s9.json, ai/traces/torn.jsonl.";
     assert!(w.says(unread), "{:?}", w.said());
@@ -352,7 +386,7 @@ fn what_does_not_read_is_said() {
 fn nothing_recorded_is_said_and_not_taken_for_nothing_lost() {
     let mut w = window();
     opened(&mut w);
-    assert!(w.says("Nothing that is recorded shows a loss that is more than chance."), "{:?}", w.said());
+    assert!(w.says("Nothing recorded was lost, but for games that went about even."), "{:?}", w.said());
     for of in ["A rule for every mistake", "Questions put to you", "Goals"] {
         assert!(w.mentions(&format!("{of} ")) && w.mentions("not kept yet"), "{of}: {:?}", w.said());
     }

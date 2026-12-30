@@ -35,8 +35,13 @@ const OFF: &str = "{\"weak\":false}";
 const CLOSE: &str = "ai:weak:close";
 /// A line's files all named, or the first of them: by its place.
 const FILES: &str = "ai:weak:files:";
-/// How many files a line names by itself.
+/// A group's lines that are next to nothing, shown or not: by its place.
+const SMALL: &str = "ai:weak:small:";
+/// How many files a line names by itself: none on a phone, where they took a third of the page.
 const NAMED: usize = 2;
+
+/// The groups, in the order they stand.
+const GROUPS: [Group; 2] = [Group::Outcome, Group::Effort];
 
 /// Whether the person turned it on here.
 pub(crate) struct Allowed(bool);
@@ -82,6 +87,8 @@ struct List {
     work: Option<Work<Found>>,
     /// The lines whose files are all named.
     open: BTreeSet<usize>,
+    /// The groups whose lines that are next to nothing are shown.
+    small: BTreeSet<Group>,
 }
 
 /// It opened, where the person has turned it on.
@@ -89,7 +96,7 @@ pub(crate) fn open(app: &mut App) {
     if !on(app) {
         return;
     }
-    let mut list = List { found: None, said: None, work: None, open: BTreeSet::new() };
+    let mut list = List { found: None, said: None, work: None, open: BTreeSet::new(), small: BTreeSet::new() };
     match begun(app) {
         Ok(work) => list.work = Some(work),
         Err(why) => list.said = Some(why),
@@ -118,14 +125,22 @@ fn begun(app: &mut App) -> Result<Work<Found>, String> {
 }
 
 impl List {
-    /// A group's lines under its name, each with its place among them all.
+    /// A group's lines under its name, each with its place among them all: those that are next to nothing on a press, at its end.
     fn group(&self, kit: &Kit, app: &App, found: &Found, group: Group) -> Option<Node> {
         let lines = found.lines.iter().enumerate().filter(|(_, line)| line.kind.group() == group);
-        let mut parts: Vec<Node> = lines.map(|(at, line)| self.line(kit, app, at, line)).collect();
-        if parts.is_empty() {
+        let (small, large): (Vec<_>, Vec<_>) = lines.partition(|(_, line)| line.slight());
+        if small.is_empty() && large.is_empty() {
             return None;
         }
-        parts.insert(0, kit.section(words::group(group)));
+        let draw = |(at, line): &(usize, &weak::Weak)| self.line(kit, app, *at, line);
+        let mut parts = vec![kit.section(words::group(group))];
+        parts.extend(large.iter().map(draw));
+        if !small.is_empty() {
+            let shown = self.small.contains(&group);
+            let place = GROUPS.iter().position(|of| *of == group).unwrap_or_default();
+            parts.push(way(kit, &words::small(small.len(), shown), format!("{SMALL}{place}")));
+            parts.extend(small.iter().filter(|_| shown).map(draw));
+        }
         Some(Node::column(kit.px(8.0), Bias::START, parts).with(Modifier::FillMaxWidth))
     }
 
@@ -135,13 +150,26 @@ impl List {
         let title = kit.nu_text(&title, Role::Text, kit.colors.ink, Some(3), TextAlign::Left);
         let all = self.open.contains(&at);
         let mut parts = vec![title, kit.words(&words::count(line), false, true)];
-        parts.push(kit.words(&words::files(&line.files, if all { usize::MAX } else { NAMED }), false, true));
-        if line.files.len() > NAMED {
-            let says = if all { "Name fewer" } else { "Name every file" };
-            let way = kit.action(says, ActionStyle::default()).pressing(Press::new(format!("{FILES}{at}")));
-            parts.push(way.outside(vec![kit.flush_start()]));
+        let named = if app.builder.form.phone() { 0 } else { NAMED };
+        if all || named > 0 {
+            parts.push(kit.words(&words::files(&line.files, if all { usize::MAX } else { named }), false, true));
+        }
+        if line.files.len() > named {
+            parts.push(way(kit, words::naming(all, named), format!("{FILES}{at}")));
         }
         Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
+    }
+}
+
+/// What a press does, in words that stand with the others.
+fn way(kit: &Kit, says: &str, name: String) -> Node {
+    kit.action(says, ActionStyle::default()).pressing(Press::new(name)).outside(vec![kit.flush_start()])
+}
+
+/// One of them turned round.
+fn turned<T: Ord>(all: &mut BTreeSet<T>, one: T) {
+    if !all.remove(&one) {
+        all.insert(one);
     }
 }
 
@@ -152,8 +180,9 @@ impl Dialog for List {
 
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
-            "How {}'s work fell short, counted by the app from what it has recorded on this device. The largest loss comes first: \
-             how much was surely lost, so two of two never stand above forty of a hundred. No model is asked, and nothing is changed.",
+            "How {}'s work fell short, counted by the app from what it has recorded on this device. Your own games stand here too: \
+             they show what a deck's plan came to. The largest loss comes first, by how much was surely lost, so two of two never \
+             stand above forty of a hundred. No model is asked, and nothing is changed.",
             app.assistant()
         ))
     }
@@ -167,8 +196,7 @@ impl Dialog for List {
             return Some(kit.words(self.said.as_deref().unwrap_or("Reading\u{2026}"), false, true));
         };
         let mut parts = Vec::new();
-        parts.extend(self.group(kit, app, found, Group::Outcome));
-        parts.extend(self.group(kit, app, found, Group::Effort));
+        parts.extend(GROUPS.into_iter().filter_map(|group| self.group(kit, app, found, group)));
         if parts.is_empty() {
             parts.push(kit.words(words::NONE, false, true));
         }
@@ -193,10 +221,11 @@ impl Dialog for List {
         if name == CLOSE {
             return After::Closes;
         }
-        if let Some(at) = name.strip_prefix(FILES).and_then(|at| at.parse().ok())
-            && !self.open.remove(&at)
-        {
-            self.open.insert(at);
+        let place = |of: &str| name.strip_prefix(of).and_then(|at| at.parse::<usize>().ok());
+        if let Some(at) = place(FILES) {
+            turned(&mut self.open, at);
+        } else if let Some(group) = place(SMALL).and_then(|at| GROUPS.get(at)) {
+            turned(&mut self.small, *group);
         }
         After::Stays
     }
