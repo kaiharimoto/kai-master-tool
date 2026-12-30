@@ -121,6 +121,18 @@ impl<F: Clone + PartialEq> Typing<F> {
         self.last
     }
 
+    /// The input method said `said` while there was no field or no page to write it in: kept as what it holds, or the next word would be
+    /// taken for the first and be written nowhere either.
+    pub fn passes(&mut self, said: &Said) {
+        while self.all.front().is_some_and(|told| told.number < said.telling) {
+            self.all.pop_front();
+        }
+        if let Some(told) = self.all.front_mut().filter(|told| told.number == said.telling) {
+            let was = told.holds.replace((said.held.clone(), said.composing));
+            told.apart |= was.is_some_and(|was| was.0.0 != said.held.0);
+        }
+    }
+
     /// The input method said `said`, while `field` holds `stands`.
     pub fn hears(&mut self, said: &Said, field: &F, stands: &Held) -> Became {
         // They come in the order of the tellings: of one before this, nothing more is heard.
