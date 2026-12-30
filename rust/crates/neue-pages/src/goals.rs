@@ -185,6 +185,13 @@ fn runs_on(app: &App, deck: &str) -> Vec<(String, GoalRun)> {
     runs.filter(|(_, run)| run.deck == deck).collect()
 }
 
+/// The goals of `deck`, and those of them that were asked for on this device; none where they cannot be read, or the window closed.
+#[must_use]
+pub fn asked_here(window: &Wishes, deck: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
+    let of = deck.to_string();
+    window.does(move |app| Some((book(app, &of).ok()?, asked(app, &of))))?
+}
+
 /// A run on `deck` begun with what `by` asked for as its goal `id`; none where its goals or what is proven of it cannot be read, and the run
 /// is then one without.
 #[must_use]

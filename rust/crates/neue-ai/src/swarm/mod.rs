@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::playbook::{self, Playbook};
@@ -148,6 +149,11 @@ pub trait Home: Send + Sync {
     fn counted(&self, deck: &str) -> Counted {
         let _ = deck;
         Counted::default()
+    }
+    /// The goals of `deck`, and those asked for on this device by their ids, each in the words of then; none where they cannot be read.
+    fn goals(&self, deck: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
+        let _ = deck;
+        None
     }
     /// `deckNames[deck]`.
     fn deck_name(&self, deck: &str) -> Option<String>;

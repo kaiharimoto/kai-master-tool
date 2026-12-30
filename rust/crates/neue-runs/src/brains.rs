@@ -1,6 +1,7 @@
 //! Sleep and Heavy Swarm over this window: what they ask of the app ([`sleep::Home`], [`swarm::Home`]), and what the page asks
 //! of them ([`Sleeps`], [`Campaigns`]).
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use neue_ai::sleep::batches::{self, Batches};
@@ -11,6 +12,7 @@ use neue_ai::swarm::{self, Checked, Local, Swarms};
 use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
@@ -31,6 +33,7 @@ use neue_pages::ai::crews::{Beat, Campaigns, Sleeps, Wish, Wishes};
 use neue_pages::ai::playbook_series;
 use neue_pages::ai::setup::secret_name;
 use neue_pages::brain_work;
+use neue_pages::goals;
 use neue_pages::lint;
 use neue_pages::mapper;
 use neue_pages::reader::shelf;
@@ -175,6 +178,10 @@ impl swarm::Home for Brains {
 
     fn counted(&self, deck: &str) -> Counted {
         brain_work::counted(&self.wishes, deck)
+    }
+
+    fn goals(&self, deck: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
+        goals::asked_here(&self.wishes, deck)
     }
 
     fn engine_busy(&self) -> bool {

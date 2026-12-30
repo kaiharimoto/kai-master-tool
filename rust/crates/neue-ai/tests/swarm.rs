@@ -5,7 +5,7 @@
 mod quick;
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
@@ -34,6 +34,7 @@ use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
 use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
+use neue_core::ai::goal::record::{self, GoalBook};
 use neue_core::ai::held;
 use neue_core::ai::lint::claim::{self, Claim as Written};
 use neue_core::ai::lint::rule::{self, Mistake, Rules, Says};
@@ -99,6 +100,7 @@ struct Desk {
     web: Mutex<Vec<WebDeck>>,
     /// What was counted of how the deck is played.
     counted: Mutex<Counted>,
+    goals: Mutex<Option<(GoalBook, BTreeMap<String, String>)>>,
     /// Every deck there is, whichever is asked for.
     deck: Mutex<Option<Deck>>,
     /// The cards the app has read; none as it opens.
@@ -189,6 +191,10 @@ impl Home for Desk {
 
     fn web(&self, _: &str) -> Vec<WebDeck> {
         held(&self.web).clone()
+    }
+
+    fn goals(&self, _: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
+        held(&self.goals).clone()
     }
 
     fn counted(&self, _: &str) -> Counted {
@@ -423,6 +429,7 @@ fn bed() -> Bed {
         broken: Mutex::default(),
         web: Mutex::default(),
         counted: Mutex::default(),
+        goals: Mutex::default(),
         deck: Mutex::default(),
         cards: Mutex::new(made_cards()),
         print: Mutex::new("as-it-is".into()),
@@ -3115,6 +3122,12 @@ fn over_forty_cycles_the_plan_and_the_decisions_are_worked_on() {
             ..line(2, 1, kinds::STEER)
         },
     );
+    // What the person asked for here is told to every unit; what only came from another device is told to none.
+    let mut goals = GoalBook::new("deck-forty");
+    for (id, words) in [("g1", "Beat the field going second"), ("g0", "Said on the phone alone")] {
+        goals.goals.insert(id.into(), record::goal(record::PERSON, words, "", "", 5));
+    }
+    *held(&bed.desk.goals) = Some((goals, BTreeMap::from([("g1".into(), "Beat the field going second".into())])));
     // Two refusals of the plan's: what was read outside the app is not told on.
     let before = |n: i32, kind: &str| {
         let unit_kind = STUDY_PLAN.to_string();
@@ -3162,6 +3175,8 @@ fn over_forty_cycles_the_plan_and_the_decisions_are_worked_on() {
         "kind principle"
     ]));
     assert!(told(&["A hand holds Made Starter in 41 % of opening hands."]));
+    assert!(briefs.iter().all(|b| b.contains("The owner's goal: Beat the field going second")), "{briefs:?}");
+    assert!(!told(&["Said on the phone"]));
     assert!(told(&["- From inside: it says nothing of when"]) && !told(&["From a page"]));
     assert!(told(&[
         "A mistake to learn from: g1, turn 2: held Made Answer; better was Made Extender (about 18 points"

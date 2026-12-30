@@ -559,6 +559,35 @@ fn what_is_measured_as_the_deck_changes_is_not_kept() {
     }
 }
 
+/// A unit is told a goal that was asked for on this device, as a swarm's own folder here says, and none from a book that does not read.
+#[test]
+fn a_study_is_told_the_goals_asked_for_here() {
+    use neue_core::ai::goal::manager::{self, GoalRun};
+    use neue_core::ai::goal::record::{self, GoalBook};
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let told = |w: &mut Window| {
+        let wishes = wishes.clone();
+        let asks = std::thread::spawn(move || neue_pages::goals::asked_here(&wishes, "deck-a"));
+        until(w, |_| asks.is_finished());
+        asks.join().expect("it ran")
+    };
+    assert_eq!(told(&mut w), Some((GoalBook::new("deck-a"), std::collections::BTreeMap::new())));
+    let mut book = GoalBook::new("deck-a");
+    book.goals.insert("g1".into(), record::goal(record::PERSON, "Go second", "", "", 5));
+    let path = format!("ai/{}", record::path("deck-a"));
+    write(&w, &path, &record::write(&book).expect("written"));
+    for (conversation, deck, first) in [("c1", "deck-a", "g1"), ("c2", "deck-b", "g2"), ("c3", "deck-a", "")] {
+        let run = GoalRun { first: first.into(), asked: "Go second".into(), ..GoalRun::about(deck) };
+        write(&w, &format!("ai/{}", manager::path(conversation)), &manager::write(&run));
+    }
+    let asked = std::collections::BTreeMap::from([("g1".to_string(), "Go second".to_string())]);
+    assert_eq!(told(&mut w), Some((book, asked)));
+    write(&w, &path, r#"{"deckId":"deck-a","version":99,"goals":{}}"#);
+    assert_eq!(told(&mut w), None, "a later app's book says nothing here");
+}
+
 /// What Heavy Swarm is told that the app has counted: the openings mapped on this very list, and the person's own judged decisions with
 /// the deck across. A duel Ai still plays is left out whole: its review could name what the person holds.
 #[test]
