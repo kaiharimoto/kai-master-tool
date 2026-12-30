@@ -1086,6 +1086,45 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
 }
 
+/// Android opens its own page over the app where updates are to be allowed, and the person is there for as long as they like: what to do
+/// next stands in the dialog they come back to, over none of its buttons, and nothing is fetched again.
+#[test]
+fn what_to_do_once_updates_are_allowed_waits_for_the_person() {
+    let mut window = sized(PHONE, (360, 800), 1.0);
+    let (update, bytes) = with_installer(true);
+    let fetched = Arc::new(Mutex::new(0));
+    let counts = Arc::clone(&fetched);
+    updates::installers_by(
+        &mut window.hands.app,
+        Arc::new(move |_, _, on_piece| {
+            *counts.lock().expect("a count") += 1;
+            on_piece(0, &bytes)
+        }),
+    );
+    updates::offer(&mut window.hands.app, update);
+    window.settled();
+    for _ in 0..2 {
+        window.tap("update:install");
+        waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+        assert_eq!(window.asked(), [Ask::OpenInstaller("neue-rs-preview-0.5.0.msi".into())]);
+        assert!(!window.mentions("Allow installing"), "handed over, and Android not heard yet");
+        updates::asks_leave(&mut window.hands.app);
+        window.hands.wait(60_000);
+        window.settled();
+        assert!(
+            window.mentions(
+                "The new version is downloaded. Allow installing updates for Neue (Rust preview), then press"
+            )
+        );
+        assert!(window.hands.app.notes.said().is_none(), "nothing over the button");
+    }
+    assert_eq!(*fetched.lock().expect("a count"), 1);
+    // Put away meanwhile, it is said where the person is.
+    window.tap("update:later");
+    updates::asks_leave(&mut window.hands.app);
+    assert_eq!(note(&window), "Allow installing updates for Neue (Rust preview), then press Download again");
+}
+
 #[test]
 fn an_installer_that_cannot_be_checked_is_not_downloaded() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);

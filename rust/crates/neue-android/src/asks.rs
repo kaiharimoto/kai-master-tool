@@ -618,10 +618,7 @@ fn no_code(host: &mut Host, from: i32, ended: i32) {
 fn installed(host: &mut Host, ended: i32, text: &str) {
     match ended {
         outcome::DONE => {}
-        outcome::CANCELLED => {
-            let name = neue_core::edition::NAME;
-            host.app.note(format!("Allow installing updates for {name}, then press Download again"));
-        }
+        outcome::CANCELLED => neue_pages::updates::asks_leave(&mut host.app),
         _ => host.app.note(format!("The update could not be installed: {text}")),
     }
 }
