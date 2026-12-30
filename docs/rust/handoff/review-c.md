@@ -351,3 +351,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   mistakes made in it four fell; the three that did not (nobody woken, no wait at all, a second wait before the stop is handed on) fall with the
   patch. Nothing the app's thread does on a stop waits for Android's own thread. Where one stop takes longer than Android's thread waits,
   and the app is back and away again before it ends, its end is taken for the next one's: rare, and left.
+- **B1431, the third mend** (`ec0905b30`, a keyboard's keys go past the input method): agreed to, by reading, against Android 14's and 16's own
+  source. No key is done twice: what an input method sends back comes in after `onKeyPreIme`. Left: an input method that calls its language
+  "zz" (no language) keeps the keys as before, and a first letter of the soft keyboard's own in the moment of a telling can be dropped too.
