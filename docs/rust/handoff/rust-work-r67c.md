@@ -473,3 +473,22 @@ Ai's proposals, the settings. The duel in play does not travel.
 too: the test's own fault, mended on the lead's line (251c92ea76). What is real behind it is B1386.
 
 Done for tonight; r76b reads d954b2f87a. The whole of neue-pages was not run on it, nor Android or the rest of `:neue` on the Kotlin half.
+
+# 126, the question tray (from 30 December; `docs/harness/EARLY.md`)
+
+**The form** is `neue-core/src/ai/questions/`: `tray` (what is kept, `ai/questions/<deck>.json`), `asking` (in, and answered), `telling` (what Ai and
+a report are told). For the pieces that stand on it:
+
+- **To ask**: `asking::hold(&tray, &Ask {…}, now)`. A change goes in `does` (`Deed`: its kind, what it changes, the change and what stands there now, both
+  in your own form); the tray keeps it and never reads it. Two asks with the same change are one, whatever their words. `by` and `outside` are written
+  by code.
+- **A yes** makes `Question::owed` say `Do`; whoever owns that kind does it and writes `asking::became`. An answer taken back makes it `Undo`. It is
+  asked of the file, so a yes from the phone, or one as the app closed, is not lost.
+- **A report and a goal** ask `telling::brought(&tray, from, to)`.
+- **Only the person answers**: `answer`, `take_back` and `later` get a law with the window's half. Not Claude at the desk either: a yes is written as
+  confirmed by the person.
+
+Decided: a no stands for good, and nothing in code opens it again, a proof neither; the person can take it back. Other words for a question that was
+answered are held only with Ai's own word on how it differs, which the person is shown. Thirty wait at most, a deck; more are refused and said. A
+copy of a deck takes no questions with it. Kotlin syncs the file as any other under `ai/`, the newer over the older; it never writes one.
+The lane `ai-words` moves by it (the deck's list of files): written with the last commit.
