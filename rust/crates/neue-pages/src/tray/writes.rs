@@ -8,6 +8,7 @@
 
 use std::collections::HashSet;
 
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::proven_alone::{self, Here};
 use neue_core::ai::evidence::ledger::{self, Proof};
@@ -250,6 +251,7 @@ fn whole(p: &Play) -> String {
         ("From", sources),
     ];
     let said = fields.into_iter().filter(|(_, words)| !kotlin::is_blank(words));
+    let said = said.map(|(label, words)| (label, kotlin::trim(&words).trim_end_matches('.').to_string()));
     said.map(|(label, words)| if label.is_empty() { words } else { format!("{label}: {words}") })
         .collect::<Vec<_>>()
         .join(". ")
@@ -301,8 +303,9 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         _ => "what it knows",
     };
     let first = units(kotlin::trim(says.lines().next().unwrap_or_default()), 160);
+    let who = if w.task == crew_log::ROOT { "the orchestrator".to_string() } else { format!("a {}", w.role) };
     let ask = Ask {
-        claim: format!("What a {} wrote in {place} after reading outside the app is right: {first}", w.role),
+        claim: format!("What {who} wrote in {place} after reading outside the app is right: {first}"),
         why: if kotlin::is_blank(&w.words) { "It did not say.".into() } else { w.words.clone() },
         pro: Vec::new(),
         con: found

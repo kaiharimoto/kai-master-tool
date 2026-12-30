@@ -434,7 +434,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// through. A tool, an action or a tick that did would let Ai answer itself.
 #[test]
 fn only_the_persons_own_controls_answer() {
-    const LAW: [(&str, &[&str]); 9] = [
+    const LAW: [(&str, &[&str]); 12] = [
         ("asking::answer(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::take_back(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::later(", &["neue-pages/src/tray/mod.rs"]),
@@ -445,6 +445,10 @@ fn only_the_persons_own_controls_answer() {
         ("remote::decided(", &["neue-runs/src/crews.rs"]),
         ("tray::decided(", &[]),
         ("app.decide(", &["neue-ai/src/remote/desk.rs"]),
+        // What a yes and a no do, which keeps and takes back what Ai wrote: named in the table of kinds, and called by the answer alone.
+        ("writes::does", &["neue-pages/src/tray/deeds.rs"]),
+        ("writes::refuses", &["neue-pages/src/tray/deeds.rs"]),
+        ("deeds::of(", &["neue-pages/src/tray/mod.rs"]),
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
@@ -485,5 +489,5 @@ fn only_the_persons_own_controls_answer() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(met, [true, true, true, true, true, false, true, false, true]);
+    assert_eq!(met, [true, true, true, true, true, false, true, false, true, true, true, true]);
 }
