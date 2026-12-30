@@ -19,6 +19,8 @@ kotlinx_class! {
         "n" => pub n: i32,
         /// Of those after it, none from before this is told: it was not read as they were written, and how many there are was not known.
         "from" => pub from: i64 = i64::MIN,
+        /// The numbers of those told as changed that could still be taken back then.
+        "told" => pub told: Vec<i32> = Vec::new(),
     }
 }
 
@@ -30,6 +32,9 @@ kotlinx_class! {
         "to" => pub to: i64 = 0,
         /// How far each record was told, by its own name ([`super::taking`]).
         "marks" => pub marks: Map<String, Mark> = Map(Vec::new()),
+        /// The answers and the dropped questions of its tray that were told or stood before, each by its question and its moment; none where the
+        /// tray was not there. They have no numbers, and one given on another device comes here later than it was given.
+        "settled" => pub settled: Option<Vec<String>> = None,
     }
 }
 
