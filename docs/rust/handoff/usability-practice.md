@@ -13,7 +13,8 @@ On the lead's 78dc1dadc1, from the commit "Begin again from the lead's line". Ru
 | 113 | 3fa25c4efc, c49c20a066 | A damaged backup says what of it still reads, and gives that back once the person says so |
 | 118 | 97487af2b1, a397289198 | After ten hands Shootout says in a sentence which card looks best, or that none does |
 | The guides' words | b0241757ad | For all of these |
-| Pictures | the last commit alone | 147 of them, to be made anew at the join |
+| Pictures | 2f9c9ab56c, alone | 147 of them, to be made anew at the join. What Reviewer A asked for stands after it and moves none of them |
+| Reviewer A's findings | the commits after the pictures | 118 names a card by luck far less often; tests for 113 and for the hand |
 
 **Not as it was read before, so read this first:**
 
@@ -26,6 +27,12 @@ On the lead's 78dc1dadc1, from the commit "Begin again from the lead's line". Ru
 - `duel_page.rs`, `a_tap_beside_the_life_points…`: it looks for a card in sight from 170 pixels down, no longer 200, since the table begins at the top of the page. What it holds is as it was.
 - `world_page.rs`: a window laid at the left edge calls the index out, which is wider now, so the test's hand leaves it before it takes the window's bar.
 - The commits of 113 and 118 come without `docs/IMPROVEMENTS.md` and `improve-a.md`, which are others' to write. `docs/improve/` has their records.
+
+**Read by Reviewer A** on 2f9c9ab56c: yes to the tabs and index, the hand, siding, a card's name and 113. 118 was sent back, for naming a best card by luck, and is mended after the pictures.
+
+**Whoever joins second with `hunt/pages`** runs `keeping.rs` on both together: that branch changes `backups.rs` too.
+
+**Worth a stranger's look:** past five cards sided, a phone's pictures overlap and leave a third of each to press. *List* has no such trouble.
 
 **Redesign 12 is left out:** it waits for kai. Nothing else was left out.
 
