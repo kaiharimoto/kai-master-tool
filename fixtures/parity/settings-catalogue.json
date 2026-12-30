@@ -89,7 +89,7 @@
 {"name":"typed 'memory at rest'","input":{"op":"search","query":"memory at rest","without":[]},"expect":["DIAGNOSTICS|Memory at rest|Memory at rest"]},
 {"name":"typed 'rest memory'","input":{"op":"search","query":"rest memory","without":[]},"expect":["DIAGNOSTICS|Memory at rest|Memory at rest"]},
 {"name":"typed 'what it knows'","input":{"op":"search","query":"what it knows","without":[]},"expect":["MEMORY|What it knows|What it knows"]},
-{"name":"typed 'it'","input":{"op":"search","query":"it","without":[]},"expect":["NAVIGATION|Zen by itself|Zen by itself","MEMORY|What it knows|What it knows","MEMORY|Cooled items at the table|Cooled items at the table","RUNS|Its budget|Its budget","LOUNGE|Can friends reach it?|Can friends reach it?","OPERATOR|Can Claude reach it?|Can Claude reach it?","SYNC|Status|Status"]},
+{"name":"typed 'it'","input":{"op":"search","query":"it","without":[]},"expect":["NAVIGATION|Zen by itself|Zen by itself","MEMORY|What it knows|What it knows","MEMORY|Cooled items at the table|Cooled items at the table","RUNS|Its budget|Its budget","RUNS|Its list|Its list","LOUNGE|Can friends reach it?|Can friends reach it?","OPERATOR|Can Claude reach it?|Can Claude reach it?","SYNC|Status|Status"]},
 {"name":"typed '\u00e9'","input":{"op":"search","query":"\u00e9","without":[]},"expect":[]},
 {"name":"typed 'f\u00f6il'","input":{"op":"search","query":"f\u00f6il","without":[]},"expect":[]},
 {"name":"typed 'foil\u200b'","input":{"op":"search","query":"foil\u200b","without":[]},"expect":["CARD_TREATMENT|Foil|Foil","CARD_TREATMENT|Foil follows the tilt|Foil follows the tilt","CARD_TREATMENT|Card names|Card names"]},
