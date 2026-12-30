@@ -45,6 +45,15 @@ pub(super) fn sees(app: &App) -> Seen {
     }
 }
 
+/// The window told as it is now, before whoever asked something of it is answered: they look at once, and what they did is not there to
+/// see until the next tick else.
+pub(super) fn tells(app: &mut App) {
+    if app.held::<Crews>().is_some() {
+        let now = sees(app);
+        app.with(|crews: &mut Crews, _| crews.wishes.sees(now));
+    }
+}
+
 /// One tick of it. Whether any of what it changed is drawn.
 pub fn hear(app: &mut App) -> bool {
     let Some(engine) = super::engine(app) else { return false };
@@ -203,6 +212,7 @@ fn grants(app: &mut App) -> bool {
                     }
                     ai.begins_crew(app).ok_or_else(|| "Set up a connection first.".to_string())
                 });
+                tells(app);
                 let _ = to.send(begun);
             }
             Wish::Say { conversation, words, by, plan, to } => {
@@ -227,6 +237,7 @@ fn grants(app: &mut App) -> bool {
                 } else {
                     says(app)
                 };
+                tells(app);
                 let _ = to.send(said);
             }
             Wish::Confirm { title, detail, action, to, gone } => {
@@ -239,4 +250,41 @@ fn grants(app: &mut App) -> bool {
         }
     }
     any
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::ai::chat::AiSession;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+
+    use super::{Crews, grants};
+    use crate::ai::{AiState, apart};
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::App;
+
+    /// A night taken up again beside the panel was looked for before the window's next tick had told of it, and ended there: its
+    /// conversation was in no panel and beside none.
+    #[test]
+    fn whoever_asked_sees_what_it_came_to_before_the_next_tick() {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let wishes = app.with(|crews: &mut Crews, _| crews.wishes.clone());
+        let asks = wishes.clone();
+        let asked = std::thread::spawn(move || {
+            asks.does(|app| {
+                let mut own = AiState::default();
+                own.show(Some(AiSession::new("night")));
+                apart::stands_beside(app, own);
+            });
+        });
+        // Granted, and no tick after it.
+        while !grants(&mut app) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        asked.join().expect("answered");
+        let beside: Vec<String> = wishes.seen().aside.into_iter().map(|(panel, _)| panel.conversation).collect();
+        assert_eq!(beside, ["night"]);
+    }
 }

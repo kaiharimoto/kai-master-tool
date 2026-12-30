@@ -96,13 +96,23 @@ fn plan(room: &Room) -> Vec<String> {
 
 /// Marks its part once it is cued, and holds its first answer at the gate.
 fn holds_then_does(gate: &Gate) -> impl Fn(&str, &str) -> Says + Send + Sync + 'static {
-    let gate = gate.clone();
+    let open = Gate::default();
+    open.open();
+    holds_twice(gate, &open)
+}
+
+/// The same, what it does once it is cued held at a gate of its own.
+fn holds_twice(gate: &Gate, cued: &Gate) -> impl Fn(&str, &str) -> Says + Send + Sync + use<> {
+    let (gate, cued) = (gate.clone(), cued.clone());
     move |_, last| match (last.contains("\"role\":\"tool\""), last.contains("Not done yet")) {
         (true, _) => Says::Words("The lanterns are learned."),
-        (_, true) => Says::Both([
-            ("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
-            ("todo_write", r#"{"items":["[x] Lanterns"]}"#),
-        ]),
+        (_, true) => {
+            cued.waits();
+            Says::Both([
+                ("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
+                ("todo_write", r#"{"items":["[x] Lanterns"]}"#),
+            ])
+        }
         _ => {
             gate.waits();
             Says::Words("I looked at them.")
@@ -284,11 +294,12 @@ fn a_chat_of_the_persons_stops_when_it_is_left() {
 fn after_a_restart_the_night_goes_on_whichever_conversation_is_open() {
     // While it answers, and in the moment between an answer and the cue that follows it.
     for between in [false, true] {
-        let gate = Gate::default();
+        // Neither goes on while its files are copied: the night would be over in some of them and not in others.
+        let (gate, cued) = (Gate::default(), Gate::default());
         if between {
             gate.open();
         }
-        let mut room = night(holds_then_does(&gate));
+        let mut room = night(holds_twice(&gate, &cued));
         let id = begins(&mut room, OVERNIGHT);
         if between {
             room.until("its first answer", |room| says(&kept(room, &id), "I looked at them.").then_some(()));
@@ -297,18 +308,22 @@ fn after_a_restart_the_night_goes_on_whichever_conversation_is_open() {
         room.runs.window().talks.settle();
         let mut again = room.cut();
         gate.open();
+        cued.open();
         drop(room);
         again.says("Good evening");
         let own = again.answered();
         assert_ne!(own.id, id);
-        again.until("the night is done", |room| {
-            (is_over(room, &id) && room.runs.crews().shown(&id).is_some_and(|crew| crew.over)).then_some(())
+        // A note is there for so long, and the night may take longer.
+        let mut told = false;
+        again.until("the night is done, and that said", |room| {
+            let said = room.host.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
+            told |= said.contains("goes on: the app closed while it worked.") || said.contains("has ended");
+            let over = is_over(room, &id) && room.runs.crews().shown(&id).is_some_and(|crew| crew.over);
+            (over && told).then_some(())
         });
         let night = kept(&again, &id);
         assert!(says(&night, "The lanterns are learned."), "between: {between}: {:?}", night.turns);
         assert_eq!(on(&again).as_ref(), Some(&own.id), "the person's own stays in the panel");
-        let told = again.host.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
-        assert!(told.contains("goes on: the app closed while it worked.") || told.contains("has ended"), "{told}");
     }
 }
 

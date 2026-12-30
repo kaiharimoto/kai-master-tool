@@ -152,12 +152,14 @@ impl Wishes {
         from
     }
 
-    /// `what` done on the window's thread, and what it comes to; none once the window has closed. Never asked on the window's
-    /// own thread, which would wait for itself.
+    /// `what` done on the window's thread, and what it comes to; none once the window has closed. Whoever asked sees the window as that
+    /// left it ([`Self::seen`]). Never asked on the window's own thread, which would wait for itself.
     pub fn does<T: Send + 'static>(&self, what: impl FnOnce(&mut App) -> T + Send + 'static) -> Option<T> {
         let from = self.ask(|to| {
             Wish::Does(Box::new(move |app| {
-                let _ = to.send(what(app));
+                let came = what(app);
+                super::hears::tells(app);
+                let _ = to.send(came);
             }))
         });
         from.recv().ok()
