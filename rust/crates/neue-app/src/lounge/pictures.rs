@@ -117,19 +117,19 @@ mod tests {
     #[test]
     fn nobody_waits_long_behind_one_that_hangs() {
         let line = Arc::new(Turns::of(Duration::from_millis(60), Duration::from_secs(20)));
-        let ((begun, began), (go, goes)) = (channel(), channel::<()>());
+        let ((asked, hears), (go, waits)) = (channel(), channel::<()>());
         let theirs = line.clone();
         let hangs = thread::spawn(move || {
             theirs.get(
                 || None,
                 || {
-                    begun.send(()).expect("told");
-                    let _ = goes.recv_timeout(Duration::from_secs(20));
+                    asked.send(()).expect("told");
+                    let _ = waits.recv_timeout(Duration::from_secs(20));
                     Ok(vec![3])
                 },
             )
         });
-        began.recv().expect("begun");
+        hears.recv().expect("asked");
         let since = Instant::now();
         assert_eq!(line.get(|| None, || Ok(vec![4])), Got::Later);
         assert!(since.elapsed() < Duration::from_secs(10));
