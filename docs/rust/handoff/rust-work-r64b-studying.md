@@ -478,7 +478,12 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   there is already.
 - A crew that worked for several decks is told once, with its cost, under the empty deck; what it wrote is under each. A campaign's unit crews are told by the campaign alone.
 
-**What it wants of 127** (`taking::Records::aims`, `report::Aim`; none until then, and the page says that no goal is kept)
+**For whoever builds that Ai asks before it changes a siding plan** (kai's third answer): keep the plan as it was, whole, beside the plan as it is, with a number, the
+deck, the opponent, the turn, the conversation and the moment. Today `set_siding_plan` keeps nothing, so nobody can undo it and the report can only say that it ran. With that record it is
+a line like any other, with its Undo. The same holds for groups, webs and settings a crew changes.
+
+**What it wants of 127** (`taking::Records::aims`, `report::Aim`; none until then, and the page says that no goal is kept). Its stored form
+has reviewer B's yes at `3331fb28a0` on hunt/ai's branch, and is read for this once critic A has said yes to the form here.
 - for a deck at a moment: each goal's id and the person's words; how much proves it done, of how much, counted by code; what of that was there at the last report;
 - why one was dropped, in words that say whose they are, with the record behind it; which one is next;
 - a number on each change to it, so that it too is told by number and not by the clock.
