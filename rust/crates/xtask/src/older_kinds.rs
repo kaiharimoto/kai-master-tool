@@ -5,6 +5,7 @@
 use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::insight::hypotheses::Hypothesis;
 use neue_core::ai::brain::sleep::sleep::{Archived, BrainMarks, SleepRecord};
+use neue_core::ai::brain::sleep::sleep_half::Half;
 use neue_core::ai::chat::AiSession;
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_package::{CodeManifest, CodePackage};
@@ -139,6 +140,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/brain/*/items.json", of::<BrainMarks>),
     ("ai/brain/*/archive.json", of::<Vec<Archived>>),
     ("ai/brain/*/sleep/*.json", of::<SleepRecord>),
+    ("ai/brain/*/deep.json", of::<Half>),
     ("ai/brain/*/hypotheses.json", of::<Vec<Hypothesis>>),
     ("ai/brain/*/admitted.json", of::<Map<String, Admission>>),
     ("ai/brain/*/playbook-series.json", of::<PlaybookSeriesRecord>),
@@ -162,6 +164,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/swarm/*/journal.jsonl", of::<JournalEntry>),
     ("ai/swarm/*/gates.jsonl", of::<GateEntry>),
     ("ai/swarm/*/drafts/*.json", of::<Draft>),
+    ("ai/remote/started.json", of::<Map<String, i64>>),
     ("ai/remote/devices.json", of::<Vec<RemoteDevice>>),
     ("duel/current.json", of::<DuelRecord>),
     ("duel/replays/*.json", of::<DuelRecord>),
