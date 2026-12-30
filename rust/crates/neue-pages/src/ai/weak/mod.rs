@@ -113,8 +113,7 @@ fn begun(app: &mut App) -> Result<Work<Found>, String> {
     let prints = |deck| ledger::prints(deck, Some(&|id| cards.by_id(id)));
     let decks: HashMap<String, Vec<String>> =
         saved.iter().map(|deck| (deck.entry.id.clone(), prints(&deck.entry.deck))).collect();
-    let working = crews::engine(app).map(|engine| engine.working()).unwrap_or_default();
-    let at_work: HashSet<String> = working.into_iter().map(|(conversation, _)| conversation).collect();
+    let at_work: HashSet<String> = crews::busy(app).into_iter().collect();
     let now = library::now();
     Work::begin("What is weak", app.waker.clone(), move |asked, tell| {
         let records = read::records(&root, read::Window { games, decks, at_work }, now, asked);

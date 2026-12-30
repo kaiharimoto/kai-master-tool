@@ -79,9 +79,11 @@ In the build of the second, seventeen: one was not seen (a game of the Lounge's 
 
 ## Kept answers that move
 
-In one last commit alone, once both builds have their yes: `ai-catalogue` (`skill_manage` has `why`), `memory_and_the_guide` in `neue-pages/tests/tools.rs` (the versions
+In one last commit alone, written by the Rust app itself now that both builds have critic A's yes: `ai-catalogue` (`skill_manage` has `why`), `memory_and_the_guide` in `neue-pages/tests/tools.rs` (the versions
 beside each skill that is written, and the size of the tools' words), the count of tokens in the panel's pictures (`ai_shots`, 41k to 42k), and `settings-catalogue` (two rows
-after the lab's), and `ai-words` (*Forget everything* takes one folder more). Whole parity, 407 lanes, differs in those three alone.
+after the lab's), and `ai-words` (*Forget everything* takes one folder more). Whole parity, 407 lanes, differs in those three alone. The whole of `neue-pages` differed in
+`tools` and `ai_shots`, and in `crews_law`: the list held what runs the crews only to ask which are at work. It asks `crews::busy` now, which can do
+nothing else, and the law is as it was.
 
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
