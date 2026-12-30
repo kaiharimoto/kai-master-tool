@@ -3,11 +3,17 @@
 //!
 //! **Who writes what.** The person's words are the person's: nothing of Ai's changes, ends or drops them by saying so.
 //! Ai may say why, what is next and, once and while there is none, what would prove it ([`suggest`]). Whether a goal moved, is done or is
-//! dropped is written by code ([`super::judge`]).
+//! dropped is written by code ([`super::judge`]). What Ai measures a goal of the person's by never makes it done: that is the person's to
+//! say ([`MET`]).
+//!
+//! **Each thing that is said has a stamp of its own** ([`Stamp`]), in which the person's hand counts before the clock: their words, their
+//! why, their measure and their ending stand against anything that was written without having seen them, on whatever device and whenever.
 
 use std::collections::BTreeMap;
 
 use crate::ai::memory::ai_memory;
+use crate::ai::playbook::playbook::Play;
+use crate::ai::swarm::rate::parts;
 use crate::ai::take;
 use crate::ai::web::one_line;
 use crate::kotlin;
@@ -25,11 +31,15 @@ pub const PERSON: &str = "person";
 pub const APP: &str = "app";
 /// Set by Claude at the desk, for the person.
 pub const CLAUDE: &str = "claude";
+/// Said by Ai at its work: a why or a measure, never a goal.
+pub const AI: &str = "ai";
 
 /// Being worked towards, or waiting for its turn.
 pub const OPEN: &str = "open";
 /// What proves it stands.
 pub const DONE: &str = "done";
+/// What Ai said would prove a goal of the person's is there. Whether it is reached they say themselves.
+pub const MET: &str = "met";
 /// Left, and [`Ending::why`] says why.
 pub const DROPPED: &str = "dropped";
 
@@ -55,8 +65,17 @@ pub const PROOFS_MAX: usize = 12;
 /// See [`PROOFS_MAX`].
 pub const COUNT_MAX: i32 = 50;
 
-/// How long a part's name may be.
-const OF_MAX: usize = 120;
+kotlinx_class! {
+    /// When a part of a goal was last written. Of two devices' the one that has seen the person's newest hand on it is kept, whatever the
+    /// clock says, and of two that have the later one.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+    pub struct Stamp {
+        /// When the person last wrote it themselves.
+        "theirs" => pub theirs: i64 = 0,
+        /// When anybody last did.
+        "at" => pub at: i64 = 0,
+    }
+}
 
 kotlinx_class! {
     /// What would prove a goal, or a part of it: so many of a kind, about one thing.
@@ -108,7 +127,7 @@ kotlinx_class! {
 
 kotlinx_class! {
     /// A proof found for a goal.
-    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[derive(Debug, Clone, PartialEq)]
     pub struct Found {
         /// One of [`PROOFS`].
         "kind" => pub kind: String,
@@ -122,6 +141,8 @@ kotlinx_class! {
         "before" => pub before: bool = false,
         /// It no longer stands, since then: the deck changed, or it was disproved, or undone.
         "gone" => pub gone: Option<i64> = None,
+        /// What of a playbook's entry tells a repetition of it, so that one taken out and written again is nothing new.
+        "play" => pub play: Option<Play> = None,
     }
 }
 
@@ -148,17 +169,25 @@ kotlinx_class! {
         "words" => pub words: String,
         /// Who: [`PERSON`], [`APP`] or [`CLAUDE`].
         "by" => pub by: String = APP.to_string(),
-        /// Why it matters for winning.
-        "why" => pub why: String = String::new(),
         /// The part of the deck it is about, as [`crate::ai::swarm::rate::parts`] names them; empty where it is about none.
         "part" => pub part: String = String::new(),
-        /// What proves it done. With none it is never done.
-        "proves" => pub proves: Vec<Wanted> = Vec::new(),
         /// What it is worth; none where the app cannot tell.
         "weight" => pub weight: Option<Weight> = None,
         /// When the above last changed.
-        "saidAt" => pub said_at: i64 = 0,
-        /// [`OPEN`], [`DONE`] or [`DROPPED`].
+        "said" => pub said: Stamp = Stamp::default(),
+        /// Why it matters for winning.
+        "why" => pub why: String = String::new(),
+        /// Whose the why is: [`PERSON`], [`CLAUDE`], [`APP`] or [`AI`]; empty where nobody gave one.
+        "whyBy" => pub why_by: String = String::new(),
+        /// When it was given.
+        "reasoned" => pub reasoned: Stamp = Stamp::default(),
+        /// What proves it done. With none it is never done.
+        "proves" => pub proves: Vec<Wanted> = Vec::new(),
+        /// Who set that, as [`Goal::why_by`].
+        "measureBy" => pub measure_by: String = String::new(),
+        /// When it was set.
+        "measured" => pub measured: Stamp = Stamp::default(),
+        /// [`OPEN`], [`DONE`], [`MET`] or [`DROPPED`].
         "state" => pub state: String = OPEN.to_string(),
         /// What comes next for it.
         "next" => pub next: String = String::new(),
@@ -167,12 +196,12 @@ kotlinx_class! {
         "outside" => pub outside: Vec<String> = Vec::new(),
         /// Why it is over.
         "ended" => pub ended: Option<Ending> = None,
-        /// When its state or what is next last changed.
-        "changedAt" => pub changed_at: i64 = 0,
-        /// When it was set.
-        "madeAt" => pub made_at: i64 = 0,
         /// When it was last taken up again; what was tried before that is told, and counts no more against it.
         "againAt" => pub again_at: i64 = 0,
+        /// When its state or what is next last changed.
+        "stands" => pub stands: Stamp = Stamp::default(),
+        /// When it was set.
+        "madeAt" => pub made_at: i64 = 0,
         /// What was tried, by an id of its own.
         "tried" => pub tried: BTreeMap<String, Piece> = BTreeMap::new(),
         /// What was proven for it, by the proof's key.
@@ -241,24 +270,44 @@ pub fn write(book: &GoalBook) -> Result<String, Failure> {
     kotlinx::encode(book, &JSON)
 }
 
+impl Goal {
+    /// The clock at `now` as this goal has it: later than all that was written of it, though the computer's was set back.
+    pub(super) fn clock(&self, now: i64) -> i64 {
+        let stamps = [self.said, self.reasoned, self.measured, self.stands].into_iter().map(|s| s.at.max(s.theirs));
+        let pieces = self.tried.values().map(|p| p.at);
+        now.max(stamps.chain(pieces).chain([self.again_at]).max().unwrap_or(0).saturating_add(1))
+    }
+}
+
+/// `was` written over by `by` at `at`, which is [`Goal::clock`]'s.
+fn stamped(was: Stamp, by: &str, at: i64) -> Stamp {
+    Stamp { theirs: if by == PERSON { at } else { was.theirs }, at }
+}
+
 /// A goal set by `by` in `words`: the person's own ([`PERSON`]) or, for them, Claude's.
 #[must_use]
 pub fn goal(by: &str, words: &str, why: &str, part: &str, now: i64) -> Goal {
+    let (why, first) = (said(why), stamped(Stamp::default(), by, now));
+    let given = !why.is_empty();
     Goal {
         words: said(words),
         by: by.to_string(),
-        why: said(why),
         part: part.to_string(),
-        proves: Vec::new(),
         weight: None,
-        said_at: now,
+        said: first,
+        why,
+        why_by: if given { by.to_string() } else { String::new() },
+        reasoned: if given { first } else { Stamp::default() },
+        proves: Vec::new(),
+        measure_by: String::new(),
+        measured: Stamp::default(),
         state: OPEN.to_string(),
         next: String::new(),
         outside: Vec::new(),
         ended: None,
-        changed_at: now,
-        made_at: now,
         again_at: now,
+        stands: first,
+        made_at: now,
         tried: BTreeMap::new(),
         found: BTreeMap::new(),
     }
@@ -282,42 +331,40 @@ pub struct Suggested {
     pub outside: bool,
 }
 
-/// What Ai says of a goal, taken into it. The person's own why stands, and what proves a goal is said once: whoever does the work
-/// does not lower what it is measured by.
+/// What Ai says of a goal, taken into it, of a deck whose `parts` are these. The person's own why stands, and what proves a goal is said
+/// once: whoever does the work does not lower what it is measured by. Whoever calls this for a measure sees to it that what is proven by
+/// then counts for nothing ([`super::manager::from_here`]).
 ///
 /// # Errors
 ///
 /// Why nothing of it was taken, in words for the model.
-pub fn suggest(goal: &Goal, says: &Suggested, now: i64) -> Result<Goal, String> {
-    let mut out = goal.clone();
+pub fn suggest(goal: &Goal, says: &Suggested, parts: &[String], now: i64) -> Result<Goal, String> {
+    let (mut out, at) = (goal.clone(), goal.clock(now));
     if goal.state != OPEN {
         return Err(format!("This goal is {}: only the person takes it up again.", goal.state));
     }
     if let Some(why) = says.why.as_deref().map(said).filter(|w| !w.is_empty() && *w != goal.why) {
-        if goal.by == PERSON && !goal.why.is_empty() {
+        if goal.why_by == PERSON && !goal.why.is_empty() {
             return Err("Why this goal matters is in the person's own words, and stays as it is.".to_string());
         }
-        out.why = why;
+        (out.why, out.why_by, out.reasoned) = (why, AI.to_string(), stamped(goal.reasoned, AI, at));
         came(&mut out, "why", says.outside);
-        out.said_at = now;
     }
     if let Some(proves) = &says.proves {
-        if !goal.proves.is_empty() && *proves != goal.proves {
+        let proves = wanted(proves, parts)?;
+        if !goal.proves.is_empty() && proves != goal.proves {
             return Err(
                 "What proves this goal is set already, and only the person changes it: whoever does the work does not lower its measure."
                     .to_string(),
             );
         }
-        let proves = wanted(proves)?;
         if goal.proves.is_empty() {
-            out.proves = proves;
-            out.said_at = now;
+            (out.proves, out.measure_by, out.measured) = (proves, AI.to_string(), stamped(goal.measured, AI, at));
         }
     }
     if let Some(next) = says.next.as_deref().map(|n| one_line::flat(n, WORDS_MAX)).filter(|n| *n != goal.next) {
-        out.next = next;
+        (out.next, out.stands) = (next, stamped(goal.stands, AI, at));
         came(&mut out, "next", says.outside);
-        out.changed_at = now;
     }
     Ok(out)
 }
@@ -331,29 +378,59 @@ fn came(goal: &mut Goal, what: &str, outside: bool) {
     }
 }
 
-/// The person's own edit of a goal, or Claude's for them: its words, why, and what proves it, as they now stand. Whoever's it was, it is
-/// theirs from here on.
+/// Why `by` may not write over `goal`: the person's goals are theirs. Claude, who acts for them at the desk, proposes, and never puts its
+/// own words, its own ending or a new beginning over them.
+fn refused(goal: &Goal, by: &str) -> Result<(), String> {
+    let ended = goal.ended.as_ref().is_some_and(|e| e.by == PERSON);
+    if by == PERSON || (goal.by != PERSON && !ended) {
+        return Ok(());
+    }
+    Err("This goal is the person's own: only they change it, end it or take it up again.".to_string())
+}
+
+/// A goal edited by the person, or by Claude for them where it is not the person's: its words, why, and what proves it, as they now stand.
+/// Whoever's it was, it is theirs from here on.
 ///
 /// # Errors
 ///
-/// What proves it may not be set so, or there are no words.
-pub fn reworded(goal: &Goal, by: &str, words: &str, why: &str, proves: &[Wanted], now: i64) -> Result<Goal, String> {
+/// It is the person's and `by` is not, what proves it may not be set so, or there are no words.
+pub fn reworded(
+    goal: &Goal,
+    by: &str,
+    (words, why, proves): (&str, &str, &[Wanted]),
+    parts: &[String],
+    now: i64,
+) -> Result<Goal, String> {
+    refused(goal, by)?;
     let words = said(words);
     if words.is_empty() {
         return Err("A goal needs words.".to_string());
     }
-    let proves = if proves.is_empty() { Vec::new() } else { wanted(proves)? };
-    let mut out = Goal { words, why: said(why), by: by.to_string(), proves, said_at: now, ..goal.clone() };
+    let proves = if proves.is_empty() { Vec::new() } else { wanted(proves, parts)? };
+    let at = goal.clock(now);
+    let mut out = Goal {
+        words,
+        by: by.to_string(),
+        said: stamped(goal.said, by, at),
+        why: said(why),
+        why_by: by.to_string(),
+        reasoned: stamped(goal.reasoned, by, at),
+        proves,
+        measure_by: by.to_string(),
+        measured: stamped(goal.measured, by, at),
+        ..goal.clone()
+    };
     came(&mut out, "why", false);
     Ok(out)
 }
 
-/// What proves a goal, as it may be set.
+/// What proves a goal, as it may be set of a deck whose `parts` are these: kinds of proof the app tells, of parts it knows, and nothing else
+/// in words.
 ///
 /// # Errors
 ///
 /// Why not, in words for whoever sets it.
-pub fn wanted(proves: &[Wanted]) -> Result<Vec<Wanted>, String> {
+pub fn wanted(proves: &[Wanted], parts: &[String]) -> Result<Vec<Wanted>, String> {
     if proves.is_empty() || proves.len() > PROOFS_MAX {
         return Err(format!("Say what proves it: 1 to {PROOFS_MAX} kinds of proof."));
     }
@@ -366,7 +443,16 @@ pub fn wanted(proves: &[Wanted]) -> Result<Vec<Wanted>, String> {
     }
     let mut out: Vec<Wanted> = Vec::new();
     for w in proves {
-        let of = one_line::flat(&w.of, OF_MAX);
+        let of = kotlin::trim(&w.of).to_string();
+        if !(of.is_empty() || parts.contains(&of) && about(&w.kind, &of)) {
+            let known: Vec<&str> = parts.iter().map(String::as_str).filter(|p| about(&w.kind, p)).collect();
+            let of = one_line::quoted(&of, 60);
+            return Err(format!(
+                "{of} is no part a proof of the kind {} is about. It is about {}.",
+                w.kind,
+                known.join(", ")
+            ));
+        }
         if out.iter().any(|o| o.kind == w.kind && o.of == of) {
             return Err(format!("{} is asked for twice: say one count for it.", w.kind));
         }
@@ -375,20 +461,67 @@ pub fn wanted(proves: &[Wanted]) -> Result<Vec<Wanted>, String> {
     Ok(out)
 }
 
-/// `goal` ended by a person's word, or Claude's for them: `why` is what they said, if anything.
-#[must_use]
-pub fn dropped_by(goal: &Goal, by: &str, why: &str, print: &str, now: i64) -> Goal {
-    let why = Some(said(why)).filter(|w| !w.is_empty()).unwrap_or_else(|| "It was put aside by hand.".to_string());
-    ended(goal, DROPPED, by, why, print, now)
+/// Whether what proves a part can be of that kind at all.
+fn about(kind: &str, part: &str) -> bool {
+    let of = part.split(':').next().unwrap_or_default();
+    match kind {
+        LINE => [parts::LINES, parts::MATCHUP].contains(&of),
+        ENTRY => [parts::PLAN, parts::LINES, parts::DECISIONS, parts::RULINGS, parts::MATCHUP].contains(&of),
+        CHAPTER => of == parts::GUIDE,
+        PLAN => of == parts::SIDING,
+        _ => true,
+    }
 }
 
-/// `goal` taken up again: what was tried stays, and counts no more against it.
-#[must_use]
-pub fn again(goal: &Goal, now: i64) -> Goal {
-    Goal { state: OPEN.to_string(), ended: None, changed_at: now, again_at: now, ..goal.clone() }
+/// `goal` put aside by the person, or by Claude for them where it is not the person's: `why` is what they said, if anything.
+///
+/// # Errors
+///
+/// It is the person's and `by` is not.
+pub fn dropped_by(goal: &Goal, by: &str, why: &str, print: &str, now: i64) -> Result<Goal, String> {
+    refused(goal, by)?;
+    let why = Some(said(why)).filter(|w| !w.is_empty()).unwrap_or_else(|| "It was put aside by hand.".to_string());
+    Ok(ended(goal, DROPPED, by, why, print, now))
+}
+
+/// `goal` reached, as the person says, or Claude for them where it is not the person's.
+///
+/// # Errors
+///
+/// It is the person's and `by` is not.
+pub fn reached_by(goal: &Goal, by: &str, print: &str, now: i64) -> Result<Goal, String> {
+    refused(goal, by)?;
+    Ok(ended(goal, DONE, by, "It was called reached by hand.".to_string(), print, now))
+}
+
+/// `goal` taken up again by `by`: what was tried stays, and counts no more against it.
+///
+/// # Errors
+///
+/// It is the person's, or the person ended it, and `by` is not them.
+pub fn again(goal: &Goal, by: &str, now: i64) -> Result<Goal, String> {
+    refused(goal, by)?;
+    Ok(reopened(goal, by, now))
+}
+
+/// `goal` with nothing said of what would prove it, for that to be said anew.
+pub(super) fn unmeasured(goal: &Goal, by: &str, now: i64) -> Goal {
+    let measured = stamped(goal.measured, by, goal.clock(now));
+    Goal { proves: Vec::new(), measure_by: String::new(), measured, ..goal.clone() }
+}
+
+/// What the app ended, taken up again.
+pub(super) fn reopened(goal: &Goal, by: &str, now: i64) -> Goal {
+    let at = goal.clock(now);
+    let stands = stamped(goal.stands, by, at);
+    Goal { state: OPEN.to_string(), ended: None, again_at: at, stands, ..goal.clone() }
 }
 
 pub(super) fn ended(goal: &Goal, state: &str, by: &str, why: String, print: &str, now: i64) -> Goal {
-    let ended = Some(Ending { at: now, why, by: by.to_string(), print: print.to_string() });
-    Goal { state: state.to_string(), next: String::new(), ended, changed_at: now, ..goal.clone() }
+    let at = goal.clock(now);
+    let ended = Some(Ending { at, why, by: by.to_string(), print: print.to_string() });
+    let mut out = Goal { state: state.to_string(), next: String::new(), ended, ..goal.clone() };
+    out.stands = stamped(goal.stands, by, at);
+    came(&mut out, "next", false);
+    out
 }

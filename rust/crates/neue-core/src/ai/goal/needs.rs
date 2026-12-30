@@ -7,6 +7,7 @@
 use super::judge::{self, Fact, Offered};
 use super::record::{CHAPTER, ENTRY, LINE, PLAN, Wanted, Weight};
 use crate::ai::brain::brain_items::BrainState;
+use crate::ai::distinct;
 use crate::ai::playbook::playbook::{Kind, Play};
 use crate::ai::swarm::rate::parts::{self, Part};
 use crate::kotlin;
@@ -35,13 +36,13 @@ pub fn entry(play: &Play, state: BrainState) -> Option<Fact> {
         format!("{}:{}", parts::MATCHUP, play.against_id)
     };
     let kind = if play.kind == Kind::Line { LINE } else { ENTRY };
-    Some(Fact { play: Some(play.clone()), ..fact(&format!("entry:{}", play.id), kind, of, &play.title) })
+    Some(Fact { play: Some(Fact::entry(play)), ..fact(&format!("entry:{}", play.id), kind, of, &play.title) })
 }
 
 /// A chapter of the guide.
 #[must_use]
 pub fn chapter(id: &str, title: &str) -> Fact {
-    fact(&format!("chapter:{id}"), CHAPTER, format!("{}:{id}", parts::GUIDE), title)
+    fact(&format!("chapter:{id}"), CHAPTER, parts::GUIDE.to_string(), title)
 }
 
 /// A deck's plans against one opponent, where cards move for a turn, and as many come in as go out into a deck that may be played.
@@ -53,13 +54,23 @@ pub fn siding(deck: &Deck, matchup: &Matchup, is_extra: impl Fn(CardId) -> Optio
     if sided.is_empty() || !sided.iter().all(plays) {
         return None;
     }
-    let against = matchup.deck_id.as_ref().unwrap_or(&matchup.id);
-    let of = format!("{}:{against}", parts::SIDING);
-    Some(fact(&of, PLAN, of.clone(), &format!("against {}", matchup.name)))
+    // One against no deck of the web's goes by its name: made anew it is the same plan.
+    let name = || format!("~{}", kotlin::lowercase(kotlin::trim(&matchup.name)));
+    let of = matchup.deck_id.as_ref().map_or_else(|| parts::SIDING.to_string(), |id| format!("{}:{id}", parts::SIDING));
+    let key = format!("{}:{}", parts::SIDING, matchup.deck_id.clone().unwrap_or_else(name));
+    Some(fact(&key, PLAN, of, &format!("against {}", matchup.name)))
 }
 
 fn fact(key: &str, kind: &str, of: String, says: &str) -> Fact {
     Fact { key: key.to_string(), kind: kind.to_string(), of, says: says.to_string(), play: None }
+}
+
+/// The parts of a deck a proof may be asked of: each kind of them whole, and those the app knows of now.
+#[must_use]
+pub fn parts_of(offers: &[Offered]) -> Vec<String> {
+    let whole =
+        [parts::PLAN, parts::LINES, parts::DECISIONS, parts::MATCHUP, parts::SIDING, parts::RULINGS, parts::GUIDE];
+    distinct(whole.into_iter().map(str::to_string).chain(offers.iter().map(|o| o.part.clone())))
 }
 
 /// What a run may turn to by itself: a deck's `parts`, each with why it matters and what would prove it, and its guide. How another deck

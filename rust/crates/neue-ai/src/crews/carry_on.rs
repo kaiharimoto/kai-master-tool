@@ -52,12 +52,25 @@ enum Then {
     Cue(String, Memo),
     /// What it was cut off in is gone on with.
     Resume,
-    /// What came of its work is judged by its deck's goals, and that says what comes next; `or` does where they cannot.
-    Judged { run: GoalRun, piece: Piece, turns: (i32, bool), or: Next },
+    /// What came of its work is judged by its deck's goals, and that says what comes next; `or` does where they
+    /// cannot, and where they are over while `parts` of the profile are open.
+    Judged(Box<Judging>),
     /// Its provider, on this connection, had time to come back: cued, and the cue not counted.
     Waited(Option<String>),
     /// Its run is over, given up on (why) or not, for this reason: words that waited for its answer's end were not sent after all.
     Over(Option<String>, String),
+}
+
+/// A piece of work as it is to be judged.
+struct Judging {
+    run: GoalRun,
+    piece: Piece,
+    /// How many turns there are by now, and whether it answered words the app did not say.
+    turns: (i32, bool),
+    /// What comes next by the run's own plan.
+    or: Next,
+    /// Whether a part the person set in the start dialog is open.
+    parts: bool,
 }
 
 /// How a root's answer ended.
@@ -179,9 +192,11 @@ impl Crews {
             let piece = manager::piece(&session.turns, run.turns, conversation, outside, self.now());
             let count = i32::try_from(session.turns.len()).unwrap_or(i32::MAX);
             let turns = (count, manager::answers(&session.turns, run.turns));
-            return self
-                .looks(conversation, Then::Judged { run, piece, turns, or: next })
-                .then_some(UNSENT.to_string());
+            // The parts the person set in the start dialog are asked after, whatever became of the goals.
+            let open = core::open(&profile.parts, &plan);
+            let parts = profile.parts.iter().any(|part| open.iter().any(|o| o == kotlin::trim(part)));
+            let then = Then::Judged(Box::new(Judging { run, piece, turns, or: next, parts }));
+            return self.looks(conversation, then).then_some(UNSENT.to_string());
         }
         match next {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
@@ -197,7 +212,22 @@ impl Crews {
 
     /// The goal a run works on, where it is one on a deck's goals.
     fn works_on(&self, conversation: &str) -> Option<GoalRun> {
+        self.kept_run(conversation).filter(|run| run.works)
+    }
+
+    fn kept_run(&self, conversation: &str) -> Option<GoalRun> {
         manager::read(&self.0.files.read(&manager::path(conversation))?)
+    }
+
+    /// The deck `conversation`'s swarm was begun on, and whether it works on that deck's goals.
+    #[must_use]
+    pub fn deck_of(&self, conversation: &str) -> Option<(String, bool)> {
+        self.kept_run(conversation).filter(|run| !run.deck.is_empty()).map(|run| (run.deck, run.works))
+    }
+
+    /// `conversation`'s swarm is about `deck`, whichever is opened meanwhile.
+    pub fn is_about(&self, conversation: &str, deck: &str) {
+        self.keeps(conversation, &GoalRun::about(deck));
     }
 
     /// Whether `conversation` is a run on a deck's goals that is not over.
@@ -348,7 +378,7 @@ impl Crews {
                     self.root_done(conversation, Some(UNSENT));
                 }
             }
-            Then::Cue(..) | Then::Judged { .. } if !there => {
+            Then::Cue(..) | Then::Judged(_) if !there => {
                 let why = "the supervisor's cue found the crew stopped or another conversation open";
                 self.root_done(conversation, Some(why));
             }
@@ -367,7 +397,8 @@ impl Crews {
                     self.root_done(conversation, Some(UNSENT));
                 }
             }
-            Then::Judged { run, piece, turns, or } => {
+            Then::Judged(work) => {
+                let Judging { run, piece, turns, or, parts } = *work;
                 let judged = app.judges(&run, &piece, turns);
                 if let Some((run, _)) = &judged {
                     self.keeps(conversation, run);
@@ -378,6 +409,7 @@ impl Crews {
                         let was = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
                         Then::Cue(core::lead(&words), Memo { cues: was.cues.saturating_add(1), ..was })
                     }
+                    (Some((_, Turn::Over(_))), Next::Cue { words, memo }) if parts => Then::Cue(words, memo),
                     (Some((_, Turn::Over(why))), _) => Then::Over(None, why),
                     (_, Next::Cue { words, memo }) => Then::Cue(words, memo),
                     (_, Next::End { why, reason }) => Then::Over(why, reason),

@@ -83,6 +83,11 @@ pub type Waits<T> = Box<dyn FnMut(&mut App) -> Poll<T>>;
 pub trait Crews {
     /// `profileOf`: what `conversation`'s crew may do, when the person started one.
     fn profile_of(&self, conversation: &str) -> Option<RunProfile>;
+    /// The deck `conversation`'s swarm is about, as it was begun, and whether it is so for its root in the panel too: a night on that deck's
+    /// goals. Its agents, and its root beside the panel, keep to it whatever is opened meanwhile.
+    fn deck_of(&self, _conversation: &str) -> Option<(String, bool)> {
+        None
+    }
     /// What of the crews' is at work now, in the words a lab run is refused with (`Labs.busyNow`).
     fn at_work(&self) -> Option<&'static str> {
         None

@@ -2,16 +2,19 @@
 //! wanders: the app judges it by what is proven of the deck, gives it the next goal, and writes down why it left one. The deck and its
 //! cards are made up.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use neue_ai::crews::carry_on::Answered;
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::crew::crew_carry_on::{self, SPENT};
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile::{self, OVERNIGHT, RunProfile, STUDY};
+use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager;
-use neue_core::ai::goal::record::{self, APP, CLAUDE, DONE, DROPPED, GoalBook, OPEN};
+use neue_core::ai::goal::record::{self, AI, APP, CLAUDE, DROPPED, GoalBook, MET, OPEN};
 use neue_core::ai::operator_words;
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
@@ -125,10 +128,13 @@ fn a_night_is_judged_by_what_is_proven_and_not_by_what_it_says() {
     on.lock().expect("held").clone_from(&id);
     let talk = begins(&mut room, overnight(&id));
     let why = why_over(&mut room, &talk);
-    assert_eq!(why, "Nothing worthwhile is left on this version of the deck: 1 done, 4 dropped.");
+    assert_eq!(
+        why,
+        "Nothing worthwhile is left on this version of the deck: 0 done, 1 for the person to call done, 4 dropped."
+    );
     let book = book(&room, &id).expect("the deck's goals");
     let night = &book.goals[&format!("night:{talk}")];
-    assert_eq!((night.words.as_str(), night.by.as_str(), night.state.as_str()), ("Learn the lanterns", CLAUDE, DONE));
+    assert_eq!((night.words.as_str(), night.by.as_str(), night.state.as_str()), ("Learn the lanterns", CLAUDE, MET));
     assert_eq!((night.found.len(), night.why.as_str()), (2, "Every match has a second game."));
     let mut tried: Vec<_> = night.tried.values().collect();
     tried.sort_by_key(|p| p.at);
@@ -148,7 +154,11 @@ fn a_night_is_judged_by_what_is_proven_and_not_by_what_it_says() {
     assert_eq!(cues.len(), 11, "{cues:#?}");
     assert!(cues[0].contains("Go another way") && cues[0].contains("0 of 2 siding plans"), "{}", cues[0]);
     assert!(cues[1].contains("That work moved the goal: it is at 1 of 2."), "{}", cues[1]);
-    assert!(cues[3].contains("The goal is reached") && cues[3].contains("the game plan"), "{}", cues[3]);
+    assert!(
+        cues[3].contains("What you said would prove the goal is there") && cues[3].contains("the game plan"),
+        "{}",
+        cues[3]
+    );
     assert!(cues.iter().all(|c| c.contains(&id)), "each names the deck");
     assert!(turns[0].text().contains(manager::OPENING), "{}", turns[0].text());
 }
@@ -195,7 +205,7 @@ fn a_night_the_app_closed_under_goes_on_with_the_same_goal() {
     again.until("the goal is reached", |room| {
         let goal = book(room, &id)?.goals.get(&goal)?.clone();
         assert_ne!(goal.state, DROPPED, "{goal:?}");
-        (goal.state == DONE).then_some(())
+        (goal.state == MET).then_some(())
     });
     let words = again.runs.window().talks.stored(&talk).expect("it");
     assert!(words.turns.iter().filter(|t| t.by == crew_carry_on::BY).count() >= 2);
@@ -243,7 +253,7 @@ fn a_stop_and_a_goal_that_cannot_be_read_are_as_they_were() {
     let talk = begins(&mut two, all);
     assert_eq!(why_over(&mut two, &talk), crew_carry_on::DONE);
     assert_eq!(two.root.read(&path).expect("there"), newer.as_bytes());
-    assert!(two.root.read(&format!("ai/{}", manager::path(&talk))).is_err());
+    assert!(!two.runs.crews().works_on_goals(&talk));
 }
 
 #[test]
@@ -267,6 +277,127 @@ fn a_study_and_a_chat_have_no_goals_of_a_nights() {
     assert!(refused, "it is refused there");
     // Later ones hold its own call.
     assert_eq!(asked.lock().expect("held").first(), Some(&false), "and never offered");
+}
+
+/// Holds the model until the test lets it go on.
+#[derive(Clone, Default)]
+struct Gate(Arc<AtomicBool>);
+
+impl Gate {
+    fn waits(&self) {
+        let until = Instant::now() + Duration::from_mins(2);
+        while !self.0.load(Ordering::SeqCst) && Instant::now() < until {
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+}
+
+/// The person opens another deck while a night works beside the panel: what the night and its agents write and read without naming a deck is
+/// its own deck's, and nothing of the other's is told to it.
+#[test]
+fn a_night_keeps_to_its_deck_whatever_the_person_opens() {
+    let (gate, heard) = (Gate::default(), Arc::<Mutex<Vec<String>>>::default());
+    let (opens, told) = (gate.clone(), heard.clone());
+    let mut room = Room::new(move |body| {
+        told.lock().expect("held").push(body.to_string());
+        if body.contains("You are a helper") || body.contains("Your role: scout") {
+            let looked = body.contains("\"role\":\"tool\"");
+            return if looked { Says::Words("I read it.") } else { Says::Calls("get_deck", "{}") };
+        }
+        if !body.contains("Learn the lanterns") {
+            return Says::Words("Good evening.");
+        }
+        match (last_of(body).matches("\"role\":\"tool\"").count(), body.contains("Hold the first back")) {
+            (0, false) => {
+                opens.waits();
+                Says::Both([
+                    ("playbook_write", r#"{"op":"add","entries":[{"kind":"principle","title":"Hold the first back","body":"Hold the first lantern back until the bell has rung twice.","why":"It pays.","confidence":"inferred","sources":[{"ref":"first principles"}]}]}"#),
+                    ("memory", r#"{"action":"add","scope":"deck","text":"Hold the first back: lanterns hang in threes."}"#),
+                ])
+            }
+            (2, _) => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"Read the deck"}"#),
+            (3, _) => Says::Calls("agent_wait", r#"{"seconds":20}"#),
+            _ => Says::Words("Done for now."),
+        }
+    })
+    .0;
+    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
+    let mine = deck(&mut room);
+    let talk = begins(&mut room, run_profile::preset(OVERNIGHT, "ask", None, None));
+    room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    hands::new_chat(&mut room.host.app);
+    room.host.app.builder.deck_id = None;
+    room.host.app.builder.name = "Glass Bells".into();
+    library::save_builder(&mut room.host.app).expect("the other deck is kept");
+    let other = room.host.app.builder.deck_id.clone().expect("its id");
+    assert_ne!(mine, other);
+    let before = heard.lock().expect("held").len();
+    gate.0.store(true, Ordering::SeqCst);
+    let read = |room: &Room, path: &str| {
+        room.root.read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+    };
+    room.until("it is cued on", |room| {
+        let _ = room;
+        heard.lock().expect("held")[before..].iter().any(|body| body.contains("This swarm's deck")).then_some(())
+    });
+    hands::stops_on(&mut room.host.app, &talk);
+    room.runs.crews().stop(&talk);
+    room.runs.crews().settle();
+    assert!(read(&room, &format!("ai/playbooks/{mine}.json")).contains("Hold the first back"));
+    assert!(read(&room, &format!("ai/decks/{mine}.md")).contains("lanterns hang in threes"));
+    assert_eq!(read(&room, &format!("ai/playbooks/{other}.json")), "");
+    assert_eq!(read(&room, &format!("ai/decks/{other}.md")), "");
+    let bodies = heard.lock().expect("held")[before..].join("\n");
+    assert!(bodies.contains("Your role: scout") && bodies.contains("This swarm's deck"), "both were asked");
+    assert!(!bodies.contains("Glass Bells"), "nothing of the other deck is told to them");
+    assert!(book(&room, &other).is_none());
+}
+
+/// Work that comes before its measure counts for nothing, and words of work that read outside the app are marked so.
+#[test]
+fn a_measure_said_after_the_work_measures_none_of_it() {
+    let (on, gate) = (Arc::<Mutex<String>>::default(), Gate::default());
+    let (its, opens) = (on.clone(), gate.clone());
+    let mut room = room(move |_, last| {
+        let deck = its.lock().expect("held").clone();
+        if last.contains("\"role\":\"tool\"") || last.contains("Go another way") {
+            return Says::Words("Proven, as I said.");
+        }
+        opens.waits();
+        let Says::Calls(tool, plan) = sided(&deck, "Lamps") else { unreachable!() };
+        let says = leaked(format!(
+            r#"{{"action":"suggest","deck_id":"{deck}","why":"A page said so.","next":"More of it","proves":[{{"kind":"siding","count":1}}]}}"#
+        ));
+        Says::Both([(tool, plan), ("goal", says)])
+    });
+    let id = deck(&mut room);
+    on.lock().expect("held").clone_from(&id);
+    let talk = begins(&mut room, overnight(&id));
+    let read = ["web_fetch https://lanterns.example.com/".to_string()];
+    room.runs.crews().reviews().outside().taint(&talk, crew_log::ROOT, &read).expect("kept");
+    gate.0.store(true, Ordering::SeqCst);
+    let goal = room.until("a piece of work is judged", |room| {
+        let goal = book(room, &id)?.goals.get(&format!("night:{talk}"))?.clone();
+        (goal.tried.len() == 1).then_some(goal)
+    });
+    assert_eq!((goal.state.as_str(), judge::progress(&goal), goal.measure_by.as_str()), (OPEN, (0, 1), AI));
+    assert_eq!(goal.outside, ["next", "why"], "{goal:?}");
+    assert!(goal.tried.values().all(|piece| piece.outside));
+}
+
+/// The parts the person ticked are asked after, though the goals are over.
+#[test]
+fn a_part_that_is_open_is_asked_after_when_the_goals_are_over() {
+    let mut room = room(|_, _| Says::Words("All of it is done."));
+    let id = deck(&mut room);
+    let profile = RunProfile { parts: vec!["Lanterns".into()], ..overnight(&id) };
+    let talk = begins(&mut room, profile);
+    let why = why_over(&mut room, &talk);
+    assert!(why.starts_with("Nothing worthwhile is left"), "{why}");
+    let turns = room.runs.window().talks.stored(&talk).expect("it").turns;
+    let asked = turns.iter().filter(|t| t.text().contains("still open: Lanterns")).count();
+    assert!(asked >= 2, "{asked}");
+    assert!(book(&room, &id).expect("kept").nothing_left.is_some());
 }
 
 /// What went wrong and what the person stopped are over before any goal is asked about, however much is open.

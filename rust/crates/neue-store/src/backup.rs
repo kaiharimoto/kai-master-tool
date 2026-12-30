@@ -578,7 +578,9 @@ fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]>
     if paths::route(name) == paths::Route::AiCampaign {
         return Cow::Borrowed(data);
     }
-    with_answers(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
+    with_answers(root, name, data)
+        .or_else(|| with_goals(root, name, data))
+        .map_or_else(|| as_put_back(name, data), Cow::Owned)
 }
 
 /// A deck's questions with what is there now: what the person has said no to since the backup is not asked again for its sake. None for every other
@@ -589,6 +591,16 @@ fn with_answers(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
     }
     let now = root.read(name).ok()?;
     sync_merges::questions(text(&now)?, text(data)?).map(String::into_bytes)
+}
+
+/// A deck's goals with what is there now: what the person put aside since the backup stays aside, and what was tried and found since is not
+/// forgotten. None for every other file, and where one of the two does not read.
+fn with_goals(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
+    if sync::rule(name) != ConflictRule::Goals {
+        return None;
+    }
+    let now = root.read(name).ok()?;
+    sync_merges::goals(text(&now)?, text(data)?).ok()?.map(String::into_bytes)
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
