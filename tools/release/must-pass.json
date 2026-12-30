@@ -1,0 +1,65 @@
+{
+  "rust.yml": {
+    "jobs": [
+      "Kotlin reference",
+      "Lint (windows)",
+      "Rust (linux)",
+      "Rust (windows)",
+      "Rust (macos-arm64)",
+      "Rust (macos-x64)",
+      "The Mapper at its own budgets",
+      "Whole duels, by the game's rules",
+      "Kotlin reads what Rust wrote",
+      "Wrong ports are caught (1 of 12)",
+      "Wrong ports are caught (2 of 12)",
+      "Wrong ports are caught (3 of 12)",
+      "Wrong ports are caught (4 of 12)",
+      "Wrong ports are caught (5 of 12)",
+      "Wrong ports are caught (6 of 12)",
+      "Wrong ports are caught (7 of 12)",
+      "Wrong ports are caught (8 of 12)",
+      "Wrong ports are caught (9 of 12)",
+      "Wrong ports are caught (10 of 12)",
+      "Wrong ports are caught (11 of 12)",
+      "Wrong ports are caught (12 of 12)",
+      "Studio specimen",
+      "The Lounge's page"
+    ],
+    "only_fetches": [
+      "Run actions/checkout@v4",
+      "Run actions/setup-java@v4",
+      "Run actions/setup-node@v4",
+      "Run android-actions/setup-android@v3",
+      "Run gradle/actions/setup-gradle@v4",
+      "Install the pinned toolchain",
+      "Install the pinned toolchain and the browser's target",
+      "FreeType and fontconfig for Skia, and what sound is built with",
+      "The families the reference pictures were drawn with",
+      "Download what Kotlin answered",
+      "Download what each Rust job wrote",
+      "Keep Emscripten between runs",
+      "Fetch Emscripten",
+      "Playwright's Chromium, Firefox and WebKit"
+    ],
+    "only_reports": [
+      "The kit's specimen on this system, reported"
+    ]
+  },
+  "rust-android.yml": {
+    "jobs": [
+      "Lint and build the APK",
+      "Walk on the emulator (pixel_tablet)",
+      "Walk on the emulator (pixel_7)"
+    ],
+    "only_fetches": [
+      "Run actions/checkout@v4",
+      "Run actions/download-artifact@v4",
+      "Run actions/setup-java@v4",
+      "Run android-actions/setup-android@v3",
+      "Run gradle/actions/setup-gradle@v4",
+      "Kotlin's packages, from the mirror and checked",
+      "Install the pinned toolchain and cargo-ndk"
+    ],
+    "only_reports": []
+  }
+}
