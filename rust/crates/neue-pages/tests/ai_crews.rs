@@ -131,7 +131,7 @@ fn a_swarm_whose_answer_broke_off_says_that_its_reports_wait() {
     let mut cut = long(1);
     cut.turns.truncate(1);
     show(&mut w, cut.clone());
-    let mut stands = |w: &mut Window, second: TaskState, heads: &str| {
+    let stands = |w: &mut Window, second: TaskState, heads: &str| {
         let tasks = vec![task("t1", TaskState::Done, "", ""), task("t2", second, "", "")];
         acts.changes(|kept| kept.shown = vec![("long".into(), crew(tasks, None))]);
         until(w, "the block", |w| w.says(heads) && w.mentions(&format!("scout \u{b7} {}", second.word())));
