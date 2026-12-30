@@ -298,7 +298,7 @@ impl Desk {
                 self.message(Some(&m))
             }
             "end" => {
-                let m = self.inbox.end_turn(said(0), number(&a[1]), said(2), now);
+                let m = self.inbox.end_turn(said(0), number(&a[1]), said(2), a.get(3).map_or(0, number), now);
                 self.message(Some(&m))
             }
             "read" => {
@@ -574,7 +574,6 @@ pub fn operator_channel(input: &Value) -> Value {
         "fixed" => json!([
             claude_channel::PER_DAY,
             claude_channel::PER_SOURCE_HOUR,
-            claude_channel::HOPS,
             claude_channel::NO_CHANGE,
             double_bits(claude_channel::SPIKE),
             claude_channel::SPIKE_FLOOR,

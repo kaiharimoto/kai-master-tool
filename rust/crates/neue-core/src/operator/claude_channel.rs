@@ -1,15 +1,16 @@
 //! `core/operator/ClaudeChannel.kt`: the governor of Ai's messages to Claude, judged on the messages the inbox keeps, so a
-//! restart reads the same counts; and a conversation's thread, read off its turns by code.
+//! restart reads the same counts; and a conversation's thread, read off its turns by code. A thread goes on for as long as
+//! something kept rises, and stops after [`NO_CHANGE`] steps that moved nothing; how many turns it has had is no limit.
 //!
 //! Parity lane: `operator-channel`.
 
 use super::operator_codes;
-use super::operator_inbox::{InboxMessage, NOTICE, from_ai};
+use super::operator_inbox::{AI_TURN_END, InboxMessage, NOTICE, from_ai};
 use crate::ai::chat::{ChatTurn, Role};
 use crate::ai::operator_words::BY;
 use crate::ai::tool_tiers::{self, ToolTier};
 use crate::ai::{ai_tools, long_to_double};
-use crate::kotlin::double_to_string;
+use crate::kotlin::{double_to_string, to_long_or_null};
 
 /// `ChannelAsk`: what the governor is asked about a message of Ai's, every number worked out by code.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,9 +70,7 @@ pub struct ChannelVerdict {
 pub const PER_DAY: usize = 40;
 /// `PER_SOURCE_HOUR`: messages an hour from one conversation.
 pub const PER_SOURCE_HOUR: usize = 6;
-/// `HOPS`.
-pub const HOPS: i32 = 6;
-/// `NO_CHANGE`.
+/// `NO_CHANGE`: the steps of a thread that may move nothing: a message of Ai's, or a turn of Claude's that brought no answer.
 pub const NO_CHANGE: usize = 3;
 /// `SPIKE`.
 pub const SPIKE: f64 = 2.0;
@@ -133,20 +132,27 @@ pub fn judge(ask: &ChannelAsk, kept: &[InboxMessage], now: i64) -> ChannelVerdic
     let thread: Vec<&InboxMessage> = ai.into_iter().filter(|m| m.thread == ask.thread).collect();
     let sent = i32::try_from(thread.len()).unwrap_or(i32::MAX);
     let hop = sent.wrapping_add(ask.claude_turns).wrapping_add(1);
-    if hop > HOPS {
+    if stands_still(ask, kept) {
         let why = format!(
-            "A message from {from} was not sent: its thread has had {HOPS} hops since the person's last words there. It opens again when the person speaks in that conversation."
-        );
-        return no(&why, &["channel:hops", &from], false);
-    }
-    let first = thread.len().checked_sub(NO_CHANGE).map(|i| thread[i]);
-    if first.is_some_and(|m| ask.changes <= m.changes) {
-        let why = format!(
-            "A message from {from} was not sent: over its last {NO_CHANGE} messages no write was kept beyond where it stood at the first. The next goes once one is."
+            "A message from {from} was not sent: the last {NO_CHANGE} exchanges of its thread moved nothing, since no more is kept there than before them. The next goes once more is, or when the person speaks in that conversation."
         );
         return no(&why, &["channel:no-change", &from], false);
     }
     ChannelVerdict { ok: true, hop, ..ChannelVerdict::default() }
+}
+
+/// Whether the thread `ask` speaks in stands still: its last [`NO_CHANGE`] steps each left no more kept in the conversation than the
+/// most there had been before it, and no more is now. The most, and not what was kept just then: a write kept, undone and kept
+/// again moves nothing. What was there before its first step is not known, so whatever that one left counts for it.
+fn stands_still(ask: &ChannelAsk, kept: &[InboxMessage]) -> bool {
+    let began = ask.thread.rsplit_once('@').and_then(|(_, at)| to_long_or_null(at)).unwrap_or(0);
+    let unanswered = |m: &InboxMessage| m.kind == AI_TURN_END && m.source() == ask.source && m.reply_to >= began;
+    let (mut most, mut still) = (0, 0);
+    for m in kept.iter().filter(|m| (from_ai(m) && m.thread == ask.thread) || unanswered(m)) {
+        still = if m.changes > most { 0 } else { still + 1 };
+        most = most.max(m.changes);
+    }
+    still >= NO_CHANGE && ask.changes <= most
 }
 
 /// `ChannelGovernor.mayTurn(ask, kept, now)`: whether Claude may take a turn: only when Ai's answer to it could still arrive.
