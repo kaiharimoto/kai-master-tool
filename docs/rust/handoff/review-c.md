@@ -367,3 +367,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   kept busy the new test of the campaign's page passes 25 times of 25, the nights and the held library 3 of 3 each. Said to the lead: `hunted`
   asks a late call again on a page made anew, so in the build that is not optimised a slowness that only a much used page has is no longer
   told there; the optimised one still tells it.
+- `8245eff07` (B1447, a finger on Ai's field brings its keyboard back): agreed to. The same press by a screen reader or a mouse asks for no
+  keyboard, before it and after: `tests/pressed_by_all.patch` has them go by the finger's way. Compiled and linted, not tried on Android.
