@@ -595,3 +595,20 @@ fn what_moves_by_itself_is_asked_for_only_while_somebody_is_there() {
     let shell = all.iter().find(|(name, _)| name == asks[0]).expect("the shell");
     assert!(shell.1.contains("page.ambient(app).filter(|at| app.ambient.awake("), "and passes it on only while awake");
 }
+
+/// The files that ask the system itself where something stands, and why it is no file the app writes: on Windows one that is just then
+/// written again answers with a place in a folder of the disk's own (B1413). Every other asks `neue_profile::standing`.
+const STANDS: &[(&str, &str)] = &[
+    ("neue-app/src/left_tunnel.rs", "a program"),
+    ("neue-app/src/system.rs", "a file the person chose, against the place they chose for its copy"),
+    ("neue-host/src/lent.rs", "Android's alone"),
+    ("neue-operator/src/files.rs", "the data folder itself"),
+    ("neue-profile/src/lib.rs", "it is what asks again"),
+    ("neue-store/src/adopt.rs", "folders and links, before anything is written"),
+    ("neue-store/src/diagnostics.rs", "folders, for their names"),
+];
+
+#[test]
+fn where_a_file_of_the_apps_stands_is_asked_again_while_it_is_written() {
+    held_to(STANDS, &["canonicalize("]);
+}
