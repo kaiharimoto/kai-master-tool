@@ -252,13 +252,10 @@ impl Seminars {
             return app.note("Save the deck first: a seminar belongs to a saved deck");
         };
         let now = files.ways.now();
-        let mut salt = 0;
-        let mut id = seminar::id(now, salt);
         files.comes_back(&deck, None);
-        while files.knows(&deck, &id) {
-            salt += 1;
-            id = seminar::id(now, salt);
-        }
+        // Of so many one is free, but where the folder will not say so of any: what is written as it ends is refused then, and says why.
+        let free = |salt: &i32| !files.knows(&deck, &seminar::id(now, *salt));
+        let id = seminar::id(now, (0..1_000).find(free).unwrap_or(1_000));
         let print = tools::print(&app.builder.cards, &app.builder.deck);
         let (awake, ways) = (Arc::new(AwakeClock::default()), Arc::clone(&files.ways));
         let looks: Arc<dyn Fn() -> i64 + Send + Sync> = Arc::new(move || awake.of(ways.now()));
