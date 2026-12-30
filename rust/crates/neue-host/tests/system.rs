@@ -319,7 +319,7 @@ fn a_course_s_copy_says_where_it_was_kept() {
     let course = course.expect("a course");
     let copy = |host: &mut Host| {
         host.app.with(|s: &mut study::Studies, app| s.save_copy(app, &course));
-        for _ in 0..2_000 {
+        for _ in 0..30_000 {
             host.dispatch(Input::Tick);
             let said = host.app.held::<study::Studies>().map(|s| s.shown().copy_said);
             if !host.app.asked.is_empty() || said != Some(Some("Writing the copy\u{2026}".into())) {

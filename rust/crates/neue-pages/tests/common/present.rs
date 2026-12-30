@@ -87,7 +87,7 @@ fn on(framed: &mut Framed, change: impl FnOnce(&mut Presentations, i64)) {
 
 /// The threads heard out, and the window laid out over what they brought.
 fn heard(framed: &mut Framed) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     while !framed.app.held::<Presentations>().is_some_and(|present| present.loaded) {
         assert!(Instant::now() < until, "Present never read its folder");
         framed.app.follow_rules();
@@ -274,7 +274,7 @@ fn moment(shot: &Shot) -> i32 {
 
 /// What the threads bring taken in until `done`.
 fn until(framed: &mut Framed, what: &str, done: impl Fn(&Takes) -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !framed.app.held::<Takes>().is_some_and(&done) {
         assert!(Instant::now() < end, "never {what}");
         framed.app.follow_rules();

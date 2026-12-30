@@ -139,6 +139,19 @@ class WholeBatchTest {
 
     private fun left() = dir.walkTopDown().filter { it.isFile && it.name.endsWith(".tmp") }.map { it.name }.toList()
 
+    /** Another device writes the same content to the same folder at one moment: what it takes away is its own half-written file, never this one's. */
+    @Test
+    fun anotherDeviceAtTheSameFileTakesNothingOfThisOnes() {
+        val file = File(dir, "blobs/a").apply { parentFile.mkdirs() }
+        WholeFiles.place = { from, to ->
+            File(file.parentFile, ".a.tmp").delete()
+            wasPlace(from, to)
+        }
+        WholeBatch().use { it.put(file, byteArrayOf(1, 2)) }
+        assertEquals(listOf<Byte>(1, 2), file.readBytes().toList())
+        assertEquals(emptyList(), left())
+    }
+
     /** A disk that has one place for both would have the one's bytes under the other's name. */
     @Test
     fun ofTwoThatDifferInCapitalsAloneOneIsWrittenAhead() = runBlocking {

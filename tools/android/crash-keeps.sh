@@ -18,7 +18,7 @@ shot() { adb exec-out screencap -p > "$OUT/crash-$1.png"; }
 look() { adb shell "rm -f /sdcard/crash-ui.xml; uiautomator dump /sdcard/crash-ui.xml > /dev/null 2>&1; cat /sdcard/crash-ui.xml 2> /dev/null" | tr -d '\r'; }
 words() { look | grep -oE '(text|content-desc)="[^"]+"' | sed 's/^[a-z-]*="//; s/"$//' | paste -sd'|' | cut -c1-600; }
 fail() { say "FAILED: $1"; say "   the screen says: $(words)"; shot failed; adb logcat -d -b crash | tail -60 > "$OUT/crash-buffer.txt"; exit 1; }
-sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
+sql() { adb shell "sqlite3 -cmd '.timeout 10000' $DB \"$1\"" 2>&1 | tr -d '\r'; } # The app may be writing as it asks.
 deck() { sql "select name || ' ' || main from deckEntity where id = 'rehearsal'"; }
 opened() { adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; }
 runs() { adb shell pidof $APP | tr -d '\r'; }
@@ -48,6 +48,8 @@ for n in root.iter("node"):
 
 adb root > /dev/null; adb wait-for-device; sleep 3
 adb shell settings put global hide_error_dialogs 1
+# Letters of their usual size, whatever a walk before this one left: with the largest the deck's counts are not shown.
+adb shell settings put system font_scale 1.0
 "$(dirname "$0")/no-network.sh" || fail "the emulator could not be taken off its network"
 adb uninstall $APP > /dev/null 2>&1
 adb install "$APK" | grep -q Success || fail "it would not install"

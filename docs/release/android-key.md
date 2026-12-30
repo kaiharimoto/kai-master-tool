@@ -168,6 +168,7 @@ took the update with the deck kept.
 1.5.12, a throwaway key again, on Android 8.0, 8.1 and every one from 9 to 17. Each did what the table says. Android 8.1 is as 8.0. The Rust app opened the old
 app's folder each time, after a copy of the library was made, and the deck stayed. An app signed by the new key alone, which nobody plans, is taken over it from Android 9 on
 and refused on 8. Before that the signing itself refused all eleven wrong things it was given: a planted script, another sum, another key, no key and the like.
-It is to be run once more when 1.5.13 is the released one.
+Run again on 28 December over the released 1.5.13 (run 52367451947): all twelve did the same, and the signing refused the same eleven. Run it again whenever another
+Kotlin release is the one people have.
 
 **Not tried:** a real tablet or phone; the update to the Rust app pressed inside the old one, with the new key.

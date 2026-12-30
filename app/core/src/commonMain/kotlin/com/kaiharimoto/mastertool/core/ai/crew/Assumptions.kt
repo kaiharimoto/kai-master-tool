@@ -12,6 +12,19 @@ object Assumptions {
     fun assumedNo(tool: String, title: String): String =
         "$PREFIX $tool needs the person's yes ($title)$MARK. Go on without it, and say in your report what you would have done and why."
 
+    /**
+     * How long what the orchestrator asks the person stands in a run that uses its whole budget unattended
+     * ([RunProfile.asksNearEnd]): the person may be sitting there as it begins, and it is not to stand all night.
+     */
+    const val STANDS_MS = 10 * 60_000L
+
+    /** What the orchestrator hears of a question of its own that nobody answered in that time. */
+    const val UNANSWERED: String =
+        "Nobody answered in ten minutes: the person is away. Go on with what you think best, and say in your report what you asked and what you assumed."
+
+    /** What the conversation says of it, by what was asked. */
+    fun unanswered(asked: String): String = "Nobody answered in ten minutes, so it went on: $asked"
+
     /** Each assumption in [turns], in order, once each: "tool: what it would have done". */
     fun of(turns: List<ChatTurn>): List<String> = turns.asSequence()
         .flatMap { it.parts.asSequence() }

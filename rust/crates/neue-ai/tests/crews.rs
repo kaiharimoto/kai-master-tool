@@ -2,6 +2,8 @@
 //! tools and no more, a stop at any moment, and the app cut off at every line of a crew's log. Nobody is asked anything.
 
 mod crew_room;
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -33,6 +35,7 @@ use neue_core::ai::{ai_tools, chat::MODE_PRINCIPLES};
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::{AiConnection, Route, RoutePrefs, TierCeiling, TierPrefs};
 use neue_net::live::Stop;
+use quick::quick;
 
 fn preset(id: &str) -> RunProfile {
     run_profile::preset(id, ASK, None, None)
@@ -400,6 +403,11 @@ fn an_agents_question_waits_in_the_tray_for_the_person() {
 /// Stopped while it waits for the person, its question leaves the tray at once.
 #[test]
 fn a_question_leaves_the_tray_with_the_agent_that_asked() {
+    quick(Duration::from_secs(1), gone_from_the_tray);
+}
+
+/// How long after its stop.
+fn gone_from_the_tray() -> Duration {
     let room = Room::new();
     outward_crew(&room, "s-left", run_profile::WAIT);
     until("a question", || !room.crews.tray().rows().is_empty());
@@ -407,7 +415,7 @@ fn a_question_leaves_the_tray_with_the_agent_that_asked() {
     room.crews.stop("s-left");
     until("an empty tray", || room.crews.tray().rows().is_empty());
     until("nobody at work", || !room.crews.working("s-left"));
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    began.elapsed()
 }
 
 /// `aParentsYesGrantsNothing`.
@@ -894,6 +902,11 @@ fn how_an_agent_ends_is_said() {
 /// A stop ends every agent within a second, whatever each is in, and leaves none at work.
 #[test]
 fn a_stop_ends_every_agent_within_a_second() {
+    quick(Duration::from_secs(1), all_ended);
+}
+
+/// How long after the stop.
+fn all_ended() -> Duration {
     let room = Room::new();
     room.mind(|_, request, stop| {
         if brief(request) == "thinks" {
@@ -917,7 +930,7 @@ fn a_stop_ends_every_agent_within_a_second() {
     let began = Instant::now();
     room.crews.stop("s");
     until("nobody at work", || !room.crews.working("s") && inside.load(Ordering::SeqCst) == 0);
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    let took = began.elapsed();
     let tasks = room.crews.of("s").snapshot().tasks;
     assert!(tasks.iter().all(|t| t.state == TaskState::Cancelled), "{tasks:?}");
     assert!(
@@ -926,6 +939,7 @@ fn a_stop_ends_every_agent_within_a_second() {
             room.crews.all_working().is_empty()
         }
     );
+    took
 }
 
 /// The app cut off after every line of a crew's log and opened again: what stood is what its log says, a task that had not
@@ -1117,6 +1131,8 @@ impl Begins for Window {
         held(&self.begun).push((brief.to_string(), profile.name.clone()));
         Ok(())
     }
+
+    fn stops(&self, _: &str) {}
 }
 
 /// A start that is refused as it is pressed says why, and nothing of it is kept; the routes are read again as it is pressed.

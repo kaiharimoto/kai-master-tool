@@ -225,6 +225,7 @@ fun AiState.shutDown() {
     // Whether or not an answer is under way: listening is no part of one.
     shutVoice()
     stop()
+    noToCards(null)
     // What else of Ai's asks a model: each would otherwise go on to a mark, a forfeit or a run that says nothing (B1335).
     evalJob?.cancel()
     if (h.duelStarted) h.duel.match?.stop()

@@ -19,7 +19,7 @@ class FileFolderStore(private val folder: File) : SyncStore {
     override suspend fun list(folder: String): List<String> = withContext(Dispatchers.IO) {
         val all = File(root, folder).listFiles().orEmpty()
         // Left by a sync that was ended; one of today's may be another device's, at it now.
-        all.filter { it.name.endsWith(WholeBatch.LEFT) && System.currentTimeMillis() - it.lastModified() > A_DAY_MS }.forEach { it.delete() }
+        all.filter { halfOfOurs(it.name) && System.currentTimeMillis() - it.lastModified() > A_DAY_MS }.forEach { it.delete() }
         all.filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }.map { it.name }
     }
 
@@ -57,5 +57,13 @@ class FileFolderStore(private val folder: File) : SyncStore {
 
     private companion object {
         const val A_DAY_MS = 86_400_000L
+
+        /**
+         * Whether [name] is a file an app of ours was writing there: under its device's own word, or as those before 1.3.8 called it, by
+         * the file's name alone. Another program's in the folder is not (Syncthing's begin with its name).
+         */
+        fun halfOfOurs(name: String): Boolean = name.startsWith(".") && (name.endsWith(WholeBatch.LEFT) || OLD.matches(name))
+
+        val OLD = Regex("""\.([0-9a-f]{64}|[^.]+\.json)\.tmp""")
     }
 }

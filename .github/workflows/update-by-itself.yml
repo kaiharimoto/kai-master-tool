@@ -4,6 +4,7 @@
 # the walk said and its pictures.
 #
 # By hand, or by a push to a `claude/**` branch that changes this file or the walk.
+# Asked on 29 December of 1.3.7 to 1.3.8.
 name: Update a released app by itself
 
 on:

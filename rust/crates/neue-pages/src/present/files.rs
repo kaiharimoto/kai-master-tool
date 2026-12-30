@@ -86,7 +86,7 @@ impl Files {
     }
 
     fn there(root: &DataRoot, file: &str) -> bool {
-        root.file_path(file).is_ok_and(|path| path.exists())
+        !root.is_none(file)
     }
 
     /// Whether there is nothing in `file` that a write could take: `FileToChange` has it for none.

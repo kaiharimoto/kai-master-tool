@@ -7,6 +7,13 @@ const ITEMS: &str = "crates/neue-core/src/ai/brain/brain_items.rs";
 
 /// Its wrong ports.
 pub const MUTANTS: &[Mutant] = &[
+    Mutant {
+        lane: "ai-brain",
+        file: "crates/neue-core/src/ai/brain/brain_checks.rs",
+        from: "&line_print(p), prints);",
+        to: "&line_print(p), &[]);",
+        what: "an entry left out for a check on another deck",
+    },
     // ---- ai-brain ------------------------------------------------------------------------------------------------------
     Mutant {
         lane: "ai-brain",

@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.launch
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
+import com.kaiharimoto.mastertool.core.ai.course.StudyRetry
 import kotlin.coroutines.EmptyCoroutineContext
 
 // Ai's run, from a message sent to the answer's end (H.3, moved out of `AiState.kt` unchanged): the loop started on the
@@ -56,6 +57,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     running = true
     handed = false
     cutShort = false
+    passes = false
     queueMidRun = model.takesQueueMidRun
     runConnection = connection
     consultsInRun = 0
@@ -104,7 +106,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // This run's own token and conversation (1.0.98, the red team): a Stop ends it at once, and its coroutine's
     // late end can then touch neither a newer run nor a newer conversation.
     val token = ++runToken
-    crews.looks.remove(start.id)
+    crews.letsLook(start.id)
     val runSession = start.id
     ranResults = emptyMap()
     runningCall = null
@@ -204,6 +206,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                     }
                     // What the model read this round is how full the window is now (1.0.56).
                     is AgentEvent.Round -> {
+                        // Its provider answers: a wait for it from here on is the first again.
+                        crews.waitsInRow.remove(start.id)
                         if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
                         // Every round's tokens, all told: what a written effect cost is read off this (Phase D step 2).
                         spent += event.usage
@@ -216,14 +220,12 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
                         cutShort = event.outOfSteps
                     }
-                    is AgentEvent.Failed -> problem = (
+                    is AgentEvent.Failed -> {
+                        passes = StudyRetry.kind(event.message, event.auth, event.retryable) == StudyRetry.Kind.WAIT
                         // A model that cannot see, sent a picture, says so in its own words; say it plainly.
-                        if (start.turns.any { t -> t.images.isNotEmpty() } && Vision.refused(event.message)) {
-                            Vision.REFUSED
-                        } else {
-                            event.message
-                        }
-                        ) to event.auth
+                        val blind = start.turns.any { t -> t.images.isNotEmpty() } && Vision.refused(event.message)
+                        problem = (if (blind) Vision.REFUSED else event.message) to event.auth
+                    }
                 }
             }
         } finally {
@@ -329,8 +331,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
     }
     val wasStopped = stopping
     stopping = false
-    confirm?.reply(false)
-    confirm = null
+    noToCards(runSession)
     question?.let { keepUnsent(it) }
     question?.reply("(no answer)")
     question = null

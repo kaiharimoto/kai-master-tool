@@ -91,6 +91,8 @@ object Allocation {
         val plannedThisCycle: Int = 0,
         /** Units already chosen this cycle, by part: each diminishes its part as one in flight does (the X.4 review). */
         val chosenThisCycle: Map<String, Int> = emptyMap(),
+        /** The parts that rest (`Rests`): no unit writes for one, and what measures it goes on. */
+        val resting: Set<String> = emptySet(),
     )
 
     /** The part's gain per hour for [unitKind], before diminishing. */
@@ -116,7 +118,7 @@ object Allocation {
         // 1. A part not read for three cycles: a measuring unit before anything else of its own.
         parts.filter { (i.unread[it.id] ?: 0) >= STALE_CYCLES }.forEach { p ->
             val k = MEASURING[p.kind] ?: return@forEach
-            if (out.size < lanes && k in i.runnable && i.moves(p, k)) take(Choice(p.id, p.kind, k, gain(p, i.ratings[p.id], k, i), "not read for ${i.unread[p.id]} cycles"))
+            if (out.size < lanes && can(p, k, i)) take(Choice(p.id, p.kind, k, gain(p, i.ratings[p.id], k, i), "not read for ${i.unread[p.id]} cycles"))
         }
         // 2. Never starved: a tenth of the cycle's lanes, at least one, round-robin to the parts with the fewest readings —
         // less what this cycle already gave them.
@@ -133,7 +135,7 @@ object Allocation {
         // at one or two lanes it is not paid for and never chosen. The first is taken outright, the rest compete at ×1.5.
         fun planned() = i.planned.mapNotNull { pl ->
             val p = parts.firstOrNull { it.id == pl.part } ?: return@mapNotNull null
-            if (pl.unitKind !in i.runnable || !i.moves(p, pl.unitKind)) return@mapNotNull null
+            if (!can(p, pl.unitKind, i)) return@mapNotNull null
             Triple(p, pl.unitKind, gain(p, i.ratings[p.id], pl.unitKind, i) * PLANNER_BOOST * dim(p.id))
         }
         val plannerMost = (maxOf(if (i.planned.isEmpty()) 0 else 1, (total * PLANNER_SHARE).toInt()) - i.plannedThisCycle).coerceAtLeast(0)
@@ -158,7 +160,9 @@ object Allocation {
     }
 
     private fun kindsFor(p: Part, i: Inputs): List<String> =
-        ((if (i.writing) WRITING[p.kind].orEmpty() else emptyList()) + listOfNotNull(MEASURING[p.kind])).filter { it in i.runnable && i.moves(p, it) }
+        ((if (i.writing) WRITING[p.kind].orEmpty() else emptyList()) + listOfNotNull(MEASURING[p.kind])).filter { can(p, it, i) }
+
+    private fun can(p: Part, kind: String, i: Inputs) = kind in i.runnable && i.moves(p, kind) && !(p.id in i.resting && kind in WRITING[p.kind].orEmpty())
 
     /** Why a unit was queued, as the log keeps it: the shares of a cycle are counted from these words. */
     const val FEWEST = "fewest readings"

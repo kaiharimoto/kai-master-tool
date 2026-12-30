@@ -12,6 +12,7 @@ use common::mapper::{
     CALL, KNIGHT, SCOUT, WARD, WRITTEN, app, asked, desk, folder, mapped, mapper, never, on, opened, over, over_with,
     page, phone, said, says, until,
 };
+use common::quick::quick;
 use common::window::Window;
 use neue_core::duel::action::{Concede, DuelAction};
 use neue_core::duel::effects::fx_ref;
@@ -345,6 +346,10 @@ fn a_puzzle_is_renamed_and_deleted_and_one_of_a_newer_version_is_left() {
 
 #[test]
 fn a_solve_stops_when_asked_and_keeps_what_it_found() {
+    quick(Duration::from_secs(1), stopped_solve);
+}
+
+fn stopped_solve() -> Duration {
     let mut w = at_the_table();
     save(&mut w, "no-answers", "Example stop");
     w.click("puzzle:save");
@@ -353,8 +358,9 @@ fn a_solve_stops_when_asked_and_keeps_what_it_found() {
     let begun = Instant::now();
     w.click("mapper:puzzle:stop");
     until(&mut w, "the end", |w| puzzles(w).solving().is_none());
-    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    let took = begun.elapsed();
     assert!(puzzles(&w).chosen().expect("one").answer.is_some());
+    took
 }
 
 #[test]
@@ -676,6 +682,10 @@ fn one_scout_short(w: &mut Window) {
 
 #[test]
 fn the_ratios_are_searched_swap_by_swap_and_stop_when_asked() {
+    quick(Duration::from_secs(1), stopped_ratios);
+}
+
+fn stopped_ratios() -> Duration {
     let mut w = desk();
     one_scout_short(&mut w);
     w.click("mapper:ratios");
@@ -701,12 +711,13 @@ fn the_ratios_are_searched_swap_by_swap_and_stop_when_asked() {
     let begun = Instant::now();
     w.click("ratios:stop");
     over_with(&mut w);
-    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    let took = begun.elapsed();
     says(&w, "Stopped before the end: only what was compared whole is called, among all 1 swaps asked.");
     w.click("ratios:again");
     assert!(w.has("ratios:run"));
     w.click("ratios:close");
     assert!(!w.hands.app.dialog_open());
+    took
 }
 
 /// The swaps are held against what the field answers with when the person says so, and are then more work and another question.
@@ -818,6 +829,10 @@ fn a_field_leaves_out_both_versions_and_is_refused_where_few_effects_are_written
 
 #[test]
 fn a_series_is_begun_against_the_field_stopped_and_shown_as_it_stands() {
+    quick(Duration::from_secs(1), stopped_series);
+}
+
+fn stopped_series() -> Duration {
     let mut w = in_a_web(false);
     let ids: Vec<(String, String)> = {
         let webs = w.hands.app.held::<Webs>().expect("held");
@@ -844,13 +859,14 @@ fn a_series_is_begun_against_the_field_stopped_and_shown_as_it_stands() {
     let begun = Instant::now();
     w.click("compare:stop-matches");
     until(&mut w, "the end", |w| w.hands.app.held::<Series>().is_some_and(|s| s.playing().is_none()));
-    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+    let took = begun.elapsed();
     assert!(w.hands.app.held::<Series>().expect("held").problem.is_none());
     says(&w, "No pair of matches played yet.");
     w.click("compare:another");
     assert!(w.has("compare:play"));
     // A match cut short is not kept.
     assert!(!data(&w).join("duel").join(series_compare::FOLDER).join(format!("{id}.json")).exists());
+    took
 }
 
 /// `match_request` and `match_results`: Ai's offer stands on the page filled in and plays nothing until the person presses Play,

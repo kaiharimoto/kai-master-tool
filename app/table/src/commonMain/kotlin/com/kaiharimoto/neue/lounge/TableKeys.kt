@@ -1,9 +1,7 @@
 package com.kaiharimoto.neue.lounge
 
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskContext
@@ -18,15 +16,15 @@ import com.kaiharimoto.neue.duel.runDuel
  * (`DeskShortcuts`, `DeskScope.DUEL`) read the way Neue's window reads it (`NeueKeys`), so a friend in a browser
  * plays by the same keys kai does — a letter that is no key opens the Spotlight holding it, Esc closes one layer at a
  * time. Only the duel's keys: the pages, the palette and Ai's panel are the desk's.
+ *
+ * [again]: whether the browser says of the key going down that it only repeats, held. It cannot be told from the keys that
+ * came up: one that opens a box comes up in the box's own field, which the table never hears of.
  */
-class TableKeys(private val host: TableHost) {
-    private val held = HashSet<Key>()
-
+class TableKeys(private val host: TableHost, private val again: () -> Boolean) {
     /** [event] taken by the table; false when it is not the table's. */
     fun onKey(event: KeyEvent, textFocused: Boolean, overlayOpen: Boolean): Boolean {
-        if (event.type == KeyEventType.KeyUp) { held.remove(event.key); return false }
         if (event.type != KeyEventType.KeyDown) return false
-        val repeat = !held.add(event.key)
+        val repeat = again()
         val chord = DeskKeys.chord(event) ?: return false
         val duel = host.duel
         // Typed fast after the Spotlight opened, the letters go into it, never to the duel's keys.
@@ -64,7 +62,4 @@ class TableKeys(private val host: TableHost) {
         }
         return true
     }
-
-    /** The page lost the keyboard: the keys down now are forgotten, or the next press reads as a repeat. */
-    fun lost() = held.clear()
 }

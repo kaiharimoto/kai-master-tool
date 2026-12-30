@@ -1274,6 +1274,16 @@ class DeckBuilderState(
      */
     fun unkept() = dirty && (deckId != null || deck.totalCards > 0 || (deckName.isNotBlank() && deckName != UNTITLED))
 
+    /** Whether a backup is being put back over the library. */
+    var puttingBack = false
+
+    /** Why the deck here is not to be saved yet: it would lie over the one a backup just put back (B1370). One never saved lies over none. */
+    fun heldForABackup(): String? =
+        if (puttingBack && deckId != null) "A backup is being put back. “${deckName.ifBlank { UNTITLED }}” can be saved once that is done" else null
+
+    /** The same, said to the person. */
+    private fun waitsForABackup(): Boolean = heldForABackup()?.let { showToast(it) } != null
+
     /** The question of a deck never saved, while another waits to take its place; the app's dialog reads it (Neue's `KeepUnsaved`). */
     var asking: Asking? by mutableStateOf(null)
         private set
@@ -1335,11 +1345,13 @@ class DeckBuilderState(
     /**
      * What stands here saved, whatever Auto save says, an edit made meanwhile included. False when it could not be, which is
      * said: then nothing may take its place. A deck that came while it was written is not the one asked for, and is never
-     * saved unasked (B1143): false too, while that one holds anything unsaved.
+     * saved unasked (B1143): false too, while that one holds anything unsaved. And so while a backup is put back
+     * ([waitsForABackup]).
      */
     suspend fun keepStanding(): Boolean {
         var asked: String? = null
         while (unkept()) {
+            if (waitsForABackup()) return false
             if (asked != null && deckId != asked) return false
             try {
                 val kept = standing()
@@ -1431,6 +1443,7 @@ class DeckBuilderState(
      * unasked, since what stands here by then may be more than was to be saved.
      */
     fun save(quiet: Boolean = false, onSaved: (String) -> Unit = {}) {
+        if (!quiet && waitsForABackup()) return
         scope.launch {
             retry?.cancel()
             val kept = standing()
@@ -1446,7 +1459,8 @@ class DeckBuilderState(
                 refused = true
                 if (again) {
                     retry = scope.launch {
-                        delay(KeepTrying.everyMs)
+                        // Not over a deck that is being put back from a backup.
+                        do delay(KeepTrying.everyMs) while (puttingBack)
                         // Another deck here since is its own: this one was saved before it came, or let go.
                         val same = deckId == kept.id || (kept.fresh && deckId == null)
                         retry = null

@@ -71,7 +71,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     let (action, text, old) = (string("action"), string("text"), string("old_text"));
     // One that is there and does not read is not an empty one, and nothing is made of it (B430).
     let kept = files::beside(desk.app, &path);
-    if kept.is_none() && desk.app.folder.as_ref().is_some_and(|root| root.size(&path).is_ok()) {
+    if kept.is_none() && desk.app.folder.as_ref().is_some_and(|root| !root.is_none(&path)) {
         return Ok(Answer::fail(super::unread(&path)));
     }
     let doc = rubric::read(kept.as_deref(), &title, opponent.as_deref());

@@ -34,6 +34,8 @@ use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_feed::SwarmFeed;
 use neue_core::ai::swarm::swarm_paths;
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 use neue_profile::DataRoot;
@@ -143,8 +145,19 @@ pub trait Home: Send + Sync {
         let _ = deck;
         false
     }
+    /// The print of `deck` as it is saved now (`Ledger.fingerprint`); empty where it cannot be read.
+    fn deck_print(&self, deck: &str) -> String;
     /// A card by its name: its own, and its text.
     fn card(&self, name: &str) -> Option<(String, String)>;
+    /// `deckOf(id)`: a deck as it is kept: the builder's while it is open there, else the library's.
+    fn deck(&self, id: &str) -> Option<Deck> {
+        let _ = id;
+        None
+    }
+    /// Every card there is (`h.builder.index`).
+    fn cards(&self) -> Arc<CardIndex> {
+        Arc::default()
+    }
     /// `AiLearn.keep(deck, listOf(draft))`: the person's own correction kept in the playbook: the answer in words.
     fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String;
     /// `BookLocks.with(deck)`: `step` run while nothing else writes the deck's guide book.
@@ -180,6 +193,8 @@ pub trait Home: Send + Sync {
 /// The moments a test can hold open ([`Home::moment`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
+    /// A unit is in its campaign's log as begun, and has no crew yet.
+    UnitStarts,
     /// The last look of the loop over waiting drafts found none, and it has not ended.
     HandLoopEnds,
     /// What an app that ended left under way was read, and is about to be queued again.
