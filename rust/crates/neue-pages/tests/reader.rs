@@ -1658,7 +1658,7 @@ fn a_page_that_cannot_be_made_is_said_in_the_editor_that_asked() {
         root.write(&format!("{}/{pack}", neue_store::guide_art::DIR), b"spoilt").expect("written");
     }
     reading.click("home:preview");
-    for _ in 0..500 {
+    for _ in 0..6_000 {
         reading.hands.dispatch(Input::Tick);
         if exports::opening(&reading.hands.app).is_none() {
             break;

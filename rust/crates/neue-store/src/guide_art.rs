@@ -155,7 +155,8 @@ pub fn install(root: &DataRoot, bytes: &[u8], name: &str) -> Said<String> {
     holds(pack.len() <= PACK_LIMIT, "The art pack must fit in 24 MiB.")?;
     let id = digest(&pack);
     let place = path(&id)?;
-    if root.file_path(&place).map_err(|why| why.to_string())?.exists() {
+    root.file_path(&place).map_err(|why| why.to_string())?;
+    if !root.is_none(&place) {
         // Never in the place of another file, even one of this name.
         export(root, &id)?;
         return Ok(id);

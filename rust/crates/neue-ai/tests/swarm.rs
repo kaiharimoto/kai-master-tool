@@ -1,6 +1,10 @@
 //! Heavy Swarm over a folder of its own, made-up models and a made-up desk: `SwarmOnPathTest`, `SwarmOffTest` and
 //! `ProviderMixTest` by name; a unit to its Keep; whole campaigns, stopped and cut off. No request leaves this device.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -53,8 +57,12 @@ use neue_core::ai::tool_tiers;
 use neue_core::ai::tool_tiers::OFF;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::Map;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
 use neue_net::live::Stop;
+use quick::quick;
 
 use crew_room::brains::Brains;
 use crew_room::{Room, answered, answers, connection, held, plain, round, until, used};
@@ -81,6 +89,10 @@ struct Desk {
     /// The deck that is in the library no more.
     lost: Mutex<Option<String>>,
     web: Mutex<Vec<WebDeck>>,
+    /// Every deck there is, whichever is asked for.
+    deck: Mutex<Option<Deck>>,
+    /// The cards the app has read; none as it opens.
+    cards: Mutex<Arc<CardIndex>>,
     /// The deck's print.
     print: Mutex<String>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
@@ -146,6 +158,14 @@ impl Home for Desk {
 
     fn web(&self, _: &str) -> Vec<WebDeck> {
         held(&self.web).clone()
+    }
+
+    fn deck(&self, _: &str) -> Option<Deck> {
+        held(&self.deck).clone()
+    }
+
+    fn cards(&self) -> Arc<CardIndex> {
+        held(&self.cards).clone()
     }
 
     fn deck_name(&self, deck: &str) -> Option<String> {
@@ -318,6 +338,19 @@ fn made(room: &Room, brains: &Arc<Brains>, desk: &Arc<Desk>) -> Swarms {
 const ENDS: &str = "NEUE_SWARM_ENDS";
 const ENDED: i32 = 86;
 
+const MADE: [&str; 3] = ["Made Starter", "Made Extender", "Made Answer"];
+
+fn made_cards() -> Arc<CardIndex> {
+    let card = |(id, name): (i32, &str)| Card {
+        id: CardId(id),
+        name: name.into(),
+        type_name: "Effect Monster".into(),
+        frame_type: "effect".into(),
+        ..Card::default()
+    };
+    Arc::new(CardIndex::build((900_000_001..).zip(MADE).map(card).collect()))
+}
+
 fn bed() -> Bed {
     let room = Room::new();
     held(&room.desk.prefs).heavy_swarm = true;
@@ -333,6 +366,8 @@ fn bed() -> Bed {
         sitting: Mutex::default(),
         lost: Mutex::default(),
         web: Mutex::default(),
+        deck: Mutex::default(),
+        cards: Mutex::new(made_cards()),
         print: Mutex::new("as-it-is".into()),
         corrected: Mutex::default(),
         notes: Mutex::default(),
@@ -937,6 +972,94 @@ fn a_matchup_is_held_to_its_deck_and_to_what_was_read() {
     assert!(came.starts_with("Kept by the advisor: matchup-"), "{came}");
 }
 
+/// A draft that waited for its advisor over a restart met the gates before the cards were read, and a right plan was refused for
+/// good. It waits, and is judged by itself once they are there.
+#[test]
+fn a_draft_is_judged_once_the_cards_are_read() {
+    let bed = bed();
+    let c = bed.campaign("deck-early");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let of = |n: i32, count: usize| vec![CardId(900_000_000 + n); count];
+    *held(&bed.desk.deck) = Some(Deck { main: [of(1, 3), of(2, 37)].concat(), extra: Vec::new(), side: of(3, 3) });
+    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
+    let p = Play {
+        body: "They open slow; hold the answer for the second.\nGoing first, out: 3 Made Starter\nGoing first, in: 3 Made Answer"
+            .into(),
+        against: "The made-up foe".into(),
+        sources: source("their deck in the web"),
+        ..Play::new("matchup-1", Kind::Matchup, "Against the made-up foe")
+    };
+    let d = adding(&c, &p);
+    bed.put(&d);
+    assert_eq!(bed.judge(&d), "The app is still reading its cards: the draft waits.");
+    assert_eq!((bed.state(&d).as_str(), bed.outcomes(&c.id)), (WAITING, vec![JournalOutcome::Waiting]));
+    // The person's own Keep of one held is no gate's refusal either.
+    let mine = Draft { id: "d-held".into(), state: HELD.into(), ..d.clone() };
+    bed.put(&mine);
+    bed.line(&JournalEntry { draft: mine.id.clone(), ..entry(&c, 9, JournalOutcome::Held) });
+    let said = bed.reverse(&c.id, 9, JournalOutcome::Kept);
+    assert!(said.starts_with("Not kept: ") && said.ends_with("Try again in a moment."), "{said}");
+    // A Keep that landed as the app ended is checked by the cards: it is neither taken out nor refused meanwhile.
+    let line = Draft { id: "d-line".into(), ..checked(adding(&c, &a_line("line-1"))) };
+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &line, 5).expect("applied");
+    write(bed.files(), &applied.book);
+    let intent = JournalEntry {
+        draft: line.id.clone(),
+        reasons: vec![KEEPING.into()],
+        undo: applied.undo.clone(),
+        items: applied.items(),
+        ..entry(&c, 10, JournalOutcome::Waiting)
+    };
+    bed.line(&intent);
+    bed.put(&line);
+    assert_eq!(bed.judge(&line), "The app is still reading its cards: the draft waits.");
+    assert!(bed.swarms.draft(&c.id, "d-line").expect("it").decided.is_some());
+
+    // As the app finds one again: it waited for its advisor since long ago.
+    let hand = Swarms::hand_campaign(&c.deck);
+    let old = Draft {
+        id: "d-hand".into(),
+        campaign: hand,
+        state: AWAITING_KEEPER.into(),
+        wait_for: "read".into(),
+        waited_at: -DAY_MS,
+        ..d.clone()
+    };
+    bed.put(&old);
+    bed.swarms.judge_hand_waiting();
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(bed.state(&old), AWAITING_KEEPER);
+    assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked");
+    *held(&bed.desk.cards) = read_them;
+    until("it is kept by itself", || bed.state(&old) == KEPT);
+    let said = bed.judge(&line);
+    assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
+}
+
+/// A campaign taken up before the cards are read does nothing by them: no cycle, no rating, and no check begun again at every
+/// step on a computer that never gets them. It goes on by itself once they are there.
+#[test]
+fn a_campaign_waits_for_the_cards() {
+    let bed = studies("deck-dawn", another);
+    let read_them = std::mem::take(&mut *held(&bed.desk.cards));
+    bed.brains.book("deck-dawn", vec![Play { check: None, ..a_line("line-1") }]);
+    *held(&bed.desk.refuses) = Some("The app is still reading its cards".into());
+    let steps = Arc::new(AtomicUsize::new(0));
+    let seen = steps.clone();
+    bed.paced(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    });
+    let c = bed.swarms.start(("deck-dawn", "", "Lanterns"), None, None).expect("started");
+    comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+    let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
+    assert_eq!(kinds, [kinds::MADE], "after 20 steps");
+    *held(&bed.desk.refuses) = None;
+    *held(&bed.desk.cards) = read_them;
+    comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
+}
+
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
 /// lands without another word of the advisor's.
 #[test]
@@ -1505,6 +1628,28 @@ fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
     assert_eq!((decided.all, decided.counts[0].1, decided.counts[2].1), (6, 5, 1));
 }
 
+/// A campaign with a long unit begun, one more of `all`, and how long after the person's Stop nothing of it was left.
+fn stopped_at_work(bed: &Bed, working: &Mutex<bool>, all: &RefCell<Vec<String>>) -> Duration {
+    *held(working) = false;
+    let deck = format!("deck-long-{}", all.borrow().len());
+    bed.brains.book(&deck, Vec::new());
+    let other = bed.swarms.start((&deck, "", "Long"), None, None).expect("started");
+    all.borrow_mut().push(other.id.clone());
+    until("a unit at work", || bed.swarms.view(&other.id).running().any(|u| !u.crew.is_empty()) && *held(working));
+    let began = Instant::now();
+    bed.swarms.stop(&other.id).expect("written");
+    until("none is left", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
+    let took = began.elapsed();
+    let size = || bed.files().read(&swarm_paths::log(&other.id)).map(|t| t.len());
+    let then = size();
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(size(), then, "nothing is written after");
+    // What was at work is queued again with its draft, for a later Go on.
+    let view = bed.swarms.view(&other.id);
+    assert!(view.queued().count() >= 1, "{:?}", view.units);
+    took
+}
+
 /// A whole campaign: a cycle begun, its lanes filled, its units' drafts kept, its two chapters in the guide, and Stop ending
 /// everything within a second with nothing written after.
 #[test]
@@ -1550,21 +1695,9 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     });
     bed.swarms.stop(&c.id).expect("written");
     until("the first is over", || bed.room.crews.all_working().is_empty());
-    *held(&working) = false;
-    bed.brains.book("deck-long", Vec::new());
-    let other = bed.swarms.start(("deck-long", "", "Long"), None, None).expect("started");
-    until("a unit at work", || bed.swarms.view(&other.id).running().any(|u| !u.crew.is_empty()) && *held(&working));
-    let began = Instant::now();
-    bed.swarms.stop(&other.id).expect("written");
-    until("none is left", || bed.swarms.is_over() && bed.room.crews.all_working().is_empty());
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-    let size = || bed.files().read(&swarm_paths::log(&other.id)).map(|t| t.len());
-    let then = size();
-    thread::sleep(Duration::from_millis(150));
-    assert_eq!(size(), then, "nothing is written after");
-    // What was at work is queued again with its draft, for a later Go on.
-    let view = bed.swarms.view(&other.id);
-    assert!(view.queued().count() >= 1, "{:?}", view.units);
+    let all = RefCell::new(vec![c.id.clone()]);
+    quick(Duration::from_secs(1), || stopped_at_work(&bed, &working, &all));
+    let all = all.into_inner();
 
     // Forty days on, the units that really ran are cleared, each with the line kept of it (B814).
     bed.again();
@@ -1588,7 +1721,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     // The unit that was at work when its campaign was stopped left its draft open, as one that waits: its crew stays with it.
     let waits = |of: &str| ![draft::KEPT, draft::UNDONE, draft::REFUSED].contains(&of);
     let mut stays: Vec<String> = Vec::new();
-    for id in [&c.id, &other.id] {
+    for id in &all {
         let open: Vec<String> = bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)).map(|d| d.unit).collect();
         let crews = bed.swarms.log(id).into_iter().filter(|e| !e.crew.is_empty() && open.contains(&e.unit));
         stays.extend(crews.map(|e| e.crew));
@@ -1603,7 +1736,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     );
     assert!(done.crews > 0, "{ran:?}");
     // Refused by the person, it waits no more; and thirty days after that its crew goes too.
-    for id in [&c.id, &other.id] {
+    for id in &all {
         for d in bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)) {
             bed.put(&Draft { state: REFUSED.into(), ..d });
         }
@@ -2244,6 +2377,27 @@ impl Bed {
                 thread::sleep(Duration::from_millis(1));
             }
             hours()
+        }));
+    }
+
+    /// The night goes on by a tick at each rest, and never before what the loop last began is at work: on a computer that is slow to
+    /// begin a thread its hours would else go by with nothing done in them. Set again for an app that is opened again.
+    fn in_step(&self) {
+        let swarms = self.swarms.clone();
+        *held(&self.desk.pace) = Some(Arc::new(move || {
+            let began = Instant::now();
+            // The last word on each unit: begun, and by nobody yet.
+            let starts = || {
+                let mut last = std::collections::BTreeMap::new();
+                for e in swarms.all_campaigns().iter().flat_map(|c| swarms.log(&c.id)).filter(|e| !e.unit.is_empty()) {
+                    last.insert(e.unit, e.kind == kinds::UNIT_BEGAN && e.crew.is_empty());
+                }
+                last.into_values().any(|it| it)
+            };
+            while starts() && began.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(1));
+            }
+            TICK_MS
         }));
     }
 
@@ -3268,6 +3422,7 @@ fn a_night(says: fn() -> BackendEvent) {
             *next += 1;
             Play { title: format!("Hold lantern {next}"), ..principle(&format!("principle-{next}")) }
         });
+        bed.in_step();
     };
     hands(&bed);
     let (time, slept) = (bed.room.time.clone(), Mutex::new(0));
@@ -3649,7 +3804,7 @@ fn one_that_waits_does_not_stand_the_night_still() {
         }
         if to.id == "c-made" {
             // At work for as long as this looks.
-            let _ = stop.wait(Duration::from_secs(20));
+            let _ = stop.wait(Duration::from_mins(3));
             return Vec::new();
         }
         // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
@@ -3663,8 +3818,19 @@ fn one_that_waits_does_not_stand_the_night_still() {
     *held(&bed.room.time.0) = Some(EVENING);
     *held(&bed.desk.night) = Some(bed.room.time.clone());
     // A step a tenth of a second, never one before what the last began is at work: it would begin more than there are lanes.
-    *held(&bed.desk.pace) = Some(Arc::new(|| {
+    let (swarms, night) = (bed.swarms.clone(), c.id.clone());
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
         thread::sleep(Duration::from_millis(100));
+        let began = Instant::now();
+        while began.elapsed() < Duration::from_secs(20) {
+            // The last word on each unit: begun, and by nobody yet.
+            let last: std::collections::BTreeMap<String, CampaignEntry> =
+                swarms.log(&night).into_iter().filter(|e| !e.unit.is_empty()).map(|e| (e.unit.clone(), e)).collect();
+            if !last.values().any(|e| e.kind == kinds::UNIT_BEGAN && e.crew.is_empty()) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
         TICK_MS
     }));
     bed.swarms.restore();

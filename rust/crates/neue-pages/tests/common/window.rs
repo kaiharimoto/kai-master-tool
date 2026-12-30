@@ -1,5 +1,7 @@
 //! A window over a library of its own in a folder of its own, pressed as a person presses it.
 
+use std::time::{Duration, Instant};
+
 use neue_core::json;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
@@ -64,6 +66,19 @@ impl Window {
         self.hands.app.go(page, None);
         self.settled();
         assert_eq!(self.hands.shell.page(), page);
+    }
+
+    /// Ticks until `is`, however long the machine takes to come to what is done on a thread of its own.
+    pub fn until(&mut self, what: &str, is: impl Fn(&Self) -> bool) {
+        let given_up = Instant::now() + Duration::from_mins(3);
+        loop {
+            self.settled();
+            if is(self) {
+                return;
+            }
+            assert!(Instant::now() < given_up, "never: {what}: {:?}", self.said());
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// What was asked for done, and the window laid out again.

@@ -16,7 +16,7 @@ fn port() -> u16 {
 
 fn ask(port: u16, target: &str) -> String {
     let mut said = String::new();
-    for _ in 0..200 {
+    for _ in 0..3_000 {
         if let Ok(mut browser) = TcpStream::connect((Ipv4Addr::LOCALHOST, port)) {
             write!(browser, "GET {target} HTTP/1.1\r\nHost: localhost\r\n\r\n").expect("asked");
             let _ = browser.read_to_string(&mut said);

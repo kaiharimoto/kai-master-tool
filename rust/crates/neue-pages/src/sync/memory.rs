@@ -16,6 +16,8 @@ use neue_core::sync::taken::{self, Taken, Undone, Was};
 use neue_profile::DataRoot;
 use neue_store::{Database, prefs};
 
+use super::stores::held_text;
+
 const STATE: &str = "sync/state.json";
 const PLACE: &str = "sync/place.txt";
 const MARKED: &str = "sync/library.txt";
@@ -54,36 +56,47 @@ pub(crate) fn mark_again(library: &Database, was: &str, next: &str) -> Result<bo
     Ok(true)
 }
 
-fn text(root: &DataRoot, at: &str) -> Option<String> {
-    root.read(at).ok().and_then(|bytes| String::from_utf8(bytes).ok())
+/// The state as it is kept, whatever it was agreed with, to be looked at: none too where it cannot be read. A sync goes by [`stored`].
+pub(crate) fn on_disk(root: &DataRoot) -> Option<SyncState> {
+    root.read(STATE).ok().and_then(|bytes| sync::decode(&String::from_utf8(bytes).ok()?).ok())
 }
 
-/// The state as it is kept, whatever it was agreed with.
-pub(crate) fn on_disk(root: &DataRoot) -> Option<SyncState> {
-    text(root, STATE).and_then(|text| sync::decode::<SyncState>(&text).ok())
+/// The same for a sync; none where there is none, or it says nothing that reads.
+///
+/// # Errors
+///
+/// As [`held_text`]'s.
+fn stored(root: &DataRoot) -> Result<Option<SyncState>, String> {
+    Ok(held_text(root, STATE)?.and_then(|text| sync::decode(&text).ok()))
+}
+
+/// The lines of what came, each that reads: one cut off in the middle is passed over.
+fn lines(root: &DataRoot) -> Result<Vec<Taken>, String> {
+    let text = held_text(root, TAKEN)?.unwrap_or_default();
+    Ok(text.lines().filter_map(|line| sync::decode(line).ok()).collect())
 }
 
 /// `lastSynced(dir)`: the versions this device and its place had last, by its files alone, what came in a sync that has not ended with
 /// them; none where it never synced. To be looked at: what a sync goes by is [`read`]'s.
 pub(crate) fn last_synced(root: &DataRoot) -> Option<SyncState> {
     let mut state = on_disk(root)?;
-    let lines = text(root, TAKEN).unwrap_or_default();
+    let lines = root.read(TAKEN).ok().and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or_default();
     taken::lay_over(&mut state, lines.lines().filter_map(|line| sync::decode(line).ok()));
     Some(state)
 }
 
 /// Whether what is kept was agreed with `place`, by the library marked `mark`.
-fn holds(root: &DataRoot, place: &str, mark: &str) -> bool {
-    text(root, PLACE).as_deref() == Some(place)
-        && text(root, MARKED).is_some_and(|marks| marks.lines().any(|known| known == mark))
-        && aside(root).is_ok_and(|names| knows(root, &names))
+fn holds(root: &DataRoot, place: &str, mark: &str) -> Result<bool, String> {
+    Ok(held_text(root, PLACE)?.as_deref() == Some(place)
+        && held_text(root, MARKED)?.is_some_and(|marks| marks.lines().any(|known| known == mark))
+        && knows(root, &aside(root)?)?)
 }
 
 /// Whether what was agreed knows of every one of `names`.
-fn knows(root: &DataRoot, names: &[String]) -> bool {
-    let known = text(root, ASIDE).unwrap_or_default();
+fn knows(root: &DataRoot, names: &[String]) -> Result<bool, String> {
+    let known = held_text(root, ASIDE)?.unwrap_or_default();
     let known: Vec<&str> = known.lines().collect();
-    names.iter().all(|name| known.contains(&name.as_str()))
+    Ok(names.iter().all(|name| known.contains(&name.as_str())))
 }
 
 /// The names of the libraries and documents ever set aside here (`DamagedDatabase.names() + UnreadDocuments.names()`).
@@ -96,7 +109,7 @@ pub(crate) fn aside(root: &DataRoot) -> Result<Vec<String>, String> {
     };
     out.retain(library);
     // None were ever kept where there is no such folder.
-    let unread = if root.stamp(UNREAD).is_ok() { root.list(UNREAD).map_err(fault)? } else { Vec::new() };
+    let unread = if root.is_none(UNREAD) { Vec::new() } else { root.list(UNREAD).map_err(fault)? };
     out.extend(unread.into_iter().filter(|name| ends(name, &[".json"])));
     Ok(out)
 }
@@ -108,15 +121,15 @@ pub(crate) fn aside(root: &DataRoot) -> Result<Vec<String>, String> {
 pub(super) fn take_over(root: &DataRoot, library: &Database) -> Result<bool, String> {
     let own = prefs::get(library, ROW).map_err(|why| format!("the library cannot be read: {why}"))?;
     // A file that is there is a mark, whether or not it reads.
-    if own.as_deref() == Some("") || root.stamp(MARKED).is_ok() {
+    if own.as_deref() == Some("") || !root.is_none(MARKED) {
         return Ok(false);
     }
     let agreed =
-        on_disk(root).is_some_and(|s| !kotlin::is_blank(&s.device) && !s.device.starts_with(own_place::DEVICE));
-    if !agreed || text(root, PLACE).is_none_or(|place| place.is_empty()) {
+        stored(root)?.is_some_and(|s| !kotlin::is_blank(&s.device) && !s.device.starts_with(own_place::DEVICE));
+    if !agreed || held_text(root, PLACE)?.is_none_or(|place| place.is_empty()) {
         return Ok(false);
     }
-    if !knows(root, &aside(root)?) {
+    if !knows(root, &aside(root)?)? {
         return Ok(false);
     }
     // The library first: ended in between, the next start does it again with the mark it has.
@@ -128,31 +141,43 @@ pub(super) fn take_over(root: &DataRoot, library: &Database) -> Result<bool, Str
 /// What was agreed with `place` by the library marked `mark`; nothing where it was another place or another library. The
 /// preview knows a device by its own name alone; the app itself goes on as the device the Kotlin app was, and a new one is named
 /// as Kotlin names it.
-pub(crate) fn read(root: &DataRoot, place: &str, mark: &str, switched: bool) -> SyncState {
+///
+/// # Errors
+///
+/// Something of it is there and cannot be read ([`held_text`]).
+pub(crate) fn read(root: &DataRoot, place: &str, mark: &str, switched: bool) -> Result<SyncState, String> {
     let own = |device: &str| if switched { !kotlin::is_blank(device) } else { device.starts_with(own_place::DEVICE) };
-    let stored = on_disk(root).filter(|state| own(&state.device));
-    match stored {
-        Some(state) if holds(root, place, mark) => state,
+    let stored = stored(root)?.filter(|state| own(&state.device));
+    let holds = holds(root, place, mark)?;
+    Ok(match stored {
+        Some(state) if holds => state,
         Some(state) => SyncState::new(&state.device),
         None => {
             let before = if switched { "d" } else { own_place::DEVICE };
             SyncState::new(&format!("{before}{}", &crate::library::new_id().replace('-', "")[..12]))
         }
-    }
+    })
 }
 
 /// What came whole in syncs that ended early, laid over `state`: agreed all the same (`docs/rust/BUGS.md`, B551). Taken for
 /// changes made here, each would be kept beside what the other device made of it since. Whether more of it may be written down:
 /// not before something was agreed with this place by this library, for until then it is met afresh; then, the deletions of it that may
 /// not have been done.
-pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: &str) -> Option<Vec<Undone>> {
-    if !holds(root, place, mark) || on_disk(root).is_none_or(|kept| kept.device != state.device) {
-        return None;
+///
+/// # Errors
+///
+/// As [`read`]'s.
+pub(crate) fn resume(
+    root: &DataRoot,
+    state: &mut SyncState,
+    place: &str,
+    mark: &str,
+) -> Result<Option<Vec<Undone>>, String> {
+    if !holds(root, place, mark)? || stored(root)?.is_none_or(|kept| kept.device != state.device) {
+        return Ok(None);
     }
-    let lines = text(root, TAKEN).unwrap_or_default();
-    // A line cut off in the middle is passed over, and so are those of another agreement.
-    let ours = lines.lines().filter_map(|line| sync::decode::<Taken>(line).ok()).filter(|taken| taken.device == mark);
-    Some(taken::lay_over(state, ours))
+    // Those of another agreement are passed over.
+    Ok(Some(taken::lay_over(state, lines(root)?.into_iter().filter(|taken| taken.device == mark))))
 }
 
 /// What a line of what came is laid over: the library by its mark, and when its state was agreed.
@@ -189,11 +214,11 @@ fn line(
 /// As the app opens, before the person can put anything back: of what was about to go as it ended, all that is not `here` any more did go,
 /// and that is written down. What is found there after this was made or put back since, whatever its sum and its time (B1285).
 pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) -> bool) -> Option<()> {
-    let lines = text(root, TAKEN)?;
+    let lines = lines(root).ok().filter(|lines| !lines.is_empty())?;
     let mark = prefs::get(library, ROW).ok()?.filter(|mark| !mark.is_empty())?;
     let mut state = on_disk(root)?;
     let over = (mark, state.last_sync);
-    let ours = lines.lines().filter_map(|line| sync::decode::<Taken>(line).ok()).filter(|taken| taken.device == over.0);
+    let ours = lines.into_iter().filter(|taken| taken.device == over.0);
     let undone = taken::lay_over(&mut state, ours);
     let gone: Vec<_> = undone.iter().map(Undone::said).filter(|(path, _)| !here(path)).collect();
     if gone.is_empty() {
@@ -203,23 +228,31 @@ pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) -> 
     root.append_line(TAKEN, line(&over, gone, None).ok()?.as_bytes()).ok()
 }
 
-/// This device's list that says `at` is about to be put into the store. Where that cannot be written down, it is not put there.
+/// This device's list that says `at` is about to be put into the store. Where that cannot be written down beside the others, it is not
+/// put there.
 pub(crate) fn publishes(root: &DataRoot, at: i64) -> Result<(), SyncError> {
-    let lists = text(root, LISTS).unwrap_or_default();
+    let lists = lists(root).map_err(SyncError::Said)?;
     root.create_dir("sync").and_then(|()| root.write(LISTS, format!("{lists}{at}\n").as_bytes())).map_err(unwritten)
 }
 
-/// Whether the list that says `at` was put there by a sync that ended before [`settled`].
-pub(crate) fn published(root: &DataRoot, at: i64) -> bool {
-    text(root, LISTS).is_some_and(|lists| lists.lines().any(|line| line == at.to_string()))
+/// The times of the lists put there since [`settled`] last was, a line each.
+///
+/// # Errors
+///
+/// As [`held_text`]'s.
+pub(crate) fn lists(root: &DataRoot) -> Result<String, String> {
+    Ok(held_text(root, LISTS)?.unwrap_or_default())
 }
 
-/// What came for the library marked `was` written down for the mark it is to have too, before it has it: ended with the one and without the
+/// Whether the list that says `at` is one of `lists`: put there by a sync that ended before [`settled`].
+pub(crate) fn published(lists: &str, at: i64) -> bool {
+    lists.lines().any(|line| line == at.to_string())
+}
+
+/// What came for the library, `ours`, written down for the mark it is to have too, before it has it: ended with the one and without the
 /// state, it is still known for what came. All of it at once and on the disk: an edit's line there without that of the deletion after it
 /// would say that this device deleted it (B907).
-fn carry_over(root: &DataRoot, was: &str, next: &str) -> Result<(), neue_profile::Refusal> {
-    let lines = text(root, TAKEN).unwrap_or_default();
-    let ours = lines.lines().filter_map(|line| sync::decode::<Taken>(line).ok()).filter(|taken| taken.device == was);
+fn carry_over(root: &DataRoot, ours: Vec<Taken>, next: &str) -> Result<(), neue_profile::Refusal> {
     let mut again = String::new();
     for taken in ours {
         if let Ok(line) = sync::encode(&Taken { device: next.to_string(), ..taken }) {
@@ -240,8 +273,12 @@ pub(crate) fn settled(root: &DataRoot) {
 }
 
 /// Whether what was agreed is written down to its end ([`finish`]).
-pub(crate) fn finished(root: &DataRoot) -> bool {
-    text(root, MARKED).is_some_and(|marks| marks.lines().count() == 1)
+///
+/// # Errors
+///
+/// As [`held_text`]'s.
+pub(crate) fn finished(root: &DataRoot) -> Result<bool, String> {
+    Ok(held_text(root, MARKED)?.is_some_and(|marks| marks.lines().count() == 1))
 }
 
 /// The last of it, once the folders are marked too ([`super::stores`]): the library is known by its own mark alone.
@@ -270,14 +307,15 @@ pub(crate) fn write(
 ) -> Result<(), SyncError> {
     let state = sync::encode(state).map_err(|why| SyncError::Said(why.what))?;
     let both = format!("{was}\n{next}");
-    let held = holds(root, place, was);
+    // Read before anything is written: what is held ends it here.
+    let held = holds(root, place, was).map_err(SyncError::Said)?;
+    let mut ours = if held { lines(root).map_err(SyncError::Said)? } else { Vec::new() };
+    ours.retain(|taken| taken.device == was);
     let begun = root.create_dir("sync");
     begun
         .and_then(|()| if held { root.write(MARKED, both.as_bytes()) } else { root.write(PLACE, b"") })
         .map_err(unwritten)?;
-    if held {
-        carry_over(root, was, next).map_err(unwritten)?;
-    }
+    carry_over(root, ours, next).map_err(unwritten)?;
     // Another library than the sync began with is not marked, and what was agreed is not its.
     again()?;
     let kept = root

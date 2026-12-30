@@ -538,6 +538,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     internal suspend fun tick(scope: CoroutineScope, c: Campaign, v: CampaignView) {
         // Quiet hours first (the X.4 review): no model is asked in them — not a unit, the advisor or the planner.
         if (quiet(c)) return
+        // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
+        // rating stay low after, and what was written wait all the same.
+        if (swarms.noCards()) return
         reviewTurn(c)
         val began = log(c.id).lastOrNull { it.kind == CampaignKinds.CYCLE_BEGAN }?.at
         if (began == null || System.currentTimeMillis() - began >= c.cycleHours * 3_600_000L) cycle(c)

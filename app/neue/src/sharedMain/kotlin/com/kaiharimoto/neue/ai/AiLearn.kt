@@ -315,6 +315,8 @@ internal class AiLearn(
         val asked = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
         if (asked.isEmpty()) return fail("Name the lines to check (ids from playbook_search, kind line).")
         if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} lines a call: check ${asked.take(LineCheck.MOST).joinToString()} first.")
+        // No line can be followed without them, and one that was proven would lose its check for it.
+        if (h.builder.index.size == 0) return fail(NO_CARDS)
         val book = (book(deck) ?: return fail(UNREADABLE)).let { b -> unit?.overlay(b) ?: b }
         h.mapper.running?.let { return fail("The Mapper is busy on page 10 (${it.kind.words.lowercase()}): check the lines once it is done, or the person stops it.") }
         val fx = h.effects
@@ -569,6 +571,9 @@ internal class AiLearn(
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
     companion object {
+        /** What a check hears while the app has not read its cards: nothing was run, and nothing is changed. */
+        const val NO_CARDS = "The app is still reading its cards, so nothing can be checked by them: try again in a moment."
+
         /** Said when the deck changed while lines were checked: nothing of the run is kept (Heavy Swarm's Keep waits on it). */
         const val DECK_MOVED = "The deck changed while they ran: nothing was kept — check them again."
 

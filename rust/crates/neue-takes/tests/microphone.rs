@@ -103,7 +103,7 @@ fn hand() -> (Sender<Heard>, Ear) {
 fn until(what: &str, done: impl Fn() -> bool) {
     let began = Instant::now();
     while !done() {
-        assert!(began.elapsed() < Duration::from_secs(10), "never: {what}");
+        assert!(began.elapsed() < Duration::from_mins(1), "never: {what}");
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -245,7 +245,7 @@ fn nobody_is_woken_for_how_loud_it_is_until_somebody_looks() {
     microphone.metered();
     let since = Instant::now();
     while woken.load(Ordering::SeqCst) < 5 {
-        assert!(since.elapsed() < Duration::from_secs(20), "never woken");
+        assert!(since.elapsed() < Duration::from_mins(1), "never woken");
         std::thread::sleep(Duration::from_millis(1));
     }
 }

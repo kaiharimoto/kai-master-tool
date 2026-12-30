@@ -994,8 +994,16 @@ fn short(also: &[(&str, Value)]) -> (CardIndex, Value, Value) {
     (cards, given, theirs)
 }
 
+/// The course as it is kept. None is there to read only for the moment in which Windows puts a new file in the old one's place.
 fn course(w: &mut Window) -> course::Course {
-    studies(w, |s, _| s.courses().remove(0))
+    let begun = Instant::now();
+    loop {
+        if let Some(course) = studies(w, |s, _| s.courses().into_iter().next()) {
+            return course;
+        }
+        assert!(begun.elapsed() < Duration::from_mins(1), "no course is there");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// Pause waits for the job, which saves nothing over it, and Go on takes the part up again: the same files as Kotlin leaves
@@ -1066,6 +1074,21 @@ fn a_course_that_cannot_be_read_is_told_of_as_all_is_forgotten() {
     root.write("ai/courses/one/course.json", b"{}").expect("written");
     let _held = held(&root, "ai/courses/one/course.json");
     assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 1);
+}
+
+/// Who the person made Ai, held for a moment as a study asks for it, is left as it is, and the study goes on (B1418).
+#[test]
+fn a_study_never_writes_over_who_ai_is() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    let root = root_of(&w);
+    root.create_dir("ai").expect("made");
+    root.write("ai/SOUL.md", b"# Lantern\n\nKind, and never in a hurry.\n").expect("written");
+    root.refuse("ai/SOUL.md", 1);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Done);
+    assert_eq!(root.read("ai/SOUL.md").expect("there"), b"# Lantern\n\nKind, and never in a hurry.\n");
 }
 
 /// A limit is waited out where it stands, and Try now goes on from the same part.

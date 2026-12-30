@@ -262,15 +262,22 @@ pub fn damaged(root: &DataRoot) -> bool {
 /// The wall or the system refuses a file its new name.
 pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
     let library = file(root);
-    let there = |name: &str| root.file_path(name).is_ok_and(|path| path.exists());
+    // A journal that cannot be looked at is there too, and is not left to be read into the new database.
+    let there = |name: &str| !root.is_none(name);
     let named = |n: u32| match n {
         1 => format!("{library}.damaged-{stamp}"),
         _ => format!("{library}.damaged-{stamp}-{n}"),
     };
-    let mut n = 1;
-    while there(&named(n)) || JOURNALS.iter().any(|journal| there(&format!("{}{journal}", named(n)))) {
-        n += 1;
-    }
+    // A folder that says nothing of any name has room for none.
+    root.file_path(&named(1))?;
+    let free = |n: &u32| {
+        let name = named(*n);
+        !there(&name) && !JOURNALS.iter().any(|journal| there(&format!("{name}{journal}")))
+    };
+    // Of so many names one is free, but where the folder will not say so of any.
+    let Some(n) = (1..100).find(free) else {
+        return Err(Refusal::Io { path: named(1), error: "no name beside it is free".to_string() });
+    };
     let to = named(n);
     let mut moved: Vec<(String, String)> = Vec::new();
     for end in JOURNALS.into_iter().chain([""]) {

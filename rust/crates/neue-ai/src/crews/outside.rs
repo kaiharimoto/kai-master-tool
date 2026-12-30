@@ -165,7 +165,7 @@ impl Outside {
 
     /// Whether it is there to be opened. One that was deleted is again, when it comes from another device or a backup.
     pub(super) fn is_kept(&self, conversation: &str) -> bool {
-        self.files.size(&format!("{SESSIONS}/{}.json", ai_memory::safe_id(conversation))).is_some()
+        !self.files.is_none(&format!("{SESSIONS}/{}.json", ai_memory::safe_id(conversation)))
     }
 
     /// Whether it was deleted in this run of the app, and has not come back.

@@ -355,6 +355,7 @@ fn change(window: &mut Window, change: impl Fn(&mut Presentation)) {
     window.settled();
 }
 
+/// The check opened and over: what it finds makes the dialog taller, and its tabs stand elsewhere.
 fn checked(window: &mut Window) {
     window.click(CHECK);
     until(window, "checked", |window| !window.says("Checking slides"));
@@ -473,7 +474,7 @@ fn the_default_print_takes_the_place_of_the_persons_own_in_this_talk_alone() {
 fn the_outline_finds_a_slide_by_what_it_says() {
     let mut window = profiled(false);
     change(&mut window, |p| p.slides[2].notes = "Mention the lighthouse".into());
-    window.click(CHECK);
+    checked(&mut window);
     press(&mut window, "Outline");
     let find = reads(&window, "present:asked:", "Find a slide, chapter or speaker cue");
     window.click(&find);
@@ -491,7 +492,7 @@ fn the_outline_finds_a_slide_by_what_it_says() {
     let playing = present(&window).playing.as_ref().expect("a show");
     assert_eq!(playing.cursor.slide, 2);
     window.key("escape");
-    window.click(CHECK);
+    checked(&mut window);
     press(&mut window, "Outline");
     let find = reads(&window, "present:asked:", "Find a slide, chapter or speaker cue");
     window.click(&find);
@@ -538,7 +539,7 @@ fn a_slide_gone_to_from_the_outline_has_nothing_of_the_last_one_chosen() {
         present.camera_picked = true;
     });
     window.settled();
-    window.click(CHECK);
+    checked(&mut window);
     press(&mut window, "Outline");
     press(&mut window, "02");
     let present = present(&window);
@@ -593,7 +594,7 @@ fn a_cards_count_is_explained_and_the_next_one_asked_of() {
             slide.notes.clear();
         }
     });
-    window.click(CHECK);
+    checked(&mut window);
     press(&mut window, "Card choices");
     says(&window, "Explain the count in each pile.");
     seen(&window, "choices");
@@ -625,6 +626,9 @@ fn a_cards_count_is_explained_and_the_next_one_asked_of() {
     assert_eq!(window.why_not(&save).as_deref(), Some("Review the newer slide first"));
     foot(&mut window, "Cancel");
     assert!(opened(&window).slides.iter().all(|slide| !slide.notes.contains("Too late")));
+    // The slides that changed are checked again, on a thread that lays out words: a program that ends over it crashes (B1411).
+    press(&mut window, "Review");
+    until(&mut window, "checked", |window| !window.says("Checking slides"));
     foot(&mut window, "Done");
     assert!(!window.hands.app.dialog_open());
 }

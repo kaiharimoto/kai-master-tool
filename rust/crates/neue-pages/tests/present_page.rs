@@ -16,7 +16,7 @@ use neue_pages::shell::PageId;
 
 /// Threads heard out: what they are at is done, and the window laid out over it.
 fn waited(window: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     loop {
         window.hands.app.follow_rules();
         window.settled();

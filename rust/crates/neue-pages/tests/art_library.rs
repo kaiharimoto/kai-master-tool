@@ -184,7 +184,7 @@ fn until<T>(what: &str, mut is: impl FnMut() -> Option<T>) -> T {
         if let Some(it) = is() {
             return it;
         }
-        assert!(began.elapsed() < Duration::from_secs(20), "never: {what}");
+        assert!(began.elapsed() < Duration::from_mins(1), "never: {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }

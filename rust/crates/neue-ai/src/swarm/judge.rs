@@ -27,6 +27,7 @@ use neue_core::ai::swarm::keep::{seminar_cite, unit_job};
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
@@ -45,6 +46,9 @@ pub const CAMPAIGN_UNREADABLE: &str =
 const OFF_WAITS: &str = "Heavy Swarm is off: the draft waits.";
 
 const NO_BRAIN: &str = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
+
+/// `NO_CARDS`: why a draft waits while the app has not read its cards.
+const NO_CARDS: &str = "the app is still reading its cards: the draft waits";
 
 /// `KeepJournal`'s words for a draft: its kind, its title, what it holds; the outcome is whoever's that decides.
 pub(super) fn entry_of(d: &Draft, outcome: JournalOutcome) -> JournalEntry {
@@ -169,8 +173,22 @@ impl Swarms {
         })
     }
 
+    /// `noCards()`: whether the app has not read its cards yet, or its window has closed: nothing is judged by them then, or a
+    /// right siding is refused for good.
+    pub(super) fn no_cards(&self) -> bool {
+        self.0.home.cards().cards().is_empty()
+    }
+
+    /// `waitsForCards(d, decided)`: until the cards are read, and judged at the next look after that.
+    pub(super) fn waits_for_cards(&self, d: &Draft, decided: Option<&JournalEntry>) -> Result<String, String> {
+        self.waits(d, WAITING, NO_CARDS, "", decided)
+    }
+
     /// `readyAgain(d)`: whether a waiting draft may be judged again now.
     pub(super) fn ready_again(&self, d: &Draft) -> bool {
+        if self.no_cards() {
+            return false;
+        }
         let resource = format!("playbook:{}", d.deck);
         let claim = held(self.0.crews.board())
             .holders()
@@ -269,7 +287,11 @@ impl Swarms {
             self.settle(d, HELD, line)?;
             return Ok("Held for you: its campaign's file could not be read.".to_string());
         }
-        let Some(mut gates) = self.gates(d, &stored) else { return Ok(waits(NO_BRAIN)?) };
+        let cards = self.0.home.cards();
+        if cards.cards().is_empty() {
+            return Ok(self.waits_for_cards(d, decided.as_ref())?);
+        }
+        let Some(mut gates) = self.gates(d, &stored, &cards) else { return Ok(waits(NO_BRAIN)?) };
         // The entries that fail alone are refused alone (B1394), and the rest judged again; a draft already decided on stays whole.
         let mut rest = d.clone();
         while decided.is_none()
@@ -278,7 +300,7 @@ impl Swarms {
             self.refuse_apart(bad, &gates)?;
             self.save_draft(&stays)?;
             rest = stays;
-            let Some(again) = self.gates(&rest, &stored) else {
+            let Some(again) = self.gates(&rest, &stored, &cards) else {
                 return Ok(self.waits(&rest, WAITING, NO_BRAIN, READ, None)?);
             };
             gates = again;
@@ -441,8 +463,8 @@ impl Swarms {
     }
 
     /// The gates' refusals (`gateContext`, `KeepGates.judge`): the store as kept, and the deck's brain whole as Sleep reads it.
-    /// None when the brain cannot be read: they fail closed, and the draft waits.
-    pub(super) fn gates(&self, d: &Draft, stored: &Playbook) -> Option<Vec<Refusal>> {
+    /// None when the brain cannot be read: they fail closed, and the draft waits. Whoever asks has seen that there are `cards`.
+    pub(super) fn gates(&self, d: &Draft, stored: &Playbook, cards: &CardIndex) -> Option<Vec<Refusal>> {
         let sight: Sight = self.0.sleep.sight(&d.deck)?;
         let read = |v: &_| sight.read(v);
         let mut view = sight.view.clone();
@@ -469,7 +491,7 @@ impl Swarms {
         let home = &self.0.home;
         let across: Vec<Deck> =
             Some(&d.against).filter(|id| !kotlin::is_blank(id)).and_then(|id| home.deck(id)).into_iter().collect();
-        Some(matchup_words::on(home.deck(&d.deck).as_ref(), &across, &home.cards(), |held| {
+        Some(matchup_words::on(home.deck(&d.deck).as_ref(), &across, cards, |held| {
             let context = Context {
                 stored,
                 sources: &[],

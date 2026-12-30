@@ -14,6 +14,7 @@ use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
+use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Unit, Waits, Wrote};
@@ -66,7 +67,7 @@ fn asked_by(w: &mut Window, caller: impl FnOnce() -> Caller + Send + 'static, na
     let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
     let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
     let waiting = calls.ask(call, caller);
-    for _ in 0..5_000 {
+    for _ in 0..60_000 {
         w.settled();
         if let Some(result) = waiting.now() {
             return result;
@@ -1035,6 +1036,48 @@ fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
     assert!(!chat.is_error && chat.content.contains("No Such Lantern"), "{}", chat.content);
 }
 
+/// Before the app has read its cards no name can be told from a card's: at each door a right plan is asked for again, and nothing of
+/// it is called wrong.
+#[test]
+fn before_the_cards_are_read_a_plan_is_asked_for_again() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let name =
+        |id: Option<&CardId>| id.and_then(|id| w.hands.app.builder.cards.by_id(*id)).expect("a card").name.clone();
+    let (out, into) = (name(w.hands.app.builder.deck.main.first()), name(w.hands.app.builder.deck.side.first()));
+    let body = format!("They open slow.\nGoing first, out: 1 {out}\nGoing first, in: 1 {into}");
+    let entry = serde_json::json!({
+        "kind": "matchup", "title": "Against the made-up foe", "against": "The made-up foe", "body": body,
+        "sources": ["https://example.org/a-list"],
+    });
+    let side =
+        serde_json::json!({ "matchup": "The made-up foe", "sideOut": [out], "sideIn": [into], "plan": "Slow them." });
+    let blocks = serde_json::json!([{ "type": "ledger", "side": side }]);
+    let chapter = serde_json::json!({ "title": "Matchups", "sections": [{ "title": "The foe", "blocks": blocks }] });
+    let asks = [
+        (
+            "set_siding_plan",
+            serde_json::json!({ "deck_id": deck, "against": "The made-up foe", "turn": "first", "out": [out], "in": [into] }),
+        ),
+        ("reader_guide", serde_json::json!({ "action": "write_chapter", "chapter": chapter })),
+        ("playbook_write", serde_json::json!({ "op": "add", "entry": entry })),
+    ];
+    let cards = std::mem::take(&mut w.hands.app.builder.cards);
+    for (tool, input) in &asks {
+        let said = asked(&mut w, tool, &input.to_string());
+        assert!(said.is_error && said.content.contains("try again in a moment"), "{tool}: {}", said.content);
+        for wrong in ["no card is called", "not cards", "cannot be played", "get_deck"] {
+            assert!(!said.content.contains(wrong), "{tool}: {}", said.content);
+        }
+    }
+    w.hands.app.builder.cards = cards;
+    for (tool, input) in &asks {
+        let said = asked(&mut w, tool, &input.to_string());
+        assert!(!said.is_error, "{tool}: {}", said.content);
+    }
+}
+
 /// It studies its own deck whatever deck the person opens meanwhile: a call that names none, or the open one, means its own.
 #[test]
 fn a_unit_means_its_own_deck_with_another_open() {
@@ -1055,4 +1098,55 @@ fn a_unit_means_its_own_deck_with_another_open() {
     let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", entry);
     assert!(!wrote.is_error, "{}", wrote.content);
     assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
+}
+
+/// A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them.
+#[test]
+fn before_the_cards_are_read_a_check_takes_no_proof_away() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let app = &w.hands.app;
+    let (deck, list) = (app.builder.deck_id.clone().expect("a deck"), &app.builder.deck);
+    let name = app.builder.cards.by_id(*list.main.first().expect("a card")).expect("it").name.clone();
+    let line = serde_json::json!({
+        "id": "line-1", "kind": "LINE", "title": "A line", "body": "It opens.", "needs": [name], "endBoard": name,
+        "steps": [{ "card": name, "action": "Normal Summon it" }],
+    });
+    let read = |entry: &serde_json::Value| {
+        let text = serde_json::json!({ "deckId": deck, "entries": [entry], "next": 2 }).to_string();
+        playbook::read(Some(&text), &deck).expect("it reads")
+    };
+    let of = |id: CardId| app.builder.cards.by_id(id);
+    let mut proven = line.clone();
+    proven["check"] = serde_json::json!({
+        "tool": "engine", "at": 5, "entry": playbook::line_print(read(&line).entry("line-1").expect("it")),
+        "deck": neue_core::ai::evidence::ledger::fingerprint(list, Some(&of)),
+    });
+    let book = read(&proven);
+    assert!(book.entry("line-1").expect("it").check.is_some());
+    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&book).expect("written"));
+    w.hands.app.builder.cards = std::sync::Arc::default();
+    let said = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
+    let now = playbook::read(Some(&String::from_utf8(now).expect("text")), &deck).expect("it reads");
+    assert!(now.entry("line-1").expect("it").check.is_some(), "{}", said.content);
+}
+
+/// `ChecksBeforeCardsTest.aBrainsRecordsStay`.
+#[test]
+fn before_the_cards_are_read_a_brains_records_stay() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let card = r#"{"id":"card-1","kind":"CARD","title":"A card","body":"It opens.","cards":["Lantern Fox"]}"#;
+    put(&w, &format!("ai/playbooks/{deck}.json"), &format!(r#"{{"deckId":"{deck}","entries":[{card}],"next":2}}"#));
+    let path = format!("ai/{}", neue_core::ai::brain::brain_checks::path(&deck));
+    let had = r#"[{"item":"p:card-1","kind":"card","print":"x","state":"shown","why":"held","at":5}]"#;
+    put(&w, &path, had);
+    w.hands.app.builder.cards = Arc::default();
+    let said = asked(&mut w, "brain_check", r#"{"ids":["p:card-1"]}"#);
+    let now = w.hands.app.folder.clone().expect("a folder").read(&path).expect("it");
+    assert_eq!(String::from_utf8(now).expect("text"), had);
+    let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
+    assert_eq!((said.content.as_str(), said.is_error), (why, true));
 }

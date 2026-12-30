@@ -27,6 +27,7 @@ pub mod nobody;
 pub mod place;
 pub mod players;
 pub mod present;
+pub mod quick;
 pub mod said;
 pub mod scripts;
 pub mod shootout;

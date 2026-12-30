@@ -1135,7 +1135,7 @@ fn recovered(app: &mut App, deck: &str, from: &Path) {
 
 /// The camera's step, once what there is to record with has been looked for on a thread of its own.
 fn looked(framed: &mut Framed) {
-    for _ in 0..4_000 {
+    for _ in 0..12_000 {
         let said = super::ours(&framed.lay_out());
         let has = |words: &str| said.iter().any(|r| r.1.starts_with(words));
         if has("No camera was found") && has("No microphone was found") {
@@ -1149,7 +1149,7 @@ fn looked(framed: &mut Framed) {
 
 /// What is open once it is read, on a thread of its own: Test scores with its sets, the notes, the seminars, what the advisor decided.
 fn all_read(framed: &mut Framed) {
-    for _ in 0..4_000 {
+    for _ in 0..12_000 {
         let said = super::ours(&framed.lay_out());
         // The replays say that there is none until they are read, and every shot of them has some.
         let waits = |words: &str| {

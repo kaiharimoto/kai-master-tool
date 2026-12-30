@@ -75,9 +75,9 @@ pub(super) fn is_as_kept(root: &DataRoot, session: &AiSession) -> bool {
     load(root, &session.id).and_then(|kept| said(&kept)) == said(session)
 }
 
-/// Whether a conversation is kept.
+/// Whether a conversation is kept, one that cannot be read now too.
 pub(super) fn is_kept(root: &DataRoot, id: &str) -> bool {
-    root.file_path(&file(id)).is_ok_and(|at| at.exists())
+    !root.is_none(&file(id))
 }
 
 /// A conversation kept as Kotlin keeps it.

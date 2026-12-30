@@ -435,8 +435,12 @@ impl Worlds {
         let title = Some(kotlin::trim(title)).filter(|t| !t.is_empty()).unwrap_or("World");
         let title: String = title.chars().take(80).collect();
         let mut id = format!("w{}", base36(now.unsigned_abs()));
-        // Two made within a millisecond are two.
-        while self.list.iter().any(|w| w.id == id) || self.disk.there(&id) {
+        // Two made within a millisecond are two. Of so many names one is free, but where the folder will not say so of any: the write is
+        // refused too, and says why.
+        for _ in 0..100 {
+            if !self.list.iter().any(|w| w.id == id) && !self.disk.there(&id) {
+                break;
+            }
             id.push('a');
         }
         let w = World { title, scope, created: now, updated: now, ..World::new(&id, "") };
@@ -934,7 +938,7 @@ impl Worlds {
             format!("\u{201c}{to}\u{201d} is not a path inside the world: relative, plain letters, no ..")
         })?;
         Self::nameable(&dest)?;
-        if self.files.contains(&dest) || self.disk.size(&WorldFiles::file(&w.id, &dest)).is_some() {
+        if self.files.contains(&dest) || !self.disk.is_none(&WorldFiles::file(&w.id, &dest)) {
             return Err(format!("There is a {dest} already."));
         }
         if self.mount_of(&from).is_some() || self.mount_of(&dest).is_some() {

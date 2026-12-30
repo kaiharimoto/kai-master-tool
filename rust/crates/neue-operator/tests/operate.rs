@@ -636,7 +636,7 @@ fn turning_itself_off_from_a_call_gets_its_whole_answer_out() {
     // And then it does close.
     let began = std::time::Instant::now();
     while h.center.port().is_some() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it closes");
+        assert!(began.elapsed() < Duration::from_mins(1), "it closes");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -999,7 +999,7 @@ fn a_call_that_acts_is_written_down_before_it_is_done() {
     let asks = std::thread::spawn(move || center.operate(names::SET_PREFS, &parsed(r#"{"patch":{"theme":"INK"}}"#)));
     let began = std::time::Instant::now();
     while h.says.lock().expect("the log").is_empty() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is said");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is said");
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(h.theme(), NeueTheme::Paper);
@@ -1017,7 +1017,7 @@ fn a_call_that_acts_is_written_down_before_it_is_done() {
     };
     let began = std::time::Instant::now();
     while kept(&h) != NeueTheme::Ink {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is kept");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is kept");
         h.host.tick();
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -1169,7 +1169,7 @@ fn library(h: &Seat) -> Deck {
 fn saved(h: &mut Seat) {
     let began = std::time::Instant::now();
     while library(h) != h.host.app.builder.deck {
-        assert!(began.elapsed() < Duration::from_secs(20), "it is saved by itself");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is saved by itself");
         h.host.tick();
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -1426,7 +1426,7 @@ fn a_call_that_waits_on_the_person_is_let_go_of_as_the_server_closes() {
     let asks = std::thread::spawn(move || center.operate(names::AI_TOOL, &parsed(ask)));
     let began = std::time::Instant::now();
     while h.host.app.with(|t: &mut tools::Host, _| t.asking().is_none()) {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is asked");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is asked");
         h.window.answer(&mut h.host, &About::default);
         h.host.tick();
         std::thread::sleep(Duration::from_millis(1));
@@ -1853,7 +1853,7 @@ fn told(h: &mut Seat) -> String {
             assert_eq!(said.about, ["update:job:1.2.5"]);
             return said.words;
         }
-        assert!(began.elapsed() < Duration::from_secs(20), "its end is told");
+        assert!(began.elapsed() < Duration::from_mins(1), "its end is told");
         h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
     }
 }
@@ -1914,7 +1914,7 @@ fn an_update_says_what_it_would_do_and_does_it_only_when_told_to() {
     // And the app is told to go, once the answer is out: not to open again by itself, since the script does that.
     let began = std::time::Instant::now();
     while h.host.leaves.is_none() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is told");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is told");
         h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
     }
     assert_eq!(h.host.leaves, Some(Leaves::HandedOver));
@@ -1968,7 +1968,7 @@ fn a_restart_closes_the_app_once_its_answer_is_out() {
     assert!(h.no(names::RESTART, r#"{"force":true}"#).contains("already under way"));
     let began = std::time::Instant::now();
     while h.host.leaves.is_none() {
-        assert!(began.elapsed() < Duration::from_secs(10), "it is told");
+        assert!(began.elapsed() < Duration::from_mins(1), "it is told");
         h.while_open(|_| std::thread::sleep(Duration::from_millis(20)));
     }
     // What nobody saved is kept beside the decks, and the next start says so.

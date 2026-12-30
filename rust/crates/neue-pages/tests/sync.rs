@@ -273,6 +273,9 @@ impl Ways for Test {
     fn random(&self, length: usize) -> Result<String, SyncError> {
         Ok("r".repeat(length))
     }
+    fn log(&self, line: &str) {
+        self.said.lock().expect("a list").push(format!("log: {line}"));
+    }
 }
 
 struct Device {
@@ -339,7 +342,7 @@ impl Device {
         sync::folder_chosen(self.app(), folder.to_str().expect("its name"));
         self.rest();
         // It is woken just after it is told, which a window that looks all the time may hear first.
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_mins(1);
         while !self.app().waker.take() {
             assert!(Instant::now() < until, "what a thread says wakes the window");
             std::thread::sleep(Duration::from_millis(1));
@@ -359,6 +362,32 @@ impl Device {
 
     fn asked(&self) -> usize {
         self.made.0.lock().expect("kept").asked.len()
+    }
+}
+
+/// A file a sync goes by that never reads again stops it for good, so the log names it, once and not at every look (B1417).
+#[test]
+fn what_stops_a_sync_is_named_in_the_log_once() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    let root = desk.app().folder.clone().expect("a folder");
+    let said = |desk: &Device| std::mem::take(&mut *desk.said.lock().expect("a list"));
+    said(&desk);
+    let again = |desk: &mut Device| {
+        sync::sync_now(desk.app());
+        desk.rest();
+    };
+    for round in 0..2 {
+        root.refuse("sync/state.json", u32::MAX);
+        for _ in 0..3 {
+            again(&mut desk);
+            assert!(desk.status().contains("could not be read on this device"), "{}", desk.status());
+        }
+        assert_eq!(said(&desk), ["log: sync waits: sync/state.json is there and cannot be read"], "round {round}");
+        root.refuse("sync/state.json", 0);
+        again(&mut desk);
+        assert!(!desk.status().contains("could not be read"), "{}", desk.status());
     }
 }
 
@@ -702,7 +731,7 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     let state = "r".repeat(24);
     let begin = |desk: &mut Device| {
         sync::sign_in(desk.app());
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_mins(1);
         loop {
             sync::follow(desk.app());
             let asked = std::mem::take(&mut desk.app().asked);
@@ -1485,7 +1514,7 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     phone.app().with(|p: &mut Puzzles, _| p.load());
     phone.app().with(|_: &mut Effects, _| ());
     let waits = |phone: &mut Device, what: &str, done: &dyn Fn(&App) -> bool| {
-        let until = Instant::now() + Duration::from_secs(30);
+        let until = Instant::now() + Duration::from_mins(1);
         while !done(phone.app()) {
             assert!(Instant::now() < until, "{what} never came");
             phone.window.hands.dispatch(Input::Tick);

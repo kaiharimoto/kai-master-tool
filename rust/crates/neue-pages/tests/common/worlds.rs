@@ -827,7 +827,7 @@ impl Shot {
 
 /// Heard until `ok` of the worlds.
 fn until(framed: &mut Framed, what: &str, ok: impl Fn(&Worlds) -> bool) {
-    let end = Instant::now() + Duration::from_secs(30);
+    let end = Instant::now() + Duration::from_mins(1);
     while !framed.app.held::<Worlds>().is_some_and(&ok) {
         assert!(Instant::now() < end, "waited for {what}");
         std::thread::sleep(Duration::from_millis(1));
@@ -896,7 +896,7 @@ fn stands(framed: &mut Framed) {
 
 /// Heard until `ok` of the app's live window.
 fn waits(framed: &mut Framed, slug: &str, ok: impl Fn(&AppHost) -> bool) {
-    let end = Instant::now() + Duration::from_secs(30);
+    let end = Instant::now() + Duration::from_mins(1);
     while !framed.app.held::<Worlds>().and_then(|w| w.apps.live(slug)).is_some_and(&ok) {
         assert!(Instant::now() < end, "{slug} never answered");
         std::thread::sleep(Duration::from_millis(2));

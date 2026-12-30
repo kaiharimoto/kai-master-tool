@@ -93,7 +93,11 @@ impl Swarms {
         if self.0.home.sitting(&d.deck) {
             return waits("the deck's exam is sitting: the Keep waits until it ends", SITTING);
         }
-        if d.after().iter().any(checked_kind) && self.0.home.engine_busy() {
+        let checks = d.after().iter().any(checked_kind);
+        if checks && self.no_cards() {
+            return self.waits_for_cards(d, Some(decided));
+        }
+        if checks && self.0.home.engine_busy() {
             return waits("the engine is busy, so the check at Keep cannot run: the Keep waits", ENGINE);
         }
         let _claimed = match self.claim(format!("swarm-keep/{}/{}", d.campaign, d.id), &d.deck) {

@@ -96,7 +96,8 @@ class RemoteDesk(private val ai: AiState) {
             if (m.reply == RemoteMessages.YES) "Allowed." else "Not allowed."
         }
         is RemoteMessage.Stop -> {
-            if (m.task.isBlank()) ai.stopCrew(m.conversation) else ai.crews.cancel(m.conversation, m.task)
+            // On the window's thread: the panel's own run is ended there, and its state and what waits to be saved are touched there alone.
+            withContext(Dispatchers.Main) { if (m.task.isBlank()) ai.stopCrew(m.conversation) else ai.crews.cancel(m.conversation, m.task) }
             "Stopping."
         }
         is RemoteMessage.Start -> {
