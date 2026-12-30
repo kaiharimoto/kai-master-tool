@@ -223,14 +223,15 @@ fn points(there: &[Point], more: &[Point], now: i64) -> (Vec<Point>, bool) {
 /// Words that turn a claim round. "t" is what is left of "isn't".
 const TURNS: [&str; 10] = ["not", "no", "never", "nobody", "nothing", "none", "without", "t", "cannot", "neither"];
 
-/// One is the other with words put to it, and says no opposite by them.
+/// One is the other with words put to it: its own stand in the other in their order, each as often, and none that was put to it turns it round or
+/// gives a number another worth. What wins over what, and how many of which, are said by the order alone.
 fn within(a: &str, b: &str) -> bool {
     let (words_a, words_b) = (tray::words(a), tray::words(b));
-    let more =
-        |of: &[String], than: &[String]| of.iter().filter(|w| !than.contains(w)).cloned().collect::<Vec<String>>();
-    let (in_a, in_b) = (more(&words_a, &words_b), more(&words_b, &words_a));
-    let turned = in_a.iter().chain(&in_b).any(|w| TURNS.contains(&w.as_str()));
-    alike(a, b) && !turned && (in_a.is_empty() || in_b.is_empty())
+    let (short, long) = if words_a.len() <= words_b.len() { (&words_a, &words_b) } else { (&words_b, &words_a) };
+    let mut left = short.iter().peekable();
+    let more = long.iter().filter(|w| left.next_if_eq(w).is_none());
+    let turned = more.filter(|w| TURNS.contains(&w.as_str()) || tray::is_sign(w)).count() > 0;
+    alike(a, b) && !turned && left.next().is_none()
 }
 
 /// Most of their words are the same.

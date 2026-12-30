@@ -1860,6 +1860,8 @@ const PRINCIPLES_WORDS: &[&str] = &[
     "watch_video",
     "seminar_search",
     "seminar_read",
+    question_tools::HOLD,
+    question_tools::HELD,
 ];
 
 /// `AiTools.FIRST_PRINCIPLES_BARRED`: closed while a deck is learned from first principles, the web, the community's
@@ -1925,6 +1927,8 @@ fn barred_by_mode(mode: &str) -> Vec<String> {
     }
     if m.blind {
         add(&seminar_tools::names());
+        // What the person answered, with their reasons: the one reads it out, and the other says it as it refuses.
+        add(&question_tools::names());
     }
     if !ai_modes::tells_claude(mode) || m.blind {
         add(&claude_tools::names());
@@ -1949,7 +1953,7 @@ pub fn barred_why(mode: &str, tool: &str) -> Option<String> {
         )
     } else if has(&course_tools::names()) {
         Some(format!("{tool} is the course study's own, and answers only while a course is studied."))
-    } else if has(&seminar_tools::names()) {
+    } else if has(&seminar_tools::names()) || has(&question_tools::names()) {
         Some(format!("{tool} is closed in this session: the person's own words about the deck are held out from it."))
     } else if has(&claude_tools::names()) {
         Some(format!(

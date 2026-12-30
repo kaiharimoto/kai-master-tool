@@ -116,7 +116,9 @@ fn ai_asks_and_goes_on_and_the_person_answers_when_they_are_there() {
     press(&mut w, "tray:no:");
     let answer = kept(&w).all().find_map(|q| q.answer().cloned()).expect("answered");
     assert_eq!((answer.kind.as_str(), answer.words.as_str(), answer.via.as_str()), ("no", "Only going second", "desk"));
-    assert!(w.mentions("Two Moths") && w.mentions("You said no"), "{:?}", w.said());
+    assert!(!w.mentions("Two Moths") && w.mentions("You said no"), "{:?}", w.said());
+    w.click("tray:next");
+    assert!(w.mentions("Two Moths") && !w.mentions("Only going second"), "{:?}", w.said());
     // Its words go with the answer they were for.
     press(&mut w, "tray:yes:");
     let words: Vec<String> = kept(&w).all().filter_map(|q| Some(q.answer()?.words.clone())).collect();
@@ -146,16 +148,76 @@ fn an_answer_is_taken_back_where_it_was_given_and_among_the_others() {
     press(&mut w, "tray:back:");
     assert_eq!(states(&w), [State::Open, State::Open]);
     press(&mut w, "tray:later:");
+    assert!(w.mentions("It comes after all the others now."), "{:?}", w.said());
+    w.click("tray:next");
     assert!(w.mentions("Two Moths"), "put off, it comes last: {:?}", w.said());
     press(&mut w, "tray:no:");
+    w.click("tray:next");
     press(&mut w, "tray:yes:");
-    assert!(w.mentions("Nothing waits for you."));
+    assert!(w.mentions("Nothing else waits for you.") && !w.has("tray:next"));
     w.click("tray:answered");
     assert!(w.mentions("The Harbour goes before the Lantern.") && w.mentions("Two Moths"), "{:?}", w.said());
     press(&mut w, "tray:back:");
     assert_eq!(states(&w).iter().filter(|s| **s == State::Open).count(), 1);
     w.click("tray:waiting");
     assert!(w.mentions("The Harbour goes"), "the last one answered is the first there");
+}
+
+/// A second press in the same place answers nothing: the next question comes when it is asked for, on every screen there is.
+#[test]
+fn a_double_click_answers_one_question() {
+    let screens = [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Desk, (1366, 768), 1.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    ];
+    for (form, size, density) in screens {
+        let mut w = window(form, size, density);
+        for claim in ["The Harbour goes", "Two Moths are enough", "Nobody plays the Well", "The Loom beats the Gate"] {
+            asks(&mut w, &other(claim));
+        }
+        w.click("ai:tray");
+        let mut answered = 0;
+        for what in ["tray:no:", "tray:yes:", "tray:later:"] {
+            let name = w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with(what));
+            let at = w.at(&name.expect("there"));
+            for _ in 0..3 {
+                w.click_at(at, neue_pages::desk::Button::Primary);
+            }
+            answered += usize::from(what != "tray:later:");
+            assert_eq!(states(&w).iter().filter(|s| **s != State::Open).count(), answered, "{size:?} {what}");
+            let put_off = kept(&w).all().filter(|q| q.put_off().is_some()).count();
+            assert_eq!(put_off, usize::from(what == "tray:later:"), "{size:?} {what}");
+            w.click("tray:next");
+        }
+    }
+}
+
+/// The question on show stays the one on show, whatever comes while its reason is written; and the reason is for that one alone.
+#[test]
+fn no_question_takes_anothers_place_under_the_persons_hand() {
+    let mut w = desk();
+    asks(&mut w, ASK);
+    w.click("ai:tray");
+    w.click("tray:why");
+    w.typed("Only the Harbour");
+    // An older one comes by a sync, and the trays are read again as another is asked.
+    let text = tray::encode(&kept(&w)).expect("written");
+    let q = kept(&w).all().next().expect("there").clone();
+    let claim = "Nobody plays the Well";
+    let older = Question { id: tray::id(claim, None), at: 1, claim: claim.into(), ..q };
+    let older =
+        tray::encode(&Tray { questions: neue_core::kotlinx::Map(vec![(older.id.clone(), older)]), ..Tray::of(DECK) });
+    let both = tray::join(&tray::read(&text).expect("read"), &tray::read(&older.expect("written")).expect("read"));
+    put(&w, &file(), &tray::encode(&both).expect("written"));
+    asks(&mut w, &other("Two Moths are enough for the deck"));
+    assert!(w.mentions("The Harbour goes") && w.mentions("2 of 3") && !w.mentions("Well"), "{:?}", w.said());
+    press(&mut w, "tray:yes:");
+    let said: Vec<(String, String)> =
+        kept(&w).all().filter_map(|q| Some((q.claim.clone(), q.answer()?.words.clone()))).collect();
+    assert_eq!(said, [("The Harbour goes before the Lantern.".to_string(), "Only the Harbour".to_string())]);
+    w.click("tray:next");
+    assert!(w.mentions("Well") && !w.mentions("Only the Harbour"), "{:?}", w.said());
 }
 
 /// What another device wrote while the dialog is open is what is answered, and what does not read is never written over.
