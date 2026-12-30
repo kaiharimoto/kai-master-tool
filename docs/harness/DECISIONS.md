@@ -2001,3 +2001,10 @@ decisions are at the top of each section, each with its date (UTC).
     28 December; mended (release-installs), and Linux green by hand.
   - Android 16's day of the Rust app, 52617051331: red by the same step as before, the walk's fault: the third of its three fingers only put away a tip of Android's. It has six now. All else in it was green.
   - Reviewer B's hunt for tests that fall by chance has ended: 1,376 tests of `neue-pages`, 60 or 300 runs each; one more was found and mended (a taskbar's minute that turned between two drawings, `laid_once`).
+- **30 December, 00:46 UTC. 1.3.8's whole run is green: rust.yml 52595783678, all 23 jobs, on Linux, Windows and both Macs.** The arm Mac's job was asked for again twice (22:43 and 23:09 UTC), each time because GitHub had given it no machine; no test was run again for a pass. The script that
+  publishes 1.3.9 had asked for exactly 22 green jobs, which would have refused a good run: it asks for the 23 by their names now, and was tried on this run (yes) and on 1.3.9's (not whole yet).
+- **30 December, 03:00 UTC. B1417 to B1424 are mended in the Rust app, for the switch and not for 1.3.9.** hunt/platform mended the first seven; Reviewer A read them, planted each mistake back and saw the new tests fall, and found more places of the same kind (the shelf's list and a store's own
+  folder in the sync, a seminar, a World, a rubric, Ai's code): yes, both together. The lead read all of it:
+  - The first mend made a refused place "something", and whoever looks for a free name then looked for ever, on the window's thread. hunt/platform mended that for replays and libraries set aside after the lead asked; the lead found the same for a new World and a seminar's start and mended both.
+    Each test hangs on the code as it was.
+  - B1424 (`sync/seen.json`) was found by Reviewer A by reading. Mended in Rust by the lead as the others are: asked for three times, then the sync ends. Its test falls without the mend. It is left in Kotlin, as B1420 and B1421 are; B1425 is a row in both.
