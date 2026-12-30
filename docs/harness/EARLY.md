@@ -55,6 +55,9 @@ Then read `docs/rust/start/CLAUDE.md` and your area's page beside it: they are h
   person sets is kept in such a file too, for this device.
 - **Nothing gets looser on the way.** *Taint means Keep* holds until 126's second half is joined; budgets, tiers and the person's own controls stay
   where they are. What Ai proposes never decides, measures or undoes itself.
+- **A line from the web that plays by effects Ai wrote is asked, and never goes in by itself** (reviewer B, 30 December). Neither app calls an effect tested today: `FxStatus` has the word and
+  nothing says it. So the engine following such a line proves it by Ai's own reading of the card. Opening odds and what a card's printed text says go in by themselves once the check has worked them out again.
+  Lines go in too once a script's tests are run, which is a piece of its own and not a looser judge.
 - **No model is asked and nothing is paid for.** Tests use scripted answers. A piece is done when its simulation in the report fails on today's
   line and passes on yours, and when each check was seen failing on a planted mistake.
 - **Kept answers** (`fixtures/`): a lane or picture your work moves on purpose is written by the Rust app itself, as `docs/rust/start/CLAUDE.md` says. For
