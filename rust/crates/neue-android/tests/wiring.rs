@@ -327,6 +327,26 @@ fn an_update_is_handed_to_android_only_once_everything_is_kept() {
     assert_eq!(asks.matches("ask(app, what::INSTALL").count(), 1, "by no other way");
 }
 
+/// Android lets no app open a page over another, and says nothing of it: an update that came while the person was elsewhere, and the page
+/// where updates are allowed, are opened as they come back.
+#[test]
+fn an_update_that_came_out_of_sight_is_handed_over_as_the_person_comes_back() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    let install = java.split_once("private void install(String name, File from) {").expect("it hands over").1;
+    let install = install.split_once(" private void whenSeen(").expect("and has a way to wait").0;
+    assert_eq!(install.matches("startActivity(").count(), 2, "its page to allow it, and the installer");
+    assert_eq!(install.matches("whenSeen(() -> { try { startActivity(").count(), 2, "both once it is seen");
+    for line in [
+        "runOnUiThread(() -> { if (inSight) { opens.run(); } else { onceSeen = opens; } });",
+        "super.onStart(); inSight = true;",
+        "super.onStop(); inSight = false;",
+        "Runnable waited = onceSeen; onceSeen = null; if (waited != null) { waited.run(); } }",
+    ] {
+        assert!(java.contains(line), "{line}");
+    }
+}
+
 /// Android 16 sends no key for Back: the activity asks for it beforehand, only while the app has something to close, and Rust is told
 /// of the press by a way of its own. Kotlin's `MainActivity` has a callback for the same.
 #[test]
