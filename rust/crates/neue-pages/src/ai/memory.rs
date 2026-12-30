@@ -6,6 +6,7 @@
 
 mod brain;
 mod read;
+mod ruled;
 mod sleep;
 mod supported;
 
@@ -14,6 +15,7 @@ use std::collections::HashMap;
 
 use neue_core::ai::crew::schedules;
 use neue_core::ai::deck_learning;
+use neue_core::ai::lint::rule;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
 use neue_core::ai::skills::skills;
@@ -304,7 +306,10 @@ impl Memory {
             name.split('.').next().unwrap_or(name).to_string()
         };
         let mut known: Vec<String> = Vec::new();
-        for path in all("playbooks", ".json").iter().chain(&all("guides", ".md")) {
+        // A deck may have rules before anything is known of it: a plan of Ai's was marked wrong.
+        let mut rules = all(rule::FOLDER, ".json");
+        rules.retain(|path| *path != rule::path(rule::EVERY));
+        for path in all("playbooks", ".json").iter().chain(&all("guides", ".md")).chain(&rules) {
             let path = format!("{KNOWN}{}", id(path));
             if !known.contains(&path) {
                 known.push(path);
@@ -650,6 +655,12 @@ impl Dialog for Memory {
         }
         if let Some((id, brain)) = name.strip_prefix(supported::ADD).zip(self.brain.as_mut()) {
             brain.adds(app, id);
+            return After::Stays;
+        }
+        if name.starts_with(ruled::OWN) {
+            if let Some(brain) = self.brain.as_mut() {
+                brain.ruled.chose(app, name);
+            }
             return After::Stays;
         }
         if name.starts_with(sleep::OWN) {

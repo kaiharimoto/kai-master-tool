@@ -14,7 +14,7 @@ use crate::sha1;
 use super::claim::Claim;
 
 /// The folder under `ai/`.
-pub(crate) const FOLDER: &str = "rules";
+pub const FOLDER: &str = "rules";
 /// What stands in a deck's place for the rules of every deck.
 pub const EVERY: &str = "every-deck";
 

@@ -3,6 +3,8 @@
 //!
 //! A door asks them last, of what every other check lets through: so what a rule refuses, it alone refused.
 
+pub(crate) mod by_hand;
+
 use std::cell::RefCell;
 
 use neue_core::ai::brain::brain_items;
@@ -17,6 +19,7 @@ use neue_core::json::{Element, Object, to_text};
 
 use crate::library::now;
 use crate::shell::App;
+use crate::tools::Caller;
 use crate::tools::files;
 use crate::tools::learn;
 
@@ -155,10 +158,14 @@ impl Deck {
     }
 }
 
-/// A call of a tool as it is kept with the rule that refused it.
-pub(crate) fn call(tool: &str, input: &Object) -> String {
+/// A call of a tool on `deck` as it is kept with the rule that refused it, with whether it may come back with no press of the
+/// person's on it: only where `caller` is the conversation on the panel, and had read nothing from outside for a crew.
+pub(crate) fn call(caller: &Caller, deck: &str, tool: &str, input: &Object) -> String {
+    let own = caller.agent.is_none() && caller.study.is_none() && caller.read_back.is_none();
     let mut out = Object::default();
     out.put("tool", Element::string(tool));
+    out.put("deck", Element::string(deck));
+    out.put("byItself", Element::literal((own && !caller.within.read_outside).to_string()));
     out.put("input", Element::Object(input.clone()));
     to_text(&Element::Object(out))
 }

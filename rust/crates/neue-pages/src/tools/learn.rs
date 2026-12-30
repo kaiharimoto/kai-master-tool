@@ -48,7 +48,7 @@ use crate::shell::App;
 use crate::work::{Asked as Stop, Came, Work};
 
 /// The learning tools.
-pub(super) struct Learn;
+pub(crate) struct Learn;
 
 /// `Swarms.UNCHECKABLE_HERE`: the entries no unit can run a check of.
 const UNCHECKABLE: [Kind; 2] = [Kind::Decision, Kind::Ruling];
@@ -657,7 +657,7 @@ fn broken(
         if let Some(here) = here {
             came.put("entries", Element::Array(vec![Element::Object(adds[here].1.clone())]));
         }
-        rules.keep(desk.app, &format!("playbook:{}", p.id), &lint::call("playbook_write", &came))?;
+        rules.keep(desk.app, &format!("playbook:{}", p.id), &lint::call(desk.caller, of, "playbook_write", &came))?;
         if !whys.is_empty() {
             if let Some(here) = here {
                 adds.remove(here);

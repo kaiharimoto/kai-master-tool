@@ -2,8 +2,9 @@
 
 **30 December: 132, a rule for every mistake.** The branch began again from the lead's line at `78dc1dadc1`. What is built and decided is in
 [its page](../../improve/a-rule-for-every-mistake.md). The form (`neue-core/src/ai/lint/`, held by
-`tests/lint.rs`) and the refusal at every door (`neue-pages/src/lint.rs`, gate G14) are built, with critic A's first reading mended. One lane moves on purpose,
-`ai-words` (the files deleted with a deck), and is written in the last commit alone: until then it differs. Next: the list the person sees.
+`tests/lint.rs`) and the refusal at every door (`neue-pages/src/lint.rs`, gate G14) are built, with critic A's first reading mended,
+and so is the list with Off and Undo (`neue-pages/src/lint/by_hand.rs`, `ai/memory/ruled.rs`). One lane moves on purpose,
+`ai-words` (the files deleted with a deck), and is written in the last commit alone: until then it differs. Next: *Never again*.
 
 **Branch.** This session may push to `improve/a` alone, so each improvement is its own run of commits here, named by its
 page in `docs/improve/`, and not a branch of its own. The lead can cut a branch from any of them.

@@ -648,7 +648,8 @@ fn what_this_version_does_not_know_is_kept_as_it_is() {
         assert!(rule::read(Some(torn)).is_none(), "{torn}");
     }
     assert_eq!(rule::read(None), Some(Rules::default()));
-    assert_eq!(rule::path("deck/1"), format!("rules/{}.json", neue_core::ai::memory::ai_memory::safe_id("deck/1")));
+    let file = neue_core::ai::memory::ai_memory::safe_id("deck/1");
+    assert_eq!((rule::path("deck/1"), rule::FOLDER), (format!("rules/{file}.json"), "rules"));
 }
 
 /// Two devices that each did something to the same rules come to one file, whichever joins them, and joining again changes nothing.

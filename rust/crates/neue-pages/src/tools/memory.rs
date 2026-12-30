@@ -35,7 +35,7 @@ use crate::shell::App;
 use crate::webs::Webs;
 
 /// The tools of Ai's memory.
-pub(super) struct Memory;
+pub(crate) struct Memory;
 
 type Told = Result<Answer, String>;
 
@@ -269,7 +269,7 @@ fn by_the_rules(
     let fresh: Vec<String> = after.entries.iter().filter(|e| !before.entries.contains(e)).cloned().collect();
     let broken = rules.asks(desk.app, &claim::of_words(fresh, Vec::new()));
     let scope = tool_spec::string(i, "scope").unwrap_or("guide");
-    rules.keep(desk.app, &format!("memory:{scope}"), &lint::call("memory", i))?;
+    rules.keep(desk.app, &format!("memory:{scope}"), &lint::call(desk.caller, of, "memory", i))?;
     if broken.is_empty() { Ok(()) } else { Err(format!("Not saved: {}", broken.join(" "))) }
 }
 

@@ -13,7 +13,7 @@ use neue_core::ai::lint::rule::{self, Mistake, Rules, Says};
 use neue_core::ai::lint::standing::{self, Held, Made};
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
-use neue_pages::ai::AiState;
+use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::lint;
 use neue_pages::tools::{Caller, Host};
@@ -266,4 +266,204 @@ fn the_rules_are_told_before_anything_is_written() {
     assert!(told.starts_with("Rules of this deck.") && told.contains(&format!("- Never side out {}", r.out)), "{told}");
     r.w.hands.app.builder.cards = Arc::default();
     assert_eq!(lint::told(&r.w.hands.app, &r.deck), "", "nothing is known of a rule while no cards are read");
+}
+
+// ---- what the person sees and does -----------------------------------------------------------------------------------------
+
+impl Room {
+    /// The deck's brain open, its rules in the place of what is known.
+    fn shows_rules(&mut self) {
+        hands::open_brain(&mut self.w.hands.app, &format!("brain/{}", self.deck));
+        self.settles();
+        self.press("ai:rule:show");
+    }
+
+    fn settles(&mut self) {
+        for _ in 0..20_000 {
+            self.w.settled();
+            if !self.w.says("Reading\u{2026}") {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        panic!("it is still being read");
+    }
+
+    fn press(&mut self, name: &str) {
+        self.w.click(name);
+        self.settles();
+    }
+
+    fn sided(&mut self) -> String {
+        let deck = json!({ "deck_id": self.deck });
+        self.asked("get_siding", &deck).content
+    }
+}
+
+/// The list says what each rule is, where it is from and how often it refused; turned off, what it alone refused is written, once.
+#[test]
+fn turned_off_a_rule_gives_back_what_it_alone_refused() {
+    let mut r = Room::new();
+    let id = r.never_out();
+    let entry = json!({ "op": "add", "entry": r.matchup("Against the foe", FOE) });
+    let plan = r.plan(FOE, &r.out);
+    for (tool, input) in [("set_siding_plan", &plan), ("playbook_write", &entry), ("set_siding_plan", &plan)] {
+        assert!(r.asked(tool, input).is_error);
+    }
+    let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
+    r.rule(says, claim::of_words(vec!["The lantern loop.".into()], Vec::new()), rule::EVERY);
+    r.shows_rules();
+    assert!(r.w.mentions(&format!("Never side out {} against {FOE}.", r.out)), "{:?}", r.w.said());
+    assert!(r.w.mentions("Your correction \u{b7} refused 3 times") && r.w.mentions("It is what stops them."));
+    assert!(r.w.mentions("Your correction \u{b7} every deck \u{b7} refused nothing yet"));
+    assert!(r.w.mentions(&format!("Refused: Against {FOE}, going second: out {}", r.out)), "{:?}", r.w.said());
+    assert!(r.w.mentions("In the playbook: Against the foe"));
+    let at = usize::from(r.first_is_every());
+    assert!(!r.w.has(&format!("ai:rule:back:{at}:0")), "while it refuses nothing of it can be written");
+    r.press(&format!("ai:rule:off:{at}"));
+    assert!(r.w.mentions("2 things it had refused are written now."), "{:?}", r.w.said());
+    assert!(r.sided().contains(&r.out), "the plan is there");
+    assert!(r.read(&format!("playbooks/{}.json", r.deck)).expect("a playbook").contains("Against the foe"));
+    let rules = r.rules(&r.deck);
+    let kept = rules.rule(&id).expect("the rule");
+    assert_eq!((kept.hand.as_str(), kept.to_put_back().len(), kept.times()), (rule::OFF, 0, 3));
+    assert!(r.w.says("Turn on"));
+}
+
+impl Room {
+    /// Whether the rule of every deck stands first: of two made at one time either may.
+    fn first_is_every(&self) -> bool {
+        let said = self.w.said().join("\n");
+        said.find("Never write") < said.find("Never side out")
+    }
+}
+
+/// What comes back takes nothing's place, and what an agent wrote waits for a press on it alone.
+#[test]
+fn what_comes_back_overwrites_nothing_and_an_agents_waits() {
+    let mut r = Room::new();
+    let id = r.never_out();
+    assert!(r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error);
+    // Meanwhile another plan was saved for the same turn.
+    let other = r.other.clone();
+    assert!(!r.asked("set_siding_plan", &r.plan(FOE, &other)).is_error);
+    let mut rules = r.rules(&r.deck);
+    let mut rule = rules.rule(&id).expect("it").clone();
+    let entry = json!({ "tool": "playbook_write", "deck": r.deck, "byItself": false,
+        "input": { "op": "add", "entry": r.matchup("From an agent", FOE) } });
+    rule.refuse(false, "playbook:x", &entry.to_string(), true, 5_000);
+    rule.refuse(false, "playbook:y", "draft:swarm-1/d-1", true, 5_001);
+    rules.put(&id, rule);
+    r.put(&rule::path(&r.deck), &rule::write(&rules).expect("written"));
+    r.shows_rules();
+    r.press("ai:rule:undo:0");
+    assert!(r.w.mentions("Not written: there is a plan against") && r.w.says("Make it again"), "{:?}", r.w.said());
+    let siding = r.sided();
+    assert!(siding.contains(&other), "{siding}");
+    assert!(r.read(&format!("playbooks/{}.json", r.deck)).is_none(), "an agent's words wait for their press");
+    let three: Vec<String> =
+        r.rules(&r.deck).rule(&id).expect("it").to_put_back().iter().map(|(_, x)| x.held.clone()).collect();
+    assert_eq!(three.len(), 3, "each is there still");
+    let at = |what: &str| three.iter().position(|held| held.contains(what)).expect("it is there");
+    r.press(&format!("ai:rule:back:0:{}", at("draft:")));
+    assert!(r.w.mentions("Keep it in the campaign"), "{:?}", r.w.said());
+    r.press(&format!("ai:rule:back:0:{}", at("From an agent")));
+    assert!(r.w.mentions("Written now."), "{:?}", r.w.said());
+    assert!(r.read(&format!("playbooks/{}.json", r.deck)).expect("a playbook").contains("From an agent"));
+    // Made again, it refuses as it did.
+    r.press("ai:rule:yes:0");
+    assert!(r.asked("set_siding_plan", &r.plan("The made-up foe", &r.out)).is_error);
+    assert!(!r.w.has("ai:rule:back:0:0"));
+}
+
+/// Another check still speaks: a plan that is wrong of itself by now does not come back, and why is said.
+#[test]
+fn what_comes_back_goes_through_every_other_check() {
+    let mut r = Room::new();
+    let id = r.never_out();
+    let mut rules = r.rules(&r.deck);
+    let mut rule = rules.rule(&id).expect("it").clone();
+    let mut input = r.plan(FOE, &r.out);
+    input["in"] = json!(["No such card at all"]);
+    let call = json!({ "tool": "set_siding_plan", "deck": r.deck, "byItself": true, "input": input });
+    rule.refuse(false, "siding", &call.to_string(), true, 5_000);
+    rules.put(&id, rule);
+    r.put(&rule::path(&r.deck), &rule::write(&rules).expect("written"));
+    r.shows_rules();
+    r.press("ai:rule:off:0");
+    assert!(r.w.mentions("Not written:") && r.w.mentions("No such card at all"), "{:?}", r.w.said());
+    assert!(!r.sided().contains("No such card at all"));
+}
+
+/// What Ai only thinks waits for the person's yes, and a reminder is theirs to take away.
+#[test]
+fn a_rule_of_ais_own_waits_for_a_yes_and_a_reminder_can_go() {
+    let mut r = Room::new();
+    let id = r.never_out();
+    let mut rules = r.rules(&r.deck);
+    let mut rule = rules.rule(&id).expect("it").clone();
+    rule.from = rule::AI.into();
+    rules.put(&id, rule);
+    rules.remind("Read the field first", "order", false, 9);
+    r.put(&rule::path(&r.deck), &rule::write(&rules).expect("written"));
+    assert!(!r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error, "it only watches");
+    r.shows_rules();
+    assert!(r.w.says("watches") && r.w.mentions("it refuses once you say yes"), "{:?}", r.w.said());
+    r.press("ai:rule:yes:0");
+    assert!(r.w.says("refuses") && !r.w.has("ai:rule:yes:0"));
+    assert!(r.asked("set_siding_plan", &r.plan(FOE, &r.out)).is_error);
+    assert!(r.w.mentions("Read the field first"));
+    r.press("ai:rule:forget:0");
+    assert!(!r.w.mentions("Read the field first"));
+}
+
+/// Rules that cannot be read are said to the person too, and the list is there on a phone.
+#[test]
+fn the_list_is_reached_on_a_phone_and_says_when_it_cannot_be_read() {
+    let mut r = Room::new();
+    r.never_out();
+    r.shows_rules();
+    let lying = (Form::Phone { tall: false }, (800, 360));
+    let upright = (Form::Phone { tall: true }, (360, 740));
+    for (form, size) in [lying, upright, (Form::Tablet, (800, 1280))] {
+        for name in ["ai:rule:show", "ai:rule:off:0", "ai:rule:undo:0"] {
+            r.w.hands.brings(form, size, 1.3, name);
+        }
+    }
+    let mut r = Room::new();
+    r.put(&rule::path(&r.deck), "{\"rules\": torn");
+    r.shows_rules();
+    assert!(r.w.mentions("rules could not be read"), "{:?}", r.w.said());
+}
+
+/// Off, Undo, a yes and what comes back are the person's alone: nothing but the list's own presses reaches them.
+#[test]
+fn no_tool_and_no_action_sets_a_rules_hand() {
+    fn read(folder: &std::path::Path, all: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(folder).expect("a folder") {
+            let path = entry.expect("a file").path();
+            if path.is_dir() {
+                read(&path, all);
+            } else if path.extension().is_some_and(|end| end == "rs") {
+                all.push((
+                    path.display().to_string().replace('\\', "/"),
+                    std::fs::read_to_string(&path).expect("read"),
+                ));
+            }
+        }
+    }
+    let mut all = Vec::new();
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates");
+    for of in ["neue-pages", "neue-ai", "neue-runs", "neue-operator", "neue-app", "neue-host"] {
+        read(&crates.join(of).join("src"), &mut all);
+    }
+    let uses = |words: &str| -> Vec<&str> {
+        let held = all.iter().filter(|(_, text)| text.contains(words)).map(|(path, _)| path.as_str());
+        held.map(|path| path.rsplit_once("/src/").expect("in src").1).collect()
+    };
+    assert_eq!(uses("standing::hand("), ["lint/by_hand.rs"]);
+    assert_eq!(uses("standing::yes("), ["lint/by_hand.rs"]);
+    for of in ["by_hand::set(", "by_hand::put_back(", "by_hand::forget("] {
+        assert_eq!(uses(of), ["ai/memory/ruled.rs"], "{of}");
+    }
 }

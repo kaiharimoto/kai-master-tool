@@ -28,7 +28,7 @@ use crate::shell::{App, PageId};
 use crate::webs::{self, Webs};
 
 /// The tools for webs and siding.
-pub(super) struct WebTools;
+pub(crate) struct WebTools;
 
 type Said = Result<Answer, String>;
 
@@ -432,6 +432,21 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
     Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
 }
 
+/// Whether a plan stands where `set_siding_plan` with this input would put one on `deck`.
+///
+/// # Errors
+///
+/// It cannot be said, and why.
+pub(crate) fn plan_stands(app: &mut App, deck: &str, i: &Object) -> Result<bool, String> {
+    let Some(s) = stored(app, deck)? else { return Err(format!("No deck {deck}.")) };
+    let against = must(i, "against")?;
+    let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
+    let siding = webs::siding_of(app, &s);
+    let opponent = opponent(app, deck, against, &siding)??;
+    let there = siding.against(opponent.as_deref(), Some(against));
+    Ok(there.is_some_and(|m| !m.plan(turn).is_empty() || !m.plan(turn).note.is_empty()))
+}
+
 fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let id = must(i, "deck_id")?;
     let mut rules = match lint::of(at.app, id) {
@@ -471,7 +486,7 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let made = Move { going: claim::turn(Some(turn)).into(), out: each(&plan.out), into: each(&plan.into) };
     let across = (opponent.as_deref().unwrap_or_default(), name.as_str());
     let refused = rules.asks(app, &claim::of_plan(across, made, &plan.note));
-    rules.keep(app, "siding", &lint::call("set_siding_plan", i))?;
+    rules.keep(app, "siding", &lint::call(caller, id, "set_siding_plan", i))?;
     if !refused.is_empty() {
         return Ok(Answer::fail(format!("Not saved, and the plan that was there stays: {}", refused.join(" "))));
     }

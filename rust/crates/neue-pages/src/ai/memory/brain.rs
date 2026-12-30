@@ -21,6 +21,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::super::lazy::Lazy;
 use super::on_disk;
+use super::ruled::Rulebook;
 use super::sleep::Sleeping;
 use super::supported;
 use crate::effects;
@@ -43,6 +44,8 @@ pub(super) struct Brain {
     deck: String,
     /// Sleep on it; none where this app has none.
     pub sleep: Option<Sleeping>,
+    /// The rules made of Ai's mistakes on it.
+    pub ruled: Rulebook,
     /// What the person's later games bore out, and what came of adding one.
     supported: Vec<Hypothesis>,
     added: Option<String>,
@@ -88,9 +91,9 @@ impl Brain {
     /// What is known of `deck`, being read.
     pub fn of(app: &App, deck: &str) -> Self {
         let (own, sleep) = (deck.to_string(), Sleeping::of(app, deck));
-        let supported = supported::of(app, deck);
+        let (supported, ruled) = (supported::of(app, deck), Rulebook::of(app, deck));
         let mut brain =
-            Brain { deck: own, sleep, supported, added: None, items: None, work: None, list: Lazy::default() };
+            Brain { deck: own, sleep, ruled, supported, added: None, items: None, work: None, list: Lazy::default() };
         brain.look(app);
         brain
     }
@@ -161,7 +164,9 @@ impl Brain {
         let items = match &self.items {
             None => return said("Reading\u{2026}"),
             Some(Err(why)) => return kit.words(&format!("What it knows cannot be read: {why}"), false, false),
-            Some(Ok(items)) if items.is_empty() => return said("Nothing learned about this deck yet."),
+            Some(Ok(items)) if items.is_empty() && !self.ruled.some() => {
+                return said("Nothing learned about this deck yet.");
+            }
             Some(Ok(items)) => items,
         };
         let counts = brain_items::count(items);
@@ -175,13 +180,17 @@ impl Brain {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
             // Every window with a deck to know of has Sleep: one with no folder reads nothing here.
             parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing)));
+            parts.extend(self.ruled.over(kit));
             parts.extend(self.added.iter().map(|words| kit.words(words, false, false)));
             parts.extend(self.supported.iter().map(|of| supported::row(kit, of)));
             parts
         };
         let reviewed = self.sleep.as_ref().and_then(Sleeping::reviewed);
+        let ruled = self.ruled.shown();
         let rows = reviewed.map_or(items.len(), |record| record.ops.len() + 1);
+        let rows = if ruled { self.ruled.rows() } else { rows };
         let row = |at: usize| match reviewed {
+            _ if ruled => self.ruled.row(kit, name, at),
             Some(record) => Sleeping::row(kit, record, at),
             None => Brain::row(kit, &items[at]),
         };
