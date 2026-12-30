@@ -573,3 +573,24 @@ The lead's seam, over `0357a9490`, by reading first. B1314 and B1315 were taken 
   B1368 was the one gap.
 - **`Sleep::write`** saves the playbook first. No change of a sleep's writes it together with the guide or the ledger today, so its
   "nothing was written" was never false; it is a matter of order.
+
+## 30 December: entry 130, Claude's seat (built before the switch, joined after it)
+
+Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
+
+- **Turns** (`operator/claude_channel.rs`, `stands_still`): no limit on how many. Three steps that left no more kept than the most before
+  them stop a thread; a turn that brought no answer is a step (its `ai_turn_end` carries `changes` now). What counts as moving is the
+  crew's writes kept (`kept_work`): entry 127's own count takes its place in `Center::stamped`, when its form is read. 40 a day, 6 an
+  hour from one conversation, the pauses on spend and the lock are as they were.
+- **The inbox**: kind `campaign`, told by `Swarms::tells` and by a pause's or an end's line. Held questions and dropped goals wait for
+  126 and 127: each is one `App::tell` more.
+- **The rules** (`operator/campaign_seat.rs`): whose a line of a campaign's log is, by its words; what the 30-day law holds of it. Claude's
+  own are led by `operator_words::LEAD`. `desk_decisions` lists them (kind `campaign`).
+- **`desk_campaign`** (`operate/campaign.rs`, `desk::CampaignRuns`, `neue-runs/src/desk_crews.rs`), and **`desk_crew` say**
+  (`Crews::claude_says`), whose note a root is told of by `Policy::claudes_note`.
+- **Decided on the way, the smaller choice each time**: Claude may always pause; it ends nothing for good that kai started or went on with
+  within thirty days; no start where kai ended one; no Go on for a campaign of another desk or a backup; no WRONG; no order chosen by
+  Claude, so a start is refused where any connection the panel's own orders would ask is Codex.
+- **Known and left**: a root that waits for its agents reads a note as that wait ends (thirty minutes at most), since waking it is the
+  orchestrator's own (127). A note to a task that ends unread is not told; to a root it is.
+- **Left**: the goal (`op goal`, once 127's record is read).
