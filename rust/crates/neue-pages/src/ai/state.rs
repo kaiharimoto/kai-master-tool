@@ -530,18 +530,25 @@ impl AiState {
 
     /// The conversation kept as `file` was gone on with on another device, and has come as `text`: put on screen where it is the one
     /// there, so that the next message is said after it and not over it. False where it may not take the file's place yet: Ai
-    /// works in it, or it holds what its file does not.
+    /// works in it, it holds what its file does not, or something said in it is still on its way to the disk, which would be written
+    /// over what came.
     pub(crate) fn came_elsewhere(&mut self, app: &App, file: &str, text: &str) -> bool {
         let safe = neue_core::ai::memory::ai_memory::safe_id;
         if self.answering.as_ref().is_some_and(|id| safe(id) == file) {
             return false;
         }
-        let Some(on) = self.session().filter(|on| safe(&on.id) == file) else { return true };
+        let came = directory::read(text);
+        let on = self.session().filter(|on| safe(&on.id) == file);
+        let id = on.or(came.as_ref()).map_or(file, |of| &of.id);
+        if self.run.as_ref().is_some_and(|run| run.saving(id)) {
+            return false;
+        }
+        let Some(on) = on else { return true };
         if self.running() {
             return false;
         }
         let kept = app.folder.as_ref().is_some_and(|root| directory::is_as_kept(root, on));
-        let Some(came) = directory::read(text).filter(|_| kept) else { return false };
+        let Some(came) = came.filter(|_| kept) else { return false };
         self.show(Some(came));
         true
     }

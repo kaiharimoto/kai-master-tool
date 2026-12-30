@@ -415,6 +415,10 @@ impl Run for Desktop {
         self.talker.talks().stored(id)
     }
 
+    fn saving(&self, id: &str) -> bool {
+        self.talker.talks().saving(id)
+    }
+
     fn unkept(&mut self) -> Option<(String, String)> {
         self.talker.talks().unkept()
     }

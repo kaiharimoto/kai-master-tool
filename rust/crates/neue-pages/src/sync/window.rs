@@ -12,7 +12,7 @@ use neue_store::decks::StoredDeck;
 use neue_store::{decks, prefs};
 
 use super::memory;
-use crate::ai::AiState;
+use crate::ai::{AiState, apart};
 use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
 use crate::present::holder::Presentations;
@@ -296,7 +296,7 @@ pub(super) fn stands_open(path: &str) -> bool {
 /// and not written over it (B1380). False while the screen holds what its file does not: it waits.
 pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
     if let Some(file) = document(path, "ai/sessions/") {
-        return app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
+        return app.held::<AiState>().is_none() || apart::came_elsewhere(app, file, text);
     }
     if let Some(id) = document(path, "present/") {
         let held = app.held::<Presentations>().is_some();

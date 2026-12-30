@@ -220,6 +220,11 @@ pub trait Run {
         None
     }
 
+    /// Whether something said in a conversation is still on its way to the disk.
+    fn saving(&self, _id: &str) -> bool {
+        false
+    }
+
     /// The title of a conversation that could not be saved, and why, said once; none while they are.
     fn unkept(&mut self) -> Option<(String, String)> {
         None

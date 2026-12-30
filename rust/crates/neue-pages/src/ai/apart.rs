@@ -107,6 +107,29 @@ pub fn is(app: &App, id: &str) -> bool {
     app.held::<Aparts>().is_some_and(|all| all.0.iter().any(|one| one.id == id))
 }
 
+/// The one kept as `file` that goes on outside the panel, where there is one.
+fn kept_as(app: &App, file: &str) -> Option<String> {
+    all(app).into_iter().find(|id| neue_core::ai::memory::ai_memory::safe_id(id) == file)
+}
+
+/// The conversation kept as `file` has come as `text` from another device: whether it may take the file's place now
+/// ([`AiState::came_elsewhere`]), asked of the panel, or of the run beside it that would write what it holds over what came.
+pub(crate) fn came_elsewhere(app: &mut App, file: &str, text: &str) -> bool {
+    let asks = |app: &mut App| app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
+    match kept_as(app, file) {
+        Some(id) => within(app, &id, asks).unwrap_or(false),
+        None => asks(app),
+    }
+}
+
+/// A run beside the panel, its state `ai`, for a test.
+#[cfg(test)]
+pub(crate) fn stands_beside(app: &mut App, ai: AiState) {
+    let id = ai.session().map(|s| s.id.clone()).unwrap_or_default();
+    let seat = Seat { aside: true, ..Seat::default() };
+    app.with(|all: &mut Aparts, _| all.0.push(Apart { id, ai: Box::new(ai), seat }));
+}
+
 /// Each as an engine may know it: its conversation, its mode, whether it answers, and its plan.
 pub(super) fn seen(app: &App) -> Vec<(crews::Panel, Vec<String>)> {
     let one = |one: &Apart| {
