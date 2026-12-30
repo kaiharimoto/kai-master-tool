@@ -334,4 +334,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - The patch holds a mistake to what falls after it is made, makes one for number 6, asks for Android's words on a conflict, and lets no
   unread date of installing pass. With it the two broken walks fail, and the whole walk and mistakes 1, 2, 3, 4 and 6 hold on a phone's shape.
 - Still to do in the workflow's lines: mistake 6 beside the five.
+- `e05069e54` after it, words that go with the version they were said of: agreed to; its test passes at `58b73b1a4`, and the patch applies there.
 - Not run: anything on an emulator, so number 5, the certificates, Android's two pages and the Java.
