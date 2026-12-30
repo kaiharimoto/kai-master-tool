@@ -347,8 +347,12 @@ fn an_app_whose_login_shell_is_silent() {
     // Nobody's stop is the answer for the next: it waits for the shell's time to be over, and runs with the app's own PATH.
     assert_eq!(all(&mut programs::lines(&ask, false, &Stop::new())).0, ["here"]);
     assert!((4..15).contains(&began.elapsed().as_secs()), "{:?}", began.elapsed());
-    let began = Instant::now();
-    assert!(programs::run(&ask, SOON, &Stop::new()).ok() && began.elapsed() < Duration::from_secs(4), "asked once");
+    // It is asked once: no other waits for it.
+    quick(Duration::from_secs(4), || {
+        let began = Instant::now();
+        assert!(programs::run(&ask, SOON, &Stop::new()).ok());
+        began.elapsed()
+    });
 }
 
 #[cfg(unix)]
