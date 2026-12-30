@@ -49,7 +49,7 @@ pub fn chapter(id: &str, title: &str) -> Fact {
 pub fn siding(deck: &Deck, matchup: &Matchup, is_extra: impl Fn(CardId) -> Option<bool>) -> Option<Fact> {
     let sided: Vec<_> =
         [Turn::First, Turn::Second].map(|t| matchup.plan(t)).into_iter().filter(|p| p.sided()).collect();
-    let plays = |p: &&deck_siding::SidePlan| p.balance() == 0 && deck_siding::legal_after(deck, p, &is_extra).is_none();
+    let plays = |p: &&deck_siding::SidePlan| deck_siding::legal_after(deck, p, &is_extra).is_none();
     if sided.is_empty() || !sided.iter().all(plays) {
         return None;
     }
