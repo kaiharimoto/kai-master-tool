@@ -359,7 +359,7 @@ pub struct Suggested {
 pub fn suggest(goal: &Goal, says: &Suggested, parts: &[String], now: i64) -> Result<Goal, String> {
     let (mut out, at) = (goal.clone(), goal.clock(now));
     if goal.state != OPEN {
-        return Err(format!("This goal is {}: only the person takes it up again.", goal.state));
+        return Err(format!("This goal is {}: only the person takes it up again.", super::judge::stands(goal)));
     }
     if let Some(why) = says.why.as_deref().map(said).filter(|w| !w.is_empty() && *w != goal.why) {
         if goal.why_by == PERSON && !goal.why.is_empty() {
@@ -463,7 +463,8 @@ pub fn wanted(proves: &[Wanted], parts: &[String]) -> Result<Vec<Wanted>, String
     for w in proves {
         let of = kotlin::trim(&w.of).to_string();
         if !(of.is_empty() || parts.contains(&of) && about(&w.kind, &of)) {
-            let known: Vec<&str> = parts.iter().map(String::as_str).filter(|p| about(&w.kind, p)).collect();
+            let known = parts.iter().filter(|p| about(&w.kind, p)).map(|p| one_line::of(p, 120, false));
+            let known: Vec<String> = known.collect();
             let of = one_line::quoted(&of, 60);
             return Err(format!(
                 "{of} is no part a proof of the kind {} is about. It is about {}.",
