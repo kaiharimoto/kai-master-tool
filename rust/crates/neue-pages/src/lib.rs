@@ -152,6 +152,7 @@ pub mod study;
 pub mod sync;
 pub mod tools;
 pub mod tournaments;
+mod tray;
 pub mod unsaved;
 pub mod updates;
 pub mod versions;
