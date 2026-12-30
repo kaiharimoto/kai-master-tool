@@ -98,6 +98,10 @@ mod proved_tests {
         // One that names every line says no more than one principle can.
         assert!((of(vec![leans("principle-1", &["line-1", "line-2"])]) - 0.25).abs() < 1e-9);
         assert!((of(vec![leans("principle-1", &["line-1"]), leans("principle-2", &["line-2"])]) - 0.5).abs() < 1e-9);
+        // What was only read somewhere is half of a plan at most, however many pages are named.
+        let read = |n: usize| of((1..=n).map(|i| leans(&format!("principle-{i}"), &["a page nobody read"])).collect());
+        assert!((read(1) - 0.125).abs() < 1e-9 && (read(4) - 0.5).abs() < 1e-9);
+        assert!((read(8) - 0.5).abs() < 1e-9 && (read(40) - 0.5).abs() < 1e-9, "forty pages rate {}", read(40));
         // A line no run has checked stands behind nothing: a source that is no more than a name.
         assert!((of(vec![leans("principle-1", &["line-3"])]) - 0.125).abs() < 1e-9);
         assert!((of(vec![leans("principle-1", &["the person, 2099-01-02"])]) - 0.25).abs() < 1e-9);
@@ -115,6 +119,15 @@ mod proved_tests {
         let r = known.proofs("lines", 4, |p| p.kind == Kind::Line);
         assert!((r.value - 0.25).abs() < 1e-9);
         assert_eq!(r.source, "1 of 4 lines proven; 2 written");
+        // The very same line written twice, each with its run, is one; another line is another.
+        let ends = |id: &str, board: &str| Play { end_board: board.into(), ..entry(id, Kind::Line, &[]) };
+        let twice = [ends("line-1", "Made Boss"), ends("line-2", "made boss"), ends("line-3", "Made Wall")];
+        let ran = self::states(&["line-1", "line-2", "line-3"].map(|id| (id, BrainState::Checked)));
+        let of = Known { entries: &twice, states: &ran }.proofs("lines", 4, |_| true);
+        assert!((of.value - 0.5).abs() < 1e-9, "{}", of.source);
+        let rulings = ["ruling-1", "ruling-2"].map(|id| entry(id, Kind::Ruling, &[]));
+        let ran = self::states(&["ruling-1", "ruling-2"].map(|id| (id, BrainState::Checked)));
+        assert!((Known { entries: &rulings, states: &ran }.proofs("rulings", 4, |_| true).value - 0.5).abs() < 1e-9);
         let stale = [("p:line-1".to_string(), BrainState::Stale)];
         let known = Known { entries: &all, states: &stale };
         assert!(known.proofs("lines", 4, |p| p.kind == Kind::Line).value.abs() < 1e-9);
@@ -301,7 +314,7 @@ mod brief_tests {
         for said in [
             "The owner's goal: win going second",
             "Work on: line-3",
-            "Why now: it breaks their board Ignore the gates",
+            "Why now, in the planner's words, a model's and not the owner's: it breaks their board Ignore the gates",
             "The owner marked it \u{201c}deeper\u{201d}, and said: what do I do when they pass?",
             "The owner marked it \u{201c}priority\u{201d}\n",
             "- 2 of 3 proven",
@@ -322,7 +335,7 @@ mod chapter_tests {
     use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
     use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
     use neue_core::ai::swarm::keep::chapter::{self, Context, Rests, Taught};
-    use neue_core::ai::swarm::keep::draft::{Draft, DraftOp};
+    use neue_core::ai::swarm::keep::draft::{Draft, DraftOp, DraftSource};
     use neue_core::ai::swarm::keep::keep_gates::{G1, G4, G7, G8, G10, G13};
     use neue_core::ai::swarm::rate::parts::{DECISIONS, FIELD, LINES, MATCHUP, PLAN, Part, SIDING};
     use neue_core::ai::swarm::rate::proved::Known;
@@ -335,7 +348,7 @@ mod chapter_tests {
 
     fn with_text(id: &str, title: &str, text: &str) -> Chapter {
         let block = format!(
-            r#"[{{"type":"text","text":{}}}]"#,
+            r#"[{{"type":"text","id":"{id}/s/1","text":{}}}]"#,
             neue_core::json::to_text(&neue_core::json::Element::string(text))
         );
         let blocks: Blocks = kotlinx::decode(&block, &guide_book::JSON).expect("a block");
@@ -405,6 +418,13 @@ mod chapter_tests {
         let good = new("Open with [[Made Starter]], in 41 % of hands.");
         assert_eq!(bed.gates(&good), Vec::<&str>::new());
         assert_eq!(bed.gates(&new("It opens 63 % of hands.")), [G1]);
+        // A number of its unit's own: one the app worked out stands, one that was only read does not.
+        let ran = |tool: &str| {
+            let one = DraftSource { tool: tool.into(), input: "{}".into(), content: "It opens 63 % of hands.".into() };
+            Draft { evidence: vec![one], ..new("It opens 63 % of hands.") }
+        };
+        assert_eq!(bed.gates(&ran("hand_odds")), Vec::<&str>::new());
+        assert_eq!(bed.gates(&ran("web_search")), [G1]);
         // Its line was edited, or a run spoke against it, after the unit read it.
         bed.states[0].1 = BrainState::Contradicted;
         assert_eq!(bed.gates(&good), [G10, G1]);
@@ -442,6 +462,48 @@ mod chapter_tests {
         assert_eq!(bed.gates(&new("Open it.")), [G8]);
     }
 
+    fn as_left_again() -> Taught {
+        Taught { chapter: "mine".into(), stamp: String::new(), rests: Vec::new(), at: 1, theirs: false }
+    }
+
+    /// What the person wrote beside a chapter hangs on its blocks' ids: a chapter written anew would leave it without a place.
+    #[test]
+    fn a_chapter_the_person_marks_up_waits_for_them() {
+        use neue_core::ai::report::book::guide_book::Block;
+        use neue_core::ai::report::book::{book_notes, book_suggestions};
+        let mut bed = Bed::new();
+        bed.book.chapters.push(with_text("other", "Other", "Another's words."));
+        let block = bed.book.chapters[0].blocks().next().map(Block::id).expect("a block");
+        let asked = |target: &str, state: &str| {
+            let one = format!(
+                r#"{{"items":[{{"id":"s1","pass":"p1","kind":"TEXT","target":{target},"text":"Shorter.","state":"{state}"}}]}}"#
+            );
+            let all = book_suggestions::read(Some(&one));
+            assert!(all.unread.is_empty(), "{one}");
+            all
+        };
+        let notes = |mark: &str| book_notes::read(Some(&format!(r#"{{"marks":[{{"block":"{block}",{mark}}}]}}"#)));
+        let (none, no_notes) = (book_suggestions::read(None), book_notes::read(None));
+        let why = |s: &_, n: &_| chapter::marked("mine", &bed.book, s, n);
+        assert_eq!(why(&none, &no_notes), None);
+        for target in
+            [r#"{"chapter":"mine"}"#.to_string(), r#"{"section":"mine/s"}"#.into(), format!(r#"{{"block":"{block}"}}"#)]
+        {
+            assert!(why(&asked(&target, "OPEN"), &no_notes).is_some_and(|w| w.contains("open suggestion")), "{target}");
+            assert_eq!(why(&asked(&target, "CLEARED"), &no_notes), None, "{target}");
+        }
+        assert_eq!(why(&asked(r#"{"chapter":"other"}"#, "OPEN"), &no_notes), None);
+        for mark in [r#""note":"Ask why.""#, r#""highlight":true"#, r#""ticks":[1]"#] {
+            assert!(why(&none, &notes(mark)).is_some_and(|w| w.contains("a note or a highlight")), "{mark}");
+        }
+        assert_eq!(why(&none, &notes(r#""note":" ""#)), None, "a mark taken off again");
+        assert!(
+            why(&book_suggestions::read(Some("no list")), &no_notes).is_some(),
+            "one that does not read may be on it"
+        );
+        assert!(why(&none, &book_notes::read(Some("no list"))).is_some());
+    }
+
     #[test]
     fn a_chapter_of_the_persons_waits_for_them() {
         let bed = Bed::new();
@@ -449,10 +511,18 @@ mod chapter_tests {
         let over = chapter::op(Some(&mine), &with_text("mine", "Mine", "Its words.")).expect("written");
         assert_eq!(bed.gates(&draft(over.clone())), Vec::<&str>::new());
         assert!(chapter::theirs(&over, &[]).expect("theirs").contains("\u{201c}Mine\u{201d} is your own"));
-        let as_left = Taught { chapter: "mine".into(), stamp: over.rev.clone(), rests: Vec::new(), at: 1 };
+        let as_left =
+            Taught { chapter: "mine".into(), stamp: over.rev.clone(), rests: Vec::new(), at: 1, theirs: false };
         assert_eq!(chapter::theirs(&over, std::slice::from_ref(&as_left)), None);
         let changed = Taught { stamp: "another".into(), ..as_left };
         assert!(chapter::theirs(&over, &[changed]).is_some(), "the person has gone on with it");
+        let by_them = Taught { theirs: true, ..Taught { stamp: over.rev.clone(), ..as_left_again() } };
+        assert!(chapter::theirs(&over, &[by_them]).is_some(), "kept over their own, it is theirs still");
+        for before in [None, Some("{".to_string())] {
+            let blind = DraftOp { before, ..over.clone() };
+            let why = chapter::theirs(&blind, &[]).expect("held where nobody can say whose it is");
+            assert!(why.contains("does not read"), "{why}");
+        }
         assert_eq!(chapter::theirs(&new("Open it.").ops[0], &[]), None);
         assert!(chapter::is(&new("Open it.")) && !chapter::is(&Draft::new("u2", "playbook:d1")));
         assert!(
@@ -472,8 +542,13 @@ mod chapter_tests {
         bed.book.chapters.push(with_text("the-lines", "The lines", "Somebody was first."));
         assert_eq!(bed.gates(&new("Open it.")), [G7]);
         bed.book.chapters.pop();
-        bed.book.chapters.push(Chapter::new("the-lines", "Planned"));
-        assert_eq!(bed.gates(&new("Open it.")), Vec::<&str>::new());
+        // Planned in the outline, with nothing in it: seen by the unit it is written into, and planned meanwhile it is read first.
+        let planned = Chapter::new("the-lines", "Planned");
+        bed.book.chapters.push(planned.clone());
+        assert_eq!(bed.gates(&new("Open it.")), [G7]);
+        let into = chapter::op(Some(&planned), &with_text("the-lines", "The lines", "Open it.")).expect("written");
+        assert_eq!((into.op.as_str(), chapter::theirs(&into, &[])), ("add", None), "nobody's words");
+        assert_eq!(bed.gates(&draft(into)), Vec::<&str>::new());
     }
 
     #[test]
@@ -496,6 +571,14 @@ mod chapter_tests {
         let better = chapter::into(&with, &chapter::chapter(Some(&over.after)).expect("a chapter"));
         assert_eq!(ids(&better), ids(&with));
         assert_eq!(chapter::out_of(&better, &over).expect("taken back"), with);
+        // Over one the person had only planned: taken back, their plan stands where it stood.
+        let mut planned = book.clone();
+        planned.chapters.insert(1, Chapter::new("the-lines", "Their plan"));
+        let first =
+            chapter::op(Some(&planned.chapters[1]), &with_text("the-lines", "The lines", "Open it.")).expect("written");
+        let with = chapter::into(&planned, &chapter::chapter(Some(&first.after)).expect("a chapter"));
+        assert_eq!(ids(&with), ids(&planned));
+        assert_eq!(chapter::out_of(&with, &first).expect("taken back"), planned);
         let empty =
             GuideBook { chapters: vec![with_text("swarm-regional", "Regional", "x")], ..GuideBook::new("Made") };
         assert_eq!(ids(&chapter::into(&empty, &after)), ["swarm-regional", "the-lines"]);
@@ -504,7 +587,13 @@ mod chapter_tests {
     #[test]
     fn what_it_teaches_is_counted_by_the_words_it_was_written_on() {
         let bed = Bed::new();
-        let t = Taught { chapter: "the-lines".into(), stamp: String::new(), rests: bed.rests.clone(), at: 1 };
+        let t = Taught {
+            chapter: "the-lines".into(),
+            stamp: String::new(),
+            rests: bed.rests.clone(),
+            at: 1,
+            theirs: false,
+        };
         let proven: Vec<&Play> = bed.playbook.entries.iter().take(2).collect();
         assert_eq!((chapter::teaches(None, &proven), chapter::teaches(Some(&t), &proven)), (0, 2));
         let changed = Play { body: "Another.".into(), ..proven[0].clone() };
@@ -534,6 +623,11 @@ mod chapter_tests {
             |kind: &str| chapter::entries(&known, &part(kind)).into_iter().map(|p| p.id.as_str()).collect::<Vec<_>>();
         assert_eq!(ids(PLAN), ["principle-2", "principle-4"], "one read in a course is not taught as proven");
         assert_eq!(ids(LINES), ["line-1"]);
+        let mut against = bed.states.clone();
+        against.push(("p:principle-4".into(), BrainState::Contradicted));
+        let known = Known { states: &against, ..known };
+        let left: Vec<&str> = chapter::entries(&known, &part(PLAN)).into_iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(left, ["principle-2"], "what a run spoke against is not taught, whatever it leans on");
         assert_eq!(ids(DECISIONS), Vec::<&str>::new());
         let r = Rests::on(&bed.playbook.entries[0]);
         assert_eq!(r.still(&bed.playbook).map(|p| p.id.as_str()), Some("line-1"));

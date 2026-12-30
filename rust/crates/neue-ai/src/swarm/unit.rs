@@ -252,8 +252,7 @@ impl Unit {
         let mut now = self.open()?;
         let mut d = now.draft.clone();
         // What it stands over is what it first read, however often it writes: a change made meanwhile is seen at its Keep.
-        let mut op =
-            chapter::op(stored.chapters.iter().find(|c| c.id == id && c.written()), own).map_err(|why| why.what)?;
+        let mut op = chapter::op(stored.chapters.iter().find(|c| c.id == id), own).map_err(|why| why.what)?;
         if let Some(first) = d.ops.first() {
             (op.op, op.before, op.rev) = (first.op.clone(), first.before.clone(), first.rev.clone());
         }

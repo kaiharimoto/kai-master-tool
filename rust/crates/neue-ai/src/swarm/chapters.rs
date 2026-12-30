@@ -5,8 +5,9 @@
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::playbook::playbook_search::render;
-use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use neue_core::ai::report::book::guide_pages;
+use neue_core::ai::report::book::{book_notes, book_suggestions};
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::keep::chapter::{self, Rests, Taught};
 use neue_core::ai::swarm::keep::draft::{Draft, HELD, KEPT, READ, REFUSED, SITTING, UNDONE, WAITING};
@@ -29,6 +30,7 @@ use crate::remote::kept;
 
 const NO_BOOK: &str = "the deck's guide book could not be read: the draft waits";
 const NO_BRAIN: &str = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
+const NO_MARKS: &str = "your suggestions or notes in this guide could not be read: the draft waits";
 const NO_LIST: &str = "which chapters the study wrote could not be read: the draft waits";
 
 /// What a chapter's unit is given.
@@ -90,7 +92,14 @@ impl Swarms {
         out
     }
 
-    /// What a chapter's part has to teach, and how much of it the guide teaches as it stands.
+    /// The chapters written in the deck's guide now, by their ids; none where it does not read.
+    pub(super) fn written_chapters(&self, deck: &str) -> Vec<String> {
+        let all = self.book(deck).map(|b| b.chapters).unwrap_or_default();
+        all.into_iter().filter(Chapter::written).map(|c| c.id).collect()
+    }
+
+    /// What a chapter's part has to teach, and how much of it the study wrote as it stands, whether its chapter is still there or not:
+    /// one the person took out is not written again.
     pub(super) fn teaching(view: &BrainView, taught: &[Taught], part: &Part, parts: &[Part]) -> (usize, usize) {
         let Some(of) = subject(part, parts) else { return (0, 0) };
         let all = chapter::entries(&known(view), of);
@@ -134,6 +143,25 @@ impl Swarms {
         Some((Teaches { chapter: id, title, against, rests: entries.iter().map(|p| Rests::on(p)).collect() }, brief))
     }
 
+    /// The person's open suggestions and notes on a draft's chapter, as it stands: why it waits for them, none where there are none.
+    ///
+    /// # Errors
+    ///
+    /// The book or what they wrote beside it cannot be read.
+    fn marked(&self, d: &Draft) -> Result<Option<String>, &'static str> {
+        let read = |path: String| kept(&*self.0.files, &path).map_err(|_| NO_MARKS);
+        let asked = book_suggestions::read(read(book_suggestions::path(&d.deck))?.as_deref());
+        let notes = book_notes::read(read(book_notes::path(&d.deck))?.as_deref());
+        let book = self.book(&d.deck).ok_or(NO_BOOK)?;
+        Ok(d.ops.first().and_then(|op| chapter::marked(&op.id, &book, &asked, &notes)))
+    }
+
+    /// A chapter held for the person, and why.
+    fn hold_chapter(&self, d: &Draft, why: String) -> Result<(), String> {
+        let line = JournalEntry { reasons: vec![why], ..entry_of(d, JournalOutcome::Held) };
+        self.settle(d, HELD, line)
+    }
+
     /// The gates on a chapter, and why it waits for the person; none where something it is judged by cannot be read, and why.
     fn chapter_gates(&self, d: &Draft, stored: &Playbook) -> Result<(Vec<Refusal>, Option<String>), &'static str> {
         let mut view = self.brain(&d.deck).ok_or(NO_BRAIN)?;
@@ -161,7 +189,8 @@ impl Swarms {
                 in_deck: &|name| names.contains(&kotlin::lowercase(name)),
             },
         );
-        Ok((refusals, d.ops.first().and_then(|op| chapter::theirs(op, &taught))))
+        let theirs = d.ops.first().and_then(|op| chapter::theirs(op, &taught));
+        Ok((refusals, theirs.map_or_else(|| self.marked(d), |why| Ok(Some(why)))?))
     }
 
     /// A chapter judged: the gates, whose refusal is final; then the person, where it is theirs; else the advisor.
@@ -185,9 +214,9 @@ impl Swarms {
             return Ok(self.land_chapter(d, decided)?);
         }
         if let Some(why) = theirs {
-            let line = JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base };
-            self.settle(d, HELD, line)?;
-            return Ok("Held for you: the chapter is yours.".to_string());
+            let said = format!("Held for you: {}.", why.trim_end_matches(": held for you"));
+            self.hold_chapter(d, why)?;
+            return Ok(said);
         }
         if let Some(said) = self.held_by_class(d, &base)? {
             return Ok(said);
@@ -229,6 +258,18 @@ impl Swarms {
         if held(&self.0.gone).contains(&d.deck) {
             return self.deck_went(d);
         }
+        // A suggestion or a note made while the advisor was asked is seen here; the person's own Keep has seen them.
+        if decided.reverses.is_none() {
+            match self.marked(d) {
+                Err(why) => return waits(why),
+                Ok(Some(why)) => {
+                    let said = format!("Held for you: {}.", why.trim_end_matches(": held for you"));
+                    self.hold_chapter(d, why)?;
+                    return Ok(said);
+                }
+                Ok(None) => {}
+            }
+        }
         let Some(op) = d.ops.first() else { return Ok("Nothing to keep.".to_string()) };
         let Some(after) = chapter::chapter(Some(&op.after)) else {
             return Ok("The chapter does not read.".to_string());
@@ -260,14 +301,20 @@ impl Swarms {
             return Ok("The chapter does not read.".to_string());
         };
         let stamp = guide_pages::stamp(&after).map_err(|why| why.what)?;
-        let one = Taught { chapter: after.id.clone(), stamp, rests: rests_of(d), at: self.now() };
-        self.list_taught(&d.deck, |all| chapter::put(all, one.clone()))?;
+        let mut one = Taught { chapter: after.id.clone(), stamp, rests: rests_of(d), at: self.now(), theirs: false };
+        self.list_taught(&d.deck, |all| {
+            // Over the person's own it stays theirs. Listed before an end of the app, it stands as it was listed.
+            let listed = all.iter().find(|t| t.chapter == one.chapter && t.stamp == one.stamp);
+            let over = d.ops.first().is_some_and(|op| chapter::theirs(op, all).is_some());
+            one.theirs = listed.map_or(over, |t| t.theirs);
+            chapter::put(all, one.clone())
+        })?;
         self.settle(d, KEPT, JournalEntry { outcome: JournalOutcome::Kept, ..decided.clone() })?;
         let who = if decided.reverses.is_some() { "Kept" } else { "Kept by the advisor" };
         Ok(format!("{who}: the chapter \u{201c}{}\u{201d}.", after.title))
     }
 
-    fn list_taught(&self, deck: &str, change: impl Fn(&[Taught]) -> Vec<Taught>) -> Result<(), String> {
+    fn list_taught(&self, deck: &str, change: impl FnOnce(&[Taught]) -> Vec<Taught>) -> Result<(), String> {
         let next = change(&self.taught(deck)?);
         let text = chapter::write(&next).map_err(|why| why.what)?;
         self.0.files.write(&swarm_paths::taught(deck), Some(&text))

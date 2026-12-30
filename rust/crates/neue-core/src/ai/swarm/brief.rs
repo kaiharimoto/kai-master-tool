@@ -47,7 +47,7 @@ impl For {
         out.extend(said("The owner's goal", &self.goal, WORDS));
         out.extend(said("This unit is for", &self.part, WHY));
         out.extend(said("Work on", &self.target, WHY));
-        out.extend(said("Why now", &self.why, WHY));
+        out.extend(said("Why now, in the planner's words, a model's and not the owner's", &self.why, WHY));
         for (mark, words) in &self.marks {
             let words = take(kotlin::trim(words), WORDS);
             let words = if words.is_empty() {
