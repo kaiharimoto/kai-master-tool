@@ -55,8 +55,9 @@ fn whose(by: &str) -> &'static str {
 /// The goal of the deck a unit on `part` serves, as it is told: its words, why it matters and what proves it, each said to be whose.
 ///
 /// Only one the person asked for, or Claude for them, on this device and in the words it has now (`asked`, as
-/// [`judge::next`] takes it): what came by a sync tells nobody here what to work for. The app's own goals are the parts themselves, which
-/// a unit is told of already. Of several the one about the very part, then the oldest. What came from outside the app is left out.
+/// [`judge::next`] takes it): a goal that came by a sync tells nobody here what to work for. That holds for its words alone: a why or a
+/// measure changed on another device is told, as whose that device says it is. The app's own goals are the parts themselves,
+/// which a unit is told of already. Of several the one about the very part, then the oldest. What came from outside the app is left out.
 #[must_use]
 pub fn aim(book: &GoalBook, asked: &BTreeMap<String, String>, part: &str) -> Vec<String> {
     let about =
@@ -75,7 +76,7 @@ pub fn aim(book: &GoalBook, asked: &BTreeMap<String, String>, part: &str) -> Vec
     }
     if !goal.proves.is_empty() {
         let one = |w: &Wanted| {
-            let of = if w.of.is_empty() { String::new() } else { format!(" on {}", w.of) };
+            let of = if w.of.is_empty() { String::new() } else { format!(" on {}", one_line::of(&w.of, WHY, true)) };
             format!("{} of {} {}{of}", judge::has(goal, w), w.count, judge::word(&w.kind))
         };
         let all: Vec<String> = goal.proves.iter().map(one).collect();
