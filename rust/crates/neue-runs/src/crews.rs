@@ -311,8 +311,12 @@ impl Window {
         let open = self.wishes.seen().deck;
         let deck = |id: &str| open.as_ref().filter(|(of, _)| of == id).map(|(_, name)| name.clone());
         let mut words = carry_on::opening(brief, profile, by, &deck);
+        let about = manager::is_about(profile, open.as_ref().map(|(id, _)| id.as_str()));
+        if let Some(on) = &about {
+            crews.is_about(&id, on);
+        }
         // A run that goes on by itself on one deck works on its goals, and what was asked for is the first of them.
-        if let Some(on) = manager::works_on(profile, open.as_ref().map(|(id, _)| id.as_str())) {
+        if let Some(on) = about.filter(|_| manager::works(profile)) {
             let who = if by.is_some() { CLAUDE } else { PERSON };
             words.extend(crews.works_for(&id, &on, (who, brief)).map(|goal| format!("\n\n({goal})")));
         }
