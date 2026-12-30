@@ -43,7 +43,8 @@ fn because(answer: &Event) -> String {
     if kotlin::is_blank(&answer.words) { String::new() } else { format!(", {}", one_line::quoted(&answer.words, 600)) }
 }
 
-/// A question in a line, with where it stands.
+/// A question in a line, with where it stands. The claim of one that was asked after reading outside the app is not read out before
+/// the person has answered it: its words may be somebody else's.
 #[must_use]
 pub fn line(q: &Question) -> String {
     let stands = match (q.state(), q.answer()) {
@@ -52,6 +53,9 @@ pub fn line(q: &Question) -> String {
         (State::Dropped, _) => "it needs no answer any more".to_string(),
         _ => "it waits for the person".to_string(),
     };
+    if q.answer().is_none() && !q.outside.is_empty() {
+        return format!("one that came from outside the app [{}]: {stands}", q.id);
+    }
     format!("{} [{}]: {stands}", one_line::quoted(&q.claim, 400), q.id)
 }
 

@@ -39,6 +39,7 @@ mod policy;
 mod predict;
 mod prep;
 mod present;
+mod questions;
 mod roles;
 mod ruled;
 mod rulings;
@@ -230,6 +231,8 @@ pub struct Caller {
     /// `ClaudeLine`: the conversation Claude opened whose own run this is, and which alone may send Claude a word. Given by the
     /// code that starts that run and by nothing else.
     pub claude_line: Option<String>,
+    /// What whoever asks read outside the app, for a call that keeps it: the policy's to say.
+    pub outside: Vec<String>,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
     /// How the policy let the call through: its alone to say, whatever it was made with.
@@ -711,6 +714,7 @@ impl Held for Host {
             Box::new(code::Code),
             Box::new(claude::Claude),
             Box::new(ruled::Ruled),
+            Box::new(questions::Questions),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.android;
