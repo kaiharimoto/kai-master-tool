@@ -6,7 +6,7 @@
 //! is; its numbers and its moments are left out.
 #![allow(clippy::disallowed_types)] // The server is the test's own.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -58,6 +58,48 @@ const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/c
 /// A model with a price of its own, for a budget in dollars.
 const PRICED: &str = "o3";
 
+// What this app has that Kotlin never had, and so never wrote down: the question tray. It is left out of what is compared,
+// each thing by its name, and nothing else is. What the tray does with a crew is `proving_tests`'.
+
+/// The tray's tools, offered to a crew's own conversation and to its agents. Each is left out once.
+const ONLY_HERE: [&str; 2] = ["hold_question", "held_questions"];
+/// What an agent's brief says of the tray, and what Kotlin's says there.
+const SAID_HERE: [(&str, &str); 2] = [
+    (" What only the person can settle goes in hold_question first.\n", "\n"),
+    ("- Never guess: what only the person can settle goes in hold_question, and you go on without it.\n", ""),
+];
+/// The files the tray leaves, by the scene that leaves them.
+const LEFT_HERE: [(&str, &str); 7] = [
+    ("a write after reading outside waits for the person", "ai/questions/_general.json"),
+    ("a write after reading outside waits for the person", "ai/questions/lantern-deck.json"),
+    ("a write after reading outside waits for the person", "ai/run/desk-id"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/run/desk-id"),
+    ("a self-study goes on beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study goes on beside a worker of the same deck", "ai/run/desk-id"),
+];
+
+/// A request without what only this app says in it.
+fn as_kotlin_asks(told: &mut serde_json::Map<String, Value>, left_out: &mut BTreeSet<String>) {
+    for message in told["messages"].as_array_mut().into_iter().flatten().filter(|m| m["role"] == "system") {
+        let Some(said) = message["content"].as_str() else { continue };
+        let mut said = said.to_string();
+        for (here, kotlins) in SAID_HERE.iter().filter(|(here, _)| said.contains(here)).collect::<Vec<_>>() {
+            said = said.replacen(here, kotlins, 1);
+            left_out.insert((*here).to_string());
+        }
+        message["content"] = json!(said);
+    }
+    if let Some(tools) = told.get_mut("tools").and_then(Value::as_array_mut) {
+        for name in ONLY_HERE {
+            if let Some(at) = tools.iter().position(|tool| *tool == name) {
+                tools.remove(at);
+                left_out.insert(name.to_string());
+            }
+        }
+    }
+}
+
 fn word<'a>(of: &'a Value, key: &str) -> &'a str {
     of[key].as_str().unwrap_or_default()
 }
@@ -88,6 +130,8 @@ struct Scene {
     waited: AtomicBool,
     cut: AtomicBool,
     over: AtomicBool,
+    /// What of this app's alone was left out of what is compared.
+    left_out: Mutex<BTreeSet<String>>,
 }
 
 impl Scene {
@@ -159,6 +203,7 @@ impl Scene {
             let last = messages.iter().rposition(|m| m["role"] == "assistant").expect("a round");
             told.insert("messages".into(), json!(&messages[last..]));
         }
+        as_kotlin_asks(&mut told, &mut self.left_out.lock().unwrap());
         let told = self.plain(&Value::Object(told));
         let mine = {
             let mut asked = self.asked.lock().unwrap();
@@ -581,6 +626,10 @@ impl Room {
             {
                 continue;
             }
+            if LEFT_HERE.contains(&(word(&self.scene.given, "name"), &file)) {
+                self.scene.left_out.lock().unwrap().insert(file);
+                continue;
+            }
             let text = String::from_utf8(self.root.read(&file).expect("a file")).expect("text");
             out.insert(names.text(&self.scene.named(&file)), self.scene.text(&text));
         }
@@ -643,7 +692,8 @@ fn copied(from: &Path, to: &Path) {
     }
 }
 
-fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
+/// What a scene came to, and what of this app's alone was left out of it.
+fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> (Value, BTreeSet<String>) {
     let scene = Arc::new(Scene {
         given: given.clone(),
         day: day(library::now()),
@@ -654,6 +704,7 @@ fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
         waited: AtomicBool::new(false),
         cut: AtomicBool::new(false),
         over: AtomicBool::new(false),
+        left_out: Mutex::default(),
     });
     let at = scene.server();
     let mut room = Room::opens(&scene, &at, cards, None);
@@ -731,7 +782,8 @@ fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
     out["left"] = room.left();
     scene.over.store(true, Ordering::Release);
     drop((closed, kept));
-    out
+    let left_out = std::mem::take(&mut *scene.left_out.lock().unwrap());
+    (out, left_out)
 }
 
 /// The crew's conversation put in the panel, as the person opens it.
@@ -745,7 +797,7 @@ fn opens_talk(room: &mut Room) {
 fn differs(at: &str, theirs: &Value, ours: &Value, out: &mut Vec<String>) {
     match (theirs, ours) {
         (Value::Object(a), Value::Object(b)) => {
-            let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+            let keys: BTreeSet<&String> = a.keys().chain(b.keys()).collect();
             for k in keys {
                 differs(&format!("{at}/{k}"), a.get(k).unwrap_or(&Value::Null), b.get(k).unwrap_or(&Value::Null), out);
             }
@@ -772,13 +824,26 @@ fn whole_crews_run_as_kotlin_ran_them() {
     let cards: Vec<_> = list(&kept, "cards").iter().map(said::card).collect();
     let only = std::env::var("NEUE_CREWS_ONLY").unwrap_or_default();
     let mut wrong = Vec::new();
+    let mut here = BTreeSet::new();
     let mut seen = 0;
     for scene in list(&given, "scenes").iter().filter(|s| word(s, "name").contains(&only)) {
         let theirs = list(&kept, "scenes").iter().find(|s| s["name"] == scene["name"]).expect("played by Kotlin");
-        let ours = played(scene, &cards);
+        let (ours, left_out) = played(scene, &cards);
+        let of_scene: Vec<&str> =
+            LEFT_HERE.iter().filter(|(name, _)| *name == word(scene, "name")).map(|(_, file)| *file).collect();
+        for file in of_scene.iter().filter(|file| !left_out.contains(**file)) {
+            wrong.push(format!("{}: {file} is left out by name and is not there", word(scene, "name")));
+        }
+        here.extend(left_out);
         differs(word(scene, "name"), theirs, &ours, &mut wrong);
         seen += 1;
     }
     assert!(seen > 0, "nothing was played");
+    // What is left out by name is there to be: an allowance nothing needs is taken out.
+    if only.is_empty() {
+        for name in ONLY_HERE.iter().chain(SAID_HERE.iter().map(|(ours, _)| ours)) {
+            assert!(here.contains(*name), "nothing says {name:?} any more");
+        }
+    }
     assert!(wrong.is_empty(), "{} places are not what Kotlin does:\n{}", wrong.len(), wrong.join("\n"));
 }
