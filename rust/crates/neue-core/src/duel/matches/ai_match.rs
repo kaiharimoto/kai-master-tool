@@ -176,6 +176,8 @@ impl AgentPlayer {
             self.page = self.session.turns.len() - 1;
             let paged = ChatTurn::user(&format!("{NEW_PAGE}\n\n{text}"), None, (self.now)(), Vec::new());
             self.session.turns[self.page] = ChatTurn { by, ..paged };
+            // A program that keeps the conversation itself begins another with it.
+            self.session.resume = None;
         }
     }
 
@@ -210,6 +212,11 @@ impl MatchPlayer for AgentPlayer {
         let mut request = TurnRequest::new(&self.ask.system, self.sent().to_vec(), self.ask.specs.clone());
         request.model.clone_from(&self.ask.model);
         request.effort.clone_from(&self.ask.effort);
+        if self.backend.runs_own_loop() {
+            // It goes round by itself, no oftener than this loop would, and keeps the conversation: it is told the new words alone.
+            request.max_turns = i32::try_from(self.ask.steps).ok();
+            request.resume.clone_from(&self.session.resume);
+        }
         let (now, waits) = (self.now.clone(), self.waits.clone());
         let mut run = AgentLoop {
             max_steps: self.ask.steps,
@@ -237,6 +244,7 @@ impl MatchPlayer for AgentPlayer {
                     }
                 }
                 AgentEvent::Round { usage, .. } => *spent = spent.plus(&usage),
+                AgentEvent::Session(id) => session.resume = Some(id),
                 AgentEvent::Failed { message, .. } => failed = Some(message),
                 AgentEvent::Done { .. } => done = true,
                 _ => {}
