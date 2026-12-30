@@ -723,7 +723,7 @@ mistakes, and probes of my own); Claude's seat whole, up to `e954705d52`, which 
 the lint rules' form, `a7abd6f761`, with three: what a run proves is not an entry's words, a card's name inside a longer one, and a stop by a proof that
 is gone. A sync by an app that only carries the rules' file loses none: 1,499 plays in chance order, 18,083 rules made. An older backup put back there does.
 
-The two forms of 133 (`8465f8e320`, `rust-work/r710a-sync`): not yet. Ai can clear the notice that the app's own skill changed by deleting its own and writing
-it again; the list of what is weak counts games Ai logged, and what a proven thing cost moves when Ai rewords old entries.
+The two forms of 133 on `rust-work/r710a-sync`: **yes** at `689daf0d33` and `55b57cd34c`, which mend the three musts of the first reading. Ai cannot quiet the notice
+that the app's own skill changed, games Ai logged do not count, and what a proven thing cost is shown and not ranked.
 
 Expected: nothing.
