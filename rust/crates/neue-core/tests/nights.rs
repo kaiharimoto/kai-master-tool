@@ -826,6 +826,10 @@ fn a_run_the_app_closed_under_waits_for_the_person() {
     let all = of(vec![crew(log.clone(), Vec::new())]);
     let (report, _) = take(&all, None, 150);
     says(&at_the_desk(&all, &[&report]), "Waits for you: 1 run to take up again.");
+    assert_eq!(
+        report.lines.iter().filter(|l| l.part == night::WAITS).map(|l| l.what.as_str()).collect::<Vec<_>>(),
+        [night::RUN]
+    );
     let up = of(vec![Crew { live: true, ..crew(log, Vec::new()) }]);
     assert_eq!(at_the_desk(&up, &[&report]).count(night::WAITS), Count::Exactly(0));
     let mut log = vec![logged(1, 100, kinds::MADE), logged(2, 120, kinds::PAUSED)];
