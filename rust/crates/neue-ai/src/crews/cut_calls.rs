@@ -304,7 +304,7 @@ pub(super) fn owed(
             }
             // Taken up again since that was said, it began no sooner than then.
             let began = start.map_or(last.at, |start| last.at.max(log[start].at));
-            (turns.as_slice(), Some(began).filter(|_| last.at > 0))
+            (turns.as_slice(), (last.at > 0).then_some(began))
         }
     };
     let plan = runs_as_cli(on);
