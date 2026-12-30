@@ -405,3 +405,15 @@ fn what_is_said_while_nobody_can_write_it_costs_no_letter_after_it() {
     typing.passes(&said(held("ht", 2)));
     assert!(typing.owes(&0, &held("h", 1)));
 }
+
+/// A word put right as the person went to another field was the first one's: nothing of it stands in the second.
+#[test]
+fn a_word_put_right_goes_into_no_other_field() {
+    let mut typing = Typing::after(0);
+    let (first, second) = (held("teh lamp", 3), held("red", 3));
+    let telling = typing.tells(&0, &first);
+    let said = |held: Held| Said { telling, held, composing: None, after: 0 };
+    assert_eq!(typing.hears(&said(first), &0, &held("teh lamp", 3)), Became::Heard);
+    assert_eq!(typing.hears(&said(held("the lamp", 3)), &1, &second), Became::Gone);
+    assert!(typing.owes(&1, &second));
+}
