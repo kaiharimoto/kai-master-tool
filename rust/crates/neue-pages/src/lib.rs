@@ -92,6 +92,7 @@ pub mod finder;
 pub mod fingers;
 pub mod foil;
 mod free_id;
+pub mod goals;
 pub mod ground;
 pub mod groups;
 pub mod guide_page;

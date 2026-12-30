@@ -10,9 +10,12 @@ use std::time::{Duration, Instant};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
+use neue_core::ai::goal::manager::{self, GoalRun, Turn};
+use neue_core::ai::goal::record::Piece;
 use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
@@ -49,6 +52,8 @@ enum Then {
     Cue(String, Memo),
     /// What it was cut off in is gone on with.
     Resume,
+    /// What came of its work is judged by its deck's goals, and that says what comes next; `or` does where they cannot.
+    Judged { run: GoalRun, piece: Piece, turns: (i32, bool), or: Next },
     /// Its provider, on this connection, had time to come back: cued, and the cue not counted.
     Waited(Option<String>),
     /// Its run is over, given up on (why) or not, for this reason: words that waited for its answer's end were not sent after all.
@@ -141,7 +146,19 @@ impl Crews {
             return unbegun.then(|| core::FAILED.to_string());
         }
         let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        match core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may) {
+        let next = core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may);
+        // A stop, an error and a spent budget are over whatever its goals say.
+        let goes = !ended.stopped && !ended.failed && ended.budget_left;
+        if let Some(run) = self.works_on(conversation).filter(|_| goes) {
+            let outside = !self.reviews().outside().of(conversation, crew_log::ROOT).is_empty();
+            let piece = manager::piece(&session.turns, run.turns, conversation, outside, self.now());
+            let count = i32::try_from(session.turns.len()).unwrap_or(i32::MAX);
+            let turns = (count, manager::answers(&session.turns, run.turns));
+            return self
+                .looks(conversation, Then::Judged { run, piece, turns, or: next })
+                .then_some(UNSENT.to_string());
+        }
+        match next {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
             // again, by the same count of cues (B1302).
             Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
@@ -151,6 +168,39 @@ impl Crews {
             Next::End { why, reason } => Some(self.ends(conversation, why, reason)),
             Next::Cue { words, memo } => self.looks(conversation, Then::Cue(words, memo)).then_some(UNSENT.to_string()),
         }
+    }
+
+    /// The goal a run works on, where it is one on a deck's goals.
+    fn works_on(&self, conversation: &str) -> Option<GoalRun> {
+        manager::read(&self.0.files.read(&manager::path(conversation))?)
+    }
+
+    /// Whether `conversation` is a run on a deck's goals that is not over.
+    #[must_use]
+    pub fn works_on_goals(&self, conversation: &str) -> bool {
+        self.budgeted(conversation).is_some() && self.works_on(conversation).is_some()
+    }
+
+    /// The run that `conversation` begins works on `deck`'s goals, the first of them what was asked for with the words of `by`. What its
+    /// orchestrator is told of it; none where the deck's goals cannot be read, and the run then goes by its own plan. Waits for the window.
+    #[must_use]
+    pub fn works_for(&self, conversation: &str, deck: &str, by: (&str, &str)) -> Option<String> {
+        let run = self.0.app.begins_goal((deck, &format!("night:{conversation}")), by, self.now());
+        let kept = run.is_some_and(|run| self.keeps(conversation, &run));
+        if !kept {
+            self.0
+                .app
+                .event(&format!("crew {conversation}: the deck's goals cannot be kept, and it goes by its own plan"));
+        }
+        kept.then(|| format!("{} {}", manager::OPENING, manager::on_deck(deck)))
+    }
+
+    fn keeps(&self, conversation: &str, run: &GoalRun) -> bool {
+        let kept = self.0.files.write(&manager::path(conversation), Some(&manager::write(run)));
+        if let Err(why) = &kept {
+            self.0.app.event(&format!("crew {conversation}: the goal it works on could not be written: {why}"));
+        }
+        kept.is_ok()
     }
 
     /// The reason a run ends for, said to Claude where the supervisor gave it up.
@@ -278,7 +328,7 @@ impl Crews {
                     self.root_done(conversation, Some(UNSENT));
                 }
             }
-            Then::Cue(..) if !there => {
+            Then::Cue(..) | Then::Judged { .. } if !there => {
                 let why = "the supervisor's cue found the crew stopped or another conversation open";
                 self.root_done(conversation, Some(why));
             }
@@ -295,6 +345,26 @@ impl Crews {
                 };
                 if self.still_looks(conversation, look) {
                     self.root_done(conversation, Some(UNSENT));
+                }
+            }
+            Then::Judged { run, piece, turns, or } => {
+                let judged = app.judges(&run, &piece, turns);
+                if let Some((run, _)) = &judged {
+                    self.keeps(conversation, run);
+                }
+                let then = match (judged, or) {
+                    (Some((run, Turn::Cue(words))), _) => {
+                        app.event(&format!("crew {conversation}: it works on the goal {}", run.goal));
+                        let was = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
+                        Then::Cue(core::lead(&words), Memo { cues: was.cues.saturating_add(1), ..was })
+                    }
+                    (Some((_, Turn::Over(why))), _) => Then::Over(None, why),
+                    (_, Next::Cue { words, memo }) => Then::Cue(words, memo),
+                    (_, Next::End { why, reason }) => Then::Over(why, reason),
+                };
+                // The person may have stopped it, or written there, while it was judged.
+                if self.still_looks(conversation, look) {
+                    self.looked(conversation, look, there, then);
                 }
             }
             Then::Waited(_) => {

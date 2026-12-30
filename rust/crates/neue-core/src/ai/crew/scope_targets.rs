@@ -83,6 +83,7 @@ const DECK: &[&str] = &[
     "code_apply",
     "brain_hypothesis",
     "rule_draft",
+    "goal",
 ];
 
 /// About one web: the one its `web_id` names, else the web in view.

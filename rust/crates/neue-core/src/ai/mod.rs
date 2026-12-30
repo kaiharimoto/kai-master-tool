@@ -53,6 +53,7 @@ pub mod exam;
 pub mod feedback;
 pub mod fx_tools;
 pub mod goal;
+pub mod goal_tools;
 pub mod held;
 pub mod helping;
 pub mod kept_numbers;

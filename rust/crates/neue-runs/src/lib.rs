@@ -25,6 +25,8 @@ mod crews_played_tests;
 pub mod desk_crews;
 #[cfg(test)]
 mod evening_tests;
+#[cfg(test)]
+mod goals_tests;
 mod learning;
 pub mod machine;
 mod model;

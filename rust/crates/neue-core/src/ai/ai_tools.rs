@@ -28,8 +28,8 @@ use super::ai_modes;
 use super::chat::{MODE_COURSE, MODE_PRINCIPLES};
 use super::tool_spec::{SchemaBuilder, ToolGroup, ToolSpec, schema};
 use super::{
-    brain_tools, claude_tools, course_tools, crew_tools, fx_tools, learn_tools, mapper_tools, question_tools,
-    schedule_tools, seminar_tools, shootout_tools, train_tools, usage_tools,
+    brain_tools, claude_tools, course_tools, crew_tools, fx_tools, goal_tools, learn_tools, mapper_tools,
+    question_tools, schedule_tools, seminar_tools, shootout_tools, train_tools, usage_tools,
 };
 
 /// `AiTools.PAGES`: the pages `navigate` goes to.
@@ -2225,6 +2225,7 @@ static ALL: LazyLock<Vec<ToolSpec>> = LazyLock::new(|| {
     out.extend(claude_tools::all());
     out.extend(question_tools::all());
     out.push(crate::ai::lint::notice::tool());
+    out.extend(goal_tools::all());
     out
 });
 

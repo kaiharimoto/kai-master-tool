@@ -18,7 +18,7 @@ use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use crate::world::world_codec::safe;
 
 use super::tool_spec::{self, ToolSpec};
-use super::{ai_tools, claude_tools, crew_tools, question_tools};
+use super::{ai_tools, claude_tools, crew_tools, goal_tools, question_tools};
 
 /// `ToolTier`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,8 +116,10 @@ pub const OUTWARD_CHANGES: &[&str] = &["import_ygopro_deck"];
 pub const RUNS_PYTHON: &[&str] = &["train_start"];
 
 /// `ToolTiers.READING_ACTIONS`: the actions of a changing tool that only read.
-pub const READING_ACTIONS: &[(&str, &[&str])] =
-    &[("reader_guide", &["outline", "read_home", "read_chapter", "facts", "suggestions", "review_queue"])];
+pub const READING_ACTIONS: &[(&str, &[&str])] = &[
+    ("reader_guide", &["outline", "read_home", "read_chapter", "facts", "suggestions", "review_queue"]),
+    (goal_tools::GOAL, &[goal_tools::READ]),
+];
 
 /// `ToolTiers.DENIED`: what Ai is told when the person answered No.
 pub const DENIED: &str = "The person said no. Don't do it unless they ask again.";

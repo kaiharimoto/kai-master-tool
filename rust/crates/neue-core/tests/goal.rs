@@ -3,17 +3,29 @@
 
 use std::collections::BTreeMap;
 
+use neue_core::ai::ai_tools;
+use neue_core::ai::brain::brain_items::BrainState;
+use neue_core::ai::chat::{ChatTurn, Part, Role, ToolResult};
+use neue_core::ai::crew::crew_carry_on;
+use neue_core::ai::crew::run_profile::{self, FREE_HAND, LOOK_ONLY, OVERNIGHT, RunProfile, STUDY};
 use neue_core::ai::deck_learning;
 use neue_core::ai::goal::judge::{self, Fact, Next, Offered, Step};
+use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::merge;
+use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{
     self, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, OPEN, PERSON, PLAN, Piece, Suggested,
     Wanted, Weight,
 };
+use neue_core::ai::goal_tools;
 use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::swarm::rate::parts;
+use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::json;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
+use neue_core::siding::deck_siding::{Matchup, SidePlan};
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::{sync_engine, sync_merges};
 
@@ -426,6 +438,10 @@ fn what_a_goal_is_worth_and_how_it_is_said() {
     assert_eq!((judge::has(&goal, &want(LINE, "", 5)), judge::has(&goal, &want(LINE, "b", 5))), (1, 0));
     assert!(fact("a", LINE, "x", "One").repeats(&fact("b", LINE, "x", "one ")));
     assert!(!fact("a", LINE, "x", "One").repeats(&fact("b", LINE, "y", "One")));
+    // A line the engine followed is a proven entry; an entry is no line.
+    let one = judge::begun(&person(vec![want(ENTRY, "", 1)]), &[fact("line:1", LINE, "a", "One")], 10);
+    let two = judge::begun(&person(vec![want(LINE, "", 1)]), &[fact("entry:1", ENTRY, "a", "One")], 10);
+    assert!(judge::proven(&one) && !judge::proven(&two));
 }
 
 /// Goals of every shape two devices may bring together, each with stamps that meet.
@@ -530,4 +546,291 @@ fn a_campaign_that_runs_dry_goes_on_to_the_next_goal_and_ends_with_the_reason() 
     assert_eq!(why, "Nothing worthwhile is left on this version of the deck: 0 done, 8 dropped.");
     assert!(given.values().all(|n| *n == 4), "two that moved it, and two that did not: {given:?}");
     assert!(now.goals.values().all(|g| g.ended.as_ref().is_some_and(|e| e.why.contains("at 2 of 3"))));
+}
+
+/// A night played with a scripted orchestrator: what it proves, by the piece of its work.
+struct Night {
+    look: Look,
+    book: GoalBook,
+    run: GoalRun,
+    at: i64,
+    answers: bool,
+}
+
+impl Night {
+    fn begins(offers: Vec<Offered>) -> Self {
+        let look = Look { offers, print: "p1".into(), facts: Vec::new() };
+        let (book, run) = manager::begun(&GoalBook::new("deck-1"), "night:s", (PERSON, "Learn the plan"), &look, 10);
+        Self { look, book, run, at: 10, answers: false }
+    }
+
+    /// A piece of work that proves `facts`, and what comes after it.
+    fn works(&mut self, facts: &[Fact]) -> Turn {
+        self.at += 1;
+        self.look.facts.extend_from_slice(facts);
+        let piece = Piece { at: self.at, run: "s".into(), did: "I am done, all is proven".into(), ..piece(self.at) };
+        let (book, run, turn) =
+            manager::after(&self.book, &self.run, &piece, &self.look, (self.at as i32, self.answers));
+        // It is kept and read back between any two, as when the app closes.
+        self.book = record::read(&record::write(&book).expect("finite")).expect("read");
+        self.run = manager::read(&manager::write(&run)).expect("read");
+        assert_eq!((&self.book, &self.run), (&book, &run));
+        turn
+    }
+
+    fn says(&mut self, proves: &[Wanted]) {
+        let says = Suggested { proves: Some(proves.to_vec()), ..Suggested::default() };
+        let goal = record::suggest(&self.book.goals[&self.run.goal], &says, self.at).expect("said");
+        self.book.goals.insert(self.run.goal.clone(), goal);
+    }
+}
+
+fn cue(turn: Turn) -> String {
+    match turn {
+        Turn::Cue(words) => words,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_night_goes_from_goal_to_goal_by_what_is_proven() {
+    let mut night =
+        Night::begins(vec![offer("lines:a", weight(0.4, 1.0, 1.0)), offer("siding:w", weight(0.2, 1.0, 1.0))]);
+    // It boasts, and nothing says what would prove the person's goal: that is asked.
+    let words = cue(night.works(&[]));
+    assert!(
+        words.contains("First say what would prove it done") && words.contains("The goal: Learn the plan"),
+        "{words}"
+    );
+    night.says(&[want(ENTRY, "plan", 1)]);
+    let words = cue(night.works(&[fact("entry:1", ENTRY, "plan", "Hold the bell")]));
+    // It is reached, and the app takes the next from what the deck needs.
+    assert!(words.starts_with("The goal is reached") && words.contains("The goal: Learn lines:a"), "{words}");
+    assert_eq!((night.book.goals["night:s"].state.as_str(), night.run.goal.as_str()), (DONE, "lines:a"));
+    // Nothing comes of it: another way once, and then it is dropped with the reason and the next is taken.
+    assert!(cue(night.works(&[])).contains("Go another way"));
+    let words = cue(night.works(&[]));
+    assert!(words.starts_with("The goal is dropped. 2 pieces of work in a row"), "{words}");
+    assert!(words.contains("The goal: Learn siding:w"), "{words}");
+    // The last one done, nothing is left, and that is written down.
+    let turn = night.works(&[fact("siding:w", PLAN, "siding:w", "Two for two")]);
+    let Turn::Over(why) = turn else { panic!("{turn:?}") };
+    assert_eq!(why, "Nothing worthwhile is left on this version of the deck: 2 done, 1 dropped.");
+    assert_eq!(night.book.nothing_left.as_ref().map(|n| n.why.as_str()), Some(why.as_str()));
+}
+
+#[test]
+fn what_stands_already_is_no_work_and_what_the_person_puts_aside_is_left() {
+    let mut night = Night::begins(vec![offer("lines:a", None), offer("siding:w", None)]);
+    night.look.facts.push(fact("line:1", LINE, "lines:a", "One"));
+    night.run.known.push("line:1".into());
+    let aside = record::dropped_by(&night.book.goals["night:s"], PERSON, "Not now", "p1", 11);
+    night.book.goals.insert("night:s".into(), aside.clone());
+    let words = cue(night.works(&[]));
+    assert!(words.contains("The goal: Learn siding:w") && !words.contains("lines:a"), "{words}");
+    assert_eq!(night.book.goals["night:s"], aside, "it is judged no more");
+    let lines = &night.book.goals["lines:a"];
+    assert_eq!((lines.state.as_str(), lines.tried.len(), lines.found["line:1"].before), (DONE, 0, true));
+}
+
+#[test]
+fn a_night_the_app_knows_nothing_for_is_not_over() {
+    let mut night = Night::begins(Vec::new());
+    night.says(&[want(LINE, "", 1)]);
+    let turn = night.works(&[fact("line:1", LINE, "lines", "One")]);
+    assert_eq!(turn, Turn::Unknown, "an empty list is never done");
+    assert_eq!(night.book.nothing_left, None);
+}
+
+#[test]
+fn a_piece_of_work_is_told_by_its_answer_and_what_was_refused_of_it() {
+    let turns = [
+        ChatTurn::user("Learn", None, 1, Vec::new()),
+        ChatTurn::new(Role::Assistant, vec![Part::of_text("Before.")], 2),
+        ChatTurn::user("Go on", None, 3, Vec::new()),
+        ChatTurn::new(
+            Role::User,
+            vec![
+                Part::ToolResult(ToolResult { is_error: true, ..ToolResult::new("1", "playbook_check", "No\nboard") }),
+                Part::ToolResult(ToolResult { is_error: true, ..ToolResult::new("2", "playbook_check", "No\nboard") }),
+                Part::ToolResult(ToolResult::new("3", "card_info", "A card")),
+            ],
+            4,
+        ),
+        ChatTurn::new(Role::Assistant, vec![Part::of_text("I tried\nthe lantern.")], 5),
+    ];
+    let piece = manager::piece(&turns, 2, "s-1", true, 9);
+    assert_eq!((piece.did.as_str(), piece.at, piece.outside), ("I tried the lantern.", 9, true));
+    assert_eq!(piece.refused, ["playbook_check: No board"]);
+    assert_eq!(manager::piece(&turns, 99, "s-1", false, 9).did, "", "turns that are gone");
+}
+
+#[test]
+fn a_deck_whose_needs_are_met_is_gone_into_deeper_until_nothing_comes_of_it() {
+    let mut night = Night::begins(vec![offer("siding:w", None), offer("plan", None), offer("lines", None)]);
+    night.says(&[want(PLAN, "siding", 1)]);
+    let line = |n: usize| fact(&format!("line:{n}"), LINE, "lines", &format!("Line {n}"));
+    let card = |n: usize| fact(&format!("card:{n}"), ENTRY, "plan", &format!("Card {n}"));
+    // All that it needs is there at the first look: what stands is gone into for three more, the plan first.
+    let all = [fact("siding:w", PLAN, "siding:w", "Two for two"), line(1), card(1), card(2), card(3)];
+    let words = cue(night.works(&all));
+    assert!(words.contains("The goal: Learn plan Go deeper than what stands."), "{words}");
+    assert!(words.contains("3 of 6 playbook entries that are proven on plan"), "{words}");
+    assert_eq!(night.run.goal, "plan/2");
+    // Both parts are gone into a second time before one is a third time; a line is a proven entry of its own part alone.
+    let words = cue(night.works(&[card(4), card(5), card(6)]));
+    assert!(night.run.goal == "lines/2" && words.contains("1 of 4 lines"), "{} {words}", night.run.goal);
+    cue(night.works(&[line(2), line(3), line(4)]));
+    assert_eq!(night.run.goal, "plan/3");
+    // Nothing more comes of the plan, and then of the lines: each is left, and the run is over with that written down.
+    cue(night.works(&[]));
+    cue(night.works(&[]));
+    assert_eq!((night.book.goals["plan/3"].state.as_str(), night.run.goal.as_str()), (DROPPED, "lines/3"));
+    cue(night.works(&[]));
+    let turn = night.works(&[]);
+    assert!(matches!(&turn, Turn::Over(why) if why.contains("6 done, 2 dropped")), "{turn:?}");
+}
+
+#[test]
+fn no_more_is_asked_for_than_a_goal_may_ask_for() {
+    let stands: Vec<Fact> = (0..48).map(|n| fact(&format!("line:{n}"), LINE, "lines", &format!("Line {n}"))).collect();
+    let done = Goal { state: DONE.into(), ..person(judge::proves("lines")) };
+    let of = |stands: &[Fact]| judge::deeper(&book(&[("lines", done.clone())]), &[offer("lines", None)], stands);
+    assert_eq!(of(&stands[..47]).map(|o| (o.part, o.proves)), Some(("lines/2".into(), vec![want(LINE, "lines", 50)])));
+    assert_eq!(of(&stands), None);
+    assert_eq!(judge::deeper(&book(&[]), &[offer("lines", None)], &[]), None, "it was not worked on yet");
+}
+
+#[test]
+fn an_answer_to_the_person_is_no_piece_of_work_that_came_to_nothing() {
+    let mut night = Night::begins(vec![offer("lines:a", None)]);
+    night.says(&[want(LINE, "lines:a", 3)]);
+    cue(night.works(&[]));
+    night.answers = true;
+    for _ in 0..3 {
+        let words = cue(night.works(&[]));
+        assert!(!words.contains("proved nothing new for the goal"), "{words}");
+    }
+    let goal = &night.book.goals["night:s"];
+    assert_eq!((goal.state.as_str(), goal.tried.len()), (OPEN, 1));
+    // Where it proved something all the same, that counts.
+    let words = cue(night.works(&[fact("line:1", LINE, "lines:a", "One")]));
+    assert!(words.starts_with("That work moved the goal: it is at 1 of 3."), "{words}");
+    let by = |by: &str| ChatTurn { by: by.into(), ..ChatTurn::user("Go", None, 1, Vec::new()) };
+    let answer = || ChatTurn::new(Role::Assistant, vec![Part::of_text("Yes.")], 2);
+    let turns = |who: &str| vec![by(""), answer(), by(who), answer()];
+    assert!(manager::answers(&turns(""), 2) && manager::answers(&turns("operator:claude"), 2));
+    assert!(!manager::answers(&turns(crew_carry_on::BY), 2) && !manager::answers(&turns(""), 0));
+}
+
+#[test]
+fn a_piece_the_app_closed_after_is_judged_once() {
+    let mut night = Night::begins(vec![offer("lines:a", None)]);
+    night.says(&[want(LINE, "lines:a", 3)]);
+    let was = night.run.clone();
+    cue(night.works(&[fact("line:1", LINE, "lines:a", "One")]));
+    let written = night.book.goals["night:s"].clone();
+    // The book was written and what the run works on was not.
+    night.run = was;
+    cue(night.works(&[]));
+    assert_eq!(night.book.goals["night:s"], written);
+    // Both were, and nothing was said since: the same words again, and no piece that did nothing.
+    let piece = Piece { at: night.at, run: "s".into(), ..piece(night.at) };
+    let (book, _, turn) = manager::after(&night.book, &night.run, &piece, &night.look, (night.run.turns, false));
+    assert_eq!(book.goals["night:s"], written);
+    assert!(cue(turn).starts_with("Go on with it."));
+}
+
+#[test]
+fn only_what_the_app_ran_or_compared_is_proven() {
+    let of = |kind: Kind, against: &str| Play { against_id: against.into(), ..play("p-1", kind, "Hold it", &["Bell"]) };
+    for state in
+        [BrainState::Said, BrainState::Shown, BrainState::Stale, BrainState::Contradicted, BrainState::Uncheckable]
+    {
+        assert_eq!(needs::entry(&of(Kind::Line, ""), state), None, "{state:?}");
+    }
+    let told = |kind, against, state| needs::entry(&of(kind, against), state).map(|f| (f.kind, f.of));
+    let is = |kind: &str, part: &str| Some((kind.to_string(), part.to_string()));
+    assert_eq!(told(Kind::Line, "", BrainState::Checked), is(LINE, "lines"));
+    assert_eq!(told(Kind::Decision, "", BrainState::Measured), is(ENTRY, "decisions"));
+    assert_eq!(told(Kind::Ruling, "", BrainState::Checked), is(ENTRY, "rulings"));
+    assert_eq!(told(Kind::Card, "", BrainState::Measured), is(ENTRY, "plan"));
+    assert_eq!(told(Kind::Line, "w-1", BrainState::Checked), is(LINE, "matchup:w-1"));
+    assert_eq!(told(Kind::Matchup, "w-1", BrainState::Measured), is(ENTRY, "matchup:w-1"));
+    let chapter = needs::chapter("c-1", "The plan");
+    assert_eq!((chapter.kind.as_str(), chapter.of.as_str()), (CHAPTER, "guide:c-1"));
+}
+
+#[test]
+fn a_siding_plan_counts_where_it_can_be_played() {
+    let ids = |from: i32, n: i32| (from..from + n).map(CardId).collect::<Vec<_>>();
+    let deck = Deck { main: ids(1, 40), extra: Vec::new(), side: ids(101, 15) };
+    let plan = |out: Vec<CardId>, into: Vec<CardId>| SidePlan { out, into, ..SidePlan::default() };
+    let against = |first: SidePlan, second: SidePlan| {
+        let matchup = Matchup {
+            id: "m-1".into(),
+            name: "Lanterns".into(),
+            deck_id: Some("w-1".into()),
+            first,
+            second,
+            ..Matchup::default()
+        };
+        needs::siding(&deck, &matchup, |_| Some(false))
+    };
+    let fine = || plan(ids(1, 2), ids(101, 2));
+    let kept = against(fine(), SidePlan::default()).expect("it can be played");
+    assert_eq!((kept.kind.as_str(), kept.of.as_str(), kept.says.as_str()), (PLAN, "siding:w-1", "against Lanterns"));
+    assert_eq!(against(SidePlan::default(), SidePlan::default()), None, "nothing moves");
+    let uneven = plan(ids(1, 2), ids(101, 1));
+    assert_eq!(against(fine(), uneven), None, "one turn's cannot be played");
+    let words = SidePlan { note: "Bring the bells in".into(), ..SidePlan::default() };
+    assert_eq!(against(words, SidePlan::default()), None, "words alone are no plan");
+    let not_there = plan(ids(1, 1), ids(500, 1));
+    assert_eq!(against(not_there, SidePlan::default()), None, "it is not in the Side Deck");
+}
+
+#[test]
+fn what_a_deck_needs_says_why_and_can_be_proven() {
+    let web = parts::WebDeck { id: "w-1".into(), name: "Lanterns".into(), share: 0.18, mine: false };
+    let all = parts::derive(&parts::Inputs { web: vec![web], ..parts::Inputs::new("deck-1") });
+    let offers = needs::offers(&all);
+    let ids: Vec<&str> = offers.iter().map(|o| o.part.as_str()).collect();
+    assert_eq!(ids, ["plan", "lines", "decisions", "matchup:w-1", "siding:w-1", "guide"]);
+    assert!(offers.iter().all(|o| !o.why.is_empty() && record::wanted(&o.proves).is_ok()));
+    assert_eq!(offers[3].why, "18 % of the field plays it.");
+    assert_eq!(offers[3].words, "Work out the matchup against Lanterns.");
+    assert_eq!(offers[5].proves, [want(CHAPTER, "guide", 3)]);
+    assert_eq!(offers[3].weight.as_ref().map(|w| w.often), Some(0.18));
+    assert!(manager::OPENING.contains("goal tool"));
+    assert!(manager::on_deck("deck-1").contains("deck-1"));
+    let tool = &goal_tools::all()[0];
+    assert_eq!(goal_tools::names(), [goal_tools::GOAL]);
+    // No conversation is offered it by itself, what it reads is reading, and what it says of a goal is a change.
+    assert!(ai_tools::offered(3).iter().all(|t| t.name != goal_tools::GOAL));
+    let asks = |action: &str| {
+        let mut asked = json::Object::default();
+        asked.put("action", json::Element::string(action));
+        tool_tiers::tiers_of(tool, Some(&asked))
+    };
+    assert_eq!(asks(goal_tools::READ), [ToolTier::Read]);
+    assert_eq!(asks(goal_tools::SUGGEST), [ToolTier::Write]);
+    assert!(goal_tools::PROOFS.iter().all(|kind| record::PROOFS.contains(kind)));
+    assert_eq!(manager::path("s 1"), "crews/s_1/goal.json");
+}
+
+#[test]
+fn a_night_works_on_the_goals_of_one_deck_and_no_other_run_does() {
+    let of = |name: &str| run_profile::preset(name, "ask", Some("deck-1"), None);
+    let scoped = |all: &[&str]| RunProfile { scope: all.iter().map(ToString::to_string).collect(), ..of(OVERNIGHT) };
+    assert_eq!(manager::works_on(&of(OVERNIGHT), Some("open")).as_deref(), Some("open"), "it may change everything");
+    assert_eq!(manager::works_on(&of(OVERNIGHT), None), None, "no deck is open");
+    assert_eq!(manager::works_on(&scoped(&["deck:deck-1", "notes:web:w"]), Some("open")).as_deref(), Some("deck-1"));
+    assert_eq!(manager::works_on(&scoped(&["deck:deck-1", "deck:deck-2"]), Some("open")), None);
+    assert_eq!(manager::works_on(&scoped(&["prep"]), Some("open")), None);
+    for name in [STUDY, FREE_HAND, LOOK_ONLY] {
+        assert_eq!(manager::works_on(&of(name), Some("deck-1")), None, "{name}");
+    }
+    let mut looks = of(OVERNIGHT);
+    looks.tiers.write = "off".into();
+    assert_eq!(manager::works_on(&looks, Some("deck-1")), None, "it may write nothing");
 }

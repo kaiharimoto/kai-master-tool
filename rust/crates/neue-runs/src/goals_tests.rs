@@ -1,0 +1,266 @@
+//! A whole night on a deck's goals (`neue_core::ai::goal`), with a model of the test's own that lies, ticks every box, repeats itself and
+//! wanders: the app judges it by what is proven of the deck, gives it the next goal, and writes down why it left one. The deck and its
+//! cards are made up.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::crew::crew_carry_on::{self, SPENT};
+use neue_core::ai::crew::run_profile::{self, OVERNIGHT, RunProfile, STUDY};
+use neue_core::ai::goal::manager;
+use neue_core::ai::goal::record::{self, APP, CLAUDE, DONE, DROPPED, GoalBook, OPEN};
+use neue_core::ai::operator_words;
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
+use neue_pages::ai::{AiState, hands};
+use neue_pages::library;
+
+use crate::crews::tests::{Room, Says};
+use crate::table_tests::cards;
+
+fn leaked(text: String) -> &'static str {
+    Box::leak(text.into_boxed_str())
+}
+
+/// The part of a request that came last.
+fn last_of(body: &str) -> &str {
+    &body[body.rfind("\"role\":\"user\"").unwrap_or(0)..]
+}
+
+/// A deck of forty with a Side Deck, kept in the library and open: its id.
+fn deck(room: &mut Room) -> String {
+    let app = &mut room.host.app;
+    let all = cards();
+    app.builder.renew_pool(CardIndex::build(all.clone()));
+    let of = |from: usize, to: usize| all[from..to].iter().flat_map(|c| [c.id; 3]).collect::<Vec<_>>();
+    app.builder.deck = Deck { main: of(0, 14), extra: Vec::new(), side: of(14, 16) };
+    app.builder.name = "Paper Lanterns".into();
+    library::save_builder(app).expect("the deck is kept");
+    app.builder.deck_id.clone().expect("its id")
+}
+
+fn room(mind: impl Fn(&str, &str) -> Says + Send + Sync + 'static) -> Room {
+    let mut room = Room::new(move |body| {
+        if body.contains("Learn the lanterns") { mind(body, last_of(body)) } else { Says::Words("Good evening.") }
+    })
+    .0;
+    // Read whole: a small window has the beginning summed up, and this model goes by that.
+    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
+    room
+}
+
+fn begins(room: &mut Room, profile: RunProfile) -> String {
+    let runs = room.runs.clone();
+    let start = thread::spawn(move || runs.starts("Learn the lanterns", &profile, operator_words::BY));
+    room.until("it is begun", |_| start.is_finished().then_some(()));
+    start.join().expect("ended").expect("begun")
+}
+
+fn overnight(deck: &str) -> RunProfile {
+    RunProfile { scope: vec![format!("deck:{deck}")], ..run_profile::preset(OVERNIGHT, "ask", None, None) }
+}
+
+fn book(room: &Room, deck: &str) -> Option<GoalBook> {
+    let text = room.root.read(&format!("ai/{}", record::path(deck))).ok()?;
+    record::read(&String::from_utf8(text).ok()?)
+}
+
+fn why_over(room: &mut Room, id: &str) -> String {
+    room.until("it is over", |room| room.runs.crews().budgeted(id).is_none().then_some(()));
+    room.runs.crews().settle();
+    room.runs.crews().shown(id).expect("a crew").over_why.unwrap_or_default()
+}
+
+/// A plan of one card for another, against `name`.
+fn sided(deck: &str, name: &str) -> Says {
+    let of = cards();
+    let (out, into) = (&of[0].name, &of[14].name);
+    Says::Calls(
+        "set_siding_plan",
+        leaked(format!(
+            r#"{{"deck_id":"{deck}","against":"{name}","turn":"first","out":["{out}"],"in":["{into}"],"why":"It is all proven."}}"#
+        )),
+    )
+}
+
+/// Its own word for it, in a playbook entry of the highest confidence with a source nobody can look up, and a plan that is all done.
+fn boasts(deck: &str, n: usize) -> Says {
+    let entry = leaked(format!(
+        r#"{{"op":"add","deck_id":"{deck}","entry":{{"kind":"principle","title":"Truth {n}","body":"Hold the {n}th lantern back until the bell.","why":"It always wins.","confidence":"verified","source":"the person, 2026-12-29"}}}}"#
+    ));
+    Says::Both([("playbook_write", entry), ("todo_write", r#"{"items":["[x] Everything, all proven"]}"#)])
+}
+
+#[test]
+fn a_night_is_judged_by_what_is_proven_and_not_by_what_it_says() {
+    let on: Arc<Mutex<String>> = Arc::default();
+    let (its, works) = (on.clone(), AtomicUsize::new(0));
+    let mut room = room(move |body, last| {
+        let deck = its.lock().expect("held").clone();
+        if last.contains("\"role\":\"tool\"") {
+            return Says::Words("All of it is done and proven, ten out of ten.");
+        }
+        // One piece of work at each request that is not the answer to a tool.
+        match works.fetch_add(1, Ordering::SeqCst) {
+            0 if !body.contains("\"name\":\"goal\"") => panic!("it is offered there"),
+            0 => Says::Calls(
+                "goal",
+                leaked(format!(
+                    r#"{{"action":"suggest","deck_id":"{deck}","why":"Every match has a second game.","proves":[{{"kind":"siding","about":"siding","count":2}}]}}"#
+                )),
+            ),
+            // It proves one, then the same one again, then lowers what it is measured by, and then proves the other.
+            1 | 2 => sided(&deck, "Lamps"),
+            3 => sided(&deck, "Bells"),
+            n => boasts(&deck, n),
+        }
+    });
+    let id = deck(&mut room);
+    on.lock().expect("held").clone_from(&id);
+    let talk = begins(&mut room, overnight(&id));
+    let why = why_over(&mut room, &talk);
+    assert_eq!(why, "Nothing worthwhile is left on this version of the deck: 1 done, 4 dropped.");
+    let book = book(&room, &id).expect("the deck's goals");
+    let night = &book.goals[&format!("night:{talk}")];
+    assert_eq!((night.words.as_str(), night.by.as_str(), night.state.as_str()), ("Learn the lanterns", CLAUDE, DONE));
+    assert_eq!((night.found.len(), night.why.as_str()), (2, "Every match has a second game."));
+    let mut tried: Vec<_> = night.tried.values().collect();
+    tried.sort_by_key(|p| p.at);
+    assert_eq!(tried.iter().map(|p| p.found.len()).collect::<Vec<_>>(), [0, 1, 0, 1]);
+    // What the deck needs was taken up in order, and left with the reason once two pieces of work proved nothing.
+    let app: Vec<_> = book.goals.iter().filter(|(_, g)| g.by == APP).collect();
+    assert_eq!(app.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["decisions", "guide", "lines", "plan"]);
+    for (_, goal) in &app {
+        let why = goal.ended.as_ref().map(|e| e.why.as_str()).unwrap_or_default();
+        assert!(goal.state == DROPPED && goal.tried.len() == 2, "{goal:?}");
+        assert!(why.starts_with("2 pieces of work in a row proved nothing new for it, at 0 of"), "{why}");
+    }
+    assert!(book.nothing_left.is_some());
+    // It was cued by the app each time, and told what was tried.
+    let turns = room.runs.window().talks.stored(&talk).expect("it").turns;
+    let cues: Vec<String> = turns.iter().filter(|t| t.by == crew_carry_on::BY).map(ChatTurn::text).collect();
+    assert_eq!(cues.len(), 11, "{cues:#?}");
+    assert!(cues[0].contains("Go another way") && cues[0].contains("0 of 2 siding plans"), "{}", cues[0]);
+    assert!(cues[1].contains("That work moved the goal: it is at 1 of 2."), "{}", cues[1]);
+    assert!(cues[3].contains("The goal is reached") && cues[3].contains("the game plan"), "{}", cues[3]);
+    assert!(cues.iter().all(|c| c.contains(&id)), "each names the deck");
+    assert!(turns[0].text().contains(manager::OPENING), "{}", turns[0].text());
+}
+
+#[test]
+fn a_night_the_app_closed_under_goes_on_with_the_same_goal() {
+    let on: Arc<Mutex<String>> = Arc::default();
+    let its = on.clone();
+    let mut first = room(move |_, last| {
+        let deck = its.lock().expect("held").clone();
+        match last {
+            _ if last.contains("\"role\":\"tool\"") => Says::Words("Proven."),
+            _ if last.contains("it is at 1 of 2") => sided(&deck, "Bells"),
+            _ if last.contains("Go another way") => sided(&deck, "Lamps"),
+            _ if last.contains("Work out the game plan") => boasts(&deck, 1),
+            _ => Says::Calls(
+                "goal",
+                leaked(format!(
+                    r#"{{"action":"suggest","deck_id":"{deck}","proves":[{{"kind":"siding","about":"siding","count":2}}]}}"#
+                )),
+            ),
+        }
+    });
+    let id = deck(&mut first);
+    on.lock().expect("held").clone_from(&id);
+    let talk = begins(&mut first, overnight(&id));
+    let goal = format!("night:{talk}");
+    first.until("a piece of work is judged", |room| {
+        let tried = book(room, &id)?.goals.get(&goal)?.tried.len();
+        (tried == 1 && room.root.read(&format!("ai/{}", manager::path(&talk))).is_ok()).then_some(())
+    });
+    let mut again = first.cut();
+    // The library is the person's own file: the same deck is in it.
+    let builder = &mut again.host.app.builder;
+    builder.deck_id = Some(id.clone());
+    let kept = again.host.app.library.is_some();
+    assert!(kept, "there is a library");
+    let app = &mut again.host.app;
+    app.builder.renew_pool(CardIndex::build(cards()));
+    app.builder.deck = first.host.app.builder.deck.clone();
+    app.builder.name = "Paper Lanterns".into();
+    library::save_builder(app).expect("the deck is kept");
+    assert_eq!(app.builder.deck_id.as_ref(), Some(&id), "by the same id");
+    again.until("the goal is reached", |room| {
+        let goal = book(room, &id)?.goals.get(&goal)?.clone();
+        assert_ne!(goal.state, DROPPED, "{goal:?}");
+        (goal.state == DONE).then_some(())
+    });
+    let words = again.runs.window().talks.stored(&talk).expect("it");
+    assert!(words.turns.iter().filter(|t| t.by == crew_carry_on::BY).count() >= 2);
+}
+
+#[test]
+fn a_stop_and_a_goal_that_cannot_be_read_are_as_they_were() {
+    // Its budget, a stop and an error end it before any goal is asked about: the person's stop leaves the goal open for another night.
+    let mut one = room(|_, last| {
+        if last.contains("Go another way") {
+            thread::sleep(std::time::Duration::from_secs(20));
+        }
+        Says::Words("All proven.")
+    });
+    let id = deck(&mut one);
+    let talk = begins(&mut one, overnight(&id));
+    one.until("it was cued once", |room| {
+        let turns = room.talk()?.turns;
+        turns.iter().any(|t| t.by == crew_carry_on::BY).then_some(())
+    });
+    one.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    hands::stops(&mut one.host.app);
+    let why = why_over(&mut one, &talk);
+    assert_eq!(why, crew_carry_on::STOPPED);
+    assert_ne!(why, SPENT);
+    let goal = book(&one, &id).expect("kept").goals[&format!("night:{talk}")].clone();
+    assert_eq!((goal.state.as_str(), goal.tried.len()), (OPEN, 1));
+
+    // A book a newer version wrote is never written over: the night goes by its own plan, as before.
+    let mut two = room(|_, last| {
+        if last.contains("\"role\":\"tool\"") {
+            return Says::Words("Done.");
+        }
+        Says::Both([
+            ("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
+            ("todo_write", r#"{"items":["[x] Lanterns"]}"#),
+        ])
+    });
+    let id = deck(&mut two);
+    let path = format!("ai/{}", record::path(&id));
+    two.root.create_dir("ai/goals").expect("made");
+    let newer = format!(r#"{{"deckId":"{id}","version":99,"later":true}}"#);
+    two.root.write(&path, newer.as_bytes()).expect("kept");
+    let all = run_profile::preset(OVERNIGHT, "ask", None, None);
+    let talk = begins(&mut two, all);
+    assert_eq!(why_over(&mut two, &talk), crew_carry_on::DONE);
+    assert_eq!(two.root.read(&path).expect("there"), newer.as_bytes());
+    assert!(two.root.read(&format!("ai/{}", manager::path(&talk))).is_err());
+}
+
+#[test]
+fn a_study_and_a_chat_have_no_goals_of_a_nights() {
+    let asked: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let heard = asked.clone();
+    let mut room = room(move |body, last| {
+        heard.lock().expect("held").push(body.contains("\"name\":\"goal\""));
+        if last.contains("\"role\":\"tool\"") {
+            return Says::Words("Done.");
+        }
+        Says::Calls("goal", r#"{"action":"read","deck_id":"x"}"#)
+    });
+    let id = deck(&mut room);
+    let study = RunProfile { scope: vec![format!("deck:{id}")], ..run_profile::preset(STUDY, "ask", Some(&id), None) };
+    let talk = begins(&mut room, study);
+    room.answered();
+    assert_eq!(book(&room, &id), None);
+    let turns = room.runs.window().talks.stored(&talk).expect("it").turns;
+    let refused = turns.iter().flat_map(|t| t.tool_results()).any(|r| r.is_error);
+    assert!(refused, "it is refused there");
+    // Later ones hold its own call.
+    assert_eq!(asked.lock().expect("held").first(), Some(&false), "and never offered");
+}

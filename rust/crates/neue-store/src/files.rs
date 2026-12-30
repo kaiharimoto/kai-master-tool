@@ -22,7 +22,7 @@ use neue_core::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, ro
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::feedback;
-use neue_core::ai::goal::record;
+use neue_core::ai::goal::{manager, record};
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::predict::predictions;
 use neue_core::ai::proposals::proposals;
@@ -122,6 +122,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/replays/library.json", Whole, |t| replay_library::write_index(&replay_library::read_index(Some(t))).ok()),
     ("ai/seminars/*/*.json", Whole, |t| seminar_codec::write(&seminar_codec::read(Some(t))?).ok()),
     ("ai/crews/*/log-*.jsonl", Lines, |t| Some(lines(t, |one| crew_log::line(crew_log::read(one).first()?).ok()))),
+    ("ai/crews/*/goal.json", Whole, |t| Some(manager::write(&manager::read(t)?))),
     ("ai/crews/*/wrote.json", Whole, |t| crew_review::write(&crew_review::read(Some(t))).ok()),
     ("ai/crewhistory/ended-*.jsonl", Lines, |t| {
         Some(lines(t, |one| crew_clearing::line_of(crew_clearing::read(one).first()?).ok()))
