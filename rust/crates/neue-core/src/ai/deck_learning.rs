@@ -6,6 +6,7 @@
 //!
 //! Parity lane: `ai-words`.
 
+use crate::ai::better::skill_versions;
 use crate::ai::brain::brain_checks;
 use crate::ai::brain::sleep::sleep;
 use crate::ai::code::code_package;
@@ -116,7 +117,7 @@ pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
 }
 
 /// `DeckLearning.FORGOTTEN`: the folders under `<data>/ai/` that Forget everything empties.
-pub const FORGOTTEN: [&str; 21] = [
+pub const FORGOTTEN: [&str; 22] = [
     "decks",
     "guides",
     "reports",
@@ -138,6 +139,7 @@ pub const FORGOTTEN: [&str; 21] = [
     rule::FOLDER,
     record::FOLDER,
     night::FOLDER,
+    skill_versions::FOLDER,
 ];
 
 /// `DeckLearning.outside(deckId)`: the deck's files outside `<data>/ai/` that Ai's learning reads: its combos.

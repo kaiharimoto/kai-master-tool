@@ -9,16 +9,19 @@ mod read;
 mod ruled;
 mod sleep;
 mod supported;
+mod versions;
 
 use std::cell::Cell;
 use std::collections::HashMap;
 
+use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::deck_learning;
 use neue_core::ai::lint::rule;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
 use neue_core::ai::skills::skills;
+use neue_core::ai::text::chat_markdown::Block;
 use neue_core::duel::matches::series::nights;
 use neue_core::kotlin;
 use neue_core::shootout::store::shootout_paths;
@@ -31,11 +34,13 @@ use neue_profile::{DataRoot, halves};
 
 use self::brain::Brain;
 use self::read::File;
+use self::versions::Versions;
 use super::answer::{CARD, Sheet};
 use super::apart;
 use super::cards::Names;
 use super::lazy::Lazy;
 use super::review;
+use super::skill_files;
 use super::state::AiState;
 use crate::ai::hands;
 use crate::desk::Input;
@@ -62,6 +67,8 @@ const SAVE: &str = "ai:memory:save";
 const CLOSE: &str = "ai:memory:close";
 /// The file as the document it is: a deck's teaching notes, or the person's profile.
 const DOCUMENT: &str = "ai:memory:document";
+/// A skill's earlier texts in the place of the one in force.
+const VERSIONS: &str = "ai:memory:versions";
 /// The boxes that scroll: the files, the one read, and the one written in.
 const FILES: &str = "scroll:dialog:memory:files";
 const READING: &str = "scroll:dialog:memory:reading";
@@ -138,6 +145,12 @@ pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, te
     };
     if is_entries(path) && now.as_deref().is_some_and(alone) {
         return Err(CHANGED.into());
+    }
+    if let Some(name) = skill_files::named(path) {
+        let text = if text.is_empty() { "\n" } else { text };
+        let (by, how) = (skill_versions::PERSON, skill_versions::WROTE);
+        let at = crate::library::now();
+        return skill_files::change(root, name, &Change { at, by, how, text: Some(text), ..Change::default() });
     }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
@@ -222,6 +235,10 @@ pub(super) struct Memory {
     unread: Option<String>,
     work: Option<Work<Result<File, String>>>,
     brain: Option<Brain>,
+    /// What the skill open has been.
+    versions: Option<Versions>,
+    /// The skills that were taken away, by their paths.
+    away: Vec<String>,
     waker: Waker,
     editing: bool,
     /// Which page of a very large file is edited.
@@ -251,6 +268,8 @@ impl Memory {
             unread: None,
             work: None,
             brain: None,
+            versions: None,
+            away: Vec::new(),
             waker: app.waker.clone(),
             editing: false,
             page: 0,
@@ -270,12 +289,14 @@ impl Memory {
     /// The file at `path` opened.
     fn turn(&mut self, app: &App, path: &str) {
         self.path = path.to_string();
-        (self.editing, self.page, self.list) = (false, 0, Lazy::default());
+        (self.editing, self.page, self.list, self.versions) = (false, 0, Lazy::default(), None);
         self.look(app);
     }
 
     /// Everything read again.
     fn look(&mut self, app: &App) {
+        let away = app.folder.as_ref().map(skill_files::taken_away).unwrap_or_default();
+        self.away = away.into_iter().map(|name| format!("skills/{name}/SKILL.md")).collect();
         self.groups = app.folder.as_ref().map(|root| self.grouped(app, root)).unwrap_or_default();
         (self.typed, self.writing, self.file, self.unread, self.brain) = (None, None, None, None, None);
         self.warned = false;
@@ -285,6 +306,10 @@ impl Memory {
         if let Some(deck) = self.path.strip_prefix(KNOWN) {
             self.brain = Some(Brain::of(app, deck));
             return;
+        }
+        if let Some(name) = skill_files::named(&self.path) {
+            let shown = self.versions.as_ref().map_or(self.away.contains(&self.path), |of| of.showing);
+            self.versions = Some(Versions::of(app, &root, name, shown));
         }
         let (path, name) = (self.path.clone(), app.assistant().to_string());
         // Off the frame thread: a guide has no cap.
@@ -341,6 +366,7 @@ impl Memory {
             ("Deck notes", decks(all("decks", ".md"))),
             ("Webs", all("webs", ".md")),
             ("Skills it wrote", wrote.filter(there).collect()),
+            ("Skills taken away", self.away.clone()),
         ];
         groups.into_iter().filter(|(_, files)| !files.is_empty()).collect()
     }
@@ -387,6 +413,12 @@ impl Memory {
             return true;
         }
         false
+    }
+
+    fn shows_versions(&mut self, on: bool) {
+        if let Some(of) = &mut self.versions {
+            of.showing = on;
+        }
     }
 
     /// The keys put in the words, the caret at their end.
@@ -461,7 +493,9 @@ impl Memory {
         let mut head = vec![Node::column(0, Bias::START, names).weighted(1.0, true)];
         if self.brain.is_none() {
             let word = |words, name, on: bool| kit.chosen_word(words, on, on).pressing(Press::new(name));
-            let ways = vec![word("Read", READ, !self.editing), word("Edit", EDIT, self.editing)];
+            let shown = self.versions.as_ref().is_some_and(|of| of.showing);
+            let mut ways = vec![word("Read", READ, !self.editing && !shown), word("Edit", EDIT, self.editing)];
+            ways.extend(self.versions.as_ref().map(|_| word("Versions", VERSIONS, shown)));
             head.push(Node::row(0, Bias::CENTER, ways));
         }
         Node::row(kit.px(12.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)
@@ -521,6 +555,16 @@ impl Memory {
             let words = format!("Empty: {name} writes here as it learns, or switch to Edit and write it yourself.");
             return kit.words(&words, false, true).with(Modifier::Padding(0, kit.px(8.0), 0, 0));
         }
+        let (edge, last) = (kit.px(8.0), file.blocks.len() - 1);
+        let row = |at: usize| {
+            let (over, under) = (if at == 0 { edge } else { 0 }, if at == last { edge } else { 0 });
+            self.laid(kit, app, &file.blocks[at..=at], size.0).outside(vec![Modifier::Padding(0, over, 0, under)])
+        };
+        self.list.draw((kit, READING), size, (file.blocks.len(), edge), row)
+    }
+
+    /// Blocks as an answer's are drawn, `width` pixels wide.
+    fn laid(&self, kit: &Kit, app: &App, blocks: &[Block], width: i32) -> Node {
         let sheet = Sheet {
             kit,
             pool: &app.builder.cards,
@@ -529,17 +573,14 @@ impl Memory {
             corner: &|card| app.builder.listed(card),
             phone: app.builder.form.phone(),
         };
-        let (edge, last) = (kit.px(8.0), file.blocks.len() - 1);
-        let row = |at: usize| {
-            let (over, under) = (if at == 0 { edge } else { 0 }, if at == last { edge } else { 0 });
-            sheet.blocks(&file.blocks[at..=at], size.0).outside(vec![Modifier::Padding(0, over, 0, under)])
-        };
-        self.list.draw((kit, READING), size, (file.blocks.len(), edge), row)
+        sheet.blocks(blocks, width)
     }
 
     /// The file open, in `width` × `height` pixels.
     fn pane(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         let mut parts = vec![self.head(kit, app)];
+        let showing = self.versions.as_ref().filter(|of| of.showing);
+        parts.extend(self.versions.as_ref().filter(|of| !of.showing).and_then(|of| of.moved(kit)));
         let paged = self.file.as_ref().filter(|file| self.editing && file.paged());
         parts.extend(paged.map(|file| self.paging(kit, file)));
         let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(width, 0) };
@@ -548,7 +589,7 @@ impl Memory {
         // Kotlin's is never under 140 dp, and its foot, with the caret, is out of sight on a phone lying down.
         let tall = (height - taken).min(kit.px(PANE)).max(kit.px(tokens().grid.line as f32));
         let size = (width, tall);
-        parts.push(match (&self.brain, &self.file, &self.unread) {
+        let own = || match (&self.brain, &self.file, &self.unread) {
             (Some(brain), ..) => brain.draw(kit, app, size, self.writing.as_ref()),
             (_, _, Some(why)) => {
                 kit.words(&format!("This file cannot be read, and nothing is written over it: {why}"), false, false)
@@ -556,7 +597,10 @@ impl Memory {
             (_, None, None) => kit.words("Reading\u{2026}", false, true).with(Modifier::HeightIn(tall, INFINITY)),
             (_, Some(_), None) if self.editing => self.written(kit, size),
             (_, Some(file), None) => self.document(kit, app, file, size),
-        });
+        };
+        parts.push(
+            showing.map_or_else(own, |of| of.draw(kit, app, size, &|blocks| self.laid(kit, app, blocks, size.0))),
+        );
         Node::column(gap, Bias::START, parts).with(Modifier::Width(width))
     }
 }
@@ -679,10 +723,27 @@ impl Dialog for Memory {
             }
             return After::Stays;
         }
+        if name.starts_with(versions::OWN) {
+            if self.leaves(app)
+                && let Some(of) = &mut self.versions
+                && of.chose(app, name)
+            {
+                self.look(app);
+            }
+            return After::Stays;
+        }
         match name {
-            READ if self.save(app) => self.editing = false,
+            READ if self.save(app) => {
+                self.editing = false;
+                self.shows_versions(false);
+            }
+            VERSIONS if self.save(app) => {
+                self.editing = false;
+                self.shows_versions(true);
+            }
             EDIT => {
                 self.editing = true;
+                self.shows_versions(false);
                 self.write();
             }
             TEXT => self.write(),
@@ -740,6 +801,7 @@ impl Dialog for Memory {
         match list {
             READING => Some(self.list.scrolled(pixels)),
             brain::ITEMS => self.brain.as_ref().map(|brain| brain.scrolled(pixels)),
+            versions::ROWS => self.versions.as_ref().map(|of| of.scrolled(pixels)),
             WRITING => {
                 let was = self.down.get();
                 self.down.set((was + pixels.round() as i32).clamp(0, self.most.get()));
@@ -751,6 +813,7 @@ impl Dialog for Memory {
 
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         let brain = self.brain.as_mut().is_some_and(|brain| brain.hears(app));
+        let brain = self.versions.as_mut().is_some_and(Versions::hears) || brain;
         let Some(work) = &self.work else { return brain };
         match work.next() {
             None => return brain,

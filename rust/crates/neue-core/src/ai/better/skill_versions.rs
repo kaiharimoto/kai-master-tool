@@ -162,6 +162,28 @@ pub fn write(version: &Version) -> Result<String, Failure> {
     kotlinx::encode(version, &JSON)
 }
 
+/// What was done, in words, `ai` being what the assistant is called.
+#[must_use]
+pub fn words(version: &Version, ai: &str) -> String {
+    let who = match version.by.as_str() {
+        AI => ai.to_string(),
+        CREW => format!("An agent of {ai}'s"),
+        CLAUDE => "Claude, for you,".to_string(),
+        PERSON => "You".to_string(),
+        // An undone write's record does not say which of the two undid it.
+        "" if version.how == BACK => "You or Claude".to_string(),
+        _ => "Another version of the app".to_string(),
+    };
+    match (version.how.as_str(), &version.text) {
+        (FOUND, _) => "It was there already. Who wrote it was not kept".to_string(),
+        (SHIPPED, _) => "The app's own".to_string(),
+        (KEPT, _) => format!("{who} kept it, though the app's own had changed"),
+        (BACK, Some(_)) => format!("{who} went back to an earlier text"),
+        (_, None) => format!("{who} took it away"),
+        _ => format!("{who} wrote it"),
+    }
+}
+
 /// What a version is called: when it was, and what it says, so that no two devices ever give one name to two.
 fn id(version: &Version) -> String {
     format!("{}-{}", version.at, crate::ai::take(&print(&write(version).unwrap_or_default()), 12))
@@ -241,7 +263,10 @@ impl History {
         }
         // Written over Ai's own text it still stands in place of what that stood in place of: nobody has looked at a newer one of the app's.
         // So it does once Ai's was taken away and is written again, but where the person took it away and so took the app's.
+        // One put back stands in place of what it did.
+        let back = change.text.filter(|_| change.how == BACK).and_then(|text| before.in_force(text));
         let held = match was {
+            _ if back.is_some() => back,
             Some(was) => before.in_force(was),
             None => before.versions().into_iter().find(|(_, v)| v.by != APP),
         };

@@ -385,6 +385,8 @@ impl Work {
         let has_data = decks || self.root.read("ai/MEMORY.md").is_ok();
         // Only the newest is read, but where a clock was ahead of this one (B1070).
         let now = (self.clock)();
+        // Before a backup is made, so that it holds them: a skill Ai wrote before its texts were kept is held to the app's own of today.
+        crate::ai::skill_files::settle(&self.root, now);
         let mut made_at = files(&self.root).into_iter().map(|file| Backups::bare_entry(&self.root, file).manifest.at);
         let last_at = made_at.find(|at| *at <= now);
         match rules::due(from, &self.version, last_at, now, has_data) {
@@ -440,6 +442,8 @@ impl Work {
         // Without one of how things are, nothing is put over them.
         *self.came_from.lock().unwrap_or_else(PoisonError::into_inner) = Some(name.to_string());
         let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(LAST, name.as_bytes()));
+        // What the backup writes over is kept beside it, as everything else that changes a skill keeps it.
+        crate::ai::skill_files::settle(&self.root, (self.clock)());
         let kept = self.write_and("Before restoring", false);
         kept.map_err(|unmade| failed(if unmade.full { NO_ROOM } else { NOT_KEPT }))?;
         self.say(Told::Working(Some(RESTORING)));
