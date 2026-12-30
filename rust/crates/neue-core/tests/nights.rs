@@ -75,6 +75,8 @@ fn a_night_is_played_only_where_the_search_reads_something_else() {
     assert_eq!(nights::asks(None, &was), Asks::First);
     let mut same = known(2, "d", &[("b", 2), ("a", 1)]);
     same.lines[0].title = "Another name".into();
+    // Told twice it is one line.
+    same.lines.push(line("b2", 2));
     assert_eq!(nights::asks(Some(&was), &same), Asks::Same);
     assert_eq!(nights::asks(Some(&was), &known(2, "d", &[("a", 1)])), Asks::Night, "a line lost is a change too");
     assert_eq!(nights::asks(Some(&was), &known(2, "edited", &[("a", 1)])), Asks::Changed);
@@ -151,7 +153,7 @@ fn a_run_with_a_deal_left_has_no_answer() {
     let night = n.judges(9).expect("judged");
     assert_eq!((night.ahead, night.behind, night.even, night.won_before, night.won_after), (8, 1, 3, 4, 11));
     assert_eq!((night.came.as_slice(), night.went.is_empty()), (["Line b".to_string()].as_slice(), true));
-    assert_eq!(n.base.as_ref().map(|b| b.lines.len()), Some(2));
+    assert_eq!((n.base.as_ref().map(|b| b.lines.len()), &n.weighed), (Some(2), &None));
     assert_eq!((n.last(), &n.running), (Some(&night), &None));
     for at in 100..200 {
         n.running = Some(UnderWay { at, ..run(1, 1, 1) });
@@ -163,19 +165,24 @@ fn a_run_with_a_deal_left_has_no_answer() {
 /// What is said has its count and its range, and a "not shown" says that it is no gain.
 #[test]
 fn an_answer_is_said_with_its_count_and_range() {
-    let words = |ahead, behind, even| nights::judged(&run(ahead, behind, even), 9).expect("judged").words();
+    let words = |ahead, behind, even| {
+        nights::judged(&run(ahead, behind, even), 9).expect("judged").words(&|at| format!("day {at}"))
+    };
     assert_eq!(
         words(9, 1, 38),
-        "Better: over the same 48 deals, with what Ai knows now the deck did better on 9, worse on 1 and alike on 38. Where they \
+        "Better: over the same 48 deals, with what Ai knows now the deck did better on 9, worse on 1 and alike on 38 than with what it \
+         knew on day 1. Where they \
          differed it was ahead in 90 % (95 % range 55 to 100 %)."
     );
     let not = words(3, 2, 43);
     assert!(
-        not.starts_with("Not shown: ") && not.ends_with("(95 % range 15 to 95 %). That is no gain and no loss."),
+        not.starts_with("Not shown: ")
+            && not.contains("(95 % range 15 to 95 %). That is no gain and no loss: ")
+            && not.ends_with("held against the same day."),
         "{not}"
     );
     let none = words(0, 0, 48);
-    assert!(none.ends_with("No deal ended otherwise than before. That is no gain and no loss."), "{none}");
+    assert!(none.contains("No deal ended otherwise than before. That is no gain and no loss: "), "{none}");
 }
 
 /// What it lost, by opponent and turn, the most first, with the games themselves: somebody chooses what to study by it.
@@ -191,6 +198,67 @@ fn lost_games_are_told_by_opponent_and_turn() {
     let of: Vec<_> = night.losses[1].games.iter().map(|g| (g.seed, g.opener, g.game, g.turns)).collect();
     assert_eq!(of, [(0, 0, 2, 5), (2, 0, 2, 5), (4, 0, 2, 5)]);
     assert!(nights::judged(&run(3, 0, 3), 9).expect("judged").losses.is_empty());
+    // One that was lost before too turned nothing.
+    let mut lost = run(0, 1, 0);
+    lost.deals[0].before = games(LOST);
+    let night = nights::judged(&lost, 9).expect("judged");
+    let told: Vec<_> = night.losses.iter().map(|l| (l.lost, l.turned)).collect();
+    assert_eq!((night.even, told), (1, vec![(1, 0), (1, 0)]));
+}
+
+/// A draw is worse than a match won and better than one lost.
+#[test]
+fn a_draw_is_neither_won_nor_lost() {
+    let mut drawn = run(0, 0, 4);
+    let ends = [(WON, None), (None, LOST), (LOST, None), (None, WON)];
+    for (deal, (before, after)) in drawn.deals.iter_mut().zip(ends) {
+        (deal.before, deal.after) = (games(before), games(after));
+    }
+    let night = nights::judged(&drawn, 9).expect("judged");
+    assert_eq!((night.ahead, night.behind, night.even, night.won_before, night.won_after), (2, 2, 0, 1, 1));
+}
+
+/// A change too small to show in one night is weighed again with what comes next, and never by itself: ten of them would else be ten
+/// times nothing.
+#[test]
+fn what_did_not_show_is_weighed_with_the_next() {
+    let (field, prints) = field();
+    let first = known(1, "d", &[("a", 1)]);
+    let mut n = Nights { base: Some(first.clone()), ..Nights::default() };
+    let plays = |n: &mut Nights, now: &Knowledge, ends: UnderWay| {
+        let run = n.declares(now, "s", &field, &prints).expect("a run");
+        run.deals = ends.deals;
+        n.judges(now.at + 1).expect("judged")
+    };
+    let second = known(2, "d", &[("a", 1), ("b", 2)]);
+    assert_eq!(n.takes(&second), Asks::Night);
+    assert_eq!(plays(&mut n, &second, run(3, 1, 4)).says(), Answer::NotShown);
+    assert_eq!((n.base.as_ref(), n.weighed.as_ref()), (Some(&first), Some(&second)));
+    assert_eq!(n.takes(&Knowledge { at: 3, ..second.clone() }), Asks::Same, "not again by itself");
+    let third = known(4, "d", &[("a", 1), ("b", 2), ("c", 3)]);
+    assert_eq!(n.takes(&third), Asks::Night);
+    let night = plays(&mut n, &third, run(9, 0, 4));
+    assert_eq!((night.says(), night.since, night.came.len()), (Answer::Better, 1, 2), "both, since the first");
+    assert_eq!((n.base.as_ref(), n.weighed.as_ref()), (Some(&third), None));
+}
+
+/// An edit takes every line's proof with it. Proved again, one by one, they are what was known all along; one that was never there is news.
+#[test]
+fn lines_proved_again_after_an_edit_are_no_news() {
+    let (field, prints) = field();
+    let mut n = Nights { base: Some(known(1, "d", &[("a", 1), ("b", 2)])), ..Nights::default() };
+    let at = |at, lines: &[(&str, i32)]| known(at, "edited", lines);
+    assert_eq!(n.takes(&at(2, &[])), Asks::Changed);
+    assert_eq!(n.takes(&at(3, &[("a", 1)])), Asks::Same);
+    let news = at(4, &[("a", 1), ("c", 3)]);
+    assert_eq!(n.takes(&news), Asks::Night);
+    assert_eq!(n.declares(&news, "s", &field, &prints).map(|r| r.before.lines.len()), Some(1));
+    // Another comes back in the middle of a run: the run was held against too little.
+    let more = at(5, &[("a", 1), ("c", 3), ("b", 2)]);
+    assert_eq!(n.takes(&more), Asks::Night);
+    let run = n.declares(&more, "s", &field, &prints).expect("another");
+    assert_eq!((run.before.lines.len(), run.after.lines.len()), (2, 3));
+    assert_eq!(n.declared, 2);
 }
 
 /// Kept and read again as it was; what a later build adds is passed by, and what does not read is nothing to write over.

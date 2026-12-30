@@ -24,7 +24,6 @@ use neue_core::duel::matches::series::night_rest::{LOOK_MS, Rest};
 use neue_core::duel::matches::series::nights::{self, Asks, Knowledge, Night, NightLine, Nights, Seats, Switch};
 use neue_core::duel::search::playbook_order::LineHint;
 use neue_core::duel::search::seat_door::DoorPlayer;
-use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
@@ -267,6 +266,26 @@ fn print_of(deck: &SeriesDeck) -> String {
     sha1::of(of.into_iter().chain(sided).map(words).collect::<Vec<_>>().join("|").into_bytes())
 }
 
+/// `nights` written, unless the run was let go of: a deck deleted meanwhile lets go of it first, under the same lock, and nothing of it is
+/// begun again.
+fn keeps(root: &DataRoot, nights: &Nights, asked: &Asked, books: &BookLock) -> Result<(), String> {
+    books.with(|| {
+        if asked.stopped() {
+            return Ok(());
+        }
+        to_disk(root, &nights::path(&nights.deck), &nights::write(nights))
+    })
+}
+
+/// How a run is played, by which one put aside is told from another: the search, the app's version, and the effects of every card in
+/// it as they are written now.
+fn played_by(input: &Input, version: &str, kit: &GoldfishKit) -> String {
+    let decks = std::iter::once(&input.mine).chain(input.field.iter().map(|o| &o.deck));
+    let cards: Vec<i32> =
+        decks.flat_map(|d| [&d.deck.main, &d.deck.extra, &d.deck.side].into_iter().flatten()).map(|c| c.0).collect();
+    format!("{} {version} {}", input.version.name(), kit.library(&cards))
+}
+
 /// The deck's night: what is known now taken in, and where that is something new to the search, every deal that is left played, and
 /// judged after the last.
 fn played(input: &Input, asked: &Asked, tell: &Tell<Told>, desk: &Desk, sits: &Sits) -> Result<(), String> {
@@ -275,20 +294,12 @@ fn played(input: &Input, asked: &Asked, tell: &Tell<Told>, desk: &Desk, sits: &S
     let (kit, pool) = (effects::kit(Some(root), &input.cards), Arc::clone(&input.cards));
     let now = known(input, &kit, &pool);
     let mut nights = was.clone().unwrap_or_else(|| Nights { deck: input.deck.clone(), ..Nights::default() });
-    // A deck deleted meanwhile has let go of this run first, and is not begun again.
-    let writes = |nights: &Nights| {
-        desk.books.with(|| {
-            if asked.stopped() {
-                return Ok(());
-            }
-            to_disk(root, &nights::path(&input.deck), &nights::write(nights))
-        })
-    };
+    let writes = |nights: &Nights| keeps(root, nights, asked, &desk.books);
     if nights.takes(&now) != Asks::Night {
         return if was.as_ref() == Some(&nights) { Ok(()) } else { writes(&nights) };
     }
     let prints: Vec<String> = input.field.iter().map(|o| print_of(&o.deck)).collect();
-    let search = kotlin::trim(&format!("{} {}", input.version.name(), desk.version)).to_string();
+    let search = played_by(input, &desk.version, &kit);
     if nights.declares(&now, &search, &input.field, &prints).is_none() {
         return Ok(());
     }
@@ -454,7 +465,7 @@ pub(super) fn draw(kit: &Kit, app: &App) -> Vec<Node> {
         Some(Shown { kept: Err(why), .. }) => parts.push(said(why)),
         Some(Shown { kept: Ok(kept), .. }) => match kept.as_ref().and_then(Nights::last) {
             Some(night) => {
-                parts.push(said(&format!("{}. {}", trust::day(app, night.at), night.words())));
+                parts.push(said(&format!("{}. {}", trust::day(app, night.at), night.words(&|at| trust::day(app, at)))));
                 parts.extend(lost(night).map(|words| quiet(&words)));
             }
             None => parts.push(quiet(&format!(
@@ -569,6 +580,49 @@ mod tests {
                 other => return other,
             }
         }
+    }
+
+    /// The one thing between a deal that has just ended and the folder of a deck deleted that moment.
+    #[test]
+    fn a_run_let_go_of_writes_nothing() {
+        let folder = neue_profile::DataRoot::scratch().expect("a folder");
+        let root = folder.root().clone();
+        let nights = Nights { deck: "d".into(), ..Nights::default() };
+        for stopped in [true, false] {
+            let (root, nights) = (root.clone(), nights.clone());
+            let work = Work::begin("a test", Waker::default(), move |asked, tell: &Tell<()>| {
+                while stopped && !asked.stopped() {
+                    std::thread::yield_now();
+                }
+                keeps(&root, &nights, asked, &BookLock::default()).expect("kept, or let be");
+                tell.say(());
+            });
+            let work = work.expect("begun");
+            if stopped {
+                work.stop();
+            }
+            assert!(matches!(work.wait(), Came::Found(())));
+            assert_eq!(kept(folder.root(), "d").expect("read").is_none(), stopped);
+        }
+    }
+
+    /// Another version of the app, or an effect written or taken back meanwhile, plays otherwise.
+    #[test]
+    fn a_run_is_told_by_the_effects_it_is_played_with() {
+        use neue_core::duel::effects::fx_ref;
+        let folder = neue_profile::DataRoot::scratch().expect("a folder");
+        let input = input(folder.root(), &[1]);
+        let mine = neue_core::duel::search::ladder::bench::decks().remove(0);
+        let main = mine.main.iter().map(|c| CardId(*c)).collect();
+        let deck = Deck { main, ..Deck::default() };
+        let input = Input { mine: SeriesDeck { deck, ..input.mine.clone() }, ..input };
+        let cards = fx_ref::cards();
+        let scripts: Vec<_> = cards.iter().filter_map(|c| fx_ref::script_of(c.id.0)).collect();
+        let held = |s: &&neue_core::duel::effects::card_script::CardScript| s.card != mine.main[0];
+        let fewer: Vec<_> = scripts.iter().filter(held).cloned().collect();
+        let [all, less] = [&scripts, &fewer].map(|of| GoldfishKit::of(of, &cards));
+        assert_ne!(played_by(&input, "1.0", &all), played_by(&input, "1.0", &less));
+        assert_ne!(played_by(&input, "1.0", &all), played_by(&input, "1.1", &all));
     }
 
     /// While another program is at something heavy no deal is played, and the one it came in the middle of counts for nothing;
