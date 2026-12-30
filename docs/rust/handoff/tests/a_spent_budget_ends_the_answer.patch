@@ -1,0 +1,1034 @@
+From 0b393c41371b28a4482ab9a17729767a5cf47b39 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 18:42:32 +0000
+Subject: [PATCH] An orchestrator told that its budget is spent has one round
+ to write in
+
+B1441. Once calls of its were refused because the budget is spent, or could
+not be read, one more round is asked for. If that asks for tools again, the
+answer ends there: what it wrote stays, a sentence of the app's says why, and
+the supervisor cues it no more, nor after a restart. The tools are still
+offered in that round. A plan's command-line app is counted by its messages,
+several refused calls of one being one; one that says nothing between its
+calls is ended after twelve. Without a budget the loop is as it was.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mRxU5fRjrGU6aaTYAA
+---
+ rust/crates/neue-ai/src/cli_backend.rs        |  68 ++++++++-
+ rust/crates/neue-ai/src/crews/asked.rs        |  23 +++
+ rust/crates/neue-ai/src/crews/carry_on.rs     |   8 +-
+ rust/crates/neue-ai/src/crews/running.rs      |   5 +-
+ rust/crates/neue-ai/src/talk.rs               |  17 ++-
+ rust/crates/neue-ai/tests/cli_backend.rs      | 105 +++++++++++++-
+ rust/crates/neue-ai/tests/crew_root.rs        |  21 +++
+ rust/crates/neue-core/src/ai/agent_loop.rs    | 131 ++++++++++++++++++
+ rust/crates/neue-core/src/ai/cli/codex.rs     |   9 ++
+ .../neue-core/src/ai/crew/crew_carry_on.rs    |   8 ++
+ rust/crates/neue-core/src/ai/held.rs          |   6 +-
+ rust/crates/neue-core/src/ai/withheld.rs      |   6 +-
+ rust/crates/neue-lanes/tests/coverage.rs      |   3 +
+ rust/crates/neue-runs/src/crew_tools.rs       |  11 +-
+ .../neue-runs/src/evening_tests/plans.rs      |  55 ++++++++
+ rust/crates/neue-runs/src/whole_tests.rs      | 118 +++++++++++++++-
+ 16 files changed, 582 insertions(+), 12 deletions(-)
+
+diff --git a/rust/crates/neue-ai/src/cli_backend.rs b/rust/crates/neue-ai/src/cli_backend.rs
+index 9607acb7d6..a3c59e1846 100644
+--- a/rust/crates/neue-ai/src/cli_backend.rs
++++ b/rust/crates/neue-ai/src/cli_backend.rs
+@@ -11,8 +11,8 @@ use std::ops::ControlFlow;
+ use std::path::{Path, PathBuf};
+ use std::time::{Duration, Instant};
+ 
+-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+-use neue_core::ai::chat::{ChatTurn, Image, Part, Role, Usage};
++use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
++use neue_core::ai::chat::{ChatTurn, Image, Part, Role, StopReason, Usage};
+ use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
+ use neue_core::ai::cli::codex::{CodexRun, CodexStream};
+ use neue_core::ai::cli::unread::CliUnread;
+@@ -64,6 +64,33 @@ pub struct CliBackend {
+     reaches: Reaches,
+     stop: Stop,
+     now: Box<dyn Fn() -> i64 + Send>,
++    /// The budget its answer is given under.
++    spent: Option<Spent>,
++}
++
++/// So many calls refused for a budget that is spent end an answer whose rounds cannot be told apart.
++const REFUSALS: usize = 12;
++
++/// When an app with a loop of its own has had its one round after it was told that its budget is spent. Its rounds are not the app's to
++/// count: a call refused in a later round than the first refused one ends it, and several of one round never do.
++#[derive(Default)]
++struct Told {
++    /// The round of the first refused call, and how many had been refused as it ended.
++    first: Option<(usize, usize)>,
++}
++
++impl Told {
++    /// Whether it is over, with `refused` calls by now, in round `round`.
++    fn ends(&mut self, refused: usize, round: usize) -> bool {
++        if refused == 0 {
++            return false;
++        }
++        let (first, by) = self.first.get_or_insert((round, refused));
++        if round == *first {
++            *by = refused;
++        }
++        refused > *by || refused > REFUSALS
++    }
+ }
+ 
+ impl std::fmt::Debug for CliBackend {
+@@ -119,6 +146,14 @@ impl Stream {
+         }
+     }
+ 
++    /// How many rounds of the model's it can tell apart: messages of Claude Code's, and of Codex what it said between its calls.
++    fn rounds(&self) -> usize {
++        match self {
++            Self::Claude(stream) => stream.steps(),
++            Self::Codex(stream) => stream.rounds(),
++        }
++    }
++
+     fn finished(&self) -> Option<BackendEvent> {
+         match self {
+             Self::Claude(stream) => stream.finished().cloned(),
+@@ -181,6 +216,7 @@ impl CliBackend {
+             reaches,
+             stop,
+             now,
++            spent: None,
+         }
+     }
+ 
+@@ -268,7 +304,24 @@ impl CliBackend {
+         // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
+         // to be delivered, and the panel gives it back.
+         let mut look = None;
++        let (mut past, mut words) = (Told::default(), String::new());
+         loop {
++            // Told that its budget is spent it had a round to write in, and asks for more: it is ended, and what it said stays.
++            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent.refused(), stream.rounds())) {
++                spent.end();
++                let whole = kotlin::trim(&words).to_string();
++                let served = String::new();
++                let finished =
++                    BackendEvent::Finished { stop: StopReason::End, turn: None, usage: None, text: whole, served };
++                return Some(Run {
++                    finished: Some(finished),
++                    code: 0,
++                    errors: String::new(),
++                    spoke,
++                    named,
++                    used: None,
++                });
++            }
+             if look.is_some_and(|at| at <= Instant::now()) {
+                 look = Some(Instant::now() + QUEUE_LOOK);
+                 let taken = inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
+@@ -281,7 +334,9 @@ impl CliBackend {
+                     unread.written(at);
+                 }
+             }
+-            match lines.next(look.map(|at| at.saturating_duration_since(Instant::now()))) {
++            // Under a budget its refusals are looked at between its lines too: it may say nothing of a call that was refused.
++            let wait = look.map(|at| at.saturating_duration_since(Instant::now()));
++            match lines.next(wait.or(self.spent.as_ref().map(|_| QUEUE_LOOK))) {
+                 Next::Quiet => {}
+                 Next::Stopped => return None,
+                 Next::Line(line) => {
+@@ -295,6 +350,9 @@ impl CliBackend {
+                     }
+                     for event in events {
+                         named |= matches!(event, BackendEvent::Session(_));
++                        if let BackendEvent::TextDelta(more) = &event {
++                            words += more;
++                        }
+                         spoke |= matches!(
+                             event,
+                             BackendEvent::TextDelta(_)
+@@ -424,6 +482,10 @@ impl ModelBackend for CliBackend {
+         self.app == CliApp::Claude
+     }
+ 
++    fn held_to(&mut self, spent: &Spent) {
++        self.spent = Some(spent.clone());
++    }
++
+     fn turn(
+         &mut self,
+         request: &TurnRequest,
+diff --git a/rust/crates/neue-ai/src/crews/asked.rs b/rust/crates/neue-ai/src/crews/asked.rs
+index d48c0560ea..a173996123 100644
+--- a/rust/crates/neue-ai/src/crews/asked.rs
++++ b/rust/crates/neue-ai/src/crews/asked.rs
+@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
+ use std::sync::{Arc, Mutex};
+ use std::time::Duration;
+ 
++use neue_core::ai::agent_loop::Spent;
+ use neue_core::ai::chat::{self, Usage};
+ use neue_core::ai::crew::agent_role::{self, AgentRole};
+ use neue_core::ai::crew::claim_board::Claim;
+@@ -205,6 +206,28 @@ impl Crews {
+         self.budgeted(conversation).map_or(Ok(None), |crew| crew.before_root_tool(stop))
+     }
+ 
++    /// The answer the root of `conversation` begins now, held to its crew's budget; none where it has none.
++    #[must_use]
++    pub(crate) fn holds_to_budget(&self, conversation: &str) -> Option<Spent> {
++        let mut all = held(&self.0.spent);
++        all.remove(conversation);
++        self.budgeted(conversation)?;
++        Some(all.entry(conversation.to_string()).or_default().clone())
++    }
++
++    /// A tool of `conversation`'s root was refused because its budget is spent, or could not be read ([`Self::before_root_tool`]): said by
++    /// whoever tells the root so.
++    pub fn root_refused(&self, conversation: &str) {
++        if let Some(spent) = held(&self.0.spent).get(conversation) {
++            spent.refuse();
++        }
++    }
++
++    /// Whether the answer of `conversation`'s root was ended because it asked for tools after it was told that its budget is spent.
++    pub(crate) fn ended_for_budget(&self, conversation: &str) -> bool {
++        held(&self.0.spent).get(conversation).is_some_and(Spent::ended)
++    }
++
+     /// `claimsOf(agent)`: what it and the one that started it claimed.
+     #[must_use]
+     pub fn claims_of(&self, agent: &CrewRun) -> Vec<Claim> {
+diff --git a/rust/crates/neue-ai/src/crews/carry_on.rs b/rust/crates/neue-ai/src/crews/carry_on.rs
+index 61d1aa7642..3b345d540c 100644
+--- a/rust/crates/neue-ai/src/crews/carry_on.rs
++++ b/rust/crates/neue-ai/src/crews/carry_on.rs
+@@ -104,6 +104,7 @@ impl Crews {
+     /// None when the supervisor cued the root to carry on; else why the crew's run ends, which its log keeps.
+     fn carry_on(&self, session: &AiSession, how: Answered) -> Option<String> {
+         let (app, conversation) = (&self.0.app, session.id.as_str());
++        let refused = held(&self.0.spent).remove(conversation).is_some_and(|spent| spent.refused() > 0);
+         let Some(crew) = self.budgeted(conversation) else { return Some(core::DONE.to_string()) };
+         // One refused as it began is over before the window has said that its conversation is the panel's: it ended in its error.
+         if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
+@@ -115,7 +116,8 @@ impl Crews {
+         let may = (writes, profile.budget.kind != NONE && (writes || !profile.asks_near_end()));
+         let ended = Ended {
+             out_of_steps: how.out_of_steps,
+-            budget_left: !crew.is_over() && crew.limited().is_none(),
++            // One that was refused a tool for it is not cued again, though the budget could only not be read.
++            budget_left: !crew.is_over() && crew.limited().is_none() && !refused,
+             stopped: how.stopped,
+             failed: how.failed,
+         };
+@@ -346,6 +348,10 @@ impl Crews {
+         if cued || self.root_cut_off(conversation) != Some(true) {
+             return;
+         }
++        // Cut off with its budget spent, there is nothing it may still do.
++        if self.budgeted(conversation).is_some_and(|crew| crew.limited().is_some()) {
++            return self.root_done(conversation, Some(core::SPENT));
++        }
+         // An answer or a summary under way there is somebody at work: no look waits through it.
+         if self.0.app.panel_is(conversation) != Panel::Idle {
+             return self.root_waits(conversation);
+diff --git a/rust/crates/neue-ai/src/crews/running.rs b/rust/crates/neue-ai/src/crews/running.rs
+index 4cd0b8b742..71f678d980 100644
+--- a/rust/crates/neue-ai/src/crews/running.rs
++++ b/rust/crates/neue-ai/src/crews/running.rs
+@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+ use std::time::Duration;
+ 
+-use neue_core::ai::agent_loop::{ModelBackend, Thrown};
++use neue_core::ai::agent_loop::{ModelBackend, Spent, Thrown};
+ use neue_core::ai::chat::{AiSession, ToolResult, ToolUse, Usage};
+ use neue_core::ai::crew::assumptions;
+ use neue_core::ai::crew::claim_board::ClaimBoard;
+@@ -247,6 +247,8 @@ pub(super) struct Shared {
+     pub full: Mutex<BTreeSet<String>>,
+     /// `carryMemos`: what the supervisor remembers of each run's cues.
+     pub memos: Mutex<BTreeMap<String, Memo>>,
++    /// The budget each root answers under now, for as long as its answer lasts.
++    pub spent: Mutex<BTreeMap<String, Spent>>,
+     /// The look at each conversation's root that is still to come, by its number.
+     pub looks: Mutex<BTreeMap<String, u64>>,
+     /// The conversations whose root waits for its provider, and until when; and how long that is.
+@@ -530,6 +532,7 @@ impl Crews {
+             reopened: AtomicBool::new(false),
+             full: Mutex::default(),
+             memos: Mutex::default(),
++            spent: Mutex::default(),
+             looks: Mutex::default(),
+             waits: Mutex::default(),
+             waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),
+diff --git a/rust/crates/neue-ai/src/talk.rs b/rust/crates/neue-ai/src/talk.rs
+index f222741e17..efe145c600 100644
+--- a/rust/crates/neue-ai/src/talk.rs
++++ b/rust/crates/neue-ai/src/talk.rs
+@@ -18,13 +18,13 @@ use std::thread;
+ use std::time::Duration;
+ 
+ use neue_core::ai::agent_loop::{
+-    self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, ToolRunner, TurnRequest,
++    self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, Spent, ToolRunner, TurnRequest,
+ };
+ use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
+ use neue_core::ai::cli::{self, CliWeb};
+ use neue_core::ai::course::study_chunks::{self, RetryKind};
+ use neue_core::ai::crew::crew_log::ROOT;
+-use neue_core::ai::crew::{study_claims, taint};
++use neue_core::ai::crew::{crew_carry_on, study_claims, taint};
+ use neue_core::ai::providers::providers::{self, ConnectKind};
+ use neue_core::ai::queued::Queued;
+ use neue_core::ai::tool_spec::ToolSpec;
+@@ -586,6 +586,13 @@ impl Drop for Running {
+             heard.problem = Some(Problem { message, auth: false });
+         }
+         self.shared.settled(&mut heard, false);
++        // Said where it stays: at night nobody sees a word that passes.
++        let ended = |crews: &Crews| crews.ended_for_budget(&heard.session.id);
++        if heard.root && self.shared.crews.as_ref().is_some_and(ended) {
++            let words = ChatTurn::user(&crew_carry_on::ended_there(), None, self.shared.now(), Vec::new());
++            heard.session.turns.push(ChatTurn { by: crew_carry_on::BY.to_string(), ..words });
++            self.shared.commit(&mut heard);
++        }
+         let (session, root) = (heard.session.clone(), heard.ended(false));
+         let over = Told::Over { problem: heard.problem.take(), out_of_steps: heard.out_of_steps };
+         drop(heard);
+@@ -764,7 +771,9 @@ impl Running {
+         self.traced(mode, &session.id, &connection)?;
+         let clock = self.shared.traces.clock();
+         let (inbox, waits) = (self.shared.clone(), self.stop.clone());
++        let spent = crews.as_ref().and_then(|crews| crews.holds_to_budget(&session.id));
+         let mut agent = AgentLoop {
++            spent: spent.inspect(|spent| model.held_to(spent)),
+             max_steps: steps,
+             now: Box::new(move || clock.now()),
+             sleep: Box::new(move |ms| {
+@@ -1002,6 +1011,10 @@ impl ModelBackend for Unstopped<'_> {
+         self.model.takes_queue_mid_run()
+     }
+ 
++    fn held_to(&mut self, spent: &Spent) {
++        self.model.held_to(spent);
++    }
++
+     fn turn(
+         &mut self,
+         request: &TurnRequest,
+diff --git a/rust/crates/neue-ai/tests/cli_backend.rs b/rust/crates/neue-ai/tests/cli_backend.rs
+index e993527e26..df3cf3f7d5 100644
+--- a/rust/crates/neue-ai/tests/cli_backend.rs
++++ b/rust/crates/neue-ai/tests/cli_backend.rs
+@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
+ use common::{StandIn, alive, eventually};
+ use neue_ai::cli_backend::{CliApp, CliBackend, Reaches};
+ use neue_ai::private_folders;
+-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
++use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
+ use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
+ use neue_core::ai::queued::Queued;
+ use neue_net::live::Stop;
+@@ -542,3 +542,106 @@ fn it_ends_where_whoever_listens_says() {
+     assert_eq!((end, told.len()), (ControlFlow::Break(()), 3));
+     eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
+ }
++
++/// Under a budget that is spent, an app with a loop of its own has one round after the first in which a call was refused: each `Look` here is a
++/// call that is. Several of one round leave it that round; one in a later round ends it, and what it said stays. What it is told of the
++/// rounds is its messages, and from Codex what it says between its calls; one that says nothing at all is ended by the number of them.
++#[test]
++fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
++    let claude = r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","name":"Look","input":{}}]}}"#;
++    let says = |words: &str| {
++        format!(
++            r#"out {{"type":"stream_event","event":{{"type":"content_block_delta","delta":{{"type":"text_delta","text":"{words}"}}}}}}"#
++        )
++    };
++    let codex = r#"out {"type":"item.started","item":{"type":"web_search","query":"Look"}}"#;
++    let said =
++        |words: &str| format!(r#"out {{"type":"item.completed","item":{{"type":"agent_message","text":"{words}"}}}}"#);
++    let thought = r#"out {"type":"item.completed","item":{"type":"reasoning","text":"Hm."}}"#;
++    let (one, two) = (says("One."), says("Two."));
++    let (first, second) = (said("One."), said("Two."));
++    let over = r#"out {"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":3}}"#;
++    // What it would say were it not ended.
++    let more = said("Went on.");
++    let went = [&*more, over];
++    let silent = [vec![codex; 13], went.to_vec()].concat();
++    let ended: [(CliApp, &[&str], &str); 4] = [
++        // Three calls of one round, then a round with one more.
++        (
++            CliApp::Claude,
++            &[INIT, ANSWERS, &one, claude, claude, claude, ANSWERS, &two, claude, NOTED, DONE],
++            "One.\n\nTwo.",
++        ),
++        (CliApp::Codex, &[&first, codex, codex, codex, &second, codex, went[0], over], "One.\n\nTwo."),
++        (CliApp::Codex, &[&first, codex, codex, thought, codex, went[0], over], "One."),
++        (CliApp::Codex, &silent, ""),
++    ];
++    let whole: [(CliApp, &[&str], &str); 3] = [
++        (CliApp::Claude, &[INIT, ANSWERS, claude, claude, claude, ANSWERS, NOTED, DONE], "Noted."),
++        (CliApp::Codex, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
++        (CliApp::Codex, &[codex, codex, codex, codex, codex, &second, over], "Two."),
++    ];
++    for (all, ends) in [(&ended[..], true), (&whole[..], false)] {
++        for (which, plan, words) in all {
++            for held in [true, false] {
++                // One that is held to nothing would go on to its own end.
++                if ends && !held {
++                    continue;
++                }
++                let name = if *which == CliApp::Claude { "claude" } else { "codex" };
++                let plan = [&["pid pid"], *plan].concat().join("\n");
++                let mut one = One::at(*which, StandIn::named(name, &plan), "http://127.0.0.1:1/mcp");
++                let (spent, mut told) = (Spent::default(), Vec::new());
++                if held {
++                    one.backend.held_to(&spent);
++                }
++                let end = one.backend.turn(&request("x"), None, &mut |event| {
++                    if matches!(event, BackendEvent::ToolSeen { .. }) {
++                        spent.refuse();
++                    }
++                    told.push(event);
++                    ControlFlow::Continue(())
++                });
++                assert_eq!(
++                    (end, finished(&told).0, spent.ended()),
++                    (ControlFlow::Continue(()), *words, ends),
++                    "{plan}"
++                );
++                eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
++            }
++        }
++    }
++}
++
++/// The app hears of a refused call when the program says nothing of it: it is ended there too, and not at its next line.
++#[test]
++fn a_budget_that_is_spent_is_looked_at_between_an_apps_lines() {
++    let words =
++        |of: &str| format!(r#"out {{"type":"item.completed","item":{{"type":"agent_message","text":"{of}"}}}}"#);
++    let mut one = One::codex(&["pid pid", &words("One."), &words("Two."), "rest"]);
++    let (spent, stop) = (Spent::default(), one.stop.clone());
++    one.backend.held_to(&spent);
++    let (refused, slowly) = (spent.clone(), Duration::from_millis(100));
++    let over = Instant::now();
++    let mut told = Vec::new();
++    let _ = one.backend.turn(&request("x"), None, &mut |event| {
++        if event == BackendEvent::TextDelta("One.".into()) {
++            refused.refuse();
++        }
++        if event == BackendEvent::TextDelta("Two.".into()) {
++            let (refused, stop) = (refused.clone(), stop.clone());
++            std::thread::spawn(move || {
++                std::thread::sleep(slowly);
++                refused.refuse();
++                // Were it not ended by itself, the test would be.
++                std::thread::sleep(Duration::from_secs(5));
++                stop.stop();
++            });
++        }
++        told.push(event);
++        ControlFlow::Continue(())
++    });
++    assert!(spent.ended() && over.elapsed() < Duration::from_secs(4), "{told:?}");
++    assert_eq!(finished(&told).0, "One.\n\nTwo.");
++    eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
++}
+diff --git a/rust/crates/neue-ai/tests/crew_root.rs b/rust/crates/neue-ai/tests/crew_root.rs
+index 219a1a23eb..b8360c29e1 100644
+--- a/rust/crates/neue-ai/tests/crew_root.rs
++++ b/rust/crates/neue-ai/tests/crew_root.rs
+@@ -372,6 +372,27 @@ fn the_root_spends_from_its_crews_budget() {
+     assert!(room.crews.of("s").entries().iter().any(|e| e.kind == crew_log::SPENT && e.from == ROOT));
+ }
+ 
++/// One that was refused a tool for its budget is not cued again, though that is not known to be spent: it could only not be read.
++#[test]
++fn a_root_refused_for_its_budget_is_not_cued() {
++    for refused in [true, false] {
++        let room = Room::new();
++        room.crews.begin("s", &free(&["Part one"])).expect("begun");
++        let crews = room.crews.clone();
++        let mind = move |_: &TurnRequest| {
++            if refused {
++                crews.root_refused("s");
++            }
++            words("What I have.")
++        };
++        let _ = to_the_end(&room, run(&room, &asking("s", "Go"), &Asked::default(), mind));
++        until("over, or cued", || room.crews.budgeted("s").is_none() || !held(&room.desk.cues).is_empty());
++        assert_eq!(held(&room.desk.cues).is_empty(), refused);
++        assert_eq!(why(&room, "s").as_deref(), refused.then_some(crew_carry_on::SPENT));
++        room.crews.stop("s");
++    }
++}
++
+ /// A crew's root is offered what its profile lets it reach, and no more; without one, as before.
+ #[test]
+ fn the_root_is_offered_what_its_profile_lets_it_reach() {
+diff --git a/rust/crates/neue-core/src/ai/agent_loop.rs b/rust/crates/neue-core/src/ai/agent_loop.rs
+index 3ee149ce21..aac1fadddb 100644
+--- a/rust/crates/neue-core/src/ai/agent_loop.rs
++++ b/rust/crates/neue-core/src/ai/agent_loop.rs
+@@ -12,6 +12,8 @@
+ 
+ use std::collections::HashMap;
+ use std::ops::ControlFlow;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ 
+ use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
+ use super::compaction;
+@@ -128,6 +130,38 @@ pub struct Thrown {
+     pub kind: String,
+ }
+ 
++/// The budget an answer is given under, where it has one: how many of its calls were refused because that is spent, and whether the answer was
++/// ended for it. Told so once, a model has one more round to write in; one that asks for tools again in it is asked no more.
++#[derive(Debug, Clone, Default)]
++pub struct Spent {
++    refused: Arc<AtomicUsize>,
++    ended: Arc<AtomicBool>,
++}
++
++impl Spent {
++    /// A call was refused for it.
++    pub fn refuse(&self) {
++        self.refused.fetch_add(1, Ordering::SeqCst);
++    }
++
++    /// How many were.
++    #[must_use]
++    pub fn refused(&self) -> usize {
++        self.refused.load(Ordering::SeqCst)
++    }
++
++    /// The answer ends for it.
++    pub fn end(&self) {
++        self.ended.store(true, Ordering::SeqCst);
++    }
++
++    /// Whether it did.
++    #[must_use]
++    pub fn ended(&self) -> bool {
++        self.ended.load(Ordering::SeqCst)
++    }
++}
++
+ /// `ModelBackend`: a way to reach a model.
+ pub trait ModelBackend {
+     /// `runsOwnLoop`: a command-line app that calls the tools itself.
+@@ -138,6 +172,9 @@ pub trait ModelBackend {
+         !self.runs_own_loop()
+     }
+ 
++    /// Its answers are held to `spent` from now on, where it runs its own loop. Every other's rounds are this loop's own to count.
++    fn held_to(&mut self, _spent: &Spent) {}
++
+     /// `turn(request)`: the answer's events, each pushed to `emit` as it comes; when `emit` answers
+     /// [`ControlFlow::Break`] the run was stopped there, and the backend stops too and answers it. `inbox` is the
+     /// request's queue (`TurnRequest.inbox`), handed only to a backend that runs its own loop and takes words mid-run.
+@@ -158,6 +195,10 @@ impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
+         (**self).takes_queue_mid_run()
+     }
+ 
++    fn held_to(&mut self, spent: &Spent) {
++        (**self).held_to(spent);
++    }
++
+     fn turn(
+         &mut self,
+         request: &TurnRequest,
+@@ -287,6 +328,8 @@ pub struct AgentLoop {
+     pub prune_to: usize,
+     /// `shorten`: the history edited before each round, the harness lab's alone.
+     pub shorten: Option<Box<dyn FnMut(Vec<ChatTurn>) -> Vec<ChatTurn>>>,
++    /// The budget it runs under; none where it has none, and it is Kotlin's loop then, call for call.
++    pub spent: Option<Spent>,
+ }
+ 
+ impl Default for AgentLoop {
+@@ -304,6 +347,7 @@ impl Default for AgentLoop {
+             prune_keep: PRUNE_KEEP,
+             prune_to: compaction::PRUNED,
+             shorten: None,
++            spent: None,
+         }
+     }
+ }
+@@ -325,6 +369,8 @@ impl AgentLoop {
+         let handed = own_loop && backend.takes_queue_mid_run();
+         let mut resume = request.resume.clone();
+         let mut pruned = false;
++        // Its last round was told that the budget is spent.
++        let mut told = false;
+         for step in 0..self.max_steps {
+             // A long run of tools grows the history fast; old results are the first to go.
+             if let Some(shorten) = self.shorten.as_mut() {
+@@ -480,6 +526,15 @@ impl AgentLoop {
+                 history.push(turn.clone());
+                 emit(AgentEvent::Appended(turn.clone()))?;
+             }
++            // Told that its budget is spent it had this round to write in, and asks for more: nothing is sent after it.
++            if let Some(spent) = self.spent.as_ref().filter(|_| told && !own_loop) {
++                let calls = turn.as_ref().is_some_and(|t| !t.tool_uses().is_empty());
++                if stop == StopReason::Paused || stop == StopReason::ToolUse && calls {
++                    spent.end();
++                    emit(AgentEvent::Done { stop, usage, out_of_steps: false, served })?;
++                    return ControlFlow::Continue(());
++                }
++            }
+             // Paused mid-way through the provider's own tools: sent back as it is, it carries on.
+             if stop == StopReason::Paused && !own_loop {
+                 continue;
+@@ -510,6 +565,7 @@ impl AgentLoop {
+             }
+             // One after another, on purpose: tools change the one deck on screen, in the order the model wrote them.
+             let mut results: Vec<ToolResult> = Vec::with_capacity(calls.len());
++            let refusals = self.spent.as_ref().map_or(0, Spent::refused);
+             for batch in self.batches(&calls, &refused) {
+                 for call in &batch {
+                     emit(AgentEvent::ToolRunning(call.clone()))?;
+@@ -528,6 +584,7 @@ impl AgentLoop {
+                     results.push(result);
+                 }
+             }
++            told = self.spent.as_ref().is_some_and(|spent| spent.refused() > refusals);
+             // Every result in one turn, the pictures a result brings after them, and words the person queued while
+             // the tools ran on the last result.
+             let words = self.inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
+@@ -654,4 +711,78 @@ mod tests {
+         let text = kotlinx::encode(&kept.expect("a turn"), &SESSION_JSON).expect("written");
+         assert_eq!(text.matches(r#""mark":"-1e400""#).count(), 2);
+     }
++
++    /// A model that answers with `rounds`, one after another, and how often it was asked.
++    struct Rounds(Vec<(StopReason, Vec<Part>)>, usize);
++
++    impl ModelBackend for Rounds {
++        fn runs_own_loop(&self) -> bool {
++            false
++        }
++
++        fn turn(
++            &mut self,
++            _: &TurnRequest,
++            _: Option<&mut dyn FnMut() -> Vec<Queued>>,
++            emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
++        ) -> ControlFlow<()> {
++            let (stop, parts) = self.0[self.1].clone();
++            self.1 += 1;
++            let turn = Some(ChatTurn::new(Role::Assistant, parts, 1));
++            emit(BackendEvent::Finished { stop, turn, usage: None, text: String::new(), served: String::new() })
++        }
++    }
++
++    /// Tools that are refused for the budget from the call `from` on.
++    struct Refuses(Spent, usize, usize);
++
++    impl ToolRunner for Refuses {
++        fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
++            self.2 += 1;
++            if self.2 >= self.1 {
++                self.0.refuse();
++            }
++            Ok(ToolResult::new(&call.id, &call.name, "So."))
++        }
++    }
++
++    fn calls(ids: &[&str]) -> (StopReason, Vec<Part>) {
++        let call = |id: &&str| {
++            let (id, name) = ((*id).to_string(), "app_state".to_string());
++            Part::ToolUse(ToolUse { id, name, input: json::Object::default(), extra: None, extra_from: String::new() })
++        };
++        (StopReason::ToolUse, ids.iter().map(call).collect())
++    }
++
++    /// How often the model was asked, whether the answer was ended for its budget, and how many calls ran.
++    fn asked(rounds: Vec<(StopReason, Vec<Part>)>, budget: bool, from: usize) -> (usize, bool, usize) {
++        let (spent, mut model) = (Spent::default(), Rounds(rounds, 0));
++        let mut tools = Refuses(spent.clone(), from, 0);
++        let mut agent = AgentLoop { spent: budget.then(|| spent.clone()), max_steps: 6, ..AgentLoop::default() };
++        let request = TurnRequest::new("", vec![ChatTurn::user("Go", None, 1, Vec::new())], Vec::new());
++        let mut done = 0;
++        let end = agent.run(&mut model, &mut tools, &request, &mut |event| {
++            done += usize::from(matches!(event, AgentEvent::Done { .. }));
++            ControlFlow::Continue(())
++        });
++        assert_eq!((end, done), (ControlFlow::Continue(()), 1));
++        (model.1, spent.ended(), tools.2)
++    }
++
++    /// Told that its budget is spent, a model has one round to write in: one that asks for tools again in it is asked no more, however many
++    /// calls of the round before were refused. Without a budget the loop goes on as it always did.
++    #[test]
++    fn a_model_told_that_its_budget_is_spent_has_one_round_more() {
++        let words = || (StopReason::End, vec![Part::of_text("What I have.")]);
++        let asks = |n: usize| vec![calls(&["a", "b", "c"]); n];
++        // Its first round goes through; one call of its second is refused, or all of them.
++        assert_eq!(asked(asks(6), true, 6), (3, true, 6));
++        assert_eq!(asked(asks(6), true, 4), (3, true, 6));
++        // It writes in the round it has: that is its answer, and nothing cut it off.
++        assert_eq!(asked([asks(2), vec![words()]].concat(), true, 4), (3, false, 6));
++        // A round of the provider's own tools is a round as well.
++        let paused = (StopReason::Paused, vec![Part::of_text("I look.")]);
++        assert_eq!(asked([asks(1), vec![paused], asks(4)].concat(), true, 1), (2, true, 3));
++        assert_eq!(asked(asks(6), false, 4), (6, false, 18));
++    }
+ }
+diff --git a/rust/crates/neue-core/src/ai/cli/codex.rs b/rust/crates/neue-core/src/ai/cli/codex.rs
+index c5c28df30b..49c7da0f93 100644
+--- a/rust/crates/neue-core/src/ai/cli/codex.rs
++++ b/rust/crates/neue-core/src/ai/cli/codex.rs
+@@ -89,6 +89,7 @@ pub struct CodexStream {
+     result: Option<BackendEvent>,
+     last_error: Option<String>,
+     steps: usize,
++    rounds: usize,
+ }
+ 
+ fn failed(message: &str, auth: bool) -> BackendEvent {
+@@ -110,6 +111,13 @@ impl CodexStream {
+         self.steps
+     }
+ 
++    /// How often it has said or thought something: what comes between one round of calls and the next, for it does not say where a round of the
++    /// model's begins.
++    #[must_use]
++    pub fn rounds(&self) -> usize {
++        self.rounds
++    }
++
+     /// `line(raw)`: what a line of its stream says; nothing for one that is no event.
+     pub fn line(&mut self, raw: &str) -> Vec<BackendEvent> {
+         let mut out = Vec::new();
+@@ -121,6 +129,7 @@ impl CodexStream {
+             Some(kind @ ("item.started" | "item.updated" | "item.completed")) => {
+                 if let Some(item) = o.get("item").and_then(Element::as_object) {
+                     self.steps += usize::from(str(item, "type") != Some("error"));
++                    self.rounds += usize::from(matches!(str(item, "type"), Some("agent_message" | "reasoning")));
+                     self.item(item, kind == "item.completed", &mut out);
+                 }
+             }
+diff --git a/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs b/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs
+index 1e8e47d381..1b1d52a427 100644
+--- a/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs
++++ b/rust/crates/neue-core/src/ai/crew/crew_carry_on.rs
+@@ -211,6 +211,14 @@ fn body(item: &str) -> &str {
+     kotlin::trim(marks.iter().fold(kotlin::trim(item), |left, mark| left.strip_prefix(mark).unwrap_or(left)))
+ }
+ 
++/// Said in the conversation whose answer was ended because its budget was spent ([`crate::ai::agent_loop::Spent`]).
++#[must_use]
++pub fn ended_there() -> String {
++    lead(
++        "The budget of this run was spent, and the answer went on asking for tools, so it was ended there. What was done and written stays.",
++    )
++}
++
+ /// `CrewCarryOn.lead(words)`: led by [`LEAD`], once.
+ #[must_use]
+ pub fn lead(words: &str) -> String {
+diff --git a/rust/crates/neue-core/src/ai/held.rs b/rust/crates/neue-core/src/ai/held.rs
+index f2c0e59403..efb7c10a2b 100644
+--- a/rust/crates/neue-core/src/ai/held.rs
++++ b/rust/crates/neue-core/src/ai/held.rs
+@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
+ use std::ops::ControlFlow;
+ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+ 
+-use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
++use super::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
+ use super::queued::Queued;
+ use super::tool_tiers;
+ use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
+@@ -146,6 +146,10 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
+         self.inner.takes_queue_mid_run()
+     }
+ 
++    fn held_to(&mut self, spent: &Spent) {
++        self.inner.held_to(spent);
++    }
++
+     fn turn(
+         &mut self,
+         request: &TurnRequest,
+diff --git a/rust/crates/neue-core/src/ai/withheld.rs b/rust/crates/neue-core/src/ai/withheld.rs
+index 4c945cbe04..3e6fbe7133 100644
+--- a/rust/crates/neue-core/src/ai/withheld.rs
++++ b/rust/crates/neue-core/src/ai/withheld.rs
+@@ -14,7 +14,7 @@ use std::collections::HashSet;
+ use std::ops::ControlFlow;
+ use std::sync::LazyLock;
+ 
+-use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
++use super::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
+ use super::distinct;
+ use super::queued::Queued;
+ use crate::json::{self, Element};
+@@ -183,6 +183,10 @@ impl<B: ModelBackend> ModelBackend for WithheldBackend<B> {
+         self.inner.takes_queue_mid_run()
+     }
+ 
++    fn held_to(&mut self, spent: &Spent) {
++        self.inner.held_to(spent);
++    }
++
+     fn turn(
+         &mut self,
+         request: &TurnRequest,
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index 09ff72b0c0..914578ea3d 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -2224,6 +2224,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
+     ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
+     ("ai/crew/crew_carry_on.rs", "UNREACHED", "a night waits for its provider by it, which neue-runs plays"),
+     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
++    ("ai/crew/crew_carry_on.rs", "ended_there", "said where an answer was ended for its budget, which neue-runs plays"),
++    ("ai/agent_loop.rs", "refuse", "a swarm's root is held to its budget by it, which neue-runs plays"),
++    ("ai/cli/codex.rs", "rounds", "an answer of Codex's is held to its budget by it, which neue-ai plays"),
+     ("ai/crew/crew_carry_on.rs", "SILENT", "a night waits for its provider by it, which neue-runs plays"),
+     ("ai/crew/crew_carry_on.rs", "waited", "a night waits for its provider by it, which neue-runs plays"),
+     ("ai/crew/crew_carry_on.rs", "waits", "a night waits for its provider by it, which neue-runs plays"),
+diff --git a/rust/crates/neue-runs/src/crew_tools.rs b/rust/crates/neue-runs/src/crew_tools.rs
+index a29b946214..9c5a84d1c0 100644
+--- a/rust/crates/neue-runs/src/crew_tools.rs
++++ b/rust/crates/neue-runs/src/crew_tools.rs
+@@ -120,8 +120,17 @@ impl Crews for Policy {
+         let conversation = conversation.to_string();
+         // It waits only while the person is asked whether to go past four fifths of the budget.
+         let lost = Some("The budget could not be read.".to_string());
+-        waits(("ai-crew-budget", self.waker()), lost, move |stop| {
++        let (root, own) = (conversation.clone(), crews.clone());
++        let mut asks = waits(("ai-crew-budget", self.waker()), lost, move |stop| {
+             crews.before_root_tool(&conversation, stop).unwrap_or_else(|_| Some("The swarm was stopped.".to_string()))
++        });
++        // Counted here, where the refusal is what the root is told: one that could not be read too.
++        Box::new(move |app| {
++            let said = asks(app);
++            if matches!(said, Poll::Ready(Some(_))) {
++                own.root_refused(&root);
++            }
++            said
+         })
+     }
+ 
+diff --git a/rust/crates/neue-runs/src/evening_tests/plans.rs b/rust/crates/neue-runs/src/evening_tests/plans.rs
+index f26f85a916..f1b89a76b1 100644
+--- a/rust/crates/neue-runs/src/evening_tests/plans.rs
++++ b/rust/crates/neue-runs/src/evening_tests/plans.rs
+@@ -7,6 +7,9 @@ use std::fs;
+ use std::os::unix::fs::PermissionsExt;
+ use std::sync::mpsc::{Receiver, channel};
+ 
++use neue_core::ai::crew::run_profile::{self, PLAN, RunBudget, RunProfile};
++use neue_core::ai::operator_words;
++
+ use super::*;
+ use crate::quick::quick;
+ 
+@@ -966,3 +969,55 @@ fn a_campaign_on_a_plan_goes_on_to_a_keep_after_the_app_was_ended() {
+         plans.nothing_runs();
+     }
+ }
++
++/// An orchestrator on a plan has a loop of its own: told that its budget is spent, it has one round more there too, however many calls of
++/// the first were refused, and its program is ended once it asks for tools again. A plan's share that cannot be read is spent.
++#[test]
++fn a_swarm_on_a_plan_whose_budget_is_spent_is_asked_once_more() {
++    for on in BOTH {
++        for asks_on in [true, false] {
++            let round = move |_: &str, tools: usize| {
++                let mut says = words("I look.");
++                if asks_on || tools == 0 {
++                    says.extend(call("get_deck", json!({})));
++                    says.extend(call("app_state", json!({})));
++                    says.extend(call("get_deck", json!({})));
++                }
++                says
++            };
++            let models = Models::serve(Arc::new(round));
++            let plans = Plans::installed(&models);
++            let home = Home::new();
++            let mut app = App::opens(&home.root(), &models.at);
++            plans.used_by(&mut app, on);
++            app.host.dispatch(Input::Tick);
++            let budget = RunBudget { kind: PLAN.into(), plan_percent: 10, ..RunBudget::default() };
++            let profile = RunProfile { budget, ..run_profile::preset(OVERNIGHT, "ask", None, None) };
++            let runs = app.runs.clone();
++            spawned(move || drop(runs.starts("Count the lanterns.", &profile, operator_words::BY).expect("begun")));
++            let id = app.until("its run over", |app| {
++                let logs = app.crew_logs("");
++                let over = logs.iter().any(|crew| crew.over) && !app.ai(AiState::running);
++                over.then(|| app.ai(|ai| ai.session().map(|s| s.id.clone()))).flatten()
++            });
++            let later = Instant::now() + Duration::from_millis(2_500);
++            while Instant::now() < later {
++                app.host.dispatch(Input::Tick);
++                thread::sleep(Duration::from_millis(5));
++            }
++            let (asked, talk) = (models.asked.lock().expect("asked").len(), app.ai(|ai| ai.session().cloned()));
++            let turns = talk.expect("it").turns;
++            // It asks again in the moment it takes to end it, at the most.
++            assert!(asked == 2 || asks_on && asked == 3, "{on}: {asked}");
++            let texts: Vec<_> = turns.iter().map(ChatTurn::text).collect();
++            assert!(texts[1].contains("I look."), "{on}: what it said stays: {texts:?}");
++            let ended = crew_carry_on::ended_there();
++            assert_eq!(texts.iter().filter(|t| **t == ended).count(), usize::from(asks_on), "{on}: {texts:?}");
++            assert_eq!(turns.iter().filter(|t| t.by == crew_carry_on::BY).count(), usize::from(asks_on), "{on}");
++            let why = app.crew_logs(&id).iter().find_map(|crew| crew.over_why.clone());
++            assert_eq!(why.as_deref(), Some(crew_carry_on::SPENT), "{on}");
++            plans.nothing_runs();
++            app.host.closing();
++        }
++    }
++}
+diff --git a/rust/crates/neue-runs/src/whole_tests.rs b/rust/crates/neue-runs/src/whole_tests.rs
+index b167fcf541..54e0dd2fcf 100644
+--- a/rust/crates/neue-runs/src/whole_tests.rs
++++ b/rust/crates/neue-runs/src/whole_tests.rs
+@@ -6,12 +6,16 @@ use std::sync::{Arc, Mutex};
+ use std::thread;
+ use std::time::Duration;
+ 
+-use neue_core::ai::chat::{AiSession, ChatTurn};
++use neue_core::ai::chat::{AiSession, ChatTurn, Usage};
++use neue_core::ai::crew::crew_carry_on::{self, BY, SPENT};
+ use neue_core::ai::crew::crew_fold::TaskState;
++use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
++use neue_core::ai::operator_words;
+ use neue_core::board::board_card::DuelPhase;
+ use neue_core::duel::action::DuelAction;
+ use neue_core::kotlinx;
+ use neue_core::search::card_index::CardIndex;
++use neue_net::live::Stop;
+ use neue_pages::ai::crews::Engine as _;
+ use neue_pages::ai::{AiState, hands};
+ use neue_pages::desk::Input;
+@@ -339,3 +343,115 @@ fn each_conversation_has_its_own_queued_message_back() {
+     hands::open_kept(&mut after.host.app, &first);
+     assert_eq!(box_of(&after), "And paper ones?");
+ }
++
++/// A swarm with a dollar to spend and its one part open, its model held at its third answer until the dollar is spent, and at its fourth,
++/// which it gives once it was told so, until `last` opens. It answers `fourth` then, and asks for tools for ever otherwise.
++fn on_a_dollar(fourth: fn() -> Says) -> (Room, String, Arc<Mutex<Vec<String>>>, Arc<AtomicBool>) {
++    let ((third, waits), (last, stands)) = (door(), door());
++    let asks = || Says::Both([("get_deck", "{}"), ("app_state", "{}")]);
++    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
++    let begun = asked.clone();
++    let (mut room, _) = Room::new(move |body| {
++        begun.lock().expect("held").push(body.to_string());
++        match heard(body) {
++            4 => {
++                waits();
++                asks()
++            }
++            6 => {
++                stands();
++                fourth()
++            }
++            _ => asks(),
++        }
++    });
++    // A model with a price the app knows, for a budget in dollars.
++    room.host.app.update_settings(|s| {
++        let on = &mut s.ai.connections[0];
++        (on.provider, on.model) = ("openai".into(), "o3".into());
++    });
++    let profile = RunProfile {
++        budget: RunBudget::of_dollars(1.0),
++        parts: vec!["Count the lanterns".into()],
++        ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None)
++    };
++    let runs = room.runs.clone();
++    let start = thread::Builder::new().name("a test's".into());
++    let start =
++        start.spawn(move || runs.starts("Count the lanterns.", &profile, operator_words::BY)).expect("a thread");
++    room.until("it is begun", |_| start.is_finished().then_some(()));
++    let id = start.join().expect("ended").expect("begun");
++    room.until("its third round", |_| (count(&asked) == 3).then_some(()));
++    let on = room.host.app.settings().ai.connections[0].clone();
++    let used = Usage { cost_usd: Some(5.0), ..Usage::default() };
++    room.runs.crews().root_spent(&id, &used, &on, &Stop::new()).expect("counted");
++    third.store(true, Ordering::SeqCst);
++    room.until("its fourth round", |_| (count(&asked) == 4).then_some(()));
++    (room, id, asked, last)
++}
++
++/// An orchestrator told that its budget is spent has one round to write in. One that asks for tools again is asked no more: what it did stays,
++/// the conversation says so, and it is not cued again, here or after a restart. The person may go on with it.
++#[test]
++fn a_swarm_told_that_its_budget_is_spent_is_asked_once_more() {
++    let ended = crew_carry_on::ended_there();
++    let by_the_app = |room: &Room| -> Vec<String> {
++        room.talk().map_or_else(Vec::new, |t| t.turns.iter().filter(|t| t.by == BY).map(ChatTurn::text).collect())
++    };
++    let why = |room: &Room, id: &str| room.runs.crews().of(id).entries().iter().rev().find_map(|e| e.why.clone());
++    for (fourth, said) in [
++        ((|| Says::Both([("get_deck", "{}"), ("app_state", "{}")])) as fn() -> Says, vec![ended]),
++        (|| Says::Words("What I have."), Vec::new()),
++    ] {
++        let (mut room, id, asked, last) = on_a_dollar(fourth);
++        assert!(asked.lock().expect("held")[3].contains("budget of $1 is spent"), "it was told so");
++        last.store(true, Ordering::SeqCst);
++        room.until("its run over", |room| room.runs.crews().budgeted(&id).is_none().then_some(()));
++        ticks(&mut room, 2_500);
++        assert!(!room.host.app.held::<AiState>().expect("the panel").running());
++        assert_eq!((count(&asked), by_the_app(&room)), (4, said.clone()));
++        assert_eq!(why(&room, &id).as_deref(), Some(SPENT));
++
++        let mut after = ends(&mut room);
++        opens_the_one(&mut after);
++        ticks(&mut after, 2_500);
++        assert_eq!((count(&asked), by_the_app(&after)), (4, said), "nor after a restart");
++        // No budget holds it any more: what the person asks is answered.
++        after.says("Go on by yourself.");
++        after.until("it is asked", |_| (count(&asked) > 4).then_some(()));
++        after.runs.crews().stop(&id);
++        hands::stops(&mut after.host.app);
++    }
++}
++
++/// The app ended by force while that one round is being given: its swarm is over, and nothing more is asked for it.
++#[test]
++fn a_swarm_cut_off_with_its_budget_spent_is_not_carried_on() {
++    let (mut room, id, asked, _last) = on_a_dollar(|| Says::Words("What I have."));
++    let mut after = ends(&mut room);
++    opens_the_one(&mut after);
++    after.until("its run over", |room| {
++        let crew = room.runs.crews().shown(&id)?;
++        crew.over.then_some(())
++    });
++    ticks(&mut after, 2_500);
++    assert_eq!(count(&asked), 4);
++}
++
++/// A share of a plan's limit that cannot be read is no budget to go on by: its first tools are refused, and the round after them is its last.
++#[test]
++fn a_swarm_whose_budget_cannot_be_read_is_asked_once_more() {
++    let (mut room, asked) = Room::new(|_| Says::Both([("get_deck", "{}"), ("app_state", "{}")]));
++    let budget = RunBudget { kind: run_profile::PLAN.into(), plan_percent: 10, ..RunBudget::default() };
++    let profile = RunProfile { budget, ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None) };
++    let runs = room.runs.clone();
++    let start = thread::Builder::new().name("a test's".into());
++    let start =
++        start.spawn(move || runs.starts("Count the lanterns.", &profile, operator_words::BY)).expect("a thread");
++    room.until("it is begun", |_| start.is_finished().then_some(()));
++    let id = start.join().expect("ended").expect("begun");
++    room.until("its run over", |room| room.runs.crews().budgeted(&id).is_none().then_some(()));
++    ticks(&mut room, 2_500);
++    assert_eq!(count(&asked), 2);
++    assert_eq!(room.talk().and_then(|t| t.turns.last().map(ChatTurn::text)), Some(crew_carry_on::ended_there()));
++}
+-- 
+2.43.0
+
