@@ -1,3 +1,50 @@
+# `rust-work/r710a-sync`: two parts of improvement 133, before the switch (`docs/harness/EARLY.md`)
+
+Begun again from the lead's `78dc1dadc1` on 30 December. What is under the next heading of this size is older work of this branch, joined long ago or
+handed over.
+
+**Where it stands: both forms are written, with their tests, and wait for critic A.** Nothing in the app writes, reads or shows them yet.
+
+| Form | File | Its tests |
+| --- | --- | --- |
+| Every text a skill of Ai's has had | `neue-core/src/ai/better/skill_versions.rs` | `neue-core/tests/skill_versions.rs` |
+| What is weak, the largest loss first | `neue-core/src/ai/better/weak.rs` | `neue-core/tests/weak.rs` |
+
+## The versions of a skill
+
+- **Stored** at `ai/better/skills/<name>.json`, a file a skill, its versions an object by id. A version never changes: going back is one more, and so is keeping
+  Ai's text over a newer one of the app's. `skills/<name>/SKILL.md` stays what Ai reads and stays the truth of what is in force.
+- **What was there first is kept first**: a text that nobody wrote down (the Kotlin app's, another device's) goes in as `found` before it is written over, and the
+  app's own as `shipped` when Ai's first stands in its place.
+- **"A release has changed the app's own"** is worked out by print: each version holds the print of the app's text it stands in place of. Code can say that it
+  changed, not that it is better, and the page is to say it so. Ai writing over its own again does not make that go away; only the person's Keep does, or taking the app's.
+- **A skill Ai wrote before this** is held to the app's own of the day it is found, since which one it was made from cannot be known any more. A change the app's
+  own had before that day is not told.
+- **Synced and backed up**, joined by having both sides' (`ConflictRule::SkillVersions`). A Kotlin app takes the newer whole file, as it takes any file under `ai/`, and
+  never writes one; a test of that against its own source comes with the build.
+- **A file that does not read** is told from an empty one. The build is to leave it, and to refuse to write over that skill, saying why.
+
+## What is weak
+
+- **Ranked by pieces of work surely lost**: the low end of the 95 % range of the share lost, times how many there were. One unit for a run, a write, a draft, a No and
+  a game, so nothing is weighed by opinion. A game counts beyond an even match. What a proven thing cost counts as what the same tokens would have proven the week before.
+- **Fourteen days**, because Ai's runs are kept no longer. For games that is short: a match-up is seldom played often enough in two weeks to show.
+- **A draft a gate turned back stands in two lines**, its gate's and all drafts'. So does a game, in its deck's and its match-up's. Neither is added to the other.
+- **No word anybody typed**: `About` has no place for one. An opponent who is no deck of the library's is not named; the page asks the library for a deck's name.
+- **The place for 126, 127 and 132** is `Records::{questions, goals, rules}`, handed in as `Tally`. Until each is there `Found::absent` says so, and what is recorded in
+  its place is read: the person's No to a tool and to a proposal, the agents' tasks that came to nothing, Heavy Swarm's gates.
+
+## Asked of the reader
+
+1. Is a piece of work surely lost the right one unit, or should a kind the report calls an outcome (a game, a No) stand above one that is effort (a run)?
+2. Should games look further back than the rest?
+3. `skill_manage` is to gain an optional `why`, one line of Ai's, kept with the version. Without it the kind of conversation is all that says why. It moves Ai's catalogue.
+
+## What comes next
+
+The build of the first: every way a skill is changed (`skill_manage`, a crew's review, a lesson's undo, the brain's own editor, a sync, a restore), going back in
+the brain, *Forget everything*, the stores' list. Then the second: its reader, its page, and its switch, off, in a file of this device's own.
+
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
 ## R7.8j, the lab from its window
