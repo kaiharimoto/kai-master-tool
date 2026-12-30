@@ -1226,11 +1226,12 @@ fn on_the_bench(room: &mut Room) {
     assert!(library::load(app, &id));
 }
 
+const BOOK: &str = "ai/playbooks/example-scouts.json";
+
 /// The person writes in the playbook while an agent's line is run on the engine (B1446): the agent's write in the review is its check alone,
 /// and undone it leaves every entry of theirs.
 #[test]
 fn what_the_person_writes_during_a_check_is_not_the_agents() {
-    const BOOK: &str = "ai/playbooks/example-scouts.json";
     const LINE: &str = r#"{"deckId":"example-scouts","entries":[{"id":"line-1","kind":"LINE","title":"The scout alone",
         "needs":["Example Scout","Example Snare"],"steps":[{"card":"Example Scout","action":"Normal Summon"},{"card":"Example Snare","action":"Set"}],
         "endBoard":"Example Scout on the field; set Example Snare","sources":[{"ref":"a made-up study"}]}]}"#;
@@ -1293,4 +1294,48 @@ fn what_the_person_writes_during_a_check_is_not_the_agents() {
     let left: Vec<&str> = book.entries.iter().map(|p| p.id.as_str()).filter(|id| *id != "line-1").collect();
     assert_eq!(left, theirs);
     assert!(!book.entry("line-1").expect("the line").checked());
+}
+
+/// The person writes an entry while a line of a crew's root is run: the root's write in the review is its line alone, and undone it leaves
+/// theirs. A line that stood is checked by the same way.
+#[test]
+fn what_the_person_writes_during_a_run_is_not_the_crews() {
+    const LINE: &str = r#"{"op":"add","run":true,"entries":[{"kind":"line","title":"The scout alone","needs":["Example Scout","Example Snare"],
+        "steps":[{"card":"Example Scout","action":"Normal Summon"},{"card":"Example Snare","action":"Set"}],
+        "end_board":"Example Scout on the field; set Example Snare","sources":[{"ref":"a made-up study"}]}]}"#;
+    const THEIRS: &str = r#"{"deckId":"example-scouts","entries":[{"id":"principle-1","kind":"PRINCIPLE","title":"Theirs","body":"Wait for them."}]}"#;
+    let (mut room, _) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("playbook_write", LINE),
+        _ => Says::Words("Written."),
+    });
+    on_the_bench(&mut room);
+    let runs = room.runs.clone();
+    let start = begun(move || runs.start(&form("Write the scout's line")));
+    // The window is this test's to wake: what the run found is written at a later one.
+    room.until("the run under way", |room| {
+        let tools = room.host.app.held::<neue_pages::tools::Host>()?;
+        (tools.talk.tool.as_deref() == Some("playbook_write")).then_some(())
+    });
+    assert!(room.root.read(BOOK).is_err(), "it was over within one wake of the window");
+    room.root.create_dir("ai/playbooks").expect("made");
+    room.root.write(BOOK, THEIRS.as_bytes()).expect("written");
+    let talk = room.answered();
+    start.join().expect("ended").expect("begun");
+    let book = |room: &Room| {
+        let text = String::from_utf8(room.root.read(BOOK).expect("there")).expect("text");
+        let book = playbook::read(Some(&text), "example-scouts").expect("it reads");
+        book.entries.iter().map(|p| p.title.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(book(&room), ["Theirs", "The scout alone"], "{:?}", talk.turns);
+    let reviews = room.runs.crews().reviews();
+    room.runs.crews().settle();
+    let all = reviews.of(&talk.id);
+    let [one] = all.as_slice() else { panic!("{all:?}") };
+    assert!(one.entries.len() == 1 && one.entries[0].id.starts_with("line-"), "{one:?}");
+    let runs = room.runs.clone();
+    let (of, n) = (talk.id.clone(), one.n);
+    let undone = begun(move || Engine::undo(&*runs, &of, n));
+    room.until("undone", |_| undone.is_finished().then_some(()));
+    undone.join().expect("ended").expect("undone");
+    assert_eq!(book(&room), ["Theirs"]);
 }
