@@ -39,7 +39,7 @@ fn about(desk: &Desk<'_>, i: &Object) -> Option<String> {
 }
 
 /// Who asks, as the app knows it and never as a model says it.
-fn asker(desk: &Desk<'_>) -> Asker {
+pub(super) fn asker(desk: &Desk<'_>) -> Asker {
     let of = |who: &str, run: &str, task: &str| Asker { who: who.into(), run: run.into(), task: task.into() };
     let Caller { agent, study, operator, .. } = desk.caller;
     match (agent, study) {

@@ -488,7 +488,7 @@ fn no_tool_and_no_action_sets_a_rules_hand() {
     assert!(!["PERSON", "PROVED", "NOTICED", "by_hand"].iter().any(|word| drafts.contains(word)));
     let mut opens = uses("Again::new(");
     opens.sort_unstable();
-    assert_eq!(opens, ["ai/memory/brain.rs", "pages/siding/mod.rs"]);
+    assert_eq!(opens, ["ai/memory/brain.rs", "pages/siding/mod.rs", "tray/siding.rs"]);
 }
 
 // ---- never again -----------------------------------------------------------------------------------------------------------
@@ -514,8 +514,12 @@ fn a_plan_of_ais_is_marked_wrong_on_siding() {
     assert!(!r.asked("set_siding_plan", &r.plan(FOE, &r.other)).is_error);
     r.sides();
     assert!(r.w.has("siding:again:1"));
-    // Saved while the page is open, the newer one is known for Ai's as well.
+    // Changed by the person's yes while the page is open, the newer one is known for Ai's as well.
     assert!(!r.asked("set_siding_plan", &plan).is_error);
+    r.press("siding:asked:1");
+    let yes = r.w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|n| n.starts_with("tray:yes:"));
+    r.press(&yes.expect("a yes"));
+    r.press("tray:close");
     assert!(r.w.has("siding:again:1") && !r.w.has("siding:again:0"), "{:?}", r.w.said());
     r.press("siding:again:1");
     let one = format!("Never side out {}", r.out);

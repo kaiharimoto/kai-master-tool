@@ -3,10 +3,13 @@
 use neue_core::ai::deck_learning;
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::doing::{self, Doing};
+use neue_core::ai::questions::siding::{self, Copies, Planned};
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Asker, Deed, Event, Point, Question, State, Tray};
 use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
 use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
+use neue_core::model::card::CardId;
+use neue_core::siding::deck_siding::SidePlan;
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::sync_engine;
 use neue_core::sync::sync_merges;
@@ -858,4 +861,116 @@ fn the_persons_answers_are_held_out_where_their_seminars_are() {
         held_out += usize::from(all(&answers));
     }
     assert!(held_out >= 3, "{held_out}");
+}
+
+// ---- a siding plan (IMPROVEMENTS 132) --------------------------------------------------------------------------------------
+
+const OF: &str = "m-1:second";
+
+fn sided(out: &[i32], into: &[i32], note: &str) -> SidePlan {
+    let ids = |all: &[i32]| all.iter().map(|id| CardId(*id)).collect();
+    SidePlan { out: ids(out), into: ids(into), note: note.into(), ..SidePlan::default() }
+}
+
+/// Printing 101 is card 1.
+fn own(id: CardId) -> CardId {
+    if id == CardId(101) { CardId(1) } else { id }
+}
+
+fn wanted(tray: &Tray, (was, next): (&SidePlan, &SidePlan), run: &str, now: i64) -> (Tray, String) {
+    let write = |plan| siding::encode(&Planned::of(plan, false)).expect("written");
+    let key = siding::key(tray, OF, (was, next), &own);
+    let does =
+        Deed { kind: siding::KIND.into(), of: OF.into(), data: write(next), key, was: write(was), deck: "p1".into() };
+    held(tray, &Ask { does: Some(does), by: by(run), ..ask("Change the plan?") }, now)
+}
+
+fn by(run: &str) -> Asker {
+    Asker { who: "ai".into(), run: run.into(), task: String::new() }
+}
+
+fn done(tray: &Tray, id: &str, now: i64) -> Tray {
+    asking::became(&says(tray, id, true, "", now), id, &Became::Done(vec![OF.into()]), &Here { now: now + 1, ..DESK })
+}
+
+#[test]
+fn a_plan_is_kept_whole_in_its_question() {
+    let mut plan = sided(&[1, 1, 2], &[5, 5, 6], "It is slow.");
+    plan.out_copies = vec![(CardId(1), vec![2, 0])];
+    plan.in_copies = vec![(CardId(6), vec![1])];
+    let kept = Planned::of(&plan, true);
+    let read = siding::read(&siding::encode(&kept).expect("written")).expect("read");
+    assert_eq!((&read, read.plan()), (&kept, plan));
+    assert!(read.ais && siding::read("no plan").is_none());
+    assert_eq!(read.out_copies, [Copies { card: 1, at: vec![2, 0] }]);
+}
+
+/// The same moves are the same in any order, with any printing and for any reason; and only another reason is a change of its own.
+#[test]
+fn a_change_of_a_plan_is_known_by_its_moves() {
+    let was = sided(&[1, 2], &[5, 6], "It is slow.");
+    let same = |next: &SidePlan| siding::same(&was, next, &own);
+    assert!(same(&sided(&[2, 101], &[6, 5], " it is slow")) && !same(&sided(&[2, 1], &[6, 5], "It is fast")));
+    assert!(!same(&sided(&[1, 1, 2], &[5, 5, 6], "It is slow.")) && !same(&sided(&[], &[], "It is slow.")));
+    let wants = |next: &SidePlan| siding::wants(next, &was, &own);
+    let other = wants(&sided(&[1, 3], &[5, 6], "A"));
+    assert_eq!(other, wants(&sided(&[3, 101], &[6, 5], "B")));
+    assert_ne!(other, wants(&sided(&[3, 1, 1], &[6, 5, 5], "B")));
+    assert_ne!(wants(&sided(&[1, 2], &[5, 6], "A")), wants(&sided(&[1, 2], &[5, 6], "B")));
+}
+
+/// A yes that was done is spent, and one that was not yet is the answer still. The same over another plan is another question.
+#[test]
+fn a_yes_to_a_plan_is_spent_once_it_is_done() {
+    let (first, next, theirs) = (sided(&[1], &[5], ""), sided(&[2], &[5], ""), sided(&[3], &[5], ""));
+    let key = |tray: &Tray, was: &SidePlan| siding::key(tray, OF, (was, &next), &own);
+    let none = Tray::of("deck-1");
+    let (tray, id) = wanted(&none, (&first, &next), "a", 1);
+    let yes = says(&tray, &id, true, "", 2);
+    assert_eq!(key(&yes, &first), key(&none, &first), "it is still to be done");
+    let spent = done(&tray, &id, 2);
+    assert_ne!(key(&spent, &first), key(&none, &first));
+    assert_ne!(key(&none, &theirs), key(&none, &first));
+    let (twice, again) = wanted(&spent, (&first, &next), "a", 9);
+    assert!(again != id && twice.open().len() == 1);
+    let spent = done(&twice, &again, 10);
+    let (_, third) = wanted(&spent, (&first, &next), "a", 20);
+    assert!(third != again && third != id, "and a third time");
+}
+
+/// A no is found by the moves alone, over whatever plan it was said.
+#[test]
+fn a_no_to_moves_is_found_over_any_plan() {
+    let (first, next, theirs) = (sided(&[1], &[5], ""), sided(&[2], &[5], "x"), sided(&[3], &[5], ""));
+    let (tray, id) = wanted(&Tray::of("deck-1"), (&first, &next), "a", 1);
+    let wants = |was: &SidePlan, next: &SidePlan| siding::wants(next, was, &own);
+    assert!(siding::no_to(&tray, OF, &wants(&first, &next)).is_none(), "it waits");
+    let no = says(&tray, &id, false, "", 2);
+    let found = siding::no_to(&no, OF, &wants(&theirs, &sided(&[2], &[5], "y"))).map(|q| q.id.clone());
+    assert_eq!(found, Some(id));
+    assert!(siding::no_to(&no, OF, &wants(&first, &theirs)).is_none());
+    assert!(siding::no_to(&no, "m-1:first", &wants(&first, &next)).is_none(), "of another turn");
+}
+
+/// What was asked over a plan that is gone is dropped, and what the same run asked before it thought again; nobody's answer is.
+#[test]
+fn questions_over_a_plan_that_is_gone_are_dropped() {
+    let (first, second, third) = (sided(&[1], &[5], ""), sided(&[2], &[5], ""), sided(&[3], &[5], ""));
+    let (tray, a) = wanted(&Tray::of("deck-1"), (&first, &second), "a", 1);
+    let (tray, b) = wanted(&tray, (&first, &third), "b", 2);
+    let state = |tray: &Tray, id: &str| tray.state(tray.get(id).expect("there"));
+    let stays = siding::moved(&tray, OF, &first, None, 5);
+    assert_eq!(stays, tray);
+    let gone = siding::moved(&tray, OF, &second, Some(&b), 5);
+    assert_eq!((state(&gone, &a), state(&gone, &b)), (State::Dropped, State::Open));
+    let no = says(&tray, &a, false, "", 3);
+    let gone = siding::moved(&no, OF, &second, None, 5);
+    assert_eq!((state(&gone, &a), state(&gone, &b)), (State::No, State::Dropped));
+    assert_eq!(siding::thought_again(&tray, OF, (&b, &by("b")), 5), tray, "another run's stands beside it");
+    let (tray, c) = wanted(&tray, (&first, &sided(&[4], &[5], "")), "a", 3);
+    let again = siding::thought_again(&tray, OF, (&c, &by("a")), 5);
+    assert_eq!([&a, &b, &c].map(|id| state(&again, id)), [State::Dropped, State::Open, State::Open]);
+    // The first asker's own question, wanted by the second as well: the second's older one goes, and none of the first's.
+    let joined = siding::thought_again(&tray, OF, (&a, &by("b")), 5);
+    assert_eq!([&a, &b, &c].map(|id| state(&joined, id)), [State::Open, State::Dropped, State::Open]);
 }

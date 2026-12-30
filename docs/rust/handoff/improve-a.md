@@ -12,9 +12,11 @@ The new tool moves every lane that lists the tools.
 for the lists named above. **It ended** (fmt, clippy, all 407 lanes, and the tests of core, ai, runs, pages, lanes, operator and store): nothing fell that does not come of the new tool or the new file.
 What fell is of two sorts. *Written in the last commit:* the lanes `ai-words` (13 cases), `ai-catalogue` (4) and `crew-claims` (1); five of `neue-pages/tests/tools.rs` (the nine siding calls, three
 `playbook_check`s after which a rule was noticed, and `context_status`, whose *41k* is *42k*); and `ai_shots`, by the same number and by nothing else in its pictures. *Held to Kotlin's
-recordings:* `crews_played` and `lab`'s trial, where `rule_draft` is to be left out by name as the tray's two tools are. That comes with the tray's own commits. Ten more planted mistakes: eight were caught at once, one had no test, and
+recordings:* `crews_played` and `lab`'s trial, which leave `rule_draft` out by name now, as they do the tray's two tools (`neue-ai/tests/common/only_here.rs`). Ten more planted mistakes: eight were caught at once, one had no test, and
 one showed that a complaint put as a question was not heard as one in a seminar. Both are mended in the commit that brings this note, which no full check has seen yet. Asking before a siding plan is changed has
-critic A's yes to [its form](../../improve/asking-before-a-siding-plan.md), and is being built on 126's tray at `bf28306bb3`.
+critic A's yes to [its form](../../improve/asking-before-a-siding-plan.md), and is built on 126's tray. That stands here as
+the twelve commits up to `bf28306bb3` and the three of `rust-work/r67c` that leave its tools out of the comparisons (`c31b2a0e1b`, `f22a4e7a9a`, `d96fc564ee`), each picked as it is. The list of files the
+tray leaves (`LEFT_HERE`) is empty here: what fills it comes with the tray's second half. Joined after r67c, take r67c's `LEFT_HERE` and this branch's `only_here.rs`.
 
 **Branch.** This session may push to `improve/a` alone, so each improvement is its own run of commits here, named by its
 page in `docs/improve/`, and not a branch of its own. The lead can cut a branch from any of them.

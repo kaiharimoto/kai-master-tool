@@ -43,6 +43,7 @@ use crate::pages::decks::open_deck;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
 use crate::siding_guide;
+use crate::tray;
 use crate::webs::{self, Webs};
 
 /// The page. Which matchup it is on and which turn are the webs' ([`webs::Editor`]), so what a note undoes reaches them.
@@ -82,6 +83,8 @@ const WHY: &str = "siding:why:";
 const OUT: &str = "siding:out:";
 /// A plan of Ai's marked wrong, by its turn.
 const AGAIN: &str = "siding:again:";
+/// What Ai asks of a plan, shown, by its turn.
+const ASKED: &str = "siding:asked:";
 const IN: &str = "siding:in:";
 /// Sides the opponent's own deck, against this one.
 const SIDE_AS: &str = "siding:side-as";
@@ -285,6 +288,10 @@ impl Siding {
             for scroll in [PLANS, BODY, THEIR] {
                 app.scrolls.remove(scroll);
             }
+        } else if let Some(turn) = of(ASKED).and_then(turn_at) {
+            if let Some((deck, id)) = read(app, |m| m.asked(turn)) {
+                tray::dialog::open_on(app, &deck, &id);
+            }
         } else if let Some(turn) = of(TURN).and_then(turn_at) {
             app.with(|webs: &mut Webs, _| webs.editor.turn = turn);
         } else if let Some(turn) = of(WHY).and_then(turn_at) {
@@ -419,6 +426,12 @@ impl<'a> Model<'a> {
         })
     }
 
+    /// Ai's question whether to change a turn's plan, by its deck and id.
+    fn asked(&self, turn: Turn) -> Option<(String, String)> {
+        let deck = &self.me.entry.id;
+        Some((deck.clone(), tray::siding::waits(self.app, deck, &self.matchup()?.id, turn)?))
+    }
+
     /// Its groups as the builder has them, or as they were saved, over every printing it holds.
     fn groups(&self) -> DeckGroups {
         let state = &self.app.builder;
@@ -503,6 +516,12 @@ fn change_plan(app: &mut App, turn: Turn, edit: impl FnOnce(SidePlan) -> SidePla
         let plan = matchup.plan(turn).clone();
         matchup.with_plan(turn, edit(plan))
     });
+    // What Ai asked over the plan that is gone needs no answer any more.
+    if let Some((deck, matchup, plan)) =
+        read(app, |m| Some((m.me.entry.id.clone(), m.matchup()?.id.clone(), m.plan(turn))))
+    {
+        tray::siding::by_hand(app, &deck, (&matchup, turn), &plan);
+    }
     // Sided so by hand, a rule that says never to is not the person's word any more.
     let Some(((deck, before), (_, after))) = before.zip(stands(app)) else { return };
     if before.plans == after.plans {

@@ -21,7 +21,7 @@ pub(crate) struct Kind {
 }
 
 /// Every kind this version knows.
-const KINDS: &[Kind] = &[];
+const KINDS: &[Kind] = &[super::siding::ROW];
 
 /// How `q`'s change is made; none where it makes none, or one this version does not know.
 pub(crate) fn of(q: &Question) -> Option<&'static Kind> {

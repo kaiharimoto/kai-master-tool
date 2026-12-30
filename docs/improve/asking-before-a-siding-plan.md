@@ -1,7 +1,7 @@
 # Asking before a siding plan is changed (132, kai's third answer)
 
-Ai asks before it changes a siding plan that already exists, and shows both plans side by side. **This is the form, which critic A passed on
-30 December with what they asked for written in; none of it is built.** It stands on 126's question tray as reviewer B passed it (`bf28306bb3` on `rust-work/r67c`), as one more kind of change in `tray/deeds.rs`, and adds no field to it, to the
+Ai asks before it changes a siding plan that already exists, and shows both plans side by side. **Built on
+30 December, by the form critic A passed with what they asked for written in; critic A has not read the build.** It stands on 126's question tray as reviewer B passed it (`bf28306bb3` on `rust-work/r67c`), as one more kind of change in `tray/deeds.rs`, and adds no field to it, to the
 webs or to a deck.
 
 ## When it asks
@@ -26,7 +26,7 @@ webs or to a deck.
 
 - **What the person reads is made by code from `data` and `was`**: the deck across, the turn, the plan now and the plan Ai wants, each with its counts and its reason.
   Ai's own words stand apart from it, as Ai's.
-- **Siding says so too**: over a plan that a question waits on stands a line that opens the question.
+- **Siding says so too**: over a plan that a question waits on stands *Ai asks to change this · See both*, which opens that question and no other.
 
 ## What an answer does
 
@@ -52,6 +52,15 @@ webs or to a deck.
 - **A crew's change to a plan that exists had no record to undo.** With this it is never made by the crew at all.
 - **Turning a rule off** puts nothing over a plan that stands, as today, and asks no question either.
 - **The last Kotlin app** knows no tray and does not ask. Nothing is added there.
+
+## Where it is
+
+`neue-core/src/ai/questions/siding.rs` holds the change, its key, the look-up of a no and what is dropped (`tests/questions.rs`). `neue-pages/src/tray/siding.rs` asks, does and
+undoes, as one more row of `deeds::KINDS`; `tools/webs.rs`'s `set_plan` calls it after every other check, and it is the only tool that writes a plan. `tests/siding_questions.rs` plays it
+through the window. A no that came by a sync is found because the look-up reads the file as it is, and never what the window holds.
+
+**A question two runs want keeps the first one's words.** Where a second conversation wants the same moves, the plan the person is shown gives the first one's reason. Who thinks again takes back
+what they asked first themselves, and nothing the other did.
 
 ## Done when
 

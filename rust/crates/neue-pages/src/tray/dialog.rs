@@ -18,6 +18,7 @@ use super::{Hand, Left, Of, Trays};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
+use neue_core::ai::questions::siding::KIND;
 
 /// What opens it.
 pub(crate) const OPEN: &str = "ai:tray";
@@ -35,6 +36,8 @@ const YES: &str = "tray:yes:";
 const NO: &str = "tray:no:";
 const LATER: &str = "tray:later:";
 const BACK: &str = "tray:back:";
+/// *Never again* on the plan it wanted; then the question.
+const NEVER: &str = "tray:never:";
 const DO: &str = "tray:do:";
 const ANSWERED: &str = "tray:answered";
 const WAITING: &str = "tray:waiting";
@@ -72,6 +75,16 @@ pub(crate) fn open(app: &mut App) {
     super::read_again(app);
     let answered = super::waiting(app) == 0;
     app.open_dialog(Ask { answered, ..Ask::default() });
+}
+
+/// Opened on the question `id` of `deck` where it still waits.
+pub(crate) fn open_on(app: &mut App, deck: &str, id: &str) {
+    super::ready(app);
+    super::read_again(app);
+    if !waiting(app).iter().any(|(of, q)| of.deck == deck && q.id == id) {
+        return open(app);
+    }
+    app.open_dialog(Ask { on: RefCell::new(Some((deck.to_string(), id.to_string()))), ..Ask::default() });
 }
 
 /// The words of the line that opens it; none where nothing waits.
@@ -219,6 +232,9 @@ fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why): (bool, Option
     }
     if !waits {
         row.extend(left(kit, app, of, q));
+        // A no is to this one change. A rule against the like of it is theirs to make.
+        let sided = q.does.as_ref().is_some_and(|d| d.kind == KIND) && of.tray.state(q) == State::No;
+        row.extend(sided.then(|| does(kit, "Never again", format!("{NEVER}{}", at(of, q)))));
     }
     row.push(if last { kit.words("Nothing else waits for you.", false, true) } else { press("Next", NEXT.into()) });
     let parts =
@@ -408,6 +424,16 @@ impl Dialog for Ask {
             WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
             ANSWERED | WAITING | NEXT => {
                 *self = Ask { answered: name == ANSWERED, ..Ask::default() };
+            }
+            _ if name.starts_with(NEVER) => {
+                let of = name.strip_prefix(NEVER).and_then(named);
+                let dialog = of.and_then(|(deck, id, _)| {
+                    let tray = super::of(app, &deck).ok()?;
+                    super::siding::again(app, &deck, tray.get(&id)?)
+                });
+                if let Some(dialog) = dialog {
+                    app.open_dialog(dialog);
+                }
             }
             _ => {
                 let _ = self.does(app, name);
