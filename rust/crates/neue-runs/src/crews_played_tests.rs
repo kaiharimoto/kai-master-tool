@@ -606,6 +606,7 @@ impl Room {
             let name = file.rsplit('/').next().unwrap_or_default();
             if file.starts_with("ai/traces/")
                 || file.starts_with("ai/goals/")
+                || name == "goal.json"
                 || name.starts_with("log-")
                 || Path::new(name).extension().is_some_and(|e| e == "tmp")
             {

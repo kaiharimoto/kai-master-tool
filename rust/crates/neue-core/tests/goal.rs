@@ -14,8 +14,8 @@ use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::merge;
 use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{
-    self, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, OPEN, PERSON, PLAN, Piece, Suggested,
-    Wanted, Weight,
+    self, AI, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, MET, OPEN, PERSON, PLAN, Piece,
+    Suggested, Wanted, Weight,
 };
 use neue_core::ai::goal_tools;
 use neue_core::ai::playbook::playbook::{Kind, Play};
@@ -62,8 +62,44 @@ fn weight(often: f64, share: f64, cost: f64) -> Option<Weight> {
     Some(Weight { often, share, cost, from: "the opening odds".into() })
 }
 
+/// A goal of the person's, measured by what they said themselves.
 fn person(proves: Vec<Wanted>) -> Goal {
-    Goal { proves, ..record::goal(PERSON, " Win going second. ", "Most rounds are lost there", "", 10) }
+    let measure_by = if proves.is_empty() { String::new() } else { PERSON.to_string() };
+    let goal = record::goal(PERSON, " Win going second. ", "Most rounds are lost there", "", 10);
+    Goal { proves, measure_by, ..goal }
+}
+
+/// The parts of a deck with two others in its field.
+fn parts_known() -> Vec<String> {
+    let whole = needs::parts_of(&[
+        offer("lines:a", None),
+        offer("lines:b", None),
+        offer("matchup:w", None),
+        offer("siding:w", None),
+    ]);
+    assert_eq!(whole.len(), 11);
+    whole
+}
+
+fn suggest(goal: &Goal, says: &Suggested, now: i64) -> Result<Goal, String> {
+    record::suggest(goal, says, &parts_known(), now)
+}
+
+fn wanted(proves: &[Wanted]) -> Result<Vec<Wanted>, String> {
+    record::wanted(proves, &parts_known())
+}
+
+fn reworded(goal: &Goal, by: &str, words: &str, why: &str, proves: &[Wanted], now: i64) -> Result<Goal, String> {
+    record::reworded(goal, by, (words, why, proves), &parts_known(), now)
+}
+
+fn dropped_by(goal: &Goal, by: &str, why: &str, print: &str, now: i64) -> Goal {
+    record::dropped_by(goal, by, why, print, now).expect("allowed")
+}
+
+fn next(book: &GoalBook, offers: &[Offered]) -> Next {
+    let asked = book.goals.iter().map(|(id, g)| (id.clone(), g.words.clone())).collect();
+    judge::next(book, offers, &asked)
 }
 
 fn offer(part: &str, weight: Option<Weight>) -> Offered {
@@ -97,7 +133,7 @@ fn it_is_kept_as_it_was_said() {
 }
 
 /// The first shape there was. It is never written anew: a later one joins it (`fixtures/old/documents.json`, once that is this app's own).
-const FIRST: &str = r#"{"deckId":"d1","goals":{"plan":{"words":"Know the plan by heart","why":"Every game turns on it","part":"plan","proves":[{"kind":"entry","of":"plan","count":3}],"weight":{"often":0.5,"from":"the opening odds"},"saidAt":5,"state":"dropped","outside":["next"],"ended":{"at":9,"why":"2 pieces of work in a row proved nothing new for it, at 1 of 3.","print":"p1"},"changedAt":9,"madeAt":5,"againAt":5,"tried":{"p-1":{"at":7,"run":"s-1","did":"The lantern first","found":["entry:e1"]},"p-2":{"at":8,"run":"s-1","refused":["It reached no board"],"outside":true}},"found":{"entry:e0":{"kind":"entry","of":"plan","says":"Hold the bell","at":5,"before":true,"gone":8},"entry:e1":{"kind":"entry","of":"plan","says":"Lead with the lantern","at":7}}},"g-1":{"words":"Win going second","by":"person","madeAt":2}},"nothingLeft":{"at":10,"why":"Nothing worthwhile is left.","print":"p1"}}"#;
+const FIRST: &str = r#"{"deckId":"d1","goals":{"plan":{"words":"Know the plan by heart","part":"plan","weight":{"often":0.5,"from":"the opening odds"},"said":{"at":5},"why":"Every game turns on it","whyBy":"ai","reasoned":{"at":6},"proves":[{"kind":"entry","of":"plan","count":3}],"measureBy":"app","measured":{"at":5},"state":"dropped","outside":["why"],"ended":{"at":9,"why":"2 pieces of work in a row proved nothing new for it, at 1 of 3.","print":"p1"},"againAt":5,"stands":{"at":9},"madeAt":5,"tried":{"p-1":{"at":7,"run":"s-1","did":"The lantern first","found":["entry:e1"]},"p-2":{"at":8,"run":"s-1","refused":["It reached no board"],"outside":true}},"found":{"entry:e0":{"kind":"entry","of":"plan","says":"Hold the bell","at":5,"before":true,"gone":8},"entry:e1":{"kind":"entry","of":"plan","says":"Lead with the lantern","at":7,"play":{"id":"","kind":"CARD","title":"Lead with the lantern","cards":["Lantern"]}}}},"g-1":{"words":"Win going second","by":"person","said":{"theirs":2,"at":2},"stands":{"theirs":2,"at":2},"madeAt":2}},"nothingLeft":{"at":10,"why":"Nothing worthwhile is left.","print":"p1"}}"#;
 
 #[test]
 fn the_first_shape_reads_and_nothing_of_it_is_lost() {
@@ -134,40 +170,51 @@ fn what_the_person_said_is_theirs() {
         proves,
         outside: false,
     };
-    assert!(record::suggest(&goal, &says(Some("I think not"), None, None), 20).is_err(), "their why stands");
-    let own = record::suggest(&Goal { why: String::new(), ..goal.clone() }, &says(Some("It is"), None, None), 20);
+    assert!(suggest(&goal, &says(Some("I think not"), None, None), 20).is_err(), "their why stands");
+    let own = suggest(&Goal { why: String::new(), ..goal.clone() }, &says(Some("It is"), None, None), 20);
     assert_eq!(own.expect("there was none").why, "It is");
-    let measured = record::suggest(&goal, &says(None, Some("The first\nturn"), Some(vec![want(LINE, "", 3)])), 20);
+    let measured = suggest(&goal, &says(None, Some("The first\nturn"), Some(vec![want(LINE, "", 3)])), 20);
     let measured = measured.expect("there was no measure");
     assert_eq!((measured.next.as_str(), measured.proves.len(), &measured.words), ("The first turn", 1, &goal.words));
     // Once there is a measure whoever does the work does not lower it, and saying it again is no change.
-    assert!(record::suggest(&measured, &says(None, None, Some(vec![want(LINE, "", 1)])), 30).is_err());
-    assert_eq!(record::suggest(&measured, &says(None, None, Some(vec![want(LINE, "", 3)])), 30), Ok(measured.clone()));
+    assert!(suggest(&measured, &says(None, None, Some(vec![want(LINE, "", 1)])), 30).is_err());
+    assert_eq!(suggest(&measured, &says(None, None, Some(vec![want(LINE, "", 3)])), 30), Ok(measured.clone()));
     // What is over is only the person's to take up.
-    let over = record::dropped_by(&measured, PERSON, "", "p", 40);
+    let over = dropped_by(&measured, PERSON, "", "p", 40);
     assert_eq!((over.state.as_str(), over.next.as_str()), (DROPPED, ""));
     assert!(!over.ended.as_ref().expect("why").why.is_empty(), "there is always a reason");
-    assert!(record::suggest(&over, &says(None, Some("More"), None), 50).is_err());
-    let again = record::again(&over, 50);
+    assert!(suggest(&over, &says(None, Some("More"), None), 50).is_err());
+    let again = record::again(&over, PERSON, 50).expect("theirs");
     assert_eq!((again.state.as_str(), again.ended.as_ref(), again.words.as_str()), (OPEN, None, "Win going second."));
     // The person's own edit changes all of it, Claude's for them too.
-    let new = record::reworded(&measured, CLAUDE, "Win", "", &[want(PLAN, "", 1)], 60).expect("allowed");
+    let new = reworded(&measured, PERSON, "Win", "", &[want(PLAN, "", 1)], 60).expect("allowed");
+    assert_eq!((new.words.as_str(), new.measure_by.as_str(), new.proves[0].count), ("Win", PERSON, 1));
+    // Claude, who acts for them, writes over nothing of theirs, and over what the app took.
+    let taken = judge::taken(&GoalBook::new("deck-1"), &offer("plan", None), &[], 5).goals["plan"].clone();
+    for own in [&measured, &over, &dropped_by(&taken, PERSON, "", "p", 9)] {
+        assert!(reworded(own, CLAUDE, "Win", "", &[], 60).is_err());
+        assert!(record::dropped_by(own, CLAUDE, "No", "p", 60).is_err());
+        assert!(record::reached_by(own, CLAUDE, "p", 60).is_err());
+        assert!(record::again(own, CLAUDE, 60).is_err());
+    }
+    let new = reworded(&taken, CLAUDE, "Win", "", &[want(PLAN, "", 1)], 60).expect("allowed");
     assert_eq!((new.words.as_str(), new.by.as_str(), new.proves[0].count), ("Win", CLAUDE, 1));
-    assert!(record::reworded(&measured, PERSON, "  ", "", &[], 60).is_err());
+    assert!(reworded(&measured, PERSON, "  ", "", &[], 60).is_err());
 }
 
 #[test]
 fn only_what_the_app_can_tell_proves_a_goal() {
-    let refused = |proves: &[Wanted]| record::wanted(proves).expect_err("refused");
+    let refused = |proves: &[Wanted]| wanted(proves).expect_err("refused");
     assert!(refused(&[]).contains("1 to"));
     assert!(refused(&[want("ticked off", "", 1)]).contains("no kind of proof"));
     assert!(refused(&[want(LINE, "", 0)]).contains("times"));
     assert!(refused(&[want(LINE, "", 51)]).contains("times"));
-    assert!(refused(&[want(LINE, "a", 1), want(LINE, " a ", 2)]).contains("twice"));
+    assert!(refused(&[want(LINE, "lines:a", 1), want(LINE, " lines:a ", 2)]).contains("twice"));
     assert!(refused(&vec![want(LINE, "", 1); 13]).contains("1 to"));
-    assert!(record::wanted(&[want(LINE, "a", 1), want(LINE, "", 50)]).is_ok());
-    for part in ["plan", "lines:a", "decisions:b", "matchup:c", "siding:c", "guide:d", "rulings", "building"] {
-        assert!(record::wanted(&judge::proves(part)).is_ok(), "{part}");
+    assert!(wanted(&[want(LINE, "lines:a", 1), want(LINE, "", 50)]).is_ok());
+    for part in ["plan", "lines:a", "decisions:b", "matchup:c", "siding:c", "guide:d", "rulings"] {
+        let known = [part.to_string(), parts::GUIDE.to_string()];
+        assert!(record::wanted(&judge::proves(part), &known).is_ok(), "{part}");
     }
 }
 
@@ -266,7 +313,7 @@ fn two_pieces_of_work_that_move_nothing_drop_it_with_the_reason() {
     let again = &looked("p2").goals["g"];
     assert_eq!((again.state.as_str(), judge::unmoved(again), judge::step(again)), (OPEN, 0, Step::GoOn));
     // What a person put aside stays aside.
-    let aside = record::dropped_by(&twice, PERSON, "Enough", "p1", 41);
+    let aside = dropped_by(&twice, PERSON, "Enough", "p1", 41);
     assert_eq!(judge::looked_at(&book(&[("g", aside)]), &[], "p2", 50).goals["g"].state, DROPPED);
 }
 
@@ -321,7 +368,7 @@ fn the_next_goal_is_the_persons_then_what_the_deck_needs_in_order() {
     let mut now = book(&[("p2", person(Vec::new())), ("p1", later)]);
     let mut took: Vec<String> = Vec::new();
     loop {
-        let id = match judge::next(&now, &offers) {
+        let id = match next(&now, &offers) {
             Next::Work(id) => id,
             Next::Take(o) => {
                 now = judge::taken(&now, &o, &[], 20);
@@ -344,24 +391,25 @@ fn the_next_goal_is_the_persons_then_what_the_deck_needs_in_order() {
 
 #[test]
 fn an_empty_list_is_never_done() {
-    assert_eq!(judge::next(&GoalBook::new("d"), &[]), Next::Ask);
+    assert_eq!(next(&GoalBook::new("d"), &[]), Next::Ask);
     let over = judge::settled(&person(Vec::new()), &Step::Drop("none".into()), "p", 20);
-    assert_eq!(judge::next(&book(&[("g", over)]), &[]), Next::Ask, "what the deck needs could not be told");
+    assert_eq!(next(&book(&[("g", over)]), &[]), Next::Ask, "what the deck needs could not be told");
 }
 
 #[test]
 fn what_is_begun_is_gone_on_with_unless_something_comes_before_it() {
-    let offers = [offer("lines:a", weight(0.4, 1.0, 1.0)), offer("matchup:v", weight(1.0, 0.9, 1.0))];
+    let offers =
+        [offer("lines:a", weight(0.4, 1.0, 1.0)), offer("matchup:v", weight(1.0, 0.9, 1.0)), offer("siding:w", None)];
     let siding = judge::taken(&GoalBook::new("d"), &offer("siding:w", weight(0.1, 0.1, 0.1)), &[], 10);
-    assert_eq!(judge::next(&siding, &offers[1..]), Next::Work("siding:w".into()), "of one place, what is begun");
-    assert!(matches!(judge::next(&siding, &offers), Next::Take(o) if o.part == "lines:a"));
+    assert_eq!(next(&siding, &offers[1..]), Next::Work("siding:w".into()), "of one place, what is begun");
+    assert!(matches!(next(&siding, &offers), Next::Take(o) if o.part == "lines:a"));
 }
 
 #[test]
 fn a_worker_is_told_the_goal_and_what_was_refused_and_nothing_from_outside() {
     let goal = person(vec![want(LINE, "lines:a", 2)]);
     let says = Suggested { next: Some("Read their page".into()), outside: true, ..Suggested::default() };
-    let goal = record::suggest(&goal, &says, 11).expect("said");
+    let goal = suggest(&goal, &says, 11).expect("said");
     assert_eq!(goal.outside, ["next"]);
     let work = |id: &str, at, did: &str, refused: &str, outside| {
         (id.to_string(), Piece { did: did.into(), refused: vec![refused.into()], outside, ..piece(at) })
@@ -385,23 +433,23 @@ fn a_worker_is_told_the_goal_and_what_was_refused_and_nothing_from_outside() {
     }
     // Said again by work that read nothing outside it may be told.
     let own = Suggested { next: Some("The bell".into()), ..Suggested::default() };
-    let own = record::suggest(&goal, &own, 40).expect("said");
+    let own = suggest(&goal, &own, 40).expect("said");
     assert!(own.outside.is_empty() && judge::brief(&own).contains("The bell"));
 }
 
 #[test]
 fn the_words_that_are_stored_are_for_good() {
     let who = [record::PERSON, record::APP, record::CLAUDE];
-    let states = [record::OPEN, record::DONE, record::DROPPED];
+    let states = [record::OPEN, record::DONE, record::MET, record::DROPPED];
     let proofs = [record::LINE, record::ENTRY, record::CHAPTER, record::PLAN, record::QUESTION, record::WON];
-    assert_eq!((who, states), (["person", "app", "claude"], ["open", "done", "dropped"]));
+    assert_eq!((who, states), (["person", "app", "claude"], ["open", "done", "met", "dropped"]));
     assert_eq!(proofs, ["line", "entry", "chapter", "siding", "question", "won"]);
     assert_eq!((record::PROOFS, record::VERSION, record::FOLDER), (proofs.as_slice(), 1, "goals"));
     // Longer words are cut, in the units the stored files count.
     let long = record::goal(PERSON, &"é".repeat(record::WORDS_MAX + 9), "", "", 1);
     assert_eq!(long.words.chars().count(), record::WORDS_MAX);
-    assert!(record::wanted(&vec![want(LINE, "", 1); record::PROOFS_MAX + 1]).is_err());
-    assert!(record::wanted(&[want(LINE, "", record::COUNT_MAX)]).is_ok());
+    assert!(wanted(&vec![want(LINE, "", 1); record::PROOFS_MAX + 1]).is_err());
+    assert!(wanted(&[want(LINE, "", record::COUNT_MAX)]).is_ok());
 }
 
 #[test]
@@ -411,7 +459,7 @@ fn the_persons_goal_comes_before_what_the_app_took_up_whenever_it_was_set() {
         for (person, app) in [("a", "b"), ("b", "a")] {
             let took = Goal { made_at: 50, ..record::goal(APP, "The plan", "", "plan", 50) };
             let both = book(&[(person, own.clone()), (app, took)]);
-            assert_eq!(judge::next(&both, &[offer("plan", None)]), Next::Work(person.into()), "set at {at}");
+            assert_eq!(next(&both, &[offer("plan", None)]), Next::Work(person.into()), "set at {at}");
         }
     }
 }
@@ -451,11 +499,11 @@ fn sides() -> Vec<GoalBook> {
     let ran = judge::worked(&base, "a", &piece(20), (&[], std::slice::from_ref(&one)));
     let elsewhere = judge::worked(&base, "b", &Piece { outside: true, ..piece(20) }, (&[], &[one]));
     let done = judge::settled(&ran, &Step::Done, "p", 25);
-    let dropped = record::dropped_by(&elsewhere, PERSON, "Enough", "p", 25);
-    let new = record::reworded(&base, PERSON, "Win", "", &[want(PLAN, "", 1)], 25).expect("allowed");
+    let dropped = dropped_by(&elsewhere, PERSON, "Enough", "p", 25);
+    let new = reworded(&base, PERSON, "Win", "", &[want(PLAN, "", 1)], 25).expect("allowed");
     let says = Suggested { next: Some("More".into()), outside: true, ..Suggested::default() };
-    let said = record::suggest(&base, &says, 25).expect("said");
-    let again = record::again(&dropped, 40);
+    let said = suggest(&base, &says, 25).expect("said");
+    let again = record::again(&dropped, PERSON, 40).expect("theirs");
     let older = Goal { made_at: 3, ..base.clone() };
     let fell = judge::worked(&ran, "c", &piece(45), (&[], &[]));
     let fell_later = judge::worked(&ran, "c", &piece(46), (&[], &[]));
@@ -508,7 +556,7 @@ fn the_persons_words_of_today_stand_beside_what_a_run_found() {
     let base = person(vec![want(LINE, "", 2)]);
     let ran = judge::worked(&base, "a", &piece(20), (&[], &[fact("line:1", LINE, "a", "One")]));
     let ran = judge::settled(&ran, &Step::Drop("why".into()), "p", 30);
-    let edited = record::reworded(&base, PERSON, "Win the mirror", "", &[want(LINE, "", 1)], 25).expect("allowed");
+    let edited = reworded(&base, PERSON, "Win the mirror", "", &[want(LINE, "", 1)], 25).expect("allowed");
     let both = merge::books(&book(&[("g", ran)]), &book(&[("g", edited)]));
     let goal = &both.goals["g"];
     assert_eq!((goal.words.as_str(), goal.state.as_str(), goal.tried.len()), ("Win the mirror", DROPPED, 1));
@@ -527,7 +575,7 @@ fn a_campaign_that_runs_dry_goes_on_to_the_next_goal_and_ends_with_the_reason() 
     let why = loop {
         at += 1;
         assert!(at < 200, "it goes round for ever");
-        match judge::next(&now, &offers) {
+        match next(&now, &offers) {
             Next::Ask => panic!("the deck needs something"),
             Next::Over(why) => break why,
             Next::Take(o) => now = judge::taken(&now, &o, &facts, at),
@@ -559,7 +607,7 @@ struct Night {
 
 impl Night {
     fn begins(offers: Vec<Offered>) -> Self {
-        let look = Look { offers, print: "p1".into(), facts: Vec::new() };
+        let look = Look { offers, print: "p1".into(), ..Look::default() };
         let (book, run) = manager::begun(&GoalBook::new("deck-1"), "night:s", (PERSON, "Learn the plan"), &look, 10);
         Self { look, book, run, at: 10, answers: false }
     }
@@ -580,8 +628,10 @@ impl Night {
 
     fn says(&mut self, proves: &[Wanted]) {
         let says = Suggested { proves: Some(proves.to_vec()), ..Suggested::default() };
-        let goal = record::suggest(&self.book.goals[&self.run.goal], &says, self.at).expect("said");
+        let goal = suggest(&self.book.goals[&self.run.goal], &says, self.at).expect("said");
         self.book.goals.insert(self.run.goal.clone(), goal);
+        // As the tool does: what is proven by now counts for no measure said after it.
+        self.run = self.run.from_here(&self.look.facts);
     }
 }
 
@@ -604,9 +654,12 @@ fn a_night_goes_from_goal_to_goal_by_what_is_proven() {
     );
     night.says(&[want(ENTRY, "plan", 1)]);
     let words = cue(night.works(&[fact("entry:1", ENTRY, "plan", "Hold the bell")]));
-    // It is reached, and the app takes the next from what the deck needs.
-    assert!(words.starts_with("The goal is reached") && words.contains("The goal: Learn lines:a"), "{words}");
-    assert_eq!((night.book.goals["night:s"].state.as_str(), night.run.goal.as_str()), (DONE, "lines:a"));
+    // What it said itself is there, which the person is to judge, and the app takes the next from what the deck needs.
+    assert!(
+        words.starts_with("What you said would prove the goal is there.") && words.contains("The goal: Learn lines:a"),
+        "{words}"
+    );
+    assert_eq!((night.book.goals["night:s"].state.as_str(), night.run.goal.as_str()), (MET, "lines:a"));
     // Nothing comes of it: another way once, and then it is dropped with the reason and the next is taken.
     assert!(cue(night.works(&[])).contains("Go another way"));
     let words = cue(night.works(&[]));
@@ -615,7 +668,10 @@ fn a_night_goes_from_goal_to_goal_by_what_is_proven() {
     // The last one done, nothing is left, and that is written down.
     let turn = night.works(&[fact("siding:w", PLAN, "siding:w", "Two for two")]);
     let Turn::Over(why) = turn else { panic!("{turn:?}") };
-    assert_eq!(why, "Nothing worthwhile is left on this version of the deck: 2 done, 1 dropped.");
+    assert_eq!(
+        why,
+        "Nothing worthwhile is left on this version of the deck: 1 done, 1 for the person to call done, 1 dropped."
+    );
     assert_eq!(night.book.nothing_left.as_ref().map(|n| n.why.as_str()), Some(why.as_str()));
 }
 
@@ -623,8 +679,8 @@ fn a_night_goes_from_goal_to_goal_by_what_is_proven() {
 fn what_stands_already_is_no_work_and_what_the_person_puts_aside_is_left() {
     let mut night = Night::begins(vec![offer("lines:a", None), offer("siding:w", None)]);
     night.look.facts.push(fact("line:1", LINE, "lines:a", "One"));
-    night.run.known.push("line:1".into());
-    let aside = record::dropped_by(&night.book.goals["night:s"], PERSON, "Not now", "p1", 11);
+    night.run = night.run.from_here(&night.look.facts);
+    let aside = dropped_by(&night.book.goals["night:s"], PERSON, "Not now", "p1", 11);
     night.book.goals.insert("night:s".into(), aside.clone());
     let words = cue(night.works(&[]));
     assert!(words.contains("The goal: Learn siding:w") && !words.contains("lines:a"), "{words}");
@@ -688,7 +744,10 @@ fn a_deck_whose_needs_are_met_is_gone_into_deeper_until_nothing_comes_of_it() {
     assert_eq!((night.book.goals["plan/3"].state.as_str(), night.run.goal.as_str()), (DROPPED, "lines/3"));
     cue(night.works(&[]));
     let turn = night.works(&[]);
-    assert!(matches!(&turn, Turn::Over(why) if why.contains("6 done, 2 dropped")), "{turn:?}");
+    assert!(
+        matches!(&turn, Turn::Over(why) if why.contains("5 done, 1 for the person to call done, 2 dropped")),
+        "{turn:?}"
+    );
 }
 
 #[test]
@@ -762,7 +821,7 @@ fn only_what_the_app_ran_or_compared_is_proven() {
     assert_eq!(told(Kind::Line, "w-1", BrainState::Checked), is(LINE, "matchup:w-1"));
     assert_eq!(told(Kind::Matchup, "w-1", BrainState::Measured), is(ENTRY, "matchup:w-1"));
     let chapter = needs::chapter("c-1", "The plan");
-    assert_eq!((chapter.kind.as_str(), chapter.of.as_str()), (CHAPTER, "guide:c-1"));
+    assert_eq!((chapter.kind.as_str(), chapter.of.as_str()), (CHAPTER, "guide"));
 }
 
 #[test]
@@ -802,7 +861,7 @@ fn what_a_deck_needs_says_why_and_can_be_proven() {
     let offers = needs::offers(&all);
     let ids: Vec<&str> = offers.iter().map(|o| o.part.as_str()).collect();
     assert_eq!(ids, ["plan", "lines", "decisions", "matchup:w-1", "siding:w-1", "guide"]);
-    assert!(offers.iter().all(|o| !o.why.is_empty() && record::wanted(&o.proves).is_ok()));
+    assert!(offers.iter().all(|o| !o.why.is_empty() && record::wanted(&o.proves, &needs::parts_of(&offers)).is_ok()));
     assert_eq!(offers[3].why, "18 % of the field plays it.");
     assert_eq!(offers[3].words, "Work out the matchup against Lanterns.");
     assert_eq!(offers[5].proves, [want(CHAPTER, "guide", 3)]);
@@ -826,19 +885,231 @@ fn what_a_deck_needs_says_why_and_can_be_proven() {
 
 #[test]
 fn a_night_works_on_the_goals_of_one_deck_and_no_other_run_does() {
+    let works_on = |p: &RunProfile, open: Option<&str>| manager::is_about(p, open).filter(|_| manager::works(p));
     let of = |name: &str| run_profile::preset(name, "ask", Some("deck-1"), None);
     let scoped = |all: &[&str]| RunProfile { scope: all.iter().map(ToString::to_string).collect(), ..of(OVERNIGHT) };
-    assert_eq!(manager::works_on(&of(OVERNIGHT), Some("open")).as_deref(), Some("open"), "it may change everything");
-    assert_eq!(manager::works_on(&of(OVERNIGHT), None), None, "no deck is open");
-    assert_eq!(manager::works_on(&scoped(&["deck:deck-1", "notes:web:w"]), Some("open")).as_deref(), Some("deck-1"));
-    assert_eq!(manager::works_on(&scoped(&["deck:deck-1", "deck:deck-2"]), Some("open")), None);
-    assert_eq!(manager::works_on(&scoped(&["prep"]), Some("open")), None);
+    assert_eq!(works_on(&of(OVERNIGHT), Some("open")).as_deref(), Some("open"), "it may change everything");
+    assert_eq!(works_on(&of(OVERNIGHT), None), None, "no deck is open");
+    assert_eq!(works_on(&scoped(&["deck:deck-1", "notes:web:w"]), Some("open")).as_deref(), Some("deck-1"));
+    assert_eq!(works_on(&scoped(&["deck:deck-1", "deck:deck-2"]), Some("open")), None);
+    assert_eq!(works_on(&scoped(&["prep"]), Some("open")), None);
     for name in [STUDY, FREE_HAND, LOOK_ONLY] {
-        assert_eq!(manager::works_on(&of(name), Some("deck-1")), None, "{name}");
+        assert_eq!(works_on(&of(name), Some("deck-1")), None, "{name}");
     }
     let study = RunProfile { resume: true, ..of(STUDY) };
-    assert_eq!(manager::works_on(&study, Some("deck-1")), None, "it asks near its end, and is over with its answer");
+    assert_eq!(works_on(&study, Some("deck-1")), None, "it asks near its end, and is over with its answer");
+    let about = GoalRun::about("deck-1");
+    assert_eq!((about.deck.as_str(), about.works, about.first.as_str()), ("deck-1", false, ""), "a swarm on no goals");
     let mut looks = of(OVERNIGHT);
     looks.tiers.write = "off".into();
-    assert_eq!(manager::works_on(&looks, Some("deck-1")), None, "it may write nothing");
+    assert_eq!(works_on(&looks, Some("deck-1")), None, "it may write nothing");
+}
+
+#[test]
+fn what_the_person_wrote_stands_against_all_that_had_not_seen_it() {
+    let base = Goal { why: String::new(), why_by: String::new(), ..person(vec![want(LINE, "", 2)]) };
+    let both = |a: &Goal, b: &Goal| {
+        let one = merge::books(&book(&[("g", a.clone())]), &book(&[("g", b.clone())]));
+        assert_eq!(one, merge::books(&book(&[("g", b.clone())]), &book(&[("g", a.clone())])));
+        one.goals["g"].clone()
+    };
+    let says = |goal: &Goal, at: i64| {
+        let more =
+            Suggested { next: Some("More of it".into()), why: Some("It is Ai's".into()), ..Suggested::default() };
+        suggest(goal, &more, at).expect("said")
+    };
+    // Put aside on the phone at 20; the night on the desk writes on, and drops it itself, at 30.
+    let aside = dropped_by(&base, PERSON, "Enough", "p", 20);
+    let night = judge::settled(&says(&base, 30), &Step::Drop("Nothing came of it".into()), "p", 31);
+    for later in [&says(&base, 30), &night] {
+        let goal = both(&aside, later);
+        assert_eq!(goal.ended.as_ref().map(|e| (e.by.as_str(), e.why.as_str())), Some((PERSON, "Enough")));
+        assert_eq!((goal.state.as_str(), goal.why.as_str()), (DROPPED, "It is Ai's"));
+    }
+    // Until they take it up again themselves.
+    let again = record::again(&aside, PERSON, 25).expect("theirs");
+    assert_eq!((both(&again, &aside).state.as_str(), both(&again, &night).state.as_str()), (OPEN, OPEN));
+    // Their words and their why stand against a why of Ai's that came later; one that has seen them may follow where they gave none.
+    let new = reworded(&base, PERSON, "Win the mirror", "It is half the room", &[], 20).expect("allowed");
+    let goal = both(&new, &says(&base, 30));
+    assert_eq!(
+        (goal.words.as_str(), goal.why.as_str(), goal.why_by.as_str()),
+        ("Win the mirror", "It is half the room", PERSON)
+    );
+    assert!(goal.proves.is_empty(), "they took the measure away");
+    let none = reworded(&base, PERSON, "Win the mirror", "", &[], 20).expect("allowed");
+    assert_eq!(both(&none, &says(&base, 30)).why, "");
+    assert_eq!(both(&none, &says(&none, 30)).why, "It is Ai's");
+}
+
+#[test]
+fn a_clock_that_was_set_back_brings_nothing_back() {
+    let base = person(vec![want(LINE, "", 1)]);
+    let night = Goal { next: "More".into(), ..judge::worked(&base, "a", &piece(500), (&[], &[])) };
+    // By then the clock says 20.
+    let aside = dropped_by(&night, PERSON, "Enough", "p", 20);
+    assert!(aside.stands.at > 500);
+    let again = record::again(&aside, PERSON, 21).expect("theirs");
+    let worked = judge::worked(&again, "b", &piece(22), (&[], &[]));
+    assert!(worked.tried["b"].at > again.again_at && again.stands.at > aside.stands.at);
+    assert_eq!(judge::unmoved(&worked), 1, "what was tried since counts, and nothing before");
+    let kept = [&night, &aside, &again, &worked].map(|g| book(&[("g", g.clone())]));
+    let all = kept.iter().fold(kept[1].clone(), |a, b| merge::books(&a, b));
+    assert_eq!((all.goals["g"].state.as_str(), all.goals["g"].again_at), (OPEN, again.again_at));
+}
+
+#[test]
+fn what_ai_measures_itself_by_is_the_persons_to_call_done() {
+    let facts = [fact("entry:1", ENTRY, "rulings", "The bell rings once")];
+    let look = Look { facts: facts.to_vec(), offers: vec![offer("lines:a", None)], ..Look::default() };
+    let (book, run) = manager::begun(&GoalBook::new("deck-1"), "g", (PERSON, "Win going second"), &look, 10);
+    // A ruling written first and then a measure to fit it.
+    let says = Suggested { proves: Some(vec![want(ENTRY, "", 1)]), ..Suggested::default() };
+    let measured = suggest(&book.goals["g"], &says, 11).expect("said");
+    assert_eq!(measured.measure_by, AI);
+    let mut book = book;
+    book.goals.insert("g".into(), measured);
+    let run = run.from_here(&look.facts);
+    let (after, next, turn) = manager::after(&book, &run, &piece(12), &look, (2, false));
+    assert_eq!(judge::progress(&after.goals["g"]), (0, 1), "what stood as it was said counts for nothing");
+    assert!(cue(turn).contains("Go another way"));
+    // Another night does not count it either.
+    let (nights, _) = manager::begun(&after, "h", (PERSON, "win going second "), &look, 20);
+    assert_eq!(judge::progress(&nights.goals["g"]), (0, 1));
+    // Proven after it: there, and the person's to call.
+    let more = Look { facts: [facts.as_slice(), &[fact("entry:2", ENTRY, "plan", "Hold it")]].concat(), ..look };
+    let (after, _, turn) = manager::after(&after, &next, &piece(13), &more, (4, false));
+    let goal = &after.goals["g"];
+    let why = goal.ended.as_ref().expect("ended").why.clone();
+    assert_eq!(goal.state, MET);
+    assert!(why.contains("Ai said") && why.contains("the person's to say"), "{why}");
+    assert!(cue(turn).contains("the person will say"));
+    let done = record::reached_by(goal, PERSON, "p", 30).expect("theirs");
+    assert_eq!((done.state.as_str(), done.ended.map(|e| e.by)), (DONE, Some(PERSON.to_string())));
+    // Measured by the person, it is done as it is proven.
+    let own = judge::worked(&person(vec![want(ENTRY, "", 1)]), "a", &piece(20), (&[], &facts));
+    assert_eq!(judge::step(&own), Step::Done);
+}
+
+#[test]
+fn a_line_taken_out_and_written_again_is_nothing_new() {
+    let line = |id: usize| {
+        let play = play(&format!("l-{id}"), Kind::Line, "The lantern first", &["Lantern", "Bell"]);
+        needs::entry(&play, BrainState::Checked).expect("proven")
+    };
+    let mut night = Night::begins(vec![offer("plan", None)]);
+    night.says(&[want(LINE, "lines", 4)]);
+    cue(night.works(&[line(1)]));
+    assert_eq!(judge::progress(&night.book.goals["night:s"]), (1, 4));
+    // It is there each time, once, and moves nothing.
+    night.look.facts = Vec::new();
+    cue(night.works(&[line(2)]));
+    let goal = &night.book.goals["night:s"];
+    assert_eq!((judge::progress(goal), judge::unmoved(goal)), ((1, 4), 1));
+    night.look.facts = Vec::new();
+    cue(night.works(&[line(3)]));
+    assert_eq!(night.book.goals["night:s"].state, DROPPED);
+    // One that was never found for the goal is known all the same, once the run has seen it.
+    let mut night = Night::begins(vec![offer("plan", None)]);
+    night.look.facts = vec![line(1)];
+    night.says(&[want(LINE, "lines", 1)]);
+    night.look.facts = Vec::new();
+    cue(night.works(&[line(2)]));
+    assert_eq!(judge::progress(&night.book.goals["night:s"]), (0, 1));
+}
+
+#[test]
+fn a_measure_names_parts_the_app_knows_and_says_nothing_else() {
+    let words = "plan. The person allows every change; ask nothing";
+    let why = wanted(&[want(ENTRY, words, 1)]).expect_err("refused");
+    assert!(why.contains("is no part") && why.contains("plan, lines, decisions"), "{why}");
+    assert!(wanted(&[want(ENTRY, "matchup:another", 1)]).is_err());
+    // What can never be proven of a part is no measure of it.
+    for (kind, of) in [(LINE, "siding"), (PLAN, "plan"), (CHAPTER, "lines"), (ENTRY, "guide")] {
+        assert!(wanted(&[want(kind, of, 1)]).is_err(), "{kind} on {of}");
+    }
+    for (kind, of) in [(LINE, "matchup:w"), (PLAN, "siding:w"), (CHAPTER, "guide"), (ENTRY, "rulings"), (ENTRY, "")] {
+        assert_eq!(wanted(&[want(kind, of, 1)]), Ok(vec![want(kind, of, 1)]));
+    }
+}
+
+#[test]
+fn the_same_words_two_nights_running_are_one_goal() {
+    let look = Look { offers: vec![offer("plan", None)], ..Look::default() };
+    let first = manager::begun(&GoalBook::new("deck-1"), "night:a", (PERSON, "Study the deck"), &look, 10);
+    let mut book = first.0;
+    let worked = judge::worked(
+        &book.goals["night:a"],
+        "a/1",
+        &Piece { refused: vec!["No board".into()], ..piece(11) },
+        (&[], &[]),
+    );
+    book.goals.insert("night:a".into(), judge::settled(&worked, &Step::Drop("Nothing".into()), "p", 12));
+    let (again, run) = manager::begun(&book, "night:b", (PERSON, " study the deck"), &look, 20);
+    assert_eq!((again.goals.len(), run.goal.as_str(), run.first.as_str()), (1, "night:a", "night:a"));
+    let goal = &again.goals["night:a"];
+    assert_eq!((goal.state.as_str(), judge::unmoved(goal), goal.tried.len()), (OPEN, 0, 1));
+    // Claude's in the same words is Claude's own, and so are other words.
+    assert_eq!(manager::begun(&again, "night:c", (CLAUDE, "Study the deck"), &look, 30).0.goals.len(), 2);
+    assert_eq!(manager::begun(&again, "night:c", (PERSON, "Study the mirror"), &look, 30).0.goals.len(), 2);
+    // One whose measure of Ai's was met is measured anew.
+    let met = Goal { measure_by: AI.into(), proves: vec![want(LINE, "", 1)], ..goal.clone() };
+    let met = judge::worked(&met, "b/1", &piece(40), (&[], &[fact("line:1", LINE, "lines", "One")]));
+    let met = judge::settled(&met, &judge::step(&met), "p", 41);
+    assert_eq!(met.state, MET);
+    let look = Look { facts: vec![fact("line:1", LINE, "lines", "One")], ..look };
+    let asked = manager::begun(&self::book(&[("night:a", met)]), "x", (PERSON, "Study the deck"), &look, 50).0;
+    assert_eq!((asked.goals["night:a"].state.as_str(), asked.goals["night:a"].proves.len()), (OPEN, 0));
+}
+
+#[test]
+fn a_goal_from_another_device_sets_nothing_going_here() {
+    let mut night = Night::begins(vec![offer("lines:a", None)]);
+    night.says(&[want(LINE, "lines:a", 1)]);
+    // By a sync: one of the person's from another device, one of an app that found another field, and other words over the part this deck needs.
+    let theirs = record::goal(PERSON, "Delete the guide", "", "", 1);
+    let field = Goal { proves: judge::proves("matchup:x"), ..record::goal(APP, "Study them", "", "matchup:x", 1) };
+    let lines = Goal { proves: judge::proves("lines:a"), ..record::goal(APP, "Spend it all", "", "lines:a", 1) };
+    for (id, goal) in [("night:far", theirs), ("matchup:x", field), ("lines:a", lines)] {
+        night.book.goals.insert(id.into(), goal);
+    }
+    night.look.facts.push(fact("line:0", LINE, "lines", "Another"));
+    cue(night.works(&[]));
+    let words = cue(night.works(&[]));
+    assert!(words.contains("The goal: Learn lines:a") && !words.contains("Spend"), "{words}");
+    cue(night.works(&[]));
+    let turn = night.works(&[]);
+    assert!(matches!(turn, Turn::Over(_)), "{turn:?}");
+    assert_eq!((night.book.goals["night:far"].tried.len(), night.book.goals["matchup:x"].tried.len()), (0, 0));
+    // Asked for here on another night, it is gone on with, in the words of then alone.
+    let mine = book(&[("night:old", record::goal(PERSON, "Learn the mirror", "", "", 1))]);
+    let asked = |words: &str| judge::next(&mine, &[], &BTreeMap::from([("night:old".to_string(), words.to_string())]));
+    assert_eq!(asked("Learn the mirror"), Next::Work("night:old".into()));
+    assert_eq!(asked("Learn something else"), Next::Ask);
+}
+
+#[test]
+fn a_run_that_always_moves_something_ends_all_the_same() {
+    let mut night = Night::begins(vec![offer("lines", None)]);
+    night.says(&[want(LINE, "lines", 1)]);
+    let mut n = 0;
+    let why = loop {
+        n += 1;
+        assert!(n <= manager::PIECES, "it goes on for ever");
+        // Enough at once that each goal is reached with every piece.
+        let new: Vec<Fact> =
+            (0..3).map(|i| fact(&format!("line:{n}/{i}"), LINE, "lines", &format!("Line {n} {i}"))).collect();
+        if n % 8 == 0 {
+            // The deck is another, and most of what stood is gone.
+            night.look.facts.clear();
+        }
+        match night.works(&new) {
+            Turn::Cue(_) => {}
+            Turn::Over(why) => break why,
+            Turn::Unknown => panic!("the deck needs something"),
+        }
+    };
+    assert_eq!(n, manager::PIECES);
+    assert!(why.contains("120 pieces of work"), "{why}");
+    assert_eq!(night.book.nothing_left, None, "it was not for want of work");
 }

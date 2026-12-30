@@ -683,17 +683,24 @@ fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]>
     if paths::route(name) == paths::Route::AiCampaign {
         return Cow::Borrowed(data);
     }
-    with_answers(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
+    with_now(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
 }
 
-/// A deck's questions with what is there now: what the person has said no to since the backup is not asked again for its sake. None for every other
-/// file, and where one of the two does not read.
-fn with_answers(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
-    if sync::rule(name) != ConflictRule::Questions {
+/// A deck's questions or its goals with what is there now: what the person has said no to or put aside since the backup stays so, and what was
+/// tried and found since is not forgotten. None for every other file, and where one of the two does not read.
+fn with_now(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
+    let rule = sync::rule(name);
+    if !matches!(rule, ConflictRule::Questions | ConflictRule::Goals) {
         return None;
     }
     let now = root.read(name).ok()?;
-    sync_merges::questions(text(&now)?, text(data)?).map(String::into_bytes)
+    let (now, was) = (text(&now)?, text(data)?);
+    let both = if rule == ConflictRule::Goals {
+        sync_merges::goals(now, was).ok()?
+    } else {
+        sync_merges::questions(now, was)
+    };
+    both.map(String::into_bytes)
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by

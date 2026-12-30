@@ -187,19 +187,21 @@ pub fn tuning(window: &Wishes, deck: &str) -> bool {
 #[must_use]
 pub fn web(window: &Wishes, deck: &str) -> Vec<WebDeck> {
     let of = deck.to_string();
-    let read = move |app: &mut App| {
-        app.with(|webs: &mut Webs, app| {
-            let Some(web) = webs.library().web_of(Some(&of)).cloned() else { return Vec::new() };
-            let one = |e: &WebEntry| WebDeck {
-                id: e.deck_id.clone(),
-                name: learn::known_name(app, &e.deck_id).unwrap_or_else(|| e.deck_id.chars().take(8).collect()),
-                share: f64::from(e.share.unwrap_or(0)) / 100.0,
-                mine: e.mine || e.deck_id == of,
-            };
-            web.entries.iter().map(one).collect()
-        })
-    };
-    window.does(read).unwrap_or_default()
+    window.does(move |app| web_of(app, &of)).unwrap_or_default()
+}
+
+/// [`web`] on the window's own thread.
+pub(crate) fn web_of(app: &mut App, deck: &str) -> Vec<WebDeck> {
+    app.with(|webs: &mut Webs, app| {
+        let Some(web) = webs.library().web_of(Some(deck)).cloned() else { return Vec::new() };
+        let one = |e: &WebEntry| WebDeck {
+            id: e.deck_id.clone(),
+            name: learn::known_name(app, &e.deck_id).unwrap_or_else(|| e.deck_id.chars().take(8).collect()),
+            share: f64::from(e.share.unwrap_or(0)) / 100.0,
+            mine: e.mine || e.deck_id == deck,
+        };
+        web.entries.iter().map(one).collect()
+    })
 }
 
 /// A deck's name in the library; none where it is not there.

@@ -84,6 +84,9 @@ impl Group for Memory {
 /// The deck a guide, report or book write is about: a Fine Tuning run's own to its end, whatever the builder shows meanwhile;
 /// else the builder's.
 pub(super) fn about(desk: &Desk<'_>) -> (Option<String>, String) {
+    if let Some((deck, name)) = &desk.caller.about {
+        return (Some(deck.clone()), name.clone());
+    }
     let pinned = desk.talk.session.as_ref().filter(|s| s.pins_guide());
     let builder = &desk.app.builder;
     (
@@ -120,7 +123,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
             {
                 return Some((MemoryKind::Web, Some(id.into()), name));
             }
-            let here = policy::scope(app).filter(|s| s.kind == MemoryKind::Web)?;
+            let here = policy::scope_on(app, desk.caller.about.as_ref()).filter(|s| s.kind == MemoryKind::Web)?;
             let name = web_named(app, &here.id)?;
             Some((MemoryKind::Web, Some(here.id), name))
         }
@@ -129,7 +132,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
                 return Some((MemoryKind::Deck, Some(id.into()), desk.app.builder.name.clone()));
             }
             // A deck in a web keeps its notes in the web's file.
-            let here = policy::scope(desk.app)?;
+            let here = policy::scope_on(desk.app, desk.caller.about.as_ref())?;
             let kind = if here.kind == MemoryKind::Web { MemoryKind::Web } else { MemoryKind::Deck };
             Some((kind, Some(here.id), here.name))
         }
@@ -729,7 +732,7 @@ fn reach(desk: &Desk<'_>, label: &str, kind: MemoryKind, id: Option<&str>, scope
 
 /// `memoryReport()`: what memory is in reach.
 fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
-    let here = policy::scope(desk.app);
+    let here = policy::scope_on(desk.app, desk.caller.about.as_ref());
     let mut lines = vec![
         reach(desk, "Your profile (user)", MemoryKind::User, None, "user"),
         reach(desk, "Your notes (agent)", MemoryKind::Agent, None, "agent"),
