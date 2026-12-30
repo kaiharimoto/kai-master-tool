@@ -747,4 +747,7 @@ named by a hash of its moment.
 a run is still said to prove the free words of an action and an end board; `playbook_write` writes what is left of a call without
 checking it again; `set_front` and `set_outline` ask no rule; a person's complaint that repeats the mistake stops their rule. One round is left.
 
-Expected: 132's third round, 133's kept answers rewritten, 129's build, the scripted night.
+**132, drafting and noticing (`62e425db86`): yes**, on top of commits that wait for round 3. **Asking before a siding plan is changed**
+(`cbf214bf09`, a form, not built): yes, once it says that a yes is spent when it is done.
+
+Expected: 132's third round and the build of asking first, 133's kept answers rewritten, 129's build, the scripted night.
