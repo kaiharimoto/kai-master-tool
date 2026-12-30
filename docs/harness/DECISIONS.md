@@ -2045,3 +2045,7 @@ decisions are at the top of each section, each with its date (UTC).
   asked for again on this commit.
 - **30 December, 07:05 UTC. The script that says whether a commit may be released is there** (`tools/release/passed.py` on `release-prep/security`, 5e0e880613), with critic A to read. Decided with it: a test that fell on a commit is a no for that commit for good, also after a
   green rerun, and the mend is a new commit; a machine that never came or a download that broke may be started again. `rust-window-walk.yml` is not on its list: it is asked by hand.
+- **30 December, 07:20 UTC. Nobody pushes a tag `v*` or publishes a release by hand.** `release.yml` begins at any such tag, builds Kotlin's APK and lays it over the one that release has: the Rust APK has the same file name (release-prep/security, by reading). `rust-release.yml`
+  publishes as GitHub's own bot, whose tags start nothing, so only a release finished by hand would meet it. `docs/release/release-by-hand.patch` ends that start; it goes in with the release's own check, once critic A has read both.
+  - Before the real one, `rust-release.yml` is run once with `publish` on for a commit that has to be refused.
+  - A job that fell because a package host refused a download may count as passed once the same code went green later, judged from that job's own log; a test that fell may not.
