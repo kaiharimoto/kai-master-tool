@@ -171,6 +171,29 @@ fn a_file_is_written_whole_and_read_back() {
     }
 }
 
+/// The app's own folder granted in place of the one it lies in: the same set is met, and no second one made in it (LATER 66).
+#[test]
+fn a_folder_that_is_a_set_itself_is_used_as_it_is() {
+    let provider = Provider::default();
+    provider.put("root", "devices", None);
+    let own = place(&provider);
+    assert_eq!(own.list("devices").expect("read"), Vec::<String>::new());
+    own.write("devices/rs-1.json", b"one").expect("written");
+    assert!(provider.id("root", "NeueMasterTool").is_some(), "one with a single name of its is the person's own");
+    for (label, both) in [("Phone/Sync/NeueMasterTool", false), ("Phone/Renamed", true)] {
+        let provider = Provider::default();
+        let devices = provider.put("root", "devices", None);
+        provider.put(&devices, "rs-1.json", Some("one"));
+        if both {
+            provider.put("root", "blobs", None);
+        }
+        let ours = TreePlace::new(label.into(), &provider);
+        assert_eq!(ours.list("devices").expect("read"), ["rs-1.json"], "{label}");
+        ours.write("devices/rs-2.json", b"two").expect("written");
+        assert!(provider.id(&devices, "rs-2.json").is_some() && provider.id("root", "NeueMasterTool").is_none());
+    }
+}
+
 #[test]
 fn a_folder_is_read_once_however_much_is_asked_of_it() {
     let provider = Provider::default();

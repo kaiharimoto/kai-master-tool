@@ -134,6 +134,29 @@ fn a_folder_that_is_gone_is_an_error_and_is_never_made() {
     assert!(!gone.exists());
 }
 
+/// The other device's own set, chosen in place of the folder it lies in, is that set, and no second one is made inside it (LATER 66).
+#[test]
+fn a_folder_that_is_a_set_itself_is_used_as_it_is() {
+    let (dir, place) = place();
+    place.write("devices/rs-1.json", b"one").expect("written");
+    place.write("blobs/x", b"two").expect("written");
+    let set = dir.path().join("NeueMasterTool");
+    let other = FolderPlace::new(&set);
+    assert_eq!(other.list("devices").expect("read"), ["rs-1.json"]);
+    other.write("devices/rs-2.json", b"three").expect("written");
+    assert_eq!(place.read("devices/rs-2.json").expect("read"), Some(b"three".to_vec()));
+    assert_eq!(names(&set), ["blobs", "devices"], "nothing is made inside it");
+    // One that has another's set in it already, by an app from before this, goes on as it was: its devices know that one.
+    fs::create_dir_all(set.join("NeueMasterTool/devices")).expect("made");
+    fs::write(set.join("NeueMasterTool/devices/rs-3.json"), "x").expect("written");
+    assert_eq!(FolderPlace::new(&set).list("devices").expect("read"), ["rs-3.json"]);
+    // And a folder of the person's own that only has one of its names is no set.
+    let own = tempfile::tempdir().expect("a scratch folder");
+    fs::create_dir_all(own.path().join("devices")).expect("made");
+    FolderPlace::new(own.path()).write("devices/rs-1.json", b"one").expect("written");
+    assert_eq!(names(own.path()), ["NeueMasterTool", "devices"]);
+}
+
 #[test]
 fn a_file_is_measured_before_it_is_read() {
     let (dir, place) = place();
