@@ -777,7 +777,8 @@ class Walk:
         if five:
             self.mistake()
         said = phone.refuses()
-        self.held(5, said and phone.version() == self.old_version, f"Android will not have it: \"{said}\"; the app is {phone.version()} as before")
+        self.held(5, said and phone.version() == self.old_version, f"Android will not have it: \"{said}\"; the app is {phone.version()} as before" if said
+                  else f"Android said nothing against it; the app is {phone.version()}")
         if five or self.plant == 6:
             return
         phone.put_away()
