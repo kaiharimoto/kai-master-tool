@@ -4084,6 +4084,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/weak.rs", "Records", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Weak", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Found", "../neue-core/tests/weak.rs"),
+    ("ai/better/weak.rs", "Group", "../neue-core/tests/weak.rs"),
+    ("ai/better/weak.rs", "Cost", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Absent", "../neue-core/tests/weak.rs"),
 ];
 

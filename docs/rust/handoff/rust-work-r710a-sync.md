@@ -3,7 +3,7 @@
 Begun again from the lead's `78dc1dadc1` on 30 December. What is under the next heading of this size is older work of this branch, joined long ago or
 handed over.
 
-**Where it stands: both forms are written, with their tests, and wait for critic A.** Nothing in the app writes, reads or shows them yet.
+**Where it stands: both forms are written, and mended after critic A's first reading.** Nothing in the app writes, reads or shows them yet.
 
 | Form | File | Its tests |
 | --- | --- | --- |
@@ -12,38 +12,41 @@ handed over.
 
 ## The versions of a skill
 
-- **Stored** at `ai/better/skills/<name>.json`, a file a skill, its versions an object by id. A version never changes: going back is one more, and so is keeping
-  Ai's text over a newer one of the app's. `skills/<name>/SKILL.md` stays what Ai reads and stays the truth of what is in force.
+- **Stored** at `ai/better/skills/<name>/<id>.json`, a file a version, written once and never again. So a sync carries only what is new, two devices have both sides' by
+  having the files, no rule of their own is needed, and a torn or a newer app's file loses no other version: it is passed over and left. Going back is one more, and so is
+  keeping Ai's text over a newer one of the app's. `skills/<name>/SKILL.md` stays what Ai reads and stays the truth of what is in force.
 - **What was there first is kept first**: a text that nobody wrote down (the Kotlin app's, another device's) goes in as `found` before it is written over, and the
   app's own as `shipped` when Ai's first stands in its place.
 - **"A release has changed the app's own"** is worked out by print: each version holds the print of the app's text it stands in place of. Code can say that it
-  changed, not that it is better, and the page is to say it so. Ai writing over its own again does not make that go away; only the person's Keep does, or taking the app's.
+  changed, not that it is better, and the page is to say it so. Only the person makes that go away, by Keep, by taking the app's or by taking the skill away:
+  Ai writing over its own does not, nor Ai taking it away and writing it again. A device whose app is older than the text kept over says nothing.
 - **A skill Ai wrote before this** is held to the app's own of the day it is found, since which one it was made from cannot be known any more. A change the app's
   own had before that day is not told.
-- **Synced and backed up**, joined by having both sides' (`ConflictRule::SkillVersions`). A Kotlin app takes the newer whole file, as it takes any file under `ai/`, and
-  never writes one; a test of that against its own source comes with the build.
-- **A file that does not read** is told from an empty one. The build is to leave it, and to refuse to write over that skill, saying why.
+- **Synced and backed up** as any file under `ai/`. A Kotlin app carries them and never writes one; a test of that against its own source comes with the build.
 
 ## What is weak
 
-- **Ranked by pieces of work surely lost**: the low end of the 95 % range of the share lost, times how many there were. One unit for a run, a write, a draft, a No and
-  a game, so nothing is weighed by opinion. A game counts beyond an even match. What a proven thing cost counts as what the same tokens would have proven the week before.
-- **Fourteen days**, because Ai's runs are kept no longer. For games that is short: a match-up is seldom played often enough in two weeks to show.
+- **Outcomes before effort**: games, the person's No, what was taken out again, claims found wrong once said; then what was caught or did not go in, work that came to
+  nothing, runs that failed. No count makes the second worth the first.
+- **Inside each, by pieces of work surely lost**: the low end of the 95 % range of the share lost, times how many there were. A game counts beyond an even match.
+- **Fourteen days**, as long as Ai's runs are kept; games fifty-six, their loss brought to fourteen days' worth, and only with the deck as it is by its print, where that is
+  known. A game Ai wrote down is never counted. The page says the time on the line (`Kind::days`).
+- **What proven things cost is a number apart, never ranked**: Ai moves what stands proven by wording an entry anew, and so does a deck that changes. It is ranked
+  once there is something only ever added to that counts it.
+- **"Writes that did not go in"** and not claims refused: a run's trace says neither which action of a tool it was nor why it failed.
+- **The person, or Claude for them**: a proposal's record does not say which of the two, so the page says "you or Claude" of a No and of what was taken out.
 - **A draft a gate turned back stands in two lines**, its gate's and all drafts'. So does a game, in its deck's and its match-up's. Neither is added to the other.
 - **No word anybody typed**: `About` has no place for one. An opponent who is no deck of the library's is not named; the page asks the library for a deck's name.
 - **The place for 126, 127 and 132** is `Records::{questions, goals, rules}`, handed in as `Tally`. Until each is there `Found::absent` says so, and what is recorded in
   its place is read: the person's No to a tool and to a proposal, the agents' tasks that came to nothing, Heavy Swarm's gates.
 
+## Decided with the reader
+
+`skill_manage` gains an optional `why`, one line of Ai's, kept with the version. It is shown as Ai's word, and nothing is counted or ranked by it.
+
 ## Mistakes planted
 
-Fifteen in the versions and twenty-six in the list, each alone, the form's own tests run on it. Two were not seen. That an app's own text is passed over when the version in force
-is looked for changed nothing, so it is gone. Ranking by how many were lost, and not by how many surely were, is seen now.
-
-## Asked of the reader
-
-1. Is a piece of work surely lost the right one unit, or should a kind the report calls an outcome (a game, a No) stand above one that is effort (a run)?
-2. Should games look further back than the rest?
-3. `skill_manage` is to gain an optional `why`, one line of Ai's, kept with the version. Without it the kind of conversation is all that says why. It moves Ai's catalogue.
+Forty-one in the first forms, each alone. Two were not seen: one stood on a line that did nothing, now gone, the other has a test. Seventeen more in what was mended: all seen.
 
 ## What comes next
 

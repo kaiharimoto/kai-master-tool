@@ -1,11 +1,16 @@
 //! What is weak in how Ai works, the largest loss first, counted by code from what the app records already: no model is asked, nothing
 //! is proposed and nothing is changed. Each line names the files it was read from.
 //!
-//! **One unit.** A loss is counted in pieces of work: a run, a write, a draft, a question, a game. What is ranked by is not how many
-//! were lost but how many surely were ([`Weak::loss`]): the low end of the 95 % range of the share lost, times how many there were. So two of
-//! two never stand above forty of three hundred, and nothing is weighed by anybody's opinion of what matters more. A game is counted
-//! beyond an even match, since half of all games are lost by somebody; and what a proven thing cost, in the things the same tokens would
-//! have proven the week before. Beside each loss stands what held ([`Weak::of`]), so that fewer mistakes by doing less shows.
+//! **Outcomes stand before effort** ([`Group`]): a game, the person's No, a write taken out again and a claim found wrong once it was said,
+//! before what was caught in time, came to nothing or failed. No number of the second is worth one of the first by any count made here.
+//!
+//! **The largest loss first, inside each.** A loss is counted in pieces of work: a game, a write, a draft, a run. What is ranked by is not
+//! how many were lost but how many surely were ([`Weak::loss`]): the low end of the 95 % range of the share lost, times how many there were.
+//! So two of two never stand above forty of three hundred. A game is counted beyond an even match, since half of all games are lost by
+//! somebody. Beside each loss stands what held ([`Weak::of`]), so that fewer mistakes by doing less shows.
+//!
+//! **What proven things cost is a number and not a loss** ([`Cost`]): what stands proven is not what was proven when. Ai moves it by wording
+//! an entry anew, and a deck that changes moves it with nobody at fault. It is ranked once it is counted from something only ever added to.
 //!
 //! **No word anybody typed.** A line names a tool, a kind of work, a gate, or a deck by its id ([`About`]), and has no place for more. An
 //! opponent who is no deck of the library's is not named at all: that name was typed.
@@ -15,61 +20,91 @@
 //!
 //! No file is touched and no clock is read here. Tested by `tests/weak.rs`.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::ai::chat::MODE_AGENT;
 use crate::ai::crew::crew_fold::{TaskState, TaskView};
 use crate::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use crate::ai::evidence::ledger::{Proven, Status};
 use crate::ai::feedback::{self, Tap};
+use crate::ai::long_to_double;
 use crate::ai::proposals::proposals::{APPLIED, DECLINED, Proposal};
 use crate::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
+use crate::ai::tool_tiers;
 use crate::ai::trace::run_trace::{FAILED, OUT_OF_STEPS, RunTrace, STOPPED};
+use crate::kotlin;
 use crate::prep::matchup_ledger;
-use crate::prep::prep_model::{LOSS, SOURCE_AI, WIN};
+use crate::prep::prep_model::{BY_AI, LOSS, SOURCE_AI, WIN};
 use crate::stored::generated::TestGame;
 use crate::world::world_stats::{Z95, wilson_of};
 
 const DAY_MS: i64 = 24 * 3_600_000;
 /// How far back it looks: as long as Ai's runs are kept.
 pub const DAYS: i64 = 14;
-/// The tools that write what Ai knows, whose failing is a claim refused. Any other tool that fails is a look that found nothing.
+/// How far back it looks for games, which are fewer. Their loss is brought to as many as [`DAYS`] would hold.
+pub const GAME_DAYS: i64 = 56;
+/// The tools that write what Ai knows. A run's trace says that a call failed and neither which of the tool's actions it was nor why, so a
+/// look by one of them that found nothing is among these.
 pub const WRITES: [&str; 6] =
     ["memory", "playbook_write", "reader_guide", "set_siding_plan", "deck_propose", "session_report"];
 
 /// What was lost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
-    /// A rule was broken that had been broken before.
-    RuleAgain,
-    /// A write or a claim was turned back, or found wrong once it was said.
-    ClaimRefused,
-    /// The person said no.
-    AnsweredNo,
-    /// A write was kept, and taken out again.
-    Undone,
-    /// Work ended with nothing to show for it.
-    NoGoal,
-    /// A thing proven cost more than it did.
-    Dear,
     /// Games lost, beyond an even match.
     GameLost,
+    /// The person said no, or Claude for them: a proposal's record does not say which.
+    AnsweredNo,
+    /// A write was kept, and taken out again by the person, or by Claude for them.
+    Undone,
+    /// A claim was found wrong once it had been said.
+    FoundWrong,
+    /// A rule was broken that had been broken before, and it was caught.
+    RuleAgain,
+    /// A write did not go in: turned back, or not made as it has to be.
+    NotWritten,
+    /// Work ended with nothing to show for it.
+    NoGoal,
     /// A run failed or ran out of steps.
     RunFailed,
 }
 
+/// What a loss is a loss of: the first stands before the second.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Group {
+    /// What Ai's work came to.
+    Outcome,
+    /// What it took.
+    Effort,
+}
+
 impl Kind {
-    /// Each, in the report's order, which two losses of one size stand in.
+    /// Each, in the order two losses of one size stand in.
     pub const ALL: [Self; 8] = [
-        Self::RuleAgain,
-        Self::ClaimRefused,
+        Self::GameLost,
         Self::AnsweredNo,
         Self::Undone,
+        Self::FoundWrong,
+        Self::RuleAgain,
+        Self::NotWritten,
         Self::NoGoal,
-        Self::Dear,
-        Self::GameLost,
         Self::RunFailed,
     ];
+
+    /// Which of the two it is.
+    #[must_use]
+    pub fn group(self) -> Group {
+        match self {
+            Self::GameLost | Self::AnsweredNo | Self::Undone | Self::FoundWrong => Group::Outcome,
+            Self::RuleAgain | Self::NotWritten | Self::NoGoal | Self::RunFailed => Group::Effort,
+        }
+    }
+
+    /// How many days back it is counted.
+    #[must_use]
+    pub fn days(self) -> i64 {
+        if self == Self::GameLost { GAME_DAYS } else { DAYS }
+    }
 }
 
 /// What a line is about: the app's own names and ids, and no other word.
@@ -147,8 +182,9 @@ pub struct Records {
     pub proven: Vec<From<Proven>>,
     /// The games.
     pub games: Vec<From<TestGame>>,
-    /// The library's decks, by id: only these are named.
-    pub decks: HashSet<String>,
+    /// The library's decks, by id, each with its prints as it is now (`Ledger.prints`): only these are named, and a game with another
+    /// version of the deck is not counted.
+    pub decks: HashMap<String, Vec<String>>,
     /// The mistakes that have a rule (132); none where they are not recorded.
     pub rules: Option<Vec<Tally>>,
     /// The questions and their answers (126); none where they are not recorded.
@@ -172,17 +208,26 @@ pub struct Weak {
     pub of: usize,
     /// How many pieces of work surely were: what it is ranked by.
     pub loss: f64,
-    /// For [`Kind::Dear`], the tokens a proven thing took this week and the week before.
-    pub cost: Option<(i64, i64)>,
     /// The files that say so, each once.
     pub files: Vec<String>,
+}
+
+/// What a week took, and what stands proven that was first proven in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Cost {
+    /// The tokens Ai's runs took.
+    pub tokens: i64,
+    /// How much of what stands proven now was first proven then.
+    pub proven: usize,
 }
 
 /// What was found.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Found {
-    /// The lines, the largest loss first.
+    /// The lines: outcomes first, and in each group the largest loss.
     pub lines: Vec<Weak>,
+    /// This week's cost and the week before's, to be shown apart and never ranked.
+    pub cost: [Cost; 2],
     /// What is not recorded yet, so that nothing is said of it.
     pub absent: Vec<Absent>,
     /// What is there and could not be read: what it holds is not counted.
@@ -233,23 +278,26 @@ impl Sums {
 /// What is weak, of what was recorded in the [`DAYS`] before `now`.
 #[must_use]
 pub fn found(r: &Records, now: i64) -> Found {
-    let since = now.saturating_sub(DAYS * DAY_MS);
-    let within = |at: i64| (since..=now).contains(&at);
+    let since = |days: i64| now.saturating_sub(days * DAY_MS);
+    let within = |at: i64| (since(DAYS)..=now).contains(&at);
     let mut sums = Sums::default();
     runs(&mut sums, r, within);
     crews(&mut sums, r, within);
     swarm(&mut sums, r, within);
     said(&mut sums, r, within);
-    games(&mut sums, r, within);
+    games(&mut sums, r, |at| (since(GAME_DAYS)..=now).contains(&at));
     sums.given(Kind::RuleAgain, r.rules.as_ref());
     sums.given(Kind::AnsweredNo, r.questions.as_ref());
     sums.given(Kind::NoGoal, r.goals.as_ref());
     let line = |((kind, about), (lost, of, files))| {
         let loss = lost_surely(kind, lost, of)?;
-        Some(Weak { kind, about, lost, of, loss, cost: None, files: Vec::from_iter(files) })
+        Some(Weak { kind, about, lost, of, loss, files: Vec::from_iter(files) })
     };
-    let mut lines: Vec<Weak> = sums.0.into_iter().filter_map(line).chain(dear(r, now)).collect();
-    lines.sort_by(|a, b| b.loss.total_cmp(&a.loss).then_with(|| (a.kind, &a.about).cmp(&(b.kind, &b.about))));
+    let mut lines: Vec<Weak> = sums.0.into_iter().filter_map(line).collect();
+    lines.sort_by(|a, b| {
+        let first = a.kind.group().cmp(&b.kind.group()).then_with(|| b.loss.total_cmp(&a.loss));
+        first.then_with(|| (a.kind, &a.about).cmp(&(b.kind, &b.about)))
+    });
     let absent = [
         (r.rules.is_none(), Absent::Rules),
         (r.questions.is_none(), Absent::Questions),
@@ -258,6 +306,7 @@ pub fn found(r: &Records, now: i64) -> Found {
     let unread: BTreeSet<String> = r.unread.iter().cloned().collect();
     Found {
         lines,
+        cost: [cost(r, now), cost(r, now.saturating_sub(7 * DAY_MS))],
         absent: absent.into_iter().filter(|(none, _)| *none).map(|(_, a)| a).collect(),
         unread: Vec::from_iter(unread),
     }
@@ -272,7 +321,8 @@ fn lost_surely(kind: Kind, lost: usize, of: usize) -> Option<f64> {
     let low = wilson_of(lost, of, Z95).0;
     let share = if kind == Kind::GameLost { low - 0.5 } else { low };
     let many = f64::from(u32::try_from(of).unwrap_or(u32::MAX));
-    (share > 0.0).then_some(share * many)
+    let of_days = if kind == Kind::GameLost { long_to_double(DAYS) / long_to_double(GAME_DAYS) } else { 1.0 };
+    (share > 0.0).then_some(share * many * of_days)
 }
 
 /// Ai's runs: those that failed, the writes that were turned back, and the tools the person refused.
@@ -285,11 +335,15 @@ fn runs(sums: &mut Sums, r: &Records, within: impl Fn(i64) -> bool) {
         }
         for call in &run.tools {
             let tool = || About::Tool(call.name.clone());
-            sums.one(Kind::AnsweredNo, tool(), call.refused, file);
+            // One that is turned off in Settings is refused too, and that is no No to this call.
+            let no = call.refused && usize::try_from(call.chars) == Ok(kotlin::length(tool_tiers::DENIED));
+            if no || !call.refused {
+                sums.one(Kind::AnsweredNo, tool(), no, file);
+            }
             // One the run ended under was never answered.
             let answered = !call.refused && (!call.failed || call.chars > 0);
             if answered && WRITES.contains(&call.name.as_str()) {
-                sums.one(Kind::ClaimRefused, tool(), call.failed, file);
+                sums.one(Kind::NotWritten, tool(), call.failed, file);
             }
         }
     }
@@ -325,7 +379,7 @@ fn swarm(sums: &mut Sums, r: &Records, within: impl Fn(i64) -> bool) {
             sums.many(Kind::RuleAgain, About::Rule(g), hit, by_code().count(), file);
         }
         for e in by_code() {
-            sums.one(Kind::ClaimRefused, About::Drafts, e.outcome != JournalOutcome::Kept, file);
+            sums.one(Kind::NotWritten, About::Drafts, e.outcome != JournalOutcome::Kept, file);
         }
         for e in keep_journal::standing(journal).into_iter().filter(|e| within(e.at)) {
             let undone = e.outcome == JournalOutcome::Undone && !e.by.person.is_empty();
@@ -349,18 +403,25 @@ fn said(sums: &mut Sums, r: &Records, within: impl Fn(i64) -> bool) {
         sums.one(Kind::AnsweredNo, About::Marked, t.kind == feedback::NOT_GOOD, file);
     }
     for (file, c) in r.checked.iter().filter(|(_, c)| within(c.at)) {
-        sums.many(Kind::ClaimRefused, About::Answers, c.wrong, c.of.max(c.wrong), file);
+        sums.many(Kind::FoundWrong, About::Answers, c.wrong, c.of.max(c.wrong), file);
     }
 }
 
 /// The games lost: each deck's against people, and Ai's own against the person.
 fn games(sums: &mut Sums, r: &Records, within: impl Fn(i64) -> bool) {
-    for (file, g) in r.games.iter().filter(|(_, g)| within(g.at) && (g.result == WIN || g.result == LOSS)) {
+    // One Ai wrote down never scores what Ai did.
+    let counts = |g: &TestGame| within(g.at) && (g.result == WIN || g.result == LOSS) && g.by.as_deref() != Some(BY_AI);
+    for (file, g) in r.games.iter().filter(|(_, g)| counts(g)) {
         if matchup_ledger::people(g) {
-            let Some(deck) = g.deck_id.as_ref().filter(|deck| r.decks.contains(*deck)) else { continue };
+            let Some((deck, prints)) = g.deck_id.as_ref().and_then(|deck| r.decks.get_key_value(deck)) else {
+                continue;
+            };
+            if g.deck_print.as_ref().is_some_and(|print| !prints.contains(print)) {
+                continue;
+            }
             let lost = g.result == LOSS;
             sums.one(Kind::GameLost, About::Deck(deck.clone(), None), lost, file);
-            if r.decks.contains(&g.opponent) {
+            if r.decks.contains_key(&g.opponent) {
                 sums.one(Kind::GameLost, About::Deck(deck.clone(), Some(g.opponent.clone())), lost, file);
             }
         } else if g.source.as_deref() == Some(SOURCE_AI) {
@@ -369,41 +430,15 @@ fn games(sums: &mut Sums, r: &Records, within: impl Fn(i64) -> bool) {
     }
 }
 
-/// What a proven thing cost in tokens this week, where it was more than the week before: the loss is what the same tokens would have
-/// proven then. None where either week proved too little to tell.
-fn dear(r: &Records, now: i64) -> Option<Weak> {
-    /// The fewest proven in a week for its cost to say something.
-    const ENOUGH: usize = 8;
-    let week = |back: i64| {
-        let (from, to) = (now.saturating_sub((back + 1) * 7 * DAY_MS), now.saturating_sub(back * 7 * DAY_MS));
-        move |at: i64| from < at && at <= to
-    };
-    let spent = |within: &dyn Fn(i64) -> bool| -> i64 {
-        r.runs
-            .iter()
-            .filter(|(_, run)| within(run.started))
-            .fold(0, |sum: i64, (_, run)| sum.saturating_add(run.usage.input).saturating_add(run.usage.output))
-    };
-    let proven = |within: &dyn Fn(i64) -> bool| {
-        // When it was first computed: a check made again proves nothing new.
-        let first = |p: &Proven| p.proofs.iter().map(|proof| proof.at).min();
-        r.proven.iter().filter(|(_, p)| p.status == Status::Checked && first(p).is_some_and(within)).count()
-    };
-    let (this, before) = (week(0), week(1));
-    let (n, m) = (proven(&this), proven(&before));
-    if n < ENOUGH || m < ENOUGH {
-        return None;
+/// The week that ends at `to`.
+fn cost(r: &Records, to: i64) -> Cost {
+    let within = |at: i64| to.saturating_sub(7 * DAY_MS) < at && at <= to;
+    let runs = r.runs.iter().filter(|(_, run)| within(run.started));
+    // A check made again proves nothing new.
+    let first = |p: &Proven| p.proofs.iter().map(|proof| proof.at).min();
+    let proven = |p: &Proven| p.status == Status::Checked && first(p).is_some_and(within);
+    Cost {
+        tokens: runs.fold(0, |sum: i64, (_, run)| sum.saturating_add(run.usage.input).saturating_add(run.usage.output)),
+        proven: r.proven.iter().filter(|(_, p)| proven(p)).count(),
     }
-    let each = |spent: i64, n: usize| i64::try_from(n).map_or(0, |n| spent / n.max(1));
-    let (now_each, then_each) = (each(spent(&this), n), each(spent(&before), m));
-    if then_each <= 0 || now_each <= then_each {
-        return None;
-    }
-    let would = usize::try_from(spent(&this) / then_each).ok()?;
-    let fewer = would.saturating_sub(n);
-    let loss = lost_surely(Kind::Dear, fewer, would)?;
-    let runs = r.runs.iter().filter(|(_, run)| this(run.started) || before(run.started)).map(|(file, _)| file.clone());
-    let files: BTreeSet<String> = runs.chain(r.proven.iter().map(|(file, _)| file.clone())).collect();
-    let cost = Some((now_each, then_each));
-    Some(Weak { kind: Kind::Dear, about: About::All, lost: fewer, of: would, loss, cost, files: Vec::from_iter(files) })
 }

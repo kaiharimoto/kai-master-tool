@@ -1,9 +1,9 @@
 //! What is weak in how Ai works, counted by code from what is recorded: the largest loss first, each line naming its files, no word
 //! anybody typed, and what is not known said.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
-use neue_core::ai::better::weak::{self, About, Absent, Checked, Found, Kind, Records, Tally, Weak};
+use neue_core::ai::better::weak::{self, About, Absent, Checked, Cost, Found, Group, Kind, Records, Tally};
 use neue_core::ai::chat::{MODE_AGENT, MODE_CHAT, MODE_COURSE, Usage};
 use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
@@ -11,6 +11,7 @@ use neue_core::ai::evidence::ledger::{Proof, Proven, Status};
 use neue_core::ai::feedback::{self, Tap};
 use neue_core::ai::proposals::proposals::{APPLIED, DECLINED, OPEN, Proposal};
 use neue_core::ai::swarm::keep::keep_journal::{DecidedBy, JournalEntry, JournalOutcome};
+use neue_core::ai::tool_tiers;
 use neue_core::ai::trace::run_trace::{DONE, FAILED, OUT_OF_STEPS, RunTrace, STOPPED, ToolCall};
 use neue_core::kotlinx::{self, Config};
 use neue_core::prep::prep_model::{LOSS, SOURCE_AI, SOURCE_AI_VS_AI, WIN};
@@ -109,18 +110,21 @@ fn a_run_that_failed_or_ran_out_is_lost_and_one_the_person_stopped_is_not() {
 }
 
 #[test]
-fn a_write_turned_back_is_a_claim_refused_and_the_persons_no_is_a_no() {
+fn a_write_that_did_not_go_in_and_the_persons_no() {
+    let no = i32::try_from(tool_tiers::DENIED.len()).expect("short");
     let tools = vec![
         call("playbook_write", true, false, 40),
         call("playbook_write", false, false, 40),
-        // Refused by the person, and one the run ended under: neither is a claim turned back.
-        call("playbook_write", true, true, 40),
+        // Refused by the person, and one the run ended under: neither is a write that did not go in.
+        call("playbook_write", true, true, no),
+        // Turned off in Settings: refused, and no No to this call.
+        call("playbook_write", true, true, no + 90),
         call("playbook_write", true, false, 0),
-        // A look that found nothing is no claim.
+        // A look that found nothing is no write.
         call("card_info", true, false, 40),
     ];
     let of = weak::found(&Records { runs: vec![run(NOW, MODE_CHAT, DONE, tools)], ..Records::default() }, NOW);
-    assert_eq!(line(&of, Kind::ClaimRefused, &tool("playbook_write")), Some((1, 2)));
+    assert_eq!(line(&of, Kind::NotWritten, &tool("playbook_write")), Some((1, 2)));
     assert_eq!(line(&of, Kind::AnsweredNo, &tool("playbook_write")), Some((1, 4)));
     assert_eq!(of.lines.len(), 2);
 }
@@ -209,7 +213,7 @@ fn a_gate_hit_again_and_a_draft_taken_out() {
     );
     assert_eq!(line(&of, Kind::RuleAgain, &About::Rule("G1 Numbers".into())), Some((2, 6)));
     assert_eq!(line(&of, Kind::RuleAgain, &About::Rule("G2 Sources".into())), None, "once is what a rule is for");
-    assert_eq!(line(&of, Kind::ClaimRefused, &About::Drafts), Some((4, 6)));
+    assert_eq!(line(&of, Kind::NotWritten, &About::Drafts), Some((4, 6)));
     assert_eq!(line(&of, Kind::Undone, &About::Drafts), Some((1, 2)));
     assert_eq!(of.lines.len(), 3);
 }
@@ -245,7 +249,7 @@ fn what_the_person_said_no_to_and_what_a_check_found_wrong() {
     let of = weak::found(&r, NOW);
     assert_eq!(line(&of, Kind::AnsweredNo, &tool("deck_propose")), Some((1, 2)));
     assert_eq!(line(&of, Kind::AnsweredNo, &About::Marked), Some((1, 2)));
-    assert_eq!(line(&of, Kind::ClaimRefused, &About::Answers), Some((1, 7)));
+    assert_eq!(line(&of, Kind::FoundWrong, &About::Answers), Some((1, 7)));
     let answers = of.lines.iter().find(|l| l.about == About::Answers).expect("there");
     assert_eq!(answers.files, ["ai/sessions/s1.json"]);
 }
@@ -265,7 +269,7 @@ fn games_are_lost_beyond_an_even_match() {
     let many = |n: usize, deck: &str, against: &str, result: &str, source: Option<&str>| {
         vec![game(deck, against, result, source); n]
     };
-    let decks = HashSet::from(["d1", "d2", "d3"].map(String::from));
+    let decks = ["d1", "d2", "d3"].map(|id| (id.to_string(), vec![format!("{id} now")])).into();
     let mut games = many(14, "d1", "d3", LOSS, None);
     games.extend(many(2, "d1", "d3", WIN, None));
     games.extend(many(20, "d2", "d3", LOSS, None));
@@ -281,6 +285,30 @@ fn games_are_lost_beyond_an_even_match() {
     assert_eq!(line(&of, Kind::GameLost, &About::Deck("d1".into(), Some("d3".into()))), Some((14, 16)));
     assert_eq!(line(&of, Kind::GameLost, &About::AiSeat), Some((12, 12)));
     assert_eq!(of.lines.len(), 3, "{:?}", of.lines);
+}
+
+/// Games Ai wrote down never score what Ai did, one with another version of the deck says nothing of this one, and those of eight weeks
+/// weigh what two would.
+#[test]
+fn only_the_persons_games_with_the_deck_as_it_is() {
+    let decks =
+        HashMap::from([("d1".to_string(), vec!["now".to_string(), "now, as it was printed before".to_string()])]);
+    let found = |change: &dyn Fn(&mut TestGame)| {
+        let mut games = vec![game("d1", TYPED, LOSS, None); 12];
+        for (_, g) in &mut games {
+            change(g);
+        }
+        weak::found(&Records { games, decks: decks.clone(), ..Records::default() }, NOW).lines
+    };
+    let known = found(&|_| {});
+    assert_eq!((known.len(), known[0].lost, known[0].kind.days()), (1, 12, 56));
+    // The low end of twelve of twelve is 0.757: 0.257 beyond even, of twelve, a quarter of them.
+    assert!((known[0].loss - 0.772).abs() < 0.01, "{}", known[0].loss);
+    assert_eq!(found(&|g| g.by = Some("ai".into())), []);
+    assert_eq!(found(&|g| g.deck_print = Some("before".into())), []);
+    assert_eq!(found(&|g| g.deck_print = Some("now, as it was printed before".into())), known);
+    assert_eq!(found(&|g| g.at = NOW - 55 * DAY), known);
+    assert_eq!(found(&|g| g.at = NOW - 57 * DAY), []);
 }
 
 fn proven(at: i64, status: Status) -> (String, Proven) {
@@ -312,29 +340,32 @@ fn week(r: &mut Records, back: i64, n: usize, tokens: i64) {
     r.runs.push((file, RunTrace { usage: Usage { input: tokens - 1, output: 1, ..Usage::default() }, ..of }));
 }
 
+/// Shown as numbers and never ranked: Ai moves what stands proven by wording it anew, and so does a deck that changes.
 #[test]
-fn a_thing_proven_that_costs_more_is_a_loss_of_what_the_tokens_would_have_proven() {
-    let made = |now: (usize, i64), then: (usize, i64)| {
-        let mut r = Records::default();
-        week(&mut r, 0, now.0, now.1);
-        week(&mut r, 1, then.0, then.1);
-        r
-    };
-    let of = weak::found(&made((10, 40_000), (20, 20_000)), NOW);
-    let [Weak { kind: Kind::Dear, about: About::All, lost: 30, of: 40, cost: Some((4_000, 1_000)), files, .. }] =
-        &of.lines[..]
-    else {
-        panic!("{:?}", of.lines)
-    };
-    assert_eq!(files, &["ai/evidence/d1.json", "ai/traces/992.jsonl", "ai/traces/999.jsonl"]);
-    // As cheap or cheaper, or too little proven to tell, in either week.
-    for r in [made((10, 10_000), (20, 20_000)), made((7, 40_000), (20, 20_000)), made((10, 40_000), (7, 7_000))] {
-        assert_eq!(weak::found(&r, NOW).lines, []);
-    }
+fn what_proven_things_cost_is_told_apart_and_never_ranked() {
+    let mut r = Records::default();
+    week(&mut r, 0, 10, 40_000);
+    week(&mut r, 1, 40, 20_000);
+    week(&mut r, 2, 5, 10_000);
     // An estimate proves nothing.
-    let mut r = made((7, 40_000), (20, 20_000));
     r.proven.push(proven(NOW - DAY, Status::Estimate));
-    assert_eq!(weak::found(&r, NOW).lines, []);
+    let of = weak::found(&r, NOW);
+    assert_eq!(of.lines, []);
+    assert_eq!(of.cost, [Cost { tokens: 40_000, proven: 10 }, Cost { tokens: 20_000, proven: 40 }]);
+}
+
+/// Few games lost beyond even stand before a pile of runs that failed, however high.
+#[test]
+fn what_work_came_to_stands_before_what_it_took() {
+    let decks = HashMap::from([("d1".to_string(), Vec::new())]);
+    let games = vec![game("d1", TYPED, LOSS, None); 12];
+    let of = weak::found(&Records { games, decks, runs: runs(MODE_CHAT, 90, 0), ..Records::default() }, NOW);
+    assert_eq!(of.lines.iter().map(|l| l.kind).collect::<Vec<_>>(), [Kind::GameLost, Kind::RunFailed]);
+    assert!(of.lines[0].loss < of.lines[1].loss);
+    assert!(Group::Outcome < Group::Effort);
+    let outcomes = Kind::ALL.iter().filter(|k| k.group() == Group::Outcome).count();
+    assert!(outcomes == 4 && Kind::ALL.is_sorted_by_key(|k| k.group()));
+    assert_eq!((Kind::RunFailed.days(), Kind::GameLost.days()), (weak::DAYS, weak::GAME_DAYS));
 }
 
 /// Improvements 126, 127 and 132 hand in what they count, and stand in the same order as the rest.
@@ -350,8 +381,8 @@ fn what_other_parts_count_takes_its_place() {
     };
     let of = weak::found(&r, NOW);
     let kinds: Vec<Kind> = of.lines.iter().map(|l| l.kind).collect();
-    assert_eq!(kinds, [Kind::RuleAgain, Kind::NoGoal, Kind::RunFailed, Kind::AnsweredNo]);
-    assert_eq!((of.absent, &of.lines[1].files), (vec![], &vec!["ai/goals/d1.json".to_string()]));
+    assert_eq!(kinds, [Kind::AnsweredNo, Kind::RuleAgain, Kind::NoGoal, Kind::RunFailed]);
+    assert_eq!((of.absent, &of.lines[2].files), (vec![], &vec!["ai/goals/d1.json".to_string()]));
     // One loss as large as another stands in the report's order, whichever was read first.
     let same = Records { runs: runs(MODE_CHAT, 2, 2), goals: tally(About::All, 2, 4, "f"), ..Records::default() };
     let kinds: Vec<Kind> = weak::found(&same, NOW).lines.iter().map(|l| l.kind).collect();
@@ -368,12 +399,12 @@ fn no_word_anybody_typed_comes_out() {
         tasks: vec![task("scout", TaskState::Failed)],
         writes: vec![wrote("guide:d1", UNDONE)],
         games: vec![game("d1", TYPED, LOSS, None); 20],
-        decks: HashSet::from(["d1".to_string()]),
+        decks: HashMap::from([("d1".to_string(), Vec::new())]),
         ..Records::default()
     };
     week(&mut r, 0, 10, 40_000);
     week(&mut r, 1, 20, 20_000);
     let of = weak::found(&r, NOW);
-    assert_eq!(of.lines.len(), 5);
+    assert_eq!(of.lines.len(), 4);
     assert!(!format!("{of:?}").contains(TYPED), "{of:?}");
 }
