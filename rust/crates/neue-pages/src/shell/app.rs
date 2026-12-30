@@ -35,6 +35,7 @@ use super::waker::Waker;
 use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
+use crate::edits::Hand;
 use crate::faces::Faces;
 use crate::foil::Shine;
 use crate::lists::{self, Lists};
@@ -531,6 +532,8 @@ impl App {
     /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
     pub(crate) fn mend(&mut self) {
         self.out = HashSet::new();
+        // What broke down may have been a call of Ai's: the next edit is the person's own.
+        self.builder.hand = Hand::Person;
     }
 
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
