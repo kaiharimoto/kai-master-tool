@@ -331,6 +331,22 @@ fn memory_is_blamed_when_the_script_let_go_of_it_as_it_ended() {
     }
 }
 
+/// With room left for an error and none for its words the engine throws one that says nothing. Which it is hangs on the last few bytes, so
+/// each run holds a little more than the one before as it comes to its end.
+#[test]
+fn memory_is_blamed_where_there_was_no_room_to_say_so() {
+    let small = Limits { heap_mb: 2, ..Limits::default() };
+    for more in 0..300 {
+        let code = format!(
+            "function f() {{ var pad = new Array(300), a = new Array(9000), i = 0; while (i < {more}) pad[i++] = 'p' + i; \
+             for (i = 0;; i++) a[i] = new Uint8Array(300) }} f()"
+        );
+        assert_eq!(bound(&code, small).err, "Stopped: past 2 MB of memory. Keep less at once.", "{more}");
+    }
+    let own = bound("throw new InternalError()", small).err;
+    assert!(!own.contains("memory") && own.starts_with("InternalError"), "{own}");
+}
+
 /// An error may be as long as a script likes; what is said of it may not.
 #[test]
 fn the_words_of_an_error_are_cut() {
