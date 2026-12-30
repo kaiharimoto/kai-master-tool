@@ -3,9 +3,9 @@
 
 use super::own::{Mark, Own, Reach};
 use super::report::{
-    self, AI, ANSWERED, APP, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GONE, Item, LEFT,
-    Line, NEW, OTHER, OVER, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, SWARM, TRACES, TRAY,
-    UNDONE, UNSEEN, Unread, WAITS, WORKING,
+    self, AI, ANSWERED, APP, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE,
+    Item, LEFT, Line, NEW, OTHER, OVER, PAUSED, PERSON, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, SWARM,
+    TRACES, TRAY, UNDONE, UNSEEN, Unread, WAITS, WORKING,
 };
 use super::telling::{Asked, Now};
 use crate::ai::crew::claim_scope;
@@ -16,6 +16,8 @@ use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use crate::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use crate::ai::crew::run_profile::RunProfile;
 use crate::ai::distinct;
+use crate::ai::goal::judge;
+use crate::ai::goal::record::{self as goal, Goal, GoalBook};
 use crate::ai::playbook::playbook::Play;
 use crate::ai::proposals::proposals::{OPEN, ProposalBook};
 use crate::ai::questions::tray::{self, Question, State, Tray};
@@ -77,8 +79,8 @@ pub struct Records {
     pub proposals: Vec<(String, Option<ProposalBook>)>,
     /// The runs of the days since the last report; none where a day of them did not read.
     pub traces: Option<Vec<RunTrace>>,
-    /// **Where the goals come in** (IMPROVEMENTS 127): each deck's, or none while nothing keeps any.
-    pub aims: Option<Vec<(String, Aim)>>,
+    /// Each deck's goals (IMPROVEMENTS 127); one that did not read is none.
+    pub goals: Vec<(String, Option<GoalBook>)>,
     /// Each deck's print as it is now: a run on another version of it proves nothing here. Where it is not known nothing is said to be proven.
     pub prints: Vec<(String, String)>,
 }
@@ -175,6 +177,7 @@ impl Records {
         let crews = self.told().flat_map(|c| wrote(c).into_iter().chain(homes(c)));
         let trays = self.trays.iter().map(|(deck, _)| deck.clone());
         let trays = trays.chain(self.proposals.iter().map(|(deck, _)| deck.clone()));
+        let trays = trays.chain(self.goals.iter().map(|(deck, _)| deck.clone()));
         distinct(crews.chain(self.campaigns.iter().map(|c| c.deck.clone())).chain(trays))
     }
 }
@@ -251,7 +254,7 @@ pub fn take(all: &Records, deck: &str, was: Option<&Reach>, here: &Here<'_>) -> 
         lines: Vec::new(),
         cost: Cost::default(),
         unread: Vec::new(),
-        aims: all.aims.as_ref().map(|aims| aims.iter().filter(|(d, _)| d == deck).map(|(_, a)| a.clone()).collect()),
+        aims: Vec::new(),
     };
     for crew in all.told() {
         crew_told(crew, deck, all, &mut going, &mut report);
@@ -284,10 +287,58 @@ pub fn take(all: &Records, deck: &str, was: Option<&Reach>, here: &Here<'_>) -> 
             report.lines.push(Line { items, whose, ..line(WAITS, "proposal", place, here.now) });
         }
     }
+    let mut far = was.map(|r| r.goals.clone()).unwrap_or_default();
+    for (_, book) in all.goals.iter().filter(|(d, _)| d == deck) {
+        let place = Place::new(GOALS, deck, 0);
+        let Some(book) = book else {
+            going.unread(&place, &[GOAL, WAITS]);
+            continue;
+        };
+        report.aims = aims(book, &far, from);
+        far = Map(book.goals.iter().map(|(id, g)| (id.clone(), judge::progress(g).0)).collect());
+        // What Ai said would prove a goal is there: whether it is reached is for the person to say.
+        let met = book.goals.iter().filter(|(_, g)| g.state == goal::MET);
+        let items: Vec<Item> = met.map(|(id, g)| Item { name: name(&g.words), ..item(id) }).collect();
+        if !items.is_empty() {
+            report.lines.push(Line { items, whose: PERSON.to_string(), ..line(WAITS, GOAL, place, here.now) });
+        }
+    }
     // As they came; what is of no moment, which waits or is left, stands where it is.
     report.lines.sort_by_key(|l| l.at);
     report.unread = going.unread;
-    (report, Reach { to: here.now, marks: going.marks, settled })
+    (report, Reach { to: here.now, marks: going.marks, settled, goals: far })
+}
+
+/// The goals of `book` that a night has something to say of, `far` being how far each was as the last report was made.
+fn aims(book: &GoalBook, far: &Map<String, i32>, from: i64) -> Vec<Aim> {
+    let one = |(id, g): (&String, &Goal)| {
+        let (proven, of) = judge::progress(g);
+        // One no report told of yet: what stood of it before this time began.
+        let stood = || g.found.values().filter(|f| f.before || f.at < from).count();
+        let before = far.0.iter().find(|(held, _)| held == id).map(|(_, n)| *n);
+        let before = before.unwrap_or_else(|| i32::try_from(stood()).unwrap_or(i32::MAX)).min(of);
+        let tried = g.tried.values().filter(|p| p.at >= from).count();
+        let theirs = !g.outside.iter().any(|w| w == "next");
+        let over = g.ended.as_ref().filter(|_| g.state != goal::OPEN);
+        let told = g.by != goal::APP && g.state == goal::OPEN;
+        let moved = tried > 0 || before != proven || over.is_some_and(|e| e.at >= from) || g.state == goal::MET;
+        (told || moved).then(|| Aim {
+            id: id.clone(),
+            words: name(&g.words),
+            by: g.by.clone(),
+            before,
+            proven,
+            of,
+            state: g.state.clone(),
+            ended: over.map(|e| name(&e.why)).unwrap_or_default(),
+            next: if theirs && g.state == goal::OPEN { name(&g.next) } else { String::new() },
+            tried: i32::try_from(tried).unwrap_or(i32::MAX),
+        })
+    };
+    let mut all: Vec<Aim> = book.goals.iter().filter_map(one).collect();
+    // The person's own first.
+    all.sort_by_key(|a| a.by == goal::APP);
+    all
 }
 
 fn line(part: &str, what: &str, from: Place, at: i64) -> Line {
@@ -677,6 +728,10 @@ pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {
     if place.kind == PROPOSALS {
         let book = all.proposals.iter().find(|(d, _)| d == deck).and_then(|(_, book)| book.as_ref());
         return book.map_or(Now::Unknown, |b| of(b.by_id(id).is_some_and(|p| p.state == OPEN)));
+    }
+    if place.kind == GOALS {
+        let book = all.goals.iter().find(|(d, _)| d == deck).and_then(|(_, book)| book.as_ref());
+        return book.map_or(Now::Unknown, |b| of(b.goals.get(id).is_some_and(|g| g.state == goal::MET)));
     }
     if on != here {
         return Now::Unknown;

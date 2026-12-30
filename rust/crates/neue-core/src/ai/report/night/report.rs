@@ -3,6 +3,7 @@
 use crate::ai::crew::crew_carry_on;
 use crate::ai::crew::crew_log;
 use crate::ai::distinct;
+use crate::ai::goal::record as goal;
 use crate::ai::memory::ai_memory;
 use crate::ai::proposals::proposals;
 use crate::ai::questions::tray;
@@ -35,6 +36,8 @@ pub const LEFT: &str = "left";
 pub const FAILED: &str = "failed";
 /// What was changed where nothing keeps what it was.
 pub const UNSEEN: &str = "unseen";
+/// How far its goals are. It has no lines: [`Report::aims`] says it.
+pub const GOAL: &str = "goal";
 /// What it cost.
 pub const SPENT: &str = "spent";
 /// Every part of a report there is.
@@ -57,6 +60,8 @@ pub const SWARM: &str = "swarm";
 pub const TRAY: &str = "questions";
 /// A deck's changes that Ai proposed.
 pub const PROPOSALS: &str = "proposals";
+/// A deck's goals.
+pub const GOALS: &str = "goals";
 /// The traces of Ai's runs.
 pub const TRACES: &str = "traces";
 
@@ -64,7 +69,7 @@ kotlinx_class! {
     /// Where a line is from, and what opens it.
     #[derive(Debug, Clone, PartialEq, Eq, Default)]
     pub struct Place {
-        /// [`CREW`], [`SWARM`], [`TRAY`], [`PROPOSALS`] or [`TRACES`].
+        /// [`CREW`], [`SWARM`], [`TRAY`], [`PROPOSALS`], [`GOALS`] or [`TRACES`].
         "kind" => pub kind: String = String::new(),
         /// Which one, by its own id.
         "of" => pub of: String = String::new(),
@@ -88,6 +93,7 @@ impl Place {
             SWARM => Some(format!("{}/", swarm_paths::dir(&self.of))),
             TRAY => Some(tray::path(&self.of)),
             PROPOSALS => Some(proposals::path(&self.of)),
+            GOALS => Some(goal::path(&self.of)),
             TRACES => Some("traces/".to_string()),
             _ => None,
         }
@@ -211,23 +217,30 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
-    /// A goal of the deck's, and how far the night brought it. The report's own form: the goals fill it in ([`super::taking::Records::aims`]).
+    /// A goal of the deck's, and how far the night brought it, as [`crate::ai::goal`] keeps it. Its words are those of whoever set it, and a
+    /// file that came by a sync was checked by nobody: each is one line here, and is shown quoted.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Aim {
         /// Its id.
         "id" => pub id: String,
-        /// It, in the person's words.
+        /// It, in the words of whoever set it.
         "words" => pub words: String = String::new(),
+        /// Whose it is: the person's, the app's, or Claude's for them.
+        "by" => pub by: String = APP.to_string(),
         /// How much of what proves it was there as the report before this one was made. Never Ai's own tick.
         "before" => pub before: i32 = 0,
         /// How much is there now.
         "proven" => pub proven: i32 = 0,
         /// Of how much.
         "of" => pub of: i32 = 0,
-        /// Why it was given up; empty while it is not.
-        "dropped" => pub dropped: String = String::new(),
-        /// It is what comes next.
-        "next" => pub next: bool = false,
+        /// How it stands: [`goal::OPEN`] and the others.
+        "state" => pub state: String = goal::OPEN.to_string(),
+        /// Why it is over; empty while it is not.
+        "ended" => pub ended: String = String::new(),
+        /// What comes next for it, in Ai's words; empty where those may be somebody else's.
+        "next" => pub next: String = String::new(),
+        /// Pieces of work done for it since.
+        "tried" => pub tried: i32 = 0,
     }
 }
 
@@ -255,8 +268,8 @@ kotlinx_class! {
         "cost" => pub cost: Cost = Cost::default(),
         /// What could not be read.
         "unread" => pub unread: Vec<Unread> = Vec::new(),
-        /// The deck's goals; none where nothing keeps any.
-        "aims" => pub aims: Option<Vec<Aim>> = None,
+        /// The deck's goals: every one somebody set that is open, and of the app's own those that were worked on or came to an end.
+        "aims" => pub aims: Vec<Aim> = Vec::new(),
     }
 }
 

@@ -1,9 +1,11 @@
 //! What the person reads: several reports laid into one page, and the app's words for it. The words of others stand beside them, quoted.
 
 use super::report::{
-    ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CUT_OFF, Cost, DROPPED, FAILED, GONE, Item, LEFT, Line, NEW, OTHER, OVER,
-    PARTS, PAUSED, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS, WORKING,
+    ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE, Item, LEFT, Line, NEW,
+    OTHER, OVER, PARTS, PAUSED, PROPOSALS, Place, RUN, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS,
+    WORKING,
 };
+use crate::ai::goal::record as goal;
 use crate::ai::web::one_line;
 use crate::ai::{distinct, double_to_long};
 
@@ -86,7 +88,7 @@ pub enum Opens {
 pub fn opens(place: &Place, on: &str, here: &str) -> Opens {
     match place.file() {
         None => Opens::Newer,
-        Some(_) if [TRAY, PROPOSALS].contains(&place.kind.as_str()) || on == here => Opens::Here,
+        Some(_) if [TRAY, PROPOSALS, GOALS].contains(&place.kind.as_str()) || on == here => Opens::Here,
         Some(_) => Opens::There,
     }
 }
@@ -108,8 +110,8 @@ pub struct Page {
     pub hidden: Vec<String>,
     /// What did not read, each with the name of its device.
     pub unread: Vec<(Place, String)>,
-    /// The goals, by their deck, as they last stood; none where nothing keeps any.
-    pub aims: Option<Vec<(String, Aim)>>,
+    /// The goals, by their deck, as they last stood.
+    pub aims: Vec<(String, Aim)>,
     /// Lines of a newer version, which this one cannot say.
     pub newer: usize,
 }
@@ -161,14 +163,13 @@ pub fn together(reports: &[&Report], now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
         page.cost.dollars += r.cost.dollars;
         page.cost.plan = page.cost.plan.saturating_add(r.cost.plan);
         page.cost.unpriced = page.cost.unpriced.saturating_add(r.cost.unpriced);
-        if let Some(aims) = &r.aims {
-            let held = page.aims.get_or_insert_with(Vec::new);
-            for aim in aims {
-                // How far it was before the page's first report of it, and how far it is since the last.
-                let first = held.iter().find(|(d, a)| *d == r.deck && a.id == aim.id).map(|(_, a)| a.before);
-                held.retain(|(d, a)| *d != r.deck || a.id != aim.id);
-                held.push((r.deck.clone(), Aim { before: first.unwrap_or(aim.before), ..aim.clone() }));
-            }
+        for aim in &r.aims {
+            // How far it was before the page's first report of it, and how far it is since the last.
+            let first =
+                page.aims.iter().find(|(d, a)| *d == r.deck && a.id == aim.id).map(|(_, a)| (a.before, a.tried));
+            let (before, tried) = first.map_or((aim.before, aim.tried), |(b, t)| (b, t.saturating_add(aim.tried)));
+            page.aims.retain(|(d, a)| *d != r.deck || a.id != aim.id);
+            page.aims.push((r.deck.clone(), Aim { before, tried, ..aim.clone() }));
         }
         // What waits and what is left is as its device last said it.
         let last = !all[at + 1..].iter().any(|later| later.deck == r.deck && later.on == r.on);
@@ -208,8 +209,8 @@ impl Page {
                 continue;
             }
             // A thing of a deck's is one on every device; a draft, a write and a task are of the record they stand in.
-            let own =
-                [CHANGED, UNDONE].contains(&line.part.as_str()) || [TRAY, PROPOSALS].contains(&line.from.kind.as_str());
+            let own = [CHANGED, UNDONE].contains(&line.part.as_str())
+                || [TRAY, PROPOSALS, GOALS].contains(&line.from.kind.as_str());
             let same = |held: &Row| {
                 let place = own || held.on == r.on && held.line.from.of == line.from.of;
                 let of = (&held.deck, &held.line.part, &held.line.what) == (&r.deck, &line.part, &line.what);
@@ -233,6 +234,14 @@ impl Page {
                 self.rows.push(Row { also, ..row(Some(Item { how, ..item.clone() })) });
             }
         }
+    }
+
+    /// Whether the time brought nothing at all, as far as every record says.
+    #[must_use]
+    pub fn is_quiet(&self) -> bool {
+        let spent = self.cost.dollars > 0.0 || self.cost.plan > 0 || self.cost.unpriced > 0;
+        let said = !self.rows.is_empty() || !self.aims.is_empty() || !self.hidden.is_empty() || !self.unread.is_empty();
+        !spent && !said && self.newer == 0
     }
 
     /// The things of `part`.
@@ -273,6 +282,7 @@ fn noun(what: &str) -> (&'static str, &'static str) {
         "agent" => ("agent that needs your answer", "agents that need your answer"),
         RUN => ("run to take up again", "runs to take up again"),
         BUDGET => ("budget to decide on", "budgets to decide on"),
+        GOAL => ("goal to call reached or not", "goals to call reached or not"),
         "unit" => ("piece of work", "pieces of work"),
         _ => ("other thing", "other things"),
     }
@@ -356,8 +366,6 @@ pub struct Said {
     pub words: String,
 }
 
-/// The goal, and how far.
-pub const GOAL: &str = "goal";
 /// What comes next.
 pub const NEXT: &str = "next";
 /// What could not be read.
@@ -366,13 +374,15 @@ pub const UNREAD: &str = "unread";
 /// The page in the app's words, in the order it is read. What stands under each is [`Page::of`] its part.
 #[must_use]
 pub fn said(page: &Page) -> Vec<Said> {
+    if page.is_quiet() {
+        let words = "Nothing was changed, and nothing waits for you.".to_string();
+        return vec![Said { part: CHANGED, words }];
+    }
     let mut out: Vec<Said> = Vec::new();
     let mut say = |part: &'static str, words: String| out.push(Said { part, words });
-    match page.aims.as_deref() {
-        // Nothing in the app keeps a goal, which is no news of a night.
-        None => {}
-        Some([]) => say(GOAL, "No goal was set.".to_string()),
-        Some(aims) => aims.iter().for_each(|(_, a)| say(GOAL, far(a))),
+    page.aims.iter().for_each(|(_, a)| say(GOAL, far(a)));
+    if page.hidden.iter().any(|h| h == GOAL) {
+        say(GOAL, "How far its goals are is not known.".to_string());
     }
     let part = |part: &'static str, head: &str, none: Option<&str>| {
         let words = match page.count(part) {
@@ -419,10 +429,9 @@ pub fn said(page: &Page) -> Vec<Said> {
         .into_iter()
         .flatten(),
     );
-    let next = page.aims.iter().flatten().filter(|(_, a)| a.next && a.dropped.is_empty());
-    out.extend(
-        next.map(|(_, a)| Said { part: NEXT, words: format!("Next: {}.", one_line::quoted(&a.words, one_line::MAX)) }),
-    );
+    let next = page.aims.iter().filter(|(_, a)| !a.next.is_empty());
+    let next = next.map(|(_, a)| format!("Next for {}: {}.", quoted(&a.words), quoted(&a.next)));
+    out.extend(next.map(|words| Said { part: NEXT, words }));
     out.extend(after(SPENT, spent(page)));
     if !page.unread.is_empty() {
         let of = page.unread.iter().map(|(p, on)| {
@@ -438,23 +447,41 @@ pub fn said(page: &Page) -> Vec<Said> {
     out
 }
 
+fn quoted(words: &str) -> String {
+    one_line::quoted(words, one_line::MAX)
+}
+
 /// How far a goal is, in words.
-#[must_use]
-pub fn far(a: &Aim) -> String {
-    let goal = format!("Goal: {}.", one_line::quoted(&a.words, one_line::MAX));
-    if !a.dropped.is_empty() {
-        return format!("{goal} Given up: {}.", one_line::quoted(&a.dropped, one_line::MAX));
+fn far(a: &Aim) -> String {
+    let whose = match a.by.as_str() {
+        goal::PERSON => "Your goal",
+        goal::CLAUDE => "Claude\u{2019}s goal for you",
+        _ => "Goal",
+    };
+    let words = format!("{whose}: {}.", quoted(&a.words));
+    let (of, proven) = (a.of.max(0), a.proven.clamp(0, a.of.max(0)));
+    let much = format!("{proven} of {of} proven");
+    match a.state.as_str() {
+        goal::DROPPED => return format!("{words} Given up at {much}: {}.", quoted(&a.ended)),
+        goal::MET => {
+            return format!("{words} All that Ai said would prove it is there: whether it is reached is yours to say.");
+        }
+        goal::DONE => return format!("{words} Done: {much}."),
+        goal::OPEN => {}
+        _ => return format!("{words} How it stands is from a newer version of the app."),
     }
-    let (of, proven) = (a.of.max(0), a.proven.max(0));
     if of == 0 {
-        return format!("{goal} What would prove it is not set, so how far it is is not known.");
+        return format!("{words} What would prove it is not set, so how far it is is not known.");
     }
-    let moved = match proven.min(of) - a.before.clamp(0, of) {
+    let moved = match proven - a.before.clamp(0, of) {
+        0 if a.tried > 0 => {
+            format!(", as before, after {} tried for it", some(usize::try_from(a.tried).unwrap_or(0), "unit"))
+        }
         0 => ", as before".to_string(),
         n if n > 0 => format!(", {n} more than before"),
         n => format!(", {} fewer than before", -n),
     };
-    format!("{goal} {} of {of} proven{moved}.", proven.min(of))
+    format!("{words} {much}{moved}.")
 }
 
 fn spent(page: &Page) -> Option<String> {

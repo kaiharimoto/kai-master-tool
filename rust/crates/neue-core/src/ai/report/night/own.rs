@@ -6,8 +6,10 @@ use crate::kotlinx::{self, Config, Failure, Map};
 use crate::kotlinx_class;
 use crate::sync::sha256;
 
-/// The file under `<data>/ai/`.
+/// The file under `<data>/ai/`. Whoever makes the reports writes it, and nobody else.
 pub const PATH: &str = "run/nights.json";
+/// The file beside it of what the person was shown here ([`Seen`]), which the page writes.
+pub const SEEN: &str = "run/nights-seen.json";
 /// The most reports it remembers having written, and the most it remembers having shown.
 pub const MOST: usize = 1_000;
 
@@ -39,6 +41,8 @@ kotlinx_class! {
         /// The answers and the dropped questions of its tray that were told or stood before, each by its question and its moment; none where the
         /// tray was not there. They have no numbers, and one given on another device comes here later than it was given.
         "settled" => pub settled: Option<Vec<String>> = None,
+        /// How far each of its goals was, by the goal's id.
+        "goals" => pub goals: Map<String, i32> = Map(Vec::new()),
     }
 }
 
@@ -78,8 +82,15 @@ kotlinx_class! {
         "decks" => pub decks: Map<String, Reach> = Map(Vec::new()),
         /// What it wrote, the oldest first.
         "written" => pub written: Vec<Wrote> = Vec::new(),
-        /// The files the person has been shown here, whoever wrote them.
-        "seen" => pub seen: Vec<String> = Vec::new(),
+    }
+}
+
+kotlinx_class! {
+    /// The reports the person has been shown on this device, whoever wrote them.
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct Seen {
+        /// Their files, the last shown last.
+        "paths" => pub paths: Vec<String> = Vec::new(),
     }
 }
 
@@ -140,17 +151,6 @@ impl Own {
     pub fn let_go(&self, path: &str) -> Self {
         let mut next = self.clone();
         next.written.retain(|w| w.path != path);
-        next.seen.retain(|p| p != path);
-        next
-    }
-
-    /// With the reports at `paths` shown to the person.
-    #[must_use]
-    pub fn saw(&self, paths: &[String]) -> Self {
-        let mut next = self.clone();
-        next.seen.retain(|p| !paths.contains(p));
-        next.seen.extend(paths.iter().cloned());
-        next.seen = last(next.seen);
         next
     }
 
@@ -162,7 +162,6 @@ impl Own {
         next.decks.0.retain(|(d, _)| d != deck);
         next.owed = next.owed.filter(|o| !o.path.starts_with(&of));
         next.written.retain(|w| !w.path.starts_with(&of));
-        next.seen.retain(|p| !p.starts_with(&of));
         next
     }
 
@@ -182,10 +181,35 @@ impl Own {
             && [CREW, SWARM].contains(&line.from.kind.as_str())
             && self.is_mine(path, text)
     }
+}
+
+impl Seen {
+    /// None where it says nothing this version can read.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        kotlinx::decode(text, &JSON).ok()
+    }
+
+    /// As it is written.
+    ///
+    /// # Errors
+    ///
+    /// Never, for what this class holds.
+    pub fn encode(&self) -> Result<String, Failure> {
+        kotlinx::encode(self, &JSON)
+    }
+
+    /// With the reports at `paths` shown to the person.
+    #[must_use]
+    pub fn saw(&self, paths: &[String]) -> Self {
+        let mut all: Vec<String> = self.paths.iter().filter(|p| !paths.contains(p)).cloned().collect();
+        all.extend(paths.iter().cloned());
+        Self { paths: last(all) }
+    }
 
     /// Those of `paths` the person has not been shown here.
     #[must_use]
     pub fn unseen<'a>(&self, paths: &'a [String]) -> Vec<&'a String> {
-        paths.iter().filter(|p| !self.seen.contains(p)).collect()
+        paths.iter().filter(|p| !self.paths.contains(p)).collect()
     }
 }
