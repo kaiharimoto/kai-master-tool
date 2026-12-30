@@ -1,13 +1,17 @@
 //! The morning reports on two devices (IMPROVEMENTS 129): each writes files of its own, and both devices have them all.
 
 use super::*;
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::report::night::own::Own;
 use neue_core::ai::report::night::report::{self as night, Report};
 use neue_core::ai::report::night::taking::{self, Crew, Here, Records};
 
 /// A night of `device`'s, made in the moment `at`, and its file.
 fn a_night(device: &Device, on: &str, at: i64) -> (String, String) {
-    let crew = Crew { conversation: format!("crew-of-{on}"), live: true, writes: Some(Vec::new()), ..Crew::default() };
+    let log = vec![CrewEntry { seq: 1, ..CrewEntry::new(at - 1, crew_log::ROOT, crew_log::ROOT_BUSY) }];
+    let logs = vec![("log-1.jsonl".to_string(), Some(log))];
+    let crew =
+        Crew { conversation: format!("crew-of-{on}"), logs, live: true, writes: Some(Vec::new()), ..Crew::default() };
     let all = Records { crews: vec![crew], traces: Some(Vec::new()), ..Records::default() };
     let (report, _): (Report, _) = taking::take(&all, "", None, &Here { on, name: on, now: at, begun: 1 });
     let (path, text) = (format!("ai/{}", report.path()), night::encode(&report).expect("written"));
