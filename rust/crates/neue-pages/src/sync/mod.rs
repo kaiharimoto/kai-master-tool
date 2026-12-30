@@ -55,8 +55,13 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 ///
 /// It could not be read or written down.
 pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool, String> {
-    let _ = memory::began(root, library, |path| items::is_here(root, library, path));
-    if root.taken() { memory::take_over(root, library) } else { Ok(false) }
+    takes_over(root, library).0
+}
+
+/// The same, and what is to be looked at again where the journal of a sync that did not end is held just now.
+fn takes_over(root: &DataRoot, library: &neue_store::Database) -> (Result<bool, String>, Option<memory::Unread>) {
+    let unread = memory::began(root, library, |path| items::is_here(root, library, path));
+    (if root.taken() { memory::take_over(root, library) } else { Ok(false) }, unread)
 }
 
 /// What a question before a deletion adds while sync is on (`SyncPrefs.deletesToo`): the other devices delete it too at
