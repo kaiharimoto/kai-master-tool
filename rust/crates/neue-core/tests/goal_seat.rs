@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use neue_core::ai::goal::asked::{self, AskedHere};
-use neue_core::ai::goal::judge::{self, Next};
+use neue_core::ai::goal::judge::{self, Fact, Next, Step};
 use neue_core::ai::goal::record::{
     self, AI, APP, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PERSON, Piece,
     Suggested, Wanted,
@@ -247,4 +247,98 @@ fn what_was_decided_of_a_goal_is_in_the_decision_log_and_what_the_app_took_up_is
     assert_eq!(rows, [("g1", "set", claude), ("g1", DROPPED, kai), ("lines", DROPPED, code)]);
     assert!(of.iter().all(|d| d.kind == decision_log::GOAL && d.deck == "deck-1"));
     assert_eq!(of[0].subject, "goal:deck-1/g1");
+}
+
+fn line(key: &str) -> Fact {
+    Fact { key: key.into(), kind: LINE.into(), of: "lines".into(), says: key.into(), play: None }
+}
+
+/// Putting a goal aside and taking it up again does not start its count anew: what brings nothing is dropped by the app all the same (critic A).
+#[test]
+fn a_goal_that_brings_nothing_is_not_kept_going_by_putting_it_aside() {
+    let says = Said { proves: Some(want(LINE, 1)), ..words(BELL) };
+    let mut book = goal_seat::set(&GoalBook::new("deck-1"), "g1", &says, &parts(), NOW).expect("set");
+    let mut at = NOW;
+    let work = |book: &GoalBook, at: i64| {
+        let mut next = book.clone();
+        let goal = judge::worked(&book.goals["g1"], &format!("c/{at}"), &piece("c", at, &[], false), (&[], &[]));
+        next.goals.insert("g1".into(), goal);
+        next
+    };
+    // Aside and up again with no work between the two is as Claude likes.
+    for _ in 0..3 {
+        at += 1_000;
+        book =
+            goal_seat::again(&goal_seat::drop(&book, "g1", "", "", at).expect("aside"), "g1", at + 1).expect("again");
+    }
+    book = work(&book, at + 10);
+    let aside = goal_seat::drop(&book, "g1", "", "", at + 20).expect("aside");
+    assert!(goal_seat::again(&aside, "g1", at + 30).is_err_and(|why| why.contains("less than six hours ago")));
+    assert!(goal_seat::again(&aside, "g1", at + 7 * HOUR).is_ok());
+}
+
+/// What stood before Claude said what proves a goal is none of it: else Claude would have a goal reached by saying so (critic A).
+#[test]
+fn a_measure_of_claudes_counts_only_what_is_found_after_it() {
+    let says = Said { proves: Some(want(LINE, 1)), ..words("Master the deck") };
+    let book = goal_seat::set(&GoalBook::new("deck-1"), "g1", &says, &parts(), NOW).expect("set");
+    let there = [line("there")];
+    let goal = judge::begun(&book.goals["g1"], &there, NOW + 1);
+    assert_eq!((judge::step(&goal), judge::progress(&goal)), (Step::GoOn, (0, 1)));
+    let after = [line("there"), line("new")];
+    let goal = judge::worked(&goal, "c/1", &piece("c", NOW + 2, &[], false), (&there, &after));
+    assert_eq!(judge::step(&goal), Step::Done, "and what is found by the work is, by the app's own word");
+    // Said again of what was found by then, it asks for more.
+    let mut book = GoalBook::new("deck-1");
+    book.goals.insert("g1".into(), goal);
+    let again = Said { proves: Some(want(LINE, 1)), ..Said::default() };
+    let next = goal_seat::say(&book, "g1", &again, &parts(), NOW + 9).expect("said");
+    assert_eq!(judge::progress(&judge::begun(&next.goals["g1"], &after, NOW + 10)), (0, 1));
+    // Kai's own measure counts what stands, as it did.
+    let theirs = record::reworded(&by(PERSON, BELL), PERSON, (BELL, "", &want(LINE, 1)), &parts(), NOW).expect("said");
+    assert_eq!(judge::step(&judge::begun(&theirs, &there, NOW + 1)), Step::Done);
+}
+
+/// What was found for a goal in some words says nothing of it in others.
+#[test]
+fn new_words_for_a_goal_that_was_worked_on_need_a_new_measure() {
+    let mut goal = by(CLAUDE, "Know one line");
+    (goal.proves, goal.measure_by) = (want(LINE, 1), CLAUDE.into());
+    let goal = judge::worked(&goal, "c/1", &piece("c", NOW - HOUR, &[], false), (&[], &[line("a")]));
+    let book = with("g1", goal);
+    let why = goal_seat::say(&book, "g1", &words("Beat every deck"), &parts(), NOW).expect_err("not by that");
+    assert!(why.contains("say what proves it too"), "{why}");
+    let says = Said { proves: Some(want(LINE, 1)), ..words("Beat every deck") };
+    let next = goal_seat::say(&book, "g1", &says, &parts(), NOW).expect("said");
+    assert_eq!(judge::progress(&next.goals["g1"]), (0, 1));
+    // The same words again are no others.
+    assert!(goal_seat::say(&book, "g1", &words("know one LINE"), &parts(), NOW).is_ok());
+}
+
+/// What kai put aside comes back neither with words put to it nor with some left out.
+#[test]
+fn what_kai_put_aside_is_not_set_again_with_a_word_more() {
+    let book = with("g1", ended(&by(APP, BELL), DROPPED, PERSON));
+    for of in ["Know the bell line against the Loom deck", "Know bell line against Loom, early"] {
+        assert!(
+            goal_seat::set(&book, "g2", &words(of), &parts(), NOW).is_err_and(|why| why.contains("kai's own")),
+            "{of}"
+        );
+    }
+    assert!(goal_seat::set(&book, "g2", &words("Know the drum line"), &parts(), NOW).is_ok());
+    // Of Claude's own a word more is another goal.
+    let own = with("g1", by(CLAUDE, BELL));
+    assert!(goal_seat::set(&own, "g2", &words("Know the bell line against the Loom deck"), &parts(), NOW).is_ok());
+}
+
+/// One of the app's own goals that Claude put aside comes back with another list of the deck, as those the app dropped do.
+#[test]
+fn a_goal_of_the_apps_claude_put_aside_comes_back_with_another_deck() {
+    let book = with("lines", by(APP, "Work out the lines."));
+    let aside = goal_seat::drop(&book, "lines", "", "p1", NOW).expect("aside");
+    let state = |book: &GoalBook, print: &str| judge::looked_at(book, &[], print, NOW + 1).goals["lines"].state.clone();
+    assert_eq!([state(&aside, "p1"), state(&aside, ""), state(&aside, "p2")], [DROPPED, DROPPED, OPEN]);
+    let theirs = |goal: &Goal, who: &str| with("lines", record::dropped_by(goal, who, "", "p1", NOW).expect("aside"));
+    assert_eq!(state(&theirs(&by(APP, "Work out the lines."), PERSON), "p2"), DROPPED, "kai's word stands");
+    assert_eq!(state(&theirs(&by(CLAUDE, BELL), CLAUDE), "p2"), DROPPED, "and Claude's on its own");
 }

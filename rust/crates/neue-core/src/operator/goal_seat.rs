@@ -10,7 +10,7 @@ use super::operator_codes;
 use super::operator_lock::Refusal;
 use crate::ai::goal::judge;
 use crate::ai::goal::record::{self, AI, APP, CLAUDE, DONE, DROPPED, Goal, GoalBook, MET, OPEN, PERSON, Wanted};
-use crate::ai::questions::tray;
+use crate::ai::questions::{asking, tray};
 use crate::ai::web::one_line;
 
 /// How many of Claude's own goals may be open for one deck. A list nobody gets to the end of says nothing of what comes first.
@@ -83,7 +83,8 @@ pub fn set(book: &GoalBook, id: &str, says: &Said, parts: &[String], now: i64) -
     if tray::words(words).is_empty() {
         return Err("set needs words: what is to be reached, in a sentence.".to_string());
     }
-    let same = |g: &Goal| tray::words(&g.words) == tray::words(words);
+    // Of what is kai's a word put to it or left out is the same matter still. Quite other words get past, and the app's note tells kai of them.
+    let same = |g: &Goal| is_same(&g.words, words) || not_theirs(g).is_err() && asking::within(&g.words, words);
     if let Some((of, goal)) = book.goals.iter().find(|(_, g)| same(g)) {
         not_theirs(goal)?;
         return Err(is_there(of, goal));
@@ -101,6 +102,10 @@ pub fn set(book: &GoalBook, id: &str, says: &Said, parts: &[String], now: i64) -
         None => goal,
     };
     Ok(put(book, id, goal))
+}
+
+fn is_same(a: &str, b: &str) -> bool {
+    tray::words(a) == tray::words(b)
 }
 
 fn is_there(id: &str, goal: &Goal) -> String {
@@ -128,6 +133,10 @@ pub fn say(book: &GoalBook, id: &str, says: &Said, parts: &[String], now: i64) -
         return Err(
             "This goal is the app's own, in its words and by its measure: set one of yours beside it.".to_string()
         );
+    }
+    let others = says.words.as_deref().is_some_and(|words| !is_same(words, &goal.words));
+    if others && says.proves.is_none() && !goal.found.is_empty() {
+        return Err("What was proven for this goal was proven of the words it has: say what proves it too, or set another goal.".to_string());
     }
     let (words, why) = (says.words.as_deref().unwrap_or(&goal.words), says.why.as_deref().unwrap_or(&goal.why));
     let proves = says.proves.as_deref().unwrap_or(&[]);
@@ -175,10 +184,12 @@ pub fn again(book: &GoalBook, id: &str, now: i64) -> Result<GoalBook, String> {
     if goal.by == CLAUDE && open >= MOST_OPEN {
         return Err(format!("{MOST_OPEN} goals of yours are open for this deck: put one aside first (op drop)."));
     }
-    // One Claude itself put aside comes back whenever Claude likes: nobody worked on it in vain.
+    // Taken up again its count begins anew, so one that was worked on is not put aside and taken up over and over. One nobody worked on since is
+    // Claude's to turn about.
     let app = goal.ended.as_ref().is_some_and(|e| e.by == APP);
-    if app && now.wrapping_sub(goal.again_at) < AGAIN_MS {
-        return Err(law("It was taken up less than six hours ago, and did not move: say it otherwise, set another, or tell kai (desk_note).".into()));
+    let worked = goal.tried.values().any(|p| p.at >= goal.again_at);
+    if (app || worked) && now.wrapping_sub(goal.again_at) < AGAIN_MS {
+        return Err(law("It was worked on, and taken up less than six hours ago: leave it until then, set another, or tell kai (desk_note).".into()));
     }
     Ok(put(book, id, record::again(goal, CLAUDE, now)?))
 }

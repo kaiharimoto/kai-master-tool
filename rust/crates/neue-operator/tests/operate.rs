@@ -17,6 +17,7 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::goal::manager::{self, GoalRun};
 use neue_core::ai::goal::record as goal_record;
 use neue_core::ai::operator_words;
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
@@ -2250,7 +2251,24 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
     assert!(h.read("ai/run/goals.json").expect("set here").contains("Know the bell line"));
     assert!(h.no(names::GOAL, set).contains("has that goal already"));
     let on = |op: &str, more: &str| format!(r#"{{"op":"{op}","goal":"{id}"{more}}}"#);
+    // A run that was begun with it, and works on it now, has it in its new words too.
+    let root = h.host.app.folder.clone().expect("a folder");
+    let run = GoalRun {
+        works: true,
+        first: id.clone(),
+        goal: id.clone(),
+        asked: goal.words.clone(),
+        ..GoalRun::about(&deck)
+    };
+    let other = GoalRun { deck: "another".into(), ..run.clone() };
+    for (name, run) in [("night", &run), ("other", &other)] {
+        h.write(&format!("ai/crews/{name}/goal.json"), &manager::write(run));
+    }
     h.ok(names::GOAL, &on("say", r#","words":"Know both bell lines""#));
+    let kept = |h: &Seat, name: &str| {
+        manager::read(&h.read(&format!("ai/crews/{name}/goal.json")).expect("a run")).expect("it reads")
+    };
+    assert_eq!((kept(&h, "night").asked.as_str(), kept(&h, "other")), ("Know both bell lines", other));
     assert!(h.read("ai/run/goals.json").expect("set here").contains("Know both bell lines"));
     h.ok(names::GOAL, &on("drop", r#","why":"Siding first.""#));
     assert!(h.ok(names::GOAL, r#"{"op":"read"}"#).contains("Over, by you: \u{201c}Siding first.\u{201d}"));
@@ -2268,7 +2286,6 @@ fn desk_goal_steers_a_decks_goals_and_never_kais() {
     // kai's own, and what the 30-day law's record says of them.
     let mut book = goal_record::read(&h.read(&at).expect("a book")).expect("it reads");
     book.goals.insert("k1".into(), goal_record::goal("person", "Beat the Loom", "", "", 5));
-    let root = h.host.app.folder.clone().expect("a folder");
     root.write(&at, goal_record::write(&book).expect("written").as_bytes()).expect("written");
     for op in ["say", "drop", "again"] {
         let said = h.no(names::GOAL, &format!(r#"{{"op":"{op}","goal":"k1","words":"Easier"}}"#));

@@ -94,10 +94,11 @@ fn fits(want: &Wanted, kind: &str, of: &str) -> bool {
     (want.kind == kind || (want.kind == ENTRY && kind == LINE)) && (want.of.is_empty() || its())
 }
 
-/// How many of what `want` asks for `goal` has, and no more than it asks for. By a measure of Ai's own only what was found after it was said.
+/// How many of what `want` asks for `goal` has, and no more than it asks for. By a measure of Ai's own or of Claude's only what was
+/// found after it was said.
 #[must_use]
 pub fn has(goal: &Goal, want: &Wanted) -> i32 {
-    let since = |f: &Found| !by_its_own_measure(goal) || f.at > goal.measured.at;
+    let since = |f: &Found| !from_its_measure(goal) || f.at > goal.measured.at;
     let its = goal.found.values().filter(|f| f.gone.is_none() && since(f) && fits(want, &f.kind, &f.of)).count();
     i32::try_from(its).unwrap_or(i32::MAX).min(want.count)
 }
@@ -142,13 +143,18 @@ fn by_its_own_measure(goal: &Goal) -> bool {
     goal.by != APP && ![PERSON, CLAUDE].contains(&goal.measure_by.as_str())
 }
 
+/// Whether only what is found after its measure was said counts: Ai or Claude said it, and would else have a goal reached by saying so.
+fn from_its_measure(goal: &Goal) -> bool {
+    goal.by != APP && goal.measure_by != PERSON
+}
+
 /// `goal` as its work begins, over all that is proven by then: what stands already counts towards it, and is nobody's work. Not where Ai
-/// said what proves it: that would be a measure written to what was there.
+/// or Claude said what proves it: that would be a measure written to what was there.
 #[must_use]
 pub fn begun(goal: &Goal, facts: &[Fact], now: i64) -> Goal {
     let mut out = goal.clone();
     standing(&mut out, facts, now);
-    if !by_its_own_measure(goal) {
+    if !from_its_measure(goal) {
         for fact in facts.iter().filter(|f| goal.proves.iter().any(|w| fits(w, &f.kind, &f.of))) {
             out.found.entry(fact.key.clone()).or_insert_with(|| found(fact, now, true));
         }
@@ -289,8 +295,9 @@ pub fn looked_at(book: &GoalBook, facts: &[Fact], print: &str, now: i64) -> Goal
     let mut out = book.clone();
     for goal in out.goals.values_mut() {
         standing(goal, facts, now);
-        // What somebody ended by hand stands until they take it up.
-        let Some(end) = goal.ended.clone().filter(|end| goal.state != OPEN && end.by == APP) else { continue };
+        // What somebody ended by hand stands until they take it up; but Claude silences no need of the deck's for good.
+        let of_the_app = |by: &str| by == APP || by == CLAUDE && goal.by == APP;
+        let Some(end) = goal.ended.clone().filter(|end| goal.state != OPEN && of_the_app(&end.by)) else { continue };
         let another = !print.is_empty() && !end.print.is_empty() && end.print != print;
         let fell = (goal.state == DONE || goal.state == MET) && !proven(goal);
         if fell || (goal.state == DROPPED && another) {

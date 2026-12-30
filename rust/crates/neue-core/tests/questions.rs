@@ -1177,3 +1177,11 @@ fn questions_over_a_plan_that_is_gone_are_dropped() {
     let joined = siding::thought_again(&tray, OF, (&a, &by("b")), 5);
     assert_eq!([&a, &b, &c].map(|id| state(&joined, id)), [State::Open, State::Dropped, State::Open]);
 }
+
+/// Claude's seat at the goals goes by the same: a word put to what the person refused is no other matter, and one that turns it round is.
+#[test]
+fn a_word_more_is_the_same_matter_and_a_not_is_another() {
+    let within = |more: &str| asking::within(CLAIM, more);
+    assert!(within(&format!("Today {CLAIM}")) && within(CLAIM));
+    assert!(!within("The Lantern line is worth playing into Made-up Dragon.") && !within("Another matter altogether"));
+}

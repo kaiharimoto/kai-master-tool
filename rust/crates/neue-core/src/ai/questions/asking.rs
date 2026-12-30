@@ -235,7 +235,8 @@ const TURNS: [&str; 10] = ["not", "no", "never", "nobody", "nothing", "none", "w
 
 /// One is the other with words put to it: its own stand in the other in their order, each as often, and none that was put to it turns it round or
 /// gives a number another worth. What wins over what, and how many of which, are said by the order alone.
-fn within(a: &str, b: &str) -> bool {
+#[must_use]
+pub fn within(a: &str, b: &str) -> bool {
     let (words_a, words_b) = (tray::words(a), tray::words(b));
     let (short, long) = if words_a.len() <= words_b.len() { (&words_a, &words_b) } else { (&words_b, &words_a) };
     let mut left = short.iter().peekable();
