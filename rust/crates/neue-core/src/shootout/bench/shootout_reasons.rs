@@ -49,9 +49,7 @@ pub fn clean(tags: &[String]) -> Vec<String> {
 pub(crate) fn after_change(tags: &[String], was: Option<Answer>, to: Option<Answer>) -> Vec<String> {
     let lost = |a: Option<Answer>| matches!(a, Some(Answer::ClearLoss | Answer::LeanLoss));
     let won = |a: Option<Answer>| matches!(a, Some(Answer::ClearWin | Answer::LeanWin));
-    let over = |tag: &str| {
-        (tag == BRICKED && lost(was) && !lost(to)) || (tag == THEY_BRICKED && won(was) && !won(to))
-    };
+    let over = |tag: &str| (tag == BRICKED && lost(was) && !lost(to)) || (tag == THEY_BRICKED && won(was) && !won(to));
     tags.iter().filter(|tag| !over(tag)).cloned().collect()
 }
 

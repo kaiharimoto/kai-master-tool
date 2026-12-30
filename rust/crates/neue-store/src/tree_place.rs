@@ -155,7 +155,7 @@ impl<D: Documents> TreePlace<D> {
         // The app's own folder, chosen in place of the one it lies in, is used as it is (LATER 66).
         let named = self.label.rsplit('/').next() == Some(ROOT);
         let ours = self.within(&at, |all| is_set(named, &|name| all.get(name).is_some_and(|one| one.folder)))?;
-        for name in Some(ROOT).filter(|_| !ours).into_iter().chain(path.split('/').filter(|part| !part.is_empty())) {
+        for name in (!ours).then_some(ROOT).into_iter().chain(path.split('/').filter(|part| !part.is_empty())) {
             at = match self.child(&at, name)? {
                 Some(there) if there.folder => there.id,
                 Some(_) => return Err(SyncError::Said(format!("{name} in the sync folder is a file. Remove it."))),
