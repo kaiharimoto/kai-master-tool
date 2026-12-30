@@ -11,6 +11,7 @@ pub(crate) mod deeds;
 pub(crate) mod dialog;
 #[cfg(test)]
 mod tests;
+pub(crate) mod writes;
 
 use std::sync::Arc;
 
@@ -281,7 +282,20 @@ pub(crate) fn answer(
         let _ = keep_doings(app, &before);
         return Err(why);
     }
-    carry(app, deck, id)
+    carry(app, deck, id)?;
+    if yes { Ok(()) } else { refuse(app, deck, id) }
+}
+
+/// What a no does by itself, where the change stands already and waits for the person: it is taken back, and what came of that written under it.
+fn refuse(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
+    let was = of(app, deck)?;
+    let Some(q) = was.get(id).cloned() else { return Ok(()) };
+    let Some(refuses) = deeds::of(&q).and_then(|kind| kind.refuses) else { return Ok(()) };
+    let did = refuses(app, deck, &q);
+    let became = did.clone().map_or_else(Became::Failed, |()| Became::Undone);
+    let (was, hand) = (of(app, deck)?, Hand::here(app));
+    keep(app, deck, &was, &asking::became(&was, id, &became, &hand.now()))?;
+    did
 }
 
 /// **The person takes their answer back**, and with it what this device did for it.

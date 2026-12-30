@@ -223,3 +223,30 @@ fn what_the_person_said_no_to_does_not_go_in_by_the_check() {
     assert!(goes(&short, HARBOUR, &quote("If this card is Normal Summoned: You can draw 1 card.")));
     assert!(goes(&short, HARBOUR, &short.replace("Harbour", "Moth")));
 }
+
+/// A write in two: what is proven kept as one of its own, the rest under the number it had. Whatever was taken out waits with the rest.
+#[test]
+fn a_write_is_parted_and_nothing_of_it_is_lost() {
+    let mut w = write(&[OWN, "It wins."]);
+    w.removed = vec!["Old".into()];
+    let all = [w.clone(), CrewWrite { n: 5, ..write(&["Other"]) }];
+    let parted = proven_alone::part(&all, 1, &[OWN.to_string()], "so");
+    let of = |w: &CrewWrite| (w.n, w.added.clone(), w.removed.len(), w.state.clone());
+    assert_eq!(
+        parted.iter().map(of).collect::<Vec<_>>(),
+        [
+            (1, vec!["It wins.".to_string()], 1, PENDING.to_string()),
+            (5, vec!["Other".to_string()], 0, PENDING.to_string()),
+            (6, vec![OWN.to_string()], 0, crew_review::KEPT.to_string()),
+        ]
+    );
+    assert!(proven_alone::proved(&parted[2]) && parted[2].why == format!("{}so", proven_alone::PROVED));
+    assert!(
+        !proven_alone::proved(&CrewWrite { state: crew_review::KEPT.into(), ..w.clone() }),
+        "the person's own Keep"
+    );
+    assert_eq!(proven_alone::part(&all, 1, &["Nothing".to_string()], "so"), all);
+    assert_eq!(proven_alone::part(&all, 9, &[OWN.to_string()], "so"), all);
+    let decided = [CrewWrite { state: "undone".into(), ..w }];
+    assert_eq!(proven_alone::part(&decided, 1, &[OWN.to_string()], "so"), decided);
+}
