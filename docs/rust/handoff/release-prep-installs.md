@@ -311,3 +311,16 @@ the permanent upgrade code, the two `.dmg`s are arm64 and x86_64, the APK has th
 In 1.3.7's update window the notes begin with what to do before updating and scroll to their last line. On GitHub's machines (run 52616805121) 1.3.7 to
   1.3.8 is green on Windows and the Intel Mac by both roads and on Apple silicon by `desk_update`; Apple silicon by the buttons got no machine (green for 1.3.6 to 1.3.7). On Windows, after an installer
   run over the open app, Neue opens with no restart, and the installer run again with Neue closed ends with 0. Linux was red by the walk's own aim beside a title bar, mended since.
+
+**30 December: the Rust app updating itself on Android** (`tools/release/update-on-android.py`; the job's lines are `release-prep-installs-walk.patch` beside this note, for `rust-update-walk.yml`).
+
+- Three things of the road did not hold in the app itself. Mended, each with its test:
+  - a02227a5cc: what to do once Android's page for the leave was opened stood in a note for six seconds, under that page. It stands in the update's dialog now, for as long as the dialog does.
+  - 9210f0785e: a download that ended while the person was in another app was handed over then, which Android 10 and later drop without a word. It waits until the app is seen again. Java, so only
+    CI and the walk have tried it.
+  - ab5640700b: a download cut off half way said that api.github.com "closed the connection before it had answered".
+- Tried on this computer (the stand-in, as a phone and as a tablet, with a made-up GitHub over TLS): numbers 1 to 4 and 6 hold, and each of the mistakes 1 to 4 is found, and no other number falls. Number 5 is Android's
+  to say. **On an emulator it was never run**: what is Android's (its certificates, its page for the leave, its installer) is written after `rehearse-update.sh` and `day_six.py`, which were.
+- The key is typed in Ai's setup, as a person does; after the update a made-up model has to be asked with it. So it is read out of the Keystore, and not only there.
+- Decided: a download is not taken up again by itself once leave is given; the person presses *Download* once more, and nothing is fetched.
+- Left as it is: `files/updates/` and `cache/updates/` each keep the last APK, about 35 MB, until the next update.
