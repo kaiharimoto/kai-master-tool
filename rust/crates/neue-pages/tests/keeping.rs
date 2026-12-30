@@ -1073,7 +1073,7 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     window.click("update:install");
     gate.send(()).expect("sent");
     waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
-    assert_eq!(note(&window), "Download failed: the connection was lost");
+    assert_eq!(note(&window), "Download failed: the download was cut off. It goes on from there next time");
     assert!(window.asked().is_empty());
 
     // Again: gone on with from where it was, and opened once it is whole.
