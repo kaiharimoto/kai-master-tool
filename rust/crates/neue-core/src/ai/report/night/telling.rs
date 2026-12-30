@@ -2,7 +2,7 @@
 
 use super::report::{
     ANSWERED, Aim, BUDGET, CHANGED, CHECKED, CUT_OFF, Cost, DROPPED, FAILED, GONE, Item, LEFT, Line, NEW, OTHER, OVER,
-    PARTS, PAUSED, Place, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS, WORKING,
+    PARTS, PAUSED, PROPOSALS, Place, Report, Run, SPENT, STOPPED, TRAY, UNDONE, UNSEEN, WAITS, WORKING,
 };
 use crate::ai::web::one_line;
 use crate::ai::{distinct, double_to_long};
@@ -31,6 +31,34 @@ pub struct Row {
     pub line: Line,
     /// It; none where only their number is known.
     pub item: Option<Item>,
+    /// The records before that one that had a part in it, the oldest first.
+    pub also: Vec<Place>,
+}
+
+/// What a page asks of what stands now.
+#[derive(Debug, Clone, Copy)]
+pub struct Asked<'a> {
+    /// The deck.
+    pub deck: &'a str,
+    /// The device whose record it is, by its id.
+    pub on: &'a str,
+    /// The line.
+    pub line: &'a Line,
+    /// The thing of it.
+    pub id: &'a str,
+}
+
+/// How a thing of a report stands now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Now {
+    /// This device has no record that says: it is as it was written.
+    Unknown,
+    /// It waits for the person.
+    Waits,
+    /// It waits for nobody: it was answered, kept, or let go.
+    Settled,
+    /// It was taken back.
+    Undone,
 }
 
 impl Row {
@@ -53,12 +81,12 @@ pub enum Opens {
     Newer,
 }
 
-/// Whether the device `here` can open `place` of a report made on `on`. A question is on every device; a log is where the run was.
+/// Whether the device `here` can open `place` of a report made on `on`. A question and a proposal are on every device; a log is where the run was.
 #[must_use]
 pub fn opens(place: &Place, on: &str, here: &str) -> Opens {
     match place.file() {
         None => Opens::Newer,
-        Some(_) if place.kind == TRAY || on == here => Opens::Here,
+        Some(_) if [TRAY, PROPOSALS].contains(&place.kind.as_str()) || on == here => Opens::Here,
         Some(_) => Opens::There,
     }
 }
@@ -97,10 +125,10 @@ fn then(first: &str, second: &str) -> Option<&'static str> {
     }
 }
 
-/// `reports` as one page, in whatever order they are given. `waits` says whether a question (its deck, its id) still waits, as far as this
-/// device knows.
+/// `reports` as one page, in whatever order they are given. `now` says how a thing stands since they were written, as far as this device knows
+/// ([`super::taking::now`]).
 #[must_use]
-pub fn together(reports: &[&Report], waits: &dyn Fn(&str, &str) -> bool) -> Page {
+pub fn together(reports: &[&Report], now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
     let mut all: Vec<&Report> = Vec::new();
     for r in reports {
         if !all.iter().any(|a| a.id == r.id && a.deck == r.deck) {
@@ -114,6 +142,16 @@ pub fn together(reports: &[&Report], waits: &dyn Fn(&str, &str) -> bool) -> Page
         hidden: distinct(all.iter().flat_map(|r| r.hidden())),
         unread: distinct(all.iter().flat_map(|r| r.unread.iter().map(|u| (u.from.clone(), r.on_name.clone())))),
         ..Page::default()
+    };
+    // What was taken back is taken out before anything is laid together: of two that changed one thing the other stands.
+    let undone: Vec<(&str, &Place, i32)> = all
+        .iter()
+        .flat_map(|r| r.lines.iter().map(move |l| (r.on.as_str(), l)))
+        .filter(|(_, l)| l.part == UNDONE)
+        .map(|(on, l)| (on, &l.from, l.undoes))
+        .collect();
+    let taken_back = |r: &Report, l: &Line| {
+        undone.iter().any(|(on, p, n)| (*on, &p.kind, &p.of, *n) == (r.on.as_str(), &l.from.kind, &l.from.of, l.from.n))
     };
     for (at, r) in all.iter().enumerate() {
         for run in &r.runs {
@@ -138,7 +176,11 @@ pub fn together(reports: &[&Report], waits: &dyn Fn(&str, &str) -> bool) -> Page
             match line.part.as_str() {
                 WAITS | LEFT if !last => {}
                 part if !PARTS.contains(&part) => page.newer += 1,
-                _ => page.lay(r, line, waits),
+                CHANGED if taken_back(r, line) => {}
+                CHANGED if now(&Asked { deck: &r.deck, on: &r.on, line, id: "" }) == Now::Undone => {
+                    page.lay(r, &Line { part: UNDONE.to_string(), ..line.clone() }, now);
+                }
+                _ => page.lay(r, line, now),
             }
         }
     }
@@ -146,7 +188,7 @@ pub fn together(reports: &[&Report], waits: &dyn Fn(&str, &str) -> bool) -> Page
 }
 
 impl Page {
-    fn lay(&mut self, r: &Report, line: &Line, waits: &dyn Fn(&str, &str) -> bool) {
+    fn lay(&mut self, r: &Report, line: &Line, now: &dyn Fn(&Asked<'_>) -> Now) {
         let bare = Line { items: Vec::new(), ..line.clone() };
         let row = |item: Option<Item>| Row {
             deck: r.deck.clone(),
@@ -154,30 +196,20 @@ impl Page {
             report: r.id.clone(),
             line: bare.clone(),
             item,
+            also: Vec::new(),
         };
-        if line.part == UNDONE {
-            // Taken back within the page: it never was, to whoever reads it.
-            let was = |held: &Row| {
-                held.line.part == CHANGED
-                    && held.on == r.on
-                    && (&held.line.from.kind, &held.line.from.of) == (&line.from.kind, &line.from.of)
-                    && held.line.from.n == line.undoes
-            };
-            if self.rows.iter().any(was) {
-                self.rows.retain(|held| !was(held));
-                return;
-            }
-        }
         if line.items.is_empty() {
             self.rows.push(row(None));
             return;
         }
         for item in &line.items {
-            if line.from.kind == TRAY && line.part == WAITS && !waits(&r.deck, &item.id) {
+            let stands = || now(&Asked { deck: &r.deck, on: &r.on, line, id: &item.id });
+            if line.part == WAITS && ![Now::Waits, Now::Unknown].contains(&stands()) {
                 continue;
             }
             // A thing of a deck's is one on every device; a draft, a write and a task are of the record they stand in.
-            let own = [CHANGED, UNDONE].contains(&line.part.as_str()) || line.from.kind == TRAY;
+            let own =
+                [CHANGED, UNDONE].contains(&line.part.as_str()) || [TRAY, PROPOSALS].contains(&line.from.kind.as_str());
             let same = |held: &Row| {
                 let place = own || held.on == r.on && held.line.from.of == line.from.of;
                 let of = (&held.deck, &held.line.part, &held.line.what) == (&r.deck, &line.part, &line.what);
@@ -187,14 +219,18 @@ impl Page {
                 self.rows.push(row(Some(item.clone())));
                 continue;
             };
-            let before = self.rows.remove(at).item.map(|i| i.how).unwrap_or_default();
+            let Row { item: held, line: earlier, mut also, .. } = self.rows.remove(at);
+            let before = held.map(|i| i.how).unwrap_or_default();
+            if earlier.from != line.from {
+                also.push(earlier.from);
+            }
             let how = if line.part == CHANGED {
                 then(&before, &item.how).map(str::to_string)
             } else {
                 Some(item.how.clone())
             };
             if let Some(how) = how {
-                self.rows.push(row(Some(Item { how, ..item.clone() })));
+                self.rows.push(Row { also, ..row(Some(Item { how, ..item.clone() })) });
             }
         }
     }
@@ -233,6 +269,9 @@ fn noun(what: &str) -> (&'static str, &'static str) {
         "write" => ("change that read outside the app", "changes that read outside the app"),
         "question" => ("question", "questions"),
         "part" => ("part", "parts"),
+        "proposal" => ("proposal", "proposals"),
+        "agent" => ("agent that needs your answer", "agents that need your answer"),
+        BUDGET => ("budget to decide on", "budgets to decide on"),
         "unit" => ("piece of work", "pieces of work"),
         _ => ("other thing", "other things"),
     }
@@ -260,6 +299,53 @@ fn counted<'a>(rows: impl Iterator<Item = &'a Row>) -> String {
     of.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
+/// What a tool changes of which nothing keeps what it was; none for one that is not of those.
+#[must_use]
+pub fn changes(tool: &str) -> Option<&'static str> {
+    Some(match tool {
+        "set_groups" => "groups",
+        "rename_deck" => "a deck\u{2019}s name",
+        "save_deck" => "a deck saved",
+        "delete_deck" => "a deck deleted",
+        "set_siding_plan" => "siding plans",
+        "new_deck" => "a new deck",
+        "import_deck" | "import_ygopro_deck" => "a deck brought in",
+        "create_web" => "a new web",
+        "add_deck_to_web" | "set_web_entry" | "remove_from_web" => "a web\u{2019}s decks",
+        "set_web_notes" => "a web\u{2019}s notes",
+        "delete_web" => "a web deleted",
+        "set_setting" => "settings",
+        "set_event" => "the event",
+        "log_game" => "games logged",
+        "drill" => "drills",
+        "present_edit" => "a presentation",
+        "duel_combo" => "combos",
+        "duel_ruling" => "house rulings",
+        "mapper_preset" => "the Mapper\u{2019}s presets",
+        "fx_target" => "the goldfish\u{2019}s targets",
+        "brain_hypothesis" => "hypotheses",
+        "shootout_judge" => "hands judged",
+        "shootout_rubric" => "Shootout\u{2019}s rubric",
+        "shootout_priors" => "Shootout\u{2019}s first reading",
+        _ => return None,
+    })
+}
+
+fn unseen_of(page: &Page) -> String {
+    let mut of: Vec<(&str, usize)> = Vec::new();
+    for r in page.of(UNSEEN) {
+        let what = changes(&r.line.what).unwrap_or("something else");
+        match of.iter_mut().find(|(held, _)| *held == what) {
+            Some(held) => held.1 += r.line.count(),
+            None => of.push((what, r.line.count())),
+        }
+    }
+    let one = |(what, n): &(&str, usize)| {
+        format!("{what}, {}", if *n == 1 { "once".to_string() } else { format!("{n} times") })
+    };
+    of.iter().map(one).collect::<Vec<_>>().join("; ")
+}
+
 /// A sentence of the page's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Said {
@@ -282,7 +368,8 @@ pub fn said(page: &Page) -> Vec<Said> {
     let mut out: Vec<Said> = Vec::new();
     let mut say = |part: &'static str, words: String| out.push(Said { part, words });
     match page.aims.as_deref() {
-        None => say(GOAL, "No goal is kept, so how far it got is not known.".to_string()),
+        // Nothing in the app keeps a goal, which is no news of a night.
+        None => {}
         Some([]) => say(GOAL, "No goal was set.".to_string()),
         Some(aims) => aims.iter().for_each(|(_, a)| say(GOAL, far(a))),
     }
@@ -311,14 +398,10 @@ pub fn said(page: &Page) -> Vec<Said> {
             Some(format!("Ended short: {}.", each.join(", ")))
         }
     };
-    let unseen: usize = page.of(UNSEEN).map(|r| r.line.count()).sum();
     let unseen = match page.count(UNSEEN) {
         Count::Exactly(0) => None,
         Count::Unknown => Some("What else was changed: not known.".to_string()),
-        _ => {
-            let s = if unseen == 1 { "" } else { "s" };
-            Some(format!("Also changed, with no record of what: {unseen} time{s}."))
-        }
+        _ => Some(format!("Also changed, with no record of what it was: {}.", unseen_of(page))),
     };
     let after = |part: &'static str, words: Option<String>| words.map(|words| Said { part, words });
     out.extend(
@@ -327,7 +410,7 @@ pub fn said(page: &Page) -> Vec<Said> {
             part(UNDONE, "Taken back", None),
             after(UNSEEN, unseen),
             part(DROPPED, "Tried and dropped", None),
-            part(WAITS, "Waits for you", Some("Nothing waits for you.")),
+            part(WAITS, "Waits for you", Some("No question, proposal, draft or change waits for you.")),
             after(ANSWERED, answered),
             after(FAILED, failed),
             part(LEFT, "Left", None),

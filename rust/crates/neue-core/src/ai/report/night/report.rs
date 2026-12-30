@@ -1,8 +1,10 @@
 //! A report as it is kept, `ai/nights/<deck>/<id>.json`: written once by the device whose night it was, so two devices never write one file.
 
+use crate::ai::crew::crew_carry_on;
 use crate::ai::crew::crew_log;
 use crate::ai::distinct;
 use crate::ai::memory::ai_memory;
+use crate::ai::proposals::proposals;
 use crate::ai::questions::tray;
 use crate::ai::swarm::swarm_paths;
 use crate::kotlin;
@@ -53,6 +55,8 @@ pub const CREW: &str = "crew";
 pub const SWARM: &str = "swarm";
 /// A deck's question tray.
 pub const TRAY: &str = "questions";
+/// A deck's changes that Ai proposed.
+pub const PROPOSALS: &str = "proposals";
 /// The traces of Ai's runs.
 pub const TRACES: &str = "traces";
 
@@ -60,7 +64,7 @@ kotlinx_class! {
     /// Where a line is from, and what opens it.
     #[derive(Debug, Clone, PartialEq, Eq, Default)]
     pub struct Place {
-        /// [`CREW`], [`SWARM`], [`TRAY`] or [`TRACES`].
+        /// [`CREW`], [`SWARM`], [`TRAY`], [`PROPOSALS`] or [`TRACES`].
         "kind" => pub kind: String = String::new(),
         /// Which one, by its own id.
         "of" => pub of: String = String::new(),
@@ -83,6 +87,7 @@ impl Place {
             CREW => Some(format!("{}/{}/", crew_log::FOLDER, ai_memory::safe_id(&self.of))),
             SWARM => Some(format!("{}/", swarm_paths::dir(&self.of))),
             TRAY => Some(tray::path(&self.of)),
+            PROPOSALS => Some(proposals::path(&self.of)),
             TRACES => Some("traces/".to_string()),
             _ => None,
         }
@@ -289,11 +294,27 @@ pub fn encode(report: &Report) -> Result<String, Failure> {
     kotlinx::encode(report, &JSON)
 }
 
+/// Whether `why` is one of the app's own reasons for a run's end. Any other is a provider's word, a model's or whoever wrote the file's.
+#[must_use]
+pub fn is_reason(why: &str) -> bool {
+    let own = [
+        crew_carry_on::STOPPED,
+        crew_carry_on::FAILED,
+        crew_carry_on::SPENT,
+        crew_carry_on::SILENT,
+        crew_carry_on::UNREACHED,
+    ];
+    own.contains(&why) || crew_carry_on::is_short(why)
+}
+
 /// The report at `path` (under `<data>/ai/`), or none: it says nothing this version reads, is too long to be one, or is not the one whose
 /// place that is.
 #[must_use]
 pub fn read(path: &str, text: &str) -> Option<Report> {
-    let report: Report = (text.len() <= LONGEST).then(|| kotlinx::decode(text, &JSON).ok())??;
+    let mut report: Report = (text.len() <= LONGEST).then(|| kotlinx::decode(text, &JSON).ok())??;
     let own = report.id == id(&report.deck, &report.on, report.to) && report.path() == path;
+    for run in report.runs.iter_mut().filter(|r| !is_reason(&r.why)) {
+        run.why.clear();
+    }
     (own && report.cost.dollars.is_finite() && report.cost.dollars >= 0.0).then_some(report)
 }

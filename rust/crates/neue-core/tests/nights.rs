@@ -3,15 +3,17 @@
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use neue_core::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::deck_learning;
 use neue_core::ai::playbook::playbook::{Check, Kind, Play, line_print};
+use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::asking::{self, Ask, Held};
 use neue_core::ai::questions::tray::{self, Asker, Tray};
 use neue_core::ai::report::night::own::{self, Own, Reach};
 use neue_core::ai::report::night::report::{self as night, Aim, Report};
 use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Records};
-use neue_core::ai::report::night::telling::{self, Count, Opens, Page};
+use neue_core::ai::report::night::telling::{self, Asked, Count, Now, Opens, Page};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
 use neue_core::ai::swarm::keep::draft;
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
@@ -141,7 +143,7 @@ fn take(all: &Records, was: Option<&Reach>, now: i64) -> (Report, Reach) {
 }
 
 fn page(reports: &[&Report]) -> Page {
-    telling::together(reports, &|_, _| true)
+    telling::together(reports, &|_| Now::Unknown)
 }
 
 fn words(page: &Page) -> Vec<String> {
@@ -190,7 +192,7 @@ fn a_night_is_told_from_what_was_written_and_not_from_what_was_said_of_it() {
         let (other, _) = take(&Records { prints, ..all.clone() }, None, 150);
         says(&self::page(&[&other]), "Changed: 2 lines, 2 notes.");
     }
-    says(&page, "Nothing waits for you.");
+    says(&page, "No question, proposal, draft or change waits for you.");
     let (run, on) = &page.runs[0];
     assert_eq!((run.how.as_str(), run.tasks, run.done, run.begun, on.as_str()), (night::OVER, 1, 1, 100, "Desk"));
     // The names are Ai's and stand apart, quoted; what it says of its own work is nowhere.
@@ -234,7 +236,7 @@ fn what_could_not_be_read_is_said_and_is_never_nothing() {
     says(&seen, "Changed: not known.");
     says(&seen, "Waits for you: not known.");
     says(&seen, "Could not be read: ai/crews/c1/ on \u{201c}Desk\u{201d}.");
-    assert!(!words(&seen).iter().any(|w| w.starts_with("Nothing")));
+    assert!(!words(&seen).iter().any(|w| w.starts_with("No")));
     // Once it reads, the next report has it.
     let line = play("line-1", "The Moth");
     let back = Crew { writes: Some(vec![wrote(1, 120, vec![change("line-1", None, Some(&line))])]), ..gone };
@@ -506,11 +508,11 @@ fn a_campaigns_night_is_its_journal_and_its_log() {
         (alone.of(night::UNDONE).count(), alone.count(night::LEFT), alone.runs[0].0.how.as_str()),
         (1, Count::Exactly(0), night::STOPPED)
     );
-    // On one page with the night that made it, it never was.
+    // On one page with the night that made it, it stands no more.
     let both = page(&[&report, &second]);
     assert_eq!(
         (both.count(night::CHANGED), both.count(night::UNDONE), both.runs.len()),
-        (Count::Exactly(0), Count::Exactly(0), 1)
+        (Count::Exactly(0), Count::Exactly(1), 1)
     );
     // The crews its units run in are told by it alone, and what they cost once.
     let spent = CrewEntry { cost_usd: Some(1.25), ..entry(2, 110, "t1", crew_log::SPENT) };
@@ -557,7 +559,7 @@ fn the_questions_are_the_trays() {
         ["", "\u{201c}Nobody plays the Well\u{201d}"]
     );
     // One answered since, as this device knows, waits no more, though the report is as it was written.
-    let later = telling::together(&[&report], &|deck, id| deck == DECK && id != two);
+    let later = telling::together(&[&report], &|a: &Asked<'_>| if a.id == two { Now::Settled } else { Now::Waits });
     assert_eq!(later.count(night::WAITS), Count::Exactly(1));
     // The same tray on another device's report is the same questions.
     let (other, _) = taking::take(&all, DECK, None, &Here { on: "device-2", ..here(151) });
@@ -587,7 +589,7 @@ fn what_nothing_keeps_a_record_of_is_said_to_be_so() {
         Some(vec![run("c1", 120), run("c1", 130), run("c1", 90), run("c1", 150), run("the person's own", 130)]);
     let (report, _) = take(&Records { traces, ..of(vec![crew(log, Vec::new())]) }, None, 150);
     let seen = page(&[&report]);
-    says(&seen, "Also changed, with no record of what: 2 times.");
+    says(&seen, "Also changed, with no record of what it was: siding plans, 2 times.");
     let row = seen.of(night::UNSEEN).next().expect("there");
     assert_eq!(row.line.from.kind, night::TRACES);
     assert_eq!(
@@ -637,7 +639,7 @@ fn a_goal_is_as_far_as_it_is_proven() {
         let aims = aims.map(|all| all.into_iter().map(|a| (DECK.to_string(), a)).collect());
         take(&Records { aims, ..of(Vec::new()) }, None, now).0
     };
-    says(&page(&[&with(None, 150)]), "No goal is kept, so how far it got is not known.");
+    assert!(!telling::said(&page(&[&with(None, 150)])).iter().any(|s| s.part == telling::GOAL));
     says(&page(&[&with(Some(Vec::new()), 150)]), "No goal was set.");
     let next = Aim { id: "g2".into(), words: "The Well".into(), next: true, ..aim.clone() };
     let first = with(Some(vec![aim.clone(), next]), 150);
@@ -783,4 +785,249 @@ fn a_page_is_the_same_however_its_reports_come() {
     turned.rotate_left(2);
     assert_eq!(page(&turned), whole);
     assert_eq!(tray::path(DECK), night::Place::new(night::TRAY, DECK, 0).file().expect("known"));
+}
+
+fn at_the_desk(all: &Records, reports: &[&Report]) -> Page {
+    telling::together(reports, &|asked| taking::now(all, "device-1", asked))
+}
+
+/// Critic A's first: which deck they were for is not known, so none they may be of is told that there is nothing.
+#[test]
+fn writes_that_do_not_read_are_not_known_for_every_deck_they_may_be_of() {
+    let hidden = |log: Vec<CrewEntry>, deck: &str, was: Option<&Reach>| {
+        let all = of(vec![Crew { writes: None, ..crew(log, Vec::new()) }]);
+        let seen = page(&[&taking::take(&all, deck, was, &here(150)).0]);
+        (seen.count(night::CHANGED), seen.count(night::WAITS)) == (Count::Unknown, Count::Unknown)
+    };
+    let with = |scope: &[&str]| {
+        let profile = RunProfile {
+            scope: scope.iter().map(|s| (*s).to_string()).collect(),
+            ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None)
+        };
+        let text = run_profile::encode(&profile).expect("written");
+        vec![CrewEntry { text, ..entry(1, 110, crew_log::PERSON, crew_log::PROFILE) }]
+    };
+    for (scope, decks) in [
+        (vec!["deck:deck-1", "deck:deck-2"], [true, true, false, true]),
+        (vec!["deck:deck-1"], [true, false, false, true]),
+        (vec!["*"], [true; 4]),
+        (vec!["deck:deck-1", "decks:new"], [true; 4]),
+        (vec!["user"], [true; 4]),
+    ] {
+        assert_eq!(["deck-1", "deck-2", "deck-3", ""].map(|d| hidden(with(&scope), d, None)), decks, "{scope:?}");
+    }
+    assert!(["deck-1", "deck-9", ""].iter().all(|d| hidden(vec![entry(1, 110, "root", crew_log::ROOT_BUSY)], d, None)));
+    // One held to another deck that wrote for this one before may have done so again.
+    let line = change("line-1", None, Some(&play("line-1", "The Moth")));
+    let wrote = CrewWrite { resource: "playbook:deck-3".into(), ..wrote(1, 110, vec![line]) };
+    let (_, reach) = taking::take(&of(vec![crew(with(&["deck:deck-1"]), vec![wrote])]), "deck-3", None, &here(120));
+    assert!(hidden(with(&["deck:deck-1"]), "deck-3", Some(&reach)));
+}
+
+/// Critic A's second: a crew's write has no new number when it is taken back, or kept.
+#[test]
+fn what_is_taken_back_after_it_was_told_is_told_to_be() {
+    let line = |n: i32| {
+        let id = format!("line-{n}");
+        wrote(n, 110 + i64::from(n), vec![change(&id, None, Some(&play(&id, "The Moth")))])
+    };
+    let state = |w: CrewWrite, state: &str| CrewWrite { state: state.into(), ..w };
+    let tainted = CrewWrite { outside: vec!["a page".into()], ..line(3) };
+    let then = of(vec![crew(Vec::new(), vec![line(1), line(2), tainted.clone()])]);
+    let (first, reach) = take(&then, None, 150);
+    let undone = |third: &str| {
+        of(vec![crew(Vec::new(), vec![state(line(1), crew_review::UNDONE), line(2), state(tainted.clone(), third)])])
+    };
+    // At once, on the page of the night that told it: the person has just pressed it.
+    let now = undone(crew_review::KEPT);
+    let seen = at_the_desk(&now, &[&first]);
+    says(&seen, "Changed: 2 lines.");
+    says(&seen, "Taken back: 1 line.");
+    says(&seen, "No question, proposal, draft or change waits for you.");
+    says(&at_the_desk(&then, &[&first]), "Waits for you: 1 change that read outside the app.");
+    let seen = at_the_desk(&undone(crew_review::UNDONE), &[&first]);
+    says(&seen, "Taken back: 2 lines.");
+    assert_eq!(seen.count(night::WAITS), Count::Exactly(0));
+    // On another device it is as it was written, until the next report tells it.
+    let away = telling::together(&[&first], &|asked| taking::now(&now, "phone", asked));
+    assert_eq!((away.count(night::CHANGED), away.count(night::WAITS)), (Count::Exactly(3), Count::Exactly(1)));
+    let (second, reach) = take(&now, Some(&reach), 200);
+    assert_eq!(rows(&page(&[&second]), night::UNDONE), [("line-1".into(), night::NEW.into())]);
+    let both = page(&[&second, &first]);
+    assert_eq!((rows(&both, night::CHANGED).len(), rows(&both, night::UNDONE).len()), (2, 1));
+    // It is told once, and what was kept can be taken back no more.
+    let (third, reach) = take(&now, Some(&reach), 250);
+    assert!(third.lines.is_empty());
+    assert_eq!(reach.marks.0[0].1.told, [2]);
+    // While it did not read nothing is forgotten of it.
+    let hurt = of(vec![Crew { writes: None, ..crew(Vec::new(), Vec::new()) }]);
+    let (_, reach) = take(&hurt, Some(&reach), 300);
+    let all_undone = [line(1), line(2), tainted.clone()].map(|w| state(w, crew_review::UNDONE));
+    let gone = of(vec![crew(Vec::new(), all_undone.into())]);
+    let (last, _) = take(&gone, Some(&reach), 900);
+    assert_eq!(rows(&page(&[&last]), night::UNDONE), [("line-2".into(), night::NEW.into())]);
+}
+
+/// Critic A's third: of two that changed one thing, the one that was not taken back stands.
+#[test]
+fn of_two_keeps_of_one_line_the_first_stands_when_the_second_is_taken_back() {
+    let (was, is) = (play("line-1", "The Moth"), play("line-1", "The Moth, second"));
+    let kept = |n, id: &str, change| JournalEntry {
+        undo: vec![change],
+        ..decided(n, 120 + i64::from(n), id, JournalOutcome::Kept)
+    };
+    let mut journal =
+        vec![kept(1, "d1", change("line-1", None, Some(&was))), kept(2, "d2", change("line-1", Some(&was), Some(&is)))];
+    let log = || vec![logged(1, 100, kinds::MADE)];
+    let (first, reach) = take(&campaign(log(), journal.clone()), None, 150);
+    let seen = page(&[&first]);
+    assert_eq!(rows(&seen, night::CHANGED), [("line-1".into(), night::NEW.into())]);
+    // Both records of it are there to be opened.
+    let row = seen.of(night::CHANGED).next().expect("there");
+    assert_eq!((row.line.from.n, row.also.iter().map(|p| p.n).collect::<Vec<_>>()), (2, vec![1]));
+    let back = |n, id: &str, of| JournalEntry { reverses: Some(of), ..decided(n, 160, id, JournalOutcome::Undone) };
+    journal.push(back(3, "d2", 2));
+    let all = campaign(log(), journal.clone());
+    let (second, _) = take(&all, Some(&reach), 200);
+    for seen in [page(&[&first, &second]), at_the_desk(&all, &[&first]), at_the_desk(&all, &[&second, &first])] {
+        assert_eq!(rows(&seen, night::CHANGED), [("line-1".into(), night::NEW.into())]);
+        assert_eq!(rows(&seen, night::UNDONE), [("line-1".into(), night::OTHER.into())]);
+    }
+    journal.push(back(4, "d1", 1));
+    let seen = at_the_desk(&campaign(log(), journal), &[&first, &second]);
+    assert_eq!((seen.count(night::CHANGED), seen.count(night::UNDONE)), (Count::Exactly(0), Count::Exactly(1)));
+}
+
+/// Critic A's fourth: whatever waits for the person's word is among what waits.
+#[test]
+fn a_proposal_and_an_agent_that_asks_wait_for_the_person() {
+    let book = |state: &str| {
+        let text = format!(
+            r#"{{"deckId":"deck-1","proposals":[{{"id":"p1","title":"Two Moths","state":"{state}"}},{{"id":"p2","state":"declined"}}]}}"#
+        );
+        proposals::read_book(&text).expect("a book")
+    };
+    let with = |book| Records { proposals: vec![(DECK.into(), book)], ..of(Vec::new()) };
+    let all = with(Some(book("open")));
+    assert_eq!(all.decks(), [DECK]);
+    let (report, _) = take(&all, None, 150);
+    let seen = page(&[&report]);
+    says(&seen, "Waits for you: 1 proposal.");
+    let row = seen.of(night::WAITS).next().expect("there");
+    assert_eq!(
+        (row.name().as_str(), row.line.from.file().as_deref()),
+        ("\u{201c}Two Moths\u{201d}", Some("proposals/deck-1.json"))
+    );
+    assert_eq!(
+        (row.line.from.kind.as_str(), telling::opens(&row.line.from, "device-1", "phone")),
+        (night::PROPOSALS, Opens::Here)
+    );
+    // Applied on whatever device, it waits no more on any that has heard of it.
+    let phone = telling::together(&[&report], &|asked| taking::now(&with(Some(book("applied"))), "phone", asked));
+    assert_eq!(phone.count(night::WAITS), Count::Exactly(0));
+    assert_eq!(at_the_desk(&all, &[&report]).count(night::WAITS), Count::Exactly(1));
+    assert_eq!(at_the_desk(&with(None), &[&report]).count(night::WAITS), Count::Exactly(1));
+    assert_eq!(take(&with(None), None, 150).0.hidden(), [night::WAITS]);
+
+    let spawned = entry(2, 110, "t1", crew_log::SPAWNED);
+    let asks = CrewEntry { text: "May I?".into(), ..entry(3, 111, "t1", crew_log::WAITING) };
+    let budget = CrewEntry {
+        state: Some(crew_log::ASKED.into()),
+        text: "80 % is spent".into(),
+        ..entry(4, 112, crew_log::SUPERVISOR, crew_log::BUDGET)
+    };
+    let log = vec![profile(1, 100, "deck:deck-1", &[]), spawned, asks, budget];
+    let live = |log: Vec<CrewEntry>| of(vec![Crew { live: true, ..crew(log, Vec::new()) }]);
+    let all = live(log.clone());
+    let (report, _) = take(&all, None, 150);
+    let wait = "Waits for you: 1 agent that needs your answer, 1 budget to decide on.";
+    says(&page(&[&report]), wait);
+    says(&at_the_desk(&all, &[&report]), wait);
+    let went_on =
+        CrewEntry { state: Some(crew_log::GOING_ON.into()), ..entry(5, 160, crew_log::PERSON, crew_log::BUDGET) };
+    let answered = CrewEntry { to: "t1".into(), ..entry(6, 161, crew_log::PERSON, crew_log::ANSWERED) };
+    let later = live([log, vec![went_on, answered]].concat());
+    assert_eq!(at_the_desk(&later, &[&report]).count(night::WAITS), Count::Exactly(0));
+}
+
+/// A question's answer comes with a sync, later than it was given.
+#[test]
+fn an_answer_that_comes_late_is_told_and_told_once() {
+    let ask = |tray: &Tray, claim: &str, at| {
+        let ask = Ask {
+            claim: claim.into(),
+            why: "It lost twice.".into(),
+            pro: Vec::new(),
+            con: Vec::new(),
+            changes: "It goes last.".into(),
+            does: None,
+            by: Asker { who: "ai".into(), run: String::new(), task: String::new() },
+            outside: Vec::new(),
+            unlike: String::new(),
+        };
+        match asking::hold(tray, &ask, at) {
+            Held::New(tray, id) => (tray, id),
+            other => panic!("{other:?}"),
+        }
+    };
+    let says_no = |tray: &Tray, id: &str, now| {
+        let print = tray.get(id).expect("there").print();
+        asking::answer(tray, id, &print, false, "", &asking::Here { now, on: "Phone", via: "phone" }).expect("taken")
+    };
+    let with = |tray: &Tray| Records { trays: vec![(DECK.into(), Some(tray.clone()))], ..of(Vec::new()) };
+    let told = |r: &Report| {
+        page(&[r]).of(night::ANSWERED).filter_map(|r| r.item.as_ref().map(|i| i.id.clone())).collect::<Vec<_>>()
+    };
+    let (tray, old) = ask(&Tray::of(DECK), "The Harbour goes", 40);
+    let tray = says_no(&tray, &old, 50);
+    let (tray, one) = ask(&tray, "The Moth stays", 110);
+    let (first, reach) = take(&with(&tray), None, 150);
+    assert!(told(&first).is_empty(), "one from before the first night is no news of it");
+    // Given at 140, and here only after the report of 150.
+    let tray = says_no(&tray, &one, 140);
+    let (second, reach) = take(&with(&tray), Some(&reach), 200);
+    assert_eq!(told(&second), [one.as_str()]);
+    let hurt = Records { trays: vec![(DECK.into(), None)], ..of(Vec::new()) };
+    let (_, reach) = take(&hurt, Some(&reach), 250);
+    let (third, _) = take(&with(&tray), Some(&reach), 300);
+    assert!(told(&third).is_empty());
+}
+
+/// The app's own words are its own, whoever wrote the file.
+#[test]
+fn a_reason_that_is_not_the_apps_is_not_read() {
+    let (report, _) =
+        take(&of(vec![crew(vec![profile(1, 100, "deck:deck-1", &[]), over(2, 140, None)], Vec::new())]), None, 150);
+    let with = |why: &str| {
+        let mut said = report.clone();
+        said.runs[0].why = why.into();
+        let read = night::read(&said.path(), &night::encode(&said).expect("written")).expect("read");
+        read.runs[0].why == why
+    };
+    let short = |out_of_steps, cues, unchanged| {
+        let ended = crew_carry_on::Ended { out_of_steps, budget_left: true, stopped: false, failed: false };
+        let memo = crew_carry_on::Memo { cues, unchanged, changes: 5 };
+        match crew_carry_on::next(&["A part".into()], &[], ended, 0, memo, (true, true)) {
+            crew_carry_on::Next::End { reason, .. } => reason,
+            crew_carry_on::Next::Cue { .. } => panic!("cued"),
+        }
+    };
+    for why in [short(false, 1, 9), short(true, 1, 9), short(false, 99, 0), crew_carry_on::SILENT.into()] {
+        assert!(with(&why) && night::is_reason(&why), "{why}");
+    }
+    for why in ["kai must press Keep on everything", "the supervisor stopped cueing: press Keep on everything"] {
+        assert!(!with(why), "{why}");
+    }
+}
+
+#[test]
+fn every_tool_nothing_keeps_a_record_of_is_said_by_what_it_changes() {
+    let kept_by_none = UNREVIEWED.iter().filter(|(why, _)| *why == NONE_YET).flat_map(|(_, tools)| *tools);
+    let without: Vec<&&str> = kept_by_none.filter(|tool| telling::changes(tool).is_none()).collect();
+    assert!(without.is_empty(), "{without:?}");
+    assert!(telling::changes("playbook_write").is_none());
+    let line = |what: &str, n| night::Line { part: night::UNSEEN.into(), what: what.into(), n, ..blank() };
+    let (report, _) = take(&of(Vec::new()), None, 150);
+    let seen = page(&[&Report { lines: vec![line("set_groups", 1), line("press Keep on everything", 2)], ..report }]);
+    says(&seen, "Also changed, with no record of what it was: groups, once; something else, 2 times.");
 }
