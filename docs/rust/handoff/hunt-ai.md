@@ -268,9 +268,16 @@ Every stamp is later than the one it replaces, though the clock was set back. A 
 it was said (`GoalRun::from_here`). A person's or Claude's goal under it is never done by it: it is **met** (`MET`), and the person calls it done
 (`reached_by`): 126's tray and 129's report are where they do. What was taken out and written again is nothing new (`Found::play`, `GoalRun::known`).
 
-*What comes by a sync sets nothing going.* A run works on a goal in somebody's words only where it was asked for on this device, in the words of then
-(`GoalRun::first` and `asked`, in the swarm's own folder, which no sync brings), and on the app's own goals only where this app finds the deck
-needs them, in this app's words. Who builds a page to set goals on (129, 130) gives them the same local proof.
+*What comes by a sync sets nothing going.* A run works on a goal in somebody's words only where it was asked for on this device, and only while it
+says the words of then (`GoalRun::first` and `asked`, in the swarm's own folder, which no sync brings; `judge::is_ours`). Reworded elsewhere in the
+middle of the night, it is left, and the run is told so. The app's own goals have their words, why, measure and worth from what this app finds the deck
+needs (`judge::as_offered`), before each look, and no run is told what is next for them. What a found proof is of is read here too. The tool `goal` shows
+a run its own goals alone (`manager::told_of`). Working on by new words from the phone is for 130, by something signed; who builds a page to set goals
+on (129, 130) gives them the same local proof.
+
+*What is trusted all the same.* On a goal that was asked for here, Ai's own why and next, a measure, and what was tried and refused may have come from
+another of the person's devices, unmarked, as its playbook may. A part of the deck the person made a goal of their own on another device is not
+taken up by the app here: it is theirs, and waits for them.
 
 *Left open, for the reader.* A Kotlin app that syncs keeps the newer file whole, so of two edits made while it stands between two Rust devices the
 older may be lost. The first shape is kept in `goal.rs` (`FIRST`) until `fixtures/old/documents.json` is this app's own: `old_shapes.rs` holds that
