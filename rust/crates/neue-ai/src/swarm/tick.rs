@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::Scope;
 use std::time::Duration;
 
-use neue_core::ai::swarm::brief::For;
+use neue_core::ai::swarm::brief::{self, For};
 use neue_core::ai::swarm::campaign::{Campaign, PAUSED, RUNNING};
 use neue_core::ai::swarm::campaign_decisions as decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, UNIT_QUEUED, UnitView, kinds};
@@ -551,7 +551,12 @@ impl Swarms {
             }
         }
         For {
-            goal: String::new(),
+            goal: self
+                .0
+                .home
+                .goals(&c.deck)
+                .map(|(book, asked)| brief::aim(&book, &asked, &u.part))
+                .unwrap_or_default(),
             part: part.map(|p| p.words.clone()).unwrap_or_default(),
             target: self.target_words(c, &u.target),
             why: planned.map(|e| e.why.clone()).unwrap_or_default(),

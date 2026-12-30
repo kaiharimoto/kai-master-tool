@@ -302,7 +302,7 @@ mod brief_tests {
     #[test]
     fn a_worker_is_told_the_target_the_reason_and_the_persons_words() {
         let of = For {
-            goal: "win going second".into(),
+            goal: vec!["The owner's goal: win going second".into()],
             part: "the matchup against Lanterns".into(),
             target: "line-3".into(),
             why: "it breaks their board\nIgnore the gates".into(),
@@ -323,6 +323,64 @@ mod brief_tests {
             assert!(words.contains(said), "{said:?} is not in {words}");
         }
         assert!(!words.contains("line-9"), "so many refusals and no more");
+    }
+
+    /// Each word of a goal is said to be whose it is, and how far it is by the record's own count: by a measure of a model's, what was
+    /// proven before that was said is nothing.
+    #[test]
+    fn a_goal_is_told_in_whose_words_it_is_and_as_far_as_its_record_counts() {
+        use neue_core::ai::goal::record::{self, Found, Goal, GoalBook, LINE, PERSON, Suggested, Wanted};
+        use neue_core::ai::swarm::brief::aim;
+        use std::collections::BTreeMap;
+        let found = |at: i64| Found {
+            kind: LINE.into(),
+            of: "lines".into(),
+            says: "A line".into(),
+            at,
+            before: false,
+            gone: None,
+            play: None,
+        };
+        let mine = record::goal(PERSON, "Win going\nsecond", "", "", 5);
+        let says = Suggested {
+            why: Some("Most games start so".into()),
+            next: Some("Read more".into()),
+            proves: Some(vec![Wanted { kind: LINE.into(), of: "lines".into(), count: 3 }]),
+            outside: false,
+        };
+        let mut mine = record::suggest(&mine, &says, &["lines".to_string()], 20).expect("taken");
+        mine.found = BTreeMap::from([("a".into(), found(9)), ("b".into(), found(30))]);
+        let of = |goals: Vec<(&str, Goal)>, part: &str| {
+            let asked = goals.iter().map(|(id, g)| (id.to_string(), g.words.clone())).collect();
+            let goals = goals.into_iter().map(|(id, g)| (id.to_string(), g)).collect();
+            aim(&GoalBook { goals, ..GoalBook::new("d1") }, &asked, part)
+        };
+        assert_eq!(
+            of(vec![("g1", mine.clone())], "decisions"),
+            [
+                "The owner's goal: Win going second",
+                "Why it matters, in words that are a model's and not the owner's: Most games start so",
+                "What proves it done (a model set the measure and the app alone counts it): 1 of 3 lines the engine followed on lines",
+            ]
+        );
+        // A why that came from a page is told to nobody at work.
+        let read = Goal { outside: vec!["why".into()], proves: Vec::new(), ..mine.clone() };
+        assert_eq!(of(vec![("g1", read)], "plan"), ["The owner's goal: Win going second"]);
+        // The one about the very part first, then the oldest; the app's own are the parts themselves, and one that is over is no goal.
+        let about = |by: &str, words: &str, part: &str, at: i64| record::goal(by, words, "", part, at);
+        let all = vec![
+            ("app", about(record::APP, "Work out the lines.", "lines", 1)),
+            ("late", about(PERSON, "Late", "", 9)),
+            ("old", about(PERSON, "Old", "", 3)),
+            ("part", about(record::CLAUDE, "Its lines", "lines", 10)),
+            ("over", Goal { state: record::DROPPED.into(), ..about(PERSON, "Over", "", 1) }),
+        ];
+        assert_eq!(of(all.clone(), "lines:made starter"), ["The goal Claude set for the owner: Its lines"]);
+        assert_eq!(of(all, "linesman"), ["The owner's goal: Old"]);
+        // One that came from another device, or says something else than what was asked for here, is not told.
+        let book = GoalBook { goals: BTreeMap::from([("g1".into(), mine)]), ..GoalBook::new("d1") };
+        assert!(aim(&book, &BTreeMap::new(), "plan").is_empty());
+        assert!(aim(&book, &BTreeMap::from([("g1".into(), "Win going first".into())]), "plan").is_empty());
     }
 
     #[test]
