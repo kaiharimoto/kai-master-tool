@@ -47,6 +47,7 @@ pub mod panics;
 pub mod remote;
 pub mod short;
 pub mod spoken;
+pub mod stops;
 pub mod takes;
 pub mod text;
 pub mod turns;

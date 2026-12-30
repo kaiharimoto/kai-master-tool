@@ -410,6 +410,7 @@ deck_now=$(total)
 m=$(mark)
 adb shell input keyevent KEYCODE_HOME
 expect "$m" NeueLife 'stopped' 15 "stopped at Home"
+expect "$m" NeueLife 'out of sight: all is kept' 15 "Android was kept waiting for it (B1435)"
 expect "$m" NeueSurface 'surface 1 let go' 15 "the surface let go"
 if after "$m" NeueSave | grep -q 'deck saved'; then pass "the deck saved: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-200)"; else note "- no save at Home (auto save had saved it: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-160))"; fi
 sleep 3

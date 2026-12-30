@@ -305,8 +305,16 @@ class Emulator(Phone):
     def back(self):
         self.shell("input keyevent KEYCODE_BACK")
 
-    def home(self):
-        self.shell("input keyevent KEYCODE_HOME")
+    def home(self, swiped=False):
+        """Put away, until the app has kept what it keeps then: on a slow emulator Android told it of that after four seconds and
+        more, and its files were read before (run 52732753587). Swiped away, it is ended the first moment Android would."""
+        since = self.mark()
+        ends = f"; for one in $(seq 40); do pidof {self.pkg} > /dev/null || break; am kill --user 0 {self.pkg}; done"
+        self.shell("input keyevent KEYCODE_HOME" + (ends if swiped else ""))
+        if not self.says("NeueLife", r"^out of sight: ", since, 60):
+            raise Gone("a minute after it was put away the app has not said that it was")
+        if not self.says("NeueLife", r"^out of sight: all is kept", since, 0.1):
+            raise Gone("Android was not kept waiting until all was kept")
 
     def met(self, since):
         """The name of what the app says was pressed last since then, as soon as it says so."""
@@ -530,8 +538,10 @@ class StandIn(Phone):
     def back(self):
         self.does("back")
 
-    def home(self):
+    def home(self, swiped=False):
         self.does("home")
+        if swiped:
+            self.ended()
 
     def in_front(self):
         return True
@@ -864,7 +874,10 @@ class Day:
         lying = phone.page()["form"]
         if lying != "phone lying down":
             self.note(f"- round {n}: Android's own words on the turn: {phone.way()}")
-        pool = next((name for name in sorted(phone.page()["boxes"]) if name.startswith("card:pool:")), "card:main:0")
+        # A whole card, or more than half of one: on the strip left of a row that is scrolled away a finger drawn is a press, and opens the
+        # card (the same run).
+        whole = [name for name, (l, t, r, b) in phone.page()["boxes"].items() if name.startswith("card:pool:") and b - t > r - l]
+        pool = min(whole, default="card:main:0")
         # From its middle: a finger that begins at the foot of the screen is Android's own, and puts the app away.
         l, t, r, b = phone.named(pool)
         phone.swipe((l + r) // 2, (t + b) // 2, (l + r) // 2, t - (b - t) // 2)
@@ -953,7 +966,8 @@ class Day:
         phone.tap("ai:box")
         phone.types(half)
         phone.wait(1)
-        phone.home()
+        # In the first of them it is ended at once, as Android ends one swiped away from the recent apps (B1435).
+        phone.home(swiped=ends == "new")
         self.away += 1
         phone.wait(4)
         unsent = (phone.file("ai/run/unsent.json") or b"").decode("utf-8", "replace")

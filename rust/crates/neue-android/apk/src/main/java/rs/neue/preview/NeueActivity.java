@@ -519,6 +519,7 @@ public final class NeueActivity extends GameActivity {
 
     @Override
     protected void onStop() {
+        long before = Rust.stops();
         super.onStop();
         inSight = false;
         ConnectivityManager networks = getSystemService(ConnectivityManager.class);
@@ -530,6 +531,9 @@ public final class NeueActivity extends GameActivity {
         if (hearing != null) {
             hearing.sight(false);
         }
+        // Once this returns Android may end the app, as it does one swiped away from the recent apps at once; and GameActivity's own
+        // onStop only waits until Rust's thread has heard of it. What is kept then is waited for: Kotlin's keeps it all in here.
+        Rust.kept(before);
     }
 
     @Override

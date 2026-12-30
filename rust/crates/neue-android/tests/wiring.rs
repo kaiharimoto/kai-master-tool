@@ -156,7 +156,7 @@ fn fingers_are_heard_before_the_clock() {
     let shell = shell();
     let turn = shell.split("while !shell.gone {").nth(1).expect("its loop");
     let at = |line: &str| turn.find(line).unwrap_or_else(|| panic!("{line}"));
-    let (heard, clock) = (at("app.poll_events(Some(Duration::ZERO), |event| {"), at("shell.next_look()"));
+    let (heard, clock) = (at("listens(app, Duration::ZERO, |event| {"), at("shell.next_look()"));
     // A frame is drawn in `after_events`: one between the two is time the fingers are not heard in, 440 ms on the emulator.
     assert!(heard < clock && !turn[heard..clock].contains("after_events"));
     assert!(clock < at("if heard { Duration::ZERO } else { next }"));
@@ -516,4 +516,30 @@ fn the_page_stands_before_a_reader_can_ask_for_it() {
     let at = |line: &str| road.find(line).expect(line);
     assert!(at("Rust.reads(mSurfaceView);") < at("page.post(() -> {"));
     assert!(at("page.post(() -> {") < at("notifySubtreeAccessibilityStateChanged(page, page,"));
+}
+
+/// Android may end the app once `onStop` returns, and one swiped away at once it does: what the app keeps as it goes out of sight is
+/// waited for in there, whichever turn of the app's thread hears of the stop (B1435).
+#[test]
+fn android_waits_until_all_is_kept() {
+    let source = include_str!("../src/shell.rs");
+    assert_eq!(
+        source.matches(".poll_events(").count(),
+        1,
+        "a turn that hears the system by itself says of no stop that it is done with"
+    );
+    let shell = shell();
+    let listens =
+        shell.split("fn listens(").nth(1).expect("it listens").split("STOPS.one_more();").next().expect("and says so");
+    let at = |line: &str| listens.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(
+        at("matches!(event, PollEvent::Main(MainEvent::Stop));") < at("hears(event);")
+            && at("hears(event);") < at("if stops {")
+    );
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let stop =
+        java.split("protected void onStop() {").nth(1).expect("it stops").split("\n    }\n").next().expect("its end");
+    let at = |line: &str| stop.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(at("long before = Rust.stops();") < at("super.onStop();"));
+    assert!(stop.trim_end().ends_with("Rust.kept(before);"), "nothing is left to do after it");
 }

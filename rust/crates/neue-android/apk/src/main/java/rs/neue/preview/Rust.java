@@ -136,6 +136,12 @@ final class Rust {
      */
     static native void reads(View page);
 
+    /** How many stops Rust's thread has done with: asked before the next is handed on. */
+    static native long stops();
+
+    /** Waits until Rust's thread has done with one more stop than {@code before}, and kept what it keeps ({@code src/stops.rs}). */
+    static native void kept(long before);
+
     /** The device is on a network, another than before or the first. */
     static native void network();
 

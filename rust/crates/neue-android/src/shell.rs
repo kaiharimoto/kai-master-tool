@@ -58,6 +58,7 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
+use crate::stops::STOPS;
 use crate::turns::Turns;
 use crate::typing::{self, Became, Said, Typing};
 use crate::work::{System, Work};
@@ -336,7 +337,7 @@ pub fn run(app: &AndroidApp) {
         // What waits is heard before the time that went by is acted on, with no frame drawn between: after a slow one the second tap
         // of a double-tap is here already, and a tick first would open the card for the first alone.
         let mut heard = false;
-        app.poll_events(Some(Duration::ZERO), |event| {
+        listens(app, Duration::ZERO, |event| {
             heard |= !matches!(event, PollEvent::Timeout);
             shell.event(event);
         });
@@ -346,11 +347,23 @@ pub fn run(app: &AndroidApp) {
         // What was heard is answered at once, and not after a sleep.
         let next = shell.next_look();
         let timeout = if heard { Duration::ZERO } else { next };
-        app.poll_events(Some(timeout), |event| shell.event(event));
+        listens(app, timeout, |event| shell.event(event));
         shell.after_events();
     }
     shell.ends();
     say(LIFE, "android_main ends");
+}
+
+/// What the system says, heard: every turn of this thread hears it here, so that a stop is said to be done with once what it keeps
+/// is kept, which Android's own thread waits for ([`crate::stops`]).
+fn listens(app: &AndroidApp, longest: Duration, mut hears: impl FnMut(PollEvent<'_>)) {
+    app.poll_events(Some(longest), |event| {
+        let stops = matches!(event, PollEvent::Main(MainEvent::Stop));
+        hears(event);
+        if stops {
+            STOPS.one_more();
+        }
+    });
 }
 
 /// What the system said while the data was being kept, as it stood at the end.
@@ -372,7 +385,7 @@ fn stopped(app: &AndroidApp, why: &str) {
     crate::asks::ask(app, crate::asks::what::STOPPED, why, "");
     let mut gone = false;
     while !gone {
-        app.poll_events(Some(IDLE), |event| gone |= matches!(event, PollEvent::Main(MainEvent::Destroy)));
+        listens(app, IDLE, |event| gone |= matches!(event, PollEvent::Main(MainEvent::Destroy)));
     }
     say(LIFE, "android_main ends: the data was not opened");
 }
@@ -468,7 +481,7 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
             Err(mpsc::TryRecvError::Empty) => {}
         }
         page.shows(app, waited);
-        app.poll_events(Some(LOOKS), |event| {
+        listens(app, LOOKS, |event| {
             let PollEvent::Main(main) = event else { return };
             match main {
                 MainEvent::InitWindow { .. } => waited.window = true,
