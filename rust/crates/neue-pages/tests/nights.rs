@@ -8,6 +8,7 @@ use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::playbook::playbook::{Kind, Play};
+use neue_core::ai::questions::{asking, tray};
 use neue_core::ai::report::night::own::{self, Own, Seen};
 use neue_core::ai::report::night::report as night;
 use neue_core::ai::report::night::taking::{self, Crew, Here, Read, Records};
@@ -149,6 +150,10 @@ fn a_night_is_read_once_and_says_what_it_came_to() {
     assert!(seen(&w).unseen(std::slice::from_ref(&path)).is_empty());
     w.click("nights:close");
     assert!(!w.has("ai:nights"), "it was read");
+    // Nor is it new again by a reading off the disk that was begun before that was written there.
+    neue_pages::nights::made(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.has("ai:nights"), "it was read");
 }
 
 /// Undo is asked of the crew's own review, once, for a write this device made and that still stands; what it did not make it only shows.
@@ -157,11 +162,11 @@ fn only_what_was_made_here_is_taken_back_from_here() {
     let (mut w, acts) = desk();
     let mine = write(1, "Lantern into the Harbour");
     let kept = CrewWrite { state: crew_review::KEPT.into(), ..write(2, "The Moth") };
-    there(
-        &mut w,
-        &acts,
-        read(vec![("c1", 1_000, vec![mine.clone(), kept], HERE), ("c2", 2_000, vec![write(3, "The Well")], THERE)]),
-    );
+    let mut nights =
+        read(vec![("c1", 1_000, vec![mine.clone(), kept], HERE), ("c2", 2_000, vec![write(3, "The Well")], THERE)]);
+    // A crew by that name is here too, as after a folder was copied: what another device tells of is still not this one's.
+    nights.records.crews.push(crew("c2", 2_000, vec![write(3, "The Well")]));
+    there(&mut w, &acts, nights);
     w.click("ai:nights");
     settles(&mut w);
     assert!(
@@ -236,6 +241,82 @@ fn an_earlier_night_is_gone_back_to() {
     // What the first page's press named is not this one's.
     w.click("nights:later");
     assert!(w.mentions("The second"));
+}
+
+/// A night that ends while another is read moves nothing under the person: the page stays, its Undo stays that write's, and the new one is still new.
+#[test]
+fn a_night_that_comes_meanwhile_moves_nothing() {
+    let (mut w, acts) = desk();
+    let one = || ("c1", 1_000, vec![write(1, "The first"), write(2, "The Moth")], HERE);
+    let two = || ("c2", 2_000, vec![write(3, "The second")], HERE);
+    there(&mut w, &acts, read(vec![one(), two()]));
+    w.click("ai:nights");
+    settles(&mut w);
+    let undo = undoes(&w).into_iter().find(|name| name.contains(":1:c1:")).expect("the first's");
+    let mut more = read(vec![one(), two(), ("c3", 3_000, vec![write(4, "The third")], HERE)]);
+    more.seen = Some(seen(&w));
+    there(&mut w, &acts, more);
+    assert!(w.mentions("The first") && w.mentions("The second") && !w.mentions("The third"), "{:?}", w.said());
+    acts.done();
+    w.click(&undo);
+    crews_did(&mut w, &acts, "undo c1 1");
+    w.click("nights:later");
+    settles(&mut w);
+    assert!(w.mentions("The third") && !w.mentions("The first"), "{:?}", w.said());
+    w.click("nights:earlier");
+    assert!(w.mentions("The first") && w.mentions("The second"), "read together, they stay together");
+    w.click("nights:close");
+    assert!(!w.has("ai:nights"), "all were read");
+}
+
+/// What the person answers from the page is answered on it as they come back.
+#[test]
+fn what_was_answered_waits_no_more_as_the_person_comes_back() {
+    let (mut w, acts) = desk();
+    let asked = asking::Ask {
+        claim: "The Harbour goes".into(),
+        why: "It lost twice.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "It goes last.".into(),
+        does: None,
+        by: tray::Asker { who: "ai".into(), run: String::new(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    };
+    let asking::Held::New(open, id) = asking::hold(&tray::Tray::of(DECK), &asked, 1_010) else { panic!("not held") };
+    let records = |tray: &tray::Tray| Records {
+        crews: vec![crew("c1", 1_000, Vec::new())],
+        trays: vec![(DECK.into(), Some(tray.clone()))],
+        traces: Some(Vec::new()),
+        ..Records::default()
+    };
+    let here = Here { on: HERE, name: "Desk", now: 1_060, begun: 1_000 };
+    let (report, _) = taking::take(&records(&open), DECK, None, &here);
+    let text = night::encode(&report).expect("written");
+    let of = |tray: &tray::Tray| Read {
+        reports: vec![(report.path(), text.clone(), report.clone())],
+        own: Some(Own::default()),
+        seen: Some(Seen::default()),
+        records: records(tray),
+        here: HERE.into(),
+        ..Read::default()
+    };
+    there(&mut w, &acts, of(&open));
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("Waits for you: 1 question."), "{:?}", w.said());
+    let presses = w.hands.page.presses();
+    let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("See");
+    w.click(&see);
+    assert!(w.has("tray:close"), "{:?}", w.said());
+    let print = open.get(&id).expect("there").print();
+    let said = asking::Here { now: 1_100, on: "Desk", via: "desk" };
+    let answered = asking::answer(&open, &id, &print, true, "", &said).expect("taken");
+    acts.at(|kept| kept.nights = Some(of(&answered)));
+    w.click("tray:close");
+    settles(&mut w);
+    assert!(!w.mentions("Waits for you: 1 question."), "{:?}", w.said());
 }
 
 /// What does not read is said, and is never said to be nothing.

@@ -51,10 +51,10 @@ pub(super) fn cannot_be_read(laid: &Laid) -> Vec<String> {
 /// The dialog.
 #[derive(Default)]
 struct Report {
-    /// Which page: 0 for the newest.
-    at: usize,
-    /// The first page was drawn, and is seen.
-    seen: bool,
+    /// The files of the page it shows, so that one that comes meanwhile moves nothing under the person; the newest while there are none.
+    on: Vec<String>,
+    /// Another dialog was opened over it, where the person may have answered something.
+    left: bool,
 }
 
 /// Opened on the newest.
@@ -74,7 +74,7 @@ fn does(kit: &Kit, words: &str, press: String) -> Node {
 }
 
 /// A thing under its sentence: its name, what became of it, and what the person may do with it here.
-fn thing(kit: &Kit, app: &App, page: usize, at: usize, line: &Line) -> Node {
+fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
     let row = &line.row;
     let (name, mut quiet) = row.words(app.assistant());
     quiet.extend(super::name_of(app, &row.deck));
@@ -85,10 +85,10 @@ fn thing(kit: &Kit, app: &App, page: usize, at: usize, line: &Line) -> Node {
     }
     let mut ways = Vec::new();
     if line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&row.line.from.kind.as_str()) {
-        ways.push(does(kit, "See", format!("{SEE}{page}:{at}")));
+        ways.push(does(kit, "See", format!("{SEE}{}", keyed(line))));
     }
     if line.undo.is_some() {
-        ways.push(does(kit, "Undo", format!("{UNDO}{page}:{at}")));
+        ways.push(does(kit, "Undo", format!("{UNDO}{}", keyed(line))));
     }
     parts.extend(row.elsewhere(line.opens).map(|words| kit.words(&words, false, true)));
     if !ways.is_empty() {
@@ -98,16 +98,15 @@ fn thing(kit: &Kit, app: &App, page: usize, at: usize, line: &Line) -> Node {
 }
 
 /// A page: each sentence, and under it what it counts.
-fn page(kit: &Kit, app: &App, n: usize, shown: &Shown) -> Vec<Node> {
+fn page(kit: &Kit, app: &App, shown: &Shown) -> Vec<Node> {
     let gap = kit.px(tokens().grid.unit as f32);
     let mut out = Vec::new();
     for said in &shown.said {
         let mut parts = vec![kit.words(&said.words, true, false)];
         // A thing is under the sentence that counts it, and of no other.
         let listed = telling::lists(said.part);
-        let its: Vec<(usize, &Line)> =
-            shown.rows.iter().enumerate().filter(|(_, l)| listed && l.row.line.part == said.part).collect();
-        parts.extend(its.iter().take(MOST).map(|(at, line)| thing(kit, app, n, *at, line)));
+        let its: Vec<&Line> = shown.rows.iter().filter(|l| listed && l.row.line.part == said.part).collect();
+        parts.extend(its.iter().take(MOST).map(|line| thing(kit, app, line)));
         let more = its.len().saturating_sub(MOST);
         if more > 0 {
             parts.push(kit.words(&format!("{more} more."), false, true));
@@ -127,16 +126,34 @@ fn page(kit: &Kit, app: &App, n: usize, shown: &Shown) -> Vec<Node> {
 }
 
 impl Report {
-    fn on<'a>(&self, app: &'a App) -> Option<&'a Shown> {
-        app.held::<Nights>()?.laid.pages.get(self.at)
+    /// Which page it shows: 0 for the newest.
+    fn at(&self, app: &App) -> usize {
+        let pages = app.held::<Nights>().map_or(&[][..], |n| &n.laid.pages);
+        pages.iter().position(|page| page.paths == self.on).unwrap_or(0)
     }
 
-    /// The thing a press names, where the page is still the one it was drawn on.
-    fn named<'a>(&self, app: &'a App, name: &str, of: &str) -> Option<&'a Line> {
-        let (page, at) = name.strip_prefix(of)?.split_once(':')?;
-        (page.parse() == Ok(self.at)).then_some(())?;
-        self.on(app)?.rows.get(at.parse::<usize>().ok()?)
+    fn shown<'a>(&self, app: &'a App) -> Option<&'a Shown> {
+        app.held::<Nights>()?.laid.pages.get(self.at(app))
     }
+
+    fn turned(&mut self, app: &App, to: usize) {
+        if let Some(page) = app.held::<Nights>().and_then(|n| n.laid.pages.get(to)) {
+            self.on.clone_from(&page.paths);
+        }
+    }
+
+    /// The thing that what follows `of` in the name of a press is of, where the page still has it.
+    fn named<'a>(&self, app: &'a App, name: &str, of: &str) -> Option<&'a Line> {
+        let key = name.strip_prefix(of)?;
+        self.shown(app)?.rows.iter().find(|line| keyed(line) == key)
+    }
+}
+
+/// What a thing is by, whatever stands before it on the page: the record it is out of.
+fn keyed(line: &Line) -> String {
+    let (of, from) = (&line.row.line, &line.row.line.from);
+    let item = line.row.item.as_ref().map(|i| i.id.as_str()).unwrap_or_default();
+    format!("{}:{}:{}:{}:{item}", of.part, from.kind, from.n, from.of)
 }
 
 impl Dialog for Report {
@@ -145,7 +162,7 @@ impl Dialog for Report {
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        let shown = self.on(app)?;
+        let shown = self.shown(app)?;
         let (from, to) = (shown.page.from, shown.page.to);
         let (day, until) = (written_day(app, from), written_day(app, to));
         let until = if until == day { String::new() } else { format!("{until}, ") };
@@ -162,8 +179,8 @@ impl Dialog for Report {
         let mut parts = Vec::new();
         let wrong = nights.map(|n| cannot_be_read(&n.laid)).unwrap_or_default();
         parts.extend(wrong.iter().map(|words| kit.words(words, false, false)));
-        match self.on(app) {
-            Some(shown) => parts.extend(page(kit, app, self.at, shown)),
+        match self.shown(app) {
+            Some(shown) => parts.extend(page(kit, app, shown)),
             None if nights.is_some_and(|n| n.read) => {
                 parts.push(kit.words(NONE, false, false));
             }
@@ -175,19 +192,24 @@ impl Dialog for Report {
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let pages = app.held::<Nights>().map_or(0, |n| n.laid.pages.len());
         let mut row = vec![does(kit, "Close", CLOSE.into())];
-        if self.at + 1 < pages {
+        let at = self.at(app);
+        if at + 1 < pages {
             row.push(does(kit, "Earlier", EARLIER.into()));
         }
-        if self.at > 0 {
+        if at > 0 {
             row.push(does(kit, "Later", LATER.into()));
         }
         row
     }
 
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
+        if std::mem::take(&mut self.left) {
+            super::read_again(app);
+        }
         super::stands(app);
-        if !self.seen && self.on(app).is_some() {
-            self.seen = true;
+        // The newest until there is one to hold on to; and it is seen while it is the one shown.
+        if self.at(app) == 0 {
+            self.turned(app, 0);
             super::saw(app);
         }
         false
@@ -196,15 +218,17 @@ impl Dialog for Report {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         match name {
             CLOSE => return After::Closes,
-            EARLIER => self.at += 1,
-            LATER => self.at = self.at.saturating_sub(1),
+            EARLIER => self.turned(app, self.at(app) + 1),
+            LATER => self.turned(app, self.at(app).saturating_sub(1)),
             _ => {}
         }
         if let Some(line) = self.named(app, name, SEE) {
             let from = line.row.line.from.clone();
             match from.kind.as_str() {
-                TRAY => tray::dialog::open(app),
-                SWARM => swarm::journal::open(app),
+                TRAY | SWARM => {
+                    self.left = true;
+                    if from.kind == TRAY { tray::dialog::open(app) } else { swarm::journal::open(app) }
+                }
                 _ => {
                     hands::set_open(app, true);
                     hands::open_kept(app, &from.of);
