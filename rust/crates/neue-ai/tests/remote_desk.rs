@@ -19,9 +19,9 @@ use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange, KEPT};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
-use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
+use neue_core::ai::remote::remote_feed::{self, Ask, RemoteFeed};
 use neue_core::ai::remote::remote_mail;
-use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
+use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
 use neue_core::ai::remote::remote_pairing;
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, ClassCard, SwarmFeed};
@@ -181,6 +181,24 @@ impl App for Desk {
     fn tap(&self, target: &str, kind: &str, via: &str) -> bool {
         self.does(("tap", target, kind, via));
         kind != "not_now"
+    }
+
+    fn asks(&self) -> Vec<Ask> {
+        let q = r#"{"id":"q-1","at":1,"claim":"Three come in"}"#;
+        vec![Ask {
+            deck: "d1".into(),
+            deck_name: "One".into(),
+            question: Some(read(q)),
+            change: String::new(),
+            earlier: Vec::new(),
+            title: String::new(),
+            too_long: false,
+        }]
+    }
+
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String> {
+        self.does(("decide", &answer.id, answer.yes, device));
+        no("That question is not as your phone showed it any more.")
     }
 
     fn swarm(&self) -> Option<&dyn Swarm> {
@@ -343,6 +361,17 @@ fn a_start_is_of_the_deck_and_the_budget_the_phone_signed() {
         assert_eq!(said(&desk, &study.replace(from, to)), no(why));
     }
     assert!(held(&desk.started).is_none());
+}
+
+/// The tray's questions stand in the feed, and a signed answer to one goes to the window with the phone's name: what it comes to is the window's to say.
+#[test]
+fn an_answer_to_the_tray_is_the_windows_to_take() {
+    let desk = Desk::default();
+    let asks = feed(&desk).asks;
+    assert_eq!(asks.iter().filter_map(|a| Some(a.question.as_ref()?.id.as_str())).collect::<Vec<_>>(), ["q-1"]);
+    let told = said(&desk, r#"{"type":"decide","deck":"d1","id":"q-1","yes":false,"print":"p"}"#);
+    assert_eq!(told, no("That question is not as your phone showed it any more."));
+    assert_eq!(desk.done(), [r#"("decide", "q-1", false, "A made-up phone")"#]);
 }
 
 #[test]

@@ -1133,6 +1133,14 @@ impl Begins for Window {
     }
 
     fn stops(&self, _: &str) {}
+
+    fn asks(&self) -> Vec<neue_core::ai::remote::remote_feed::Ask> {
+        Vec::new()
+    }
+
+    fn decide(&self, _: &neue_core::ai::remote::remote_messages::Decide, _: &str) -> Result<String, String> {
+        Err("none".to_string())
+    }
 }
 
 /// A start that is refused as it is pressed says why, and nothing of it is kept; the routes are read again as it is pressed.

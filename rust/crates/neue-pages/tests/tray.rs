@@ -363,13 +363,17 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// through. A tool, an action or a tick that did would let Ai answer itself.
 #[test]
 fn only_the_persons_own_controls_answer() {
-    const LAW: [(&str, &[&str]); 6] = [
+    const LAW: [(&str, &[&str]); 9] = [
         ("asking::answer(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::take_back(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::later(", &["neue-pages/src/tray/mod.rs"]),
         ("super::answer(app", &["neue-pages/src/tray/dialog.rs"]),
         ("super::take_back(app", &["neue-pages/src/tray/dialog.rs"]),
         ("tray::answer(", &[]),
+        // A phone's, whose signature its desk has checked: the one road from there to the window.
+        ("remote::decided(", &["neue-runs/src/crews.rs"]),
+        ("tray::decided(", &[]),
+        ("app.decide(", &["neue-ai/src/remote/desk.rs"]),
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
@@ -410,5 +414,5 @@ fn only_the_persons_own_controls_answer() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(met, [true, true, true, true, true, false]);
+    assert_eq!(met, [true, true, true, true, true, false, true, false, true]);
 }

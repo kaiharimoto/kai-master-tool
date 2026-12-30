@@ -5,16 +5,22 @@
 //! record ([`doing`]), which never leaves it. One that came by a sync, whatever it says, does nothing here.
 //!
 //! **Only the person answers.** [`answer`], [`take_back`] and [`later`] are called by the controls of their own window, and for a paired phone
-//! by what it signed; `neue-pages --test tray_law` names the files that may.
+//! by what it signed ([`decided`]); `neue-pages --test tray` names the files that may.
 
 pub(crate) mod deeds;
 pub(crate) mod dialog;
 #[cfg(test)]
 mod tests;
 
+use std::sync::Arc;
+
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::doing::{self, Doing};
+use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Question, State, Tray};
+use neue_core::ai::remote::remote_feed::Ask as Shown;
+use neue_core::ai::remote::remote_messages::Decide;
+use neue_core::kotlin;
 use neue_store::decks;
 
 use crate::library::now;
@@ -43,6 +49,8 @@ pub(crate) struct Trays {
     pub waiting: usize,
     /// What the answers given on this device do.
     pub doing: Doing,
+    /// What waits, as a paired phone is shown it.
+    pub asks: Arc<Vec<Shown>>,
 }
 
 impl shell::Held for Trays {
@@ -85,10 +93,69 @@ fn read_all(app: &App) -> Trays {
             Err(_) => trays.unread += 1,
         }
     }
-    trays.all.sort_by(|a, b| neue_core::kotlin::compare(&a.deck, &b.deck));
+    trays.all.sort_by(|a, b| kotlin::compare(&a.deck, &b.deck));
     trays.waiting = trays.all.iter().map(|of| of.tray.open().len()).sum();
     trays.doing = doings(app).unwrap_or_default();
+    trays.asks =
+        Arc::new(trays.all.iter().flat_map(|of| of.tray.open().into_iter().map(|q| ask(app, of, q))).collect());
     trays
+}
+
+/// `q` of `of` as a phone is shown it: all that this device's own window shows of it.
+fn ask(app: &App, of: &Of, q: &Question) -> Shown {
+    Shown {
+        deck: of.deck.clone(),
+        deck_name: of.name.clone(),
+        question: Some(q.clone()),
+        change: deeds::says(app, q).unwrap_or_default(),
+        earlier: q.like.iter().filter_map(|id| of.tray.get(id)).map(|o| earlier(&of.tray, o)).collect(),
+        title: String::new(),
+        too_long: false,
+    }
+}
+
+/// An earlier question with what the person said to it, in a line.
+pub(crate) fn earlier(tray: &Tray, q: &Question) -> String {
+    let word = match tray.state(q) {
+        State::Yes => "you said yes",
+        State::No => "you said no",
+        State::Open => "it waits too",
+        State::Dropped => "it needed no answer",
+    };
+    let why = tray.answer(q).map(|a| a.words.as_str()).filter(|w| !kotlin::is_blank(w));
+    let why = why.map(|why| format!(": \u{201c}{why}\u{201d}")).unwrap_or_default();
+    format!("{} \u{2014} {word}{why}", q.claim)
+}
+
+/// What waits, as a paired phone is shown it.
+pub(crate) fn asks(app: &App) -> Arc<Vec<Shown>> {
+    app.held::<Trays>().map(|trays| trays.asks.clone()).unwrap_or_default()
+}
+
+/// **A phone's signed yes or no**, once its desk has checked the signature: held to what stands now, all that the phone showed, then taken as the
+/// person's press at this window is, and what it does is done here.
+///
+/// # Errors
+///
+/// Why it was not taken.
+pub fn decided(app: &mut App, said: &Decide, device: &str) -> Result<String, String> {
+    const OTHER: &str = "That question is not as your phone showed it any more: open your desk again.";
+    let of = read(app, &said.deck)?.filter(|of| of.deck == said.deck).ok_or("That deck is not on your desk.")?;
+    let q = of.tray.get(&said.id).ok_or("That question is not on your desk any more.")?;
+    // Why an answered one is not taken is said by what takes it.
+    let waits = of.tray.state(q) == State::Open;
+    if waits && telling::print_ask(&ask(app, &of, q)).as_deref() != Some(&said.print) {
+        return Err(OTHER.to_string());
+    }
+    let hand = Hand { on: device.to_string(), via: "phone" };
+    let did = answer(app, (&said.deck, &said.id, &q.print()), said.yes, &said.why, &hand);
+    let stands = self::of(app, &said.deck)?.get(&said.id).and_then(Question::answer).is_some();
+    match did {
+        Err(why) if waits && stands => Ok(format!("Your yes is taken. It could not be carried out: {why}")),
+        Err(why) => Err(why),
+        Ok(()) if said.yes => Ok("You said yes.".to_string()),
+        Ok(()) => Ok("You said no. It is not asked again.".to_string()),
+    }
 }
 
 /// What the answers given on this device do.
