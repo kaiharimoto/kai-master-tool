@@ -737,8 +737,8 @@ person's own lost games stand under "How Ai's work fell short", and losses of ne
 The morning report's form on `rust-work/r64b-studying`: **yes** at `86dfe2fd13`. It says "not known" for every deck a record that did not read may be of, shows what was
 taken back since, keeps the first of two changes to one line when the second is undone, and counts all that waits for the person.
 
-Claude's seat at a deck's goals (`7d089d63fb` to `e1d6051bfd`, `rust-work/r68a`): not yet. Claude can keep a goal alive that brings nothing, by putting it aside and
-taking it up again; and a goal whose proof stands already is called reached with no work done. What the scripted night is to try is in `the-scripted-night.md`.
+Claude's seat at a deck's goals (`rust-work/r68a`): **yes** at `7b95584c73`, with `7d089d63fb`, `98000eb0c9`, `e1d6051bfd` and `2d4f2bd316`. A goal that brings nothing is
+not kept alive by putting it aside, and only what is found after Claude's measure was said counts. What the scripted night is to try is in `the-scripted-night.md`.
 
 133's last mends (`48d7380df2`, `a8fea9e0f6`): **yes**. Its kept answers (`d182d4e739`): not yet. `memory_and_the_guide` fails at every run, since a version's file is
 named by a hash of its moment.
