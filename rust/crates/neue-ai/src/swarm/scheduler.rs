@@ -565,7 +565,7 @@ impl Swarms {
 
     /// `seminarPartsTaken(c)`: the parts no unit is to be given: each that is queued, being read or read. One whose unit broke off
     /// with nothing drafted was not read (B446), and is given again, [`SEMINAR_TRIES`] times in all. One given up for want of a
-    /// connection is no try, and is given again an hour later (B1404).
+    /// connection is given again an hour later (B1404), and is a try only where it was paid for before that (LATER 71).
     fn seminar_parts_taken(&self, c: &Campaign) -> BTreeSet<String> {
         let log = self.log(&c.id);
         let of = |kind: &'static str| log.iter().filter(move |e| e.kind == kind && e.unit_kind == SEMINAR_READ);
@@ -579,7 +579,8 @@ impl Swarms {
             None => true,
             Some(gave_up) => gave_up.is_some_and(|at| now.wrapping_sub(at) < rests::FAILED_MS),
         };
-        let tried = |unit: &&&str| broke_off.get(**unit).is_none_or(Option::is_none);
+        let paid: BTreeSet<&str> = log.iter().filter(|e| e.kind == kinds::SPENT).map(|e| e.unit.as_str()).collect();
+        let tried = |unit: &&&str| paid.contains(**unit) || broke_off.get(**unit).is_none_or(Option::is_none);
         let mut units: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         of(kinds::UNIT_QUEUED).for_each(|e| units.entry(&e.target).or_default().push(&e.unit));
         units.retain(|_, given| given.iter().filter(tried).count() >= SEMINAR_TRIES || given.iter().any(read));

@@ -243,4 +243,9 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 
 **Left of 39**: a second opinion or a helper cut off inside a tool is in its trace, and not in the swarm's budget.
 
+## The lead's list of 30 December, 19:25 UTC (Rust alone)
+
+- **71** A cost in a campaign's log says whose unit it was. A part of a seminar that is given up for want of a connection counts as one of its three tries where it was
+  paid for, so it is no longer given again every hour for good. A cost an older app wrote has no name, and counts for nobody.
+
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.
