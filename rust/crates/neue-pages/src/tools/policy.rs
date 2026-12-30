@@ -577,7 +577,7 @@ impl Host {
             .or_else(|| study.and_then(|study| filled(&study.deck)))
             // A crew started for one deck is about that one, whichever is opened meanwhile.
             .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
-            .or_else(|| self.claim_deck(app, question_tools::HOLD));
+            .or_else(|| self.claim_deck(app, question_tools::HOLD, j));
         j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
         // A study reads a course and nothing else.
         let course = study.map(|study| vec![format!("the course {}", study.course)]);
