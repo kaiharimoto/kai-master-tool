@@ -360,7 +360,8 @@ fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
     ));
     for line in [
         "public boolean onKeyPreIme(int code, KeyEvent event) { return goesStraight(code, event) || super.onKeyPreIme(code, event); }",
-        "if (code == KeyEvent.KEYCODE_BACK || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) { return false; }",
+        "if (ITS_OWN.contains(code) || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) { return false; }",
+        "ITS_OWN = Arrays.asList(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_LANGUAGE_SWITCH,",
         "return straight.remove(code) && onKeyUp(code, event);",
         "!straight.contains(code) && !aLetterIsAKey()) { return false; } boolean taken = onKeyDown(code, event);",
         "if (!LETTERS.contains(likely.getScript()) || MADE.contains(likely.getLanguage())) { return false; }",

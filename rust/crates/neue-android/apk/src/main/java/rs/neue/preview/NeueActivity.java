@@ -261,6 +261,10 @@ public final class NeueActivity extends GameActivity {
     private final Set<Integer> straight = new HashSet<>();
     private static final List<String> LETTERS = Arrays.asList("Latn", "Grek", "Cyrl");
     private static final List<String> MADE = Arrays.asList("ja", "ko", "vi", "yue", "zh");
+    /** Never past it: Back, and the keys a keyboard has to change what the input method writes. */
+    private static final List<Integer> ITS_OWN = Arrays.asList(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_LANGUAGE_SWITCH,
+            KeyEvent.KEYCODE_ZENKAKU_HANKAKU, KeyEvent.KEYCODE_EISU, KeyEvent.KEYCODE_MUHENKAN, KeyEvent.KEYCODE_HENKAN,
+            KeyEvent.KEYCODE_KATAKANA_HIRAGANA, KeyEvent.KEYCODE_KANA);
 
     /** Whether the app can be seen, and what waits until it can: Android lets nobody open a page over another app, and says nothing. */
     private boolean inSight;
@@ -1412,7 +1416,7 @@ public final class NeueActivity extends GameActivity {
      * goes the way it was pressed.
      */
     private boolean goesStraight(int code, KeyEvent event) {
-        if (code == KeyEvent.KEYCODE_BACK || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
+        if (ITS_OWN.contains(code) || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
             return false;
         }
         if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -1430,8 +1434,8 @@ public final class NeueActivity extends GameActivity {
 
     /**
      * Whether what is written with the input method now has a key for each letter: a language in Latin, Greek or Cyrillic script. The
-     * others are made of several keys by the input method, which has to have them. One that names no language is asked for all the
-     * device's.
+     * others are made of several keys by the input method, which has to have them. For one that names no language, or "zz", which is
+     * none, all the device's are asked.
      */
     @SuppressWarnings("deprecation")
     private boolean aLetterIsAKey() {
@@ -1440,8 +1444,10 @@ public final class NeueActivity extends GameActivity {
         if (now != null && tag.isEmpty()) {
             tag = now.getLocale().replace('_', '-');
         }
-        String[] tags = (tag.isEmpty() ? getResources().getConfiguration().getLocales().toLanguageTags() : tag).split(",");
-        for (String one : tags) {
+        if (tag.isEmpty() || tag.split("-")[0].equals("zz")) {
+            tag = getResources().getConfiguration().getLocales().toLanguageTags();
+        }
+        for (String one : tag.split(",")) {
             ULocale likely = ULocale.addLikelySubtags(ULocale.forLanguageTag(one));
             if (!LETTERS.contains(likely.getScript()) || MADE.contains(likely.getLanguage())) {
                 return false;

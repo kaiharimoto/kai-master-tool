@@ -365,7 +365,8 @@ class Emulated(day_six.Emulator):
         lines = [line for line in said if re.search(r" [A-Z]/(Neue\w+|AndroidRuntime)\b", line)]
         with open(f"{self.out}/neue-log.txt", "w", encoding="utf-8") as to:
             to.write("\n".join(lines) + "\n")
-        return len(said), sum(bool(re.search(r" [A-Z]/gti\.", line)) for line in said), [line for line in said if KEY in line and "/adbd" not in line]
+        went = {line.split("a keyboard's go ")[1] for line in lines if "a keyboard's go " in line}
+        return len(said), sum(bool(re.search(r" [A-Z]/gti\.", line)) for line in said), [line for line in said if KEY in line and "/adbd" not in line], went
 
     def anew(self):
         self.adb("uninstall", APP)
@@ -884,10 +885,12 @@ class Walk:
             self.phone.picture("stopped")
             self.note(self.phone.stands())
         if log := self.phone.keeps_log():
-            lines, theirs, keys = log
+            lines, theirs, keys, went = log
             tags = sorted({re.sub(r"\(.*", "", line[19:]).strip() for line in keys})
             self.held("the log", lines > 1000 and not theirs and not keys,
                       f"in {lines} lines of the device's log, {theirs} are the text input's own and {len(keys)} have the key that was typed{': ' + ', '.join(tags) if tags else ''}")
+            # Else the letters that stood were no proof of anything but that the input method left them alone (B1431).
+            self.held("the log", went == {"straight to the page"}, f"a keyboard's letters went {' and '.join(sorted(went)) or 'nobody knows how'}")
         if self.plant:
             right = self.made and set(self.fell) == {self.plant}
             self.note(f"\nMistake {self.plant} was {'made' if self.made else 'to be made'}, and {'number ' + str(self.plant) + ' fell, and no other' if right else ('' if self.made else 'only after something else fell, or not at all: ') + 'what fell is ' + str(sorted(map(str, self.fell)))}.")
