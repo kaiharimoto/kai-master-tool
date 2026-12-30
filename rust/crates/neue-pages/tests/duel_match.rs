@@ -502,6 +502,28 @@ fn stop_ends_both_runs_where_they_stand() {
     assert!(!kept.is_empty() && kept.iter().all(|s| !s.turns.is_empty()));
 }
 
+/// LATER 51: a match the app is ended under leaves what was played of it, marked as not finished and counted for nobody; one that
+/// goes on to its end is one replay, and one the person had in hand meanwhile is left as they left it.
+#[test]
+fn a_match_is_kept_as_it_goes() {
+    let named = |t: &Table, how: &str| files(t, "replays").iter().filter(|r| r.contains(how)).count();
+    let folder = |t: &Table| t.window.dir.path().join("data/duel/replays");
+    for theirs in [false, true] {
+        let Played { mut t, .. } = begun([Plays::Script; 2], rules());
+        until(&mut t, "it is written", |t| named(t, "(not finished)") == 1);
+        assert!(t.duel().matches.running() && files(&t, "records").is_empty(), "it counts for nobody");
+        if theirs {
+            let file = fs::read_dir(folder(&t)).expect("the replays").flatten().next().expect("one").path();
+            let text = fs::read_to_string(&file).expect("read").replace("(not finished)", "my own words");
+            fs::write(&file, text).expect("written");
+        }
+        over(&mut t);
+        assert_eq!((named(&t, "(not finished)"), named(&t, "my own words")), (0, usize::from(theirs)));
+        assert_eq!(files(&t, "replays").len(), 1 + usize::from(theirs));
+        assert_eq!(files(&t, "records").len(), 1);
+    }
+}
+
 #[test]
 fn a_model_that_never_answers_is_not_waited_for() {
     let quick = MatchRules { cue_millis: 60, ..rules() };
