@@ -521,6 +521,12 @@ pub(crate) fn nights(app: &App) -> Option<impl FnOnce() -> Option<NightsRead> + 
     Some(move || engine.nights())
 }
 
+/// The conversations whose crews have a task at work now, for what only reads ([`Engine::working`]).
+pub(in crate::ai) fn busy(app: &App) -> Vec<String> {
+    let working = engine(app).map(|engine| engine.working()).unwrap_or_default();
+    working.into_iter().map(|(conversation, _)| conversation).collect()
+}
+
 /// Whoever runs them, for a screen that asks it something away from the window.
 pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
     app.held::<Crews>()?.engine.clone()
