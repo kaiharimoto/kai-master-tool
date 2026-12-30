@@ -21,6 +21,7 @@ use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
+use neue_core::ai::question_tools;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
@@ -110,7 +111,7 @@ const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
-        let caller = Caller { within: Within::default(), ..caller };
+        let caller = Caller { within: Within::default(), outside: Vec::new(), ..caller };
         let input = call.input.clone();
         Judged {
             call,
@@ -220,6 +221,15 @@ impl Host {
                 }
                 if let Some(why) = self.in_a_world(app, j) {
                     return Next::Step(Step::Over(Answer::fail(why)));
+                }
+                if name == question_tools::HOLD {
+                    // A study reads a course and nothing else.
+                    let course = j
+                        .caller
+                        .study
+                        .as_ref()
+                        .map(|study| vec![taint::source("course_read", &j.input) + " " + &study.course]);
+                    j.caller.outside = course.or_else(|| self.outside_of(app, j)).unwrap_or_default();
                 }
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
@@ -496,17 +506,22 @@ impl Host {
         Next::Step(Step::Judge(At::Allowed))
     }
 
+    /// What whoever asks has read outside the app, as its crew wrote it down; none where nobody asks.
+    fn outside_of(&self, app: &App, j: &Judged) -> Option<Vec<String>> {
+        match (&j.caller.agent, &self.talk.session) {
+            (Some(agent), _) => Some(self.crews.outside_of(app, &agent.crew, &agent.task)),
+            (None, Some(session)) => Some(self.crews.outside_of(app, &session.id, crew_log::ROOT)),
+            (None, None) => None,
+        }
+    }
+
     /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write.
     fn in_a_world(&self, app: &mut App, j: &mut Judged) -> Option<String> {
         let name = j.call.name.as_str();
         if j.caller.study.is_some() || !(world::CHANGES.contains(&name) || name == "world_new") {
             return None;
         }
-        let outside = match (&j.caller.agent, &self.talk.session) {
-            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
-            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
-            (None, None) => return None,
-        };
+        let outside = self.outside_of(app, j)?;
         j.caller.within.read_outside = !outside.is_empty();
         j.caller.within.in_crew = j.caller.agent.is_some() || j.profiled;
         world::before(app, name, &j.input, j.caller.within)
@@ -572,11 +587,7 @@ impl Host {
         if !j.profiled || !review_targets::NOT_AFTER_OUTSIDE.contains(&name) {
             return None;
         }
-        let outside = match (&j.caller.agent, &self.talk.session) {
-            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
-            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
-            (None, None) => return None,
-        };
+        let outside = self.outside_of(app, j)?;
         review_targets::outside_refusal(name, &outside)
     }
 
