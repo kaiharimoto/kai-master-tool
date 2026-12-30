@@ -22,6 +22,7 @@ use neue_core::ai::eval::{self, EvalRun};
 use neue_core::ai::evidence::ledger::Proven;
 use neue_core::ai::exam::author_exam::ExamRun;
 use neue_core::ai::feedback::Tap;
+use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::meta::field_store::{self, FieldSnapshot};
 use neue_core::ai::playbook::playbook::Playbook;
@@ -132,6 +133,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/exams/*.sitting.json", of::<ExamRun>),
     ("ai/exams/*.json", of::<Vec<ExamRun>>),
     ("ai/proposals/*.json", of::<ProposalBook>),
+    ("ai/goals/*.json", of::<GoalBook>),
     ("ai/predictions.json", |m| parts(m, &[("predictions", of::<Vec<Prediction>>)])),
     ("ai/feedback.jsonl", of::<Tap>),
     ("ai/traces/*.jsonl", of::<RunTrace>),
@@ -209,6 +211,7 @@ pub const FILES: &[(&str, Make)] = &[
 /// the kind, the keys down to it (`*` for any of a map's, a list's items each), and what is put there, one document's after
 /// another's.
 pub const HELD: &[(&str, &[&str], &[&str])] = &[
+    ("ai/goals/*.json", &["version"], &["0"]),
     ("NeuePreferences", &["ai", "connections", "id"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "active"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "effort"], &[r#""low""#]),

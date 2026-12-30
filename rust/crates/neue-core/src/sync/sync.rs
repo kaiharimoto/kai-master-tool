@@ -458,6 +458,8 @@ pub enum ConflictRule {
     GuideNotes,
     /// A deck's questions, and what became of each.
     Questions,
+    /// A deck's goals, which no Kotlin app knows: there the newer file stands.
+    Goals,
 }
 
 impl ConflictRule {
@@ -508,6 +510,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::BrainMarks
     } else if within("ai/brain/", "/archive.json") {
         ConflictRule::BrainArchive
+    } else if within("ai/goals/", ".json") {
+        ConflictRule::Goals
     } else {
         // The remote's letters too: each is one device's alone, so the newer is the one.
         ConflictRule::Newer

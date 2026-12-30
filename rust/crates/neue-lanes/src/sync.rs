@@ -46,6 +46,7 @@ pub fn rule_name(r: ConflictRule) -> &'static str {
         ConflictRule::GuideBook => "GUIDE_BOOK",
         ConflictRule::GuideNotes => "GUIDE_NOTES",
         ConflictRule::Questions => "QUESTIONS",
+        ConflictRule::Goals => "GOALS",
     }
 }
 

@@ -1070,6 +1070,7 @@ pub fn joined(
         ConflictRule::Shootout => sync_merges::shootout(b, &m, &t),
         ConflictRule::Questions => sync_merges::questions(&m, &t),
         ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
+        ConflictRule::Goals => sync_merges::goals(&m, &t)?,
         _ => settings(b, &m, &t, mine_newer)?,
     };
     Ok(out.map(String::into_bytes))
