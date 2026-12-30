@@ -23,7 +23,7 @@ fn asks(device: &Device, claim: &str, now: i64) -> Held {
         unlike: String::new(),
     };
     let held = asking::hold(&at(device), &ask, now);
-    if let Held::New(tray, _) | Held::Waits(tray, _) = &held {
+    if let Held::New(tray, _) | Held::Waits(tray, ..) = &held {
         device.write(AT, &tray::encode(tray).expect("written"));
     }
     held

@@ -15,10 +15,13 @@ use neue_core::json::{Element, parse};
 use neue_pages::builder::Form;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
-use neue_pages::tools::{Caller, Host};
+use neue_pages::tools::{Caller, Host, Study};
 
 const ASK: &str = r#"{"claim":"The Harbour goes before the Lantern.","why":"It lost every game the other way round.",
     "changes":"The first line of the playbook starts with it.","for":["Lost 3 of 3 (duel_records)"],"against":["One seminar says otherwise"]}"#;
+
+/// The deck open on the builder.
+const DECK: &str = "deck-1";
 
 fn window(form: Form, size: (i32, i32), density: f32) -> Window {
     let mut w = Window::over(form, size, density, PageId::Builder);
@@ -28,6 +31,8 @@ fn window(form: Form, size: (i32, i32), density: f32) -> Window {
         s.ai.connections =
             vec![neue_core::kotlinx::constant(r#"{"id":"c1","provider":"ollama","label":"Lamp","model":"paper"}"#)];
     });
+    w.keep(DECK, "Lanterns", &[1, 2], None);
+    w.hands.app.builder.deck_id = Some(DECK.into());
     w.settled();
     w
 }
@@ -59,14 +64,14 @@ fn other(claim: &str) -> String {
     ASK.replace("The Harbour goes before the Lantern.", claim)
 }
 
-/// The deck on the builder, and the file of its questions.
-fn file(w: &Window) -> String {
-    format!("ai/{}", tray::path(w.hands.app.builder.deck_id.as_deref().unwrap_or_default()))
+/// The file of its questions.
+fn file() -> String {
+    format!("ai/{}", tray::path(DECK))
 }
 
 fn kept(w: &Window) -> Tray {
     let root = w.hands.app.folder.as_ref().expect("a folder");
-    root.read(&file(w)).ok().and_then(|b| tray::read(std::str::from_utf8(&b).ok()?)).unwrap_or_else(|| Tray::of(""))
+    root.read(&file()).ok().and_then(|b| tray::read(std::str::from_utf8(&b).ok()?)).unwrap_or_else(|| Tray::of(""))
 }
 
 fn put(w: &Window, path: &str, text: &str) {
@@ -161,18 +166,18 @@ fn what_comes_from_another_device_is_shown_and_what_does_not_read_is_left() {
     let text = tray::encode(&kept(&w)).expect("written");
     w.click("ai:tray");
     let more = text.replacen("\"against\":[", "\"against\":[{\"text\":\"Won once on the phone\",\"at\":1},", 1);
-    put(&w, &file(&w), &more);
+    put(&w, &file(), &more);
     // The press is of the question as it was drawn: there is more to it now, so it is shown again.
     press(&mut w, "tray:yes:");
     assert_eq!(states(&w), [State::Open]);
-    assert!(w.mentions("More was found"), "{:?}", w.said());
+    assert!(w.mentions("not as you were shown it"), "{:?}", w.said());
     w.click("tray:close");
     let broken = &text[..text.len() / 2];
-    put(&w, &file(&w), broken);
+    put(&w, &file(), broken);
     let said = asks(&mut w, ASK);
     assert!(said.is_error && said.content.contains("cannot read what it says"), "{}", said.content);
     let root = w.hands.app.folder.clone().expect("a folder");
-    assert_eq!(root.read(&file(&w)).expect("there"), broken.as_bytes());
+    assert_eq!(root.read(&file()).expect("there"), broken.as_bytes());
 }
 
 /// A crew whose task read a page.
@@ -259,18 +264,72 @@ fn an_agent_asks_and_what_it_read_outside_is_said() {
     assert!(w.mentions("web_fetch a page"), "{:?}", w.said());
 }
 
+/// Which deck a question is about is the run's to say: not the model's, and never no deck at all.
 #[test]
-fn a_question_is_about_a_deck_that_is_there() {
+fn a_question_is_about_the_deck_the_run_is_of() {
     let mut w = desk();
     w.keep("deck-7", "Harbours", &[1, 2], None);
     let on = |deck: &str| ASK.replacen('{', &format!("{{\"deck_id\":\"{deck}\","), 1);
-    assert!(!asks(&mut w, &on("deck-7")).is_error);
-    let gone = asks(&mut w, &on("deck-8"));
-    assert!(gone.is_error && gone.content.contains("not in the library"), "{}", gone.content);
+    let said = asks(&mut w, &on("deck-7"));
+    assert!(said.is_error && said.content.contains("takes no deck_id"), "{}", said.content);
+    assert!(!asks(&mut w, ASK).is_error);
     let root = w.hands.app.folder.clone().expect("a folder");
-    assert_eq!(root.list("ai/questions").expect("a folder"), ["deck-7.json"]);
+    let files = || {
+        let mut names = root.list("ai/questions").unwrap_or_default();
+        names.sort();
+        names
+    };
+    assert_eq!(files(), ["deck-1.json"]);
+    // A study's own deck, whichever is open.
+    let study = || Caller {
+        study: Some(Study { deck: "deck-7".into(), course: "c1".into(), ..Study::default() }),
+        ..Caller::default()
+    };
+    let said = call(&mut w, "hold_question", ASK, study);
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(files(), ["deck-1.json", "deck-7.json"]);
+    // One that is not saved, or is gone, has none.
+    for (deck, says) in [(None, "no saved deck"), (Some("deck-8"), "not in the library")] {
+        w.hands.app.builder.deck_id = deck.map(str::to_string);
+        let said = asks(&mut w, ASK);
+        assert!(said.is_error && said.content.contains(says), "{}", said.content);
+    }
+    assert_eq!(files().len(), 2, "{:?}", files());
     w.click("ai:tray");
-    assert!(w.mentions("Harbours"), "{:?}", w.said());
+    assert!(w.mentions("Lanterns"), "{:?}", w.said());
+}
+
+/// The person's earlier no stands beside a question like it, and a yes that lapsed says what is new.
+#[test]
+fn what_was_said_before_stands_beside_the_question() {
+    let mut w = desk();
+    asks(&mut w, ASK);
+    w.click("ai:tray");
+    w.click("tray:why");
+    w.typed("Never going second");
+    press(&mut w, "tray:no:");
+    w.click("tray:close");
+    let like = other("The Harbour goes after the Lantern.").replacen('{', "{\"unlike\":\"The other way round\",", 1);
+    let said = asks(&mut w, &like);
+    assert!(!said.is_error, "{}", said.content);
+    w.click("ai:tray");
+    for words in ["Like it, asked before", "you said no", "Never going second", "The other way round"] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    let before = tray::encode(&kept(&w)).expect("written");
+    press(&mut w, "tray:yes:");
+    let yes = kept(&w);
+    // A device that had not heard of the yes brought more.
+    let more = "\"against\":[{\"text\":\"Won once on the phone\",\"at\":9000000000000},";
+    let at = before.rfind("\"against\":[").expect("points");
+    let more = format!("{}{more}{}", &before[..at], &before[at + "\"against\":[".len()..]);
+    let joined = tray::join(&yes, &tray::read(&more).expect("read"));
+    put(&w, &file(), &tray::encode(&joined).expect("written"));
+    w.click("tray:close");
+    // The files are read again as anything of them is written.
+    assert!(!asks(&mut w, &other("Two Moths are enough for the deck")).is_error);
+    w.click("ai:tray");
+    assert!(w.mentions("You said yes to it before") && w.mentions("New since then"), "{:?}", w.said());
 }
 
 /// On a phone the same, and with Ai off nothing says that anything was asked.

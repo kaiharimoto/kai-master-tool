@@ -12,11 +12,11 @@ pub const HELD: &str = "held_questions";
 fn hold() -> ToolSpec {
     let mut spec = ToolSpec::new(
         HOLD,
-        "Holds a yes-or-no question for the person, who answers it when they are there, on the desk or the phone. It returns at once: go on with \
+        "Holds a yes-or-no question for the person, who answers it when they are there, on the desk or the phone. It is held for the deck you work on, and returns at once: go on with \
          other work, and write nothing that rests on it until it is answered. Use it for whatever you cannot settle with a tool and would \
          otherwise guess: a claim only their experience decides, a choice that is theirs, evidence that points both ways. Look it up first: \
          what a tool can settle is no question. Give the evidence each way, the side against your claim too. What they said no to is never \
-         asked again; held_questions says what they answered.",
+         asked again, in other words neither; held_questions says what they answered.",
         schema(|b| {
             b.string("claim", "What they say yes or no to: one plain sentence that is true or false", true);
             b.string("why", "Why you think it is so, in a sentence or two", true);
@@ -33,7 +33,6 @@ fn hold() -> ToolSpec {
                 "Only when you were told it reads like another: how it is a different question. They see this",
                 false,
             );
-            b.string("deck_id", "The deck it is about; the open deck when omitted", false);
         }),
         ToolGroup::Meta,
     );

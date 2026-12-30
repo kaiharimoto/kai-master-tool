@@ -1,6 +1,9 @@
 //! A question as it is kept, `ai/questions/<deck>.json`: what was asked, and under it, line by line, what became of it.
 //!
 //! Its own file, deleted with the deck. Two devices' are joined by [`join`], in any order and as often as one likes.
+//!
+//! **The file shows, and sets nothing going.** Anything that can write where a person's devices sync can write one. What a yes does is done where
+//! it was pressed, by that device's own record ([`super::doing`]); a yes counts for the words and the change it was given to and no others.
 
 use crate::ai::memory::ai_memory;
 use crate::ai::{distinct, distinct_by};
@@ -58,7 +61,10 @@ kotlinx_class! {
         "of" => pub of: String = String::new(),
         /// The change, in its owner's own form.
         "data" => pub data: String = String::new(),
-        /// What stands there now, in the same form, so that both are shown side by side.
+        /// What it comes to: the same for every way of writing the same change (cards, counts, plan, scope), as its owner works it out. By
+        /// this two changes are one.
+        "key" => pub key: String,
+        /// What stands there now, in the form of `data`, so that both are shown side by side.
         "was" => pub was: String = String::new(),
         /// The deck's print as it was asked.
         "deck" => pub deck: String = String::new(),
@@ -92,6 +98,8 @@ kotlinx_class! {
         "on" => pub on: String = String::new(),
         /// "desk" or "phone".
         "via" => pub via: String = String::new(),
+        /// The print of the question as the person was shown it, with a yes or a no.
+        "to" => pub to: String = String::new(),
         /// What was made or changed by it, each as its store names it.
         "made" => pub made: Vec<String> = Vec::new(),
     }
@@ -121,7 +129,9 @@ kotlinx_class! {
         "by" => pub by: Asker = Asker { who: "ai".to_string(), run: String::new(), task: String::new() },
         /// What was read outside the app before it was asked.
         "outside" => pub outside: Vec<String> = Vec::new(),
-        /// The questions it is like, and Ai's word on how it is another.
+        /// The earlier questions it is like, by their ids, as the app found them.
+        "like" => pub like: Vec<String> = Vec::new(),
+        /// Ai's word on how it is another. It is shown, and opens nothing.
         "unlike" => pub unlike: String = String::new(),
         /// What became of it, oldest first.
         "events" => pub events: Vec<Event> = Vec::new(),
@@ -152,61 +162,59 @@ pub enum State {
     Dropped,
 }
 
-/// What is still to be done about an answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Owed {
-    /// What the yes was for.
-    Do,
-    /// The undoing of it, the yes having been taken back.
-    Undo,
+fn is_answer(e: &Event) -> bool {
+    [YES, NO, BACK].contains(&e.kind.as_str())
 }
 
 impl Question {
-    /// Where it stands. The person's word is over everything else.
+    /// Where it stands by itself ([`Tray::state`] asks the others too). A no stands whatever was found since. A yes stands for what the
+    /// person was shown, and is none for anything else.
     #[must_use]
     pub fn state(&self) -> State {
-        self.events.iter().fold(State::Open, |state, e| match (e.kind.as_str(), state) {
-            (YES, _) => State::Yes,
+        let step = |state, (at, e): (usize, &Event)| match (e.kind.as_str(), state) {
+            (YES, _) if e.to == self.print_before(at) => State::Yes,
             (NO, _) => State::No,
             (BACK, _) | (ASKED, State::Dropped) => State::Open,
             (DROPPED, State::Open) => State::Dropped,
             _ => state,
-        })
+        };
+        self.events.iter().enumerate().fold(State::Open, step)
     }
 
-    /// The person's answer, where it stands.
+    /// The person's answer, where one stands.
     #[must_use]
     pub fn answer(&self) -> Option<&Event> {
-        let last = self.events.iter().rev().find(|e| [YES, NO, BACK].contains(&e.kind.as_str()))?;
-        (last.kind != BACK).then_some(last)
+        let word = match self.state() {
+            State::Yes => YES,
+            State::No => NO,
+            State::Open | State::Dropped => return None,
+        };
+        self.events.iter().rev().find(|e| e.kind == word)
     }
 
-    /// What is still to be done: a yes from the phone, or one given as the app closed, is not lost. What failed is not tried again by
-    /// itself.
+    /// The yes that no longer counts, more having been found or its words being others now: it is asked again, and this is said.
     #[must_use]
-    pub fn owed(&self) -> Option<Owed> {
-        self.does.as_ref()?;
-        let done = self.done().is_some();
-        let tried = self.events.iter().rposition(|e| [DONE, FAILED].contains(&e.kind.as_str()));
-        let said = self.events.iter().rposition(|e| e.kind == YES);
-        match self.state() {
-            State::Yes if !done && tried < said => Some(Owed::Do),
-            State::Yes => None,
-            _ if done => Some(Owed::Undo),
-            _ => None,
-        }
+    pub fn lapsed(&self) -> Option<&Event> {
+        let last = self.events.iter().rev().find(|e| is_answer(e))?;
+        (last.kind == YES && self.state() == State::Open).then_some(last)
+    }
+
+    /// What was brought since `event`, for and against.
+    #[must_use]
+    pub fn since(&self, event: &Event) -> Vec<&Point> {
+        self.pro.iter().chain(&self.con).filter(|p| p.at > event.at).collect()
+    }
+
+    /// The last thing that was done for it, undone or failed, on whatever device: to be shown.
+    #[must_use]
+    pub fn became(&self) -> Option<&Event> {
+        self.events.iter().rev().find(|e| [DONE, UNDONE, FAILED].contains(&e.kind.as_str()))
     }
 
     /// Whether a yes to it makes the very change `deed` is, whatever is said of either.
     #[must_use]
     pub fn changes_as(&self, deed: &Deed) -> bool {
-        self.does.as_ref().is_some_and(|d| (&d.kind, &d.of, &d.data) == (&deed.kind, &deed.of, &deed.data))
-    }
-
-    /// What was done for it and stands.
-    #[must_use]
-    pub fn done(&self) -> Option<&Event> {
-        self.events.iter().rev().find(|e| [DONE, UNDONE].contains(&e.kind.as_str())).filter(|e| e.kind == DONE)
+        self.does.as_ref().is_some_and(|d| (&d.kind, &d.of, &d.key) == (&deed.kind, &deed.of, &deed.key))
     }
 
     /// When the person last put it off, since which nothing has become of it.
@@ -215,12 +223,30 @@ impl Question {
         self.events.last().filter(|e| e.kind == LATER).map(|e| e.at)
     }
 
-    /// The print of what the person is shown of it. An answer names it, and a phone signs it: one that was given to other words, or
-    /// before more was found, is no answer to this.
+    /// The print of what the person is shown of it now. An answer names it, and a phone signs it. The person's last word is in it, so that a
+    /// letter that comes twice is no answer the second time, though they took the first back between.
     #[must_use]
     pub fn print(&self) -> String {
-        let shown =
-            Self { at: 0, by: Asker { who: self.by.who.clone(), ..none() }, events: Vec::new(), ..self.clone() };
+        self.print_before(self.events.len())
+    }
+
+    /// The print it had with no more than its first `events`.
+    fn print_before(&self, events: usize) -> String {
+        let last = self.events[..events].iter().rev().find(|e| is_answer(e));
+        // In the order of their words, and without when each came: a join may lay them otherwise.
+        let bare = |points: &[Point]| {
+            let mut all: Vec<Point> = points.iter().map(|p| Point { at: 0, ..p.clone() }).collect();
+            all.sort_by(|a, b| kotlin::compare(&a.text, &b.text));
+            all
+        };
+        let shown = Self {
+            at: 0,
+            pro: bare(&self.pro),
+            con: bare(&self.con),
+            by: Asker { who: self.by.who.clone(), run: String::new(), task: String::new() },
+            events: last.cloned().into_iter().collect(),
+            ..self.clone()
+        };
         // It writes: there is no number in it but the times.
         sha256::hex_text(&kotlinx::encode(&shown, &JSON).unwrap_or_default())
     }
@@ -235,8 +261,9 @@ impl Question {
     }
 }
 
-fn none() -> Asker {
-    Asker { who: String::new(), run: String::new(), task: String::new() }
+/// Whether an entry's id is its own.
+fn is_sound((key, q): &(String, Question)) -> bool {
+    *key == q.id && q.id == id(&q.claim, q.does.as_ref())
 }
 
 impl Tray {
@@ -249,12 +276,43 @@ impl Tray {
     /// The question `id`.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Question> {
-        self.questions.0.iter().find(|(key, _)| key == id).map(|(_, q)| q)
+        self.all().find(|q| q.id == id)
     }
 
-    /// Every question, in the order they were first asked.
+    /// Every question, in the order they were first asked. One whose id is not made of what it asks was written by nobody who asks: it is left in
+    /// the file, and is none.
     pub fn all(&self) -> impl DoubleEndedIterator<Item = &Question> {
-        self.questions.0.iter().map(|(_, q)| q)
+        self.questions.0.iter().filter(|entry| is_sound(entry)).map(|(_, q)| q)
+    }
+
+    /// The others that would make the very change `q` would.
+    pub fn twins<'a>(&'a self, q: &'a Question) -> impl Iterator<Item = &'a Question> {
+        let same = |o: &Question| o.id != q.id && q.does.as_ref().is_some_and(|deed| o.changes_as(deed));
+        // Its id is worked out last: of a few, and not of all.
+        self.questions.0.iter().filter(move |entry| same(&entry.1) && is_sound(entry)).map(|(_, q)| q)
+    }
+
+    /// Where `q` stands among those that would make the same change, asked in other words on a device that had not heard of it: a no to any
+    /// of them is a no to the change, and a yes to one answers all.
+    #[must_use]
+    pub fn state(&self, q: &Question) -> State {
+        let states: Vec<State> = std::iter::once(q).chain(self.twins(q)).map(Question::state).collect();
+        let any = |state| states.contains(&state);
+        if any(State::No) {
+            State::No
+        } else if any(State::Yes) {
+            State::Yes
+        } else {
+            q.state()
+        }
+    }
+
+    /// The person's word on `q`, or on the same change in other words.
+    #[must_use]
+    pub fn answer<'a>(&'a self, q: &'a Question) -> Option<&'a Event> {
+        let state = self.state(q);
+        let same = std::iter::once(q).chain(self.twins(q));
+        same.filter(|o| o.state() == state).find_map(Question::answer)
     }
 
     /// `question` in place of the one with its id, or after the others.
@@ -262,23 +320,28 @@ impl Tray {
     pub(super) fn put(&self, question: Question) -> Self {
         let mut next = self.clone();
         match next.questions.0.iter_mut().find(|(key, _)| *key == question.id) {
-            Some((_, held)) => *held = question,
+            Some(held) => held.1 = question,
             None => next.questions.0.push((question.id.clone(), question)),
         }
         next
     }
 
-    /// Those that wait, as the person gets them: the oldest first, and what was put off after all that was not. One that would make the
-    /// very change of another that was answered, asked in other words on another device, is not one of them.
+    /// Those that wait, as the person gets them: the oldest first, and what was put off after all that was not. Of two that would make the
+    /// same change the first.
     #[must_use]
     pub fn open(&self) -> Vec<&Question> {
-        let mut open: Vec<&Question> = self.all().filter(|q| q.state() == State::Open).collect();
-        open.retain(|q| !q.does.as_ref().is_some_and(|d| self.all().any(|o| o.answer().is_some() && o.changes_as(d))));
+        let mut open: Vec<&Question> = self.all().filter(|q| self.state(q) == State::Open).collect();
         open.sort_by(|a, b| {
             let (a, b) = ((a.put_off(), a.at, &a.id), (b.put_off(), b.at, &b.id));
             a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then_with(|| kotlin::compare(a.2, b.2))
         });
-        open
+        let mut first: Vec<&Question> = Vec::new();
+        for q in open {
+            if !first.iter().any(|f| q.does.as_ref().is_some_and(|deed| f.changes_as(deed))) {
+                first.push(q);
+            }
+        }
+        first
     }
 }
 
@@ -306,18 +369,46 @@ pub fn read(text: &str) -> Option<Tray> {
     kotlinx::decode(text, &JSON).ok()
 }
 
-/// The words of a claim, by which two are the same: without capitals, signs, spaces or articles. "not" is a word like any other.
+/// The signs that say something between or beside words.
+const SIGNS: &str = "<>=+%\u{d7}\u{2264}\u{2265}\u{2260}\u{2192}\u{2190}";
+
+/// The words of a claim, by which two are the same: without capitals, articles, spaces and the marks of a sentence. A number keeps its point
+/// and its minus, and a sign that says something is a word: "3 > 2" is not "3 < 2". So is "not".
 #[must_use]
 pub fn words(claim: &str) -> Vec<String> {
-    let lower = kotlin::lowercase(claim);
-    let words = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !["", "a", "an", "the"].contains(w));
-    words.map(str::to_string).collect()
+    let text: Vec<char> = kotlin::lowercase(claim).chars().collect();
+    let digit = |at: Option<usize>| at.and_then(|at| text.get(at)).is_some_and(char::is_ascii_digit);
+    let letter = |at: Option<usize>| at.and_then(|at| text.get(at)).is_some_and(|c| c.is_alphabetic());
+    let mut words: Vec<String> = Vec::new();
+    let mut word = String::new();
+    for (at, c) in text.iter().copied().enumerate() {
+        let (before, after) = (at.checked_sub(1), Some(at + 1));
+        let within = digit(before) && digit(after);
+        if c.is_alphanumeric() || c == '.' && within {
+            word.push(c);
+            continue;
+        }
+        // A thousand's comma is none of the number.
+        if c == ',' && within {
+            continue;
+        }
+        words.push(std::mem::take(&mut word));
+        let minus = ['-', '\u{2212}'].contains(&c) && digit(after) && !letter(before);
+        if minus {
+            words.push("-".to_string());
+        } else if SIGNS.contains(c) || c == '/' && within {
+            words.push(c.to_string());
+        }
+    }
+    words.push(word);
+    words.retain(|w| !["", "a", "an", "the"].contains(&w.as_str()));
+    words
 }
 
 /// The id of what asks `claim` and would do `does`: the same on every device.
 #[must_use]
 pub fn id(claim: &str, does: Option<&Deed>) -> String {
-    let deed = does.map(|d| [d.kind.as_str(), &d.of, &d.data].map(|part| format!("{}:{part}", part.len())).concat());
+    let deed = does.map(|d| [d.kind.as_str(), &d.of, &d.key].map(|part| format!("{}:{part}", part.len())).concat());
     let print = sha256::hex_text(&format!("{}\n{}", words(claim).join(" "), deed.unwrap_or_default()));
     format!("q-{}", &print[..20])
 }
@@ -325,10 +416,13 @@ pub fn id(claim: &str, does: Option<&Deed>) -> String {
 /// Two devices' trays as one: every question of either, and everything that became of it on either.
 #[must_use]
 pub fn join(mine: &Tray, theirs: &Tray) -> Tray {
-    let mut out = theirs.questions.0.iter().fold(mine.clone(), |out, (id, q)| match out.get(id) {
-        Some(held) => out.put(one(held, q)),
-        None => out.put(q.clone()),
-    });
+    let mut out = mine.clone();
+    for (id, q) in &theirs.questions.0 {
+        match out.questions.0.iter_mut().find(|(key, _)| key == id) {
+            Some(held) => held.1 = one(&held.1, q),
+            None => out.questions.0.push((id.clone(), q.clone())),
+        }
+    }
     out.questions.0.sort_by(|(a, qa), (b, qb)| qa.at.cmp(&qb.at).then_with(|| kotlin::compare(a, b)));
     out
 }
@@ -355,21 +449,22 @@ fn one(a: &Question, b: &Question) -> Question {
             .then_with(|| kotlin::compare(&x.on, &y.on))
             .then_with(|| kotlin::compare(&x.kind, &y.kind))
             .then_with(|| kotlin::compare(&x.words, &y.words))
+            .then_with(|| kotlin::compare(&x.via, &y.via))
+            .then_with(|| kotlin::compare(&x.to, &y.to))
+            .then_with(|| kotlin::compare(&x.made.join("\n"), &y.made.join("\n")))
     };
     events.sort_by(by);
     let outside = places(a.outside.iter().chain(&b.outside).cloned());
     Question { pro: points(|q| &q.pro), con: points(|q| &q.con), outside, events, ..first.clone() }
 }
 
-/// Points as they are kept, wherever they were brought together: by when each was brought, the same one once.
+/// Points as they are kept, wherever they were brought together: the same words once, as read outside the app where they were anywhere, then as
+/// they were first brought; and all of them by when each was.
 pub(super) fn laid(mut all: Vec<Point>) -> Vec<Point> {
-    all.sort_by(|x, y| {
-        x.at.cmp(&y.at)
-            .then_with(|| kotlin::compare(&x.text, &y.text))
-            .then_with(|| kotlin::compare(&x.from, &y.from))
-            .then(x.outside.cmp(&y.outside))
-    });
-    distinct_by(all, |p| p.text.clone())
+    all.sort_by(|x, y| y.outside.cmp(&x.outside).then(x.at.cmp(&y.at)).then_with(|| kotlin::compare(&x.from, &y.from)));
+    let mut once = distinct_by(all, |p| p.text.clone());
+    once.sort_by(|x, y| x.at.cmp(&y.at).then_with(|| kotlin::compare(&x.text, &y.text)));
+    once
 }
 
 /// The places outside the app, in an order of their own.

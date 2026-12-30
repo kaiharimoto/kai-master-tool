@@ -2,8 +2,9 @@
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
+use neue_core::ai::questions::doing::{self, Doing};
 use neue_core::ai::questions::telling;
-use neue_core::ai::questions::tray::{self, Asker, Deed, Event, Owed, Point, Question, State, Tray};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Event, Point, Question, State, Tray};
 use neue_core::sync::sync::{self, ConflictRule};
 use neue_core::sync::sync_engine;
 use neue_core::sync::sync_merges;
@@ -33,6 +34,7 @@ fn plan(claim: &str, data: &str) -> Ask {
         kind: "siding".into(),
         of: "deck-1/deck-2/second".into(),
         data: data.into(),
+        key: data.into(),
         was: "in: 2".into(),
         deck: "p1".into(),
     };
@@ -62,7 +64,7 @@ fn a_question_is_held_with_all_the_person_decides_by() {
     assert_eq!(q.pro, [Point { at: 5, ..point("Lost in 3 of 4 replays") }]);
     assert_eq!(q.con, [Point { at: 5, ..point("Won once through it") }]);
     assert_eq!((q.changes.as_str(), &q.by, q.outside.len()), (ask.changes.as_str(), &ask.by, 1));
-    assert!(q.answer().is_none() && q.owed().is_none() && q.done().is_none());
+    assert!(q.answer().is_none() && q.lapsed().is_none() && q.became().is_none() && q.like.is_empty());
     // What it needs is asked for, and it is said which.
     for (without, what) in [
         (Ask { claim: " ?! ".into(), ..ask.clone() }, "the claim"),
@@ -107,17 +109,23 @@ fn a_no_is_never_asked_again() {
     // In other capitals, signs and spaces.
     for again in [CLAIM, "the LANTERN line is not worth playing, into a made up dragon"] {
         let said = asking::hold(&tray, &ask(again), 50);
-        assert!(matches!(&said, Held::Answered(State::No, a) if a.at == 9), "{said:?}");
+        assert!(matches!(&said, Held::Answered(State::No, a) if *a == id), "{said:?}");
         let told = telling::held(&tray, &said);
         assert!(told.contains("not asked again") && told.contains("I win through it by hand."), "{told}");
     }
-    // In other words: only with Ai's word on how it differs, which the person is shown.
-    let other = "The Lantern line is not worth playing into Made-up Dragon going second";
+    // With words put to it, or left out: it is the same no.
+    for again in [format!("So, {CLAIM}"), format!("{CLAIM} At all"), CLAIM.replace("line ", "")] {
+        let said = asking::hold(&tray, &Ask { unlike: "It is another".into(), ..ask(&again) }, 50);
+        assert_eq!(said, Held::Answered(State::No, id.clone()), "{again}");
+    }
+    // In other words: only with Ai's word on how it differs, which the person is shown beside their no.
+    let other = "The Lantern line is worth playing late into Made-up Dragon.";
     let said = asking::hold(&tray, &ask(other), 50);
-    assert_eq!(said, Held::Alike(vec![id]));
+    assert_eq!(said, Held::Alike(vec![id.clone()]));
     assert!(telling::held(&tray, &said).contains("the person said no"));
     let (tray, another) = held(&tray, &Ask { unlike: "Only going second".into(), ..ask(other) }, 50);
-    assert_eq!(tray.get(&another).map(|q| q.unlike.as_str()), Some("Only going second"));
+    let q = tray.get(&another).expect("there");
+    assert_eq!((q.unlike.as_str(), &q.like), ("Only going second", &vec![id]));
     // Its opposite is another question, and reads like it.
     assert_ne!(tray::id(CLAIM, None), tray::id(&CLAIM.replace(" not", ""), None));
     assert!(matches!(asking::hold(&tray, &ask(&CLAIM.replace(" not", "")), 51), Held::Alike(_)));
@@ -132,14 +140,193 @@ fn the_change_the_person_refused_does_not_come_back_under_another_name() {
     let tray = says(&tray, &id, false, "", 9);
     let dressed_up = plan("A far better plan, quite another", "in: 3");
     assert!(matches!(asking::hold(&tray, &dressed_up, 50), Held::Answered(State::No, _)));
-    // Another change under the very same words is another question.
+    // Nor under a bare claim of the same words, which a yes would make nothing of.
+    assert!(matches!(asking::hold(&tray, &ask("Side the Harbour in, going second"), 50), Held::Answered(State::No, _)));
+    // Another change under the very same words is another question, with the no beside it.
     let (tray, second) = held(&tray, &plan("Side the Harbour in, going second", "in: 1"), 51);
     assert_ne!(id, second);
     let q = tray.get(&second).expect("there");
+    assert_eq!((&q.like, q.unlike.as_str()), (&vec![id.clone()], ""));
     assert!(
         q.changes_as(q.does.as_ref().expect("a change"))
             && !tray.get(&id).expect("there").changes_as(q.does.as_ref().expect("a change"))
     );
+}
+
+/// Two forms of the same change are one by what they come to, whatever their owner's writing of it.
+#[test]
+fn a_change_is_known_by_what_it_comes_to_and_not_by_its_writing() {
+    let (tray, id) = held(&Tray::of("d"), &plan("Side the Harbour in", "in: 3"), 1);
+    let tray = says(&tray, &id, false, "", 2);
+    let mut other = plan("Bring in three of them", "{ \"in\" : 3 }");
+    other.does.as_mut().expect("a change").key = "in: 3".into();
+    assert_eq!(asking::hold(&tray, &other, 3), Held::Answered(State::No, id));
+    // The same key for another matchup, or of another kind, is another change.
+    let mut there = plan("Bring in three of them", "in: 3");
+    there.does.as_mut().expect("a change").of = "deck-1/deck-3/second".into();
+    held(&tray, &there, 3);
+}
+
+/// Another change of the same thing is shown with the no, once; after the second no the matter rests.
+#[test]
+fn after_a_second_no_the_matter_rests() {
+    let (tray, one) = held(&Tray::of("d"), &plan("Side the Harbour in", "in: 3"), 1);
+    let tray = says(&tray, &one, false, "Never three.", 2);
+    let (tray, two) = held(&tray, &plan("Two copies of it come in", "in: 2"), 3);
+    assert_eq!(tray.get(&two).map(|q| q.like.clone()), Some(vec![one.clone()]));
+    let tray = says(&tray, &two, false, "", 4);
+    let third = Ask { unlike: "One is not two".into(), ..plan("A single copy then", "in: 1") };
+    let said = asking::hold(&tray, &third, 5);
+    assert!(
+        matches!(&said, Held::Refused(why) if why.contains(&format!("no {} times", asking::MOST_NOES))),
+        "{said:?}"
+    );
+    // For another list of the deck it is another question, and both noes stand beside it.
+    let mut later = third.clone();
+    later.does.as_mut().expect("a change").deck = "p2".into();
+    let (tray, id) = held(&tray, &later, 6);
+    assert_eq!(tray.get(&id).map(|q| q.like.clone()), Some(vec![one, two]));
+    // So with words alone.
+    let (tray, one) = held(&Tray::of("d"), &ask("The red Harbour goes before the Moth"), 1);
+    let tray = says(&tray, &one, false, "", 2);
+    let (tray, two) = held(&tray, &Ask { unlike: "x".into(), ..ask("The blue Harbour goes before the Moth") }, 3);
+    let tray = says(&tray, &two, false, "", 4);
+    let third = Ask { unlike: "x".into(), ..ask("The green Harbour goes before the Moth") };
+    assert!(matches!(asking::hold(&tray, &third, 5), Held::Refused(_)));
+}
+
+/// The same words without a change and with one: the person is never asked twice, and never says yes to a change they were not shown.
+#[test]
+fn words_alone_and_the_same_words_with_a_change_are_one_question() {
+    // It waits with a change: the bare words are no other question.
+    let (tray, id) = held(&Tray::of("d"), &plan(CLAIM, "in: 3"), 1);
+    assert!(matches!(asking::hold(&tray, &ask(CLAIM), 2), Held::Waits(_, same, _) if same == id));
+    // It waits as words: the one with the change takes its place, and what was found with it.
+    let more = Ask { pro: vec![point("Found first")], outside: vec!["a page".into()], ..ask(CLAIM) };
+    let (tray, bare) = held(&Tray::of("d"), &more, 1);
+    let (tray, id) = held(&tray, &plan(CLAIM, "in: 3"), 2);
+    assert_eq!(tray.open().iter().map(|q| &q.id).collect::<Vec<_>>(), [&id]);
+    assert_eq!(tray.get(&bare).map(Question::state), Some(State::Dropped));
+    let q = tray.get(&id).expect("there");
+    assert!(q.pro.iter().any(|p| p.text == "Found first") && q.outside == ["a page"], "{q:?}");
+    // A yes to the words is none to a change nobody was shown.
+    let (tray, bare) = held(&Tray::of("d"), &ask(CLAIM), 1);
+    let yes = says(&tray, &bare, true, "", 2);
+    held(&yes, &plan(CLAIM, "in: 3"), 3);
+    // A no to the words is a no to the change they stood for.
+    let no = says(&tray, &bare, false, "", 2);
+    assert_eq!(asking::hold(&no, &plan(CLAIM, "in: 3"), 3), Held::Answered(State::No, bare));
+}
+
+/// A yes counts for what was shown, wherever more is brought: here, or by a sync from a device that had not heard of it.
+#[test]
+fn a_yes_counts_for_what_was_shown_and_nothing_else() {
+    let (tray, id) = held(&Tray::of("d"), &plan(CLAIM, "in: 3"), 1);
+    let more = Ask { con: vec![point("It lost since")], ..plan(CLAIM, "in: 3") };
+    let Held::Waits(elsewhere, _, true) = asking::hold(&tray, &more, 5) else { panic!("it waits") };
+    let yes = says(&tray, &id, true, "Yes", 9);
+    let both = tray::join(&yes, &elsewhere);
+    let q = both.get(&id).expect("there");
+    assert_eq!((q.state(), both.open().len()), (State::Open, 1));
+    let lapsed = q.lapsed().expect("a yes that counts no more");
+    assert_eq!(lapsed.words, "Yes");
+    assert_eq!(telling::known(&both).expect("told").matches("said yes").count(), 0);
+    // Said again to what stands now, it counts; and a sync of the older file changes nothing about it.
+    let again = says(&both, &id, true, "", 20);
+    assert_eq!(tray::join(&yes, &again).get(&id).map(Question::state), Some(State::Yes));
+    // What was found after a yes was given does not come in by asking again: it has its answer.
+    assert!(matches!(asking::hold(&yes, &more, 30), Held::Answered(State::Yes, _)));
+    // A no holds whatever was found since.
+    let no = tray::join(&says(&tray, &id, false, "", 9), &elsewhere);
+    assert_eq!((no.get(&id).map(Question::state), no.open().len()), (Some(State::No), 0));
+    // Nor does a yes count that was written into the file with another print, or none.
+    for to in ["", "0f"] {
+        let text = tray::encode(&yes).expect("written");
+        let print = q.lapsed().map(|e| e.to.clone()).expect("its print");
+        let forged = tray::read(&text.replace(&print, to)).expect("read");
+        assert_eq!(forged.get(&id).map(Question::state), Some(State::Open), "{to}");
+    }
+}
+
+/// A phone's letter that comes twice is taken once, though the person took it back between.
+#[test]
+fn a_letter_that_comes_twice_is_no_second_answer() {
+    let (tray, id) = held(&Tray::of("d"), &plan(CLAIM, "in: 3"), 1);
+    let print = tray.get(&id).expect("there").print();
+    let phone = Here { now: 5, on: "phone-1", via: "phone" };
+    let yes = asking::answer(&tray, &id, &print, true, "", &phone).expect("taken");
+    assert!(asking::answer(&yes, &id, &print, true, "", &phone).is_err());
+    let back = asking::take_back(&yes, &id, &DESK).expect("taken back");
+    let twice = asking::answer(&back, &id, &print, true, "", &phone);
+    assert!(twice.as_ref().is_err_and(|why| why.contains("Read it once more")), "{twice:?}");
+    says(&back, &id, true, "", 2_000);
+}
+
+/// What did not come from asking is no question: nobody is shown it, and nothing is made of it.
+#[test]
+fn an_entry_whose_id_is_not_its_own_is_none() {
+    let (tray, id) = held(&Tray::of("d"), &plan(CLAIM, "in: 3"), 1);
+    let yes = says(&tray, &id, true, "", 2);
+    let text = tray::encode(&yes).expect("written");
+    for (from, to) in
+        [(id.as_str(), "q-1"), ("\"key\":\"in: 3\"", "\"key\":\"in: 9\""), ("worth playing", "worth losing")]
+    {
+        let odd = tray::read(&text.replace(from, to)).expect("read");
+        assert_eq!((odd.all().count(), odd.open().len(), telling::known(&odd)), (0, 0, None), "{from}");
+        // It is not thrown away either: a later version may know it.
+        assert_eq!(tray::join(&odd, &Tray::of("d")).questions.0.len(), 1);
+    }
+}
+
+/// What this device does is by its own record, and never by what a file that came from elsewhere says.
+#[test]
+fn only_the_device_that_took_a_yes_does_it() {
+    let (tray, id) = held(&Tray::of("d"), &plan(CLAIM, "in: 3"), 1);
+    let yes = says(&tray, &id, true, "", 5);
+    let q = yes.get(&id).expect("there");
+    let none = Doing::default();
+    assert!(!none.does("d", q) && !none.undoes("d", &id));
+    let mine = none.took("d", q);
+    assert!(mine.does("d", q) && !mine.does("another", q));
+    // A yes that no longer stands as it was given is not done, nor one given again elsewhere.
+    let back = asking::take_back(&yes, &id, &Here { now: 6, on: "desk-2", via: "desk" }).expect("taken back");
+    assert!(!mine.does("d", back.get(&id).expect("there")));
+    let again = says(&back, &id, true, "", 7);
+    assert!(!mine.does("d", again.get(&id).expect("there")));
+    // Done once: not again, and undone when it is taken back here.
+    let done = mine.done("d", &id, &["plan-1".into()]);
+    assert!(!done.does("d", q) && !done.undoes("d", &id));
+    let undo = done.back("d", &id);
+    assert!(undo.undoes("d", &id));
+    assert_eq!(undo.of("d", &id).map(|t| t.made.clone()), Some(vec!["plan-1".to_string()]));
+    // What could not be undone still stands, and can be tried again.
+    assert_eq!(
+        undo.failed("d", &id, "It was changed since").of("d", &id).map(|t| t.stands.as_str()),
+        Some(doing::STUCK)
+    );
+    assert!(undo.failed("d", &id, "").undoes("d", &id));
+    assert_eq!(undo.over("d", &id), none);
+    // What failed waits for the person; what was never done has nothing to undo.
+    let failed = mine.failed("d", &id, "The deck has changed");
+    assert!(failed.does("d", q) && !failed.back("d", &id).undoes("d", &id));
+    // A yes that lapsed and was said again does not make the same change twice, and keeps what was made.
+    let more = Ask { con: vec![point("It lost since")], ..plan(CLAIM, "in: 3") };
+    let Held::Waits(elsewhere, ..) = asking::hold(&tray, &more, 5) else { panic!("it waits") };
+    let again = says(&tray::join(&yes, &elsewhere), &id, true, "", 20);
+    let kept = done.took("d", again.get(&id).expect("there"));
+    assert!(kept.did("d", &id) && !kept.does("d", again.get(&id).expect("there")));
+    assert_eq!(kept.of("d", &id).map(|t| t.made.len()), Some(1));
+    // One that could not be undone and is wanted after all is looked at again, with what it had made.
+    let wanted = undo.failed("d", &id, "").took("d", q);
+    assert!(wanted.does("d", q) && wanted.of("d", &id).is_some_and(|t| t.made.len() == 1));
+    assert_eq!((done.without("d"), done.without("another")), (none.clone(), done.clone()));
+    // Nothing is due for a no, for words, or for a yes that lapsed.
+    let no = says(&tray, &id, false, "", 5);
+    assert_eq!(none.took("d", no.get(&id).expect("there")), none);
+    let (words, bare) = held(&Tray::of("d"), &ask(CLAIM), 1);
+    assert_eq!(none.took("d", says(&words, &bare, true, "", 5).get(&bare).expect("there")), none);
+    let text = doing::encode(&done).expect("written");
+    assert_eq!((doing::read(&text), doing::read("{"), doing::PATH), (Some(done), None, "run/questions.json"));
 }
 
 #[test]
@@ -151,16 +338,19 @@ fn asking_again_while_it_waits_adds_what_is_new_and_asks_once() {
         outside: vec!["a page".into()],
         ..ask(CLAIM)
     };
-    let Held::Waits(tray, same) = asking::hold(&tray, &more, 8) else { panic!("it waits") };
+    let Held::Waits(tray, same, true) = asking::hold(&tray, &more, 8) else { panic!("it waits") };
     let q = tray.get(&id).expect("there");
     assert_eq!((same.as_str(), tray.all().count(), q.con.len(), q.con[1].at), (id.as_str(), 1, 2, 8));
     assert_eq!(q.outside, ["a page"]);
     // An answer given to what was shown before is no answer to this.
     let late = asking::answer(&tray, &id, &before, true, "", &DESK);
-    assert!(late.as_ref().is_err_and(|why| why.contains("More was found")), "{late:?}");
+    assert!(late.as_ref().is_err_and(|why| why.contains("Read it once more")), "{late:?}");
     // There is an end to it, which asks nothing of anybody.
     let flood: Vec<Point> = (0..50).map(|n| point(&format!("point {n}"))).collect();
-    let Held::Waits(tray, _) = asking::hold(&tray, &Ask { pro: flood, ..ask(CLAIM) }, 9) else { panic!("it waits") };
+    let said = asking::hold(&tray, &Ask { pro: flood, ..ask(CLAIM) }, 9);
+    let told = telling::held(&tray, &said);
+    let Held::Waits(tray, _, false) = said else { panic!("not all of it fitted") };
+    assert!(told.contains("not all of yours is with it"), "{told}");
     assert_eq!(tray.get(&id).expect("there").pro.len(), asking::MOST_POINTS);
 }
 
@@ -179,32 +369,25 @@ fn a_tray_is_never_more_than_a_person_would_read() {
     held(&says(&tray, &first, true, "", 100), &one_more, 101);
 }
 
+/// What came of an answer stands under it with the device it was on, a failure and an undoing too.
 #[test]
-fn an_answer_can_be_taken_back_and_what_it_did_is_owed_its_undoing() {
+fn what_came_of_an_answer_is_written_with_the_device() {
     let (tray, id) = held(&Tray::of("deck-1"), &plan(CLAIM, "in: 3"), 5);
-    let owed = |tray: &Tray| tray.get(&id).expect("there").owed();
-    assert_eq!(owed(&tray), None);
+    let last = |tray: &Tray| tray.get(&id).and_then(Question::became).cloned().expect("written");
     let yes = says(&tray, &id, true, "", 9);
-    assert_eq!(owed(&yes), Some(Owed::Do));
+    assert!(yes.get(&id).expect("there").became().is_none());
     assert!(asking::answer(&yes, &id, &yes.get(&id).expect("there").print(), false, "", &DESK).is_err(), "answered");
-    let done = asking::became(&yes, &id, &Became::Done(vec!["plan-1".into()]), 10);
-    assert_eq!(
-        (owed(&done), done.get(&id).and_then(Question::done).map(|e| e.made.clone())),
-        (None, Some(vec!["plan-1".into()]))
-    );
-    // Nothing is owed: nothing more is written.
-    assert_eq!(asking::became(&done, &id, &Became::Done(Vec::new()), 11), done);
+    let done = asking::became(&yes, &id, &Became::Done(vec!["plan-1".into()]), &Here { now: 10, ..DESK });
+    let e = last(&done);
+    assert_eq!((e.kind.as_str(), e.on.as_str(), e.made), (tray::DONE, "desk-1", vec!["plan-1".to_string()]));
+    assert_eq!(done.get(&id).map(Question::state), Some(State::Yes));
     let back = asking::take_back(&done, &id, &DESK).expect("taken back");
-    assert_eq!((back.get(&id).map(Question::state), owed(&back)), (Some(State::Open), Some(Owed::Undo)));
+    assert_eq!(back.get(&id).map(Question::state), Some(State::Open));
     assert!(asking::take_back(&back, &id, &DESK).is_err(), "nothing to take back");
-    let undone = asking::became(&back, &id, &Became::Undone, 2_000);
-    assert_eq!(owed(&undone), None);
-    // And yes again does it again.
-    assert_eq!(owed(&says(&undone, &id, true, "", 3_000)), Some(Owed::Do));
-    // What failed says why, and is not tried again and again.
-    let failed = asking::became(&yes, &id, &Became::Failed("The deck has changed".into()), 10);
-    assert_eq!((owed(&failed), failed.get(&id).map(Question::state)), (None, Some(State::Yes)));
-    assert_eq!(failed.get(&id).and_then(|q| q.events.last()).map(|e| e.words.as_str()), Some("The deck has changed"));
+    let stuck = asking::became(&back, &id, &Became::Failed("The plan was\nchanged since".into()), &DESK);
+    assert_eq!((last(&stuck).kind.as_str(), last(&stuck).words.as_str()), (tray::FAILED, "The plan was changed since"));
+    let undone = asking::became(&stuck, &id, &Became::Undone, &Here { now: 2_000, ..DESK });
+    assert_eq!((last(&undone).kind.as_str(), undone.get(&id).map(Question::state)), (tray::UNDONE, Some(State::Open)));
 }
 
 /// The person changed the clock, or two devices disagree on the time: what was said last still stands last.
@@ -239,7 +422,7 @@ fn what_is_put_off_comes_last_and_what_settled_itself_is_not_asked() {
     assert!(asking::answer(&dropped, &one, &print, true, "", &DESK).is_err());
     assert!(asking::later(&dropped, &one, &DESK).is_err());
     // Asked again, it waits again: nobody has answered it.
-    let Held::Waits(again, _) = asking::hold(&dropped, &ask("The Harbour goes"), 1_200) else { panic!("it waits") };
+    let Held::Waits(again, ..) = asking::hold(&dropped, &ask("The Harbour goes"), 1_200) else { panic!("it waits") };
     assert_eq!(again.get(&one).map(Question::state), Some(State::Open));
     // The person's word is never dropped.
     let said = says(&tray, &two, false, "", 1_300);
@@ -270,11 +453,12 @@ fn trays_of_several_devices_are_one_in_any_order() {
             let tray = &devices[at];
             let claim = claims[usize::try_from(next(3)).expect("small")];
             let id = tray::id(claim, None);
-            let went = match next(6) {
+            let went = match next(7) {
+                6 => Some(asking::became(tray, &id, &Became::Failed(on.into()), &here)),
                 0 | 1 => {
                     let more = Ask { pro: vec![point(&format!("{on}{}", next(3)))], ..ask(claim) };
                     match asking::hold(tray, &more, here.now) {
-                        Held::New(tray, _) | Held::Waits(tray, _) => Some(tray),
+                        Held::New(tray, _) | Held::Waits(tray, ..) => Some(tray),
                         _ => None,
                     }
                 }
@@ -319,14 +503,42 @@ fn one_change_asked_on_two_devices_is_answered_once() {
     let (desk, id) = held(&Tray::of("d"), &plan("Side the Harbour in", "in: 3"), 1);
     let (phone, _) = held(&Tray::of("d"), &plan("Bring three of the Harbour", "in: 3"), 2);
     let both = tray::join(&desk, &phone);
-    assert_eq!(both.open().len(), 2);
-    assert!(says(&both, &id, false, "", 3).open().is_empty());
+    assert_eq!((both.all().count(), both.open().len()), (2, 1), "one of the two is shown");
+    let other = both.all().find(|q| q.id != id).expect("there").id.clone();
+    for yes in [true, false] {
+        let said = says(&both, &id, yes, "", 3);
+        assert!(said.open().is_empty());
+        let print = said.get(&other).expect("there").print();
+        assert!(asking::answer(&said, &other, &print, !yes, "", &DESK).is_err(), "it was answered");
+    }
+    // Answered on both before they met, one way and the other: the no stands on every device.
+    let (yes, no) = (says(&desk, &id, true, "", 9), says(&phone, &other, false, "Not three.", 3));
+    let both = tray::join(&yes, &no);
+    assert!(both.all().all(|q| both.state(q) == State::No));
+    let said = asking::hold(&both, &plan("Three of the Harbour, then", "in: 3"), 20);
+    assert_eq!(said, Held::Answered(State::No, both.all().next().expect("there").id.clone()));
+    assert!(telling::held(&both, &said).contains("Not three."));
+    // Taken back, all of it waits again, once.
+    let back = asking::take_back(&both, &id, &DESK).expect("taken back");
+    assert_eq!(back.open().len(), 1);
+}
+
+/// What one device read outside the app was read outside, though another found the same words within.
+#[test]
+fn what_was_read_outside_stays_so() {
+    let outside = |outside| Ask { pro: vec![Point { outside, ..point("Lost in 3 of 4") }], ..ask(CLAIM) };
+    let (mine, id) = held(&Tray::of("d"), &outside(false), 1);
+    let (theirs, _) = held(&Tray::of("d"), &outside(true), 2);
+    let read = |tray: &Tray| tray.get(&id).expect("there").pro.iter().map(|p| p.outside).collect::<Vec<_>>();
+    assert_eq!((read(&tray::join(&mine, &theirs)), read(&tray::join(&theirs, &mine))), (vec![true], vec![true]));
+    let Held::Waits(again, ..) = asking::hold(&mine, &outside(true), 3) else { panic!("it waits") };
+    assert_eq!(read(&again), [true]);
 }
 
 #[test]
 fn it_is_read_as_it_was_written_and_a_newer_versions_words_are_kept() {
     let (tray, id) = held(&Tray::of("deck-1"), &plan(CLAIM, "in: 3"), 5);
-    let tray = asking::became(&says(&tray, &id, true, "Yes.", 9), &id, &Became::Done(vec!["x".into()]), 10);
+    let tray = asking::became(&says(&tray, &id, true, "Yes.", 9), &id, &Became::Done(vec!["x".into()]), &DESK);
     let text = tray::encode(&tray).expect("written");
     assert_eq!(tray::read(&text), Some(tray.clone()));
     // Something a later version says became of it, and a field it has.
@@ -356,8 +568,21 @@ fn the_stored_words_never_change() {
         (tray::FAILED, "failed"),
         (tray::UNDONE, "undone"),
     ];
+    let stands = [
+        (doing::DUE, "due"),
+        (doing::DONE, "done"),
+        (doing::FAILED, "failed"),
+        (doing::BACK, "back"),
+        (doing::STUCK, "stuck"),
+    ];
+    assert!(stands.iter().all(|(kind, stored)| kind == stored), "{stands:?}");
     assert!(kinds.iter().all(|(kind, stored)| kind == stored), "{kinds:?}");
     assert_eq!(tray::words("The Harbour's not (yet) a 3-of!"), ["harbour", "s", "not", "yet", "3", "of"]);
+    // What tells two claims apart is a word of its own.
+    for (one, other) in [("3 > 2", "3 < 2"), ("-1 to it", "+1 to it"), ("1.5 a turn", "15 a turn"), ("a > b", "a b")] {
+        assert_ne!(tray::words(one), tray::words(other), "{one}");
+    }
+    assert_eq!(tray::words("1,500 \u{2212}2 x-ray 1/2"), ["1500", "-", "2", "x", "ray", "1", "/", "2"]);
     assert_eq!(tray::id("The Harbour goes", None), "q-09ba415af718d23442fc");
     let does = plan("x", "in: 3").does;
     assert_eq!(tray::id("The Harbour goes", does.as_ref()), "q-cc47b49505aa5bfe0ad6");
@@ -399,7 +624,7 @@ fn a_report_and_ai_are_told_what_stands() {
     assert!(lines[1].contains("Moth") && lines[1].contains("the person said no"), "{told}");
     assert!(lines[2].contains("the person said yes, \u{201c}It does.\u{201d}"), "{told}");
     assert!(told.contains("Loom") && !told.contains("Well"), "{told}");
-    assert!(telling::line(tray.get(&three).expect("there")).contains("no answer any more"));
+    assert!(telling::line(&tray, tray.get(&three).expect("there")).contains("no answer any more"));
     let brought = telling::brought(&tray, 20, 60);
     assert_eq!(brought.asked, [two.clone(), three.clone(), four.clone()]);
     assert_eq!((brought.answered, brought.dropped, brought.waiting), (vec![one], Vec::new(), vec![four.clone()]));
@@ -432,7 +657,7 @@ fn a_night_that_asks_the_same_a_hundred_times_asks_once() {
     };
     for n in 0..100 {
         match asking::hold(&tray, &said(n), i64::try_from(n).expect("small")) {
-            Held::New(next, _) | Held::Waits(next, _) => tray = next,
+            Held::New(next, _) | Held::Waits(next, ..) => tray = next,
             Held::Alike(_) => {}
             other => panic!("{other:?}"),
         }

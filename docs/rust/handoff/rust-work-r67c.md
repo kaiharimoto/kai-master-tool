@@ -476,19 +476,29 @@ Done for tonight; r76b reads d954b2f87a. The whole of neue-pages was not run on 
 
 # 126, the question tray (from 30 December; `docs/harness/EARLY.md`)
 
-**The form** is `neue-core/src/ai/questions/`: `tray` (what is kept, `ai/questions/<deck>.json`), `asking` (in, and answered), `telling` (what Ai and
-a report are told). For the pieces that stand on it:
+**The form** is `neue-core/src/ai/questions/`: `tray` (what is kept, `ai/questions/<deck>.json`), `asking` (in, and answered), `doing` (what an answer does,
+on this device), `telling` (what Ai and a report are told). For the pieces that stand on it:
 
-- **To ask**: `asking::hold(&tray, &Ask {…}, now)`. A change goes in `does` (`Deed`: its kind, what it changes, the change and what stands there now, both
-  in your own form); the tray keeps it and never reads it. Two asks with the same change are one, whatever their words. `by` and `outside` are written
-  by code.
-- **A yes** makes `Question::owed` say `Do`; whoever owns that kind does it and writes `asking::became`. An answer taken back makes it `Undo`. It is
-  asked of the file, so a yes from the phone, or one as the app closed, is not lost.
+- **To ask**: `asking::hold(&tray, &Ask {…}, now)`. A change goes in `does` (`Deed`): its kind, what it changes (`of`), the change and what stands there now
+  in your own form, the deck's print, and `key`, **what it comes to** (cards, counts, plan, scope), the same for every way of writing it. By kind, `of` and
+  `key` two changes are one. `by`, `outside` and the deck are the run's to say, never a model's.
+- **To do**: a row in `neue-pages/src/tray/deeds.rs`. It compares `was`, `deck` and `key` (worked out again from `data`) with what stands, and fails in words
+  where they differ. Its undoing is given what it made.
 - **A report and a goal** ask `telling::brought(&tray, from, to)`.
-- **Only the person answers**: `answer`, `take_back` and `later` get a law with the window's half. Not Claude at the desk either: a yes is written as
-  confirmed by the person.
 
-Decided: a no stands for good, and nothing in code opens it again, a proof neither; the person can take it back. Other words for a question that was
-answered are held only with Ai's own word on how it differs, which the person is shown. Thirty wait at most, a deck; more are refused and said. A
-copy of a deck takes no questions with it. Kotlin syncs the file as any other under `ai/`, the newer over the older; it never writes one.
-The lane `ai-words` moves by it (the deck's list of files): written with the last commit.
+**The file shows, and sets nothing going** (the lead, 30 December). A yes is carried out on the device where it was pressed, at once, by that device's own
+record (`ai/run/questions.json`: no sync, no backup). What came of it stands under the question with the device's name. A yes that came by a sync does
+nothing here and gives nothing to press. What this device did is undone when the person takes the yes back here, or says no here; after a no from another
+device it is theirs to press.
+
+**A yes counts for what was shown**, by its print, wherever more is brought: then it is asked again, with what is new. A no counts whatever is found. The
+person's last word is in the print, so a letter that comes twice is taken once.
+
+**A no is never asked again**: the same words in other signs or capitals, with words put to them or left out, or the same change under any words. *Not*, *no*
+and the like make a claim another. Another change of the same thing is held with the no beside it; after two noes, for one list of the deck, no more.
+A claim in quite other words with no change to compare is another question to the code: only Ai's word and the person see that it is not.
+
+Decided: thirty wait at most, a deck. A copy of a deck takes no questions with it. A backup put back is joined with what is there, so a no since then holds.
+A run about no saved deck holds nothing and is told so. A crew over several decks asks about the open one. An entry whose id is not made of what it asks is
+left in the file and shown to nobody. **Kotlin** never writes the file, syncs it as any other, and leaves it when a deck is deleted or everything forgotten.
+Lanes that move by it, written with the last commit: `ai-words`, and by the tools `--test tools`.
