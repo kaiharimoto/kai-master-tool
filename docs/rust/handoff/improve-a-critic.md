@@ -718,4 +718,9 @@ line in each app they pass with. The lead takes both commits as B1414. `neue-run
 B1417 (`dbbd2d5724`, a sync that cannot read what it last agreed ends there): **yes**. `sync-held-at-its-end.patch` beside this note, one commit over
 it, holds each of its files as the sync ends, at two moments: five of the 40 lose an edit or a deletion before the mend, none after it.
 
+**30 December, the builds for after the switch.** Yes: the release that refuses itself, `62ba091bb1` on `release-prep/security` (95 cases, 71 planted
+mistakes, and probes of my own); Claude's seat, `9a94a209ff`, `e3c4c2d2ae` and `759d379f0c`. Not yet: Claude's seat, `0d632c401b` and `a865940004`, with two
+musts; the lint rules' form, `a7abd6f761`, with three: what a run proves is not an entry's words, a card's name inside a longer one, and a stop by a proof that
+is gone. A sync by an app that only carries the rules' file loses none: 1,499 plays in chance order, 18,083 rules made. An older backup put back there does.
+
 Expected: nothing.
