@@ -247,3 +247,32 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - The column beside the table (`chrome.rs`, `beside`) sets its words no larger than it has room for (B1241). *End turn* on a phone lying down: B1257.
 - Played again on 26 December, after the kept steps, the drag and B1258: 22 duels between the Rust app and neue-v1.3.6, each hosting 11, 2,624
   steps, none at fault; and 280 more duels of the seven old releases (numbers 201 to 240), 26,341 steps, read alike by both of today's apps.
+
+## Entry 131: whether a night made Ai play better
+
+- **The form** is `neue-core/src/duel/matches/series/nights.rs` (what is kept and how it is judged) and `night_rest.rs` (when it
+  may be played), with `neue-core/tests/nights.rs` and `night_rest.rs`. What it keeps is `ai/brain/<deck>/nights.json`, one
+  file a deck, and the switch `ai/brain/nights.json`.
+- **For the morning report and the goals.** `nights::read` gives a deck's `Nights`. `last()` is the last answer: `says()` is
+  better, worse or not shown, `words()` says it with its count and its range, `came` and `went` are the lines that changed, and
+  `losses` are the games lost by opponent and turn, each with its seed, its opener and its place in the match, so it can be dealt again.
+  Those hands may be studied: no later run ever plays them.
+- **What is compared.** The app's own search reads the lines a run proved (`Play.check`) and nothing else of a playbook. So a
+  night that brought principles alone has nothing to play, and that is no answer about it. This is the search with the lines
+  against the search with the lines before; it is not Ai itself, and no model is asked.
+- **What it is held against** is what was known when the last night was judged, or at the first look at the deck. A deck
+  changed since is begun with anew: its lines were proved on the other version, so a night of it would weigh the edit.
+- **The answer** is of 48 deals (24 seeds, both openers), each a best of three played by both. Better or worse only where the whole
+  exact 95 % range of the deals that differed lies on one side of even: six to nothing is the least. Declared before the
+  first, judged once.
+- **When.** Ten minutes without a hand on the app, a round of the decks an hour, one deck at a time, one thread. Not beside
+  what `restartBlockers` names, but for the few of `guard.rs`'s `BESIDE` (an open Lounge would else keep it from ever playing).
+  A deal is stopped after three looks, a quarter of a minute, at other programs taking two processors or 35 % of a small computer,
+  and played again after three quiet minutes. What cannot be read counts as heavy.
+- **Decided here, the smaller choice each time.** On until the person says no. Kept on this device alone and in no backup, as
+  `playbook-series.json` beside it. Not in the memory guard's list, which is Kotlin's: a restart costs a deal. Android and a friend's
+  browser play none. Where it is shown is Test scores, after the playbook's series.
+- **Left out.** A laptop on its battery is not told from one on the mains, and a game that asks the graphics chip for more than
+  the processor is not seen.
+- **Still to do.** Laying it on the referee's patches, which change how both play and so nothing here: a run is
+  declared under the search's name and the app's version, and another version of either begins it anew. And the second half: a seat of Ai against Ai on a plan's command-line app.

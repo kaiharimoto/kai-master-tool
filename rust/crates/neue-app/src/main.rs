@@ -17,6 +17,7 @@ mod keys;
 mod last_resort;
 mod launch;
 mod left_tunnel;
+mod load;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -809,6 +810,7 @@ impl App {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
                 }
+                self.host.quiet();
                 self.ask_frame();
                 return;
             }
@@ -901,6 +903,7 @@ fn hosted(
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();
     host.app.memory = Some(Arc::new(crashes::health));
+    host.app.load = Some(Arc::new(load::read));
     let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.
@@ -1599,7 +1602,8 @@ mod tests {
             "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
-            "self.again |= self.host.guard(guard, &memory);",
+            "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
+            "host.app.load = Some(Arc::new(load::read));",
             "self.again |= self.host.start_again(guard, memory::read);",
             "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",

@@ -31,6 +31,7 @@ use neue_core::duel::mapper::train::trainer::Found;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
+use neue_core::duel::matches::series::night_rest::Load;
 use neue_core::duel::matches::series::series_compare::SeriesOpponent;
 use neue_core::duel::search::ladder::bench;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -54,6 +55,7 @@ use neue_kit::fonts::Fonts;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::{self, Examines, Exams, Sitting};
+use neue_pages::ai::nights::NightRuns;
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands, hearing};
 use neue_pages::desk::{Button, Input};
@@ -930,6 +932,43 @@ fn nothing_that_goes_on_is_cut_short() {
     tried.dedup();
     assert_eq!(tried, waits_for().collect::<Vec<_>>(), "each of the list, in its order");
     assert!(Desk::new().left_alone(), "with nothing going on it starts again");
+}
+
+/// A deck's night is begun by the minute only where nobody is there and nothing is at work that changes what Ai knows or needs the
+/// processor: a Lounge left open does not keep it away, and neither does what comes and goes over the network.
+#[test]
+fn a_decks_night_is_begun_beside_light_work_alone() {
+    // It goes round the decks once it may begin, and not before.
+    let begins = |desk: &mut Desk, minutes: i64| {
+        let quiet = Load { others: 0.0, cores: 8 };
+        desk.app().load = Some(Arc::new(move || Some(quiet)));
+        let now = desk.host.now();
+        desk.host.app.ambient.input(now - minutes * 60_000);
+        desk.host.quiet();
+        desk.app().held::<NightRuns>().is_some_and(|nights| nights.round().is_some())
+    };
+    let mut desk = Desk::new();
+    assert!(!begins(&mut desk, 9), "somebody was there");
+    assert!(begins(&mut desk, 10));
+    let mut beside = Vec::new();
+    for (name, starts) in BEGUN {
+        let mut desk = Desk::new();
+        starts(&mut desk);
+        if begins(&mut desk, 10) {
+            beside.push(name);
+        }
+    }
+    beside.dedup();
+    let light = [
+        "a duel over the network",
+        "the Lounge is open",
+        "a backup",
+        "a sync",
+        "your site being updated",
+        "an update downloading",
+        "unsaved changes to the deck",
+    ];
+    assert_eq!(beside, light);
 }
 
 // ---- held to Kotlin's list ---------------------------------------------------------------------------------------------

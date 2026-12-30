@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use neue_core::ai::held::Standing;
 use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
+use neue_core::duel::matches::series::night_rest::Load;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::model::unknown_card;
@@ -52,6 +53,9 @@ pub trait Held: Any {
     where
         Self: Sized;
 }
+
+/// What reads the other programs' work; none where it could not be read just now.
+pub type Loads = Arc<dyn Fn() -> Option<Load> + Send + Sync>;
 
 /// What takes a file by its name and what it holds, and whether it did.
 type Takes = fn(&mut App, &str, &[u8]) -> bool;
@@ -191,6 +195,9 @@ pub struct App {
     pub meter: Option<FrameMeter>,
     /// The memory of the app and of the computer in words, where a window reads it.
     pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
+    /// What the other programs take of the computer now, where a window can read it: what plays by night asks it, and none plays
+    /// where nothing answers.
+    pub load: Option<Loads>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// Held while a guide book is read, changed and written (`BookLocks`): an agent's write taken back on another thread and a
@@ -345,6 +352,7 @@ impl App {
             start_again: false,
             meter: None,
             memory: None,
+            load: None,
             waker: Waker::default(),
             taking: None,
             waits: Waits::default(),

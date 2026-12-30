@@ -599,11 +599,13 @@ pub fn hear(app: &mut App) -> bool {
     let exams = super::exams::hear(app);
     let ladder = super::ladder::hear(app);
     let series = super::playbook_series::hear(app);
+    let nights = super::nights::hear(app);
     let listed = super::crew::listed::hear(app);
     listed
         || exams
         || ladder
         || series
+        || nights
         || campaigns
         || lab
         || run

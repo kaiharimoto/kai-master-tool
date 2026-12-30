@@ -202,6 +202,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     (
+        "neue-pages/src/ai/nights.rs",
+        1,
+        "for another program to be done with the computer, a look each five seconds, while a deck's night is under way",
+    ),
+    (
         "neue-pages/src/art_library.rs",
         3,
         "between two requests, no faster than the site allows; for a network that is away; and between two tellings of what \
