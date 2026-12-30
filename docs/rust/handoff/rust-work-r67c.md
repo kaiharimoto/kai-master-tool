@@ -529,7 +529,7 @@ question). *Taint means Keep* stands as it is until this is joined.
   proved it: …", their ledger records made on the deck as it is; the rest is one question (`crew-write`), whose yes is the person's Keep and whose no takes it
   out. What the app kept the person can take back in the review. A no holds for the words, and for what `hand_odds` was asked behind them. Decided in the review, it is not
   asked any more. The twenty are counted a conversation and a deck, guide and lines together; a line has none today.
-- **A line is always a question**: an effect no test has looked at proves nothing (reviewer B), and Rust runs no script's tests yet. The question says what the engine found.
+- **A line is always a question**: an effect no test has looked at proves nothing (reviewer B), and neither app runs a script's tests. The question says what the engine found.
 - To come: the app's own form told to Ai as it writes, and a taking back in the review remembered after that review is cleared.
 - **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
   profile's own Hold, Heavy Swarm's drafts (its two advisors stay).

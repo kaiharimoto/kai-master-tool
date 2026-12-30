@@ -1,8 +1,8 @@
 //! What Ai wrote after reading outside the app (kai's second answer, IMPROVEMENTS 126): the app keeps by itself what it can prove whole
 //! ([`proven_alone`]), and the rest of a write is one question. A yes keeps it, by the function the person's own Keep calls; a no takes it out again.
 //!
-//! A line is always a question today: it is proven only by effects that a test has looked at ([`own_line`]), and nothing in Rust runs a script's tests
-//! yet. The question says what the engine found.
+//! A line is always a question today: it is proven only by effects that a test has looked at ([`own_line`]), and neither app runs a script's
+//! tests. The question says what the engine found.
 //!
 //! Heavy Swarm's drafts are none of this: two advisors stand there.
 
