@@ -285,6 +285,10 @@ pub(crate) fn gist(r: &Refused) -> String {
 fn in_the_way(app: &mut App, tool: &str, deck: &str, input: &Object) -> Option<String> {
     let word = |key: &str| input.get(key).and_then(Element::content).unwrap_or_default();
     match tool {
+        "playbook_write" if word("run") == "true" => Some(
+            "it was to be run first and written only if its run passed, which is not done from here. Ask for it again."
+                .into(),
+        ),
         "set_siding_plan" => match tools::plan_stands(app, deck, input) {
             Ok(false) => None,
             Ok(true) => Some(format!("there is a plan against {} for that turn now.", word("against"))),

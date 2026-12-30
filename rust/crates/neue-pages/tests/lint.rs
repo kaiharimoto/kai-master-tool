@@ -364,6 +364,9 @@ fn what_comes_back_overwrites_nothing_and_an_agents_waits() {
         "input": { "op": "add", "entry": r.matchup("From an agent", FOE) } });
     rule.refuse(false, "playbook:x", &entry.to_string(), true, 5_000);
     rule.refuse(false, "playbook:y", "draft:swarm-1/d-1", true, 5_001);
+    let run = json!({ "tool": "playbook_write", "deck": r.deck, "byItself": true,
+        "input": { "op": "add", "run": true, "entry": r.matchup("To be run", FOE) } });
+    rule.refuse(false, "playbook:z", &run.to_string(), true, 5_002);
     rules.put(&id, rule);
     r.put(&rule::path(&r.deck), &rule::write(&rules).expect("written"));
     r.shows_rules();
@@ -374,10 +377,14 @@ fn what_comes_back_overwrites_nothing_and_an_agents_waits() {
     assert!(r.read(&format!("playbooks/{}.json", r.deck)).is_none(), "an agent's words wait for their press");
     let three: Vec<String> =
         r.rules(&r.deck).rule(&id).expect("it").to_put_back().iter().map(|(_, x)| x.held.clone()).collect();
-    assert_eq!(three.len(), 3, "each is there still");
+    assert_eq!(three.len(), 4, "each is there still");
     let at = |what: &str| three.iter().position(|held| held.contains(what)).expect("it is there");
     r.press(&format!("ai:rule:back:0:{}", at("draft:")));
     assert!(r.w.mentions("Keep it in the campaign"), "{:?}", r.w.said());
+    // One that was to be run first is never written unrun.
+    r.press(&format!("ai:rule:back:0:{}", at("To be run")));
+    assert!(r.w.mentions("it was to be run first and written only if its run passed"), "{:?}", r.w.said());
+    assert!(r.read(&format!("playbooks/{}.json", r.deck)).is_none());
     r.press(&format!("ai:rule:back:0:{}", at("From an agent")));
     assert!(r.w.mentions("Written now."), "{:?}", r.w.said());
     assert!(r.read(&format!("playbooks/{}.json", r.deck)).expect("a playbook").contains("From an agent"));
