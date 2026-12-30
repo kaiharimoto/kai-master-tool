@@ -156,8 +156,12 @@ pub trait Engine: Send + Sync {
     fn review(&self, _conversation: &str) -> Option<Vec<CrewWrite>> {
         None
     }
-    /// This desk's own id, which no other device has.
+    /// This desk's own id, which no other device has; none before anything needed one.
     fn desk(&self) -> Option<String> {
+        None
+    }
+    /// The same, made where there is none.
+    fn names_desk(&self) -> Option<String> {
         None
     }
     /// The person deleted `conversation`: its crew stops, and its files go with it, but for the writes that wait.
