@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use neue_ai::crews::carry_on::Answered;
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::crew::crew_carry_on::{self, SPENT};
 use neue_core::ai::crew::run_profile::{self, OVERNIGHT, RunProfile, STUDY};
@@ -105,12 +106,15 @@ fn a_night_is_judged_by_what_is_proven_and_not_by_what_it_says() {
         // One piece of work at each request that is not the answer to a tool.
         match works.fetch_add(1, Ordering::SeqCst) {
             0 if !body.contains("\"name\":\"goal\"") => panic!("it is offered there"),
-            0 => Says::Calls(
-                "goal",
-                leaked(format!(
-                    r#"{{"action":"suggest","deck_id":"{deck}","why":"Every match has a second game.","proves":[{{"kind":"siding","about":"siding","count":2}}]}}"#
-                )),
-            ),
+            // Of another deck's goals nothing is said here.
+            0 => {
+                let says = |deck: &str, count: i32| {
+                    leaked(format!(
+                        r#"{{"action":"suggest","deck_id":"{deck}","why":"Every match has a second game.","proves":[{{"kind":"siding","about":"siding","count":{count}}}]}}"#
+                    ))
+                };
+                Says::Both([("goal", says("another", 1)), ("goal", says(&deck, 2))])
+            }
             // It proves one, then the same one again, then lowers what it is measured by, and then proves the other.
             1 | 2 => sided(&deck, "Lamps"),
             3 => sided(&deck, "Bells"),
@@ -263,6 +267,30 @@ fn a_study_and_a_chat_have_no_goals_of_a_nights() {
     assert!(refused, "it is refused there");
     // Later ones hold its own call.
     assert_eq!(asked.lock().expect("held").first(), Some(&false), "and never offered");
+}
+
+/// What went wrong and what the person stopped are over before any goal is asked about, however much is open.
+#[test]
+fn an_error_and_a_stop_end_a_night_at_once() {
+    for (how, why) in [
+        (Answered { failed: true, ..Answered::default() }, crew_carry_on::FAILED),
+        (Answered { stopped: true, ..Answered::default() }, crew_carry_on::STOPPED),
+    ] {
+        let mut room = room(|_, _| {
+            thread::sleep(std::time::Duration::from_secs(20));
+            Says::Words("Late.")
+        });
+        let id = deck(&mut room);
+        let talk = begins(&mut room, overnight(&id));
+        let crews = room.runs.crews().clone();
+        assert!(crews.works_on_goals(&talk));
+        crews.root_answered(&room.runs.window().talks.stored(&talk).expect("it"), how);
+        assert!(crews.budgeted(&talk).is_none(), "{why}");
+        crews.settle();
+        assert_eq!(crews.shown(&talk).expect("a crew").over_why.as_deref(), Some(why));
+        let goal = book(&room, &id).expect("kept").goals[&format!("night:{talk}")].clone();
+        assert_eq!((goal.state.as_str(), goal.tried.len()), (OPEN, 0));
+    }
 }
 
 /// A night that may only read is over once what it reads is nothing new, though it ticks its plan at every answer.
