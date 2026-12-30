@@ -618,6 +618,39 @@ fn what_is_forgotten_is_in_no_review() {
     assert!(get(&w, "USER.md").is_none() && get(&w, PLAYED).is_none());
 }
 
+/// Two of them, one under the other: neither is there once everything is forgotten.
+#[test]
+fn what_is_forgotten_is_in_no_review_under_another() {
+    let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "study");
+    answers(&mut w, &made, 1);
+    let change =
+        |path: &str, what: &str| MemoryChange { path: path.into(), added: vec![what.into()], removed: Vec::new() };
+    let review = |change| Review { before: Vec::new(), changes: vec![change] };
+    talk(&mut w, |talk| {
+        *talk.review.lock().expect("held") = Some(review(change("guides/d.md", "Plan: Hold two back")));
+    });
+    w.settled();
+    put(&w, "USER.md", "- Plays on Fridays\n");
+    common::ai::show(&mut w, common::ai::long(1));
+    w.settled();
+    assert!(w.says("Plays on Fridays") && !w.says("Plan: Hold two back"), "{:?}", w.said());
+    neue_pages::ai::hands::ask_to_forget(&mut w.hands.app);
+    w.settled();
+    press(&mut w, "ai:forget:everything");
+    for _ in 0..3 {
+        w.settled();
+        assert!(!w.has("ai:review:undo-all") && !w.says("Plan: Hold two back"), "{:?}", w.said());
+    }
+    // Nor does it come up once another is kept.
+    talk(&mut w, |talk| {
+        *talk.review.lock().expect("held") = Some(review(change("USER.md", "Plays on Sundays")));
+    });
+    w.settled();
+    press(&mut w, "ai:review:keep");
+    w.settled();
+    assert!(!w.has("ai:review:keep") && !w.says("Plan: Hold two back"), "{:?}", w.said());
+}
+
 /// A study writes days apart: kept with its course, in no lesson's review.
 #[test]
 fn a_studys_playbook_is_kept_with_its_course() {
