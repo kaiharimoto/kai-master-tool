@@ -15,7 +15,7 @@ use std::path::Path;
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::sync::web_dav_store::ROOT;
 
-use crate::folder_place::{MOST, plain};
+use crate::folder_place::{MOST, is_set, plain};
 
 const GONE: &str = "The sync folder can no longer be read. Choose it again in Settings › Data & offline › Device sync.";
 const RENAMED: &str = "The sync folder keeps files by other names than the app gives them. Choose another folder.";
@@ -152,7 +152,10 @@ impl<D: Documents> TreePlace<D> {
     /// The folder at `path` under the app's own, made where `make` and it is missing.
     fn folder(&self, path: &str, make: bool) -> Result<Option<String>, SyncError> {
         let mut at = self.documents.root().map_err(|_| SyncError::said(GONE))?;
-        for name in std::iter::once(ROOT).chain(path.split('/').filter(|part| !part.is_empty())) {
+        // The app's own folder, chosen in place of the one it lies in, is used as it is (LATER 66).
+        let named = self.label.rsplit('/').next() == Some(ROOT);
+        let ours = self.within(&at, |all| is_set(named, &|name| all.get(name).is_some_and(|one| one.folder)))?;
+        for name in Some(ROOT).filter(|_| !ours).into_iter().chain(path.split('/').filter(|part| !part.is_empty())) {
             at = match self.child(&at, name)? {
                 Some(there) if there.folder => there.id,
                 Some(_) => return Err(SyncError::Said(format!("{name} in the sync folder is a file. Remove it."))),

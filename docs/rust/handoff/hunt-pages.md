@@ -263,5 +263,7 @@ Each is a commit with a test that fell without it. What a person sees now, and t
 - **58** The Mapper's training, turned off as it runs, pauses as its own *Pause* pauses it, and can be gone on with.
 - **63** Settings says by Ai's switch that Off stops it too. The studio's picture of that page (`fixtures/ui/settings/ai-connections`) is Kotlin's, with the old words: what is under them is
   judged a line lower there.
+- **66**, the first: the app's own `NeueMasterTool`, chosen for sync in place of the folder it lies in, is met as the set it is, on the desk and by Android's picker, and no second one is made in it. A
+  device that has such a second set by now goes on with it. **Left out**: a WebDAV address that ends in it.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.

@@ -9,13 +9,13 @@
 //!
 //! Rust's own shape, held by `tests/folder_place.rs`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use neue_core::sync::sync::{SyncError, SyncStore};
+use neue_core::sync::sync::{BLOBS, DEVICES, SyncError, SyncStore};
 use neue_core::sync::web_dav_store::ROOT;
 use neue_profile::together::{Ahead, written};
 use neue_profile::{in_its_place, system_words};
@@ -28,6 +28,8 @@ const GONE: &str = "The sync folder is not there any more. Choose it again in Se
 /// `FileFolderStore`.
 pub struct FolderPlace {
     folder: PathBuf,
+    /// Whether what was chosen is the app's own folder and not the one it lies in; none until it was looked at.
+    itself: Cell<Option<bool>>,
     ahead: RefCell<Ahead>,
     /// A word no other device has: of the files it writes ahead there.
     own: String,
@@ -43,13 +45,25 @@ impl FolderPlace {
     /// The place in `folder`, which the person chose.
     #[must_use]
     pub fn new(folder: &Path) -> Self {
-        Self { folder: folder.to_path_buf(), ahead: RefCell::default(), own: own() }
+        Self { folder: folder.to_path_buf(), itself: Cell::new(None), ahead: RefCell::default(), own: own() }
     }
 
     /// Where a file is written before it takes `path`'s place, under a name no other device writes to: another may be at the same
     /// content in the same folder, on a share, and one of two took the other's half-written file.
     fn beside(&self, path: &Path) -> Option<PathBuf> {
         Some(path.with_file_name(format!(".{}.{}{LEFT}", path.file_name()?.to_str()?, self.own)))
+    }
+
+    /// On another device the app's own folder is what the shared one shows, and whoever chose that got a second set inside it, which no other
+    /// device ever met (LATER 66). One that has a second set by now goes on with it.
+    fn is_ours(&self) -> bool {
+        self.itself.get().unwrap_or_else(|| {
+            let has = |name: &str| self.folder.join(name).is_dir();
+            let named = self.folder.file_name().is_some_and(|name| name == ROOT);
+            let ours = is_set(named, &has);
+            self.itself.set(Some(ours));
+            ours
+        })
     }
 
     /// Where `name`'s file is, its parts plain names. Each folder on the way down from the person's own is a real one.
@@ -59,7 +73,8 @@ impl FolderPlace {
             return Err(SyncError::said(GONE));
         }
         let mut at = self.folder.clone();
-        for part in std::iter::once(ROOT).chain(name.split('/')) {
+        let root = Some(ROOT).filter(|_| !self.is_ours());
+        for part in root.into_iter().chain(name.split('/')) {
             if at != self.folder && is_link(&at)? {
                 return Err(SyncError::said(
                     "The app's folder in the sync folder is a link to another place. Remove it.",
@@ -69,6 +84,11 @@ impl FolderPlace {
         }
         Ok(at)
     }
+}
+
+/// Whether a folder is the app's own, by its name, or, called otherwise, by what is in it: the devices' lists and what they name.
+pub(crate) fn is_set(named: bool, has: &dyn Fn(&str) -> bool) -> bool {
+    has(DEVICES) && (named || has(BLOBS)) && !has(ROOT)
 }
 
 /// Refuses a name whose parts are not all plain ones.
