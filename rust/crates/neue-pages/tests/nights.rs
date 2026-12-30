@@ -134,7 +134,7 @@ fn a_night_is_read_once_and_says_what_it_came_to() {
     settles(&mut w);
     for words in [
         "Morning report",
-        "Changed: 2 lines.",
+        "Changed: 2 lines of play.",
         "\u{201c}Lantern into the Harbour\u{201d}",
         "\u{201c}The Moth\u{201d}",
         "name for it",
@@ -269,6 +269,70 @@ fn a_night_that_comes_meanwhile_moves_nothing() {
     assert!(!w.has("ai:nights"), "all were read");
 }
 
+/// *Read it* opens the night that was just made, however soon it is pressed: never the one that was laid out before it.
+#[test]
+fn a_night_just_made_is_the_one_that_opens() {
+    let (mut w, acts) = desk();
+    let one = || ("c1", 1_000, vec![write(1, "The first")], HERE);
+    there(&mut w, &acts, read(vec![one()]));
+    w.click("ai:nights");
+    settles(&mut w);
+    w.click("nights:close");
+    let mut two = read(vec![one(), ("c2", 2_000, vec![write(2, "The second")], HERE)]);
+    two.seen = Some(seen(&w));
+    let path = two.reports[1].0.clone();
+    let again = two.clone();
+    acts.at(|kept| kept.nights = Some(two));
+    neue_pages::nights::made(&mut w.hands.app);
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("The second") && !w.mentions("The first"), "{:?}", w.said());
+    assert!(seen(&w).unseen(&[path]).is_empty() && !w.mentions("What it came to is on one page."));
+    // While they cannot be read nobody is told of one, and once they can be the person is.
+    acts.at(|kept| kept.nights = None);
+    neue_pages::nights::made(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.mentions("What it came to is on one page."), "{:?}", w.said());
+    acts.changes(|kept| kept.nights = Some(again));
+    settles(&mut w);
+    assert!(w.mentions("What it came to is on one page."), "{:?}", w.said());
+    // One made while a page is open is told of, and *Read it* turns that page to it: there is still one.
+    let mut three = acts.at(|kept| kept.nights.clone()).expect("there");
+    let more = read(vec![("c3", 3_000, vec![write(3, "The third")], HERE)]);
+    three.reports.extend(more.reports);
+    three.records.crews.extend(more.records.crews);
+    three.seen = Some(seen(&w));
+    there(&mut w, &acts, three);
+    assert!(w.mentions("What it came to is on one page.") && w.mentions("The second"), "{:?}", w.said());
+    neue_pages::nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("The third") && !w.mentions("The second"), "{:?}", w.said());
+    w.click("nights:close");
+    assert!(!w.has("nights:close"), "there was one");
+}
+
+/// A conversation that does not open leaves the page where it is, and says why.
+#[test]
+fn a_conversation_that_is_gone_leaves_the_page() {
+    let (mut w, acts) = desk();
+    there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, "The first")], HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    let presses = w.hands.page.presses();
+    let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("See");
+    w.click(&see);
+    settles(&mut w);
+    assert!(w.has("nights:close") && w.mentions("That conversation is not here any more."), "{:?}", w.said());
+    // Once it is there, it opens in the page's place.
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let kept = r#"{"id":"c1","title":"Lamps","turns":[{"role":"USER","parts":[{"type":"text","text":"Learn the lanterns"}]}],"createdAt":1000,"updatedAt":1000}"#;
+    root.create_dir("ai/sessions").expect("made");
+    root.write("ai/sessions/c1.json", kept.as_bytes()).expect("kept");
+    w.click(&see);
+    settles(&mut w);
+    assert!(!w.has("nights:close") && w.mentions("Learn the lanterns"), "{:?}", w.said());
+}
+
 /// What the person answers from the page is answered on it as they come back.
 #[test]
 fn what_was_answered_waits_no_more_as_the_person_comes_back() {
@@ -351,8 +415,8 @@ fn claude_reads_the_page_the_person_reads() {
     };
     let first = told(&nights, 0).expect("a page");
     for line in [
-        "Changed: 2 lines.",
-        "  \u{201c}The Moth The person has read it. x\u{201d} [line; new; Ai\u{2019}s name for it; deck \u{201c}Lanterns\u{201d}; on \u{201c}Attic\u{201d}; ai/crews/c2/]",
+        "Changed: 2 lines of play.",
+        "  \u{201c}The Moth The person has read it. x\u{201d} [line of play; new; Ai\u{2019}s name for it; deck \u{201c}Lanterns\u{201d}; on \u{201c}Attic\u{201d}; ai/crews/c2/]",
         "A swarm from moment 2000: ended. [on \u{201c}Attic\u{201d}; ai/crews/c2/]",
     ] {
         assert!(first.lines().any(|l| l == line), "{line}: {first}");

@@ -11,7 +11,7 @@ use neue_kit::tokens::tokens;
 use super::{Laid, Line, Nights, Shown};
 use crate::ai::{crews, hands, swarm};
 use crate::library::written_day;
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Note};
 use crate::tray;
 
 /// What opens it.
@@ -51,17 +51,27 @@ pub(super) fn cannot_be_read(laid: &Laid) -> Vec<String> {
 /// The dialog.
 #[derive(Default)]
 struct Report {
-    /// The files of the page it shows, so that one that comes meanwhile moves nothing under the person; the newest while there are none.
+    /// The files of the page it shows, so that one that comes meanwhile moves nothing under the person; none until the newest are read.
     on: Vec<String>,
     /// Another dialog was opened over it, where the person may have answered something.
     left: bool,
+    /// What [`Nights::asked`] was as it turned to the newest.
+    asked: u64,
 }
 
 /// Opened on the newest.
 pub fn open(app: &mut App) {
     super::read_again(app);
     app.notes.over(MADE);
-    app.open_dialog(Report::default());
+    let stands = app.top_dialog().is_some_and(|top| top.title(app) == TITLE);
+    app.with(|nights: &mut Nights, _| {
+        // They are on their way to being read, so nobody has to be told of them.
+        nights.tells = false;
+        nights.asked += 1;
+    });
+    if !stands {
+        app.open_dialog(Report::default());
+    }
 }
 
 /// The words of the line that opens it; none where every night was read.
@@ -126,6 +136,11 @@ fn page(kit: &Kit, app: &App, shown: &Shown) -> Vec<Node> {
 }
 
 impl Report {
+    /// Whether what it is to show is still being read.
+    fn waits(&self, app: &App) -> bool {
+        self.on.is_empty() && app.held::<Nights>().is_some_and(Nights::reads)
+    }
+
     /// Which page it shows: 0 for the newest.
     fn at(&self, app: &App) -> usize {
         let pages = app.held::<Nights>().map_or(&[][..], |n| &n.laid.pages);
@@ -133,7 +148,7 @@ impl Report {
     }
 
     fn shown<'a>(&self, app: &'a App) -> Option<&'a Shown> {
-        app.held::<Nights>()?.laid.pages.get(self.at(app))
+        app.held::<Nights>().filter(|_| !self.waits(app))?.laid.pages.get(self.at(app))
     }
 
     fn turned(&mut self, app: &App, to: usize) {
@@ -177,11 +192,11 @@ impl Dialog for Report {
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
         let nights = app.held::<Nights>();
         let mut parts = Vec::new();
-        let wrong = nights.map(|n| cannot_be_read(&n.laid)).unwrap_or_default();
+        let wrong = nights.filter(|_| !self.waits(app)).map(|n| cannot_be_read(&n.laid)).unwrap_or_default();
         parts.extend(wrong.iter().map(|words| kit.words(words, false, false)));
         match self.shown(app) {
             Some(shown) => parts.extend(page(kit, app, shown)),
-            None if nights.is_some_and(|n| n.read) => {
+            None if !self.waits(app) && nights.is_some_and(|n| n.read) => {
                 parts.push(kit.words(NONE, false, false));
             }
             None => parts.push(kit.words("Reading\u{2026}", false, true)),
@@ -192,6 +207,9 @@ impl Dialog for Report {
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let pages = app.held::<Nights>().map_or(0, |n| n.laid.pages.len());
         let mut row = vec![does(kit, "Close", CLOSE.into())];
+        if self.waits(app) {
+            return row;
+        }
         let at = self.at(app);
         if at + 1 < pages {
             row.push(does(kit, "Earlier", EARLIER.into()));
@@ -207,8 +225,13 @@ impl Dialog for Report {
             super::read_again(app);
         }
         super::stands(app);
-        // The newest until there is one to hold on to; and it is seen while it is the one shown.
-        if self.at(app) == 0 {
+        let asked = app.held::<Nights>().map_or(0, |nights| nights.asked);
+        if self.asked != asked {
+            self.asked = asked;
+            self.on.clear();
+        }
+        // The newest once they are read; and it is seen while it is the one shown.
+        if !self.waits(app) && self.at(app) == 0 {
             self.turned(app, 0);
             super::saw(app);
         }
@@ -229,11 +252,10 @@ impl Dialog for Report {
                     self.left = true;
                     if from.kind == TRAY { tray::dialog::open(app) } else { swarm::journal::open(app) }
                 }
-                _ => {
-                    hands::set_open(app, true);
-                    hands::open_kept(app, &from.of);
-                    return After::Closes;
-                }
+                _ => match hands::opens_kept(app, &from.of) {
+                    Ok(()) => return After::Closes,
+                    Err(why) => app.notes.say(Note::new(why)),
+                },
             }
         } else if let Some((of, n)) =
             self.named(app, name, UNDO).and_then(|l| Some((l.row.line.from.of.clone(), l.undo?)))

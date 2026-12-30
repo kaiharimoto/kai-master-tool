@@ -1091,6 +1091,35 @@ pub fn open_kept(app: &mut App, id: &str) {
     set_open(app, true);
 }
 
+/// [`open_kept`], where the conversation came on screen.
+///
+/// # Errors
+///
+/// It did not, and why, in words: it is there no more, or an answer goes on in the one on screen.
+pub(crate) fn opens_kept(app: &mut App, id: &str) -> Result<(), String> {
+    let on = |ai: &AiState| ai.session().is_some_and(|s| s.id == id);
+    let why = app.with(|ai: &mut AiState, app| {
+        if on(ai) {
+            None
+        } else if ai.newest(app, id).is_none() {
+            Some("That conversation is not here any more.".to_string())
+        } else {
+            let busy =
+                || format!("{} is answering in another conversation. See this one once that is done.", app.assistant());
+            (!ai.may_leave(app)).then(busy)
+        }
+    });
+    if let Some(why) = why {
+        return Err(why);
+    }
+    open_kept(app, id);
+    if app.held::<AiState>().is_some_and(on) {
+        Ok(())
+    } else {
+        Err("That conversation could not be opened.".to_string())
+    }
+}
+
 impl AiState {
     /// Back from what is behind More: from a conversation to the rows, and from them to the conversation on screen.
     pub(super) fn back(&mut self) {

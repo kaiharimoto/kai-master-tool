@@ -189,11 +189,11 @@ fn a_night_is_told_from_what_was_written_and_not_from_what_was_said_of_it() {
         rows(&page, night::CHANGED)[..2],
         [("line-2".into(), night::NEW.into()), ("line-1".into(), night::NEW.into())]
     );
-    says(&page, "Changed: 2 lines (1 proven by a run), 2 notes.");
+    says(&page, "Changed: 2 lines of play (1 proven by a run), 2 notes.");
     // A run on another version of the deck proves nothing, nor one while which version it is is not known.
     for prints in [vec![(DECK.to_string(), "print-2".to_string())], Vec::new()] {
         let (other, _) = take(&Records { prints, ..all.clone() }, None, 150);
-        says(&self::page(&[&other]), "Changed: 2 lines, 2 notes.");
+        says(&self::page(&[&other]), "Changed: 2 lines of play, 2 notes.");
     }
     says(&page, "No question, proposal, draft, change or paused run waits for you.");
     let (run, on) = &page.runs[0];
@@ -246,7 +246,7 @@ fn what_could_not_be_read_is_said_and_is_never_nothing() {
     let (next, reach) = take(&of(vec![back.clone()]), Some(&reach), 200);
     assert_eq!(next.lines.iter().map(|l| l.part.as_str()).collect::<Vec<_>>(), [night::CHANGED]);
     let both = page(&[&next, &report]);
-    says(&both, "Changed: 1 line, and there may be more.");
+    says(&both, "Changed: 1 line of play, and there may be more.");
     let (last, _) = take(&of(vec![back]), Some(&reach), 300);
     assert!(last.lines.is_empty() && last.runs.is_empty() && last.unread.is_empty());
     // A log, a day's traces, a tray, a plan, a campaign: each hides what it would have told, and no more.
@@ -351,7 +351,7 @@ fn what_was_written_and_undone_again_is_no_change() {
         [("line-1".into(), night::OTHER.into()), ("line-3".into(), night::OTHER.into())]
     );
     assert_eq!(rows(&page, night::DROPPED), [("line-4".into(), night::NEW.into())]);
-    says(&page, "Tried and dropped: 1 line.");
+    says(&page, "Tried and dropped: 1 line of play.");
     let one = |before: Option<&Play>, after: Option<&Play>| {
         let all = of(vec![crew(Vec::new(), vec![wrote(1, 110, vec![change("line-1", before, after)])])]);
         take(&all, None, 150).0.lines[0].items[0].how.clone()
@@ -374,7 +374,7 @@ fn what_was_written_after_reading_outside_waits_and_is_not_named() {
     let (report, reach) = take(&of(vec![crew(Vec::new(), writes.clone())]), None, 150);
     assert!(!night::encode(&report).expect("written").contains("Harbour"));
     let seen = page(&[&report]);
-    says(&seen, "Changed: 1 line, 1 chapter.");
+    says(&seen, "Changed: 1 line of play, 1 chapter.");
     says(&seen, "Waits for you: 2 changes that read outside the app.");
     assert!(seen.of(night::CHANGED).all(|r| r.line.outside && r.name().is_empty()));
     // It waits in every report until the person has kept it, and is counted once.
@@ -448,11 +448,11 @@ fn a_thing_is_listed_by_its_name_or_by_what_it_is() {
     for (of, said) in [
         (
             words(night::CHANGED, "line", ai, item("l", "The Moth", night::NEW, true), false),
-            "\u{201c}The Moth\u{201d}|line|new|proven by a run|Mira\u{2019}s name for it",
+            "\u{201c}The Moth\u{201d}|line of play|new|proven by a run|Mira\u{2019}s name for it",
         ),
         (
             words(night::CHANGED, "line", ai, item("l", "The Moth", night::GONE, true), false),
-            "\u{201c}The Moth\u{201d}|line|taken out|Mira\u{2019}s name for it",
+            "\u{201c}The Moth\u{201d}|line of play|taken out|Mira\u{2019}s name for it",
         ),
         (
             words(night::CHANGED, "chapter", ai, item("l", "", night::CHECKED, false), false),
@@ -582,7 +582,7 @@ fn a_campaigns_night_is_its_journal_and_its_log() {
     let (report, reach) = take(&campaign(log.clone(), journal.clone()), None, 150);
     let first = page(&[&report]);
     for said in [
-        "Changed: 1 line.",
+        "Changed: 1 line of play.",
         "Tried and dropped: 2 drafts, 1 part.",
         "Waits for you: 2 drafts.",
         "Left: 1 piece of work.",
@@ -607,7 +607,7 @@ fn a_campaigns_night_is_its_journal_and_its_log() {
     let (second, _) = take(&campaign(log, journal), Some(&reach), 200);
     let alone = page(&[&second]);
     says(&alone, "Nothing was changed.");
-    says(&alone, "Taken back: 1 line.");
+    says(&alone, "Taken back: 1 line of play.");
     assert_eq!(
         (alone.of(night::UNDONE).count(), alone.count(night::LEFT), alone.runs[0].0.how.as_str()),
         (1, Count::Exactly(0), night::STOPPED)
@@ -1222,12 +1222,12 @@ fn what_is_taken_back_after_it_was_told_is_told_to_be() {
     // At once, on the page of the night that told it: the person has just pressed it.
     let now = undone(crew_review::KEPT);
     let seen = at_the_desk(&now, &[&first]);
-    says(&seen, "Changed: 2 lines.");
-    says(&seen, "Taken back: 1 line.");
+    says(&seen, "Changed: 2 lines of play.");
+    says(&seen, "Taken back: 1 line of play.");
     says(&seen, "No question, proposal, draft, change or paused run waits for you.");
     says(&at_the_desk(&then, &[&first]), "Waits for you: 1 change that read outside the app.");
     let seen = at_the_desk(&undone(crew_review::UNDONE), &[&first]);
-    says(&seen, "Taken back: 2 lines.");
+    says(&seen, "Taken back: 2 lines of play.");
     assert_eq!(seen.count(night::WAITS), Count::Exactly(0));
     // On another device it is as it was written, until the next report tells it.
     let away = telling::together(&[&first], &|asked| taking::now(&now, "phone", asked));
@@ -1417,8 +1417,7 @@ fn every_tool_nothing_keeps_a_record_of_is_said_by_what_it_changes() {
 #[test]
 fn a_week_without_a_tap_is_said_and_holds_nothing_back() {
     let day = 24 * 3_600_000;
-    let tap: feedback::Tap =
-        neue_core::kotlinx::constant(r#"{"id":"t1","at":0,"target":"crew:c1:1","kind":"good"}"#);
+    let tap: feedback::Tap = neue_core::kotlinx::constant(r#"{"id":"t1","at":0,"target":"crew:c1:1","kind":"good"}"#);
     let quiet = |days: i64| feedback::digest(std::slice::from_ref(&tap), days * day - day, days * day);
     assert_eq!(quiet(6), "Feedback: no tap in the window. [ai/feedback.jsonl]");
     assert_eq!(quiet(7), "Feedback: no tap in the window. The last tap was 7 days ago. [ai/feedback.jsonl]");
