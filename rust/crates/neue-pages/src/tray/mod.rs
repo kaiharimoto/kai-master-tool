@@ -276,10 +276,8 @@ pub(crate) fn carry(app: &mut App, deck: &str, id: &str) -> Result<(), String> {
     let (doing, was) = (doings(app)?, of(app, deck)?);
     let Some(q) = was.get(id).cloned() else { return Ok(()) };
     let Some(left) = left(&doing, &was, deck, &q) else { return Ok(()) };
-    let unknown =
-        || Err("This version of the app does not know how to do that. Update it, then try again.".to_string());
     let did = match (left, deeds::of(&q)) {
-        (_, None) => unknown(),
+        (_, None) => Err(deeds::UNKNOWN.to_string()),
         (Left::ToDo, Some(deed)) => (deed.does)(app, deck, &q).map(Became::Done),
         (Left::ToUndo, Some(deed)) => {
             let made = doing.of(deck, id).map(|t| t.made.clone()).unwrap_or_default();
