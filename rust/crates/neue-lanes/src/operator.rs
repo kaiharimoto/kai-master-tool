@@ -404,6 +404,7 @@ pub fn operator_inbox(input: &Value) -> Value {
             operator_inbox::UPDATE,
             operator_inbox::NOTICE,
             operator_inbox::CAMPAIGN,
+            operator_inbox::GOAL,
             operator_inbox::AI_DONE,
             operator_inbox::AI_STUCK,
             operator_inbox::AI_DECISION,
@@ -459,7 +460,8 @@ pub fn operator_inbox(input: &Value) -> Value {
             operator_tools::RESTART,
             operator_tools::AI_SAY,
             operator_tools::LAB,
-            operator_tools::CAMPAIGN
+            operator_tools::CAMPAIGN,
+            operator_tools::GOAL
         ]),
         "filled" => Desk::new(false).take(&[json!("filled"), input["at"].clone(), input["n"].clone()]),
         "run" => run(input),
@@ -859,7 +861,8 @@ pub fn operator_decisions(input: &Value) -> Value {
             decision_log::WINDOW_MS,
             decision_log::FILE,
             decision_log::CAMPAIGN,
-            decision_log::QUESTION
+            decision_log::QUESTION,
+            decision_log::GOAL
         ]),
         "view" => {
             let all = decided(input);

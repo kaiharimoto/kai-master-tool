@@ -515,7 +515,7 @@ impl AtDesk for Hears {
         false
     }
     fn test(&self) {}
-    fn questions(&self, told: Vec<Told>) {
+    fn tells(&self, _: &'static str, told: Vec<Told>) {
         self.0.lock().expect("it").extend(told);
     }
 }

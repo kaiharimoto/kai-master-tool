@@ -31,8 +31,10 @@ pub const UPDATE: &str = "update";
 pub const NOTICE: &str = "notice";
 /// A Heavy Swarm campaign was paused, ended, rests, stands or waits for the person; its `about` names it.
 pub const CAMPAIGN: &str = "campaign";
+/// A deck's goal is over, or waits for the person's word; its `about` names it.
+pub const GOAL: &str = "goal";
 /// `APP_KINDS`: what the app's own code says.
-pub const APP_KINDS: &[&str] = &[CREW_ENDED, TASK_ENDED, QUESTION, CRASH, UPDATE, NOTICE, CAMPAIGN];
+pub const APP_KINDS: &[&str] = &[CREW_ENDED, TASK_ENDED, QUESTION, CRASH, UPDATE, NOTICE, CAMPAIGN, GOAL];
 
 /// `AI_DONE`.
 pub const AI_DONE: &str = "ai_done";

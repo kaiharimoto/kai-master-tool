@@ -4,16 +4,17 @@
 use std::convert::Infallible;
 
 use neue_core::ai::crew::crew_review;
+use neue_core::ai::goal::record;
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::tray;
 use neue_core::ai::swarm::keep::keep_journal;
 use neue_core::ai::swarm::{campaign, campaign_log};
 use neue_core::operator::campaign_seat::{self, Stands};
 use neue_core::operator::decision_log::{
-    self, CAMPAIGN, CREW, Decision, PROPOSAL, QUESTION, SETTING, SWARM, SettingChange,
+    self, CAMPAIGN, CREW, Decision, GOAL, PROPOSAL, QUESTION, SETTING, SWARM, SettingChange,
 };
-use neue_core::operator::held_questions;
 use neue_core::operator::operator_log::{self, OperatorCall};
+use neue_core::operator::{goal_seat, held_questions};
 
 use crate::files::Files;
 
@@ -62,6 +63,12 @@ pub fn read(files: &Files, kinds: &[&str]) -> Vec<Decision> {
         for found in files.inside("ai/questions").iter().filter(|f| !f.folder && f.rel.ends_with(".json")) {
             let tray = files.text(&found.rel).and_then(|text| tray::read(&text));
             out.extend(tray.iter().flat_map(|tray| held_questions::decisions(tray, &found.rel)));
+        }
+    }
+    if kinds.contains(&GOAL) {
+        for found in files.inside("ai/goals").iter().filter(|f| !f.folder && f.rel.ends_with(".json")) {
+            let book = files.text(&found.rel).and_then(|text| record::read(&text));
+            out.extend(book.iter().flat_map(|book| goal_seat::decisions(book, &found.rel)));
         }
     }
     out

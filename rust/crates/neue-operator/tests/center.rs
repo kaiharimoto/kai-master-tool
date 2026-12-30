@@ -15,7 +15,7 @@ use neue_core::duel::lounge::lounge_probe::Verdict;
 use neue_core::json;
 use neue_core::operator::held_questions::Told;
 use neue_core::operator::operator_digest::HOUR_MS;
-use neue_core::operator::operator_inbox::{self, CRASH, InboxMessage};
+use neue_core::operator::operator_inbox::{self, CRASH, InboxMessage, QUESTION};
 use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
 use neue_core::operator::operator_probe;
 use neue_core::operator::operator_tools as names;
@@ -204,7 +204,7 @@ fn off_it_opens_nothing_and_writes_nothing() {
     let center = place.center();
     center.apply(&OperatorPrefs { door: true, keep_running: true, only_claude: false, ..center::off() });
     center.tell(CRASH, "words nobody would read", &[]);
-    center.questions(vec![Told { words: "nor these".into(), about: Vec::new() }]);
+    center.tells(QUESTION, vec![Told { words: "nor these".into(), about: Vec::new() }]);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!((center.port(), center.view().running), (None, false));
     assert_eq!(place.files(), [], "no token, no stamp, no inbox");
@@ -386,7 +386,7 @@ fn a_held_question_and_its_answer_are_in_the_inbox_in_turn() {
     let place = Place::new();
     let (center, _) = place.open();
     let one = |words: &str| Told { words: words.into(), about: vec!["question:q-1".into(), "deck:d1".into()] };
-    AtDesk::questions(&*center, vec![one("Ai holds a question for kai."), one("kai said no.")]);
+    AtDesk::tells(&*center, QUESTION, vec![one("Ai holds a question for kai."), one("kai said no.")]);
     let desk: Arc<dyn Desk> = center.clone();
     let tools = Tools::new(desk, Arc::default());
     let read = || ask(&tools, names::INBOX, r#"{"after":0}"#).content;
@@ -401,7 +401,7 @@ fn a_held_question_and_its_answer_are_in_the_inbox_in_turn() {
     assert!(at("Ai holds a question for kai.") < at("kai said no."), "{all}");
     // Pressed one after another as fast as may be, they arrive as they were pressed.
     for n in 0..60 {
-        AtDesk::questions(&*center, vec![one(&format!("press {n}."))]);
+        AtDesk::tells(&*center, QUESTION, vec![one(&format!("press {n}."))]);
     }
     let late = Instant::now() + Duration::from_secs(10);
     let presses = || {

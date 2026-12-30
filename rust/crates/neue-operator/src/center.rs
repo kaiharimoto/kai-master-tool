@@ -170,8 +170,9 @@ pub struct Center {
     tunnel_watch: Mutex<(u64, bool)>,
     /// The turns of Claude's that wait for Ai's answer, by their conversations.
     pub(crate) turns: Mutex<Vec<(String, i64)>>,
-    /// What became of the held questions and is not in the inbox yet, as it happened; and whoever puts it there, one at a time.
-    pub(crate) questions: Mutex<VecDeque<held_questions::Told>>,
+    /// What became of the held questions and the goals and is not in the inbox yet, by its kind and as it happened; and whoever puts it
+    /// there, one at a time.
+    pub(crate) untold: Mutex<VecDeque<(&'static str, held_questions::Told)>>,
     pub(crate) telling: Mutex<()>,
     /// Between two calls that act.
     pub(crate) operating: Kept,
@@ -306,7 +307,7 @@ impl Center {
             knocked: AtomicI64::new(0),
             tunnel_watch: Mutex::default(),
             turns: Mutex::default(),
-            questions: Mutex::default(),
+            untold: Mutex::default(),
             telling: Mutex::default(),
             operating: Kept::default(),
             keeping: Mutex::default(),
@@ -935,8 +936,8 @@ impl AtDesk for Center {
         Center::person_spoke(self, conversation);
     }
 
-    fn questions(&self, told: Vec<held_questions::Told>) {
-        Center::questions(self, told);
+    fn tells(&self, kind: &'static str, told: Vec<held_questions::Told>) {
+        Center::tells(self, kind, told);
     }
 }
 

@@ -14,8 +14,9 @@ use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::crew::{crew_log, crew_reading};
+use neue_core::ai::goal::judge;
 use neue_core::ai::goal::manager::{self, GoalRun, Turn};
-use neue_core::ai::goal::record::Piece;
+use neue_core::ai::goal::record::{self, Piece};
 use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
@@ -124,6 +125,15 @@ impl Crews {
     pub fn kept_work(&self, conversation: &str) -> i64 {
         let kept = self.reviews().of(conversation).iter().filter(|w| w.state == KEPT).count();
         i64::try_from(kept).unwrap_or(i64::MAX)
+    }
+
+    /// What moved in `conversation`, for a thread between Claude and Ai: its writes kept, and what it proved of its deck's goals, which the app
+    /// wrote down. Both only rise.
+    #[must_use]
+    pub fn moved(&self, conversation: &str) -> i64 {
+        let book = self.deck_of(conversation).and_then(|(deck, _)| self.0.files.read(&record::path(&deck)));
+        let proved = book.and_then(|text| record::read(&text)).map_or(0, |book| judge::proved_by(&book, conversation));
+        self.kept_work(conversation).saturating_add(i64::try_from(proved).unwrap_or(i64::MAX))
     }
 
     /// `finish`'s end for a crew's root: cued to carry on (`carryOn`), or its run over once no agent works, and why.

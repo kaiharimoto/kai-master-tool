@@ -16,6 +16,7 @@ use super::record::{
     self, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PERSON,
     PLAN, Piece, Wanted, Weight,
 };
+use crate::ai::distinct;
 use crate::ai::playbook::playbook::Play;
 use crate::ai::swarm::rate::parts;
 use crate::ai::swarm::rests;
@@ -579,4 +580,11 @@ pub fn word(kind: &str) -> &'static str {
         record::WON => "comparisons won",
         _ => "proofs of a kind this version does not know",
     }
+}
+
+/// How much a run of `conversation` proved for the goals of `book` that was new: the app wrote it down with each piece of work.
+#[must_use]
+pub fn proved_by(book: &GoalBook, conversation: &str) -> usize {
+    let pieces = book.goals.values().flat_map(|g| g.tried.values()).filter(|p| p.run == conversation);
+    distinct(pieces.flat_map(|p| p.found.iter().cloned())).len()
 }

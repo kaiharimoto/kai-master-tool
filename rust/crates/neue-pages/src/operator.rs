@@ -119,8 +119,8 @@ pub trait AtDesk: Send + Sync {
     fn ran(&self, _conversation: &str, _how: Ended) {}
     /// The person spoke in `conversation`, where Claude had a thread.
     fn person_spoke(&self, _conversation: &str) {}
-    /// What became of the questions held for the person, for Claude's inbox, in turn.
-    fn questions(&self, _told: Vec<Told>) {}
+    /// What became of the questions held for the person, or of a deck's goals: lines of the inbox's `kind`, in turn.
+    fn tells(&self, _kind: &'static str, _told: Vec<Told>) {}
 }
 
 /// What the window holds of it.

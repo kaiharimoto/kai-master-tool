@@ -10,9 +10,7 @@ use std::thread;
 
 use neue_core::operator::claude_channel::{self, ChannelAsk};
 use neue_core::operator::held_questions::Told;
-use neue_core::operator::operator_inbox::{
-    self, AI_REPLY, AI_TURN, AI_TURN_END, InboxMessage, Judged, NOTICE, QUESTION,
-};
+use neue_core::operator::operator_inbox::{self, AI_REPLY, AI_TURN, AI_TURN_END, InboxMessage, Judged, NOTICE};
 use neue_pages::operator::{Ended, Said, Word};
 use neue_pages::shell::Note;
 
@@ -197,19 +195,22 @@ impl Center {
         let _ = thread::Builder::new().name("Claude's inbox".to_string()).spawn(tells);
     }
 
-    /// What became of the questions held for the person, told as it happened, however soon one follows another. By the window, so on
-    /// a thread of its own.
-    pub fn questions(&self, told: Vec<Told>) {
-        held(&self.questions).extend(told);
+    /// What became of the questions held for the person and of the goals, told as it happened, however soon one follows another. By the
+    /// window, so on a thread of its own.
+    pub fn tells(&self, kind: &'static str, told: Vec<Told>) {
+        if told.is_empty() {
+            return;
+        }
+        held(&self.untold).extend(told.into_iter().map(|one| (kind, one)));
         let center = self.shared();
         let tells = move || {
             let Some(center) = center else { return };
             let _one_at_a_time = held(&center.telling);
             loop {
                 // The queue is let go of before a file is written: the window waits for it.
-                let next = held(&center.questions).pop_front();
-                let Some(one) = next else { return };
-                center.tell(QUESTION, &one.words, &one.about);
+                let next = held(&center.untold).pop_front();
+                let Some((kind, one)) = next else { return };
+                center.tell(kind, &one.words, &one.about);
             }
         };
         // Where none could be begun, the next one takes these along.
