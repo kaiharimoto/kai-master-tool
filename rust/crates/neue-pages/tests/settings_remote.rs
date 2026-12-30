@@ -774,7 +774,10 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
     assert!(
         says(&window, "You said no.") && !says(&window, "Only going second") && !says(&window, "The Moth goes out")
     );
-    assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
+    let stands = window.at(&format!("desk:ask-no:{}", print(0)));
+    window.click_at(stands, neue_pages::desk::Button::Primary);
+    settled(&mut window);
+    assert!(held(&pocket.sent).is_empty() && says(&window, "The Harbour comes in"));
     // The desk took it, and an older one came meanwhile.
     let mut after = feed.clone();
     after.asks.remove(0);
@@ -825,7 +828,7 @@ fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
     sent(&mut window, &pocket, &press);
     held(&pocket.live).note = Some("Not unlocked.".into());
     settled(&mut window);
-    assert!(says(&window, "Not unlocked.") && !says(&window, "The Moth goes out"));
+    assert!(says(&window, "Not unlocked.") && says(&window, "You said yes."));
     window.click("desk:close");
     held(&pocket.live).connected = false;
     opened(&mut window, &pocket);
