@@ -1,5 +1,5 @@
 diff --git a/rust/crates/neue-android/src/shell.rs b/rust/crates/neue-android/src/shell.rs
-index fe95be7d89..e9861f61fa 100644
+index fe95be7d89..78fb6d1aff 100644
 --- a/rust/crates/neue-android/src/shell.rs
 +++ b/rust/crates/neue-android/src/shell.rs
 @@ -1237,8 +1237,10 @@ impl Shell {
@@ -14,7 +14,23 @@ index fe95be7d89..e9861f61fa 100644
                  None
              }
              _ => None,
-@@ -1280,7 +1282,8 @@ impl Shell {
+@@ -1247,8 +1249,14 @@ impl Shell {
+ 
+     /// The companion's field takes its words whole, as the input method says them.
+     fn companion_key(&mut self, name: Option<&str>, types: Option<char>) {
+-        let Some((_, text, caret)) = self.keys() else { return };
++        let Some((keys, text, caret)) = self.keys() else { return };
+         let held = (text.to_string(), caret);
++        // Enter is a new line in the notes, and ends any other field, as the soft keyboard's own does.
++        let types = match name {
++            Some("enter") if keys == Keys::Companion(Field::Notes) => Some('\n'),
++            Some("enter") => return self.let_go_of_keys(),
++            _ => types,
++        };
+         if let Some((text, (_, caret))) = text::after_key(&held, name, types) {
+             self.host.companion_typed(&text, caret, None);
+         }
+@@ -1280,7 +1288,8 @@ impl Shell {
          let caret = text::byte(&state.text, state.selection.end);
          let from = text::byte(&state.text, state.selection.start);
          let held = (state.text.clone(), (from.min(caret), from.max(caret)));
@@ -25,7 +41,7 @@ index fe95be7d89..e9861f61fa 100644
              return InputStatus::Handled;
          }
 diff --git a/rust/crates/neue-android/src/text.rs b/rust/crates/neue-android/src/text.rs
-index 90f8f47728..230bd26509 100644
+index 90f8f47728..1b9f459ea4 100644
 --- a/rust/crates/neue-android/src/text.rs
 +++ b/rust/crates/neue-android/src/text.rs
 @@ -81,6 +81,12 @@ impl Told {
@@ -41,7 +57,19 @@ index 90f8f47728..230bd26509 100644
      /// Whether `held`, heard at `now`, is an older telling come back.
      pub fn is_late(&self, held: &Held, now: i64) -> bool {
          let last = self.all.last().is_some_and(|(told, _)| told == held);
-@@ -136,6 +142,18 @@ mod tests {
+@@ -118,6 +124,11 @@ mod tests {
+             (Some(held("neue", 0, 0)), Some(held("neue", 4, 4)))
+         );
+         assert_eq!(key(&held("neue", 2, 2), "enter"), None);
++        assert_eq!(
++            after_key(&held("neue", 2, 2), Some("enter"), Some('\n')),
++            Some(held("ne\nue", 3, 3)),
++            "the notes' new line"
++        );
+     }
+ 
+     /// Four letters typed at once; the input method says the second, begun anew after it, when the fourth stands.
+@@ -136,6 +147,18 @@ mod tests {
          assert!(!told.is_late(&held("htt", 3, 3), 121) && told.is_late(&held("http", 4, 4), 121));
      }
  
