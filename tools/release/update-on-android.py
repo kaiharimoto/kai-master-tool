@@ -288,6 +288,14 @@ class Here(day_six.StandIn):
     def put_away(self):
         self.does("handed")
 
+    def types_at_once(self, one, words):
+        l, t, r, b = one[2]
+        self.tap((l + r) // 2, (t + b) // 2)
+        self.types(words)
+
+    def keeps_log(self):
+        """What it said is beside its pictures already."""
+
     def ends_typing(self):
         self.does("typed")
 
@@ -301,7 +309,7 @@ class Emulated(day_six.Emulator):
 
     def __init__(self, out, old, trust):
         super().__init__(out)
-        self.old, self.data = old, f"/data/data/{APP}"
+        self.old, self.data, self.feet = old, f"/data/data/{APP}", {}
         self.adb("root")
         self.adb("wait-for-device")
         self.wait(3)
@@ -327,6 +335,30 @@ class Emulated(day_six.Emulator):
             for z in $(pidof zygote zygote64); do nsenter --mount=/proc/$z/ns/mnt -- /system/bin/mount --bind {held} {at} || exit 1; done && echo trusted""")
         if "trusted" not in said:
             raise Gone(f"the emulator does not trust the made-up GitHub: {said.strip()[-400:]}")
+
+    def words(self):
+        """What stands on the screen, without what of the app lies under the system's own bar along its foot: a finger there is the bar's."""
+        return [one for one in super().words() if (one[2][1] + one[2][3]) // 2 < self.foot()]
+
+    def foot(self):
+        """Where that bar begins, for the way the screen stands now."""
+        size = self.size()
+        if size not in self.feet:
+            kinds = r"InsetsSource.*type=(?:ITYPE_)?(?:NAVIGATION_BAR|navigationBars)\b.*?frame=\[-?\d+,(\d+)\]\[(\d+),(\d+)\].*visible=true"
+            bars = [int(top) for top, wide, _ in re.findall(kinds, self.shell("dumpsys window")) if int(top) > size[1] // 2 and int(wide) == size[0]]
+            self.feet[size] = min(bars, default=size[1])
+        return self.feet[size]
+
+    def types_at_once(self, one, words):
+        """A finger on `one`, and the keyboard with no moment between: the letters may come before Android has the input ready (B1431)."""
+        l, t, r, b = one[2]
+        self.shell(f"input tap {(l + r) // 2} {(t + b) // 2}; input text '{words.replace(' ', '%s')}'")
+
+    def keeps_log(self):
+        """The app's own lines of the system's log, which hold no letter that is typed; the text input's own lines would."""
+        lines = [line for line in self.adb("logcat", "-d", "-v", "time").splitlines() if re.search(r" [A-Z]/(Neue\w+|AndroidRuntime)\b", line)]
+        with open(f"{self.out}/neue-log.txt", "w", encoding="utf-8") as to:
+            to.write("\n".join(lines) + "\n")
 
     def anew(self):
         self.adb("uninstall", APP)
@@ -552,12 +584,18 @@ class Walk:
     def deck(self):
         return self.library(lambda library: library.execute("SELECT name, main FROM deckEntity WHERE id = ?", (DECK,)).fetchone())[0]
 
-    def field(self, name, words):
+    def field(self, name, words, stands=None):
+        """`words` typed in the field `name` the moment it was tapped, and read there after it: `stands`, where it does not show them."""
         phone = self.phone
-        phone.press(name)
-        phone.types(words)
-        phone.wait(1)
+        one = phone.sees(name, 10)
+        if not one:
+            raise Gone(f"no field \"{name}\" on the screen")
+        phone.types_at_once(one, words)
+        phone.wait(2)
         phone.ends_typing()
+        if not phone.sees(stands or re.escape(words), 5):
+            kept = [one[0] for one in phone.words() if one[1].endswith(("EditText", "TextInput", "PasswordInput"))]
+            raise Gone(f"not all that was typed in \"{name}\" stands there; the fields have: {'; '.join(kept)[:200]}")
 
     def types_a_key(self):
         phone = self.phone
@@ -570,10 +608,13 @@ class Walk:
         if phone.sees("Done", 1):
             phone.press("Done")
         for name in ("Set up", "Next", "I have an API key", "Another provider"):
+            # A step may be longer than the window: its button is drawn up into sight first, as a person does.
+            phone.reaches(name)
             phone.press(name)
-        self.field("Name, yours for this connection", "Paper Lamp")
-        self.field("API address, up to /v1", f"http://127.0.0.1:{MODEL}/v1")
-        self.field("Paste the key", KEY)
+        for name, words, stands in (("Name, yours for this connection", "Paper Lamp", None), ("API address, up to /v1", f"http://127.0.0.1:{MODEL}/v1", None),
+                                    ("Paste the key", KEY, "\u2022{%d}" % len(KEY))):
+            phone.reaches(name)
+            self.field(name, words, stands)
         phone.reaches("Try the key")
         phone.press("Try the key", then=3)
         phone.picture("key-taken")
@@ -831,6 +872,7 @@ class Walk:
             self.note(f"- **it could not go on: {why}**")
             self.phone.picture("stopped")
             self.note(self.phone.stands())
+        self.phone.keeps_log()
         if self.plant:
             right = self.made and set(self.fell) == {self.plant}
             self.note(f"\nMistake {self.plant} was {'made' if self.made else 'to be made'}, and {'number ' + str(self.plant) + ' fell, and no other' if right else ('' if self.made else 'only after something else fell, or not at all: ') + 'what fell is ' + str(sorted(map(str, self.fell)))}.")
