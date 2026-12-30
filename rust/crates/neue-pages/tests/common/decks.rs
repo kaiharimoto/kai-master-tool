@@ -172,7 +172,13 @@ impl Shot {
             }
             // Ai's settings beside its panel, which is `ai`'s to judge: all but its mark, and the controls whose part is not
             // here yet.
-            "ai-connections" => Some(vec![still([0, 0, 1512, 130]), still([0, 162, 1512, 1080])]),
+            // Its switch says a line more than Kotlin's (LATER 63), so what is under that stands a line lower.
+            "ai-connections" => Some(vec![
+                still([0, 0, 1512, 130]),
+                still([0, 162, 600, 1080]),
+                still([600, 162, 1512, 208]),
+                Part { at: [600, 232, 1512, 1060], moved: (0, 20) },
+            ]),
             "ai-permissions" | "ai-permissions-dark" => Some(vec![still([0, 0, 1512, 1080])]),
             "ai-teaching" => Some(vec![still([0, 0, 984, 1080]), still([984, 316, 1512, 352])]),
             "ai-memory" => Some(vec![still([0, 0, 984, 1080]), still([984, 130, 1512, 632])]),
