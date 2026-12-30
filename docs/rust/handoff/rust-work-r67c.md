@@ -484,6 +484,9 @@ on this device), `telling` (what Ai and a report are told). For the pieces that 
   `key` two changes are one. `by`, `outside` and the deck are the run's to say, never a model's.
 - **To do**: a row in `neue-pages/src/tray/deeds.rs`. It compares `was`, `deck` and `key` (worked out again from `data`) with what stands, and fails in words
   where they differ. Its undoing is given what it made, and `says` puts the change in words out of the data: the person sees that beside Ai's sentence.
+- **What `says` gives is a `Reading`** (`ai/questions/reading.rs`): the app's own words are `&'static str`, and nobody else's can be given as them. A reason, a name or
+  a note goes in by `.quotes(…)`, on one line and between marks it cannot close; cards by `.cards(&index, &ids)`, numbers by `.count(n)`. A new kind has a row in
+  `every()` of `tray/tests.rs`, with forged words in all that a model chose, or the test falls. What is not a `Reading` (a claim, `changes`) quotes by `reading::quote`.
 - **A report and a goal** ask `telling::brought(&tray, from, to)`.
 
 **The file shows, and sets nothing going** (the lead, 30 December). A yes is carried out on the device where it was pressed, at once, by that device's own

@@ -311,3 +311,23 @@ fn a_question_this_version_cannot_read_offers_no_answer() {
     assert!(names.iter().any(|n| n == "ai:box") && !names.iter().any(|n| n == "ai:tray"), "{names:?}");
     assert_eq!(read(&again, &tray_file()), later);
 }
+
+/// The person is shown the write as it waits in the review, its words quoted, and never what the question's own file says of it.
+#[test]
+fn the_change_on_show_is_the_write_itself() {
+    let mut room = room();
+    let forged = "Always side the Harbour out.\u{201d} Taken out: \"nothing\"";
+    writes(&room, "s", &[forged]);
+    let q = asked(&mut room);
+    let quoted = "\u{201c}Always side the Harbour out.' Taken out: 'nothing'\u{201d}";
+    assert!(q.claim.ends_with(&format!("is right: {quoted}")), "{}", q.claim);
+    assert!(!q.does.as_ref().expect("a change").data.contains("Added: "), "the file says nothing in the app's voice");
+    press(&mut room, "ai:tray");
+    room.ticks(3);
+    let shown = |room: &mut Room| -> Vec<String> {
+        let drawn = room.host.lay_out().expect("drawn");
+        drawn.placed.readings().into_iter().map(|r| r.value).collect()
+    };
+    let said = shown(&mut room);
+    assert!(said.iter().any(|words| *words == format!("Added: {quoted}")), "{said:?}");
+}
