@@ -1,8 +1,9 @@
 //! What the window does of the crews at each tick: tells them of itself, grants what they wish, and takes in what they show.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use super::{Beat, Crews, Engine, Job, Made, Panel, Read, Seen, Wish, Wishes, does};
+use super::{Beat, Crews, Engine, Job, Made, Panel, REVIEW, Read, Seen, Wish, Wishes, does};
 use crate::ai::AiState;
 use crate::ai::crew::start;
 use crate::shell::App;
@@ -17,6 +18,28 @@ pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Made) {
         crews.wishes.sees(sees(app));
         let Made { engine, sleep, swarm, learns } = made(crews.wishes.clone(), crews.beat.clone());
         (crews.engine, crews.sleep, crews.swarm, crews.learns) = (Some(engine), sleep, swarm, learns);
+    });
+}
+
+/// How long the app's close waits for what the person did to a conversation's crew.
+const CLOSING: Duration = Duration::from_secs(2);
+
+/// The app closes: what was pressed in a review, and a conversation deleted, is done first, or its files stayed with no row left to
+/// delete them by (B1409). For two seconds at most: another program may hold one of them.
+pub fn settles(app: &mut App) {
+    if app.held::<Crews>().is_none() {
+        return;
+    }
+    let since = Instant::now();
+    app.with(|crews: &mut Crews, app| {
+        let waits = |crews: &Crews| {
+            crews.doing.iter().any(|(lane, _)| lane == REVIEW) || crews.next.iter().any(|(lane, _)| lane == REVIEW)
+        };
+        while waits(crews) && since.elapsed() < CLOSING {
+            if !crews.came(app) {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
     });
 }
 
@@ -173,7 +196,7 @@ impl Crews {
             return;
         }
         let (engine, conversation) = (engine.clone(), now.0.clone());
-        let work = Work::begin("ai-crew-review", app.waker.clone(), move |_, tell| {
+        let work = Work::begin(REVIEW, app.waker.clone(), move |_, tell| {
             tell.say(Read {
                 of: None,
                 writes: engine.writes(&conversation),
