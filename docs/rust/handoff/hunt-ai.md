@@ -322,3 +322,18 @@ on goals, with a model that lies, repeats itself, wanders and ticks boxes. Four 
 
 *Left open, for the reader.* A matchup's own entries are proven by the person's logged games, so a night can move those goals only with lines, decisions
 and siding plans against that deck. The start dialog does not show the goals; the report (129) is where the person sees them.
+
+*Small faults, 30 December.* Each has a commit of its own and a test seen failing.
+
+- **A run that waits for its provider while another conversation is open**: no longer so, and no commit. Only Overnight waits (`waits_out`), it runs to a
+  time (`crew_form`), and since 127 its orchestrator goes on beside the panel, so its wait ends there too:
+  `evening_tests::a_provider_at_its_limit_is_waited_for_at_night` opens another conversation in the middle of one.
+- **A sync over a conversation that is not on screen**: `came_elsewhere` did not ask whether its last words were still on their way to the disk, and nobody
+  asked an orchestrator that goes on beside the panel. Either would have written over what came. Now it waits for the next sync.
+- **Forget everything** and a review that stands under another: held by `ai_lessons.rs`. The code was right.
+- **The minutes of a Sleep with Ai and of a Deep one**: held by `neue-ai/tests/sleep.rs`. The code was right; the ceiling of a sleep's minutes is a
+  swarm's (a day), as Kotlin has it.
+- **Where a picture's file stands** is asked through `neue_profile::standing`, and `rest_law.rs` names every file that asks the system itself.
+- **Found on the way, in 127**: a night taken up again beside the panel after a restart, where the app had closed between an answer and its cue, could end at
+  once with "its conversation was no longer the one in the panel": the supervisor looked before the window had told of it. Whoever asks the window for
+  something now sees what it came to. On a busy computer a third of the runs of that test failed; now 42 of 42 pass.
