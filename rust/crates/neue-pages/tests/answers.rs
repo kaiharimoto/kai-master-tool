@@ -295,7 +295,8 @@ fn studios(name: &str, (left, top): (f32, f32), last: &str) -> Vec<(String, [i64
     let file = common::folder().join(format!("../ai/{name}.semantics.jsonl"));
     let whole = |v: f64| (v * 10.0).round() as i64;
     let mut out = Vec::new();
-    for line in std::fs::read_to_string(file).expect("the studio's words").lines() {
+    let said = std::fs::read_to_string(file).expect("the studio's words");
+    for line in said.lines().filter(|line| !common::answers::heads(line)) {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");
         let at: Vec<f64> =
             node["bounds"].as_array().expect("bounds").iter().filter_map(serde_json::Value::as_f64).collect();
