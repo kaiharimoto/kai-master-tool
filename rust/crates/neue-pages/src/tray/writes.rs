@@ -117,8 +117,9 @@ pub(crate) fn settle(app: &mut App) -> bool {
         if w.kind == crew_review::PLAYBOOK && begins(app, of, w) {
             return true;
         }
-        let rest = goes_in(app, of, w);
-        asks(app, of, &rest.unwrap_or_else(|| w.clone()), &[]);
+        if let Some(rest) = goes_in(app, of, w) {
+            asks(app, of, &rest, &[]);
+        }
     }
     // A write that was judged again and went in by half has a question of its own now, and the one before it is none.
     drops(app);
@@ -182,7 +183,7 @@ fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<CrewWrite> {
     let Some(list) = learn::deck_of(app, &deck).ok().flatten().filter(|_| w.resource.starts_with("guide:")) else {
         return all;
     };
-    let engine = crews::engine(app)?;
+    let Some(engine) = crews::engine(app) else { return all };
     let cards = app.builder.cards.clone();
     let card = |name: &str| cards.by_name(name).filter(|c| c.name == name);
     let counted = |names: &[String], at_least: i32| {
@@ -438,9 +439,11 @@ pub(super) fn shows(_: &App, q: &Question) -> String {
     data(q).map(|d| d.says).unwrap_or_default()
 }
 
-/// Where its answer is given, where that is not here.
+const UNREAD: &str = "This question cannot be read by this version.";
+
+/// Where its answer is given, where that is not here. One that does not read is answered nowhere here.
 pub(super) fn elsewhere(app: &App, q: &Question) -> Option<String> {
-    let d = data(q)?;
+    let Some(d) = data(q) else { return Some(UNREAD.into()) };
     let here = crews::engine(app).filter(|_| !app.android).and_then(|engine| engine.desk());
     (here.as_ref() != Some(&d.desk)).then(|| format!("Answer it on {}, where it was written.", d.at))
 }
@@ -449,7 +452,7 @@ type Engine = std::sync::Arc<dyn crews::Engine>;
 
 fn of(app: &App, q: &Question) -> Result<(Engine, Data), String> {
     let engine = crews::engine(app).ok_or("The swarm's review is on your desk: answer it there.")?;
-    let d = data(q).ok_or("This question cannot be read by this version.")?;
+    let d = data(q).ok_or(UNREAD)?;
     let asked = q.does.as_ref().map(|deed| deed.key.as_str()).unwrap_or_default();
     let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n);
     let w = w.ok_or("What it is about is not in the swarm's review any more.")?;

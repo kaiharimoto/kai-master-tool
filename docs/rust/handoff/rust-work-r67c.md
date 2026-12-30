@@ -540,6 +540,7 @@ question). *Taint means Keep* stands as it is until this is joined.
   the app's decision and not kai's in the decision log, and counts in no keep rate.
 - **A line is always a question**: an effect no test has looked at proves nothing (reviewer B), and neither app runs a script's tests. The question says what the engine found.
 - To come: the app's own form told to Ai as it writes, and a taking back in the review remembered after that review is cleared.
+- **Known, and left**: after *Forget everything* a desk has a new id, so an old question that another device brings back says for ever to answer it on this same desk.
 - **Never by itself**: a conversation or task this desk does not know (`Unwatched`), a source that was not written down, a later write to the same place that waits, the
   profile's own Hold, Heavy Swarm's drafts (its two advisors stay).
 - **Undo** (`Reviews::undo`) takes back what the check kept too, as long as what it wrote stands.
