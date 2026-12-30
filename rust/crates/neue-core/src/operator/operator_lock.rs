@@ -128,7 +128,7 @@ pub fn reach(tool: &str, op: Option<&str>, person_only: bool, confirm: bool, cha
         },
         operator_tools::CREW => match op {
             Some("start") => Reach::Always,
-            Some("keep" | "answer" | "resume" | "open") => Reach::Targeted,
+            Some("keep" | "answer" | "resume" | "open" | "say") => Reach::Targeted,
             _ => Reach::Narrowing,
         },
         _ => Reach::Open,

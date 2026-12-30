@@ -176,6 +176,14 @@ pub trait CrewRuns: Send + Sync {
     ///
     /// Why it was not.
     fn resume(&self, conversation: &str, task: &str) -> Result<(), String>;
+    /// Claude's words to a crew at work: to a task of its, or to its root ([`neue_core::ai::crew::crew_log::ROOT`]).
+    ///
+    /// # Errors
+    ///
+    /// Nobody would read them, and why.
+    fn say(&self, conversation: &str, task: &str, words: &str) -> Result<(), String>;
+    /// When Claude spoke to it, and when something moved in it.
+    fn moves(&self, conversation: &str) -> (Vec<i64>, Vec<i64>);
     /// The question `row` answered, once; none where none waits by that name.
     fn answer(&self, row: &str, yes: bool) -> Option<Asks>;
     /// `reverse(campaign, n, to, OPERATOR, why, law)`: a draft kept, held or undone; its gates run as they do for the person.

@@ -367,12 +367,12 @@ fn set_prefs() -> ToolSpec {
 fn crew() -> ToolSpec {
     operating(
         CREW,
-        "Ai's crews, through kai's own buttons. op start: a new crew with `brief` under a `preset` (look-only, study, free-hand, overnight), an optional `minutes` budget and its `parts` (the app keeps the root going while one is open), and `inside_only` for a crew that reads nothing from outside the app; refused while another crew works, since starting one would stop it. stop: a crew (`conversation`). open: a crew the app closed under, taken up again from its log without changing the panel (`conversation`); crews begun in the last day are taken up at launch by themselves. resume: a stopped task (`conversation`, `task`). answer: a question in the Questions tray (`row` from desk_status, `yes`). keep / undo: a Heavy Swarm journal entry (`campaign`, `n`, `why`) or a crew's write waiting for review (`conversation`, `n`). hold: a Heavy Swarm draft held for later (`campaign`, `n`). Refused while a connection the crew would use is Codex.",
+        "Ai's crews, through kai's own buttons. op start: a new crew with `brief` under a `preset` (look-only, study, free-hand, overnight), an optional `minutes` budget and its `parts` (the app keeps the root going while one is open), and `inside_only` for a crew that reads nothing from outside the app; refused while another crew works, since starting one would stop it. stop: a crew (`conversation`). open: a crew the app closed under, taken up again from its log without changing the panel (`conversation`); crews begun in the last day are taken up at launch by themselves. resume: a stopped task (`conversation`, `task`). say: your `words` to a crew at work, to its root while it answers in the panel or to a `task`, read as a note at its next step; it gives nobody leave to do more, and after three that nothing followed the next waits until something moves. answer: a question in the Questions tray (`row` from desk_status, `yes`). keep / undo: a Heavy Swarm journal entry (`campaign`, `n`, `why`) or a crew's write waiting for review (`conversation`, `n`). hold: a Heavy Swarm draft held for later (`campaign`, `n`). Refused while a connection the crew would use is Codex.",
         schema(|b| {
             b.enumeration(
                 "op",
                 "What to do.",
-                &["start", "stop", "open", "resume", "answer", "keep", "undo", "hold"],
+                &["start", "stop", "open", "resume", "answer", "keep", "undo", "hold", "say"],
                 true,
             );
             b.string("brief", "start: what the crew is to do.", false);
@@ -386,7 +386,8 @@ fn crew() -> ToolSpec {
             b.strings("parts", "start: the parts the work is made of; the app cues the crew's root to carry on while one is not marked done in its plan and budget remains.", false, None);
             b.boolean("inside_only", "start: nothing from outside the app for the root and every agent (no web, rulings, community lists, course pages or provider search), so what it writes from the app and kai's words is kept as an inside write. Only narrows.", false);
             b.string("conversation", "The crew's conversation id.", false);
-            b.string("task", "resume: the task's id.", false);
+            b.string("task", "resume: the task's id; say: the task spoken to, or the crew's root without it.", false);
+            b.string("words", "say: what you tell it.", false);
             b.string("row", "answer: the tray row's id.", false);
             b.boolean("yes", "answer: yes or no.", false);
             b.string("campaign", "keep / undo / hold: a Heavy Swarm campaign's id.", false);

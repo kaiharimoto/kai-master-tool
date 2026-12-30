@@ -155,6 +155,20 @@ fn stands_still(ask: &ChannelAsk, kept: &[InboxMessage]) -> bool {
     still >= NO_CHANGE && ask.changes <= most
 }
 
+/// Why Claude says nothing more to a crew at work, or none: when it spoke there before is `said`, and when something moved in it (a
+/// task began or ended, something was written) is `moved`. Three notes that nothing followed are enough.
+#[must_use]
+pub fn may_note(said: &[i64], moved: &[i64]) -> Option<String> {
+    let first = said.len().checked_sub(NO_CHANGE).and_then(|at| said.get(at))?;
+    if moved.iter().any(|at| at > first) {
+        return None;
+    }
+    let why = format!(
+        "Not said: nothing began, ended or was written in this crew since the first of your last {NO_CHANGE} notes to it. The next goes once something has."
+    );
+    Some(operator_codes::say(operator_codes::GOVERNOR, &why))
+}
+
 /// `ChannelGovernor.mayTurn(ask, kept, now)`: whether Claude may take a turn: only when Ai's answer to it could still arrive.
 /// It never puts a notice up.
 #[must_use]

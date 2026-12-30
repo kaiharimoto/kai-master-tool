@@ -17,7 +17,7 @@ use crate::center::Center;
 use crate::window::Late;
 
 /// `SAY_CAP`.
-const SAY_CAP: usize = 4_000;
+pub(super) const SAY_CAP: usize = 4_000;
 
 const BUSY: &str = "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak.";
 

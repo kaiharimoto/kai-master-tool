@@ -96,8 +96,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-lock",
         file: LOCK,
-        from: "Some(\"keep\" | \"answer\" | \"resume\" | \"open\") => Reach::Targeted",
-        to: "Some(\"keep\" | \"answer\" | \"resume\") => Reach::Targeted",
+        from: "Some(\"keep\" | \"answer\" | \"resume\" | \"open\" | \"say\") => Reach::Targeted",
+        to: "Some(\"keep\" | \"answer\" | \"resume\" | \"say\") => Reach::Targeted",
         what: "a crew opened under the lock",
     },
     Mutant {

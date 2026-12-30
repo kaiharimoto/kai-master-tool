@@ -76,3 +76,14 @@ fn turns_that_bring_no_answer_stop_it_too() {
     let ask = ChannelAsk::new("c1", &format!("c1@{BEGAN}"));
     assert!(claude_channel::judge(&ask, &others, BEGAN + HOUR_MS).ok);
 }
+
+/// Notes to a crew at work bring no answer, so they are held to the same: three that nothing followed are enough.
+#[test]
+fn notes_to_a_crew_stop_after_three_that_nothing_followed() {
+    assert_eq!(claude_channel::may_note(&[], &[]), None);
+    assert_eq!(claude_channel::may_note(&[1, 2], &[]), None);
+    let why = claude_channel::may_note(&[1, 2, 3], &[1]).expect("nothing since the first");
+    assert_eq!(operator_codes::of(&why), GOVERNOR);
+    assert_eq!(claude_channel::may_note(&[1, 2, 3], &[2]), None);
+    assert!(claude_channel::may_note(&[1, 2, 3, 4], &[2]).is_some(), "of the last three");
+}

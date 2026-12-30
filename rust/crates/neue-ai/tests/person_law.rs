@@ -27,7 +27,7 @@ const APP: &str = "neue-runs/src/crews.rs";
 const AT_DESK: &str = "neue-runs/src/desk_crews.rs";
 
 /// What a call reads like once its white space is gone, and who may make it.
-const LAW: [(&str, &[&str]); 16] = [
+const LAW: [(&str, &[&str]); 17] = [
     ("start_swarm(", &["neue-ai/src/crews/start.rs", APP]),
     (".begins.begin(", &[]),
     ("reviews().keep(", &["neue-ai/src/remote/standing.rs", APP]),
@@ -35,6 +35,7 @@ const LAW: [(&str, &[&str]); 16] = [
     ("tray().reply(", &["neue-ai/src/remote/on_desk.rs", APP, AT_DESK]),
     // Begun in the person's name by Claude at their desk, and by nobody else.
     (".starts(brief,", &[AT_DESK]),
+    (".claude_says(conversation,task,", &[AT_DESK]),
     (".decides((campaign,", &[AT_DESK]),
     ("schedules().confirm_again(", &[]),
     ("schedules.confirm_again(", &["neue-ai/src/crews/schedule_runs.rs"]),

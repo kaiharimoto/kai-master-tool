@@ -13,10 +13,11 @@ use neue_core::ai::crew::crew_carry_on::STOPPED;
 use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
-use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::routes::{self, Resolved};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::{assumptions, claim_scope, claims, consult_brief, crew_rules};
+use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers;
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
@@ -270,6 +271,10 @@ impl Crews {
             // the run for over and never ask for them again.
             let app = self.0.app.clone();
             self.0.keeper.put(move || app.saved());
+            if crew.unread_from(crew_log::ROOT, operator_words::BY) > 0 {
+                let words = format!("Your note to the root of crew {conversation} was not read: its run ended first.");
+                self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
+            }
             crew.root_done(why);
         }
     }
@@ -854,6 +859,39 @@ impl Crews {
         if let Some(open) = self.opened(conversation) {
             open.crew.cancel(&[task.to_string()]);
         }
+    }
+
+    /// A note of Claude's at the person's desk to a task that works, or to its crew's root: led as Claude's, read as any note is, and
+    /// no more than a note: what they may do is what they were given.
+    ///
+    /// # Errors
+    ///
+    /// Nobody would read it, and why.
+    pub fn claude_says(&self, conversation: &str, task: &str, words: &str) -> Result<(), String> {
+        let open = self.opened(conversation).ok_or_else(|| format!("No crew {conversation} is open in the app."))?;
+        if task != crew_log::ROOT && open.crew.snapshot().task(task).is_some_and(|t| t.state.ended()) {
+            return Err(format!("{task} has ended: nobody would read it."));
+        }
+        open.crew.send(operator_words::BY, task, &operator_words::led(words)).map_or(Ok(()), Err)
+    }
+
+    /// When Claude at the desk spoke to its crew, and when something moved in it: a task began or ended, or something was
+    /// written.
+    #[must_use]
+    pub fn claude_and_moves(&self, conversation: &str) -> (Vec<i64>, Vec<i64>) {
+        let entries = self.opened(conversation).map(|open| open.crew.entries()).unwrap_or_default();
+        let of = |is: &dyn Fn(&CrewEntry) -> bool| entries.iter().filter(|e| is(e)).map(|e| e.at).collect::<Vec<_>>();
+        let said = of(&|e| e.kind == crew_log::NOTE && e.from == operator_words::BY);
+        let mut moved = of(&|e| [crew_log::SPAWNED, crew_log::ENDED].contains(&e.kind.as_str()));
+        moved.extend(self.reviews().of(conversation).iter().map(|w| w.at));
+        (said, moved)
+    }
+
+    /// What a tool's answer to its root says of a note of Claude's that waits there: nobody else would tell it.
+    #[must_use]
+    pub fn claudes_note(&self, conversation: &str) -> String {
+        let waits = |open: &Open| open.crew.unread_from(crew_log::ROOT, operator_words::BY);
+        crew_fold::footer(self.opened(conversation).as_ref().map_or(0, waits))
     }
 
     /// `has(conversation)`: whether its crew is open in the app.
