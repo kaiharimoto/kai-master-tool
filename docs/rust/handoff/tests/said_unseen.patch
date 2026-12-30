@@ -1,0 +1,64 @@
+diff --git a/rust/crates/neue-android/src/shell.rs b/rust/crates/neue-android/src/shell.rs
+index df13d47e27..d635e08179 100644
+--- a/rust/crates/neue-android/src/shell.rs
++++ b/rust/crates/neue-android/src/shell.rs
+@@ -1309,10 +1309,10 @@ impl Shell {
+     /// What the input method said, written in the field it is of. The log has what became of it, and how long it is; of a key's or a
+     /// password's field, or of a word that may be one's, nothing.
+     fn wrote(&mut self, said: &Said) {
+-        if self.measure().is_none() {
++        let Some((field, stands)) = self.measure().and_then(|_| self.stands()) else {
++            self.tellings.passes(said);
+             return;
+-        }
+-        let Some((field, stands)) = self.stands() else { return };
++        };
+         let open = |of: &Named| of.0 != Keys::Secret;
+         let tells = open(&field) && self.tellings.field_of(said.telling).is_some_and(open);
+         let became = self.tellings.hears(said, &field, &stands);
+diff --git a/rust/crates/neue-android/src/typing.rs b/rust/crates/neue-android/src/typing.rs
+index a20b76b847..c7331d3971 100644
+--- a/rust/crates/neue-android/src/typing.rs
++++ b/rust/crates/neue-android/src/typing.rs
+@@ -121,6 +121,18 @@ impl<F: Clone + PartialEq> Typing<F> {
+         self.last
+     }
+ 
++    /// The input method said `said` while there was no field or no page to write it in: kept as what it holds, or the next word would be
++    /// taken for the first and be written nowhere either.
++    pub fn passes(&mut self, said: &Said) {
++        while self.all.front().is_some_and(|told| told.number < said.telling) {
++            self.all.pop_front();
++        }
++        if let Some(told) = self.all.front_mut().filter(|told| told.number == said.telling) {
++            let was = told.holds.replace((said.held.clone(), said.composing));
++            told.apart |= was.is_some_and(|was| was.0.0 != said.held.0);
++        }
++    }
++
+     /// The input method said `said`, while `field` holds `stands`.
+     pub fn hears(&mut self, said: &Said, field: &F, stands: &Held) -> Became {
+         // They come in the order of the tellings: of one before this, nothing more is heard.
+diff --git a/rust/crates/neue-android/src/typing/tests.rs b/rust/crates/neue-android/src/typing/tests.rs
+index c8ae060749..7da841d725 100644
+--- a/rust/crates/neue-android/src/typing/tests.rs
++++ b/rust/crates/neue-android/src/typing/tests.rs
+@@ -390,3 +390,18 @@ fn what_the_input_method_cannot_hold_is_not_taken_from_the_field() {
+     let old = Said { telling: 7, ..said(held("x", 1)) };
+     assert_eq!(typing.hears(&old, &0, &stands), Became::Gone, "an activity's before this one");
+ }
++
++/// The window has nothing to draw on for a moment, as the app is left and come back to: what the input method says then is written nowhere.
++/// The letter after it is.
++#[test]
++fn what_is_said_while_nobody_can_write_it_costs_no_letter_after_it() {
++    let nothing = held("", 0);
++    let mut typing = Typing::after(0);
++    let telling = typing.tells(&0, &nothing);
++    let said = |held: Held| Said { telling, held, composing: None, after: 0 };
++    typing.passes(&said(nothing.clone()));
++    assert_eq!(typing.hears(&said(held("h", 1)), &0, &nothing), Became::Written(held("h", 1), None));
++    // One of the person's that was written nowhere is not left on one side alone: the input method is told anew.
++    typing.passes(&said(held("ht", 2)));
++    assert!(typing.owes(&0, &held("h", 1)));
++}

@@ -338,6 +338,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - Not run: anything on an emulator, so number 5, the certificates, Android's two pages and the Java.
 - **B1431** (letters typed right after a tap): agreed to at `9fda5cb5f`, which has my mends: a late echo written over letters of the same
   frame, a shortcut's accent left behind, and a real keyboard's Enter in the companion.
+- **B1431 anew** (`e6c7206b8`, `36e1afeea`; read at `bfa0a9adf`): agreed to. The model does what the Java and the shell do, as far as reading
+  tells; with a caret put anywhere by a tap it loses no letter either. One small gap, which need hold nothing up: a word said while there is
+  no window or no field was dropped without being kept as what the input method holds, so that the next letter was taken for the first word.
+  `tests/said_unseen.patch` mends it, with a test. Clippy reads Android's Rust clean with it, the switch's build too.
 - The walk since (`6b7e177be`): agreed to, by reading.
 - `tests/android_check.sh` has the compiler and clippy read the Rust that only Android compiles, with no SDK: `ebbf18004` passes, with the
   patch and, by the compiler, without it and with the switch's feature too. It links and runs nothing. The Java is still by reading.
