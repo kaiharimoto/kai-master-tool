@@ -549,4 +549,4 @@ mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop min
 | `neue-core/src/duel/matches/ai_match.rs`, `neue-core/tests/ai_vs_ai.rs` | hunt/duel | the referee's mends come first |
 | `neue-lanes/tests/coverage.rs` | everybody | rows alone |
 
-**The owner's goal**, 3a80bebb70, after 127 is in. The commit before it, "Take the goal record of another branch", is `hunt/ai`'s work laid here to build on: **leave it out**.
+**The owner's goal**, 3a80bebb70 and 23e3f2327a, after 127 is in; reviewer A's yes on 30 December. The commit before it, "Take the goal record of another branch", is `hunt/ai`'s work laid here to build on: **leave it out**.
