@@ -98,6 +98,10 @@ fn an_agent_called_off_in_the_middle_of_a_call_has_it_counted() {
     let shown = room.crews.of("s").snapshot();
     assert_eq!((shown.tasks[0].state, shown.spent.input), (TaskState::Cancelled, whole.input + cut.input));
     assert_eq!(spent(&room, ROOT), []);
+    // Its trace has the same: both calls, and priced with them.
+    let trace = Traces::new(room.root.clone(), room.time.clone()).read(9).remove(0);
+    assert_eq!((trace.rounds.len(), trace.usage.read()), (2, shown.spent.read()));
+    assert!(near(trace.cost_usd, whole.cost_usd.unwrap_or(0.0) + cut.cost_usd.unwrap_or(0.0)), "{trace:?}");
     let says = room.crews.cut_off("s");
     assert_eq!(says.as_deref(), Some("1 call was cut off: counted at the most it can have cost."));
 }
@@ -502,6 +506,29 @@ fn a_stop_in_the_middle_of_the_roots_call_has_it_counted() {
     while let Some(told) = talk.next() {
         drop::<Told>(told);
     }
+}
+
+/// The app closes under the root of a crew: its conversation has the call, though no Stop settled it.
+#[test]
+fn a_root_the_app_closed_under_has_its_call_in_its_conversation() {
+    let room = room();
+    room.crews.begin("s", &dollars(5.0)).expect("begun");
+    let (told, asked) = mpsc::channel();
+    let mind: Round = Box::new(move |_, stop, emit| {
+        emit(BackendEvent::Begun(used(700, 3, None)))?;
+        told.send(()).expect("told");
+        assert!(stop.wait(Duration::from_mins(1)));
+        std::ops::ControlFlow::Break(())
+    });
+    let (talk, _wakes) = root(&room, mind);
+    asked.recv_timeout(Duration::from_secs(20)).expect("asked");
+    let left = talk.leave().expect("it ran");
+    assert_eq!((left.usage.input, left.usage.output), (700, 3));
+    until("counted", || !spent(&room, ROOT).is_empty());
+    let trace = Traces::new(room.root.clone(), room.time.clone()).read(9).remove(0);
+    assert_eq!((trace.rounds.len(), trace.usage.input), (1, 700));
+    let kept = Talks::new(room.root.clone());
+    until("kept", || kept.stored("s").is_some_and(|kept| kept.usage.input == 700));
 }
 
 /// The person's Stop as the summary of its start is answered, before the root's own words are asked for: it is paid for.

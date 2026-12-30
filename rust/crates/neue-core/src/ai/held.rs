@@ -1,7 +1,6 @@
 //! `core/ai/HeldBackend.kt`: a model held to the person's settings as they stand at each step (B1334). A run lasts through a
 //! night, and what it began under may have been changed since.
 
-use crate::ai::chat::Usage;
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -151,10 +150,6 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
         self.inner.held_to(spent);
     }
 
-    fn told_so_far(&self) -> Option<Usage> {
-        self.inner.told_so_far()
-    }
-
     fn turn(
         &mut self,
         request: &TurnRequest,
@@ -177,7 +172,8 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
                 | BackendEvent::Failed { .. }
                 | BackendEvent::Spent(_)
                 | BackendEvent::Lost { usage: Some(_), .. } => whole = true,
-                BackendEvent::TextDelta(_) | BackendEvent::ReasoningDelta(_) => began = true,
+                // Begun on by the provider, it is paid for before its first word.
+                BackendEvent::Begun(_) | BackendEvent::TextDelta(_) | BackendEvent::ReasoningDelta(_) => began = true,
                 // An app with a loop of its own has its web from its launch: it is ended where it reaches for it, and not before.
                 BackendEvent::ToolSeen { name, .. } => {
                     (began, reaches) = (true, given && own_loop && reaches_web(name));

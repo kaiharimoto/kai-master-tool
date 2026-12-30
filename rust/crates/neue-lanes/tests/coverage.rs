@@ -1568,11 +1568,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "cut_call",
         "Rust's own, a model call that was cut off: neue-ai's tests/crew_cut_calls.rs and tests/hosted.rs ask it",
     ),
-    (
-        "ai/wire/anthropic_stream.rs",
-        "told_so_far",
-        "Rust's own: neue-ai's tests/anthropic.rs stops an answer and asks it",
-    ),
     ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
     ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
     ("ai/wire/provider_trouble.rs", "BROKE_AFTER", "OpenAiStream::finish says it, which ai-wire's streams ask"),

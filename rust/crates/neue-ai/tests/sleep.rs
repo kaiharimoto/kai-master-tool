@@ -497,13 +497,20 @@ fn a_deep_sleep_cut_off_asks_only_what_is_missing() {
                 if seen.len() == 40 && !ends.stopped() {
                     ends.stop();
                     assert!(stop.wait(std::time::Duration::from_secs(20)), "told to stop");
-                    return Vec::new();
+                    return vec![answers("too late")];
                 }
             }
             vec![round(vec![Part::of_text(&said.unwrap_or_default())], used(100, 10, None))]
         });
         assert!(bed.sleep.deep(DECK, 5, &profile(), &stop).is_err());
         assert_eq!(bed.sleep.sleeps(DECK).iter().map(|r| (r.n, r.level.as_str())).collect::<Vec<_>>(), [(1, STANDARD)]);
+        // The one it was cut off in is in the traces with what it was sent.
+        let runs = || Traces::new(bed.room.root.clone(), bed.room.time.clone()).read(9);
+        let cut = || runs().into_iter().filter(|run| run.end == "stopped").collect::<Vec<_>>();
+        // Its own thread may write it a moment later.
+        until("traced", || !cut().is_empty());
+        let cut = cut();
+        assert!(cut.len() == 1 && cut[0].rounds.len() == 1 && cut[0].usage.read() > 0, "{cut:?}");
         assert!(
             bed.sleep
                 .deep_estimate(DECK)

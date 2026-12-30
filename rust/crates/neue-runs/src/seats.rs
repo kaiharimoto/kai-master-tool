@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use neue_ai::counted::Calls;
 use neue_ai::crews::running::runs_as_cli;
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces, Tracing};
@@ -78,7 +79,14 @@ impl Connect for Desk {
 
     fn traces(&self, word: &str, session: &str, connection: &AiConnection) -> Option<Box<dyn matches::Traces>> {
         let (word, session, connection) = (word.to_string(), session.to_string(), connection.clone());
-        Some(Box::new(Cues { traces: self.traces.clone(), word, session, connection, run: None }))
+        Some(Box::new(Cues {
+            traces: self.traces.clone(),
+            word,
+            session,
+            connection,
+            run: None,
+            calls: Calls::default(),
+        }))
     }
 }
 
@@ -129,11 +137,13 @@ struct Cues {
     session: String,
     connection: AiConnection,
     run: Option<Tracing>,
+    /// Its calls, from one cue to the next.
+    calls: Calls,
 }
 
 impl matches::Traces for Cues {
     fn begins(&mut self) {
-        self.run = Some(self.traces.begin(&self.word, &self.session, &self.connection));
+        self.run = Some(self.traces.begin(&self.word, &self.session, &self.connection).of(&self.calls));
     }
 
     fn hears(&mut self, event: &AgentEvent) {
@@ -146,6 +156,10 @@ impl matches::Traces for Cues {
         if let Some(run) = self.run.take() {
             run.end(cut);
         }
+    }
+
+    fn counts(&mut self, model: Box<dyn ModelBackend>) -> Box<dyn ModelBackend> {
+        self.calls.counts(model, &self.connection, self.traces.clock())
     }
 }
 
@@ -415,7 +429,7 @@ mod tests {
 
     /// Whether either server was asked before a cue's time was up.
     fn let_go_of(cue_millis: i64) -> bool {
-        let (_folder, _, mut host) = window();
+        let (_folder, root, mut host) = window();
         let ((a, asked), (b, to_b)) = (server(Does::Hangs), server(Does::Hangs));
         begun(&mut host, [&a, &b], MatchRules { cue_millis, pace_ms: 0, ..MatchRules::default() });
         let since = Instant::now();
@@ -424,7 +438,12 @@ mod tests {
         assert!(duels(&host).matches.ended.is_some());
         // Its own thread may write it down a moment later.
         thread::sleep(Duration::from_millis(500));
-        asked.try_iter().count() + to_b.try_iter().count() > 0
+        let asked = asked.try_iter().count() + to_b.try_iter().count();
+        // Each that was let go of is paid for, and in the traces.
+        let runs = traced(&root);
+        let counted = runs.iter().filter(|run| run.usage.read() > 0).count();
+        assert!(asked == 0 || counted > 0, "{runs:?}");
+        asked > 0
     }
 
     /// Each seat on a connection of its own, by its key's name.

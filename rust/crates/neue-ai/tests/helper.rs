@@ -299,7 +299,9 @@ fn a_stopped_helper_says_nothing() {
         });
         assert_eq!(room.with(vec![first], |h| h.delegate(AI, "x", 5)), None);
         let took = stopping.join().expect("stopped").elapsed();
-        assert_eq!(room.traces.recent()[0].end, "stopped");
+        let trace = room.traces.recent().remove(0);
+        assert_eq!((trace.end.as_str(), trace.rounds.len()), ("stopped", 1));
+        assert!(trace.usage.read() > 0, "all that was sent: {trace:?}");
         // And one that would begin after it asks nobody.
         let index = cards();
         assert_eq!(room.with(vec![answer("x")], |h| h.check(REPLY, &index, false)), None);
@@ -316,6 +318,8 @@ fn a_stopped_helper_says_nothing() {
         end
     });
     assert_eq!(late.with(vec![last_word], |h| h.delegate(AI, "x", 5)), None);
+    let trace = late.traces.recent().remove(0);
+    assert_eq!((trace.rounds.len(), trace.usage.input), (1, 10), "as it is, and once");
 }
 
 fn answered(mode: &str, words: &str) -> AiSession {
