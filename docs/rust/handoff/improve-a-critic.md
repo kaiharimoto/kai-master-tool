@@ -750,4 +750,7 @@ checking it again; `set_front` and `set_outline` ask no rule; a person's complai
 **132, drafting and noticing (`62e425db86`): yes**, on top of commits that wait for round 3. **Asking before a siding plan is changed**
 (`cbf214bf09`, a form, not built): yes, once it says that a yes is spent when it is done.
 
-Expected: 132's third round and the build of asking first, 133's kept answers rewritten, 129's build, the scripted night.
+**132, round 3 (`b932a3c1b6`): yes**, with two mends to be in before it joins: `needs_proof` excuses only the move a run read, and a
+seminar's speech stops a rule only by a plain instruction. That commit is read alone.
+
+Expected: 132's two mends and the build of asking first, 133's kept answers rewritten, 129's build, the scripted night.
