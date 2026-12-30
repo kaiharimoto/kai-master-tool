@@ -40,12 +40,14 @@ pub(super) const NONE: &str =
 pub(super) fn cannot_be_read(laid: &Laid) -> Vec<String> {
     let stuck = "What this device last told of cannot be read (ai/run/nights.json), so no new report is made here until it can. \
                  The file is left as it is.";
+    let old = "The reports could not be read just now, so a newer one may be missing here.";
     let unread = match laid.unread {
         0 => None,
         1 => Some("1 report cannot be read by this version, and is left as it is.".to_string()),
         n => Some(format!("{n} reports cannot be read by this version, and are left as they are.")),
     };
-    laid.stuck.then(|| stuck.to_string()).into_iter().chain(unread).collect()
+    let of = [laid.old.then(|| old.to_string()), laid.stuck.then(|| stuck.to_string()), unread];
+    of.into_iter().flatten().collect()
 }
 
 /// The dialog.
@@ -199,6 +201,7 @@ impl Dialog for Report {
             None if !self.waits(app) && nights.is_some_and(|n| n.read) => {
                 parts.push(kit.words(NONE, false, false));
             }
+            None if !wrong.is_empty() => {}
             None => parts.push(kit.words("Reading\u{2026}", false, true)),
         }
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
