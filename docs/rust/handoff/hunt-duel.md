@@ -250,6 +250,11 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 
 ## Entry 131: whether a night made Ai play better
 
+**Where it stands (30 December 2026).** Both halves are whole and read: Reviewer A's yes up to ca9b1fc703, the lead's for 6463cd1169. It joins
+after kai's week, in its place in `docs/harness/EARLY.md`, after r62-book. From 2498ec9d00 on the commits can be taken one by one; the merge
+a702c850e5 below them is the lead's line and holds nothing of this. Never run: Windows, a Mac, the real Claude Code, the studio's
+`restFps`.
+
 - **The form** is `neue-core/src/duel/matches/series/nights.rs` (what is kept and how it is judged) and `night_rest.rs` (when it
   may be played), with `neue-core/tests/nights.rs` and `night_rest.rs`. What it keeps is `ai/brain/<deck>/nights.json`, one
   file a deck, and the switch `ai/brain/nights.json`.
