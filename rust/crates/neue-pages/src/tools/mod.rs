@@ -21,6 +21,7 @@ mod duel_words;
 mod edits;
 mod effects;
 pub(crate) mod files;
+mod goals;
 mod guide;
 pub mod held;
 pub mod helpers;
@@ -699,6 +700,7 @@ impl Held for Host {
             Box::<meta::Meta>::default(),
             Box::new(prep::PrepTools),
             Box::new(predict::Predict),
+            Box::new(goals::Goals),
             Box::new(shootout::ShootoutTools),
             Box::new(duel::DuelTools),
             Box::new(learn::Learn),

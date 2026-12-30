@@ -69,10 +69,11 @@ impl Fact {
     }
 }
 
-/// Whether what is proven is what is wanted. A kind of part asked for alone, "lines", takes any of its own, "lines:a".
+/// Whether what is proven is what is wanted. A kind of part asked for alone, "lines", takes any of its own, "lines:a"; and a line the
+/// engine followed is a proven entry too.
 fn fits(want: &Wanted, kind: &str, of: &str) -> bool {
     let its = || of.strip_prefix(want.of.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with(':'));
-    want.kind == kind && (want.of.is_empty() || its())
+    (want.kind == kind || (want.kind == ENTRY && kind == LINE)) && (want.of.is_empty() || its())
 }
 
 /// How many of what `want` asks for `goal` has, and no more than it asks for.
@@ -270,9 +271,14 @@ pub struct Offered {
     pub weight: Option<Weight>,
 }
 
+/// A part's kind; the round it is in (`lines/2`, [`deeper`]) is none of it.
+fn kind_of(part: &str) -> &str {
+    part.split([':', '/']).next().unwrap_or_default()
+}
+
 /// The place of a part's kind in [`ORDER`]; one that is not there comes last.
 fn place(part: &str) -> usize {
-    let kind = part.split(':').next().unwrap_or_default();
+    let kind = kind_of(part);
     ORDER.iter().position(|kinds| kinds.contains(&kind)).unwrap_or(ORDER.len())
 }
 
@@ -334,6 +340,40 @@ pub fn taken(book: &GoalBook, offered: &Offered, facts: &[Fact], now: i64) -> Go
     let mut out = book.clone();
     out.goals.insert(offered.part.clone(), begun(&goal, facts, now));
     out
+}
+
+/// The most times a part is gone into.
+const ROUNDS: usize = 99;
+/// So many more are asked for of a part each time it is gone into again.
+const MORE: i32 = 3;
+
+/// What a deck whose needs are all met is worked on next: a part that was finished gone into again, for more of what is proven of it. The
+/// part gone into the fewest times comes first, then as [`next`] orders them. One that was dropped is left, and so is one that has no more
+/// to prove: a siding plan for an opponent is one plan.
+#[must_use]
+pub fn deeper(book: &GoalBook, offered: &[Offered], facts: &[Fact]) -> Option<Offered> {
+    let one = |o: &Offered| {
+        let name = |round: usize| if round == 1 { o.part.clone() } else { format!("{}/{round}", o.part) };
+        let round = (1..=ROUNDS).find(|n| !book.goals.contains_key(&name(*n)))?;
+        if round == 1 || book.goals.get(&name(round - 1))?.state != DONE {
+            return None;
+        }
+        let more = |w: &Wanted| {
+            let stands = facts.iter().filter(|f| fits(w, &f.kind, &f.of)).count();
+            let count = i32::try_from(stands).unwrap_or(i32::MAX).saturating_add(MORE);
+            (w.kind == ENTRY || w.kind == LINE).then(|| Wanted { count, ..w.clone() })
+        };
+        let proves: Vec<Wanted> = o.proves.iter().filter_map(more).collect();
+        let fine = !proves.is_empty() && proves.iter().all(|w| w.count <= record::COUNT_MAX);
+        let words = format!("{} Go deeper than what stands.", o.words);
+        fine.then(|| (round, Offered { part: name(round), words, proves, ..o.clone() }))
+    };
+    let mut all: Vec<(usize, Offered)> = offered.iter().filter_map(one).collect();
+    all.sort_by(|(m, a), (n, b)| {
+        let by_worth = || worth(b.weight.as_ref()).total_cmp(&worth(a.weight.as_ref()));
+        m.cmp(n).then_with(|| place(&a.part).cmp(&place(&b.part))).then_with(by_worth)
+    });
+    all.into_iter().next().map(|(_, o)| o)
 }
 
 /// The book with it written down that nothing is left.
