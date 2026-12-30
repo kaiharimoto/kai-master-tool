@@ -173,6 +173,8 @@ fn a_goal_is_worked_on_where_it_was_set() {
     for other in [BTreeMap::new(), here.of("deck-2"), here.without("deck-1").of("deck-1")] {
         assert_eq!(judge::next(&book, &[], &other), Next::Ask);
     }
+    // Under `ai/run`, which is no other device's and in no backup.
+    assert_eq!(asked::PATH, "run/goals.json");
     assert_eq!(asked::read(&asked::write(&here)), Some(here));
     assert_eq!((asked::read("not it"), asked::read("{}")), (None, Some(AskedHere::default())));
 }
