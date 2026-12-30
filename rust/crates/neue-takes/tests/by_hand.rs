@@ -63,18 +63,23 @@ fn three_seconds_of(eye: &str) -> Took {
         at
     };
     camera.record(&file, Box::new(moment)).expect("begun");
+    let shown = || camera.picture().map_or(0, |picture| picture.number);
+    let before = shown();
     let mut slept = 0;
     while began.elapsed() < Duration::from_secs(3) {
         let lay = Instant::now();
         std::thread::sleep(Duration::from_millis(33));
         slept = slept.max(lay.elapsed().as_millis());
     }
+    // One is shown once the take had its turn at it; the first after `before` may have come before the take was there.
+    let gave = shown() - before;
     camera.stop_recording();
     assert_eq!(camera.error(), None);
     let mut reader = Reader::open(&file).expect("whole");
     let first = reader.read(0).expect("one");
     assert!(first.starts_with(&[0xFF, 0xD8]) && first.ends_with(&[0xFF, 0xD9]), "a whole JPEG");
     let came = came.lock().expect("whole").clone();
+    assert!(came.len() as u64 + 1 >= gave, "{gave} were shown, and the take was asked about {} alone", came.len());
     Took { kept: reader.entries().len(), came, slept }
 }
 
