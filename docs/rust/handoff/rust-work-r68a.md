@@ -582,8 +582,14 @@ Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
   them stop a thread; a turn that brought no answer is a step (its `ai_turn_end` carries `changes` now). What counts as moving is the
   crew's writes kept (`kept_work`): entry 127's own count takes its place in `Center::stamped`, when its form is read. 40 a day, 6 an
   hour from one conversation, the pauses on spend and the lock are as they were.
-- **The inbox**: kind `campaign`, told by `Swarms::tells` and by a pause's or an end's line. Held questions and dropped goals wait for
-  126 and 127: each is one `App::tell` more.
+- **The inbox**: kind `campaign`, told by `Swarms::tells` and by a pause's or an end's line. Dropped goals wait for 127: one `App::tell` more.
+- **Held questions** (`operator/held_questions.rs`, over 126's form at a3a8e9ff5e, whose five commits lie before these): kind `question`, as
+  the crews' own. `tray::keep` in neue-pages says what changed in a tray written on this device (held, answered, taken back, a yes that
+  lapsed, dropped) to `AtDesk::questions`. The claim is quoted; that whoever asks had read outside is said. What Claude asked itself (the
+  tray's asker `claude`, `tools/questions.rs`) is told only when it is answered. What came by a sync is told nobody, and is in
+  `desk_decisions` (kind `question`), which reads the trays. Claude reads kai's own words with `held_questions`, and answers nothing.
+  Not held by the 30-day law: a deed Claude makes with another tool after kai's no to it. No kind of deed exists yet; the first one's owner
+  can ask the tray by its key. `ai-words` differs by 126's own commits, and is r67c's to write.
 - **The rules** (`operator/campaign_seat.rs`): whose a line of a campaign's log is, by its words; what the 30-day law holds of it. Claude's
   own are led by `operator_words::LEAD`. `desk_decisions` lists them (kind `campaign`).
 - **`desk_campaign`** (`operate/campaign.rs`, `desk::CampaignRuns`, `neue-runs/src/desk_crews.rs`), and **`desk_crew` say**
