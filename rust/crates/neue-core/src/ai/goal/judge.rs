@@ -13,8 +13,8 @@
 use std::collections::BTreeMap;
 
 use super::record::{
-    self, AI, APP, CHAPTER, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PLAN, Piece,
-    Wanted, Weight,
+    self, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PERSON,
+    PLAN, Piece, Wanted, Weight,
 };
 use crate::ai::distinct;
 use crate::ai::playbook::playbook::Play;
@@ -123,6 +123,10 @@ fn standing(goal: &mut Goal, facts: &[Fact], now: i64) {
         let there = facts.iter().find(|fact| fact.key == key);
         let there = there.or_else(|| facts.iter().find(|fact| fact.repeats(&was(&key, &f))));
         f.gone = if there.is_some() { None } else { f.gone.or(Some(now)) };
+        // What it is a proof of is what stands here, and never what a file says of it.
+        if let Some(fact) = there {
+            f = Found { gone: None, ..found(fact, f.at, f.before) };
+        }
         goal.found.entry(there.map_or(key, |fact| fact.key.clone())).or_insert(f);
     }
 }
@@ -132,9 +136,9 @@ fn found(fact: &Fact, now: i64, before: bool) -> Found {
     Found { kind, of, says, at: now, before, gone: None, play: fact.play.clone() }
 }
 
-/// Whether the goal is somebody's own and Ai alone said what would prove it.
+/// Whether the goal is somebody's own and nobody who may said what would prove it: Ai did, or none that this version knows.
 fn by_its_own_measure(goal: &Goal) -> bool {
-    goal.by != APP && goal.measure_by == AI
+    goal.by != APP && ![PERSON, CLAUDE].contains(&goal.measure_by.as_str())
 }
 
 /// `goal` as its work begins, over all that is proven by then: what stands already counts towards it, and is nobody's work. Not where Ai
@@ -339,17 +343,53 @@ fn first_round(part: &str) -> &str {
     part.rsplit_once('/').filter(|(_, n)| n.parse::<usize>().is_ok()).map_or(part, |(part, _)| part)
 }
 
+/// Whether a run on this device works on the goal `id`. **One that only came from another device sets nothing going here**: one in somebody's
+/// words is worked on where it was asked for on this one, for as long as it says the words of then (`asked`, by the goals' ids); one of the
+/// app's where this app finds that the deck needs it.
+#[must_use]
+pub(super) fn is_ours(id: &str, goal: &Goal, offered: &[Offered], asked: &BTreeMap<String, String>) -> bool {
+    if goal.by == APP { offered.iter().any(|o| o.part == first_round(id)) } else { asked.get(id) == Some(&goal.words) }
+}
+
+/// The book with every goal of the app's as this app has it: its words, why, what proves it and its worth from what it finds the deck needs
+/// (`offered`), whatever a file from another device says of them. What was tried and found for it stays.
+#[must_use]
+pub(super) fn as_offered(book: &GoalBook, offered: &[Offered], now: i64) -> GoalBook {
+    let mut out = book.clone();
+    for (id, goal) in out.goals.iter_mut().filter(|(_, g)| g.by == APP) {
+        let Some(o) = offered.iter().find(|o| o.part == first_round(id)) else { continue };
+        let words = if o.part == *id { o.words.clone() } else { format!("{}{DEEPER}", o.words) };
+        let own = Goal { weight: o.weight.clone(), ..record::goal(APP, &words, &o.why, id, now) };
+        let own = Goal { proves: measure(id, o, goal), ..own };
+        *goal = record::said_anew(goal, &own, now);
+    }
+    out
+}
+
+/// What proves the app's goal `id`. A round goes past the one before it, however few the file asks for: only how many more stood as it was
+/// taken is the file's to say.
+fn measure(id: &str, offered: &Offered, goal: &Goal) -> Vec<Wanted> {
+    let round = id.rsplit_once('/').filter(|_| id != offered.part).and_then(|(_, n)| n.parse::<i32>().ok());
+    let Some(round) = round else { return offered.proves.clone() };
+    let one = |w: &Wanted| {
+        let held = goal.proves.iter().find(|p| p.kind == w.kind && p.of == w.of).map_or(0, |p| p.count);
+        let least = w.count.saturating_add(MORE.saturating_mul(round.saturating_sub(1)));
+        Wanted { count: held.max(least).min(record::COUNT_MAX), ..w.clone() }
+    };
+    offered.proves.iter().filter(|w| goes_deeper(w)).map(one).collect()
+}
+
+/// Whether there can be more of such a proof: a siding plan for an opponent is one plan.
+fn goes_deeper(want: &Wanted) -> bool {
+    want.kind == ENTRY || want.kind == LINE
+}
+
 /// The next goal: the person's own first, the oldest of them; then what is open; then what the deck needs and nobody has worked on,
-/// in the order of [`ORDER`].
-///
-/// **A goal that only came from another device sets nothing going here.** One in somebody's words is worked on where it was asked for on
-/// this one, in the words of then (`asked`, by the goals' ids); one of the app's where this app finds that the deck needs it.
+/// in the order of [`ORDER`]. Of those that are this device's to work on ([`is_ours`]).
 #[must_use]
 pub fn next(book: &GoalBook, offered: &[Offered], asked: &BTreeMap<String, String>) -> Next {
-    let ours = |id: &String, g: &Goal| {
-        if g.by == APP { offered.iter().any(|o| o.part == first_round(id)) } else { asked.get(id) == Some(&g.words) }
-    };
-    let mut open: Vec<(&String, &Goal)> = book.goals.iter().filter(|(id, g)| g.state == OPEN && ours(id, g)).collect();
+    let mut open: Vec<(&String, &Goal)> =
+        book.goals.iter().filter(|(id, g)| g.state == OPEN && is_ours(id, g, offered, asked)).collect();
     open.sort_by(|(_, a), (_, b)| {
         let own = |g: &Goal| g.by == APP;
         let by_worth = || worth(b.weight.as_ref()).total_cmp(&worth(a.weight.as_ref()));
@@ -397,13 +437,6 @@ pub fn taken(book: &GoalBook, offered: &Offered, facts: &[Fact], now: i64) -> Go
     out
 }
 
-/// The words of the app's goal `id`, as `offered` says them now.
-#[must_use]
-pub(super) fn said_of(id: &str, offered: &[Offered]) -> Option<String> {
-    let of = offered.iter().find(|o| o.part == first_round(id))?;
-    Some(if of.part == id { of.words.clone() } else { format!("{}{DEEPER}", of.words) })
-}
-
 /// What is said of a part that is gone into again.
 const DEEPER: &str = " Go deeper than what stands.";
 /// The most times a part is gone into.
@@ -425,7 +458,7 @@ pub fn deeper(book: &GoalBook, offered: &[Offered], facts: &[Fact]) -> Option<Of
         let more = |w: &Wanted| {
             let stands = facts.iter().filter(|f| fits(w, &f.kind, &f.of)).count();
             let count = i32::try_from(stands).unwrap_or(i32::MAX).saturating_add(MORE);
-            (w.kind == ENTRY || w.kind == LINE).then(|| Wanted { count, ..w.clone() })
+            goes_deeper(w).then(|| Wanted { count, ..w.clone() })
         };
         let proves: Vec<Wanted> = o.proves.iter().filter_map(more).collect();
         let fine = !proves.is_empty() && proves.iter().all(|w| w.count <= record::COUNT_MAX);
@@ -483,7 +516,8 @@ pub fn brief(goal: &Goal) -> String {
     if unmoved(goal) > 0 {
         out.push("The last piece of work proved nothing new: go another way than it did.".to_string());
     }
-    if !goal.next.is_empty() && !theirs("next") {
+    // Of the app's own goals nobody can say on which device it was left so.
+    if goal.by != APP && !goal.next.is_empty() && !theirs("next") {
         out.push(format!("Next, as it was left: {}", goal.next));
     }
     let ours: Vec<&Piece> = since(goal).into_iter().filter(|p| !p.outside).collect();

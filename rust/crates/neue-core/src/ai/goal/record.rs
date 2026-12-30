@@ -318,6 +318,24 @@ fn said(words: &str) -> String {
     take(kotlin::trim(words), WORDS_MAX)
 }
 
+/// A goal of the app's with what this app says of it (`own`): its words, why, what proves it and its worth. A stamp moves where something is
+/// another.
+pub(super) fn said_anew(goal: &Goal, own: &Goal, now: i64) -> Goal {
+    let (mut out, at) = (goal.clone(), goal.clock(now));
+    if (&goal.words, &goal.weight) != (&own.words, &own.weight) {
+        (out.words, out.weight, out.said) = (own.words.clone(), own.weight.clone(), stamped(goal.said, APP, at));
+    }
+    if (&goal.why, &goal.why_by) != (&own.why, &own.why_by) {
+        (out.why, out.why_by, out.reasoned) = (own.why.clone(), own.why_by.clone(), stamped(goal.reasoned, APP, at));
+        came(&mut out, "why", false);
+    }
+    if goal.proves != own.proves || goal.measure_by != APP {
+        (out.proves, out.measure_by, out.measured) =
+            (own.proves.clone(), APP.to_string(), stamped(goal.measured, APP, at));
+    }
+    out
+}
+
 /// What Ai says of a goal; what is none is left as it was.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Suggested {
