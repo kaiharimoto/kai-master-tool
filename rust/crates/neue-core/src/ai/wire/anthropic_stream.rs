@@ -112,7 +112,9 @@ pub fn failed(why: &Wrong, model: &str, base: Option<&str>) -> BackendEvent {
                 Some(body) => jackson::write(body),
             };
             let said = provider_trouble::said(&body);
-            let worded = |before: String| provider_trouble::worded(&before, i32::from(status), said.as_deref());
+            let empty = provider_trouble::no_credit(i32::from(status), error.and_then(Element::as_object));
+            let worded =
+                |before: String| provider_trouble::worded_when(&before, i32::from(status), said.as_deref(), empty);
             match status {
                 401 => (worded(format!("Anthropic did not accept the key ({status})")), true, false),
                 403 => (worded(format!("The key cannot use {model} ({status})")), true, false),
