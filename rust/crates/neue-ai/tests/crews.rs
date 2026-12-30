@@ -5,7 +5,7 @@ mod crew_room;
 #[path = "../../neue-sound/tests/common/quick.rs"]
 mod quick;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -897,6 +897,40 @@ fn how_an_agent_ends_is_said() {
     room.crews.settle();
     let lines = held(&room.desk.told).iter().filter(|(kind, ..)| kind == "task_ended").count();
     assert_eq!(lines, 2, "those that ended short of done");
+}
+
+/// A provider busy for some minutes ends no agent of a swarm: it is asked again, the person reads why nothing comes, and once it answers
+/// the work is done; one that never does ends it after a quarter of an hour in all. Heavy Swarm is told at once (LATER 41).
+#[test]
+fn an_agent_goes_on_trying_a_busy_provider() {
+    let room = Room::new();
+    let asked: Arc<Mutex<BTreeMap<String, usize>>> = Arc::default();
+    let count = asked.clone();
+    room.mind(move |_, request, _| {
+        let brief = brief(request);
+        let mut count = held(&count);
+        let times = count.entry(brief.clone()).or_default();
+        *times += 1;
+        if brief == "comes back" && *times == 6 {
+            return vec![round(vec![Part::of_text("Three lanterns.")], used(1, 1, None))];
+        }
+        vec![BackendEvent::Failed { message: "Busy".into(), auth: false, retryable: true }]
+    });
+    room.crews.tries_after(&[1, 2, 3, 4, 5, 6]);
+    let ends = |conversation: &str, brief: &str| {
+        let input = format!(r#"{{"role":"scout","brief":"{brief}","steps":2}}"#);
+        assert!(!room.tool(conversation, "agent_spawn", &input).is_error);
+        let _ = room.tool(conversation, "agent_wait", "{}");
+        let task = room.crews.of(conversation).snapshot().tasks.remove(0);
+        (task.state, task.report, held(&asked)[brief])
+    };
+    assert_eq!(ends("s", "comes back"), (TaskState::Done, "Three lanterns.".into(), 6));
+    room.crews.settle();
+    let log = room.root.read(&format!("ai/crews/{}", log_of(&room, "s"))).expect("its log");
+    let log = String::from_utf8_lossy(&log);
+    assert!(log.contains("The provider is busy or out of reach: asked again in"), "{log}");
+    assert_eq!(ends("t", "never"), (TaskState::Failed, String::new(), 7));
+    assert_eq!(ends("swarm-made", "a unit's"), (TaskState::Failed, String::new(), 3));
 }
 
 /// A stop ends every agent within a second, whatever each is in, and leaves none at work.

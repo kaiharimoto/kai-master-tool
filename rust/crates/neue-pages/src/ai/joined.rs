@@ -118,9 +118,10 @@ fn takes(app: &mut App, turned: bool) -> bool {
     })
 }
 
-/// When what is asked takes an answer, where it does not yet.
+/// When what is asked takes an answer, where it does not yet, or another minute of the model's silence is over.
 pub(super) fn wakes(app: &App) -> Option<i64> {
-    app.held::<AiState>()?.asks.as_ref()?.settles
+    let ai = app.held::<AiState>()?;
+    ai.asks.as_ref().and_then(|ask| ask.settles).into_iter().chain(ai.silent_until()).min()
 }
 
 /// The person's answer to what a tool or the run waits on.

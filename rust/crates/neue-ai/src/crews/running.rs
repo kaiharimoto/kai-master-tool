@@ -254,6 +254,8 @@ pub(super) struct Shared {
     /// The conversations whose root waits for its provider, and until when; and how long that is.
     pub waits: Mutex<BTreeMap<String, i64>>,
     pub waits_for: Mutex<Duration>,
+    /// The waits before an agent asks a provider again that is busy or out of reach ([`super::agent::TRIES`]).
+    pub tries: Mutex<Vec<i64>>,
     /// How many of them each has made with no answer of its provider's between them, and how many end its run.
     pub waits_in_row: Mutex<BTreeMap<String, u32>>,
     pub waits_most: AtomicU32,
@@ -536,6 +538,7 @@ impl Crews {
             looks: Mutex::default(),
             waits: Mutex::default(),
             waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),
+            tries: Mutex::new(super::agent::TRIES.to_vec()),
             waits_in_row: Mutex::default(),
             waits_most: AtomicU32::new(crew_carry_on::WAITS_MOST),
             stops: AtomicU64::default(),
