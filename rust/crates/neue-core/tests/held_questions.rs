@@ -1,9 +1,9 @@
 //! What Claude at the desk hears of the questions held for the person, and what the decision log says of their answers
 //! (improvement 130, `held_questions`).
 
-use neue_core::ai::questions::asking::{self, Ask, Held, Here};
+use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
 use neue_core::ai::questions::tray::{Asker, Point, Question, Tray};
-use neue_core::operator::decision_log::{self, DecidedWho, lines};
+use neue_core::operator::decision_log::{self, DecidedWho, Decision, lines};
 use neue_core::operator::held_questions::{self, Told};
 
 fn ask(claim: &str, who: &str) -> Ask {
@@ -65,7 +65,9 @@ fn claude_hears_of_a_question_as_it_is_held_answered_and_taken_back() {
     let no = says(&more, &id, false, "", 8);
     assert_eq!(
         words(&more, &no),
-        format!("kai said no to \u{201c}{LANTERN}\u{201d} ({id}), on \u{201c}Lanterns\u{201d}.")
+        format!(
+            "kai said no to \u{201c}{LANTERN}\u{201d} ({id}), on \u{201c}Lanterns\u{201d}. Nothing checks your calls against it: hold to it yourself."
+        )
     );
     let yes = says(&more, &id, true, "Since the last list.", 8);
     let said = words(&more, &yes);
@@ -83,6 +85,30 @@ fn claude_hears_of_a_question_as_it_is_held_answered_and_taken_back() {
 
 fn point(text: &str, outside: bool) -> Point {
     Point { text: text.into(), from: String::new(), outside, at: 0 }
+}
+
+/// What a yes was for is done after it is said, so what could not be done is told too, and that it was done after all.
+#[test]
+fn what_a_yes_could_not_do_is_told_in_the_apps_words() {
+    let (held, id) = hold(&Tray::of("deck-1"), &ask(LANTERN, "crew"), 5);
+    let yes = says(&held, &id, true, "", 6);
+    let became = |tray: &Tray, what: Became, now| asking::became(tray, &id, &what, &at(now));
+    let one = |was: &Tray, next: &Tray| {
+        let all = told(was, next);
+        assert_eq!(all.len(), 1, "{all:?}");
+        all[0].words.clone()
+    };
+    assert_eq!(told(&yes, &became(&yes, Became::Done(vec!["plan-1".into()]), 7)), [], "as was to be expected");
+    let failed = became(&yes, Became::Failed("The plan was\nchanged since.".into()), 7);
+    let words = one(&yes, &failed);
+    assert!(words.contains("could not be done") && words.contains("The plan was changed since."), "{words}");
+    let again = became(&failed, Became::Failed("The plan was changed since.".into()), 8);
+    assert_eq!(told(&failed, &again), [], "the same is told once");
+    assert!(one(&again, &became(&again, Became::Done(Vec::new()), 9)).contains("has been done now"));
+    let back = asking::take_back(&yes, &id, &at(10)).expect("taken back");
+    let stays = became(&back, Became::Failed("The plan was changed since.".into()), 11);
+    assert!(one(&back, &stays).contains("could not be undone"));
+    assert!(one(&stays, &became(&stays, Became::Undone, 12)).contains("has been undone now"));
 }
 
 /// A yes that lapses since more was found is one the work may no longer rest on.
@@ -139,6 +165,9 @@ fn an_answer_is_a_decision_of_kais() {
     );
     let line = lines(&of, 10, |_| "a day".into());
     assert!(line.contains("ai/questions/deck-1.json q-") && line.contains("by kai"), "{line}");
+    assert!(line.contains("An answer to a question is not checked against your calls: hold to it yourself."), "{line}");
+    let without = Decision { kind: decision_log::CREW, ..of[0].clone() };
+    assert!(!lines(&[without], 10, |_| "a day".into()).contains("not checked against"));
     // An entry nobody asked is none.
     let forged = Question { claim: "Other words".into(), ..tray.get(&id).expect("there").clone() };
     let mut tray = tray.clone();

@@ -197,16 +197,22 @@ impl Center {
         let _ = thread::Builder::new().name("Claude's inbox".to_string()).spawn(tells);
     }
 
-    /// What became of the questions held for the person, told in turn. By the window, so on a thread of its own.
+    /// What became of the questions held for the person, told as it happened, however soon one follows another. By the window, so on
+    /// a thread of its own.
     pub fn questions(&self, told: Vec<Told>) {
+        held(&self.questions).extend(told);
         let center = self.shared();
         let tells = move || {
-            for one in told {
-                if let Some(center) = &center {
-                    center.tell(QUESTION, &one.words, &one.about);
-                }
+            let Some(center) = center else { return };
+            let _one_at_a_time = held(&center.telling);
+            loop {
+                // The queue is let go of before a file is written: the window waits for it.
+                let next = held(&center.questions).pop_front();
+                let Some(one) = next else { return };
+                center.tell(QUESTION, &one.words, &one.about);
             }
         };
+        // Where none could be begun, the next one takes these along.
         let _ = thread::Builder::new().name("Claude's inbox".to_string()).spawn(tells);
     }
 }

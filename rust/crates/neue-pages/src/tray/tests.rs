@@ -535,6 +535,14 @@ fn claude_at_the_desk_hears_of_what_is_held_and_answered_here() {
     assert!(yes.len() == 1 && yes[0].starts_with("kai said yes"), "what it did is told nobody: {yes:?}");
     one.back(&id).expect("taken back");
     assert_eq!(told().len(), 1);
+    // Said before it is done: what could not be done comes after.
+    FAILS.set(true);
+    one.says(&id, true).expect_err("it could not be done");
+    FAILS.set(false);
+    let failed = told();
+    assert!(failed.len() == 2 && failed[1].contains("could not be done: The plan was changed since."), "{failed:?}");
+    one.back(&id).expect("taken back");
+    told();
     let mut other = here();
     other.meets(&one);
     other.says(&id, false).expect("answered");
