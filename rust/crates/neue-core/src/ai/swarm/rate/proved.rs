@@ -9,7 +9,7 @@
 use super::competency::{COVERAGE, GAMES, MISPLAYS, Reading};
 use crate::ai::brain::brain_items::{AUTHOR, BrainState, PERSON, source_of};
 use crate::ai::playbook::matchup_words;
-use crate::ai::playbook::playbook::{Kind, Play};
+use crate::ai::playbook::playbook::{Kind, Play, line_print};
 use crate::ai::swarm::keep::keep_gates;
 use crate::ai::{distinct, long_to_double};
 use crate::kotlin;
@@ -108,20 +108,28 @@ impl<'a> Known<'a> {
     #[must_use]
     pub fn proofs(&self, what: &str, target: usize, which: impl Fn(&Play) -> bool) -> Reading {
         let all = self.of(which);
-        let have = all.iter().filter(|p| self.proven(p)).count();
+        // The same line written twice is one: by what its run ran, or, where no run plays it, by what it says.
+        let same = |p: &&Play| match p.kind {
+            Kind::Line | Kind::Decision => format!("{}|{}", p.against_id, line_print(p)),
+            _ => keep_gates::text(p),
+        };
+        let have = distinct(all.iter().copied().filter(|p| self.proven(p)).map(|p| same(&p))).len();
         let source = format!("{have} of {target} {what} proven; {} written", all.len());
         coverage(whole(have.min(target)), target, source, &all)
     }
 
     /// The game plan: its own principles, against `target`. Those that lean on proven entries count each of these once, whoever
-    /// leans on it; the person's own word counts whole and a named source by half.
+    /// leans on it; the person's own word counts whole. What was only read somewhere never makes more than half of the target, however
+    /// much of it there is: nothing says that anybody read it.
     #[must_use]
     pub fn plan(&self, target: usize) -> Reading {
         let own = |p: &Play| p.kind == Kind::Principle && kotlin::is_blank(&p.against_id) && !correction(p);
         let all = self.of(own);
-        let (leans, rest): (Vec<&Play>, Vec<&Play>) = all.iter().partition(|p| !self.rests_on(p).is_empty());
+        let stands: Vec<&Play> = all.iter().copied().filter(|p| self.worth(p) > 0.0).collect();
+        let (leans, rest): (Vec<&Play>, Vec<&Play>) = stands.iter().partition(|p| !self.rests_on(p).is_empty());
         let behind = distinct(leans.iter().flat_map(|p| self.rests_on(p))).len().min(leans.len());
-        let said = rest.iter().fold(0.0, |s, p| s + self.worth(p));
+        let sum = |of: &dyn Fn(f64) -> bool| rest.iter().map(|p| self.worth(p)).filter(|w| of(*w)).sum::<f64>();
+        let said = sum(&|w| w >= 1.0) + sum(&|w| w < 1.0).min(HALF * whole(target));
         let source = format!(
             "{} principle{} of the game plan: {behind} proven {} behind them",
             all.len(),

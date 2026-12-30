@@ -67,7 +67,7 @@ pub fn weight(often: f64, share: f64, mistakes: Mistakes) -> f64 {
 }
 
 /// Whether a part of `often` that has something already takes no more writing: what comes up in one hand of two hundred is noted
-/// once, and never studied again.
+/// once, and never studied again. How often alone says so, never what a mistake there costs.
 #[must_use]
 pub fn noted(often: f64, has: bool) -> bool {
     has && often < RARE

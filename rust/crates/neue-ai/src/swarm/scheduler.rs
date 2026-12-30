@@ -200,7 +200,10 @@ impl Swarms {
         let read = Read { book: &view.book, states: &view.states, journal: &journal };
         let known = Known { entries: &view.book.entries, states: &view.states };
         let own = |p: &Play, kind: Kind| p.kind == kind && kotlin::is_blank(&p.against_id);
-        let chapters = self.taught(&c.deck).unwrap_or_default();
+        let mut chapters = self.taught(&c.deck).unwrap_or_default();
+        // One the person took out of the guide teaches nobody.
+        let there = self.written_chapters(&c.deck);
+        chapters.retain(|t| there.contains(&t.chapter));
         let log = self.log(&c.id);
         let taught = |id: &str| {
             let of = log.iter().filter(|e| e.kind == kinds::RATED && e.unit_kind == TEACH_BACK && e.part == id);
@@ -411,7 +414,7 @@ impl Swarms {
         let made_of = |p: &Play| p.kind != Kind::Principle && known.is_some_and(|k| k.worth(p) > 0.0);
         let something = known.is_some_and(|k| k.entries.iter().any(made_of));
         let decided = counted.decisions.len() >= decision_check::FEWEST && counted.mistakes(None).n > 0;
-        let taught = self.taught(&c.deck).ok();
+        let (taught, web) = (self.taught(&c.deck).ok(), self.0.home.web(&c.deck));
         let of = |p: &Part| match p.kind.as_str() {
             PLAN => something,
             DECISIONS => decided,
@@ -422,7 +425,9 @@ impl Swarms {
             }),
             FIELD | MATCHUP | SIDING => {
                 let has = known.is_some_and(|k| k.entries.iter().any(|e| e.against_id == p.target && k.worth(e) > 0.0));
-                !worth::noted(p.weight, has)
+                // By the deck's share alone: its weight has what a mistake costs in it.
+                let share = web.iter().find(|d| d.id == p.target).map_or(p.weight, |d| d.share);
+                !worth::noted(share, has)
             }
             _ => true,
         };

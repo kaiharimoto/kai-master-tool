@@ -6,7 +6,8 @@
 //! that is neither in the deck nor in one of them.
 //!
 //! **The guide is the person's.** The campaign writes over the chapters it wrote itself, as it left them ([`Taught`]), and no
-//! others: one the person or another writer made or changed since is held for the person, whatever an advisor says.
+//! others: one the person or another writer made or changed since is held for the person, whatever an advisor says, and so is
+//! one that carries a mark of theirs ([`marked`]). Kept over the person's own, it is the person's still.
 
 use super::conflicts;
 use super::draft::{ADD, Draft, DraftKind, DraftOp, EDIT, item};
@@ -14,10 +15,12 @@ use super::injection_signs;
 use super::keep_gates::{self, G1, G4, G7, G8, G9, G10, G13, Refusal};
 use super::keeper_verdict::Facts;
 use crate::ai::brain::brain_items::{PERSON, source_of};
-use crate::ai::evidence::evidence;
+use crate::ai::evidence::evidence::{self, Source};
 use crate::ai::playbook::playbook::{Kind, Play, Playbook, line_print};
 use crate::ai::playbook::playbook_search::render;
 use crate::ai::report::book::book_checks::number_texts;
+use crate::ai::report::book::book_notes::BookNotes;
+use crate::ai::report::book::book_suggestions::{BookSuggestions, OPEN, Target};
 use crate::ai::report::book::guide_book::{self, Block, Chapter, GuideBook};
 use crate::ai::report::book::guide_pages;
 use crate::ai::swarm::rate::parts::{DECISIONS, FIELD, LINES, MATCHUP, PLAN, Part, RULINGS, SIDING};
@@ -121,6 +124,8 @@ kotlinx_class! {
         "rests" => pub rests: Vec<Rests> = Vec::new(),
         /// When it was kept.
         "at" => pub at: i64 = 0,
+        /// Whether it stands where the person's own stood, by their Keep: theirs still, and the next asks them again.
+        "theirs" => pub theirs: bool = false,
     }
 }
 
@@ -159,7 +164,8 @@ pub fn chapter(text: Option<&str>) -> Option<Chapter> {
     kotlinx::decode(text?, &guide_book::JSON).ok()
 }
 
-/// The change that writes `after`, over `before` as the unit read it.
+/// The change that writes `after`, over `before` as the unit read it: an edit where that was written, and the first writing of one
+/// that was only planned.
 ///
 /// # Errors
 ///
@@ -167,7 +173,7 @@ pub fn chapter(text: Option<&str>) -> Option<Chapter> {
 pub fn op(before: Option<&Chapter>, after: &Chapter) -> Result<DraftOp, Failure> {
     let text = |c: &Chapter| kotlinx::encode(c, &guide_book::JSON);
     Ok(DraftOp {
-        op: if before.is_some() { EDIT } else { ADD }.to_string(),
+        op: if before.is_some_and(Chapter::written) { EDIT } else { ADD }.to_string(),
         id: after.id.clone(),
         before: before.map(text).transpose()?,
         after: text(after)?,
@@ -195,7 +201,8 @@ pub struct Context<'a> {
 /// run, behind an entry it leans on.
 fn teachable(known: &Known<'_>, p: &Play) -> bool {
     let leans = p.kind == Kind::Principle && !known.rests_on(p).is_empty();
-    known.proven(p) || leans || (source_of(p) == PERSON && known.worth(p) >= 1.0)
+    // What a run spoke against is worth nothing, whatever it leans on.
+    known.worth(p) >= 1.0 && (known.proven(p) || leans || source_of(p) == PERSON)
 }
 
 /// The entries a part's chapter teaches: those of its own subject that may be taught.
@@ -259,10 +266,13 @@ pub fn judge(d: &Draft, c: &Context<'_>) -> Vec<Refusal> {
     let texts = guide_book::tree(&after).map(|tree| number_texts(Some(&tree))).unwrap_or_default();
     // Its numbers are those of what it teaches, of what its unit computed, or of the chapter as it was.
     let mut behind: Vec<String> = stands.iter().map(|p| keep_gates::text(p)).collect();
-    behind.extend(d.evidence.iter().map(|s| s.content.clone()));
+    let ran: Vec<Source> = d.evidence.iter().map(|s| Source::new(&s.tool, &s.input, &s.content)).collect();
+    // As the tool sorted them when it was written: what was only read or thought stands behind no number of its own.
+    let held = evidence::for_book(&ran, &[], &|_| false);
+    behind.extend(held.sources);
     let was = chapter(op.before.as_deref()).and_then(|was| guide_book::tree(&was).ok());
     behind.extend(was.map(|tree| number_texts(Some(&tree))).unwrap_or_default());
-    let unsourced = evidence::unsourced(&texts, &behind, &[], &[]);
+    let unsourced = evidence::unsourced(&texts, &behind, &held.calculated, &held.heard);
     if let Some(first) = unsourced.first() {
         refuse(G1, format!("nothing computed \u{201c}{}\u{201d}", take(&first.written, 80)));
     }
@@ -279,19 +289,24 @@ pub fn judge(d: &Draft, c: &Context<'_>) -> Vec<Refusal> {
 #[must_use]
 pub fn moved(op: &DraftOp, book: &GuideBook) -> bool {
     let now = book.chapters.iter().find(|c| c.id == op.id);
-    match (op.op == EDIT, now) {
-        (true, Some(now)) => guide_pages::stamp(now).ok().as_ref() != Some(&op.rev),
-        (true, None) => true,
-        // Planned in the outline, with nothing in it, is nobody's words.
-        (false, now) => now.is_some_and(Chapter::written),
-    }
+    // None there now and none there then is nothing moved. One planned with nothing in it is held to its stamp too: what is
+    // taken back leaves what stood there.
+    now.map_or(!op.rev.is_empty(), |now| guide_pages::stamp(now).ok().as_ref() != Some(&op.rev))
 }
 
 /// Why a chapter waits for the person's own Keep; none where it is the campaign's own, as it left it, or new.
 #[must_use]
 pub fn theirs(op: &DraftOp, taught: &[Taught]) -> Option<String> {
-    let ours = |t: &Taught| t.chapter == op.id && t.stamp == op.rev;
-    let was = chapter(op.before.as_deref()).filter(|_| op.op == EDIT)?;
+    let ours = |t: &Taught| t.chapter == op.id && t.stamp == op.rev && !t.theirs;
+    if op.op != EDIT {
+        return None;
+    }
+    let Some(was) = chapter(op.before.as_deref()) else {
+        return Some(format!(
+            "the chapter {} as it stood does not read, so nobody can say whose it is: held for you",
+            op.id
+        ));
+    };
     (!taught.iter().any(ours)).then(|| {
         format!(
             "\u{201c}{}\u{201d} is your own chapter, or was changed since the study wrote it: held for you",
@@ -300,8 +315,32 @@ pub fn theirs(op: &DraftOp, taught: &[Taught]) -> Option<String> {
     })
 }
 
+/// Why a chapter the person is at work on waits for them: an open suggestion of theirs, a note, a highlight or a tick on it as it
+/// is now. They are kept beside the book and by its blocks' ids, and a chapter written anew leaves them without a place.
+#[must_use]
+pub fn marked(id: &str, book: &GuideBook, asked: &BookSuggestions, notes: &BookNotes) -> Option<String> {
+    let held = |what: &str| Some(format!("{what}: held for you"));
+    if !asked.unread.is_empty() || !notes.unread.is_empty() {
+        return held("a suggestion or a note of yours in this guide does not read, so it may be on this chapter");
+    }
+    let mut ids = vec![id.to_string()];
+    if let Some(now) = book.chapters.iter().find(|c| c.id == id) {
+        ids.extend(now.sections.iter().map(|s| s.id.clone()));
+        ids.extend(now.blocks().map(Block::id));
+    }
+    ids.retain(|id| !id.is_empty());
+    let on = |t: &Target| [&t.chapter, &t.section, &t.block].into_iter().any(|of| ids.contains(of));
+    if asked.items.iter().any(|s| s.state == OPEN && on(&s.target)) {
+        return held("the chapter has an open suggestion of yours on it");
+    }
+    if notes.marks.iter().any(|m| !m.mark.empty() && ids.contains(&m.mark.block)) {
+        return held("the chapter has a note or a highlight of yours on it");
+    }
+    None
+}
+
 /// How much of what is proven of a part the guide teaches: of `proven`, those the chapter was written on that still say what they
-/// said. A chapter somebody has gone on with teaches what it did.
+/// said. A chapter somebody has gone on with teaches what it did; whether it is still in the guide is the caller's to ask.
 #[must_use]
 pub fn teaches(taught: Option<&Taught>, proven: &[&Play]) -> usize {
     let Some(t) = taught else { return 0 };
@@ -392,7 +431,7 @@ pub fn brief(d: &Draft, rests: &[Rests], book: &Playbook, deck: &[String]) -> (S
     };
     let words = after.as_ref().map_or_else(|| "(unreadable)".to_string(), read);
     section(&mut out, "The chapter it would write", "a drafted chapter", &words);
-    if let Some(was) = op.and_then(|op| chapter(op.before.as_deref())) {
+    if let Some(was) = op.filter(|op| op.op == EDIT).and_then(|op| chapter(op.before.as_deref())) {
         section(&mut out, "The chapter it writes over, as it is", "the guide as kept", &read(&was));
     }
     let taught: Vec<&Play> = rests.iter().filter_map(|r| r.still(book)).collect();

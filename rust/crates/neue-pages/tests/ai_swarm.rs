@@ -10,8 +10,9 @@ use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::feedback;
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_paths;
+use neue_core::kotlinx;
 use neue_core::settings::settings_catalog::SettingsTopic;
-use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::stored::generated::{AiConnection, AiPrefs, PrepDoc, TestGame};
 use neue_pages::ai::swarm::{journal, start};
 use neue_pages::builder::Form;
 use neue_pages::library;
@@ -500,6 +501,38 @@ fn a_lesson_taught_as_a_keep_is_saved_is_never_written_over() {
     assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("both")));
 }
 
+/// What a Keep measures is measured on one deck: where that changes while it runs, nothing of it is kept, and that is said.
+#[test]
+fn what_is_measured_as_the_deck_changes_is_not_kept() {
+    use neue_core::ai::brain::brain_checks;
+    use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+    use neue_pages::brain_work;
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let ruling = Play { body: "It resolves without effect.".into(), ..Play::new("ruling-1", Kind::Ruling, "One") };
+    let book = Playbook { entries: vec![ruling], ..Playbook::new(&deck) };
+    write(&w, &format!("ai/{}", playbook::path(&deck)), &playbook::write(&book).expect("written"));
+    let path = format!("ai/{}", brain_checks::path(&deck));
+    for moves in [true, false] {
+        let (wishes, of) = (wishes.clone(), deck.clone());
+        let proving = std::thread::spawn(move || brain_work::prove(&wishes, &of, &["ruling-1".to_string()]));
+        while !proving.is_finished() {
+            w.settled();
+            if moves {
+                // Another copy at every frame, so that no two readings of the deck are of the same one.
+                let card = w.hands.app.builder.deck.main[0];
+                w.hands.app.builder.deck.main.push(card);
+            }
+        }
+        let why = proving.join().expect("it ran");
+        let there = w.hands.app.folder.as_ref().expect("a folder").read(&path).is_ok();
+        let changed = why.as_ref().is_some_and(|why| why.starts_with("The deck changed while they ran"));
+        assert_eq!((changed, there), (moves, !moves), "{why:?}");
+    }
+}
+
 /// What Heavy Swarm is told that the app has counted: the openings mapped on this very list, and the person's own judged decisions with
 /// the deck across. A duel Ai still plays is left out whole: its review could name what the person holds.
 #[test]
@@ -559,6 +592,19 @@ fn a_study_is_told_what_the_app_has_counted_and_nothing_of_a_duel_in_play() {
     let openings = told(&mut w).1.openings;
     assert_eq!(openings.len(), 1, "one that reaches no board is no opening");
     assert_eq!((openings[0].cards.clone(), openings[0].share), (vec![name], 0.4));
+
+    // A drawn game is neither won nor lost: it is left out, not counted as a loss.
+    let game = |id: &str, result: &str| TestGame {
+        id: id.into(),
+        deck_id: Some(deck.clone()),
+        opponent: "deck-b".into(),
+        result: result.into(),
+        ..kotlinx::constant(r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#)
+    };
+    w.prepare(PrepDoc { games: vec![game("1", "W"), game("2", "D"), game("3", "L")], ..kotlinx::constant("{}") });
+    let games = told(&mut w).1.games;
+    let won: Vec<(&str, bool)> = games.iter().map(|g| (g.against.as_str(), g.won)).collect();
+    assert_eq!((won.len(), won.iter().filter(|(_, won)| *won).count()), (2, 1), "{games:?}");
 
     // The same duel on the table, Ai at its other seat.
     set(&mut w, |ai| ai.enabled = true);
