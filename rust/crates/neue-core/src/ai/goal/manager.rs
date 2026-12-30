@@ -165,11 +165,33 @@ pub fn answers(turns: &[ChatTurn], from: i32) -> bool {
     from > 0 && since.iter().any(|t| t.role == Role::User && t.tool_results().is_empty() && t.by != crew_carry_on::BY)
 }
 
+/// The book as this device has it before anything in it is chosen, judged or told: the app's goals as this app says them, and what stands
+/// looked at by that.
+#[must_use]
+pub fn here(book: &GoalBook, look: &Look, now: i64) -> GoalBook {
+    judge::looked_at(&judge::as_offered(book, &look.offers, now), &look.facts, &look.print, now)
+}
+
+/// The goals of `book` that `run` may be told of: what it was begun with, what was asked for on this device, and what this app finds the deck
+/// needs. Another that a sync brought is the person's to read, and no words for a run.
+#[must_use]
+pub fn told_of(book: &GoalBook, run: &GoalRun, look: &Look) -> GoalBook {
+    let (mut out, asked) = (book.clone(), asked(run, look));
+    out.goals.retain(|id, goal| judge::is_ours(id, goal, &look.offers, &asked));
+    out
+}
+
+fn asked(run: &GoalRun, look: &Look) -> BTreeMap<String, String> {
+    let mut asked = look.asked.clone();
+    asked.insert(run.first.clone(), run.asked.clone());
+    asked
+}
+
 /// A night begun on the look's deck with what the person asked for, or Claude for them (`by`). It is the goal `id`, or the one asked for in
 /// the same words before, taken up again with all that was tried for it. One the person put aside only they take up.
 #[must_use]
 pub fn begun(book: &GoalBook, id: &str, (by, words): (&str, &str), look: &Look, now: i64) -> (GoalBook, GoalRun) {
-    let mut book = judge::looked_at(book, &look.facts, &look.print, now);
+    let mut book = here(book, look, now);
     let new = record::goal(by, words, "", "", now);
     let same = |g: &Goal| g.by == by && g.part.is_empty() && kotlin::equals_ignore_case(&g.words, &new.words);
     let again = book.goals.iter().filter(|(_, g)| same(g)).max_by_key(|(id, g)| (g.made_at, *id));
@@ -198,7 +220,9 @@ pub fn after(
     (turns, answers): (i32, bool),
 ) -> (GoalBook, GoalRun, Turn) {
     let now = piece.at;
-    let mut book = book.clone();
+    // A goal under way is judged by what this app measures it by, though a sync wrote over the file meanwhile.
+    let mut book = judge::as_offered(book, &look.offers, now);
+    let asked = asked(run, look);
     let mut told = String::new();
     let last = run.pieces.saturating_add(1) >= PIECES;
     let over = |book: GoalBook| {
@@ -206,7 +230,11 @@ pub fn after(
         (book, run.on("", look, turns), Turn::Over(why))
     };
     // What the person did to it meanwhile stands: one they put aside is judged no more.
-    if let Some(goal) = book.goals.get(&run.goal).filter(|g| g.state == OPEN) {
+    let ours = |g: &Goal| judge::is_ours(&run.goal, g, &look.offers, &asked);
+    let open = book.goals.get(&run.goal).filter(|g| g.state == OPEN);
+    if open.is_some_and(|g| !ours(g)) {
+        told = LEFT.to_string();
+    } else if let Some(goal) = open {
         let id = format!("{}/{}", piece.run, run.pieces + 1);
         let worked = judge::worked(goal, &id, piece, (&run.known, &look.facts));
         // One written down as the app closed is not judged again, and an answer to somebody else's words is no work that came to nothing.
@@ -231,8 +259,6 @@ pub fn after(
         return over(book);
     }
     book = judge::looked_at(&book, &look.facts, &look.print, now);
-    let mut asked = look.asked.clone();
-    asked.insert(run.first.clone(), run.asked.clone());
     // What the look takes up again, or the deck needs, may stand already: it is over with no work done for it.
     loop {
         let id = match judge::next(&book, &look.offers, &asked) {
@@ -251,9 +277,7 @@ pub fn after(
                 return (book, run.on("", look, turns), Turn::Over(why));
             }
         };
-        let mut goal = judge::begun(&book.goals[&id], &look.facts, now);
-        // The app's own goals are said as this app says them, whichever device took them up.
-        goal.words = judge::said_of(&id, &look.offers).unwrap_or(goal.words);
+        let goal = judge::begun(&book.goals[&id], &look.facts, now);
         let step = judge::step(&goal);
         if matches!(step, Step::Done | Step::Met) {
             book.goals.insert(id, judge::settled(&goal, &step, &look.print, now));
@@ -264,6 +288,9 @@ pub fn after(
         return (book, run.on(&id, look, turns), Turn::Cue(words));
     }
 }
+
+/// What is said of a goal under way that says something else than it was begun with, or that the deck needs no more.
+const LEFT: &str = "The goal you worked on was changed meanwhile, on another device or by a change of the deck's field: leave it. It waits for a run begun on it here.";
 
 /// What came of the goal, for whoever worked on it.
 fn came(goal: &Goal, step: &Step) -> String {
