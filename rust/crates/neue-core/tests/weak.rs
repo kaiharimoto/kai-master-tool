@@ -75,16 +75,18 @@ fn the_largest_loss_stands_first() {
     let mut all = runs("two of two", 2, 0);
     all.extend(runs("forty of three hundred", 40, 260));
     all.extend(runs("ten of twelve", 10, 2));
+    all.extend(runs("thirty-eight of forty", 38, 2));
     all.extend(runs("none of fifty", 0, 50));
     let of = weak::found(&Records { runs: all, ..Records::default() }, NOW);
     let names: Vec<&About> = of.lines.iter().map(|l| &l.about).collect();
-    assert_eq!(names, [&work("forty of three hundred"), &work("ten of twelve"), &work("two of two")]);
+    let order = ["thirty-eight of forty", "forty of three hundred", "ten of twelve", "two of two"].map(work);
+    assert_eq!(names, order.iter().collect::<Vec<_>>());
     // Those surely lost: fewer than were, and never more.
     for l in &of.lines {
         let lost = f64::from(u32::try_from(l.lost).expect("few"));
         assert!(l.loss > 0.0 && l.loss < lost, "{l:?}");
     }
-    assert!((of.lines[0].loss - 29.9).abs() < 0.2, "{}", of.lines[0].loss);
+    assert!((of.lines[1].loss - 29.9).abs() < 0.2, "{}", of.lines[1].loss);
 }
 
 #[test]
