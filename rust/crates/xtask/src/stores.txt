@@ -85,6 +85,7 @@ ai/exams/ | Ai's exams on a course's author | opened | neue-pages/src/ai/course/
   core/ai/DeckLearning.kt : .sitting.json
 ai/proposals/*.json | Changes to a deck that Ai proposed | opened | neue-pages/src/tools/edits.rs :: proposals::encode
   core/ai/proposals/Proposals.kt : */*.json
+ai/rules/*.json | What Ai is not to write again, made of its mistakes | opened | neue-pages/src/lint.rs :: rule::path
 ai/predictions.json | Chances Ai gave, and how they came out | opened | neue-pages/src/tools/predict.rs :: predictions::
   core/ai/predict/Predictions.kt : predictions.json
 ai/feedback.jsonl | Good, not good and not now | opened | neue-pages/src/ai/feedback.rs :: root.append

@@ -27,6 +27,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::playbook::playbook_edits;
@@ -158,6 +159,24 @@ pub trait Home: Send + Sync {
     /// Every card there is (`h.builder.index`).
     fn cards(&self) -> Arc<CardIndex> {
         Arc::default()
+    }
+    /// What the deck's rules (`ai/lint`) say of a draft's entries, by their ids; none where they do not read, or nobody can say.
+    fn ruled(&self, deck: &str, entries: &[(String, Claim)]) -> Option<Vec<(String, Vec<String>)>> {
+        let _ = (deck, entries);
+        Some(Vec::new())
+    }
+    /// The draft `came` names is settled, and its rules refused some of it: that is kept with them.
+    fn rules_refused(&self, deck: &str, entries: &[(String, Claim)], came: &str) {
+        let _ = (deck, entries, came);
+    }
+    /// The person kept what only the deck's rules refused: those rules stop.
+    fn rules_outvoted(&self, deck: &str, entries: &[(String, Claim)]) {
+        let _ = (deck, entries);
+    }
+    /// The deck's rules as a unit is told them before it writes; nothing where there are none.
+    fn rules_told(&self, deck: &str) -> String {
+        let _ = deck;
+        String::new()
     }
     /// `AiLearn.keep(deck, listOf(draft))`: the person's own correction kept in the playbook: the answer in words.
     fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String;

@@ -11,6 +11,7 @@ use neue_ai::swarm::{self, Checked, Local, Swarms};
 use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
@@ -28,6 +29,7 @@ use neue_pages::ai::crews::{Beat, Campaigns, Sleeps, Wish, Wishes};
 use neue_pages::ai::playbook_series;
 use neue_pages::ai::setup::secret_name;
 use neue_pages::brain_work;
+use neue_pages::lint;
 use neue_pages::mapper;
 use neue_pages::reader::shelf;
 use neue_pages::shell::BookLock;
@@ -204,6 +206,26 @@ impl swarm::Home for Brains {
 
     fn cards(&self) -> Arc<CardIndex> {
         brain_work::cards(&self.wishes)
+    }
+
+    fn ruled(&self, deck: &str, entries: &[(String, Claim)]) -> Option<Vec<(String, Vec<String>)>> {
+        let (deck, entries) = (deck.to_string(), entries.to_vec());
+        self.wishes.does(move |app| lint::of_draft(app, &deck, &entries))?
+    }
+
+    fn rules_refused(&self, deck: &str, entries: &[(String, Claim)], came: &str) {
+        let (deck, entries, came) = (deck.to_string(), entries.to_vec(), came.to_string());
+        self.wishes.does(move |app| lint::draft_settled(app, &deck, &entries, &came));
+    }
+
+    fn rules_outvoted(&self, deck: &str, entries: &[(String, Claim)]) {
+        let (deck, entries) = (deck.to_string(), entries.to_vec());
+        self.wishes.does(move |app| lint::person_kept(app, &deck, &entries));
+    }
+
+    fn rules_told(&self, deck: &str) -> String {
+        let deck = deck.to_string();
+        self.wishes.does(move |app| lint::told(app, &deck)).unwrap_or_default()
     }
 
     fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String {

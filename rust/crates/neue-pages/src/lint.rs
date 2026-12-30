@@ -1,0 +1,205 @@
+//! A deck's rules for what Ai writes (`neue_core::ai::lint`, IMPROVEMENTS 132) as the app holds them: read, asked of whatever comes in
+//! by a door of Ai's, and what they refused kept with them. `<data>/ai/rules/<deck>.json`, and `every-deck.json` for those of all.
+//!
+//! A door asks them last, of what every other check lets through: so what a rule refuses, it alone refused.
+
+use std::cell::RefCell;
+
+use neue_core::ai::brain::brain_items;
+use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::lint::claim::{self, Claim};
+use neue_core::ai::lint::rule::{self, EVERY, Rules};
+use neue_core::ai::lint::standing::{self, Held, Judged, Kept};
+use neue_core::ai::playbook::playbook::{Kind, Play};
+use neue_core::ai::seminar::{seminar, seminar_codec};
+use neue_core::json::{Element, Object, to_text};
+
+use crate::library::now;
+use crate::shell::App;
+use crate::tools::files;
+use crate::tools::learn;
+
+/// What Ai is told when the file does not read: nothing is written past rules nobody can ask.
+const UNREADABLE: &str = "This deck\u{2019}s rules could not be read, so nothing of Ai\u{2019}s is written until they can: the file is left as it is. Tell the person.";
+/// How many rules whoever writes for a deck is told of.
+const TOLD: usize = 30;
+
+/// A deck's rules and what they are held to, as they are now.
+pub(crate) struct Deck {
+    id: String,
+    own: Rules,
+    every: Rules,
+    /// Both as they were read.
+    was: [Rules; 2],
+    held: Held,
+    /// What they said of each claim asked: of those of every deck, or of its own.
+    said: RefCell<Vec<(bool, Claim, Judged)>>,
+}
+
+/// The rules of `deck`, with what they are held to.
+///
+/// # Errors
+///
+/// The file is there and does not read: in words for Ai.
+pub(crate) fn of(app: &App, deck: &str) -> Result<Deck, String> {
+    let read = |of: &str| files::known_as(app, &rule::path(of), rule::read).map_err(|_| UNREADABLE.to_string());
+    let (own, every) = (read(deck)?, read(EVERY)?);
+    let was = [own.clone(), every.clone()];
+    let mut all = Deck { id: deck.into(), own, every, was, held: Held::default(), said: RefCell::default() };
+    // Most decks have none, and nothing more is read then.
+    if all.some() {
+        all.held = held(app, deck);
+    }
+    Ok(all)
+}
+
+/// What no rule may refuse: what a run proves on the deck as it is, and what the person said themselves, in the playbook and in
+/// their seminars.
+fn held(app: &App, deck: &str) -> Held {
+    let entries = learn::view(app, deck).map(|book| book.entries).unwrap_or_default();
+    let kept = |p: &Play| Kept {
+        name: format!("{}, {}", p.id, p.title),
+        claim: claim::of_play(p, p.kind == Kind::Ruling),
+        when: p.updated_at,
+    };
+    let mut said: Vec<Kept> =
+        entries.iter().filter(|p| brain_items::source_of(p) == brain_items::PERSON).map(kept).collect();
+    let folder = seminar::dir(deck);
+    for name in files::names(app, &folder) {
+        let text = files::read(app, &format!("{folder}/{name}"));
+        let Some(s) = seminar_codec::read(text.as_deref()) else { continue };
+        said.extend(s.speech.iter().map(|part| Kept {
+            name: format!("your seminar {}: \u{201c}{}\u{201d}", s.deck_name, crate::tools::units(&part.text, 80)),
+            claim: claim::of_speech(&part.text),
+            when: s.started_at.saturating_add(part.from),
+        }));
+    }
+    Held { proved: entries.iter().filter(|p| p.checked()).map(kept).collect(), said }
+}
+
+impl Deck {
+    /// Of no deck: what only reads asks no rule.
+    pub(crate) fn none() -> Self {
+        let was = [Rules::default(), Rules::default()];
+        let [own, every] = was.clone();
+        Self { id: String::new(), own, every, was, held: Held::default(), said: RefCell::default() }
+    }
+
+    /// Whether the deck, or every deck, has a rule at all.
+    fn some(&self) -> bool {
+        !(self.own.rules.is_empty() && self.every.rules.is_empty())
+    }
+
+    /// What the person said in the conversation that now writes: a rule they have spoken against since they made it stops first.
+    pub(crate) fn hears(&mut self, app: &App, turns: &[ChatTurn]) {
+        if !self.some() {
+            return;
+        }
+        for turn in turns {
+            for words in turn.person_words() {
+                standing::heard(&mut self.own, &words, &app.builder.cards, turn.at);
+                standing::heard(&mut self.every, &words, &app.builder.cards, turn.at);
+            }
+        }
+    }
+
+    /// What refuses `claim`, a sentence a rule. What was said is written by [`Deck::keep`].
+    pub(crate) fn asks(&self, app: &App, claim: &Claim) -> Vec<String> {
+        let mut words = Vec::new();
+        for (every, rules) in [(false, &self.own), (true, &self.every)] {
+            let judged = standing::judge(rules, &self.held, &app.builder.cards, claim);
+            words.extend(judged.refused.iter().map(|(_, why)| why.clone()));
+            if judged != Judged::default() {
+                self.said.borrow_mut().push((every, claim.clone(), judged));
+            }
+        }
+        words
+    }
+
+    /// What was asked since written with the rules: what they refused and would have, at `place` and as `came`, to be put through the
+    /// other checks again one day; and a rule something proved outweighs is stopped by it.
+    ///
+    /// # Errors
+    ///
+    /// They could not be written.
+    pub(crate) fn keep(&mut self, app: &App, place: &str, came: &str) -> Result<(), String> {
+        let said = self.said.take();
+        for (every, claim, judged) in said {
+            let rules = if every { &mut self.every } else { &mut self.own };
+            let refused = judged.refused.iter().map(|(id, _)| (id, false));
+            for (id, watches) in refused.chain(judged.watched.iter().map(|id| (id, true))) {
+                if let Some(mut rule) = rules.rule(id).cloned() {
+                    rule.refuse(watches, place, came, true, now());
+                    rules.put(id, rule);
+                }
+            }
+            if !judged.outdone.is_empty() {
+                let why = ("a run of the app proves what it refused", true);
+                standing::right(rules, &claim, why, &app.builder.cards, now());
+            }
+        }
+        for (id, rules, was) in [(self.id.as_str(), &self.own, 0), (EVERY, &self.every, 1)] {
+            if self.was[was] != *rules {
+                files::write(app, &rule::path(id), &rule::write(rules).map_err(|why| why.what)?)?;
+                self.was[was] = rules.clone();
+            }
+        }
+        Ok(())
+    }
+
+    /// The rules as whoever writes for the deck is told them.
+    pub(crate) fn brief(&self, app: &App) -> String {
+        let of = |rules: &Rules| standing::brief(rules, &self.held, &app.builder.cards, TOLD);
+        [of(&self.own), of(&self.every)].into_iter().filter(|b| !b.is_empty()).collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// A call of a tool as it is kept with the rule that refused it.
+pub(crate) fn call(tool: &str, input: &Object) -> String {
+    let mut out = Object::default();
+    out.put("tool", Element::string(tool));
+    out.put("input", Element::Object(input.clone()));
+    to_text(&Element::Object(out))
+}
+
+/// Whether a ruling that names one of `cards` was looked up: by what the app's own tool answered, never by what is written of it.
+pub(crate) fn looked_up(sources: &[Source], cards: &[String]) -> bool {
+    let named = |s: &Source| cards.iter().any(|c| s.content.contains(c.as_str()) || s.input.contains(c.as_str()));
+    sources.iter().any(|s| s.tool == "rulings" && named(s))
+}
+
+/// What the rules of `deck` say of a draft's entries, by their ids: for Heavy Swarm's gates, which ask from a thread of their own. None
+/// where the rules do not read: the draft waits.
+pub fn of_draft(app: &App, deck: &str, entries: &[(String, Claim)]) -> Option<Vec<(String, Vec<String>)>> {
+    let rules = of(app, deck).ok()?;
+    Some(entries.iter().map(|(id, claim)| (id.clone(), rules.asks(app, claim))).collect())
+}
+
+/// Of a draft that was judged with [`of_draft`] and is settled: what they refused and would have, kept with them. `came` names the
+/// draft, which stays where drafts are.
+pub fn draft_settled(app: &App, deck: &str, entries: &[(String, Claim)], came: &str) {
+    let Ok(mut rules) = of(app, deck) else { return };
+    for (id, claim) in entries {
+        rules.asks(app, claim);
+        // Not written, it is counted no more than once too few: the draft itself is settled all the same.
+        let _ = rules.keep(app, &format!("playbook:{id}"), came);
+    }
+}
+
+/// The person kept what the deck's rules refused: each that does stops at once.
+pub fn person_kept(app: &App, deck: &str, entries: &[(String, Claim)]) {
+    let Ok(mut rules) = of(app, deck) else { return };
+    for (_, claim) in entries {
+        for list in [&mut rules.own, &mut rules.every] {
+            standing::right(list, claim, ("you kept what it refused", false), &app.builder.cards, now());
+        }
+    }
+    let _ = rules.keep(app, "", "");
+}
+
+/// The rules of `deck` as a unit is told them before it writes; nothing where there are none.
+#[must_use]
+pub fn told(app: &App, deck: &str) -> String {
+    of(app, deck).map(|rules| rules.brief(app)).unwrap_or_default()
+}

@@ -358,11 +358,15 @@ impl Swarms {
         }
         // No claim to write: its writes are its own draft's, so units on one deck never wait for each other; the playbook is
         // claimed only by the Keep, briefly, as it writes.
+        let brief = match self.0.home.rules_told(of.deck) {
+            told if told.is_empty() => of.brief.to_string(),
+            told => format!("{}\n\n{told}", of.brief),
+        };
         let spawned = crews.spawn(&Ask {
             mode: Some(MODE_SWARM),
             connection: Some(of.connection),
             campaign_pin: of.pin,
-            ..Ask::new(&conversation, Some(&worker), of.brief)
+            ..Ask::new(&conversation, Some(&worker), &brief)
         });
         let Some(task) = spawned.task else {
             let why = spawned.refused.unwrap_or_else(|| "no reason given".to_string());

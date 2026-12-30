@@ -44,6 +44,8 @@ pub const G11: &str = "G11 Cited";
 pub const G12: &str = "G12 Siding";
 /// `KeepGates.G13`: an opponent known from nothing that was read.
 pub const G13: &str = "G13 Grounded";
+/// The person's rules for the deck, each made of a mistake (`ai/lint`). No Kotlin has it.
+pub const G14: &str = "G14 Rule";
 /// `KeepGates.REFUSED_PART`: what the refused part of a draft is called after it.
 const REFUSED_PART: &str = "-refused";
 
@@ -85,6 +87,9 @@ pub struct Brain<'a> {
     pub read: Reads<'a>,
 }
 
+/// What the deck's rules say of an entry, by its id in the draft: a sentence a rule that refuses it.
+pub type Rules<'a> = &'a dyn Fn(&str) -> Vec<String>;
+
 /// `KeepGates.Context`: what the gates read beside the draft.
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
@@ -106,6 +111,8 @@ pub struct Context<'a> {
     pub brain: Option<Brain<'a>>,
     /// What a matchup's words are held to: the desk always gives it.
     pub matchups: Option<Held<'a>>,
+    /// What the deck's rules say of an entry by its id in the draft, a sentence a rule: the desk always gives it.
+    pub rules: Option<Rules<'a>>,
 }
 
 /// `KeepGates.judge(draft, c)`: every gate's refusals; none, and it passes to the advisor.
@@ -148,6 +155,12 @@ pub fn judge(draft: &Draft, c: &Context<'_>) -> Vec<Refusal> {
     out.extend(seminar_cite::judge(draft, c.seminars));
     if let Some(held) = &c.matchups {
         out.extend(ops.iter().flat_map(|(op, p)| matchup(held, op, p)));
+    }
+    if let Some(rules) = c.rules {
+        let changed = |op: &DraftOp, p: &Play| matchup_words::changed(play(op.before.as_deref()).as_ref(), p);
+        out.extend(ops.iter().filter(|(op, p)| changed(op, p)).flat_map(|(op, _)| {
+            rules(&op.id).into_iter().map(|why| Refusal::of(G14, &op.id, format!("{}: {why}", op.id)))
+        }));
     }
     // The store before and after: only where every op could be placed.
     if !out.iter().any(|r| r.gate == G7) {

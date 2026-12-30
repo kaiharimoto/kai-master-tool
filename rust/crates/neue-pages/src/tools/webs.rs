@@ -3,6 +3,7 @@
 
 use neue_core::ai::card_words;
 use neue_core::ai::compaction;
+use neue_core::ai::lint::claim::{self, Move};
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
@@ -18,9 +19,10 @@ use neue_core::ydk::deck_qr::Miniz;
 use neue_core::ydk::ydk_codec::YdkDocument;
 
 use super::decks::{follow, open, stored};
-use super::{Answer, Caller, Desk, Group, Reply, files, must};
+use super::{Answer, Desk, Group, Reply, files, must};
 use crate::ai::review;
 use crate::library;
+use crate::lint;
 use crate::pages;
 use crate::prep;
 use crate::shell::{App, PageId};
@@ -70,7 +72,7 @@ impl Group for WebTools {
             "set_web_notes" => set_notes(app, i),
             "remove_from_web" => need("web_id").and_then(|web| remove(app, web, need("deck_id")?)),
             "delete_web" => need("web_id").and_then(|id| delete(app, id)),
-            _ => set_plan(app, desk.caller, i),
+            _ => set_plan(desk, i),
         };
         Some(said.into())
     }
@@ -450,8 +452,14 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
     Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
 }
 
-fn set_plan(app: &mut App, caller: &Caller, i: &Object) -> Said {
+fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let id = must(i, "deck_id")?;
+    let mut rules = match lint::of(at.app, id) {
+        Ok(rules) => rules,
+        Err(why) => return Ok(Answer::fail(why)),
+    };
+    rules.hears(at.app, at.proof());
+    let (app, caller) = (&mut *at.app, at.caller);
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let against = must(i, "against")?;
     let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
@@ -478,6 +486,16 @@ fn set_plan(app: &mut App, caller: &Caller, i: &Object) -> Said {
         Ok(plan) => SidePlan { note, ..plan },
         Err(problems) => return Ok(Answer::fail(siding_judge::refusal(&problems))),
     };
+    // Then by the rules made of Ai's mistakes, which speak last.
+    let each = |ids: &[CardId]| ids.iter().filter_map(|id| cards.by_id(*id)).map(|c| c.name.clone()).collect();
+    let made = Move { going: claim::turn(Some(turn)).into(), out: each(&plan.out), into: each(&plan.into) };
+    let across = (opponent.as_deref().unwrap_or_default(), name.as_str());
+    let refused = rules.asks(app, &claim::of_plan(across, made, &plan.note));
+    rules.keep(app, "siding", &lint::call("set_siding_plan", i))?;
+    if !refused.is_empty() {
+        return Ok(Answer::fail(format!("Not saved, and the plan that was there stays: {}", refused.join(" "))));
+    }
+    let cards = &app.builder.cards;
     let (out, into) = (names(cards, &plan.out), names(cards, &plan.into));
     let counts = (plan.out.len(), plan.into.len());
     let made = || Matchup { id: webs::new_matchup(), name: name.clone(), deck_id: opponent, ..Matchup::default() };
