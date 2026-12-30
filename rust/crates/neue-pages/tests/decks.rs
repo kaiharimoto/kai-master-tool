@@ -798,8 +798,8 @@ fn a_deck_of_many_cards_scrolls_in_the_picker_to_its_last() {
 
 // ---- versions --------------------------------------------------------------------------------------------------------
 
-/// A version whose file is held as the deck is saved is not made again over itself, and no other is made that would not know what it
-/// came from; the next save makes it (B1420).
+/// A version whose file is held as the deck is saved is not made again over itself, whichever look at it is refused; and one that never
+/// reads again keeps no later version from being made (B1420).
 #[test]
 fn a_version_that_cannot_be_read_now_is_not_made_again() {
     let mut shelf = Shelf::desk();
@@ -812,18 +812,18 @@ fn a_version_that_cannot_be_read_now_is_not_made_again() {
     let kept = neue_core::deck::deck_versions::encode(&first).expect("written");
     root.write(&at, kept.as_bytes()).expect("written");
     let as_kept = |root: &DataRoot| String::from_utf8(root.read(&at).expect("there")).expect("words") == kept;
-    root.refuse(&at, u32::MAX);
-    library::save_builder(&mut shelf.hands.app).expect("saved");
+    for times in [1, 2, 3, u32::MAX] {
+        root.refuse(&at, times);
+        library::save_builder(&mut shelf.hands.app).expect("saved");
+        root.refuse(&at, 0);
+        assert!(as_kept(&root), "written over, refused {times} times");
+    }
     let more = ids(&shelf.hands, &[7])[0];
     shelf.hands.app.builder.deck.main.push(more);
+    root.refuse(&at, u32::MAX);
     library::save_builder(&mut shelf.hands.app).expect("saved");
     root.refuse(&at, 0);
-    assert!(as_kept(&root), "written over");
-    assert_eq!(library::versions(&root, "b").len(), 1, "none that came from nothing");
-    library::save_builder(&mut shelf.hands.app).expect("saved");
-    let all = library::versions(&root, "b");
-    assert_eq!(all.len(), 2);
-    assert_eq!(all[1].parent.as_ref(), Some(&first.print));
+    assert_eq!(library::versions(&root, "b").len(), 2, "the next is made all the same");
     assert!(as_kept(&root));
 }
 

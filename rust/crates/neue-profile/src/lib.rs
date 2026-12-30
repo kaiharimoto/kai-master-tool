@@ -1573,8 +1573,15 @@ impl DataRoot {
     /// `file_path(..)` and `exists()`, which answer no for all of these.
     #[must_use]
     pub fn is_none(&self, relative: &str) -> bool {
-        let none = |error: io::Error| error.kind() == io::ErrorKind::NotFound;
-        self.inside(relative).is_ok_and(|path| fs::symlink_metadata(path).is_err_and(none))
+        let none = |error: io::Error| matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory);
+        match self.inside(relative) {
+            Ok(path) => fs::symlink_metadata(path).is_err_and(none),
+            // Below a file there is nothing, and never will be while it stands there: held for something, whoever asks would wait for ever.
+            Err(_) => relative.match_indices('/').any(|(at, _)| {
+                let above = self.inside(&relative[..at]);
+                above.is_ok_and(|path| fs::symlink_metadata(path).is_ok_and(|there| there.is_file()))
+            }),
+        }
     }
 
     /// The next `times` a file is read here, it is refused, as one is that another program holds; every clone of this root holds to it.
