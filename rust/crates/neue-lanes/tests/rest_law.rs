@@ -278,6 +278,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
          second apart; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
     ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
+    ("neue-runs/src/awake.rs", 1, "five seconds, while a swarm works on a computer the person had kept awake for it"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
     ("neue-sound/src/aloud.rs", 2, "for what is read aloud to end, or to be hushed"),

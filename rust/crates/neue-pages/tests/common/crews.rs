@@ -30,6 +30,8 @@ pub struct Kept {
     pub reviewed: u64,
     pub did: Vec<String>,
     pub refuses: Option<String>,
+    /// Whether this computer is kept awake, as the person chose it.
+    pub awake: bool,
     pub wishes: Option<Wishes>,
     pub beat: Beat,
     pub schedules: Vec<Standing>,
@@ -187,6 +189,17 @@ impl Engine for Acts {
     fn start(&self, form: &Fields) -> Result<(), String> {
         self.did(format!("start {}|{}|{}", form.brief, form.preset, form.minutes));
         self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
+    }
+
+    fn keeps_awake(&self) -> bool {
+        self.at(|kept| kept.awake)
+    }
+
+    fn keep_awake(&self, on: bool) -> Result<(), String> {
+        if self.at(|kept| std::mem::replace(&mut kept.awake, on) != on) {
+            self.did(format!("kept awake {on}"));
+        }
+        Ok(())
     }
 
     fn schedules(&self) -> Vec<Standing> {

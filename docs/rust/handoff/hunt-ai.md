@@ -237,7 +237,7 @@ One rule holds the first four: what is about to be put in a file is shown first 
 
 ## 127 and 123, built before the switch (30 December)
 
-On this branch, in the Rust app alone, over `78dc1dadc1`. **The form is ready to read; nothing in the app opens it yet.**
+On this branch, in the Rust app alone, over `78dc1dadc1`. **All of it is built and ready to read.**
 
 *What it is.* `neue-core/src/ai/goal/`: `record.rs` (the shape, `ai/goals/<deck>.json`), `judge.rs` (whether work moved a goal, and what
 comes next), `merge.rs` (two devices). `neue-core/tests/goal.rs` asks all of it.
@@ -272,3 +272,28 @@ are left, as before. Beside the panel its tools do not move the screen, a deck i
 its own conversation, with a note that says where. *A restart*: a night's swarm (Overnight) is taken up whichever conversation is open, with no agent at work
 too, and also where the app closed between an answer and its cue; the person is told. Another swarm waits for its conversation, as before.
 Its Stop, Ai's switch, its connection or conversation gone, Forget everything and closing the app all reach it. Held by `neue-runs/src/beside_tests.rs`.
+
+*A night on goals.* Only a run on Overnight that may write, about one deck: the one its scope names, or the one open as it began (`manager::works_on`).
+What was asked for is its first goal. After each answer `carry_on.rs` hands the piece of work to `manager::after` (`Then::Judged`, on the cue's
+thread, never the window's); `neue-pages/src/goals.rs` reads what is proven and writes the book on the window's thread. **Proven is what the app ran
+or compared**: a playbook entry that stands checked or measured, a guide chapter, a siding plan that can be played. Ai's own "verified", a source
+it names, "shown", its scripts and a ticked plan are nothing (`needs.rs`). The person's stop, an error and the budget end it first, as before. An
+answer to the person's words that proved nothing is no piece of work. Where a deck's needs are all met, a part that was finished is gone into again
+for three more (`judge::deeper`), so a night ends early only once each part was dropped. Where the goals cannot be read the night goes by its plan, as it did.
+The tool `goal` (read, suggest) is given to that run by the code that begins it and to no other; it says why, what would prove it (once) and what
+comes next, never that it is done. Beside its crew's log the run keeps `goal.json`, so a restart judges a piece once.
+
+*A night that may only read* is counted by what it and its agents read, each question and each answer once (`crew_reading.rs`), and a ticked plan
+does not end it while the last piece read something new. The forty cues and the three without a change stand.
+
+*Keep this computer awake* is in the start dialog, off, and in `ai/run/awake.json`: this computer's alone, in no profile, setting or sync.
+`neue-runs/src/awake.rs` holds it while a swarm the person started works, waits for its provider or is about to be cued, and lets go some fifteen
+seconds after.
+
+*Tests that compare with Kotlin.* `crews_played_tests` plays whole crews against Kotlin's recordings. A Rust night on goals is another one by design, so
+each scene there begins with a goal book of a later version, and what is compared is the night that goes by its plan; `goals_tests.rs` plays the nights
+on goals, with a model that lies, repeats itself, wanders and ticks boxes. Four kept answers have one tool more (`ai-catalogue`, `ai-tiers`,
+`crew-claims`, `crew-review`), in the last commit alone.
+
+*Left open, for the reader.* A matchup's own entries are proven by the person's logged games, so a night can move those goals only with lines, decisions
+and siding plans against that deck. The start dialog does not show the goals; the report (129) is where the person sees them.

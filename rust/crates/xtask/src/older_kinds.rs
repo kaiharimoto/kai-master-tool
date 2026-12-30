@@ -13,6 +13,7 @@ use neue_core::ai::code::code_reading::CodeReading;
 use neue_core::ai::course::course::Course;
 use neue_core::ai::course::page_snapshot::PageSnapshot;
 use neue_core::ai::course::replay_library::Added;
+use neue_core::ai::crew::crew_awake::KeptAwake;
 use neue_core::ai::crew::crew_clearing::{EndedCrew, Looks};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_log::CrewEntry;
@@ -162,6 +163,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/crewhistory/*/*.json", of::<CrewHistory>),
     ("ai/schedules.json", of::<Vec<Schedule>>),
     ("ai/run/confirmed.json", of::<Confirmed>),
+    ("ai/run/awake.json", of::<KeptAwake>),
     ("ai/run/routes-seen.json", of::<Seen>),
     ("ai/swarm/*/campaign.json", of::<Campaign>),
     ("ai/swarm/*/log.jsonl", of::<CampaignEntry>),
