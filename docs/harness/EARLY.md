@@ -25,10 +25,10 @@ Entries 124 and 125 are in both apps since 1.3.8 and 1.3.9 (B1391 to B1400): rea
 | 129 | r64b | The morning report. **It begins when the forms of 126 and 127 are pushed and read**; the lead says when. Then kai's fourth answer | `neue-core/src/ai/report/night/`, `ai/reports/` | Critic A |
 | 130 | r68a | **Read whole, critic A's yes at e954705d5; and at 874f88927 for the questions held for kai (on r67c's a3a8e9ff5); the goal waits for 127's form.** Claude's seat: start, pause, steer and set the goal of a run; turns that go on while something moves; campaign events in the inbox | `neue-operator/`, `neue-core/src/operator/` | Critic A |
 | 131 | hunt/duel | **Read whole, reviewer A's yes: 2498ec9d0, 5e145e87d, 3ff8820e3, 2658e8f67, 9a39b8800, ca9b1fc70; the lead read 6463cd116.** Whether a night made Ai better: both versions of the playbook on the same hands, by the app's own search; a seat on a plan's app | `neue-core/src/duel/match/series/` | Reviewer A |
-| 133, two parts | r710a-sync | What of it needs nothing from kai: the old text of every skill Ai changes, kept and undoable; and the list of what is weak, made by code from what is recorded already. **Nothing that proposes, tries or changes by itself yet** | `neue-core/src/ai/better/`, `ai/better/` | Critic A |
+| 133, two parts | r710a-sync | **The first part has critic A's yes: a7fe1402a, edb124e0d, 9d6a44ae3, 11a85a7f6; it joins with the builder's last commit of kept answers.** What of it needs nothing from kai: the old text of every skill Ai changes, kept and undoable; and the list of what is weak, made by code from what is recorded already. **Nothing that proposes, tries or changes by itself yet** | `neue-core/src/ai/better/`, `ai/better/` | Critic A |
 | 133, the release | release-prep/security | A release that refuses itself unless every test passed on that very commit. **In since 30 December (5affbdc6d)** | `tools/release/` | Critic A |
-| Redesigns | usability/practice | The redesigns critic A said yes to (10, 11, 13, 14, the phone's tabs) and entries 113 and 118, laid anew on today's line, one run of commits each. Nothing new | theirs | Reviewer A |
-| Small faults | hunt/pages | B1386, B1387, B1388, B1403, B1405, B1406, B1408, B1409, B1425, and rows 39, 41, 42, 43, 49, 50, 51, 53, 54, 57 and 62 of `docs/rust/LATER.md`: what is small and in Rust alone | theirs | Reviewer A |
+| Redesigns | usability/practice | **Reviewer A's yes (30 December): a341423b0, 3c97ce9d7, 09801ecfd, 784861b3c, e55947b90, 51124ab60, a59749286, a3fc927a8, and 113 as 3fa25c4ef, c49c20a06. Not yet 118 (97487af2b, a39728919).** The redesigns critic A said yes to (10, 11, 13, 14, the phone's tabs) and entries 113 and 118, laid anew on today's line, one run of commits each. Nothing new | theirs | Reviewer A |
+| Small faults | hunt/pages | B1386, B1387, B1388, B1403, B1405, B1406, B1408, B1409, B1425, and rows 41, 42, 43, 49, 50, 51, 53, 54, 57 and 62 of `docs/rust/LATER.md`: what is small and in Rust alone. Then B1432, and row 39 in two pieces, its form first | theirs | Reviewer A |
 
 A piece's **form comes first**: its types, how it is stored and read, its rules as pure functions, and their tests, in commits of their own. Its
 reader reads that before the rest is built, and whoever needs it takes it by its commits. Do not build your own copy of another's form.
@@ -75,6 +75,9 @@ Then read `docs/rust/start/CLAUDE.md` and your area's page beside it: they are h
 After kai's week, and after 2.0.0: the referee's mends and the small faults; the redesigns; 132; 126; asking before a siding plan is changed; 127 with 123;
 129; the web without a Keep; 130; 128; 131; the parts of 133. The rest of 133 comes last, and its private repository, its key and turning it on are kai's.
 Before a real night is trusted, one whole night is played with scripted answers from a model that lies, repeats itself, wanders and ticks boxes.
+
+**Two that meet in a file are tried together at their join**: 128 and the small faults both change `neue-ai/src/swarm` (the tests named `swarm`); 113 and
+the small faults both change `backups.rs` (the tests named `keeping`); 123 with row 39 the crews' root and its budget.
 
 ## Where to write
 
