@@ -363,3 +363,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - `d2a7dd5e8` (B1442, Siding's slow drive), `93f3b4b62` (B1443, the walk waits for the turn) and `16d0a8d4b` (Maven's files): agreed to.
   Android names its picture of the old screen "RotationLayer" on 14 and on 16, makes it before the page is laid out anew and takes it away at the
   turn's end, by its own source; `dumpsys SurfaceFlinger --list` has the layers of both. An `adb` that answers nothing counts as gone.
+- `eee1ad960` (B1444, B1445: tests that wait for the thing itself) and `a6de3222f` (the walks and a turned screen): agreed to. With every core
+  kept busy the new test of the campaign's page passes 25 times of 25, the nights and the held library 3 of 3 each. Said to the lead: `hunted`
+  asks a late call again on a page made anew, so in the build that is not optimised a slowness that only a much used page has is no longer
+  told there; the optimised one still tells it.
