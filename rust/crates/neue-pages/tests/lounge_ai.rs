@@ -98,7 +98,7 @@ impl Room {
             rules: MatchRules { pace_ms: 0, ..rules() },
             heard: BTreeMap::new(),
         };
-        room.with(|host, around| host.host_joins(KAI, "Rowan", around));
+        room.with(|host, around| host.host_joins(KAI, "kai", around));
         for (who, nick) in [(ASH, "Ash"), (MIRA, "Mira"), (KIM, "Kim")] {
             room.say(who, &LoungeWire::Hi(Hi { nick: nick.into(), token: None, proto: lounge_wire::PROTO }));
         }
@@ -290,7 +290,7 @@ fn ai_takes_its_seat_plays_its_turn_and_hands_it_back() {
     let mut r = Room::new();
     r.sets(RoomSet { ai: Some(false), ..r.set() });
     let nothing = LoungeWire::AiSeat(AiSeat { seat: 1, on: true, deck: Some("nothing".into()) });
-    assert_eq!(r.refusal(ASH, &nothing), "Ai is not on in this room: Rowan turns it on");
+    assert_eq!(r.refusal(ASH, &nothing), "Ai is not on in this room: kai turns it on");
     r.sets(RoomSet { ai: Some(true), ai_strength: Some("max".into()), ..r.set() });
     assert_eq!(r.refusal(ASH, &nothing), "That deck is gone");
     // A friend cannot claim one of the person's library decks.
@@ -483,7 +483,7 @@ fn the_days_tokens_are_held() {
     // Neither another room's table nor the app begun again has more of it.
     r.host = LoungeHost::new(r.window.hands.app.folder.clone(), chance);
     r.with(|host, around| {
-        host.host_joins(KAI, "Rowan", around);
+        host.host_joins(KAI, "kai", around);
         host.hear(KAI, LoungeWire::Create(Create { name: "Other".into() }), around);
     });
     r.sets(RoomSet { ai: Some(true), ..r.set() });
@@ -578,7 +578,7 @@ fn ash_plays_on(r: &mut Room, done: impl Fn(&Room) -> bool) {
 /// nothing more is asked, and the duel stands: Ai's seat has not lost it.
 #[test]
 fn a_friend_is_told_why_ai_stopped_as_the_person_turned_it_off() {
-    let (off, none) = ((false, "Ai is off on the host's computer"), (true, "the host has no Ai connection set up"));
+    let (off, none) = ((false, "Ai is off on kai's computer"), (true, "kai has no Ai connection set up"));
     // Before it says a word, and in the middle of its words.
     for (speaks, (removed, why)) in [(false, off), (false, none), (true, off), (true, none)] {
         let mut r = thinking();
@@ -656,7 +656,7 @@ fn a_spend_nothing_can_be_made_of_is_all_of_todays() {
     let root = r.window.hands.app.folder.clone().unwrap();
     r.host = LoungeHost::new(Some(root.clone()), chance);
     root.write("lounge/ai-spend.json", b"[1, 2]").unwrap();
-    r.with(|host, around| host.host_joins(KAI, "Rowan", around));
+    r.with(|host, around| host.host_joins(KAI, "kai", around));
     r.say(KAI, &LoungeWire::Create(Create { name: "Den".into() }));
     r.sets(RoomSet { ai: Some(true), ..r.set() });
     let ask = LoungeWire::AskAi(AskAi { text: "One?".into(), private: false });
@@ -682,18 +682,18 @@ fn a_room_ai_is_not_let_into_asks_no_model() {
     let last = |r: &Room, who| r.talk(who).unwrap().entries.last().unwrap().text.clone();
     assert_eq!(last(&r, ASH), "(No answer: Ai was turned off.)");
     assert!(!r.talk(KIM).unwrap().thinking);
-    assert_eq!(r.refusal(ASH, &busy), "Ai is not on in this room: Rowan turns it on");
+    assert_eq!(r.refusal(ASH, &busy), "Ai is not on in this room: kai turns it on");
     // Off on the computer altogether, it is off in every room.
     r.sets(RoomSet { ai: Some(true), ..r.set() });
     r.window.hands.app.update_settings(|s| s.ai.enabled = false);
-    assert_eq!(r.refusal(ASH, &busy), "Ai is off on the host's computer");
+    assert_eq!(r.refusal(ASH, &busy), "Ai is off on kai's computer");
     r.window.hands.app.update_settings(|s| s.ai.enabled = true);
     r.cap(0);
-    assert_eq!(r.refusal(ASH, &busy), "the host keeps Ai out of the Lounge");
+    assert_eq!(r.refusal(ASH, &busy), "kai keeps Ai out of the Lounge");
     r.window.hands.app.update_settings(|s| s.ai.connections[0].provider = "claude-code".into());
-    assert!(r.refusal(ASH, &busy).starts_with("the host's Ai runs on a plan's command-line app"));
+    assert!(r.refusal(ASH, &busy).starts_with("kai's Ai runs on a plan's command-line app"));
     r.window.hands.app.update_settings(|s| s.ai.connections = Vec::new());
-    assert_eq!(r.refusal(ASH, &busy), "the host has no Ai connection set up");
+    assert_eq!(r.refusal(ASH, &busy), "kai has no Ai connection set up");
     assert_eq!(r.script.count(), 2);
 }
 

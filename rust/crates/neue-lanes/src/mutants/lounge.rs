@@ -239,7 +239,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-rules",
         file: RULES,
-        from: "if !r.ai {\n        return no(format!(\"Ai is not on in this room: {} turns it on\", hosts_name::of(l)));\n    }",
+        from: "if !r.ai {\n        return no(format!(\"Ai is not on in this room: {} turns it on\", l.host()));\n    }",
         to: "",
         what: "Ai sat in a room where it is off",
     },

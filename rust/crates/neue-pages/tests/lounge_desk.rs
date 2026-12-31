@@ -232,7 +232,7 @@ fn a_room_is_watched_with_the_eyes_that_are_chosen() {
     t.window.hands.dispatch(Input::Typed("good luck"));
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     tick(&mut t);
-    assert!(ash.told().0.iter().any(|w| matches!(w, LoungeWire::Said(s) if s.text == "good luck" && s.nick == "Host")));
+    assert!(ash.told().0.iter().any(|w| matches!(w, LoungeWire::Said(s) if s.text == "good luck" && s.nick == "kai")));
     // Their duel ended by kai, it is among kai's replays and results.
     ash.says(&LoungeWire::Table(TableWire {
         wire: Wire::Intent(Intent::new(
@@ -379,7 +379,7 @@ fn closing_says_goodbye_and_keeps_the_duel() {
     t.choose("The Lounge's lobby\u{2026}");
     t.click("loungedesk:close");
     let (told, gone) = mira.told();
-    assert!(gone && matches!(told.last(), Some(LoungeWire::Rejected(r)) if r.reason == "The host closed the Lounge"));
+    assert!(gone && matches!(told.last(), Some(LoungeWire::Rejected(r)) if r.reason == "kai closed the Lounge"));
     assert!(!center(&t).is_open() && !t.duel().in_room());
     assert_eq!(door.0.lock().unwrap().releases, 1, "the tunnel is let go of");
     assert_eq!(t.duel().library.replays.len(), 1);
@@ -818,7 +818,7 @@ fn ai_is_let_into_a_room_and_sat_across_from_the_person() {
     t.click("loungedesk:bring");
     t.click("lounge:ai-plays:0");
     assert!(client(&t).room().unwrap().seats[1].ai, "{:?}", client(&t).problem);
-    assert!(part(&t, "Ai, on the host's connection") && !part(&t, "The deck Ai plays"));
+    assert!(part(&t, "Ai, on kai's connection") && !part(&t, "The deck Ai plays"));
     t.click("lounge:ai-stands:1");
     assert!(client(&t).room().unwrap().seats[1].empty());
     t.click("lounge:ai-sits:1");
@@ -858,8 +858,8 @@ fn the_log_of_a_room_talks_to_ai() {
     mira.told();
     assert!(part(&t, "Say something to Ai") && t.window.says("Everyone") && t.window.says("Just me"));
     types(&mut t, "What is on the field?");
-    until(&mut t, "its answer", |t| part(t, "Heard: Host asks: What is on the field?"));
-    assert!(t.window.says("Host: What is on the field?"));
+    until(&mut t, "its answer", |t| part(t, "Heard: kai asks: What is on the field?"));
+    assert!(t.window.says("kai: What is on the field?"));
     let talk = |friend: &Friend| {
         let last =
             friend.told().0.into_iter().rev().find_map(|w| if let LoungeWire::Talk(t) = w { Some(t) } else { None });
@@ -868,8 +868,8 @@ fn the_log_of_a_room_talks_to_ai() {
     assert_eq!(talk(&mira).len(), 2, "the room hears both");
     t.click("duel:hears:1");
     types(&mut t, "And my hand?");
-    until(&mut t, "its answer", |t| part(t, "(to you) Heard: Host asks: And my hand?"));
-    assert!(t.window.says("Host (just Ai): And my hand?"));
+    until(&mut t, "its answer", |t| part(t, "(to you) Heard: kai asks: And my hand?"));
+    assert!(t.window.says("kai (just Ai): And my hand?"));
     assert!(talk(&mira).iter().all(|text| !text.contains("my hand")), "nobody else hears of it");
 }
 

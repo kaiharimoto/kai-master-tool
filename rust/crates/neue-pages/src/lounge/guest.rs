@@ -676,7 +676,7 @@ impl Guest {
     fn asked(&self, kit: &Kit, short: bool) -> Node {
         let code = self.stage == Stage::Passcode;
         let (title, words) = if code {
-            ("The Lounge", "Duel tables on a friend's computer. Type the passcode they gave you.")
+            ("The Lounge", "A friend's duel tables. Type the passcode they gave you.")
         } else {
             ("Your name here", "What the others see at the table. Letters, digits and spaces, up to twenty.")
         };

@@ -1357,7 +1357,7 @@ fn a_page_the_host_let_go_of_leaves_the_table_and_says_why() {
     drop(door);
     t.click("loungedesk:close");
     b.runs(&mut t);
-    assert!(b.says("The host closed the Lounge") && !b.says("asks to take back"), "{:?}", b.said());
+    assert!(b.says("kai closed the Lounge") && !b.says("asks to take back"), "{:?}", b.said());
     assert!(!b.duels().in_room() && b.waits.is_empty(), "and comes back by itself no more");
     b.click("guest:again");
     assert!(!guest::asks(&mut b.hands.app).contains(&Asks::Reload), "a closed door has no page to give");

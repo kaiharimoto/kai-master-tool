@@ -1618,6 +1618,10 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "AWAY", "Room::absent says it"),
     ("duel/lounge/rooms.rs", "LEFT", "Room::absent says it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/lounge/rooms.rs", "NAMELESS", "lounge_host's tests have a host who gave no name called by it"),
+    ("duel/lounge/rooms.rs", "spoken_of", "Lounge::host says it, in lounge_rules' refusals"),
+    ("duel/lounge/rooms.rs", "beginning", "lounge_host's tests have a guest told who closed the Lounge"),
+    ("duel/lounge/rooms.rs", "host", "lounge_rules' refusals name the host by it"),
     (
         "duel/lounge/lounge_auth.rs",
         "asks_again",

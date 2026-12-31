@@ -878,23 +878,25 @@ fn a_stranger_and_another_version_are_told_so() {
 fn the_host_sends_someone_away_and_their_token_with_them() {
     let mut l = Lounge::new();
     l.with(|host, around| host.host_joins(9, " ", around));
-    assert_eq!(l.host.lounge.member(HOST).unwrap().nick, "Host");
+    assert_eq!(l.host.lounge.member(HOST).unwrap().nick, "Host", "who gave no name is called by none");
     let (ash, token) = l.joins(ASH, "Ash");
     let (_, _) = l.joins(MIRA, "Mira");
     assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only the host"));
+    l.with(|host, around| host.host_joins(9, "Rowan", around));
+    assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only Rowan"));
     l.say(9, &LoungeWire::Kick(Kick { who: ash.clone() }));
     assert!(l.took(ASH).iter().any(|w| matches!(w, LoungeWire::Rejected(_))) && l.shut.contains(&ASH));
     assert_ne!(l.back(5, "Ash", Some(&token)).0, ash, "a token let go of is nobody's");
 }
 
-/// A name the host gave is what everybody is told; without one it is *the host*, and a guest who took that word first takes nothing else.
+/// A name the host gave is what everybody is told; without one it is *the host*.
 #[test]
 fn a_friend_is_told_of_the_host_by_the_name_they_gave_and_of_nobody_else() {
-    for (stored, nick, says) in [("kai", "Host", "the host"), ("kai ", "kai", "kai"), ("Rowan", "Rowan", "Rowan")] {
+    for (given, nick, says) in [("", "Host", "the host"), (" ", "Host", "the host"), ("Rowan", "Rowan", "Rowan")] {
         let mut l = Lounge::new();
         let (ash, _) = l.joins(ASH, "Ash");
         l.joins(MIRA, "Mira");
-        l.with(|host, around| host.host_joins(9, stored, around));
+        l.with(|host, around| host.host_joins(9, given, around));
         assert_eq!(l.host.lounge.member(HOST).unwrap().nick, nick);
         let refused = l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() }));
         assert_eq!(refused, format!("Only {says} sends people away"));
@@ -1133,11 +1135,11 @@ fn ai_is_said_to_be_off_wherever_it_is_asked_for() {
     l.table();
     l.with(|host, around| host.host_joins(9, "kai", around));
     let sit = LoungeWire::AiSeat(AiSeat { seat: 0, on: true, deck: None });
-    assert_eq!(l.refusal(ASH, &sit), "Ai is off on the host's computer");
+    assert_eq!(l.refusal(ASH, &sit), "Ai is off on kai's computer");
     let ask = LoungeWire::AskAi(AskAi { text: "why?".into(), private: false });
     assert!(l.refusal(ASH, &ask).starts_with("Ai is not on in this room"));
     l.say(9, &LoungeWire::RoomSet(RoomSet { ai: Some(true), ..set(&l.room()) }));
-    assert_eq!(l.refusal(ASH, &ask), "Ai is off on the host's computer");
+    assert_eq!(l.refusal(ASH, &ask), "Ai is off on kai's computer");
 }
 
 #[test]

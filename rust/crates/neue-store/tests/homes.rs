@@ -1170,3 +1170,23 @@ fn why_a_library_did_not_open_is_said() {
         assert!(said.contains(words), "{said}");
     }
 }
+
+/// Nobody is called by somebody else's name: a new home's owner has said none, and a document that leaves the name out goes on
+/// as it was written, by whose app it was.
+#[test]
+fn a_new_home_has_no_name_for_the_lounge_and_a_document_without_one_goes_on_as_it_is() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let library = neue_store::open(&root).expect("the database");
+    let read = || prefs::neue_ui(&library).expect("read").value;
+    assert_eq!(read().lounge.nick, "");
+    // Kept, it is still nobody's, and a name given stays.
+    for name in ["", "Rowan"] {
+        let mut settings = read();
+        settings.lounge.nick = name.into();
+        prefs::save_neue_ui(&library, &settings).expect("stored");
+        assert_eq!(read().lounge.nick, name);
+    }
+    prefs::upsert(&library, neue_core::stored::documents::NEUE_UI, r#"{"theme":"Ink"}"#).expect("stored");
+    assert_eq!(read().lounge.nick, "kai");
+}

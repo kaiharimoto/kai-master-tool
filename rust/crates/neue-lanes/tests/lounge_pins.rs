@@ -576,12 +576,9 @@ fn a_page_that_is_not_let_in_asks_for_the_passcode_again() {
     assert_eq!(NOT_LET_IN, 1008);
     let (_, kotlin, _) = PINS.iter().find(|(port, _, _)| port.contains("lounge_auth")).expect("pinned");
     let kotlin = fs::read_to_string(repository().join(kotlin)).expect("Kotlin's file");
-    // IMPROVEMENTS 107: Kotlin's words name whoever made the app, and these the host. They say the rest alike.
-    let again = "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.";
-    let reload = "kai's computer does not know this page any more. Reload it, and type the passcode again.";
-    let hosts = |kotlins: &str| kotlins.replacen("kai's", "The host's", 1).replace("ask kai", "ask the host");
-    assert_eq!((ASKED_AGAIN, RELOAD), (hosts(again).as_str(), hosts(reload).as_str()));
-    for words in [again, ASKS, reload] {
+    // Kotlin's words but for whose computer it is: nobody here is called kai who did not say so (LATER 65).
+    let theirs = |words: &str| words.replace("The host's", "kai's").replace("the host", "kai");
+    for words in [ASKED_AGAIN, ASKS, RELOAD].map(theirs) {
         assert!(kotlin.contains(&format!("\"{words}\"")), "{words}");
     }
     let page = include_str!("../../neue-guest/web/page.js");
