@@ -526,3 +526,83 @@ fn a_long_dialog_says_what_it_is_for() {
     let said = says(&w);
     assert!(said.contains("1 of 11. ") && said.contains("Light or dark. ") && !said.contains("Offline art"), "{said}");
 }
+
+/// Whose an arrow is after Tab (B1505), in every place where it is not the deck's: the button keeps the keys in a menu, a dialog,
+/// the palette, Ai's box and an empty deck; what opened over a picked card gives them back to the card.
+#[test]
+fn an_arrow_that_picks_nothing_leaves_the_button_the_keys() {
+    let desk = || Walker::over(PageId::Builder, FORMS[0]);
+    let marked = |w: &Walker| w.0.hands.shell.focus_mark(&w.0.hands.page).is_some();
+    for key in ["left", "right", "up", "down"] {
+        let mut w = desk();
+        w.key("right");
+        w.to("Groups");
+        assert!(marked(&w));
+        w.key(key);
+        assert!(!marked(&w), "{key}");
+        let card = w.stands_on();
+        assert!(card.starts_with("Made-up "), "{key}: {card}");
+        // The palette and back: the card's still.
+        w.chord("k", true, false);
+        w.key("escape");
+        assert_eq!((w.stands_on(), marked(&w)), (card.clone(), false), "{key}");
+        // Enter is the page's own, as it is where nobody pressed Tab.
+        let groups = w.0.hands.app.builder.groups_on;
+        w.key("space");
+        assert!(w.0.hands.app.desk.viewing.is_some(), "{key}");
+        w.key("escape");
+        w.key("enter");
+        assert_eq!(w.0.hands.app.builder.groups_on, groups, "{key}");
+    }
+    // Tab goes on from the button, and Shift Tab back from it.
+    let mut w = desk();
+    w.to("Groups");
+    w.chord("tab", false, true);
+    let before = w.stands_on();
+    w.key("tab");
+    w.key("right");
+    w.chord("tab", false, true);
+    assert_eq!((w.stands_on(), marked(&w)), (before, true));
+    // A menu's arrows are the menu's, and the button has the keys again.
+    let mut w = desk();
+    w.press("format, TCG");
+    w.key("down");
+    w.key("escape");
+    assert_eq!((w.stands_on(), marked(&w)), ("format, TCG".into(), true));
+    // A dialog's, with no field and with one.
+    w.press("Legal in TCG");
+    w.key("tab");
+    let on = w.stands_on();
+    w.key("down");
+    assert_eq!((w.stands_on(), marked(&w)), (on, true));
+    w.key("escape");
+    assert_eq!((w.stands_on(), marked(&w)), ("Legal in TCG".into(), true));
+    w.chord("k", true, false);
+    w.key("down");
+    w.key("escape");
+    assert_eq!((w.stands_on(), marked(&w)), ("Legal in TCG".into(), true), "the palette's");
+    // An empty deck has no card to pick.
+    let mut w = desk();
+    w.0.hands.app.builder.deck = neue_core::model::deck::Deck::default();
+    w.0.settled();
+    w.to("Groups");
+    w.key("right");
+    assert_eq!((w.stands_on(), marked(&w)), ("Groups".into(), true), "an empty deck");
+    // Ai's box: its arrows are its own.
+    let (own, _made) = ai::window(FORMS[0]);
+    let mut w = Walker(own);
+    w.0.hands.app.listened = true;
+    w.0.settled();
+    w.to("Groups");
+    w.chord("i", true, false);
+    w.typed("how");
+    w.key("left");
+    assert_eq!(w.stands_on(), "Ask Ai");
+    w.chord("i", true, false);
+    assert_eq!((w.stands_on(), marked(&w)), ("Groups".into(), true));
+    // A page with nothing to pick.
+    let mut w = Walker::over(PageId::Decks, FORMS[0]);
+    w.to("New deck");
+    w.key("down");
+    assert_eq!((w.stands_on(), marked(&w)), ("New deck".into(), true));
+}
