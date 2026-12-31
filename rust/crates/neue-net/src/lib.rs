@@ -20,6 +20,7 @@ pub mod browser;
 pub mod door;
 pub mod door_relay;
 mod ends;
+mod first;
 pub mod handles;
 pub mod identity;
 pub mod knock;
@@ -135,15 +136,20 @@ fn agent() -> &'static Agent {
 
 /// An agent whose requests take `longest` at the most.
 fn agent_for(longest: Duration) -> Agent {
-    Agent::config_builder()
+    let config = Agent::config_builder()
         .tls_config(trust())
         .max_redirects(0)
         .timeout_global(Some(longest))
         .timeout_resolve(Some(REACH))
         .timeout_connect(Some(REACH))
         .user_agent(USER_AGENT)
-        .build()
-        .into()
+        .build();
+    connects(config)
+}
+
+/// An agent that goes to the first address of a name that answers ([`first`]).
+fn connects(config: ureq::config::Config) -> Agent {
+    Agent::with_parts(config, first::connector(), ureq::unversioned::resolver::DefaultResolver::default())
 }
 
 /// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does

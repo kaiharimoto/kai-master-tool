@@ -36,8 +36,14 @@ const RELAY: &str = "door_relay.rs";
 /// A second start of the app and the open one, which speak of its window alone.
 const SECOND: &str = "second_start.rs";
 
+/// Tests of what is no door's, by servers of their own on this device.
+const TESTS: [&str; 1] = ["first_tests.rs"];
+
+/// Which of a server's addresses is gone to, by the library's own way there.
+const FIRST: &str = "first.rs";
+
 fn source() -> String {
-    let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name);
+    let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name) || TESTS.contains(&name) || name == FIRST;
     read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS, SECOND].contains(&name) && !own(name))
 }
 
@@ -130,6 +136,16 @@ fn nothing_else_opens_a_connection() {
     for word in ["::connect", "::bind", "UdpSocket", "TcpListener", "ureq"] {
         assert!(!ends.contains(word), "{word}: it is given its socket");
     }
+}
+
+/// It goes to the addresses it is given and looks none up: whoever looked them up has judged them all.
+#[test]
+fn the_first_address_that_answers_is_one_that_was_given() {
+    let first = read(|name| name == FIRST);
+    for word in ["ToSocketAddrs", "to_socket_addrs", ".resolve(", "TcpStream", "Agent", "println", "UdpSocket"] {
+        assert!(!first.contains(word), "{word}");
+    }
+    assert!(first.contains("for at in all.clone()") && first.contains("details.addrs.iter().copied()"));
 }
 
 #[test]
@@ -253,7 +269,7 @@ fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
         assert!(!code.contains(word), "{word}");
     }
     for kept in
-        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), DefaultConnector::default(), judge)"]
+        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), crate::first::connector(), judge)"]
     {
         assert_eq!(code.matches(kept).count(), 1, "{kept}");
     }
