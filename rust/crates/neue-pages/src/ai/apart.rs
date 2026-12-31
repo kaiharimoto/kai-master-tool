@@ -14,7 +14,6 @@ use std::mem;
 
 use neue_core::ai::chat::AiSession;
 use neue_core::ai::chat::ToolUse;
-use neue_core::ai::crew::crew_ends;
 use neue_core::kotlin;
 
 use super::crews;
@@ -177,7 +176,7 @@ pub(super) fn tells(app: &mut App) {
         if over == Some(true) && !crews::outlives(app, &id) {
             let of = takes(app, &id).and_then(|(_, one)| one.ai.session().map(named)).unwrap_or_default();
             // It takes the place of the note that said why, so it says it too.
-            let why = crews::engine(app).and_then(|engine| crew_ends::stopped(&engine.shown(&id)?));
+            let why = crews::why_stopped(app, &id);
             app.note(match why {
                 Some(why) => {
                     let why = why.trim_end_matches('.');

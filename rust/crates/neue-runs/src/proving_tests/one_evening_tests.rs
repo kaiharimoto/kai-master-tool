@@ -19,7 +19,7 @@ fn what_is_kept_in_the_chat_is_not_asked_under_an_open_tray() {
     writes(&room, "s", &[WORDS]);
     asked(&mut room);
     press(&mut room, "ai:tray");
-    Engine::keep(&*room.runs, "s", 1).expect("kept");
+    keeps_in_the_chat(&room, 1);
     room.until("not asked", |room| trays(room).open().is_empty().then_some(()));
     let all = on_show(&mut room).join("\n");
     assert!(all.contains("This one needs no answer from you any more."), "{all}");
@@ -38,7 +38,7 @@ fn a_deleted_conversations_write_is_still_the_persons_to_refuse() {
     writes(&room, "s", &[WORDS]);
     asked(&mut room);
     press(&mut room, "ai:tray");
-    Engine::gone(&*room.runs, "s").expect("gone");
+    deletes_its_chat(&room);
     room.ticks(50);
     assert_eq!(trays(&room).open().len(), 1);
     press(&mut room, "tray:no:");

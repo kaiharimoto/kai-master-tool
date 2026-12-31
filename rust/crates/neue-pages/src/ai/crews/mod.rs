@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::crew::crew_clearing::EndedCrew;
+use neue_core::ai::crew::crew_ends;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
@@ -524,6 +525,11 @@ pub(crate) fn budget_lines(app: &App, conversation: &str) -> Vec<String> {
 /// Whether the swarm of `conversation` goes on when that leaves the panel ([`Engine::outlives`]).
 pub(super) fn outlives(app: &App, conversation: &str) -> bool {
     engine(app).is_some_and(|engine| engine.outlives(conversation))
+}
+
+/// Why the swarm of `conversation` stopped short; none for one that did what it was for, or goes on.
+pub(super) fn why_stopped(app: &App, conversation: &str) -> Option<String> {
+    crew_ends::stopped(&engine(app)?.shown(conversation)?)
 }
 
 /// The crews with tasks at work, each in words: what starting the app again would cut short (`AppWork.kt`).
