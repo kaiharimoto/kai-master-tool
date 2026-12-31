@@ -2140,25 +2140,24 @@ fn walked(script: &str, wide: i32) -> Vec<(String, f32, f32)> {
     places.into_iter().filter(|p| p.1 == wide).map(|(what, _, x, y)| (what, from_the_left(x), y)).collect()
 }
 
-/// The two phones of `tools/lounge/walk-phones.sh` tap by numbers, which went stale unseen as the page's bar became one row, and
+/// The phones of `tools/lounge/walk-phones.sh` tap by numbers, which went stale unseen as the page's bar became one row, and
 /// cost a release's run. Here the same friend goes the same way, and each place is what the walk takes it for, with room about it.
 #[test]
 fn the_phones_walk_taps_what_it_means() {
-    /// The page `wide` by `high` dp, as the browser lays it out.
-    const DENSITY: f32 = 2.625;
     let script = include_str!("../../../../tools/lounge/walk-phone.js");
     assert_eq!(script.matches("touchscreen.tap(").count(), 1, "the walk taps by its table alone");
-    let shape = |wide: i32, high: i32| {
-        let px = |dp: i32| (dp as f32 * DENSITY).round() as i32;
-        (Form::Phone { tall: high > wide }, (px(wide), px(high)), DENSITY)
-    };
-    for (wide, high) in [(393, 659), (412, 839)] {
+    // The page `wide` by `high` dp, as each phone's browser lays it out: an iPhone 15, a Pixel 7 and an iPhone 7.
+    for (wide, high, density) in [(393, 659, 2.625), (412, 839, 2.625), (375, 667, 2.0)] {
+        let shape = |wide: i32, high: i32| {
+            let px = |dp: i32| (dp as f32 * density).round() as i32;
+            (Form::Phone { tall: high > wide }, (px(wide), px(high)), density)
+        };
         let (up, lying) = (walked(script, wide), walked(script, high));
         let taps = |b: &mut Browser, places: &[(String, f32, f32)], what: &str| {
             let (_, x, y) = places.iter().find(|p| p.0 == what).unwrap_or_else(|| panic!("no place for {what}"));
-            let stands = b.hands.page.whole(what).map(|r| r.map(|v| v / DENSITY));
+            let stands = b.hands.page.whole(what).map(|r| r.map(|v| v / density));
             let under = |x: f32, y: f32| {
-                let press = b.hands.page.pressed(x * DENSITY, y * DENSITY).map(|(press, _)| press.name.as_str());
+                let press = b.hands.page.pressed(x * density, y * density).map(|(press, _)| press.name.as_str());
                 // The dice are no press of the page's: the table hears of a tap itself, where nothing lies over their box.
                 let dice =
                     |r: [f32; 4]| what.starts_with("duel:dice:") && x >= r[0] && y >= r[1] && x < r[2] && y < r[3];
@@ -2169,7 +2168,7 @@ fn the_phones_walk_taps_what_it_means() {
                 let (x, y) = (x + dx, y + dy);
                 assert_eq!(under(x, y), Some(what), "{wide} by {high}: at {x}, {y}; it stands at {stands:?}");
             }
-            b.hands.tap((x * DENSITY, y * DENSITY));
+            b.hands.tap((x * density, y * density));
             b.hands.clock += 900;
             b.hands.dispatch(Input::Tick);
         };
@@ -2206,6 +2205,10 @@ fn the_phones_walk_taps_what_it_means() {
         b.types(&deck_exports::ydke_encode(&Deck { main: ids, extra: vec![], side: vec![] }));
         taps(&mut b, &up, "decks:add");
         b.runs(&mut t);
+        taps(&mut b, &up, "decks:upload");
+        taps(&mut b, &up, "decks:file:0");
+        b.runs(&mut t);
+        assert!(b.asked.contains(&Asks::Choose) && b.asked.iter().any(|a| matches!(a, Asks::Save { .. })));
         for what in ["guest:screen:0", "lounge:go:0", "lounge:sit:1", "lounge:ready:0"] {
             taps(&mut b, &up, what);
             b.runs(&mut t);
@@ -2225,7 +2228,55 @@ fn the_phones_walk_taps_what_it_means() {
         b.hands.lay_out();
         taps(&mut b, &lying, "duel:tab:1");
         taps(&mut b, &lying, "duel:say");
-        assert_eq!((up.len(), lying.len()), (11, 2), "each place of the table is asked for");
+        let (form, size, _) = shape(wide, high);
+        b.hands.app.builder.form = form;
+        b.hands.size = size;
+        b.hands.lay_out();
+        b.hands.dispatch(Input::Tick);
+        b.hands.lay_out();
+        // Whoever wins, the friend goes first, as the walk's host has it.
+        let throws = |t: &mut Table, action: DuelAction| {
+            t.window.hands.app.with(|duels: &mut Duels, app| duels.do_one(app, action));
+            t.window.settled();
+        };
+        while b.duels().state().unwrap().opening.as_ref().unwrap().first.is_none() {
+            match b.duels().state().unwrap().opening.as_ref().unwrap().winner {
+                Some(1) => {
+                    b.types("/go first");
+                    b.enters();
+                }
+                Some(_) => throws(&mut t, DuelAction::GoFirst(GoFirst { seat: 0, first: false })),
+                None => {
+                    mine(&mut b, DuelAction::OpeningRoll(OpeningRoll { seat: 1, values: vec![], toss: None }));
+                    throws(&mut t, DuelAction::OpeningRoll(OpeningRoll { seat: 0, values: vec![], toss: None }));
+                }
+            }
+            b.runs(&mut t);
+        }
+        taps(&mut b, &up, "guest:log");
+        b.hands.clock += 5_000;
+        b.hands.dispatch(Input::Tick);
+        b.hands.lay_out();
+        // The last card of the hand, carried to the middle of the field.
+        let uid = b.duels().state().unwrap().seats[1].hand[4];
+        let place = |what: &str| up.iter().find(|p| p.0 == what).map(|p| (p.1 * density, p.2 * density)).unwrap();
+        let (from, to) = (place("the hand"), place("the field"));
+        let within = |b: &Browser, (x, y): (f32, f32)| {
+            let r = b.hands.page.whole(&format!("duel:card:{uid}")).unwrap();
+            let m = 6.0 * density;
+            assert!(x - m >= r[0] && x + m <= r[2] && y - m >= r[1] && y + m <= r[3], "{x}, {y} of {r:?}, {density}");
+        };
+        within(&b, from);
+        b.hands.drag(from, to, 8);
+        b.runs(&mut t);
+        b.hands.clock += 900;
+        b.hands.dispatch(Input::Tick);
+        b.hands.lay_out();
+        let field = Some(Place::zone(1, ZoneKind::Monster, 2));
+        assert_eq!(b.duels().state().unwrap().place_of(uid), field, "{wide} by {high}");
+        within(&b, to);
+        let all = (up.len(), lying.len());
+        assert_eq!(all, (15, 2), "each place of the table is asked for");
     }
 }
 
