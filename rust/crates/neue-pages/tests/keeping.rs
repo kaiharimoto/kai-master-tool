@@ -435,6 +435,30 @@ fn what_is_shown_is_what_was_restored() {
     assert_eq!((builder.format, builder.prefs.search_effects), (Format::Ocg, false));
 }
 
+/// A restore said that the backup's settings could not be read, where they could: it was the row here that had a key of August's in it.
+#[test]
+fn a_restore_brings_the_format_back_beside_a_key_no_later_version_has() {
+    use neue_core::stored::documents::CLASSIC_UI;
+    fn library(window: &Window) -> &neue_store::Database {
+        window.hands.app.library.as_deref().expect("a library")
+    }
+    let mut window = desk();
+    let row = r#"{"cardBack":"OVAL","format":"OCG"}"#;
+    neue_store::prefs::upsert(library(&window), CLASSIC_UI, row).expect("written");
+    window.hands.app.builder.format = Format::Ocg;
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    window.hands.app.builder.format = Format::Tcg;
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(window.hands.app.builder.format, Format::Ocg);
+    let said = note(&window);
+    assert!(said.starts_with("Restored") && !said.contains("could not be read"), "{said}");
+    let kept = neue_store::prefs::get(library(&window), CLASSIC_UI).expect("read").expect("kept");
+    assert!(kept.contains(r#""cardBack":"OVAL""#) && kept.contains(r#""format":"OCG""#), "{kept}");
+}
+
 /// Three backups, each of another name for the one deck and another size of the window's words.
 fn three(window: &mut Window) {
     for (name, scale) in [("Lantern Parade", 1.0), ("Marsh Choir", 1.25), ("Glass Heron", 1.5)] {
