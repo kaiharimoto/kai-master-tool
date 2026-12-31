@@ -418,8 +418,7 @@ impl Dialog for Ask {
         Some(if self.answered {
             format!("What you have answered. {name} goes by it, and asks none of it again.")
         } else {
-            let at_work = app.held::<AiState>().is_some_and(AiState::running)
-                || crews::engine(app).is_some_and(|engine| !engine.working().is_empty());
+            let at_work = app.held::<AiState>().is_some_and(AiState::running) || !crews::busy(app).is_empty();
             let rest = if at_work { " The rest of its work goes on meanwhile." } else { "" };
             format!("What {name} could not settle by itself.{rest}")
         })

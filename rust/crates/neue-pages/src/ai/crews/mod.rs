@@ -522,7 +522,7 @@ pub(crate) fn nights(app: &App) -> Option<impl FnOnce() -> Option<NightsRead> + 
 }
 
 /// The conversations whose crews have a task at work now, for what only reads ([`Engine::working`]).
-pub(in crate::ai) fn busy(app: &App) -> Vec<String> {
+pub(crate) fn busy(app: &App) -> Vec<String> {
     let working = engine(app).map(|engine| engine.working()).unwrap_or_default();
     working.into_iter().map(|(conversation, _)| conversation).collect()
 }

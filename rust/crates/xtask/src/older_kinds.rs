@@ -24,6 +24,7 @@ use neue_core::ai::eval::{self, EvalRun};
 use neue_core::ai::evidence::ledger::Proven;
 use neue_core::ai::exam::author_exam::ExamRun;
 use neue_core::ai::feedback::Tap;
+use neue_core::ai::goal::asked::AskedHere;
 use neue_core::ai::goal::manager::GoalRun;
 use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
@@ -167,6 +168,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/schedules.json", of::<Vec<Schedule>>),
     ("ai/run/confirmed.json", of::<Confirmed>),
     ("ai/run/awake.json", of::<KeptAwake>),
+    ("ai/run/goals.json", of::<AskedHere>),
     ("ai/run/routes-seen.json", of::<Seen>),
     ("ai/swarm/*/campaign.json", of::<Campaign>),
     ("ai/swarm/*/log.jsonl", of::<CampaignEntry>),
