@@ -482,7 +482,7 @@ fn a_replay_s_rows_are_drawn_up_by_a_finger_beside_the_table() {
 #[test]
 fn ai_s_conversation_has_the_height_of_a_phone_lying_down() {
     let shots = shots_of("ai");
-    for name in ["words-phone", "tables-phone", "course-phone", "empty-phone"] {
+    for name in ["words-phone", "tables-phone", "listening-phone"] {
         for size in [(640, 360), (740, 360), (892, 412)] {
             for letters in [1.0, 2.0] {
                 let mut scene = shots.iter().find(|shot| shot.name == name).expect("the shot").scene();
@@ -494,8 +494,7 @@ fn ai_s_conversation_has_the_height_of_a_phone_lying_down() {
                 let at = format!("{name} {size:?} x{letters}");
                 let placed = w.lay_out();
                 let talk = placed.whole("scroll:ai").expect("the conversation");
-                let least = if name == "course-phone" { 90.0 } else { size.1 as f32 * 0.8 };
-                assert!(talk[3] - talk[1] >= least, "{at}: {talk:?}");
+                assert!(talk[3] - talk[1] >= size.1 as f32 * 0.8, "{at}: {talk:?}");
                 for one in ["ai:box", "ai:picture", "ai:speak", "ai:talk", "ai:send"] {
                     let r = placed.whole(one).unwrap_or_else(|| panic!("{at}: no {one}"));
                     assert!(r[0] >= 0.0 && r[2] <= talk[0] + 1.0 && r[2] - r[0] >= 24.0, "{at}: {one} at {r:?}");
