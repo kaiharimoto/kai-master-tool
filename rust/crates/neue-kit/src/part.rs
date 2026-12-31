@@ -684,6 +684,222 @@ mod tests {
         assert_eq!(boxes.len(), 1);
     }
 
+    fn words(text: &str) -> crate::text::Words {
+        thread_local! {
+            static FONTS: crate::fonts::Fonts = crate::fonts::Fonts::new().expect("the fonts");
+        }
+        crate::text::Words {
+            fonts: FONTS.with(Clone::clone),
+            role: crate::tokens::tokens().types.text.clone(),
+            colour: Color::BLACK,
+            density: 1.0,
+            raster: crate::text::Raster::compose(),
+            text: text.to_string(),
+            align: skia_safe::textlayout::TextAlign::Left,
+            max_lines: None,
+            composing: None,
+            caret: None,
+            chosen: None,
+            struck: false,
+            spans: Vec::new(),
+            first: 0,
+            field: false,
+            least: None,
+        }
+    }
+
+    /// One thing of a page made another.
+    type Change = fn(Node, bool) -> Node;
+
+    /// Everything a box is drawn by, each of them alone another on the page that is laid out again.
+    const CHANGES: [(&str, Change); 27] = [
+        ("nothing", |node, _| node),
+        ("where it stands", |node, now| {
+            Node::place(vec![(if now { 30 } else { 5 }, 0)], vec![node]).with(Modifier::FillMaxSize)
+        }),
+        ("a ground", |node, now| {
+            node.outside(vec![Modifier::Ground(Ground::Paper(if now { Color::RED } else { Color::GREEN }))])
+        }),
+        ("a painter that does not say", |node, now| {
+            node.outside(vec![Modifier::Draw(filled(if now { Color::RED } else { Color::GREEN }))])
+        }),
+        ("what a painter is made from", |node, now| {
+            let colour = if now { Color::RED } else { Color::GREEN };
+            node.outside(vec![Modifier::Draw(filled(colour).made_from(colour))])
+        }),
+        ("what a painter says", |node, now| {
+            let says = Painter::tells(
+                move || now,
+                |canvas, r, now| {
+                    let colour = if *now { Color::RED } else { Color::GREEN };
+                    crate::grounds::ground(canvas, r, Ground::Paper(colour), None);
+                },
+            );
+            node.outside(vec![Modifier::Draw(says.made_from("the same"))])
+        }),
+        ("a clip", |node, now| node.outside(if now { vec![Modifier::Clip] } else { vec![Modifier::WidthIn(0, 500)] })),
+        ("how far it cuts", |node, now| node.outside(vec![Modifier::ScrollClip(if now { 6 } else { 0 })])),
+        ("how strong it is", |node, now| node.outside(vec![Modifier::Alpha(if now { 0.4 } else { 0.9 })])),
+        ("how large", |node, now| node.outside(vec![Modifier::Scale(if now { 1.2 } else { 0.9 })])),
+        ("how it is turned", |node, now| {
+            node.outside(vec![Modifier::Turned(crate::layout::Turned::by(if now { 30.0 } else { 0.0 }))])
+        }),
+        ("a layer", |node, now| {
+            let layer = Layer(Rc::new(move |_| now.then(|| M44::translate(9.0, 4.0, 0.0))));
+            node.outside(vec![Modifier::Layer(layer)])
+        }),
+        ("a layer read as it is drawn", |node, now| {
+            let layer = Layered(Rc::new(move |_| now.then(|| Matrix::translate((9.0, 4.0)))));
+            node.outside(vec![Modifier::Layered(layer)])
+        }),
+        ("a layer there or not", |node, now| {
+            let layer = Layered(Rc::new(|_| Some(Matrix::translate((9.0, 4.0)))));
+            node.outside(if now { vec![Modifier::Layered(layer)] } else { vec![Modifier::WidthIn(0, 500)] })
+        }),
+        ("how much is seen", |node, now| {
+            let fade = crate::layout::Fade(Rc::new(move || Seen::Drawn(if now { 0.3 } else { 1.0 })));
+            node.outside(vec![Modifier::Fade(fade)])
+        }),
+        ("whether it is there", |node, now| {
+            let fade = crate::layout::Fade(Rc::new(move || if now { Seen::Gone } else { Seen::Drawn(1.0) }));
+            node.outside(vec![Modifier::Fade(fade)])
+        }),
+        ("what is done with its picture", |node, now| {
+            let by = if now { 12.0 } else { 0.0 };
+            let through = crate::layout::Through::tells(
+                || (),
+                move |canvas, r, picture, ()| {
+                    canvas.save();
+                    canvas.clip_rect(SkRect::from_xywh(r.x as f32 + by, r.y as f32, 40.0, 40.0), None, false);
+                    canvas.draw_picture(picture, None, None);
+                    canvas.restore();
+                },
+            );
+            node.outside(vec![Modifier::Through(through.made_from(now))])
+        }),
+        ("which is over", |node, now| {
+            let two =
+                vec![square(30, filled(Color::RED).made_from(1)), square(30, filled(Color::BLUE).made_from(2)), node];
+            let over = Over(Rc::new(move |_| Some(usize::from(now))), 1);
+            Node::place(vec![(40, 10), (55, 20), (0, 0)], two).with(Modifier::Over(over))
+        }),
+        ("one more in it", |node, now| {
+            let mut all = vec![node];
+            all.extend(now.then(|| square(15, filled(Color::BLUE).made_from(3))));
+            Node::row(4, Bias::START, all)
+        }),
+        ("words", |node, now| {
+            Node::column(2, Bias::START, vec![node, Node::text(words(if now { "Lantern" } else { "Willow" }))])
+        }),
+        ("words of another colour", |node, now| {
+            let own = crate::text::Words { colour: if now { Color::RED } else { Color::BLACK }, ..words("Lantern") };
+            Node::column(2, Bias::START, vec![node, Node::text(own)])
+        }),
+        ("a caret of another colour", |node, now| {
+            let own =
+                crate::text::Words { caret: Some((3, if now { Color::RED } else { Color::BLUE })), ..words("Lantern") };
+            Node::column(2, Bias::START, vec![node, Node::text(own)])
+        }),
+        ("what is chosen in another colour", |node, now| {
+            let own = crate::text::Words {
+                chosen: Some(((1, 4), if now { Color::RED } else { Color::GREEN })),
+                ..words("Lantern")
+            };
+            Node::column(2, Bias::START, vec![node, Node::text(own)])
+        }),
+        ("a half turn", |node, now| {
+            // Turned a little either way, so that it reaches as far.
+            node.outside(vec![Modifier::Turned(crate::layout::Turned::by(if now { 190.0 } else { 10.0 }))])
+        }),
+        ("how many stay over it", |node, now| {
+            let made =
+                [Color::RED, Color::BLUE, Color::GREEN].map(|colour| square(30, filled(colour).made_from(colour)));
+            let over = Over(Rc::new(|_| Some(0)), usize::from(now));
+            let all = Node::place(vec![(0, 0), (10, 5), (20, 10)], made.into()).with(Modifier::Over(over));
+            Node::stack((Bias::START, Bias::START), vec![node, all])
+        }),
+        ("where it stands under what cuts it", |node, now| {
+            // Bands of its own, longer than the box that shows it, either way.
+            let bands = Painter::still(Rc::new(|canvas: &Canvas, r: Rect| {
+                for i in 0..r.height / 6 {
+                    let band = Rect { y: r.y + i * 6, height: 3, ..r };
+                    crate::grounds::ground(canvas, band, Ground::Paper(Color::BLUE), None);
+                }
+            }));
+            let long = Node::space().outside(vec![
+                Modifier::VerticalScrolled(0, if now { 31 } else { 28 }),
+                Modifier::Width(20),
+                Modifier::Height(300),
+                Modifier::Draw(bands.made_from("bands")),
+            ]);
+            let shown = Node::stack((Bias::START, Bias::START), vec![long]);
+            Node::row(4, Bias::START, vec![node, shown.outside(vec![Modifier::Width(20), Modifier::Height(40)])])
+        }),
+        ("a caret and what is chosen", |node, now| {
+            let mut own = words("Lantern");
+            own.caret = Some((if now { 7 } else { 1 }, Color::RED));
+            own.chosen = now.then_some(((1, 4), Color::BLUE));
+            Node::column(2, Bias::START, vec![node, Node::text(own)])
+        }),
+    ];
+
+    /// Each of them alone, painted from the page before it and over that, is the page painted afresh; and what is the same is not
+    /// painted at all.
+    #[test]
+    fn a_page_laid_out_again_with_one_thing_another_is_painted_as_it_is() {
+        for (what, change) in CHANGES {
+            let page = |now: bool| {
+                let own = Node::stack(
+                    (Bias::START, Bias::START),
+                    vec![
+                        square(24, filled(Color::YELLOW).made_from("own")),
+                        square(9, filled(Color::MAGENTA).made_from("small")),
+                    ],
+                );
+                let node = Node::place(vec![(20, 20)], vec![change(own, now)]).with(Modifier::FillMaxSize);
+                measure(&node, Constraints::fixed(SIZE.0, SIZE.1))
+            };
+            for (from, to) in [(false, true), (true, false), (true, true)] {
+                let (mut was, mut now) = (page(from), page(to));
+                let bytes =
+                    |s: &mut skia_safe::Surface| s.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec();
+                let paper = |canvas: &Canvas| crate::grounds::page(canvas, Color::WHITE, None);
+                let mut window = surfaces::raster_n32_premul(SIZE).expect("a window");
+                let before = was.stands_drawn(SIZE, None).expect("all of it says");
+                paper(window.canvas());
+                was.paint_as(window.canvas(), None, &before);
+                let stands = now.stands_drawn(SIZE, None).expect("all of it says");
+                let boxes = stands.changed_from(&now, (&was, &before));
+                let mut sheet = surfaces::raster_n32_premul(SIZE).expect("a sheet");
+                sheet.canvas().clear(Color::CYAN);
+                for one in &boxes {
+                    let saved = sheet.canvas().save();
+                    sheet.canvas().clip_rect(SkRect::from(*one), None, false);
+                    paper(sheet.canvas());
+                    sheet.canvas().restore_to_count(saved);
+                }
+                now.paint_in(sheet.canvas(), None, (&stands, &boxes));
+                let image = sheet.image_snapshot();
+                for one in &boxes {
+                    let saved = window.canvas().save();
+                    window.canvas().clip_rect(SkRect::from(*one), None, false);
+                    window.canvas().draw_image(&image, (0, 0), None);
+                    window.canvas().restore_to_count(saved);
+                }
+                let mut whole = surfaces::raster_n32_premul(SIZE).expect("a window");
+                paper(whole.canvas());
+                now.paint_on(whole.canvas(), None);
+                let same = bytes(&mut window) == bytes(&mut whole);
+                assert!(same, "{what}, from {from} to {to}: {boxes:?}");
+                if from == to && what != "a painter that does not say" {
+                    assert!(boxes.is_empty(), "{what} is the same: {boxes:?}");
+                } else if from != to && what != "nothing" {
+                    assert!(!boxes.is_empty(), "{what}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn boxes_that_touch_are_one_and_many_are_one() {
         let mut boxes = Vec::new();

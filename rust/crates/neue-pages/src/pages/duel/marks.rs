@@ -46,35 +46,45 @@ fn stroke(colour: Color, width: f32) -> Paint {
 /// Outlines a dp wide at exact places, in pixels from the box's own corner: every zone and pile of the table.
 pub(super) fn outlines(kit: &Kit, boxes: Vec<[f32; 4]>) -> Painter {
     let line = stroke(kit.colors.quiet, kit.density);
+    let made = ("outlines", kit.colors.quiet, kit.density, boxes.clone());
     Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         for [x, y, w, h] in &boxes {
             canvas.draw_rect(skia_safe::Rect::from_xywh(at.x as f32 + x, at.y as f32 + y, *w, *h), &line);
         }
     }))
+    .made_from(made)
 }
 
 /// `Modifier.border(width, colour)`: a stroke its own width wide inside the box's edge.
 pub(super) fn border(kit: &Kit, width: f32, colour: Color) -> Modifier {
     let line = (width * kit.density).ceil();
     let paint = stroke(colour, line);
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
-        let (r, half) = (skia_rect(at), line / 2.0);
-        canvas.draw_rect(skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half), &paint);
-    })))
+    Modifier::Draw(
+        Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
+            let (r, half) = (skia_rect(at), line / 2.0);
+            canvas
+                .draw_rect(skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half), &paint);
+        }))
+        .made_from(("border", colour, line)),
+    )
 }
 
 /// A block of one colour behind what stands on a card.
 pub(super) fn block(colour: Color) -> Modifier {
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
-        let mut paint = Paint::default();
-        paint.set_color(colour);
-        canvas.draw_rect(skia_rect(at), &paint);
-    })))
+    Modifier::Draw(
+        Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
+            let mut paint = Paint::default();
+            paint.set_color(colour);
+            canvas.draw_rect(skia_rect(at), &paint);
+        }))
+        .made_from(("block", colour)),
+    )
 }
 
 /// The table's arrows: ink over a paper edge, so they read on any art, each with its head at what it points at.
 pub(super) fn arrows(kit: &Kit, shafts: Vec<Shaft>) -> Painter {
     let (ink, paper, density) = (kit.colors.ink, kit.colors.paper, kit.density);
+    let made = ("arrows", ink, paper, density, shafts.clone());
     Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         let on = |p: (f32, f32)| (at.x as f32 + p.0, at.y as f32 + p.1);
         for s in &shafts {
@@ -94,6 +104,7 @@ pub(super) fn arrows(kit: &Kit, shafts: Vec<Shaft>) -> Painter {
             canvas.draw_path(&path.detach(), &fill);
         }
     }))
+    .made_from(made)
 }
 
 /// How a dashed line on the table is broken, dp on and off.
@@ -134,6 +145,7 @@ fn veiled(canvas: &Canvas, kit: (Color, f32), at: Rect, holes: &[Slot]) {
 pub(super) fn spot_dim(kit: &Kit, lit: Vec<Slot>, dest: Vec<Slot>) -> Painter {
     let (ink, veil, density) = (kit.colors.ink, kit.colors.veil, kit.density);
     let holes: Vec<Slot> = lit.iter().chain(&dest).copied().collect();
+    let made = ("spot", ink, veil, density, lit.clone(), dest.clone());
     Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         veiled(canvas, (veil, density), at, &holes);
         let line = stroke(ink, 2.0 * density);
@@ -145,6 +157,7 @@ pub(super) fn spot_dim(kit: &Kit, lit: Vec<Slot>, dest: Vec<Slot>) -> Painter {
             canvas.draw_rect(grown(density, at, slot, 3.0), &line);
         }
     }))
+    .made_from(made)
 }
 
 /// How the edge of a zone that is closed to a question is broken.
@@ -182,6 +195,7 @@ pub(super) fn shortcut_marks(kit: &Kit, lit: Lit) -> Painter {
     let (c, density) = (&kit.colors, kit.density);
     let (ink, paper, quiet, veil) = (c.ink, c.paper, c.quiet, c.veil);
     let holes = lit.all();
+    let made = (("shortcut", ink, paper, quiet, veil), density, lit.clone());
     Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         veiled(canvas, (veil, density), at, &holes);
         let ring = |slot: &Slot, by: f32, line: &Paint| {
@@ -212,6 +226,7 @@ pub(super) fn shortcut_marks(kit: &Kit, lit: Lit) -> Painter {
         let thin = dashed(stroke(ink, 1.5 * density), DASHES, density);
         lit.placed.iter().for_each(|slot| ring(slot, 1.0, &thin));
     }))
+    .made_from(made)
 }
 
 /// `PositionGlyph`: a battle position as a line drawing, `size` dp, on the pixel grid.
@@ -225,7 +240,8 @@ pub(super) fn position_glyph(kit: &Kit, position: CardPosition, size: f32, colou
             let (x, y) = (at.x as f32, at.y as f32);
             canvas.draw_rect(skia_safe::Rect::new(x + m.l, y + m.t, x + m.r, y + m.b), &paint);
         }
-    }));
+    }))
+    .made_from(("position", position, px, colour));
     Node::space().with(Modifier::Width(px)).with(Modifier::Height(px)).with(Modifier::Draw(draw))
 }
 

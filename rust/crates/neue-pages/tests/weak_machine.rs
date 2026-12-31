@@ -308,27 +308,39 @@ impl Tried {
         let material = (app.look().0 == Look::Material).then(|| &app.settings().material);
         let of = (&self.framed.shell, app);
         self.parted.1 += 1;
+        let (begun, shaded) = (Instant::now(), lights.shaded_anew());
         // `WHOLE`: as it was before a part of a page could be painted.
         let mut was = self.was.take();
         let was = was.as_mut().map(|(page, above)| (&*page, std::mem::take(above)));
         let boxes = above::changed(&mut self.ground, &mut self.above, (kit, material), of, (&self.placed, was), size)
             .filter(|_| std::env::var("WHOLE").is_err());
+        let asked = ms(begun.elapsed());
+        let drew = boxes.clone();
         if let Some(boxes) = boxes {
             self.parted.0 += 1;
             lights.paints_in(&boxes);
             self.ground.paint_in(self.sheet.canvas(), kit, &mut self.placed, &boxes);
             lights.painted_in();
             above::draw(self.sheet.canvas(), kit, of, &self.placed, size);
+            // Row by row, as the window's own buffer is given them.
+            let wide = size.0 as usize * 4;
+            let from = self.sheet.peek_pixels().expect("pixels");
+            let mut to = self.surface.peek_pixels().expect("pixels");
+            let (from, to) = (from.bytes().expect("bytes"), to.bytes_mut().expect("bytes"));
             for one in boxes {
-                let info = self.sheet.image_info().with_dimensions(one.size());
-                let mut pixels = vec![0; info.compute_min_byte_size()];
-                self.sheet.read_pixels(&info, &mut pixels, info.min_row_bytes(), (one.left, one.top));
-                let _ = self.surface.canvas().write_pixels(&info, &pixels, info.min_row_bytes(), (one.left, one.top));
+                for y in one.top as usize..one.bottom as usize {
+                    let row = y * wide + one.left as usize * 4..y * wide + one.right as usize * 4;
+                    to[row.clone()].copy_from_slice(&from[row]);
+                }
             }
         } else {
             lights.paints(self.surface.canvas());
             self.ground.paint_again(self.surface.canvas(), kit, &mut self.placed);
             above::draw(self.surface.canvas(), kit, of, &self.placed, size);
+        }
+        if std::env::var("SAY").is_ok() {
+            let anew = lights.shaded_anew() - shaded;
+            println!("  frame {:.1} asked {asked:.1} shaded {anew} {drew:?}", ms(begun.elapsed()));
         }
         lights.settle();
     }

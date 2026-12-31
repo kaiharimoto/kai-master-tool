@@ -333,6 +333,15 @@ fn twins(page: &str, states: usize, turns: i32) {
             if pair[0].shows == pair[1].shows {
                 continue;
             }
+            // A light still on its way would be drawn a moment further on.
+            for _ in 0..200 {
+                time += 17;
+                let before = pair[0].frames;
+                pair[0].does(Input::Tick, time);
+                if pair[0].frames == before {
+                    break;
+                }
+            }
             // Whether it is the page that is another, by a clock or a chance of its own, or what the window shows of it.
             let shown = pair[0].shows.clone();
             let own = pair[0].afresh();

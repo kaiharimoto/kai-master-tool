@@ -690,7 +690,7 @@ mod tests {
         assert!(was == lights.lit(ONE, false) && lights.lit(TWO, false) == lights.lit(TWO, false));
         lights.point(Some((75.0, 50.0)));
         lights.point(Some((76.0, 50.0)));
-        assert!(was != lights.lit(ONE, false));
+        assert_ne!(was, lights.lit(ONE, false));
         lights.leans(TWO, Some((0.0, 0.0)));
         assert!(lights.lit(TWO, false) != lights.lit(TWO, false), "its foil is shaded anew every so many");
     }
