@@ -61,9 +61,10 @@ PAGES = [
 # What NVDA itself makes of the first start as it opens, before any key (B1507): its own word for a developer, written in its log.
 LOOK = [("What stands there", [".5", "Insert+F1", ".5"])]
 # On a Mac the search did not come for a slash, in either walk of 31 December: by its sign, by its place, and by the search's other key.
-SLASH = [("A slash on a Mac", ["Tab", "slash", "=a", "Escape", "slashkey", "=b", "Escape", "ctrl+f", "=c", "Escape"]),
-         # No key reached the window once it filled the screen.
-         ("Full screen on a Mac", ["to:Full screen", "Return", ".3", "Tab", "Tab", "ctrl+2", "Tab", "F11", ".3", "Tab"])]
+SLASH = [("A slash on a Mac", ["Tab", "Tab", "slash", "=ab", "Escape", "slashkey", "=ab", "Down", "Escape", "slashkey", "~ab", "Escape"]),
+         # No key reached the window once it filled the screen: which program has them, and whether they come back.
+         ("Full screen on a Mac", ["front", "to:Full screen", "Return", "front", ".3", "front", "Tab", "ctrl+2", "ctrl+Tab", ".2", "front", "Tab",
+                                   "F11", ".3", "front"])]
 NEW = [
     ("The first start", [".2", "Tab", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return",
                          "Tab", "to:Later", "Return", ".2", "Tab", "Tab", "Tab"]),

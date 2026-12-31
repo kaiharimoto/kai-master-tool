@@ -4,7 +4,7 @@
 use neue_core::shootout::bench::shootout_reasons as reasons;
 use neue_core::shootout::bench::shootout_words as words;
 use neue_core::shootout::bench::trial_draws::{Ordered, Shown};
-use neue_core::shootout::store::shootout_log::PERSON;
+use neue_core::shootout::store::shootout_log::{AiVerdict, LEFT, PERSON};
 
 use super::{card_name, trial};
 use crate::shell::App;
@@ -65,6 +65,13 @@ fn question(rates: bool, alone: bool) -> String {
     format!("{} {}.", words::question(alone), keys.join(", "))
 }
 
+/// Ai's answer in words: its band, or the hand it would rather open with.
+fn says(verdict: &AiVerdict, alone: bool) -> Option<String> {
+    let side = |side: &str| if side == LEFT { "The left hand" } else { "The right hand" }.to_string();
+    let band = answer_of(verdict).map(|answer| words::label(answer, alone).to_string());
+    band.or_else(|| verdict.prefer.as_deref().map(side))
+}
+
 fn alone(s: &Shootouts) -> bool {
     s.stand.as_ref().is_none_or(Stand::alone)
 }
@@ -75,7 +82,8 @@ impl Told {
         let (on, drawn, answers) =
             if versus { (&s.versus.dealt, s.versus.drawn, s.versus.answers) } else { (&s.dealt, s.drawn, s.answers) };
         let asking = s.asking.as_ref().filter(|_| !versus);
-        let on = on.as_ref().filter(|_| asking.is_none());
+        // Nor is one behind a phone's note: it is said as it comes back.
+        let on = on.as_ref().filter(|_| asking.is_none() && !trial::note_alone(app, s));
         let off_the_top = |shown: Shown| shown.drawn;
         let marks = asking.map_or((&s.marks.tags, s.marks.decisive), |asking| (&asking.tags, asking.decisive));
         let verdict = s.teach.verdict.as_ref().filter(|_| !versus && on.is_some() && app.settings().ai.enabled);
@@ -91,7 +99,7 @@ impl Told {
                 s.teach.note.as_ref().and_then(|note| note.question.clone()),
                 s.fatigue.as_ref().map(|(_, said)| said.clone()),
             ],
-            verdict: verdict.and_then(answer_of).map(|answer| words::label(answer, alone(s)).to_string()),
+            verdict: verdict.and_then(|verdict| says(verdict, alone(s))),
             tags: marks.0.clone(),
             decided: marks.1,
             results: s.view == View::Results,

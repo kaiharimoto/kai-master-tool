@@ -5,7 +5,9 @@
 
 use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::deck::group_drafts::GroupDraft;
+use neue_core::input::desk_shortcuts::kbd;
 use neue_core::input::desk_words;
+use neue_core::input::key_chord::KeyChord;
 use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
@@ -265,6 +267,16 @@ impl Line<'_> {
     }
 }
 
+/// How a card is put in the group being drawn up, by the hand and by the keys where there are any.
+fn chosen_by(kit: &Kit) -> String {
+    let click = "Click cards in the deck \u{2014} main, extra or side \u{2014} to add or remove them";
+    if kit.touch || !kit.has_keys() {
+        return click.to_string();
+    }
+    let chord = KeyChord { key: "space", ctrl: false, shift: true, alt: false };
+    format!("{click}, or {} on the card picked", kbd(&chord, cfg!(target_os = "macos")))
+}
+
 /// The group being drawn up, in the panel's place: its name, its colour, how many cards it has, and Save.
 fn drawn_up(kit: &Kit, state: &BuilderState, draft: &GroupDraft) -> Vec<Node> {
     let hue = |at| format!("{}{at}", drafting::DRAFT_HUE);
@@ -285,7 +297,7 @@ fn drawn_up(kit: &Kit, state: &BuilderState, draft: &GroupDraft) -> Vec<Node> {
         field(kit, state, drafting::DRAFT_NAME, &draft.name).with(Modifier::FillMaxWidth),
         Node::row(kit.px(4.0), Bias::START, hues),
         kit.words(&drafting::counted(draft.selection.len()), false, false),
-        kit.words("Click cards in the deck \u{2014} main, extra or side \u{2014} to add or remove them", false, true),
+        kit.words(&chosen_by(kit), false, true),
         Node::row(kit.px(tokens().grid.gutter as f32), Bias::CENTER, last).with(Modifier::FillMaxWidth),
     ]
 }
