@@ -3,6 +3,7 @@
 //!
 //! - **In their own time.** A thread of its own, at the library's pace and once everything somebody waits for is here: the
 //!   pool is gone through at the start and once a day after. A press goes first.
+//! - **On a phone's own network too**, as the small pictures of what is on screen are: nearly always an answer and no picture.
 //! - **Little is sent.** The server is asked for what it changed since; by hand for what it has, so that a press is
 //!   sure of its answer.
 //! - **Both sizes.** The large one by itself only where the large pictures are wanted. Where they are not and one is here all the
@@ -22,8 +23,8 @@ use crate::shell::App;
 const LOOKED: &str = "card-art-hd/looked.json";
 /// Between two goings through the pool.
 const DAILY: Duration = Duration::from_hours(24);
-/// How long nothing is asked by itself once nobody answered.
-const SOON: Duration = Duration::from_hours(1);
+/// How long nothing is asked by itself once nobody answered: so many times what one that is waited for waits, an hour.
+const SOON: u32 = 120;
 /// How many are asked before what is remembered of them is written.
 const WRITES: usize = 20;
 
@@ -81,9 +82,10 @@ impl One {
 }
 
 impl State {
-    /// Nothing anybody waits for is left to fetch.
+    /// Nothing anybody waits for is left to fetch. What is on screen is wanted whether the originals are or not, and where they are not
+    /// nobody fetches it.
     fn quiet(&self) -> bool {
-        self.scanned && self.urgent.is_empty() && self.in_flight.is_empty() && (!self.enabled || self.cursor_done())
+        self.scanned && self.in_flight.is_empty() && (!self.enabled || self.cursor_done())
     }
 }
 
@@ -211,11 +213,20 @@ fn next(library: &Library, due: &mut VecDeque<One>, from: Option<Instant>) -> Op
             return Some(Next::Hand(Box::new(card)));
         }
         let now = Instant::now();
-        let at = if due.is_empty() { state.looks.next } else { from };
-        let waits = at.map_or(Duration::ZERO, |at| at.saturating_duration_since(now));
-        if waits.is_zero() && state.quiet() && state.pool.size() > 0 {
-            return Some(due.pop_front().map_or(Next::Pool, Next::One));
+        let left = |at: Option<Instant>| at.map_or(Duration::ZERO, |at| at.saturating_duration_since(now));
+        let (pool, one) = (left(state.looks.next), left(from));
+        if state.quiet() && state.pool.size() > 0 {
+            // A day on it is gone through anew, whatever could not be asked till then.
+            if pool.is_zero() {
+                return Some(Next::Pool);
+            }
+            if one.is_zero()
+                && let Some(one) = due.pop_front()
+            {
+                return Some(Next::One(one));
+            }
         }
+        let waits = if due.is_empty() { pool } else { pool.min(one) };
         // Whatever makes it quiet wakes it; what it waits for by the clock does not.
         let waits = if waits.is_zero() { DAILY } else { waits };
         state = woken.wait_timeout(state, waits).unwrap_or_else(PoisonError::into_inner).0;
@@ -248,8 +259,9 @@ pub(super) fn looks_of(library: &Library) {
                     Ok(new) if new && one.small => library.lets_go(one.id),
                     Ok(_) => {}
                     Err(_) => {
-                        due.push_front(one);
-                        from = Some(Instant::now() + SOON);
+                        // Last in the line: one that is always refused holds up no other.
+                        due.push_back(one);
+                        from = Some(Instant::now() + library.manners.again * SOON);
                     }
                 }
                 unwritten += 1;
