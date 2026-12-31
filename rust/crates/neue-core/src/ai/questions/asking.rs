@@ -117,11 +117,9 @@ pub fn hold_beside(tray: &Tray, ask: &Ask, beside: &[String], now: i64) -> Held 
     let bare = tray
         .all()
         .find(|q| q.does.is_none() && tray.state(q) == State::Open && tray::words(&q.claim) == tray::words(&claim));
-    let wrote = |does: Option<&Deed>| does.is_some_and(|d| d.kind == tray::WROTE);
     let own = wrote(ask.does.as_ref());
-    let most = if own { MOST_WROTE } else { MOST_OPEN };
-    let waits = tray.open().into_iter().filter(|q| wrote(q.does.as_ref()) == own).count();
-    if bare.is_none() && waits >= most {
+    if bare.is_none() && !room(tray, own) {
+        let most = if own { MOST_WROTE } else { MOST_OPEN };
         return Held::Refused(format!(
             "Nothing was held. {most} questions wait for the person already. Go on without this one, and leave what it is about as it is."
         ));
@@ -145,6 +143,17 @@ pub fn hold_beside(tray: &Tray, ask: &Ask, beside: &[String], now: i64) -> Held 
     let next = bare
         .map_or_else(|| tray.clone(), |q| drop(tray, &q.id, "It was asked again with the change it would make.", now));
     Held::New(next.put(question), id)
+}
+
+fn wrote(does: Option<&Deed>) -> bool {
+    does.is_some_and(|d| d.kind == tray::WROTE)
+}
+
+/// Whether one question more may wait in `tray`: one of the app's `own`, about what a swarm wrote, or one of Ai's.
+#[must_use]
+pub fn room(tray: &Tray, own: bool) -> bool {
+    let waits = tray.open().into_iter().filter(|q| wrote(q.does.as_ref()) == own).count();
+    waits < if own { MOST_WROTE } else { MOST_OPEN }
 }
 
 /// It waits already, or was dropped.

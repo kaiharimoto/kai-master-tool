@@ -450,6 +450,7 @@ fn a_swarms_writes_leave_ai_room_to_ask() {
     for (n, at) in (0..asking::MOST_WROTE).zip(1..) {
         (tray, _) = held(&tray, &wrote(n), at);
     }
+    assert_eq!((asking::room(&tray, true), asking::room(&tray, false)), (false, true));
     let said = asking::hold(&tray, &wrote(asking::MOST_WROTE), 999);
     assert!(matches!(&said, Held::Refused(why) if why.contains("100 questions wait")), "{said:?}");
     let (tray, id) = held(&tray, &ask(CLAIM), 1_000);
