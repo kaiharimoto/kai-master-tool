@@ -462,7 +462,7 @@ const PYTHON_NAMED: &[(&str, usize, usize)] = &[
     ("neue-pages/src/world/runs.rs", 6, 0),
 ];
 
-/// The Mapper's trainer has a Python of its own, which it reads as often as it likes.
+/// The Mapper's trainer has a Python of its own, which it names as often as it likes. A world's it only reads the path of, where it has none.
 const TRAINERS: [&str; 5] = [
     "neue-pages/src/mapper/training.rs",
     "neue-pages/src/pages/mapper/training.rs",
@@ -481,7 +481,7 @@ fn nothing_but_a_persons_press_allows_python() {
         }
     }
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates");
-    let (mut files, mut found) = (Vec::new(), Vec::new());
+    let (mut files, mut found, mut trainers) = (Vec::new(), Vec::new(), 0);
     for name in std::fs::read_dir(&crates).expect("the crates") {
         let src = name.expect("a crate").path().join("src");
         if src.is_dir() {
@@ -498,13 +498,18 @@ fn nothing_but_a_persons_press_allows_python() {
         let count = ends.filter(|end| field(code[*end..].trim_start_matches("_path"))).count();
         let made = code.matches("WorldPrefs").count();
         let name = file.strip_prefix(&crates).expect("under it").to_string_lossy().replace('\\', "/");
-        if count + made > 0 && !TRAINERS.contains(&name.as_str()) {
+        if TRAINERS.contains(&name.as_str()) {
+            trainers += 1;
+            let other = neue_core::kotlin::lowercase(&code.replace("&app.settings().world.python_path", ""));
+            assert!(!other.contains("world"), "{name} has nothing to do with a world but to read where its Python is");
+        } else if count + made > 0 {
             found.push((name, count, made));
         }
     }
     found.sort();
     let found: Vec<(&str, usize, usize)> =
         found.iter().map(|(file, count, made)| (file.as_str(), *count, *made)).collect();
+    assert_eq!(trainers, TRAINERS.len(), "each of the trainer's files is where it is said to be");
     assert_eq!(found, PYTHON_NAMED, "whoever names it anew says here what for: only a person's press writes it");
 }
 
