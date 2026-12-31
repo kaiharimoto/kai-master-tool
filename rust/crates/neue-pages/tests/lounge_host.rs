@@ -442,6 +442,50 @@ fn a_watcher_moves_nothing_and_a_player_only_what_is_theirs() {
     assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
 }
 
+/// The host shuts the hands to who watches: they are shown the table by the new rule at once, and not at the next move alone.
+#[test]
+fn a_rooms_new_rule_is_the_watchers_table_at_once() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let room = l.room();
+    l.with(|host, around| host.host_joins(HOST_WINDOW, "Host", around));
+    l.deals(&decks);
+    l.opens();
+    let known = |u: &Update| u.view.seats.iter().flat_map(|s| &s.hand).filter(|card| card.code.is_some()).count();
+    assert_eq!(known(&l.last(KIM, update)), 10, "both hands, as the room was made");
+    let was = l.game().cursor;
+    for (public_only, hands) in [(true, 0), (false, 10)] {
+        l.say(HOST_WINDOW, &LoungeWire::RoomSet(RoomSet { public_only: Some(public_only), ..set(&room) }));
+        let told = l.last(KIM, update);
+        assert_eq!(
+            (known(&told), told.lines.first().map(|line| line.i)),
+            (hands, Some(0)),
+            "and the log from its start"
+        );
+    }
+    assert_eq!(l.game().cursor, was, "nobody moved");
+}
+
+/// Whoever had their Deck laid open as a duel ended is not shown the next one's before they open it.
+#[test]
+fn a_deck_laid_open_is_that_duels_alone() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let look = LoungeWire::Table(Table { wire: Wire::Look(Look { open: true }) });
+    l.took(ASH);
+    l.say(ASH, &look);
+    assert!(l.last(ASH, update).deck.is_some());
+    l.say(MIRA, &LoungeWire::End);
+    l.deals(&decks);
+    l.opens();
+    let next: Vec<Update> = l.took(ASH).into_iter().filter_map(update).collect();
+    assert!(!next.is_empty() && next.iter().all(|u| u.deck.is_none()), "it is shut");
+    l.say(ASH, &look);
+    assert!(l.last(ASH, update).deck.is_some(), "until it is opened");
+}
+
 #[test]
 fn a_move_is_taken_back_only_by_the_others_word_and_everyone_reads_the_log_again() {
     let mut l = Lounge::new();
@@ -547,17 +591,26 @@ fn a_match_sides_between_its_games_and_the_loser_chooses() {
     // Whoever comes back while siding is asked again.
     let was = side(&theirs, None);
     l.say(MIRA, &was);
-    l.say(ASH, &side(&mine, Some(false)));
+    let mut comes_back = |who: u64, nick: &str, as_who: u64| {
+        let token = l.tokens[&who].clone();
+        l.with(|host, around| host.gone(who, around));
+        l.took(as_who);
+        l.say(as_who, &hi(nick, Some(&token)));
+        l.took(as_who).into_iter().any(|wire| siding(wire).is_some())
+    };
+    assert!(!comes_back(MIRA, "Mira", 21), "she has sided");
+    assert!(comes_back(ASH, "Ash", 22), "and Ash has not");
+    l.say(22, &side(&mine, Some(false)));
     let game = l.game();
     assert_eq!((game.header.first, game.header.opening_roll), (1, false), "the loser put the other first");
     assert_eq!(game.header.seats[0].main.iter().filter(|c| **c / 10_000_000 == 2).count(), 1);
-    l.does(ASH, vec![life(0, 0)]);
+    l.does(22, vec![life(0, 0)]);
     l.wait(15);
     let words: Vec<String> = l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect();
     assert!(words.iter().any(|w| w.contains("Mira")), "{words:?}");
     assert_eq!(l.host.results.len(), 2);
     assert!(l.host.duel(&room).is_some(), "the last game stays on the table until it is ended");
-    l.say(MIRA, &LoungeWire::End);
+    l.say(21, &LoungeWire::End);
     assert_eq!((l.host.kept.len(), l.host.lounge.rooms[0].score.clone()), (2, None));
 }
 

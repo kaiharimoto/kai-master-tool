@@ -330,6 +330,8 @@ fn two_seats_of_ais_share_nothing_but_the_table() {
     r.ai_sits(KAI, 0, 0, Some("lanterns"));
     r.ai_sits(KAI, 1, 1, Some("whistles"));
     r.until("the first game's end", |r| r.game().is_some_and(|g| g.state.seats.iter().any(|s| s.lp <= 0)));
+    let decks: Vec<_> = r.game().unwrap().header.seats.iter().map(|s| s.deck_id.clone()).collect();
+    assert_eq!(decks, [None, None], "no game of Ai's is one the person played with a deck of theirs");
     let known = |deck: &str| r.script.told(&format!("What is known of {deck}"));
     let (lanterns, whistles) = (known("lanterns"), known("whistles"));
     assert!(lanterns.len() == 1 && whistles.len() == 1 && lanterns != whistles, "{lanterns:?} {whistles:?}");
@@ -389,8 +391,14 @@ fn what_one_player_asks_alone_reaches_them_alone() {
     assert!(NAMES.iter().all(|name| !public.contains(&format!("{name} "))), "the room sees nobody's hand");
     assert!(r.read(KIM).contains("\"streaming\":\"Heard: \""), "it is read as it is written");
 
+    for who in [ASH, KIM, KAI] {
+        r.took(who);
+    }
     r.asks(MIRA, "Which do I keep, quietly?", true);
     r.answered(MIRA, 4);
+    for who in [ASH, KIM, KAI] {
+        assert!(r.talk(who).is_none(), "{who} is not even told that something was asked");
+    }
     let alone = r.script.read_by(1);
     assert!(alone.contains(&format!("{} ", NAMES[1])), "it answers with her seat's eyes");
     assert!(!alone.contains(&format!("{} ", NAMES[0])) && !alone.contains("What is on the field?"));
@@ -596,6 +604,22 @@ fn a_friend_is_told_why_ai_stopped_as_the_person_turned_it_off() {
         assert!(r.read(ASH).contains(&format!("Ai stops here: {why}")), "Ash is told");
         assert_eq!(r.script.count(), asked, "nothing more is asked");
         assert!(r.game().is_some_and(|g| g.state.conceded.is_none()), "nobody has lost it");
+    }
+}
+
+/// Not let into the room any more while it thinks at the table there: what it says then moves nothing, and its session is let go of.
+#[test]
+fn ai_let_out_of_a_room_moves_nothing_more_there() {
+    let mut r = thinking();
+    let (asked, was) = (r.script.count(), r.game().unwrap().cursor);
+    r.sets(RoomSet { ai: Some(false), ..r.set() });
+    r.script.stuck.store(false, Ordering::SeqCst);
+    r.a_while();
+    assert_eq!((r.script.count(), r.game().map(|g| g.cursor)), (asked, Some(was)));
+    let since = Instant::now();
+    while r.script.let_go.load(Ordering::SeqCst) < 1 {
+        assert!(since.elapsed() < Duration::from_secs(20), "it was never let go of");
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
