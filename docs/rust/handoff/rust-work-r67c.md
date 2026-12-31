@@ -12,7 +12,7 @@
 10. **The lead's job on B1452**: `docs/rust/handoff/backup-paths.patch`, one commit on 8a531d49b4 (`git am`), a patch because this session pushes to this branch alone. The lane `backup-paths`
     steps aside only for B1452's reasons; `guides/` refused by mistake is caught now and was not before. Reviewer A's yes, on one reason narrowed as asked. Beside it, in
     `neue_core::backup::paths`' tests, every file Ai's folder has by the function that names it, and a source that names one with no row there falls. Reviewer A's yes to that half too, at 4c43f6bfaf.
-11. **Ai's room to ask beside a night's writes** (hunt/ai): the last commit. **Waits for reviewer B.**
+11. **Ai's room to ask beside a night's writes** (hunt/ai): 0bc77630ed with 21fad9e7e2, never one alone. Reviewer B's yes to both.
 12. Next: mend what falls on the joined tree; nothing longer than an hour.
 
 # R6.7c, every tool Ai has, answered
