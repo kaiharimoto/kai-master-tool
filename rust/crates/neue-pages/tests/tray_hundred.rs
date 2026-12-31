@@ -5,7 +5,7 @@ use neue_pages_common as common;
 use common::window::Window;
 use neue_core::ai::chat::ToolUse;
 use neue_core::ai::questions::asking::{self, Ask, Held, Here};
-use neue_core::ai::questions::tray::{self, Asker, State, Tray};
+use neue_core::ai::questions::tray::{self, Asker, Deed, State, Tray};
 use neue_core::json::{Element, parse};
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
@@ -237,5 +237,46 @@ fn on_a_phone_a_question_is_two_taps() {
             let left = trays(&w)[0].open().len();
             assert_eq!(left, 0, "{size:?} at {letters}");
         }
+    }
+}
+
+/// What a swarm wrote on another device is counted as it is asked there: one question about so many things, a deck and a swarm each.
+#[test]
+fn what_waits_on_another_device_is_counted_as_it_is_asked_there() {
+    let wrote = |deck: usize, run: &str, n: usize| Ask {
+        claim: claim(deck, n),
+        why: "w".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "It stays.".into(),
+        does: Some(Deed {
+            kind: tray::WROTE.into(),
+            of: format!("{run}/{n}"),
+            data: format!(r#"{{"desk":"another","at":"Attic","of":"{run}","n":{n},"resource":"guide:deck-{deck}"}}"#),
+            key: format!("{run}/{n}"),
+            was: String::new(),
+            deck: String::new(),
+        }),
+        by: Asker { who: "crew".into(), run: run.into(), task: "t1".into() },
+        outside: vec!["web_fetch https://lamps.example.com".into()],
+        unlike: String::new(),
+    };
+    let of = |runs: &[(usize, &str, usize)]| {
+        runs.iter().fold(Tray::of("deck-0"), |tray, (deck, run, n)| {
+            match asking::hold(&tray, &wrote(*deck, run, *n), 1) {
+                Held::New(tray, _) => tray,
+                other => panic!("{other:?}"),
+            }
+        })
+    };
+    let there = ". Answer it on \u{201c}Attic\u{201d}, where it was written.";
+    for (runs, said) in [
+        (vec![(0, "s", 1)], "1 more question"),
+        (vec![(0, "s", 1), (0, "s", 2), (0, "s", 3)], "1 more question, about 3 things"),
+        (vec![(0, "s", 1), (0, "s", 2), (0, "r", 3)], "2 more questions, about 3 things"),
+    ] {
+        let mut w = window(&[of(&runs)]);
+        w.click("ai:tray");
+        assert!(w.said().contains(&format!("{said}{there}")), "{said}: {:?}", w.said());
     }
 }
