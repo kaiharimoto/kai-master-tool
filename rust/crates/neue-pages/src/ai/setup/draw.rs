@@ -112,6 +112,9 @@ pub(crate) fn whole(kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
     Node::stack((Bias::START, Bias::START), vec![veil, page])
 }
 
+/// Who may connect it: each provider has its own rule, and it is said before one is chosen.
+const AGE: &str = "For people who are 18 or older, or as your provider allows.";
+
 impl Sheet<'_> {
     fn column(&self, gap: f32, lines: Vec<Node>) -> Node {
         Node::column(self.kit.px(gap), Bias::START, lines).with(Modifier::FillMaxWidth)
@@ -388,6 +391,7 @@ impl Sheet<'_> {
             let off = (!there).then_some("Desktop only");
             self.option(format!("{KIND}{i}"), (kind.title(), line), self.w.kind == Some(*kind), off)
         }));
+        lines.push(self.quiet(AGE));
         lines
     }
 

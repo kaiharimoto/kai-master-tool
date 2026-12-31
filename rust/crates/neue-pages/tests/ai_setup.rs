@@ -465,7 +465,9 @@ fn on_a_phone_a_plan_waits_for_a_computer_and_localhost_is_not_one() {
     s.fake.has(|m| m.device = true);
     s.w.hands.app.android = true;
     s.w.settled();
+    assert!(!s.w.mentions("18 or older"));
     s.press("Next");
+    assert!(s.w.says("For people who are 18 or older, or as your provider allows."), "said before one is chosen");
     let plan = s.w.why_not("ai:setup:kind:0");
     assert_eq!(plan.as_deref(), Some("Desktop only"));
     s.press(LOCAL);
