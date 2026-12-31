@@ -4,6 +4,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// What a call that writes to the log begins with, up to its bracket.
 const WRITES: &[&str] = &[".event(", "crashes::event(", ".says(", ".desk.log(", "(self.log)(", "(self.say)(", " say("];
 
@@ -102,13 +105,13 @@ fn the_log_names_nothing_a_person_named() {
     for file in files {
         let text = fs::read_to_string(&file).expect("a source");
         // What a file's own tests write goes to no log.
-        let text = text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+        let text = shipped::own(&text);
         // What the window says to a screen reader goes to none either.
-        let text = &text.replace("app.says(", "app.spoken(");
+        let text = text.replace("app.says(", "app.spoken(");
         let place = file.strip_prefix(&crates).expect("a crate's").to_string_lossy().replace('\\', "/");
         read += WRITES.iter().map(|head| text.matches(head).count()).sum::<usize>();
         let allowed = |what: &String| OWN.iter().any(|(at, own)| *at == place && own == what);
-        found.extend(breaches(text).into_iter().filter(|what| !allowed(what)).map(|what| format!("{place}: {what}")));
+        found.extend(breaches(&text).into_iter().filter(|what| !allowed(what)).map(|what| format!("{place}: {what}")));
     }
     assert!(read > 60, "{read} calls read");
     assert!(found.is_empty(), "say which one by its id:\n{}", found.join("\n"));

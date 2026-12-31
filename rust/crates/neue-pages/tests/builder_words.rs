@@ -7,6 +7,9 @@ use std::path::PathBuf;
 
 use neue_core::kotlin as rules;
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// The Kotlin files the words are looked for in.
 const KOTLIN: &[&str] = &[
     "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder",
@@ -80,7 +83,7 @@ fn plain(text: &str) -> String {
 
 /// The string literals of a Rust file but for its tests and comments.
 fn literals(source: &str) -> Vec<String> {
-    let code = source.split("#[cfg(test)]").next().unwrap_or(source);
+    let code = shipped::own(source);
     let code: String = code.lines().filter(|l| !rules::trim_start(l).starts_with("//")).collect::<Vec<_>>().join("\n");
     let mut out = Vec::new();
     let mut open: Option<String> = None;

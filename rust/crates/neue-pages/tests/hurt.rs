@@ -25,6 +25,9 @@ use neue_store::backup::Made;
 use neue_store::{decks, guide_art};
 use skia_safe::{Color, EncodedImageFormat, surfaces};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 /// `does` done within a moment, on what `what` says. A computer that stands still for some seconds, as GitHub's Macs do, makes
 /// anything late: so what was late is done again, five times at most, and what is late every time is the app's doing.
 fn soon<T>(what: &str, mut does: impl FnMut() -> T) -> T {
@@ -378,8 +381,7 @@ fn every_deck_from_outside_asks_the_one_limit() {
     for file in files {
         let name = file.strip_prefix(&crates).expect("beneath").to_string_lossy().replace('\\', "/");
         let text = std::fs::read_to_string(&file).expect("read");
-        // A module's own tests come last.
-        let text = text.split("#[cfg(test)]").next().unwrap_or_default();
+        let text = shipped::own(&text);
         let lines: Vec<&str> = text.lines().collect();
         for (i, line) in lines.iter().enumerate() {
             if line.contains("fn ") || line.contains("//") || !READS.iter().any(|read| line.contains(read)) {

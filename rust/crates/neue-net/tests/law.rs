@@ -5,6 +5,9 @@
 use std::fs;
 use std::path::Path;
 
+#[path = "../../../shipped.rs"]
+mod sources_own;
+
 /// The way to the place a person syncs through: their own server, or Google Drive.
 const PLACES: &str = "places.rs";
 
@@ -103,7 +106,7 @@ fn every_request_is_one_get_made_after_the_host_list() {
 #[test]
 fn a_sync_asks_its_own_place_alone_and_says_nothing_of_it() {
     let places = read(|name| name == PLACES);
-    let code = places.split("#[cfg(test)]").next().expect("the code");
+    let code = sources_own::own(&places);
     assert_eq!(code.matches("agent.run(").count(), 1, "one request, in one place");
     for word in
         [".call()", ".send_empty(", "ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "log("]
@@ -170,9 +173,9 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
 
 #[test]
 fn the_lounges_door_listens_to_this_computer_and_calls_nobody() {
-    // What is shipped: a file's own tests stand at its end, and one of them plays a browser at a door of its own.
-    let shipped = |one: &&str| read(|name| name == *one).split("#[cfg(test)]\nmod tests {").next().map(str::to_string);
-    let door: String = LOUNGE.iter().filter_map(shipped).collect();
+    // What is shipped: of a file's own tests one plays a browser at a door of its own.
+    let shipped = |one: &&str| sources_own::own(&read(|name| name == *one));
+    let door: String = LOUNGE.iter().map(shipped).collect();
     for word in ["ureq", "http://", "https://", "agent()", "answered(", "ToSocketAddrs", "lookup_host", "UdpSocket"] {
         let mut code = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
         assert!(code.all(|l| !l.contains(word)), "{word}: the door asks nothing of anyone");
@@ -203,7 +206,7 @@ fn the_persons_own_address_is_asked_one_thing_and_followed_nowhere() {
 fn the_studys_browser_is_reached_on_this_computer_alone() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/browser");
     let read = |name: &str| fs::read_to_string(folder.join(name)).expect("readable");
-    let code = |name: &str| read(name).split("#[cfg(test)]").next().expect("the code").to_string();
+    let code = |name: &str| sources_own::own(&read(name));
     let mut files: Vec<String> = fs::read_dir(&folder)
         .expect("the browser's source")
         .map(|f| f.expect("a file").file_name().to_string_lossy().into_owned())
@@ -249,7 +252,7 @@ fn a_study_loads_and_presses_at_a_persons_pace_alone() {
     for file in fs::read_dir(folder).expect("the study's source") {
         let file = file.expect("a file").path();
         let code = fs::read_to_string(&file).expect("readable");
-        let code = code.split("#[cfg(test)]").next().expect("the code");
+        let code = sources_own::own(&code);
         for does in ["b.open(", "b.open_receiving(", "b.press("] {
             for (at, _) in code.match_indices(does) {
                 assert!(code[..at].ends_with("self.paced(|| self.on(|b| "), "{}: {does}", file.display());
@@ -266,7 +269,7 @@ fn a_study_loads_and_presses_at_a_persons_pace_alone() {
 #[test]
 fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
     let live = read(|name| name == LIVE);
-    let code = live.split("#[cfg(test)]").next().expect("the code");
+    let code = sources_own::own(&live);
     assert_eq!(code.matches("agent.run(").count(), 2, "one request, with words to send or without");
     let asked = &code[code.find("\nfn asked(").expect("asked")..];
     assert!(asked.find("refused(ask)").expect("judged") < asked.find("agent.run(").expect("made"));
@@ -300,7 +303,7 @@ fn a_door_answers_and_asks_nobody() {
 #[test]
 fn a_second_start_reaches_the_open_app_alone_and_asks_for_its_window() {
     let second = read(|name| name == SECOND);
-    let code = second.split("#[cfg(test)]").next().expect("the code");
+    let code = sources_own::own(&second);
     for word in
         ["ureq", "http", "UdpSocket", "ToSocketAddrs", "lookup_host", "println", "UNSPECIFIED", "read_to", "fs::"]
     {
@@ -318,7 +321,7 @@ fn a_second_start_reaches_the_open_app_alone_and_asks_for_its_window() {
 fn the_remote_listens_at_home_and_reaches_only_its_desk() {
     let of = |file: &str| -> String {
         let all = read(|name| name == file);
-        let code = all.split("#[cfg(test)]").next().expect("the code");
+        let code = sources_own::own(&all);
         code.lines().filter(|l| !l.trim_ascii_start().starts_with("//")).collect::<Vec<_>>().join("\n")
     };
     let [server, link, words] = REMOTE.map(of);
@@ -344,7 +347,7 @@ fn the_remote_listens_at_home_and_reaches_only_its_desk() {
 #[test]
 fn the_way_through_the_door_is_trusted_by_the_system_alone() {
     let all = read(|name| name == RELAY);
-    let code = all.split("#[cfg(test)]").next().expect("the code");
+    let code = sources_own::own(&all);
     for word in ["dangerous()", "ureq", "TcpListener", "println", "http://", "Origin:", "Cookie"] {
         assert!(!code.contains(word), "{word}");
     }

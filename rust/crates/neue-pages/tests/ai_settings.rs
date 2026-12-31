@@ -22,6 +22,9 @@ use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
 use neue_store::secrets::{Seal, Secrets};
 
+#[path = "../../../shipped.rs"]
+mod shipped;
+
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (945, 2100), 2.625);
 
@@ -428,10 +431,9 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     let of_tests: Vec<String> = all
         .iter()
         .flat_map(|(file, text)| {
-            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
-            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            let names = shipped::modules_of_tests(text).into_iter();
             let folder = file.strip_suffix(".rs").expect("a source");
-            names.map(move |(name, _)| format!("{folder}/{name}.rs"))
+            names.map(move |name| format!("{folder}/{name}.rs"))
         })
         .collect();
     all.retain(|(file, _)| !of_tests.contains(file));
@@ -452,8 +454,7 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
             if file.ends_with("_tests.rs") {
                 continue;
             }
-            let shipped = text.split("#[cfg(test)]").next().unwrap_or(text);
-            assert!(mine || !shipped.contains(words), "{file} writes {words:?}");
+            assert!(mine || !shipped::own(text).contains(words), "{file} writes {words:?}");
         }
         for own in own {
             assert!(all.iter().any(|(file, text)| file.ends_with(own) && text.contains(words)), "{own} no longer does");
