@@ -16,6 +16,7 @@ use common::window::Window;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin::random::Random;
+use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 use neue_core::shootout::bench::shootout_reasons::TrialMarks;
 use neue_core::shootout::bench::shootout_results::Behind;
@@ -3697,4 +3698,51 @@ fn a_rule_added_leaves_what_was_written_in_the_rubric_meanwhile() {
     let text = fs::read_to_string(&path).expect("a rubric");
     assert!(text.contains("- Written in the brain\n") && text.contains("- The person's"), "{text}");
     says(&window, "Written in the brain");
+}
+
+/// Somebody who hears the page judges by its own keys alone: the hand is said as it is dealt with what is asked of it, the answer said
+/// back before the next hand, and so is what a key marks or draws. Nobody else is told anything.
+#[test]
+fn a_session_can_be_judged_by_ear() {
+    let mut w = desk(Some(1));
+    w.hands.app.listened = true;
+    w.settled();
+    let heard = |w: &mut Window, name: &str| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        key(w, name);
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    let cards = |w: &Window| {
+        let hand = s(w).dealt.as_ref().expect("a hand").mine(0).opening;
+        let name = |id: &i32| w.hands.app.builder.cards.by_id(CardId(*id)).expect("a card").name.clone();
+        hand.iter().map(name).collect::<Vec<_>>().join(", ")
+    };
+    let first = heard(&mut w, "enter");
+    assert!(first.contains(&format!("Your hand: {}", cards(&w))) && first.contains("Their hand: "), "{first}");
+    assert!(
+        first.ends_with(
+            "How does this game go for you? 1 Clear win, 2 Lean win, 3 Coin flip, 4 Lean loss, 5 Clear loss."
+        )
+    );
+    assert_eq!(heard(&mut w, "b"), "Bricked.");
+    assert_eq!(heard(&mut w, "b"), "Bricked, taken back.");
+    let one = cards(&w).split(", ").next().expect("a card").to_string();
+    assert_eq!(heard(&mut w, "c"), format!("Decided by {one}."));
+    assert!(heard(&mut w, "d").starts_with("Drew "));
+    let next = heard(&mut w, "3");
+    assert!(next.starts_with("You answered: Coin flip. ") && next.contains(&cards(&w)), "{next}");
+    assert!(!next.contains("How does") && !next.contains("Drew") && !next.contains("decided"), "{next}");
+    // A card come to says what it does, which a pointer resting on it shows.
+    let card = w.hands.app.builder.cards.by_id(CardId(s(&w).dealt.as_ref().expect("a hand").mine(0).opening[0]));
+    let text = card.expect("a card").description.replace('\n', " ");
+    let page = w.hands.page.said();
+    assert!(page.all().iter().any(|said| said.name.starts_with(&next_name(&w)) && said.name.ends_with(&text)));
+    w.hands.app.listened = false;
+    assert_eq!(heard(&mut w, "3"), "");
+}
+
+fn next_name(w: &Window) -> String {
+    let id = s(w).dealt.as_ref().expect("a hand").mine(0).opening[0];
+    w.hands.app.builder.cards.by_id(CardId(id)).expect("a card").name.clone()
 }
