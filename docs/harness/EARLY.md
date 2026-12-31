@@ -119,6 +119,8 @@ hunt/pages ran 3,719 times 80 steps over the joined tree at `b9611b335a`: nothin
 
 **Built by 17:05 UTC and being read**: reviewer C's `57c2734717` (several moves in one message are judged one after the other; hunt/duel reads). hunt/duel's `73942e70f6` (B1553; reviewer C yes by reading, its tests run there). r67c's `de37fc98f2`, `ee2572b869`, kept answers `d95c29ffe9` (what a card of *Ask me first* names; reviewer B, then release-prep/security; its look to kai first).
 
+**improve-a's four wait for reviewer B** (17:05 UTC): `40dc17ece5` (one function for a plan that stands), `709d1130f2` (LATER 79), `93ab7e5325` (B1534), `52e22d443d` (B1535); its kept answers come after them, alone and last.
+
 **Never joined**: r68a's `f252ed4727` (B1236). Critic A, 31 December: its second half can leave three devices with different decks for good, and can take away a deck that a restored backup put on a new phone. The first half alone comes by itself; the rest waits for the sync's merge.
 
 **Words for kai to see before they join**: LATER 75's note of an update that did not go in ("Neue X was not installed, so this is still Y. Your decks are as they were.", with *Try again*; r67b-apps), and r72a-decks' line at the dice.
