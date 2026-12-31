@@ -62,19 +62,19 @@ fn a_file_another_app_opened_is_never_taken_unseen() {
     assert!(kotlin.contains(&format!("const val UNREAD = \"{words}\"")), "{words}");
 }
 
-/// What Rust asks of the activity has one number on both sides.
+/// What Rust asks of the activity has one number on both sides, and no two asks have the same.
 #[test]
 fn an_ask_has_the_number_java_knows_it_by() {
     let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
     let asks = include_str!("../src/asks.rs");
     let what = asks.split("pub mod outcome").next().expect("the asks come first");
-    let mut held = 0;
+    let mut held = std::collections::BTreeMap::new();
     for line in what.lines().filter_map(|line| neue_core::kotlin::trim(line).strip_prefix("pub const ")) {
         let (name, number) = line.trim_end_matches(';').split_once(": i32 = ").expect("a number");
         assert!(java.contains(&format!("static final int {name} = {number};")), "{name} is {number}");
-        held += 1;
+        assert_eq!(held.insert(number.to_string(), name), None, "{name} is {number} too");
     }
-    assert!(held > 25, "{held}");
+    assert!(held.len() > 25, "{held:?}");
 }
 
 /// Kotlin's `DataFolderProvider`, whose folder is lent read only and only to the system: the manifest and the Java say no more than
@@ -622,7 +622,10 @@ fn the_screens_words_are_read_in_the_order_they_are_said() {
     let said = one_line(include_str!("../src/handed.rs"));
     assert!(said.contains(r#"format!("{} {bars} {pace} {on}", self.way.key())"#));
     assert!(said.contains(r#"let pace = if self.calm { "calm" } else { "quick" };"#));
-    assert!(shell().contains("calm: self.host.is_calm(),"));
+    let shell = shell();
+    let screen =
+        shell.split("let screen = Screen {").nth(1).and_then(|rest| rest.split("};").next()).expect("it is asked");
+    assert!(screen.contains("calm: self.host.is_calm(),"), "{screen}");
     let java = one_line(include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"));
     for line in [
         r#"String[] words = asked.split(" ", 4);"#,
