@@ -12,6 +12,7 @@ use common::mapper::{
     said, until,
 };
 use common::place::{meets, synced};
+use common::quick::quick;
 use common::window::Window;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::kit;
@@ -109,30 +110,34 @@ fn the_starter_table_and_dealt_hands_are_the_core_s_own_written_and_read_back() 
 
 #[test]
 fn a_run_stopped_half_way_keeps_what_it_mapped_and_says_how_far_it_got() {
-    // Every card written: a run of many seconds.
-    let all: Vec<i32> = fx_ref::all_scripts().iter().map(|s| s.card).collect();
-    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &all);
-    opened(&mut w);
-    assert!(on(&mut w, |m, app, deck| m.start_starters(app, deck, true)), "{}", said(&w));
-    assert_eq!(mapper(&w).running().map(|r| r.kind), Some(Kind::Starters));
-    assert!(neue_pages::mapper::runs_now(app(&mut w)), "a Keep that needs the engine waits");
-    // Another cannot begin meanwhile, and says why.
-    assert!(!on(&mut w, |m, app, deck| m.start_hands(app, deck, 5, true)));
-    assert_eq!(said(&w), "Mapping the starters already.");
-    until(&mut w, "a starter mapped", |w| mapper(w).progress().is_some_and(|p| p.done > 0));
-    let asked = Instant::now();
-    on(&mut w, |m, _, _| m.stop());
-    assert!(mapper(&w).stopping());
-    over_with(&mut w);
-    assert!(asked.elapsed() < Duration::from_secs(5), "it stops between two engine moves");
-    let table = mapper(&w).side().starters.clone().expect("what was mapped is kept");
-    let progress = mapper(&w).progress().expect("how far it got");
-    assert!(table.stopped && !table.rows.is_empty() && table.rows.len() < progress.total);
-    let begins = format!("Mapped {} of {} starters: ", table.rows.len(), progress.total);
-    assert!(said(&w).starts_with(&begins), "{}", said(&w));
-    assert!(said(&w).ends_with(" Stopped before the end; what was mapped is kept."), "{}", said(&w));
-    assert_eq!(library(&w), mapper(&w).side().library);
-    assert_eq!(mapper_files::decode_starters(&kept(&w, "starters.json")), Some(table));
+    quick(Duration::from_secs(5), || {
+        // Every card written: a run of many seconds.
+        let all: Vec<i32> = fx_ref::all_scripts().iter().map(|s| s.card).collect();
+        let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &all);
+        opened(&mut w);
+        assert!(on(&mut w, |m, app, deck| m.start_starters(app, deck, true)), "{}", said(&w));
+        assert_eq!(mapper(&w).running().map(|r| r.kind), Some(Kind::Starters));
+        assert!(neue_pages::mapper::runs_now(app(&mut w)), "a Keep that needs the engine waits");
+        // Another cannot begin meanwhile, and says why.
+        assert!(!on(&mut w, |m, app, deck| m.start_hands(app, deck, 5, true)));
+        assert_eq!(said(&w), "Mapping the starters already.");
+        until(&mut w, "a starter mapped", |w| mapper(w).progress().is_some_and(|p| p.done > 0));
+        let asked = Instant::now();
+        on(&mut w, |m, _, _| m.stop());
+        assert!(mapper(&w).stopping());
+        over_with(&mut w);
+        // It stops between two engine moves.
+        let took = asked.elapsed();
+        let table = mapper(&w).side().starters.clone().expect("what was mapped is kept");
+        let progress = mapper(&w).progress().expect("how far it got");
+        assert!(table.stopped && !table.rows.is_empty() && table.rows.len() < progress.total);
+        let begins = format!("Mapped {} of {} starters: ", table.rows.len(), progress.total);
+        assert!(said(&w).starts_with(&begins), "{}", said(&w));
+        assert!(said(&w).ends_with(" Stopped before the end; what was mapped is kept."), "{}", said(&w));
+        assert_eq!(library(&w), mapper(&w).side().library);
+        assert_eq!(mapper_files::decode_starters(&kept(&w, "starters.json")), Some(table));
+        took
+    });
 }
 
 /// What `FileToChange` says of a small file of the deck that this version cannot read.

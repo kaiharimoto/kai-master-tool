@@ -367,6 +367,7 @@ mod tests {
     //! environment, 200 kept.
 
     use super::*;
+    use crate::quick::quick;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::time::Instant;
@@ -426,26 +427,29 @@ mod tests {
 
     #[test]
     fn a_scene_that_hangs_or_throws_never_costs_the_entry() {
-        let (_dir, root) = root();
-        let scene = CrashScene {
-            page: Arc::new(|| {
-                thread::sleep(Duration::from_secs(5));
-                "never".to_string()
-            }),
-            running: Arc::new(|| panic!("broken")),
-        };
-        let began = Instant::now();
-        caught(&root, &boom(), "1.2.16", "sys", "", &[], &scene);
-        assert!(began.elapsed() < Duration::from_secs(3), "the handler waited on the scene");
-        let all = entries(&root);
-        let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
-        assert_eq!(e.page, "");
-        assert!(e.running.is_empty());
-        // And a scene that only panics: its words are lost, the entry is not.
-        let (_dir, other) = super::tests::root();
-        let broken = CrashScene { page: Arc::new(|| panic!("broken")), running: Arc::new(Vec::new) };
-        caught(&other, &boom(), "1.2.16", "sys", "", &[], &broken);
-        assert_eq!(entries(&other).len(), 1);
+        quick(Duration::from_secs(3), || {
+            let (_dir, root) = root();
+            let scene = CrashScene {
+                page: Arc::new(|| {
+                    thread::sleep(Duration::from_secs(5));
+                    "never".to_string()
+                }),
+                running: Arc::new(|| panic!("broken")),
+            };
+            let began = Instant::now();
+            caught(&root, &boom(), "1.2.16", "sys", "", &[], &scene);
+            let took = began.elapsed();
+            let all = entries(&root);
+            let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+            assert_eq!(e.page, "");
+            assert!(e.running.is_empty());
+            // And a scene that only panics: its words are lost, the entry is not.
+            let (_dir, other) = super::tests::root();
+            let broken = CrashScene { page: Arc::new(|| panic!("broken")), running: Arc::new(Vec::new) };
+            caught(&other, &boom(), "1.2.16", "sys", "", &[], &broken);
+            assert_eq!(entries(&other).len(), 1);
+            took
+        });
     }
 
     #[test]

@@ -210,7 +210,7 @@ pub fn rewrite(
         let mut lines: Vec<String> = words.split('\n').map(str::to_string).collect();
         for case in lane.cases.iter().filter(|case| changed.contains(&case.name)) {
             let head = format!("{{\"name\":{},", text(&Value::String(case.name.clone()))?);
-            let at = lines.iter().position(|line| line.starts_with(&head));
+            let at = lines.iter().position(|line| named(line).as_ref() == Some(&case.name));
             let place = at.map(|at| &mut lines[at]).ok_or_else(|| FixtureError::LaneHeader {
                 lane: name.to_string(),
                 what: format!("the case {:?} does not begin a line of its own with its name", case.name),
@@ -231,6 +231,12 @@ pub fn rewrite(
         fs::write(&at, new).map_err(io)?;
     }
     Ok(Written { cases: changed, kinds: commonest(counts) })
+}
+
+/// The case a line begins with, whether its name has its letters written out or as Kotlin did (`\u00b7`).
+fn named(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("{\"name\":")?;
+    serde_json::Deserializer::from_str(rest).into_iter::<String>().next()?.ok()
 }
 
 #[cfg(test)]
@@ -303,6 +309,17 @@ mod tests {
         let told = changes(dir, "base45", &answer, &none()).expect("told");
         assert_eq!(told.cases.len(), lane.cases.len());
         assert!(told.kinds.contains(&("a panic".to_string(), 1)), "{told:?}");
+    }
+
+    /// Kotlin wrote a letter past ASCII as its number in seventeen lanes, and the port as itself.
+    #[test]
+    fn a_case_is_found_by_its_name_however_its_letters_are_written() {
+        for line in [r#"{"name":"deck \u00b7 1","input":1}"#, r#"{"name":"deck · 1","input":1},"#] {
+            assert_eq!(named(line).as_deref(), Some("deck · 1"), "{line}");
+        }
+        for line in ["]}", "", r#"{"name":"cut o"#, r#"{"names":"deck"}"#, r#"{"lane":"x","cases":["#] {
+            assert_eq!(named(line), None, "{line}");
+        }
     }
 
     #[test]

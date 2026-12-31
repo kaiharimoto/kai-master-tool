@@ -143,13 +143,14 @@ or three agents on them, bring their work together, and report back.
 
 **Ship every change.** kai judges the app on their own machines, so finished work is a release, not a branch. Standing permission is given.
 
-1. Every job green on the commit.
+1. Every job green on the commit, and the two trials that few pushes or none start, by hand: `rust-switch-trial.yml`, and
+   `rust-release.yml` without `publish`. A test that failed once is a no for that commit, green or not when it is started again: the mend is a new commit.
 2. `docs/releases/<version>.md`: what a person will notice, and any change to what is stored. A crash that is mended is named:
-   `Fixes crash <id>`.
-3. Fast-forward `main` to that commit: `git push origin <sha>:main`.
-4. `gh workflow run rust-release.yml --ref main -f version=<version> -f publish=true`. Without `publish` it builds, installs and starts all
-   five packages and releases nothing. The version is one above the newest of both tracks; raise the minor only when asked. A tag, a package's
-   name or a code that installed apps go by [never changes](areas/release.md).
+   `Fixes crash <id>`. Written before, or on top of the tested commit as words alone, which its tests then stand for.
+3. `python3 -I tools/release/passed.py <sha>` says yes. Fast-forward `main` to that commit: `git push origin <sha>:main`.
+4. `gh workflow run rust-release.yml --ref main -f version=<version> -f commit=<sha> -f publish=true`. It asks the same again and publishes
+   nothing else. Without `publish` it builds, installs and starts all five packages and releases nothing. The version is one above the newest
+   of both tracks; raise the minor only when asked. A tag, a package's name or a code that installed apps go by [never changes](areas/release.md).
 5. Read back that `neue-v<version>` has four files and `v<version>` has the APK. "Started" is not "shipped".
 
 A change to documents or tests alone needs no release: say so. How the workflow works: `docs/release/rust-release.md`.

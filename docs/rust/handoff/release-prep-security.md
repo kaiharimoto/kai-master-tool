@@ -88,7 +88,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   asked. A new workflow in neither list fails a test of `xtask`'s.
 - `tools/release/passed-try.py`: 95 made-up answers of GitHub's, each to be answered for its own reason, and the list held to the workflows. `--planted` puts 71 mistakes into the script one at
   a time: all were seen. `--write` writes the jobs again after a change of the workflows; the switch's two scripts and `take-new-key.sh` do so themselves.
-- [`rust-release-gate.patch`](../../release/rust-release-gate.patch), for `publish` alone: `commit` is named, `main` is it, and the script says yes, first and again before anything is written
+- What was `rust-release-gate.patch`, in `rust-release.yml` since 30 December, for `publish` alone: `commit` is named, `main` is it, and the script says yes, first and again before anything is written
   (`tools/release/may-publish.sh`). A trial is as it was. It changes the written steps of a release too (`docs/rust/start/CLAUDE.md`).
 - [`release-by-hand.patch`](../../release/release-by-hand.patch), for `release.yml`: below.
 
