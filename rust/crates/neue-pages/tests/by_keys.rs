@@ -487,3 +487,11 @@ fn a_field_that_is_written_in_keeps_its_name() {
     w.typed("What does the deck want?");
     assert_eq!(w.stands_on(), "Ask Ai");
 }
+
+/// An event made is said (B1508): the page turns to it, and the keys stay on the button.
+#[test]
+fn an_event_that_is_made_is_said() {
+    let mut w = Walker::over(PageId::Prep, FORMS[0]);
+    w.press("New event");
+    assert_eq!(w.said(), ["New event, a fortnight out."]);
+}
