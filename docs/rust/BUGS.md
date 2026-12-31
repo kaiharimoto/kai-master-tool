@@ -17,10 +17,6 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 77.** The row of each says the rest, and why some wait on purpose.
-**In the Rust app: 65.** The row of each says the rest, and why some wait on purpose.
-**In the Rust app: 78.** The row of each says the rest, and why some wait on purpose.
-**In the Rust app: 87.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 90.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
@@ -47,7 +43,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B176** A match between two devices stops after its first game
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 - **B1203** Two desks on one place, each with a phone paired, write each other's `mail/desk/feed.json` over for ever
-- **B1341** The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight
 - **B1463** After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*
 
 *Small*
@@ -92,7 +87,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1453** In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at…
 - **B1454** (Rust alone) In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page
 - **B1462** (Rust alone) A seat of Ai against Ai is no task of a swarm
-- **B1465** (Rust alone) On a tablet or a phone a finger held on a control does not show what it is called
 - **B1470** In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off
 - **B1471** (Rust alone) In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight
 - **B1473** (Rust alone) A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode
@@ -112,8 +106,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1490** (Rust alone) In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it
 - **B1486** At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good
 - **B1487** The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change
-- **B1489** (Rust alone) With a mouse on a tablet the pointer is Android's own arrow, not the triangle of the desk
-- **B1490** (Rust alone) In deep zen on a 90 or 120 Hz screen the phone goes on drawing at the screen's full pace, where Kotlin asks for 60
 - **B1491** At the first start *Next* says nothing to somebody who hears the app, at any of its steps
 - **B1492** (Rust alone) In a dialog with a field, Tab on to its buttons is silent
 - **B1493** (Rust alone) A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does
@@ -127,6 +119,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 *In tests, CI and tools*
 
 - **B1432** (Rust alone) A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's…
+- **B1450** (Rust alone) Two tests that play a course's study as Kotlin played it (`a_study_cut_off_anywhere_goes_on_as_kotlins_does`, `a_course_is_studied_as_kotlin_studied_it`) fall where a…
 
 **In the Kotlin app alone, or in its tests: 86.** They go when it does: B1374, B1441, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1420, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1413, B1416, B1412, B1410, B1355, B1446, B1365, B1421, B1424, B1426, B1427, B1428, B1429, B792, B63, B64, B65, B66, B67, B90, B619.
 
@@ -1073,7 +1066,6 @@ These need odd input, or are only words.
 | B1453 | In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at the table and can never be sided: in a best of three the match stops after game 1, and ending it is the way out. | `core/duel/lounge` `LoungeMatch.check`; `neue-core/src/duel/lounge/`, `neue-pages/src/lounge/host.rs` | Open in both. Read by reviewer C, not run. After the switch, with B176 |
 | B1454 | In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page. The Mapper's two rows of the phone were named the same way, as if they ran down. | The setup's dialog and the phone's Mapper | Open in Rust alone. Mended on rust-work/r67b-apps, for after the switch |
 | B1462 | A seat of Ai against Ai is no task of a swarm: it does not stand in the swarm's log nor in what `desk_runs` lists, takes no place in the lanes, and a swarm's *Stop* does not end it; the match's own does. The match is played the same, and a restart waits for it. | `neue-ai/src/crews/seat.rs`, `CrewSeat`, which nothing builds; `neue-pages/src/pages/duel/matches.rs` | Open in Rust alone. For after the switch, by r72a-decks |
-| B1465 | On a tablet or a phone a finger held on a control does not show what it is called. In Kotlin its words stand clear of the finger until a second and a half after the lift, which presses nothing. By reading. | `neue-android`, `neue-pages/src/shell/pointer.rs`; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks |
 | B1470 | In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off. | `neue-pages/src/pages/duel/online.rs`; `duel/DuelOnline.kt` | Open in both. Small. After the switch (r712): four pictures of `duel` move with it |
 | B1471 | In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight. | the first setup in `neue-pages/src/start.rs` | Open in Rust alone, by r712's reading. Small. Mended at `cd176a4f35` on rust-work/r712, for after the switch |
 | B1473 | A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode: the page uses a word their browser has not. By reading. | `page.js`, `AbortSignal.timeout`; `index.html` lets Safari 15.2 in | Open in Rust alone. After the switch (r712) |
@@ -1091,12 +1083,10 @@ These need odd input, or are only words.
 | B1460 | The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there. | `neue-pages/src/`, `deck_zoom::approach`, which nothing called | Rust alone. Mended: `neue-pages/src/sizing.rs`. Test: `the_deck_glides_to_the_size_the_wheel_gave_it_and_rests` |
 | B1462 | A seat of Ai against Ai is no task of a swarm: it does not stand in the swarm's log nor in what `desk_runs` lists, takes no place in the lanes, and a swarm's *Stop* does not end it; the match's own does. The match is played the same, and a restart waits for it. | `neue-ai/src/crews/seat.rs`, `CrewSeat`, which nothing built; `neue-pages/src/pages/duel/matches.rs` | Rust alone. Mended, for after the switch. Tests: `each_cue_is_a_task_of_the_matchs_own_crew`, `the_crews_own_stop_ends_a_cue_and_not_the_match`, `a_matchs_seats_are_seen_and_stopped_as_its_crews` |
 | B1465 | On a phone or a tablet a finger held on a control does not say what the control is. Kotlin shows its words clear of the finger, for a second and a half after the lift, and the lift then clicks nothing. By reading: no device here. | `neue-pages/src/fingers.rs`; `desk_touch::LABEL_LINGER_MS`, which nothing reads; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks ([its form](handoff/uncalled.md)) |
-| B1489 | With a mouse on a tablet the pointer is Android's own arrow. Kotlin shows the triangle there, as on the desk. | `neue-android`; `neue_pages::cursor::triangle_image`, which only the desk calls; Kotlin's `NeueCursor.android.kt` | Open in Rust alone. For after the switch, by r72a-decks |
-| B1490 | In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it: it costs battery alone. | `neue-android`, `NeueActivity.java`; Kotlin's `MainActivity.kt`, `calm` | Open in Rust alone. For after the switch, by r72a-decks |
+| B1489 | With a mouse on a tablet the pointer is Android's own arrow. Kotlin shows the triangle there, as on the desk. | `neue-android`; `neue_pages::cursor::triangle_image`, which only the desk calls; Kotlin's `NeueCursor.android.kt` | Open in Rust alone. Mended for after the switch (r72a-decks, 8413a0a895, not tried on a device) |
+| B1490 | In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it: it costs battery alone. | `neue-android`, `NeueActivity.java`; Kotlin's `MainActivity.kt`, `calm` | Open in Rust alone. Mended for after the switch (r72a-decks, 8ba9e4b4ea, not tried on a device) |
 | B1486 | At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good: no question and no Undo. A round's result has no Undo either, and a round taken out in the middle cannot be put back in its place. On a phone the × stands where a right thumb scrolls. | `PrepPage.kt:721`, `:1030`; `neue-pages/src/pages/prep/practice.rs`, `UNLOG` | Open in both. After the switch (r78a): an Undo in the note, as the log of a duel has it |
 | B1487 | The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change. | `PrepPage.kt`; `neue-pages/src/pages/prep` | Open in both, by reading. After the switch (r78a); over an app the system ended it wants a stored field, so not while the way back is open |
-| B1489 | With a mouse on a tablet the pointer is Android's own arrow, not the triangle of the desk. | `NeueCursor.android.kt`; `neue-android/src/shell.rs` | Open in Rust alone. After the switch (r72a-decks) |
-| B1490 | In deep zen on a 90 or 120 Hz screen the phone goes on drawing at the screen's full pace, where Kotlin asks for 60: it costs battery and nothing else. | `MainActivity.kt:437`; `neue-android/src/shell.rs` | Open in Rust alone. After the switch (r72a-decks) |
 | B1491 | At the first start *Next* says nothing to somebody who hears the app, at any of its steps: what is asked now is not told. | `StartSteps`; `neue-pages/src/start` | Open in both. After the switch (r713) |
 | B1492 | In a dialog with a field, Tab on to its buttons is silent: *Cancel* and *Add* go unheard. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
 | B1493 | A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does. | `neue-pages/src/pages/settings` | Open in Rust; the first half in Kotlin not looked at. After the switch (r713) |
@@ -1106,7 +1096,7 @@ These need odd input, or are only words.
 | B1497 | The note that says Neue closed by itself, with *Copy report*, is put away at once by the next note of a swarm that goes on or has ended | the notes (`neue-runs`, `app.note` where `notes.beside` would keep it) | Open in Rust alone, in small: on the line it is the note on keys that cannot be opened, with *Begin anew*, that goes at the next note. Mended for after the switch (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
 | B1498 | Why a swarm beside the panel stopped is on the screen for under three seconds: the note that it has ended takes its place | the same | Not in what is released nor on the line, where nothing goes on beside the panel: seen on the joined tree of early builds and mended there (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
 | B1499 | A swarm that is not the one on show asks the person something: one note for six seconds, and then nothing on the panel or its face says that a question waits | the same, `tools/mod.rs` | Not in what is released nor on the line, where nothing goes on beside the panel: seen on the joined tree of early builds and mended there (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
-| B1501 | At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed before the person is back. In Kotlin they begin with the row's first drawing, so it waits for them | `pages/duel/net.rs`, `pass_by_itself` | Open in Rust alone: found by reviewer A beside B1500, whose way (`Notes::seen`) mends it; for after the switch, since it is off unless chosen |
+| B1501 | At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed before the person is back. In Kotlin they begin with the row's first drawing, so it waits for them | `pages/duel/net.rs`, `pass_by_itself` | Open in Rust alone, off unless chosen; found by reviewer A beside B1500. Mended for after the switch (r72a-decks, 58f0ad6f59) |
 | B1502 | Where a swarm asks the person whether to go on past its budget, or to run a thing on a schedule, and the window closes over the question, the thread that asked waits for ever; it was written to take that for a no | the runs (`neue-runs`) | Open in Rust alone, met by nobody: the app ends with its window. Mended for after the switch with a test (hunt/platform, whose commit calls it B1497) |
 
 ## In tests, CI and tools

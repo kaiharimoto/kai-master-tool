@@ -11,7 +11,11 @@
 5. **LATER 30 to 33 stand there as open and are built** (`phone_room.rs`). I left the rows to whoever keeps the list.
 6. Seen and not touched: where the person talks with Ai at the table and Ai does not take that seat's turns, its dice can be thrown by nobody
    with one seat's eyes: both hands face-up, or Ai taking the seat, is the way out. Kotlin's too, by reading.
-7. Not run: the whole of `parity`, and `neue-pages` beyond `duel_dice`, `duel_shots`, `every_press`, `screen_reader`, `every_picture`, `lab`.
+7. **B1501, B1490 and B1489 are mended**, each with a test seen to fall; what Java does in the last two is held by its words alone, for no device is here. A walk with
+   a mouse on a tablet should look at the pointer (`NeueActivity.points`).
+8. **`rust-android.yml` fell on the joined tree at its lint**: `Runs::report` in `neue-runs/src/crews.rs` is called by the desk alone and wants the
+   `cfg` its neighbours have. Left to r710a-sync.
+9. Not run: the whole of `parity`, and `neue-pages` beyond `duel_dice`, `duel_shots`, `every_press`, `screen_reader`, `every_picture`, `lab`.
 
 # R7.9a, the guide's reader (`rust-work/r72a-decks`)
 

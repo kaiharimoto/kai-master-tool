@@ -98,7 +98,7 @@ Tests are named by their file. `host` is `neue-host/tests`, `pages` is `neue-pag
 | `onStop` | On the event | Saves the deck, whether Auto save is on or not, and all that waits | `Shell::save`, `Host::out_of_sight` | `host/window.rs`: `a_duels_last_move_is_kept_as_the_app_closes`; the walks |
 | `applyOrientation` | When the setting or the page changes | Which way the screen may turn; Present lies down | `Host::orientation` | Read |
 | `showImmersive`, `keepsScreenOn`, the bars' colours | On the change | Bars away; the screen on in deep zen and while presenting | `NeueActivity` | `host/zen.rs`: `deep_zen_keeps_the_screen_on_and_floats_only_while_it_is_looked_at` |
-| `calm` | In deep zen | Asks a fast screen for 60 frames a second | None | Not in Rust: only the battery knows |
+| `calm` | In deep zen | Asks a fast screen for 60 frames a second | `Host::is_calm`, `NeueActivity.screen` | `host/zen.rs`: `deep_zen_keeps_the_screen_on_and_floats_only_while_it_is_looked_at`; what Java does with it: `neue-android/tests/wiring.rs` |
 | `onConfigurationChanged` | When a keyboard comes or goes | Keys are named, and the arrows' place seen, only while there is one | `Shell::measure`, `Kit::has_keys` | `pages/keyboard.rs`: `a_tablet_names_keys_only_while_it_has_a_keyboard`. It was missing: **B361** |
 | `askNotificationsOnce` | Once ever, as Ai first works | Asks whether it may notify | `PhoneKeys.java` | Read |
 | The system short of memory | On the event | Kotlin does nothing of its own | `Host::short_of_memory` lets go of pictures | `short.rs`: `android_s_levels_of_memory_are_read_as_coil_reads_them` |
