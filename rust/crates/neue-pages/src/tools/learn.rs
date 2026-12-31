@@ -505,17 +505,21 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
 const SOURCED: bool = true;
 
 /// What became the person's own word by their yes, and says another thing by this write, is Ai's account of them again, and they are asked anew.
-fn reworded(app: &App, of: &str, i: &Object, out: &mut playbook_edits::Outcome, said: &[String]) -> Result<(), String> {
+fn reworded(
+    app: &App,
+    book: &Playbook,
+    i: &Object,
+    out: &mut playbook_edits::Outcome,
+    said: &[String],
+) -> Result<(), String> {
     let folded = tool_spec::strings(i, "fold");
-    let was: Vec<&str> = ["id", "keep"]
-        .iter()
-        .filter_map(|k| tool_spec::string(i, k))
-        .chain(folded.iter().map(String::as_str))
-        .collect();
+    let named = ["id", "keep"].iter().filter_map(|k| tool_spec::string(i, k)).chain(folded.iter().map(String::as_str));
+    // As the playbook finds them: in any case, and with blanks round them.
+    let was: Vec<&str> = named.filter_map(|id| book.entry(id)).map(|p| p.id.as_str()).collect();
     if was.is_empty() {
         return Ok(());
     }
-    let tray = crate::tray::of(app, of)?;
+    let tray = crate::tray::of(app, &book.deck_id)?;
     for p in out.book.entries.iter_mut().filter(|p| out.changed.contains(&p.id)) {
         if let Some(account) = taught::reworded(&tray, &was, p, said) {
             *p = account;
@@ -583,7 +587,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     if out.changed.is_empty() {
         return no(&out.message());
     }
-    reworded(desk.app, of, i, &mut out, &reader.theirs)?;
+    reworded(desk.app, &book, i, &mut out, &reader.theirs)?;
     // A number in an entry carries its proof, as in the guide; only words that are new are judged.
     let fresh = |p: &&Play| op != Some("merge") && book.entry(&p.id).map(text) != Some(text(p));
     let said_by = evidence::sources(desk.proof());
