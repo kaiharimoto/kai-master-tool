@@ -900,5 +900,9 @@ Played here: orders 0 and 4, green. With r67c's `0bc77630ed` in as well, orders 
 questions forbidden, so *should*: where both join, take `full` out of `morning.rs` and ask that no question is refused. `KIND` in
 `tray/writes.rs` meets there: `proven_alone::KIND` and `tray::WROTE` are the same word, and one of the two is enough.
 
+**The newer night has a yes** (`hunt/ai` `b46cc7f579`, in place of `476bf3e70b`): laid on `1ab7236e2a` with r67c's `0bc77630ed` and
+`21fad9e7e2`; orders 3 and 9 played here, both nights green. The exception for thirty questions is gone. *Should*, one line: the engine's runs
+are counted by a thread's name, "lines judged", so a new name would count none and pass; ask for at least one where a line was to be asked about.
+
 Expected: nothing by name. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
