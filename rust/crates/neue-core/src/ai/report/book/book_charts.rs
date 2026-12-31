@@ -245,7 +245,8 @@ fn along(v: f64, length: f32) -> f32 {
 }
 
 fn bar(pen: &mut Pen, x: f32, top: f32, w: f32, h: f32, outlined: bool) {
-    if outlined {
+    // One too low to have a hollow is its outline alone, and that is ink: a box less than nothing high is refused by a browser.
+    if outlined && h > 1.5 {
         pen.ink.stroke_rect(Area::new(x + 0.75, top + 0.75, w - 1.5, h - 1.5), INK, 1.5, None);
     } else {
         pen.ink.fill_rect(x, top, w, h, INK);
