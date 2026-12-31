@@ -1,0 +1,78 @@
+What Orca 46.1 says of the walk `lounge` in tools/ear/walk.py, 31 December: a friend in Chromium at a made-up table of the Lounge, everything made up.
+
+(as it opens) The Lounge frame. | Finished loading The Lounge. | The Lounge | The Lounge is loading, 3 %
+
+## The way in
+F2             Passcode password text. | Focus mode
+=made-up-nigh  (nothing)
+Return         (nothing)
+.1             (nothing)
+ctrl+a         (nothing)
+=made-up-night (nothing)
+Return         Nickname entry.
+.3             (nothing)
+=Rin           (nothing)
+Return         The Lounge embedded.
+.2             (nothing)
+
+## A deck
+to:Decks       Decks. | not selected radio button
+Return         (nothing)
+to:Paste       Paste a ydke:// code entry.
+=ydke://...  (nothing)
+Tab            Add push button.
+Return         The Lounge embedded.
+.1             (nothing)
+Tab            Lobby. | not selected radio button
+
+## A seat
+to:Lobby       Lobby. | not selected radio button
+Return         (nothing)
+to:Go in       Go in push button.
+Return         The Lounge embedded.
+.1             (nothing)
+to:Sit         Sit push button.
+Return         The Lounge embedded.
+.1             (nothing)
+to:Use         Use push button.
+Return         The Lounge embedded. | Turn 1. kai shuffles their Deck. kai draws 5 cards. Rin shuffles their Deck. Rin draws 5 cards
+.4             (nothing)
+
+## The roll
+shift+r        Rin rolls 2 and 5 (7) kai rolls 4 and 6 (10) · kai wins the roll and chooses kai wins the roll and goes second
+.5             (nothing)
+.5             (nothing)
+slash          Type a move, or ask entry.
+=go first      (nothing)
+Return         The Lounge embedded. | Who goes first is decided
+.1             (nothing)
+Escape         (nothing)
+
+## A turn
+d              Rin draws Made-up Kettle
+.1             (nothing)
+n              Standby Phase
+n              Main 1 Phase
+Down           Made-up Thimble, in hand, 1 of 6 push button.
+Right          Made-up Orchard, in hand, 2 of 6 push button.
+Right          Made-up Kettle, in hand, 3 of 6 push button.
+Return         Summon push button.
+Down           Special Summon push button.
+Return         Made-up Kettle, Monster Zone 3, 600 ATK, 1400 DEF push button. | Rin Special Summons Made-up Kettle from the hand to M3
+.1             (nothing)
+Up             their Extra Monster Zone on the left, empty push button.
+Right          their Extra Monster Zone on the right, empty
+slash          Type a move, or ask entry.
+=life          (nothing)
+Return         You: 8000 LP. kai: 8000 LP
+Escape         their Extra Monster Zone on the right, empty push button.
+ctrl+z         Asked the other player to let you take it back
+.2             (nothing)
+shift+n        Turn 2. Rin ends the turn · Turn 2
+.4             (nothing)
+
+## Said to the host
+to:Say something (never come to by Tab in 60)
+=Good game     Type a move, or ask entry go.
+Return         No card of yours you can see matches “good game” (theirs: “their good game”)
+.1             (nothing)

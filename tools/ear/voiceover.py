@@ -1,19 +1,23 @@
 """Keys pressed on a Mac, and what VoiceOver says of each, read off the panel it writes its words in: `hear.Ear` there.
 
 Nobody's leave is asked for or made up: the shell of GitHub's machine may press keys and photograph the screen as GitHub sets it up,
-and VoiceOver is started as a person starts it. Its panel is at the foot of the screen; a picture of each step is kept beside the
-words, since a panel that is not where it is looked for is to be seen and not guessed at.
+and VoiceOver is started as a person starts it. Its panel is at the foot of the screen (captions.swift); a picture of each step is
+kept beside the words, since a panel that is not where it is looked for is to be seen and not guessed at.
 """
 import os
 import pathlib
+import re
 import subprocess
 import time
 
 CODES = {
-    "Tab": 48, "Return": 36, "Escape": 53, "space": 49, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126, "F1": 122,
+    "Tab": 48, "Return": 36, "Escape": 53, "space": 49, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126, "F1": 122, "F11": 103,
+    "slashkey": 44,
 }
 HELD = {"ctrl": "command down", "shift": "shift down", "alt": "option down"}
 SIGNS = {"slash": "/", "comma": ","}
+# "Leaving Setup. Entering dialog. Later, button": where it goes is not the name of what it comes to.
+ENTERS = re.compile(r"(?<=\.) (?=Entering )|(?<=dialog\.) ")
 
 
 def tell(words):
@@ -29,29 +33,30 @@ def press(chord):
 
 class Ear:
     def __init__(self, out):
-        self.out, self.step, self.last = pathlib.Path(out) / "pictures", 0, []
+        self.out, self.step, self.last = pathlib.Path(out) / "pictures", 0, ""
         self.out.mkdir(parents=True, exist_ok=True)
         self.reads = os.environ["EAR_CAPTIONS"]
 
     def panel(self):
-        """What the lowest fifth of the screen says now."""
+        """What VoiceOver's panel says now, and nothing while it is not up."""
         whole = self.out / f"{self.step:03}.png"
         subprocess.run(["screencapture", "-x", str(whole)], check=True, timeout=60)
-        size = subprocess.run(["sips", "-g", "pixelHeight", "-g", "pixelWidth", str(whole)], capture_output=True, text=True).stdout
-        tall, wide = (int(line.split()[-1]) for line in size.splitlines()[-2:])
-        foot = self.out / "foot.png"
-        crop = ["sips", "-c", str(tall // 5), str(wide), "--cropOffset", str(tall - tall // 5), "0", str(whole), "--out", str(foot)]
-        subprocess.run(crop, check=True, capture_output=True)
-        said = subprocess.run([self.reads, str(foot)], capture_output=True, text=True).stdout
-        return [line for line in said.splitlines() if line.strip()]
+        said = subprocess.run([self.reads, str(whole)], capture_output=True, text=True).stdout.strip()
+        return re.sub(r"^[Xx\u00d7] ", "", said)
 
-    def new(self, quiet=1.5, most=8.0):
-        time.sleep(min(quiet, most))
+    def new(self, quiet=1.2, most=8.0):
+        """What it says from here until the panel has said the same for a moment: one thing after another stands in it."""
+        began, since, got = time.time(), time.time(), []
         self.step += 1
-        now = self.panel()
-        fresh = now if now != self.last else []
-        self.last = now
-        return [("says", words) for words in fresh]
+        while time.time() - since < quiet and time.time() - began < most:
+            now = self.panel()
+            if now == self.last:
+                continue
+            self.last, since = now, time.time()
+            # A hint of its own, a while after it has said everything of a thing.
+            if now and "You are currently" not in now:
+                got += [("says", words) for words in ENTERS.split(now) if words]
+        return got
 
     def does(self, step):
         if step.startswith("="):

@@ -15,10 +15,12 @@ for _ in $(seq 30); do pgrep -x VoiceOver >/dev/null && break; sleep 1; done
 screencapture -x "$out/voiceover.png" || true
 pgrep -x VoiceOver >/dev/null || { echo "VoiceOver did not start: see voiceover.png"; exit 1; }
 trap 'pkill -x VoiceOver || true' EXIT
-for walk in seeded new; do
+# This computer alone, as the other two walks have it: the app would fetch the real cards over the made-up ones.
+alone='(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(allow network-outbound (remote ip "localhost:*"))'
+for walk in seeded new slash; do
   data="$(mktemp -d)"; mkdir -p "$out/$walk"
-  if [ $walk = seeded ]; then NEUE_RS_DATA_DIR="$data" "$night" fixtures/ui/builder http://127.0.0.1:18765/v1 18999 tok; fi
-  NEUE_RS_DATA_DIR="$data" "$app" >"$out/$walk/app.txt" 2>&1 & own=$!
+  if [ $walk != new ]; then NEUE_RS_DATA_DIR="$data" "$night" fixtures/ui/builder http://127.0.0.1:18765/v1 18999 tok; fi
+  NEUE_RS_DATA_DIR="$data" sandbox-exec -p "$alone" "$app" >"$out/$walk/app.txt" 2>&1 & own=$!
   python3 "$here/walk.py" $walk "$out/$walk/heard.txt" || echo "the walk $walk ended by itself"
   kill $own 2>/dev/null || true; wait $own 2>/dev/null || true
   cat "$out/$walk/heard.txt" || true

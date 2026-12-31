@@ -1,14 +1,16 @@
 """The walk of somebody who sees nothing, in the window of tools/ear/ear-linux.sh: what is pressed, and what the reader says of it.
 
-    tools/ear/ear-linux.sh <neue-preview> <data folder> <out> tools/ear/walk.py <seeded|event|new|look> <heard.txt>
+    tools/ear/ear-linux.sh <neue-preview> <data folder> <out> tools/ear/walk.py <seeded|event|new|look|slash|lounge> <heard.txt>
 
 On Windows tools/ear/ear-windows.ps1 plays it, and it is NVDA that is heard.
 
-`seeded` is a made-up home with a deck in it, `event` the same before a tournament, `new` an empty folder: the first start of somebody new. Nothing is judged here: a
-person reads the file.
+`seeded` is a made-up home with a deck in it, `event` the same before a tournament, `new` an empty folder: the first start of somebody new;
+`lounge` is a friend at a made-up table in their browser (tools/ear/lounge-friend.sh). Nothing is judged here: a person reads the file.
 """
+import base64
 import os
 import pathlib
+import struct
 import subprocess
 import sys
 
@@ -34,7 +36,7 @@ SEEDED = [
     ("Ai asked", ["ctrl+1", "ctrl+i", "=What do I cut?", "Return", ".4", "Tab", "Tab", "Tab", "ctrl+i"]),
     ("A card read", ["Right", "Return", ".1", "Tab", "Tab", "Tab", "Escape", "space", "Escape"]),
     ("The settings", ["ctrl+comma", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Down", "Tab", "Escape"]),
-    ("The palette and the help", ["ctrl+k", "=side", "Down", "Down", "Escape", "F1", "Tab", "Escape"]),
+    ("The palette and the help", ["ctrl+k", "=side", "Down", "Down", "Escape", "F1", "Down", "Next", "Tab", "Escape"]),
     ("The guide", ["ctrl+1", "to:Guide", "Return", ".2", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Escape"]),
 ]
 EVENT = [
@@ -48,10 +50,25 @@ EVENT = [
 ]
 # What NVDA itself makes of the first start as it opens, before any key (B1507): its own word for a developer, written in its log.
 LOOK = [("What stands there", [".5", "Insert+F1", ".5"])]
+# On a Mac the search did not come for a slash, in either walk of 31 December: by its sign, by its place, and by the search's other key.
+SLASH = [("A slash on a Mac", ["Tab", "slash", "=a", "Escape", "slashkey", "=b", "Escape", "ctrl+f", "=c", "Escape"]),
+         # No key reached the window once it filled the screen.
+         ("Full screen on a Mac", ["to:Full screen", "Return", ".3", "Tab", "Tab", "ctrl+2", "Tab", "F11", ".3", "Tab"])]
 NEW = [
     ("The first start", [".2", "Tab", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return",
                          "Tab", "to:Later", "Return", ".2", "Tab", "Tab", "Tab"]),
     ("An empty builder", ["Right", "slash", "=dragon", "Return", "Escape"]),
+]
+# Fourteen of the made-up cards, three of each, as a friend pastes them.
+CODE = base64.b64encode(b"".join(struct.pack("<I", 900000001 + i % 14) for i in range(40))).decode()
+LOUNGE = [
+    ("The way in", ["F2", "=made-up-nigh", "Return", ".1", "ctrl+a", "=made-up-night", "Return", ".3", "=Rin", "Return", ".2"]),
+    ("A deck", ["to:Decks", "Return", "to:Paste", f"=ydke://{CODE}!!!", "Tab", "Return", ".1", "Tab"]),
+    ("A seat", ["to:Lobby", "Return", "to:Go in", "Return", ".1", "to:Sit", "Return", ".1", "to:Use", "Return", ".4"]),
+    ("The roll", ["shift+r", ".5", ".5", "slash", "=go first", "Return", ".1", "Escape"]),
+    ("A turn", ["d", ".1", "n", "n", "Down", "Right", "Right", "Return", "Down", "Return", ".1", "Up", "Right", "slash", "=life", "Return",
+                "Escape", "ctrl+z", ".2", "shift+n", ".4"]),
+    ("Said to the host", ["Escape", "Escape", "Return", "=Good game", "Return", ".1"]),
 ]
 
 
@@ -68,17 +85,17 @@ def main():
     which, kept = sys.argv[1], pathlib.Path(sys.argv[2])
     ear = Ear(kept.parent if os.name == "nt" or sys.platform == "darwin" else pathlib.Path(os.environ["EAR_SAYS"]).parent)
     model = None
-    if which in ("seeded", "event"):
+    if which in ("seeded", "event", "slash"):
         model = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "answers.py"), "18765"])
     # No key before the window is there: a window manager gives none to one that opens while something is typed.
     opens = []
     for _ in range(20):
         opens += [w for k, w in ear.new(3.0, 30.0) if k == "says"]
-        if any(word in w for w in opens for word in ("Builder", "frame", "dialog")):
+        if any(word in w for w in opens for word in ("Builder", "frame", "dialog", "Lounge")):
             break
     lines = ["(as it opens) " + " | ".join(opens)]
     try:
-        for title, steps in {"seeded": SEEDED, "event": EVENT, "new": NEW, "look": LOOK}[which]:
+        for title, steps in {"seeded": SEEDED, "event": EVENT, "new": NEW, "look": LOOK, "slash": SLASH, "lounge": LOUNGE}[which]:
             lines += ["", f"## {title}"]
             # Out of whatever the last one left open; the first is what the app itself opened.
             for _ in range(2 if len(lines) > 3 else 0):
