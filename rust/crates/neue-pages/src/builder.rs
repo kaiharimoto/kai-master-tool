@@ -2500,12 +2500,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         .then(|| plain("Show cards", SHOW_POOL, "The pool", DeskAction::TogglePool));
     let column = budget.column_layer || (budget.holds == Holds::None && !state.prefs.inspector_visible);
     let column = (beside && column).then(|| {
-        plain(
-            if on { "Show groups" } else { "Show card" },
-            SHOW_COLUMN,
-            "The card's details, or the groups",
-            DeskAction::ToggleInspector,
-        )
+        let shows = if on { "Show groups" } else { "Show card" };
+        plain(shows, SHOW_COLUMN, "The card's details, or the groups", DeskAction::ToggleInspector)
     });
     let mut before = Vec::from_iter(cards);
     let from = before.len();
