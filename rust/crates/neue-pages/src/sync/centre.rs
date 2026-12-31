@@ -131,7 +131,7 @@ enum Told {
     Here(Sender<Result<Here, SyncError>>),
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
     PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
-    Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
+    Copy(Box<SyncedDeck>, String, Sender<Result<Option<(String, String)>, SyncError>>),
     Open(String, String, Sender<Result<bool, SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
@@ -204,7 +204,7 @@ impl Window for Remote {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         self.ask(|done| Told::PutDecks(decks, done))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
