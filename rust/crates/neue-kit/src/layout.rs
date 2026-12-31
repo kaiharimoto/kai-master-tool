@@ -1716,6 +1716,15 @@ impl Placed {
         }
     }
 
+    /// The words that end before all of them are said: in three dots, or under the end of their box.
+    pub fn cut_words(&self) -> Vec<String> {
+        let own = self.paragraph.as_ref().zip(self.text.as_ref()).and_then(|((paragraph, ..), text)| {
+            let under = paragraph.height() > self.bounds.height as f32 + 3.0;
+            (paragraph.did_exceed_max_lines() || under).then(|| text.to_string())
+        });
+        own.into_iter().chain(self.children.iter().flat_map(Placed::cut_words)).collect()
+    }
+
     /// How it is as `other` is. Every field is named here, so that a new one is not forgotten: one that is drawn is compared, and one that
     /// is read, pressed or found alone is not.
     pub(crate) fn likens(&self, other: &Placed) -> Alike {
