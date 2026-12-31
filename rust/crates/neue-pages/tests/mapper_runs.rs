@@ -1,4 +1,4 @@
-//! Gameplay Mapper's holder: its runs off the frame's thread, what they keep when they are stopped, and the files that are left
+//! Mapper's holder: its runs off the frame's thread, what they keep when they are stopped, and the files that are left
 //! alone.
 
 use neue_pages_common as common;
@@ -417,7 +417,7 @@ fn a_kept_line_opens_as_a_replay_that_is_not_kept() {
     let duels = w.hands.app.held::<Duels>().expect("a duel");
     let replay = duels.replay.as_ref().expect("a replay");
     assert!(!replay.kept);
-    assert!(replay.record.name.starts_with("Gameplay Mapper: ") && replay.record.name.ends_with(", going first"));
+    assert!(replay.record.name.starts_with("Mapper: ") && replay.record.name.ends_with(", going first"));
     assert!(replay.record.entries.len() > line.steps.len(), "the deal and every move");
     assert_eq!(w.hands.shell.page(), PageId::Duel);
     // On a deck without its card the hand cannot be dealt, and that is said.

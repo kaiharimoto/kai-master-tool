@@ -411,6 +411,14 @@ pub fn privacy(app: &mut App) {
     app.asked.push(Ask::Browse(PRIVACY.to_string()));
 }
 
+/// How a Lounge is set up, a step at a time.
+const LOUNGE_STEPS: &str = "https://github.com/kaiharimoto/kai-master-tool/blob/main/docs/help/lounge.md";
+
+/// The Lounge's steps opened in the browser.
+pub fn lounge_steps(app: &mut App) {
+    app.asked.push(Ask::Browse(LOUNGE_STEPS.to_string()));
+}
+
 /// An issue begun in the browser.
 pub fn report(app: &mut App) {
     let url = issue(&app.version, None, &[]);

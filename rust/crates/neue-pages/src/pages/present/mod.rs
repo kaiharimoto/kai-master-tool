@@ -215,7 +215,7 @@ fn made(app: &mut App) -> bool {
             app.shut::<new::New>();
             app.update_settings(|s| s.present.open = Some(id));
             if lacks > 0 {
-                app.note(format!("{lacks} prints are missing. Use Check to attach them before recording."));
+                app.note(format!("{lacks} card pictures are missing. Use Check to attach them before recording."));
             }
         }
         Some(Ok(Made::Changed(from, next, label, said))) => {

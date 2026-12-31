@@ -691,7 +691,7 @@ impl Talk<'_> {
             parts.push(kit.label(when, false));
             parts.extend(noes.iter().map(|words| kit.words(words, false, false)));
             if let No::Others(unlike) = unlike {
-                parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
+                parts.push(kit.label(&format!("How this one is different, by {}", self.app.assistant()), false));
                 parts.push(kit.words(unlike, false, false));
             } else if *unlike == No::Since {
                 parts.push(kit.words("That is this very change: the deck was left as it was.", false, false));

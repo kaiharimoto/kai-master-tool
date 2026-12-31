@@ -180,7 +180,7 @@ fn nothing_from_outside_and_effects_are_the_person_s() {
     assert!(w.mentions("No web, no rulings or community lists"));
     w.click("ai:start:inside:1");
     assert!(w.mentions("Off: it may read outside"));
-    assert!(w.mentions("It asks in the Questions tray") && !w.has("ai:start:cards"));
+    assert!(w.mentions("It asks you in Your yes or no") && !w.has("ai:start:cards"));
     w.click("ai:start:effects:2");
     assert!(w.mentions("It writes no card effects"));
     w.click("ai:start:effects:0");

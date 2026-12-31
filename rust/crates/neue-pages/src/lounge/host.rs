@@ -547,7 +547,7 @@ impl LoungeHost {
         }
         // One connection a member: an older one (another tab) is let go of.
         if let Some(older) = self.session_of(&id).filter(|s| *s != session) {
-            self.send(older, rejected("You joined again elsewhere"));
+            self.send(older, rejected("You joined from another window, so this one was closed"));
             self.shut(older);
         }
         self.sessions.retain(|(s, m)| *m != id && *s != session);

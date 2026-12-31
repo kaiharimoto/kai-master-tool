@@ -252,7 +252,7 @@ fn filed(store: &Store, job: Job) -> Filed {
     match written {
         Ok(()) => Filed { did: Some(does), ..as_it_is(Kept::Read(next)) },
         Err(why) => {
-            let problem = Some(format!("It could not be kept: {why}"));
+            let problem = Some(format!("The end board was not saved: {why}"));
             Filed { problem, ..as_it_is(if none { Kept::None } else { Kept::Read(was) }) }
         }
     }

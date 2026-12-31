@@ -1045,7 +1045,7 @@ fn a_guest_is_let_go_of_from_the_settings() {
     t.window.click("settings:lounge:guests:all");
     assert!(t.window.says("Friend 0"), "{:?}", t.window.said());
     t.window.click("settings:lounge:guest:0");
-    assert!(t.window.mentions("Let go of Friend 9 and one deck here? It cannot be undone."));
+    assert!(t.window.mentions("Remove Friend 9 and one deck here? It cannot be undone."));
     t.window.click("settings:lounge:guests:no");
     assert!(t.window.says("Friend 9") && !t.window.mentions("cannot be undone"));
     t.window.click("settings:lounge:guest:0");

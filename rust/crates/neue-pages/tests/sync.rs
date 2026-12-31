@@ -1263,7 +1263,7 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
         device.rest();
     };
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has it yet.");
     phone.folder(folder.path());
     sync_now(&mut desk);
     assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
@@ -1382,7 +1382,7 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
     root.create_dir("present/media").expect("made");
     root.write("present/media/one.png", b"a picture").expect("written");
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has it yet.");
     sync_now(&mut phone);
     presented(&mut phone, |present| present.library.iter().any(|p| p.name == "One"));
     sync_now(&mut desk);
@@ -1400,7 +1400,7 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
         device.rest();
     };
     wait(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has confirmed this copy yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has it yet.");
     desk.app().with(|present: &mut Presentations, _| present.delete("p1"));
     let end = Instant::now() + Duration::from_mins(1);
     while said(&mut desk) != "Waiting for sync." {
@@ -1431,7 +1431,7 @@ fn the_check_of_a_presentation_syncs_and_says_where_it_is() {
     assert!(desk.window.mentions(alone) && !desk.window.says("Sync now"), "{:?}", desk.window.said());
     desk.folder(folder.path());
     desk.window.settled();
-    assert!(desk.window.mentions("No other device has confirmed this copy yet."), "{:?}", desk.window.said());
+    assert!(desk.window.mentions("No other device has it yet."), "{:?}", desk.window.said());
     desk.held.store(true, Ordering::SeqCst);
     let pressed = pressed(&desk.window, "Sync now");
     desk.window.click(&pressed);

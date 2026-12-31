@@ -66,7 +66,7 @@ impl View<'_> {
             AppRef::BuiltIn(BuiltInApp::Library) => {
                 worlds.library.opened.as_ref().map_or_else(|| "Everything Ai knows".into(), |o| o.doc.title.clone())
             }
-            AppRef::BuiltIn(BuiltInApp::Instruments) => "Engineered studies, as forms".into(),
+            AppRef::BuiltIn(BuiltInApp::Instruments) => "Ready-made questions about your deck".into(),
             AppRef::BuiltIn(BuiltInApp::Effects) => crate::pages::effects::summary(self.app),
             AppRef::BuiltIn(BuiltInApp::Thoughts) => super::thoughts::summary(&worlds.talk),
             AppRef::Made(slug) => {

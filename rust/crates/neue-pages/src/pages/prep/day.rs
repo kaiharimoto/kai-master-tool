@@ -250,7 +250,7 @@ fn scores(sheet: &Sheet<'_>, s: &Score) -> Node {
         vec![label, sheet.quiet(words)]
     } else {
         let figures = vec![
-            kit.figure("Brier", &three(s.brier)),
+            kit.figure("Score", &three(s.brier)),
             kit.figure("A coin's", "0.25"),
             kit.figure("Rounds", &n.to_string()),
         ];
@@ -265,7 +265,7 @@ fn scores(sheet: &Sheet<'_>, s: &Score) -> Node {
         let mut rows = vec![Node::row(sheet.px(32.0), Bias::START, figures), sheet.words(&better)];
         rows.extend(s.matchups.iter().take(MATCHUPS).map(|m| {
             let words = format!(
-                "{} {} \u{b7} said {} \u{b7} won {} \u{b7} Brier {}",
+                "{} {} \u{b7} said {} \u{b7} won {} \u{b7} score {}",
                 m.calls,
                 rounds(m.calls),
                 pct(m.said),
@@ -283,7 +283,7 @@ fn scores(sheet: &Sheet<'_>, s: &Score) -> Node {
             .map(|b| format!("said {}\u{2013}{}: won {} of {}", pct(b.from), pct(b.to), pct(b.won), b.n))
             .collect();
         if filled.len() > 1 {
-            rows.push(sheet.quiet(&format!("Calibration \u{2014} {}", filled.join(" \u{b7} "))));
+            rows.push(sheet.quiet(&format!("When it said so, how often it was so: {}", filled.join(" \u{b7} "))));
         }
         if s.undecided > 0 {
             rows.push(sheet.quiet(&format!("{} {} drawn and not counted.", s.undecided, rounds(s.undecided))));

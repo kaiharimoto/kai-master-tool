@@ -235,8 +235,8 @@ impl Sheet<'_> {
         };
         let tested = if holds { " and stress tested where an interruption is held" } else { "" };
         let cost = format!(
-            "{} swaps × {} hands, each hand mapped both ways{tested}. Long: it runs off the frame thread, and Stop \
-             keeps what was compared.",
+            "{} swaps × {} hands, each hand mapped both ways{tested}. This takes long. You can go on using the app, and \
+             Stop keeps what was compared.",
             chosen.len(),
             count(x.hands)
         );
@@ -295,7 +295,7 @@ impl Sheet<'_> {
             form.push(self.column(0.0, said));
         } else {
             let figure = format!("{} of {} swaps", x.steps.len(), x.swaps.len());
-            let words = "Each is called once all are: Holm reads the family.";
+            let words = "No swap is called before all are counted.";
             form.push(self.column(0.0, vec![self.kit.working("Comparing", Some(&figure)), self.quiet(words)]));
         }
         let rows = x.steps.iter().enumerate().map(|(i, step)| {
@@ -318,8 +318,8 @@ impl Sheet<'_> {
         });
         form.push(Node::column(0, Bias::START, rows.collect()).with(Modifier::FillMaxWidth));
         form.push(self.quiet(
-            "Points of hands that reach the ask, the swap against the deck as it is, with the 95 % range and the exact \
-             McNemar p. A range across zero is not a verdict.",
+            "Points of hands that reach the ask, the swap against the deck as it is, with its 95 % range. If the range \
+             goes across zero, the hands do not say which is better.",
         ));
         self.form(form)
     }
