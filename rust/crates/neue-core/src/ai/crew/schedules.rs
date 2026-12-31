@@ -62,6 +62,12 @@ pub fn owed(run: &AiSession) -> bool {
     run.turns.last().is_some_and(|t| t.by == BY)
 }
 
+/// Whether `run` is a scheduled run's conversation.
+#[must_use]
+pub fn is_run(run: &AiSession) -> bool {
+    run.turns.iter().any(|t| t.by == BY)
+}
+
 /// `Schedules.report(crew)`: what a scheduled run's swarm came to: its agent's report, or why it ended. None while it works, and
 /// while it stands as the app closed under it and may still go on: its report comes then.
 #[must_use]

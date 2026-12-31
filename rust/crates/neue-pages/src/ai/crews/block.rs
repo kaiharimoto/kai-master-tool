@@ -111,7 +111,8 @@ fn changed(w: &CrewWrite) -> String {
 }
 
 /// What is said once a swarm's agents are done and the answer they work for broke off (LATER 50): it is never asked for by itself.
-pub(in crate::ai) const REPORTS_WAIT: &str = "The agents are done, but the answer broke off before their reports were read.";
+pub(in crate::ai) const REPORTS_WAIT: &str =
+    "The agents are done, but the answer broke off before their reports were read.";
 
 /// The block, for the conversation on screen.
 pub struct Block<'a> {

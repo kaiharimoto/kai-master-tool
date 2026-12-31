@@ -382,6 +382,13 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/goal/asked.rs read",
+        lanes: &[],
+        samples: &[r#"{"decks":{"deck-1":{"g1":"Know the bell line"}}}"#],
+        keeps: &[],
+        again: |t| Some(Ok(ai::goal::asked::write(&ai::goal::asked::read(t)?))),
+    },
+    Reader {
         name: "ai/goal/manager.rs read",
         lanes: &[],
         samples: &[
@@ -1689,7 +1696,8 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-core/src/ai/code/code_reading.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/crew/crew_clearing.rs", "when old crews were last looked for: two whole numbers"),
     ("neue-core/src/ai/feedback/mod.rs", "whole numbers, words and switches: it cannot fail"),
-    ("neue-core/src/ai/questions/tray.rs", "words and whole numbers, for a question's print: it cannot fail"),
+    ("neue-core/src/ai/lint/rule.rs", "two rules compared, and nothing written"),
+    ("neue-core/src/ai/goal/asked.rs", "words by their names alone: it cannot fail"),
     ("neue-core/src/ai/goal/manager.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/questions/tray.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/report/book/guide_card_links.rs", "whole numbers, words and switches: it cannot fail"),
