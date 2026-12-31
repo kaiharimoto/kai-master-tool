@@ -1,8 +1,7 @@
-# Takes on Android 16's emulator: a mend that waits beside the line (B1503)
+# Takes on Android 16's emulator: whose silence it was, and the walk's mend (B1503)
 
-By the lead, 31 December 2026, made anew after reviewer B read it. The mend is the difference below, for `rust/crates/neue-android/takes.py` alone. It is
-kept here as words, and not laid, until the release check has said yes to `fc173d07f9`: the check takes a run for a later commit only where documents alone
-changed since.
+By the lead, 31 December 2026, made anew after reviewer B read it. The mend is the difference below, for
+`rust/crates/neue-android/takes.py` alone, and has reviewer B's yes. It was laid on the line on 31 December, once the release check had said yes to `fc173d07f9`.
 
 **What fell.** Run 52941363078, Android 16 (pixel_7), the take that is put away: "there is something to hear: 0 of 32767 in the middle of its tenths of a second".
 Everything else of that walk held, the 33 flashes and 33 clicks of its last take too, whose sound the app makes up itself after it has read the microphone.
