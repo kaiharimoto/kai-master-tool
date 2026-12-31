@@ -74,3 +74,16 @@ Tab            Stress. | not selected radio button
 to:Hands       Hands entry 500.
 Tab            Seed entry 1.
 Tab            Re-roll push button.
+
+## What stands on a slide, by the keys (B1614), and a window of the World opened by one (B1616), heard by tools/ear/hear.py
+Down           Slide 2 of 55, deck.
+bracketright   Text, 1 of 44: Main Deck.
+bracketright   Text, 2 of 44: deck.
+Right          92 from the left, 130 from the top.
+Return         Present frame. (the words have the keys, and nothing says so yet)
+Escape         Text, 2 of 44: deck.
+Delete         Deleted. | Present frame.
+ctrl+a         43 things selected.
+Escape         Nothing selected.
+alt+1          Files window. | README.md open push button. | Select.
+alt+3          Terminal window. | A command entry.
