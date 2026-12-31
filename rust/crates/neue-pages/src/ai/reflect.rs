@@ -27,7 +27,7 @@ const LASTS: i64 = 10_000;
 /// The conversations left since they were last looked at, and those being read back.
 #[derive(Default)]
 pub(super) struct Reflections {
-    left: Vec<(AiSession, ReadBack)>,
+    left: Vec<ReadBack>,
     under_way: Vec<(Work<Vec<MemoryChange>>, Ends)>,
 }
 
@@ -35,7 +35,7 @@ impl Reflections {
     /// `session` was on screen and is left, `about` a deck or web at its last message.
     pub(super) fn left(&mut self, session: &AiSession, about: Option<Stood>) {
         if reflection::due(session) {
-            self.left.push((session.clone(), ReadBack(about)));
+            self.left.push(ReadBack { about, session: Arc::new(session.clone()) });
         }
     }
 
@@ -88,8 +88,8 @@ pub(super) fn hear(ai: &mut AiState, app: &mut App) -> bool {
         ai.reflections.end();
         return false;
     }
-    for (session, back) in std::mem::take(&mut ai.reflections.left) {
-        begins(ai, app, session, back);
+    for back in std::mem::take(&mut ai.reflections.left) {
+        begins(ai, app, back);
     }
     let mut any = false;
     let mut goes_on = Vec::new();
@@ -130,7 +130,8 @@ fn may_be_read_back(app: &mut App, root: &DataRoot, session: &AiSession) -> bool
     true
 }
 
-fn begins(ai: &mut AiState, app: &mut App, session: AiSession, back: ReadBack) {
+fn begins(ai: &mut AiState, app: &mut App, back: ReadBack) {
+    let session = AiSession::clone(&back.session);
     let prefs = app.settings().ai.clone();
     let on = prefs.connection().filter(|c| session.connection.as_deref() == Some(&c.id)).cloned();
     let (Some(connection), Some(models), Some(root)) = (on, app.models.clone(), app.folder.clone()) else { return };

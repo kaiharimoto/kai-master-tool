@@ -146,7 +146,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
 /// message, never what is open by now, and none where that is not known or gone since. A deck put in a web since has its notes
 /// there.
 fn target_now(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> {
-    let Some(ReadBack(stood)) = desk.caller.read_back.clone() else { return target(desk, scope, id) };
+    let Some(ReadBack { about: stood, .. }) = desk.caller.read_back.clone() else { return target(desk, scope, id) };
     if id.is_some() || matches!(scope, "user" | "agent") {
         return target(desk, scope, id);
     }
@@ -324,7 +324,7 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     };
     let in_web = scope == "deck" && kind == MemoryKind::Web;
     let entry = text.map(|t| {
-        let stood = desk.caller.read_back.as_ref().and_then(|back| back.0.as_ref());
+        let stood = desk.caller.read_back.as_ref().and_then(|back| back.about.as_ref());
         let name = stood.map_or(&desk.app.builder.name, |stood| &stood.deck_name);
         if in_web && !t.starts_with('[') { format!("[{name}] {t}") } else { t.to_string() }
     });

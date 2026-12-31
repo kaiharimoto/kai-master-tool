@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::Asked;
-use neue_core::ai::chat::{Activity, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse};
+use neue_core::ai::chat::{Activity, AiSession, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse};
 use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::claim_scope;
 use neue_core::ai::crew::crew_log;
@@ -22,10 +22,12 @@ use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
+use neue_core::ai::memory::reflection;
 use neue_core::ai::question_tools;
 use neue_core::ai::questions::cards;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
+use neue_core::ai::web::one_line;
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
@@ -304,6 +306,20 @@ impl Host {
         if let Some(agent) = j.agent().cloned() {
             return self.agents(app, j, spec, &agent);
         }
+        // A conversation read back once it is over: with the memory tools alone, out of sight, and whatever the panel is on by now.
+        if let Some(back) = j.caller.read_back.clone() {
+            if !reflection::TOOLS.contains(&name) {
+                return no(reflection::refusal(name));
+            }
+            if j.input.get(BROKEN_ARGS).is_some() {
+                return no(broken(name));
+            }
+            if let Some(why) = tool_spec::problem(spec, &j.input) {
+                return no(why);
+            }
+            self.rooted(app, j, spec, &back.session.id);
+            return self.permit(app, j, spec);
+        }
         if self.is_aside()
             && let Some(why) = Self::beside(spec)
         {
@@ -384,16 +400,22 @@ impl Host {
         self.talk.working = Some(line);
         self.talk.tool = Some(spec.name.clone());
         j.shown = true;
-        let Some(id) = self.talk.session.as_ref().map(|s| s.id.clone()) else { return };
+        if let Some(id) = self.talk.session.as_ref().map(|s| s.id.clone()) {
+            self.rooted(app, j, spec, &id);
+        }
+    }
+
+    /// A call of the conversation called `id`: a write of a profiled crew's root is marked for its crew's review.
+    fn rooted(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec, id: &str) {
         if j.caller.operator.is_none()
             && !run_profile::PROOF_TOOLS.contains(&spec.name.as_str())
-            && self.crews.profile_of(&id).is_some()
+            && self.crews.profile_of(id).is_some()
             && writes(spec, &j.input)
         {
             let claimed = self.claim_needs(app, &spec.name, j);
             j.needs = Some(review_targets::resources(&spec.name, &j.input, claimed)).filter(|needs| !needs.is_empty());
         }
-        j.root = Some(id);
+        j.root = Some(id.to_string());
     }
 
     /// An agent of a crew, in a context of its own: its role's tools alone, whatever the panel is doing.
@@ -528,7 +550,12 @@ impl Host {
         let input = Some(&j.input);
         let studying = j.caller.study.is_some();
         let prefs = app.settings().ai.clone();
-        let ran = self.talk.run_connection.as_ref().or_else(|| prefs.connection());
+        // One read back goes by the connection it was held on, as its own request does.
+        let ran = match &j.caller.read_back {
+            Some(back) => prefs.connections.iter().find(|c| Some(&c.id) == back.session.connection.as_ref()),
+            None => self.talk.run_connection.as_ref(),
+        };
+        let ran = ran.or_else(|| prefs.connection());
         // Each with its limit as it is now too, so one the person lowers while a run goes on holds from then.
         let ran = ran.map(|on| held_now(on, &prefs));
         let agents = j.caller.agent.as_ref().and_then(|a| a.connection.as_ref()).map(|on| held_now(on, &prefs));
@@ -547,7 +574,7 @@ impl Host {
         let crew = match &j.caller.agent {
             Some(agent) => Some(agent.crew.clone()),
             None if studying => None,
-            None => self.talk.session.as_ref().map(|s| s.id.clone()),
+            None => j.caller.speaks_in(&self.talk).map(|s| s.id.clone()),
         };
         // Stricter than the person's settings, never looser. A proof the app computes is never a profile's to block.
         let proves = run_profile::PROOF_TOOLS.contains(&spec.name.as_str());
@@ -579,7 +606,7 @@ impl Host {
 
     /// What whoever asks has read outside the app, as its crew wrote it down; none where nobody asks.
     fn outside_of(&self, app: &App, j: &Judged) -> Option<Vec<String>> {
-        match (&j.caller.agent, &self.talk.session) {
+        match (&j.caller.agent, j.caller.speaks_in(&self.talk)) {
             (Some(agent), _) => Some(self.crews.outside_of(app, &agent.crew, &agent.task)),
             (None, Some(session)) => Some(self.crews.outside_of(app, &session.id, crew_log::ROOT)),
             (None, None) => None,
@@ -674,7 +701,10 @@ impl Host {
     fn question(&self, app: &mut App, spec: &ToolSpec, j: &Judged, tiers: &[ToolTier]) -> (String, String) {
         let deck =
             self.deck_asked(app, j).map(|name| format!(" The deck is \u{201c}{name}\u{201d}.")).unwrap_or_default();
-        asking(app, spec, &j.input, tiers, &deck)
+        let (title, detail) = asking(app, spec, &j.input, tiers, &deck);
+        // Nobody sees it at work, so its card says what it comes of, and what it would keep.
+        let of = j.caller.read_back.as_ref().map(|back| read_back_of(&back.session, &j.input));
+        (title, of.unwrap_or_default() + &detail)
     }
 
     /// `deckAsked`: the deck a change is about, by name: the call names none and it is the open one, or it names it.
@@ -1055,6 +1085,17 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
         }
         name => (format!("{name}?"), spec.description.clone()),
     })
+}
+
+/// What a card of a conversation read back says first: which it was, and the words that would be kept.
+fn read_back_of(session: &AiSession, input: &Object) -> String {
+    let title = one_line::joined(&session.title);
+    let of = if kotlin::is_blank(&title) { String::new() } else { format!(", \u{201c}{title}\u{201d}") };
+    let says = |key: &str, does: &str| {
+        given(input, key).map(|text| format!(" It would {does}: {}.", one_line::quoted(text, 300))).unwrap_or_default()
+    };
+    let does = says("old_text", "take out") + &says("text", "write");
+    format!("This comes of the chat you left{of}, read back once it was over.{does} ")
 }
 
 fn asking(app: &App, spec: &ToolSpec, input: &Object, tiers: &[ToolTier], deck: &str) -> (String, String) {
