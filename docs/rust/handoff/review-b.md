@@ -181,6 +181,11 @@
 - **B1439 on the line**: yes at `1cc5097e7c`; its commit before, `b011d5bc5f`, does not build its tests.
 - **Where they meet at their join**: `backup.rs` (`with_answers`, `with_goals`), `KEPT_IN_RUN`, and `outside_of` with `outside_here` in `tools/policy.rs`:
   both are wanted. Each wrote its kept answers without the other's, so those are made anew and no side of a clash is taken.
-- **In hand**: r67c's next commit (what the person asks for in their own turn goes before their older no) and its kept answer; then r67c's LATER 68 and 69,
-  r64b's IMPROVEMENTS 16, 13, 5, 6 and 14, and r67b-apps' IMPROVEMENTS 107, B950 and LATER 37.
+- **126 to its end** on `rust-work/r67c`: yes at `8464c33c72`, the kept answers with it.
+- **IMPROVEMENTS 5, 6, 13 and 16** on `rust-work/r64b-studying`: yes at `1dde4fe4be`, after one round on 5, 6 and 13. For later: a count that is disputed
+  is not settled by `analyze_deck`, though it prints it.
+- **LATER 68** on `rust-work/r67c`: yes at `3669c102b3`. The three answers of `swarm-keep` that differ are its own and are to be written.
+- **B1458** on `rust-work/r72a-decks`: yes at `6df38011d1`, its test run with the mend and without. B1459 is reviewer A's.
+- **Waits**: LATER 69 (`488bd58839`): an entry that the person said yes to can be reworded by Ai and still stands as their word, and one long word in
+  katakana is enough to be their words. Then r67b-apps up to `158ce63304` (IMPROVEMENTS 107, B950, B1454, LATER 37), and B1460.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
