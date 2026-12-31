@@ -312,6 +312,6 @@ pub fn card(s: &Schedule) -> String {
         out.push('\n');
     }
     out.push_str("Each run is a new conversation, while the app is open on that computer.\n");
-    out.push_str("It never goes past Settings \u{203a} Ai as they are at each run. Pause or delete it in Settings \u{203a} Ai \u{203a} Schedules.\n");
+    out.push_str("It never goes past Settings \u{203a} Assistant \u{203a} Permissions as they are at each run. Pause or delete it in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Schedules.\n");
     out + &line(BRIEF, &s.brief)
 }

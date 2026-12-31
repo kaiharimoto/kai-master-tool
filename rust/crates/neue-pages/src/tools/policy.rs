@@ -1114,6 +1114,6 @@ fn asking(app: &App, spec: &ToolSpec, input: &Object, tiers: &[ToolTier], deck: 
     };
     (
         format!("Let {} go ahead? {}", super::name(app), describe(name, input)),
-        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Ai."),
+        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Assistant \u{203a} Permissions."),
     )
 }

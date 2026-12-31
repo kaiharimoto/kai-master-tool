@@ -344,7 +344,7 @@ impl Panel<'_> {
             }
             // Chessy's name is her own: shown, and never written here.
             _ if face::chessy(self.app) => {
-                let own = "Chessy's name is her own. Switch back to Ai in Settings to rename Ai.";
+                let own = "Chessy's name is her own. Switch back to Ai in Settings \u{203a} Assistant \u{203a} Voice & teaching to rename Ai.";
                 talk::named(kit, self.app).pressing(Press::hold().tip(own, None))
             }
             _ => talk::named(kit, self.app).pressing(Press::new(NAME).caption("Rename")),
