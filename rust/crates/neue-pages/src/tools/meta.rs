@@ -478,7 +478,7 @@ fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, Strin
         let into = app.with(|webs: &mut Webs, _| webs.library().by_id(Some(web)).map(DeckWeb::named));
         let Some(into) = into else { return Ok(Answer::fail(format!("No web {web}."))) };
         let id = app.with(|webs: &mut Webs, app| -> Result<String, String> {
-            let id = webs.add(app, web, &name, &document)?;
+            let id = webs.add(app, web, &name, &document, &notes)?;
             if let Some(share) = tool_spec::int(i, "share") {
                 webs.share_from(app, web, &id, Some(share), share_source(i));
             }

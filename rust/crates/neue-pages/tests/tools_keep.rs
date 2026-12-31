@@ -3,6 +3,7 @@
 
 use neue_pages_common as common;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::window::Window;
@@ -11,8 +12,10 @@ use neue_core::ai::proposals::proposals::{self, Proposal};
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
 use neue_pages::backups;
+use neue_pages::field;
 use neue_pages::shell::PageId;
 use neue_pages::tools::{Caller, Host, apply_proposal};
+use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 
 const DECK: &str = "lanterns";
@@ -240,4 +243,35 @@ fn groups_made_anew_keep_the_order_the_person_gave_the_cards() {
     let groups = &w.hands.app.builder.groups.groups;
     assert_eq!(groups.groups.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Starters"]);
     assert_eq!(groups.fitted, order);
+}
+
+/// Where a list came from is kept with the deck wherever it goes: into the library, straight into a web, and from the library
+/// into a web. Kotlin keeps it in the first alone.
+#[test]
+fn a_list_read_from_the_site_says_so_in_a_web_too() {
+    let mut w = Window::desk(PageId::Format);
+    let page = "var deckname = \"Lantern Parade\"; var maindeckjs = '[\"900000001\",\"900000002\"]'; \
+                var extradeckjs = '[]'; var sidedeckjs = '[]';<p>Placement: 1st</p><p>Creator: A. Player</p>\
+                <p>Tournament: Regional Example \u{2013} December 1st 2026</p>";
+    field::paced_by(&mut w.hands.app, Arc::new(move |_: &str| Ok(page.to_string())), Duration::ZERO);
+    let web = w.web().id.clone();
+    let came = "From YGOPRODeck: https://ygoprodeck.com/deck/41 \u{2014} 1st of ? at Regional Example";
+    let brought = |w: &mut Window, input: &str| {
+        let before: Vec<String> = w.kept().into_iter().map(|d| d.entry.id).collect();
+        let said = asked(w, "import_ygopro_deck", input);
+        assert!(!said.is_error, "{}", said.content);
+        let new = w.kept().into_iter().find(|d| !before.contains(&d.entry.id)).expect("a deck more");
+        assert!(new.entry.notes.starts_with(came), "{input}: {:?}", new.entry.notes);
+        new.entry.id
+    };
+    let straight = brought(&mut w, &format!(r#"{{"deck_number":41,"web_id":"{web}"}}"#));
+    let own = brought(&mut w, r#"{"deck_number":41}"#);
+    let by_ai = asked(&mut w, "add_deck_to_web", &format!(r#"{{"web_id":"{web}","deck_id":"{own}"}}"#));
+    assert!(!by_ai.is_error, "{}", by_ai.content);
+    let last = w.ids().last().cloned().expect("a deck");
+    assert!(w.deck(&last).entry.notes.starts_with(came) && last != own, "{:?}", w.deck(&last).entry.notes);
+    assert!(w.ids().contains(&straight));
+    let into = |webs: &mut Webs, app: &mut neue_pages::shell::App| webs.add_from_library(app, &web, &own);
+    let copied = w.hands.app.with(into).expect("added");
+    assert!(w.deck(&copied).entry.notes.starts_with(came), "{:?}", w.deck(&copied).entry.notes);
 }
