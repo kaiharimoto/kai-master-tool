@@ -310,3 +310,18 @@ export CMAKE=$F/bin/cmake CMAKE_GENERATOR=Ninja WHISPER_DONT_GENERATE_BINDINGS=1
 cargo clippy -q --keep-going ${@:---workspace} --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
 echo "winlint-ended $?"
 ```
+
+### A Mac's, the same way
+
+A field named `_menu` that was written to fell on a Mac's lint alone, an hour into the runs of the same evening. `rustup target add aarch64-apple-darwin`, the same stand-ins, three minutes the first time and four seconds after. Seen to fall by that fault and by a planted one. `tip.sh` and `after.sh` ask it beside Windows'.
+
+```bash
+#!/bin/bash
+# maclint.sh [cargo's words for what to check]: a Mac's own lint, here. Nothing is linked, so what is written in C is stood in for by empty files.
+N=/tmp/claude-0/s/638655740331/scratchpad/lead; source $N/env.sh; cd $T/rust
+F=/home/user/fakecc; t=aarch64_apple_darwin
+export CARGO_TARGET_DIR=/home/user/store-target CC_$t=$F/cc CXX_$t=$F/cc AR_$t=$F/ar PATH=$F/bin:$PATH CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} SDKROOT=/nowhere MACOSX_DEPLOYMENT_TARGET=12.0
+export CMAKE=$F/bin/cmake CMAKE_GENERATOR=Ninja WHISPER_DONT_GENERATE_BINDINGS=1 CRATE_CC_NO_DEFAULTS=1 AWS_LC_SYS_NO_ASM=0
+cargo clippy -q --keep-going ${@:---workspace} --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+echo "maclint-ended $?"
+```
