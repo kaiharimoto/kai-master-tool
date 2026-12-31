@@ -50,7 +50,11 @@ fn put(w: &Window, path: &str, text: &str) {
 
 /// A window with `trays` in its folder, read as Ai asks one thing more of the open deck, the first.
 fn window(trays: &[Tray]) -> Window {
-    let mut w = Window::over(Form::Desk, (1280, 800), 1.0, PageId::Builder);
+    over(Form::Desk, (1280, 800), 1.0, trays)
+}
+
+fn over(form: Form, size: (i32, i32), density: f32, trays: &[Tray]) -> Window {
+    let mut w = Window::over(form, size, density, PageId::Builder);
     for (n, tray) in trays.iter().enumerate() {
         w.keep(&tray.deck_id, &format!("Lanterns {n}"), &[1, 2], None);
         put(&w, &format!("ai/{}", tray::path(&tray.deck_id)), &tray::encode(tray).expect("written"));
@@ -191,4 +195,47 @@ fn an_answer_of_long_ago_is_taken_back() {
     w.click(&name);
     assert_eq!(trays(&w)[0].get(&first).map(tray::Question::state), Some(State::Open));
     assert!(!w.has("tray:older"));
+}
+
+/// On a phone, upright, small or lying down, and with letters twice as large, a question is two taps: what to press after an answer is in sight whole, and
+/// the next question begins at its top.
+#[test]
+fn on_a_phone_a_question_is_two_taps() {
+    for (size, density) in [((1080, 2400), 3.0), ((2400, 1080), 3.0), ((720, 1280), 2.0)] {
+        for letters in [1.0, 2.0] {
+            let long = "It lost every game the other way round, and the playbook says nothing of it. ".repeat(6);
+            let why = |n: usize| if n.is_multiple_of(2) { "It lost." } else { &long };
+            let tray = (0..5).fold(Tray::of("deck-0"), |tray, n| asked(&tray, claim(0, n), why(n), n + 1).0);
+            let mut w = over(Form::Phone { tall: size.1 > size.0 }, size, density, &[tray]);
+            w.hands.app.font_scale = letters;
+            w.settled();
+            w.tap("ai:tray");
+            for n in 0..6 {
+                let on = format!("{size:?} at {letters}, {n}");
+                assert_eq!(w.hands.app.scrolled("scroll:dialog:0"), 0, "{on}");
+                let called = |w: &Window, of: &str| {
+                    let names = w.hands.page.presses();
+                    names.into_iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with(of))
+                };
+                let whole = |w: &Window, name: &str| w.hands.page.press_at(name) == w.hands.page.whole(name);
+                for of in ["tray:later:", "tray:no:", "tray:yes:"] {
+                    let name = called(&w, of).unwrap_or_else(|| panic!("{on}: no {of}"));
+                    assert!(whole(&w, &name), "{on}: {of} {:?}", w.hands.page.press_at(&name));
+                }
+                w.tap(&called(&w, if n % 2 == 0 { "tray:yes:" } else { "tray:no:" }).expect("there"));
+                w.settled();
+                if n < 5 {
+                    assert!(
+                        w.has("tray:next") && whole(&w, "tray:next"),
+                        "{on}: {:?}",
+                        w.hands.page.press_at("tray:next")
+                    );
+                    w.tap("tray:next");
+                    w.settled();
+                }
+            }
+            let left = trays(&w)[0].open().len();
+            assert_eq!(left, 0, "{size:?} at {letters}");
+        }
+    }
 }
