@@ -1533,9 +1533,10 @@ fn the_deck(app: &mut App) -> String {
 #[ignore = "begun by the week, on a clock of its own"]
 fn an_opening_of_the_week() {
     let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(MODELS)) else { return };
+    // Before it opens: a run that is due may begin before this thread goes on.
+    let opened = crate::talk::now();
     let mut app = App::opens(&DataRoot::open_at(Path::new(&folder)).expect("its folder"), &at);
     let scene = std::env::var(SCENE).unwrap_or_default();
-    let opened = crate::talk::now();
     for does in scene.split(' ') {
         match does {
             // The week's one conversation, begun or gone on with.
