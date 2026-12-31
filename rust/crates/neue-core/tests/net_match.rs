@@ -4,8 +4,11 @@
 use std::collections::BTreeSet;
 
 use neue_core::duel::lounge::lounge_match::MatchScore;
-use neue_core::duel::net::duel_wire::{self, Next, Played, Wire};
+use neue_core::duel::net::asked::Asked;
+use neue_core::duel::net::duel_wire::{self, Next, Played, Update, Wire};
 use neue_core::duel::net::net_match::{self, Ended, NetMatch};
+use neue_core::duel::state::DuelState;
+use neue_core::duel::view::DuelView;
 use neue_core::kotlinx::constant;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -347,4 +350,33 @@ fn a_name_from_the_network_is_quoted_to_ai() {
     );
     assert!(!names[0].contains('\n') && names[1] == "River Clock", "{names:?}");
     assert_ne!(net_match::logged(5, 1), net_match::logged(5, 2));
+    assert_eq!(net_match::plain(" Robin\n of \u{202e}Ash "), "Robin of Ash");
+    assert!(net_match::plain("\u{200b}\n").is_empty() && net_match::plain(&"a".repeat(500)).len() <= 60);
+}
+
+/// A take-back is asked once at a table as it stands. In another game the same length of log is another table.
+#[test]
+fn a_move_of_the_next_game_may_be_asked_back() {
+    let table = |cursor: i32, game: i32| {
+        let view = DuelView::of(&DuelState::default(), None, 0).expect("a view");
+        Wire::Update(Update {
+            cursor,
+            view,
+            lines: Vec::new(),
+            waiting_for: None,
+            take_back_from: None,
+            heard: None,
+            unmade: None,
+            deck: None,
+            score: None,
+            game: Some(game),
+        })
+    };
+    let mut asks = Asked::default();
+    asks.hears(&table(5, 1));
+    assert!(asks.takes_back() && !asks.takes_back());
+    asks.hears(&table(5, 1));
+    assert!(!asks.takes_back());
+    asks.hears(&table(5, 2));
+    assert!(asks.takes_back());
 }

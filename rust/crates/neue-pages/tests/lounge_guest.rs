@@ -687,7 +687,7 @@ fn what_is_pressed_again_over_a_slow_line_is_done_once() {
     }
     assert_eq!(b.sent("takeback"), 1, "{:?}", b.asked);
     // Given back, and another move made: the log is as long as it was, and that one is asked back too.
-    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(false, true));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
     b.runs(&mut t);
     mine(&mut b, DuelAction::Lp(Lp { seat: 1, delta: -700, set: None }));
@@ -1134,7 +1134,7 @@ fn a_phone_has_the_table_and_its_log() {
     let drawn = |b: &Browser| b.duels().state().unwrap().seats[0].hand.len();
     let was = drawn(&b);
     intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
-    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(true, false));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
     b.runs(&mut t);
     assert!(drawn(&b) == was + 1 && b.says("Ash asks to take back their last move"), "{:?}", b.said());
@@ -1177,7 +1177,7 @@ fn a_take_back_is_the_others_to_answer_and_what_waits_is_said_once() {
     b.hands.dispatch(Input::Key("z", true, false, false));
     b.runs(&mut t);
     assert!(!b.says("asks to take back"), "the one who asked is not asked: {:?}", b.said());
-    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(false, true));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
     b.runs(&mut t);
     assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), drawn - 1);
@@ -1349,7 +1349,7 @@ fn a_deck_that_is_still_being_changed_is_not_checked() {
 fn a_page_the_host_let_go_of_leaves_the_table_and_says_why() {
     let (mut t, door, mut b, ash) = dealt(DESK);
     roll(&mut t, &mut b, &ash);
-    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack::new(true, false));
     intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
     b.runs(&mut t);

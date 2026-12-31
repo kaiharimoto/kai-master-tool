@@ -448,7 +448,7 @@ fn a_move_is_taken_back_only_by_the_others_word_and_everyone_reads_the_log_again
     l.does(who, vec![DuelAction::Lp(Lp { seat, delta: -700, set: None })]);
     l.does(other, vec![DuelAction::Chat(Chats { seat: 1 - seat, text: "sure?".into() })]);
     let life = |l: &Lounge| l.game().state.seat(seat).unwrap().lp;
-    let take = |ask, yes| LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask, yes }) });
+    let take = |ask, yes| LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(ask, yes)) });
     l.say(who, &take(true, false));
     assert_eq!(l.last(other, update).take_back_from, Some(seat));
     l.took(who);
@@ -490,8 +490,8 @@ fn an_end_stands_a_while_before_it_is_written_down_and_a_slip_is_taken_back() {
     assert!(words(&mut l).iter().any(|w| w.contains("take it back within 10 seconds: Ctrl Z, or /undo in the log")));
     l.wait(5);
     assert!(l.host.results.is_empty());
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     l.wait(60);
     assert!(l.host.results.is_empty(), "it never ended");
     l.does(MIRA, vec![life(1, 0)]);
@@ -671,8 +671,8 @@ fn a_move_whose_answer_was_lost_is_known_by_its_number() {
     };
     asks(&mut l, 2, life(0, 7000));
     // Undone while they were away.
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     assert_eq!(l.game().state.seats[0].lp, 8000);
     assert_eq!(again(&mut l), (Some(2), None));
     // Refused, and nobody read why.
@@ -716,14 +716,14 @@ fn a_move_the_other_has_passed_on_is_taken_back_with_the_pass() {
     l.does(ASH, vec![DuelAction::ChainAdd(link)]);
     l.does(MIRA, vec![DuelAction::Answer(Answer { seat: 1, respond: false })]);
     assert_eq!(l.game().state.chain.len(), 1);
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     assert!(l.game().state.chain.is_empty());
     // Not past a move of theirs, though they answered too.
     l.does(ASH, vec![life(0, 7000)]);
     l.does(MIRA, vec![life(1, 7000)]);
-    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
-    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(true, false)) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack::new(false, true)) }));
     assert_eq!(l.game().state.seats[0].lp, 7000);
 }
 

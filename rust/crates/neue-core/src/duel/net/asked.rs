@@ -32,6 +32,8 @@ pub struct Asked {
     waits: Vec<(i32, Vec<DuelAction>)>,
     /// The table a move was last asked to be taken back at, by its cursor.
     back_at: Option<i32>,
+    /// Which game that table was of: in the next, a log as long is another table.
+    game: Option<i32>,
     seen: Option<i32>,
     /// The line is another since the last thing was asked, and the host has not said yet what it had heard.
     back: bool,
@@ -83,6 +85,9 @@ impl Asked {
                 }
                 // A move taken back and another made leave the log as long as it was.
                 self.back_at = self.back_at.filter(|at| *at == u.cursor);
+                if std::mem::replace(&mut self.game, u.game) != u.game {
+                    self.back_at = None;
+                }
                 (self.seen, self.heard) = (Some(u.cursor), u.heard.map(|h| h.max(self.heard.unwrap_or(0))));
                 // A page opened anew counts on from what was heard of the one before it.
                 self.seq = self.seq.max(self.heard.unwrap_or(0));

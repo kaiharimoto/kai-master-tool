@@ -22,8 +22,8 @@ use neue_core::duel::net::duel_wire::{
     self, Hello, Intent, Line, Refused, Rejected, SetWindows, TakeBack, Update, Welcome, Wire,
 };
 use neue_core::duel::net::hello_gate::HelloGate;
-use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
+use neue_core::duel::net::{net_match, net_replay};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::state::{Attack, PileKind};
@@ -614,6 +614,12 @@ impl Duels {
                     self.net.say(&Wire::Refused(Refused { seq: intent.seq, reason }));
                 }
             }
+            // What is about the game before is not about this one.
+            Wire::TakeBack(said) if !self.net.games.is_on(said.game) => {
+                if said.ask {
+                    self.net.say(&Wire::Refused(Refused { seq: 0, reason: duel_host::MOVED_ON.into() }));
+                }
+            }
             Wire::TakeBack(asked) if asked.ask => {
                 let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
                 if look::behind(g) {
@@ -665,7 +671,11 @@ impl Duels {
         }
         self.net.greeted = true;
         self.net.guest_windows.clone_from(&hello.windows);
-        let guest = duel_host::guest_seat(hello);
+        let guest = duel_host::guest_seat(&Hello {
+            name: net_match::plain(&hello.name),
+            deck_name: net_match::plain(&hello.deck_name),
+            ..hello.clone()
+        });
         let peer = guest.name.clone();
         if !back {
             let Some(mine) = self.net.host_seat.clone() else { return };
@@ -706,6 +716,9 @@ impl Duels {
         let Some(g) = &self.game else { return Ok(()) };
         if !self.is_theirs(g) {
             return Err("The host has put another duel on the table".into());
+        }
+        if !self.net.games.is_on(intent.game) {
+            return Err(duel_host::MOVED_ON.into());
         }
         let actions = duel_host::resolve(&g.state, 1, g.header.seed, &intent.actions(), intent.deck.as_deref())?;
         let late = duel_host::late(g, 1, &actions, intent.seen).map_err(|thrown| thrown.what.to_string())?;
@@ -821,7 +834,13 @@ impl Duels {
         let cursor = g.cursor;
         match sent {
             Ok(update) => {
-                self.net.say(&Wire::Update(Update { heard: Some(self.net.heard), deck, score, ..update }));
+                self.net.say(&Wire::Update(Update {
+                    heard: Some(self.net.heard),
+                    deck,
+                    score,
+                    game: self.net.games.game(),
+                    ..update
+                }));
                 self.net.sent_to = cursor;
             }
             Err(thrown) => self.unsaid.push(format!("The other player was not sent the table: {}", thrown.what)),
@@ -997,7 +1016,7 @@ impl Duels {
                     self.unsaid.push(format!("Your seat could not be kept, should the app close: {why}"));
                 }
                 self.net.token = Some(welcome.token);
-                let named = Some(welcome.host_name).filter(|n| !kotlin::is_blank(n));
+                let named = Some(net_match::plain(&welcome.host_name)).filter(|n| !kotlin::is_blank(n));
                 let peer = named.unwrap_or_else(|| "Host".to_string());
                 self.net.status = Some(format!("Playing {peer} over the network"));
                 self.net.peer = Some(peer);
@@ -1036,7 +1055,7 @@ impl Duels {
                 return;
             }
         }
-        if !self.in_room() && self.net.games.told(w.score.as_ref()) {
+        if !self.in_room() && self.net.games.told(w.score.as_ref(), w.game) {
             self.lets_go_of_the_last();
         }
         self.told_of_the_deck(&w, &header);
@@ -1080,11 +1099,12 @@ impl Duels {
             self.problem = Some("Not connected to the table".into());
             return false;
         }
-        let Some(intent) = self.net.asks.intent(actions, self.net.force_next, self.net.deck.names()) else {
+        let Some(mut intent) = self.net.asks.intent(actions, self.net.force_next, self.net.deck.names()) else {
             self.problem = Some(asked::ON_ITS_WAY.into());
             return false;
         };
         self.net.force_next = false;
+        intent.game = self.net.games.game();
         self.net.say(&Wire::Intent(intent));
         true
     }
@@ -1103,7 +1123,8 @@ impl Duels {
         match self.net.role {
             Some(Role::Guest) => {
                 if self.net.asks.takes_back() {
-                    self.net.say(&Wire::TakeBack(TakeBack { ask: true, yes: false }));
+                    let asks = TakeBack { game: self.net.games.game(), ..TakeBack::new(true, false) };
+                    self.net.say(&Wire::TakeBack(asks));
                 }
             }
             Some(Role::Host) if self.game.as_ref().is_some_and(look::behind) => {
@@ -1131,7 +1152,10 @@ impl Duels {
                 let reason = format!("{host} would rather you did not take it back");
                 self.net.say(&Wire::Refused(Refused { seq: 0, reason }));
             }
-            Some(Role::Guest) => self.net.say(&Wire::TakeBack(TakeBack { ask: false, yes })),
+            Some(Role::Guest) => {
+                let says = TakeBack { game: self.net.games.game(), ..TakeBack::new(false, yes) };
+                self.net.say(&Wire::TakeBack(says));
+            }
             None => {}
         }
     }

@@ -257,9 +257,15 @@ pub fn as_told(mut games: Vec<TestGame>) -> Vec<TestGame> {
     games
 }
 
+/// A name another device sent, as this one shows and keeps it: one line, with nothing in it that cannot be seen.
+#[must_use]
+pub fn plain(name: &str) -> String {
+    one_line::flat(name, duel_host::MAX_NAME)
+}
+
 /// The deck the other player says they played, as one plain line; none for a name with nothing in it.
 #[must_use]
 pub fn named(says: &Played) -> Option<String> {
-    let name = one_line::flat(&says.name, duel_host::MAX_NAME);
+    let name = plain(&says.name);
     (!name.is_empty()).then_some(name)
 }
