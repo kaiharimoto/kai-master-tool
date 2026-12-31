@@ -340,6 +340,7 @@ impl Desk {
         *self = Desk { last_click: self.last_click.take(), ..Desk::default() };
         (state.carry, state.hovered, state.pointed) = (None, None, None);
         state.sizing.rest();
+        state.opening.get_mut().rest();
     }
 
     /// The page come back to with the pointer already over it, where it may be still: the wheel turns what is under it.
@@ -685,6 +686,7 @@ impl Desk {
         };
         outcome.redraw |= state.dock.step(time) | self.carried_past(state, view, time);
         outcome.redraw |= state.sizing.step(state.prefs.deck_zoom, time);
+        outcome.redraw |= state.opening.get_mut().step(time);
         outcome
     }
 
@@ -711,9 +713,9 @@ impl Desk {
     }
 
     /// Whether something of the page is on its way, and the next frame is wanted: the dock to its stop, the deck to
-    /// the size the wheel gave it, or one a carried card scrolls.
+    /// the size the wheel gave it, the groups' gaps open or shut, or one a carried card scrolls.
     pub(crate) fn moving(&self, state: &BuilderState) -> bool {
-        state.dock.moving() || state.sizing.moving() || self.at_edge
+        state.dock.moving() || state.sizing.moving() || state.opening.borrow().moving() || self.at_edge
     }
 
     /// A press held still for the hold: once, then it is spent.

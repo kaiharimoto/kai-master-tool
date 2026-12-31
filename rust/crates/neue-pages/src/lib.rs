@@ -116,6 +116,7 @@ pub mod menus;
 pub mod motion;
 pub mod nights;
 pub mod offline;
+mod opening;
 pub mod operator;
 pub mod own_art;
 pub mod pages;
