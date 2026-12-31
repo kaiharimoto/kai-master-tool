@@ -110,7 +110,10 @@ fn a_match_is_played_at_one_table() {
 
     // The other way round, and who chooses lets the other begin.
     loses(&mut t, 0);
-    assert!(t.window.says("1\u{2013}1, game 3 of 3") && t.window.says("Player 1's deck is sided: 2 out, 2 in"));
+    assert!(
+        t.window.says("1\u{2013}1, game 3 of 3")
+            && t.window.says("Player 1's deck is sided: 2 out, 2 in, by its plan for going second")
+    );
     t.click("duel:match:first:1");
     // What was sided by hand is what the board opens on, and no plan again.
     t.click("duel:match:side");
@@ -263,4 +266,102 @@ fn a_match_at_one_table_as_it_is_seen() {
     let phone = (1080, 2400);
     seen(table(), (1920, 1080), "desk");
     seen(Table::bare(neue_pages::builder::Form::Phone { tall: true }, phone, 2.625), phone, "phone");
+}
+
+/// The first deck with a plan for each turn; how it stands, and whose main it is dealt.
+fn with_both_plans() -> (Table, [Deck; 2], [SidePlan; 2]) {
+    let (t, decks, second) = seated(table());
+    let first =
+        SidePlan { out: decks[0].main[3..4].to_vec(), into: decks[0].side[2..].to_vec(), ..SidePlan::default() };
+    let across = Matchup {
+        id: "m".into(),
+        name: NAMES[1].into(),
+        deck_id: Some("d1".into()),
+        first: first.clone(),
+        second: second.clone(),
+        ..Matchup::default()
+    };
+    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![across] });
+    let library = t.window.hands.app.library.as_deref().expect("a library");
+    neue_store::decks::save(library, "d0", NAMES[0], &decks[0], siding.as_ref(), "", 2).expect("kept");
+    (t, decks, [first, second])
+}
+
+/// A plan laid out is for a turn: whoever goes the other way round gets the plan for that, as it is chosen and as the next game ends.
+#[test]
+fn a_plan_follows_the_turn_it_is_for() {
+    let (mut t, decks, plans) = with_both_plans();
+    loses(&mut t, 1);
+    assert!(t.window.says("Player 1's deck has a plan for going second here"), "{:?}", t.window.said());
+    t.click("duel:match:side");
+    t.key("escape");
+    assert!(
+        t.window.says("Player 1's deck is sided: 2 out, 2 in, by its plan for going second"),
+        "{:?}",
+        t.window.said()
+    );
+    t.click("duel:match:first:1");
+    assert!(
+        t.window.says("Player 1's deck is sided: 1 out, 1 in, by its plan for going first"),
+        "{:?}",
+        t.window.said()
+    );
+    t.click("duel:match:next");
+    t.still();
+    assert_eq!((t.state().active, main_of(&t, 0)), (0, sided(&decks[0], &plans[0])));
+    // Into the third the same way, with nothing pressed: who lost goes first, and that is the other player.
+    loses(&mut t, 1);
+    t.click("duel:match:next");
+    t.still();
+    // That was the match; the second one again, and a deck changed by hand since is left alone.
+    assert!(!t.window.mentions("of 3"));
+    loses(&mut t, 1);
+    assert!(t.window.says("Player 1's deck has a plan for going second here") && !t.window.mentions("is sided"));
+    t.click("duel:match:side");
+    t.click("lounge:pile:0:9");
+    t.click("lounge:pile:2:0");
+    t.key("escape");
+    let hand =
+        |t: &Table| t.window.said().iter().any(|w| w.starts_with("Player 1's deck is sided") && !w.contains("plan"));
+    assert!(hand(&t));
+    t.click("duel:match:first:1");
+    assert!(hand(&t));
+}
+
+/// As a game ends the next one's turn is another, and the plan with it; one pressed for the other turn on purpose stays.
+#[test]
+fn a_plan_pressed_on_purpose_stays() {
+    let (mut t, decks, plans) = with_both_plans();
+    loses(&mut t, 1);
+    t.click("duel:match:side");
+    t.click("lounge:side:done");
+    t.still();
+    assert_eq!(main_of(&t, 0), sided(&decks[0], &plans[1]));
+    loses(&mut t, 0);
+    assert!(
+        t.window.says("Player 1's deck is sided: 1 out, 1 in, by its plan for going first"),
+        "{:?}",
+        t.window.said()
+    );
+    t.click("duel:match:side");
+    t.click("duel:siding:plan:1");
+    t.key("escape");
+    for way in ["1", "0"] {
+        t.click(&format!("duel:match:first:{way}"));
+        assert!(t.window.says("Player 1's deck is sided: 2 out, 2 in, by its plan for going second"), "{way}");
+    }
+}
+
+/// A duel with one seat in it, as a table of long ago may have, has no match, and ends as it did.
+#[test]
+fn a_duel_of_one_seat_ends_quietly() {
+    let mut t = Table::desk();
+    let mut header = t.duel().game.as_ref().expect("a game").header.clone();
+    header.seats.truncate(1);
+    header.id = "alone".into();
+    t.duels(|d, app| d.start(app, &header));
+    loses(&mut t, 0);
+    t.window.hands.dispatch(neue_pages::desk::Input::Tick);
+    t.still();
+    assert!(t.window.mentions("conceded") && !t.window.has("duel:match:next"), "{:?}", t.window.said());
 }
