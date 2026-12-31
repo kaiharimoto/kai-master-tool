@@ -25,7 +25,10 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
   - Settings' row *Licences* names three fonts and says nothing of the rest, nor where the file is. To say more there is a thing a person sees.
   - The Kotlin app ships the same four fonts, and `app/neue/licenses` has the words of two others alone. Not mine to touch.
   - A friend's browser is handed the Lounge's page without the notices. One link on it to the file would do.
-- **Next.** Reviewer B's word on LATER 73 and 75 and on the notices.
+- **For kai's week, on the line's tip and not the joined tree: B1525 (`fc6e16c5ad`) and B1526 (`9130ac7dfc`).** The line was merged in here so
+  that they could be pushed: take the two, never the merge. A new note with something to read goes by `App::note_lasting`. A crew
+  schedule's own refusals still go after 6 seconds (Kotlin 10): they share one path with words that are no warnings.
+- **Next.** Critic A's word on B1525 and B1526, reviewer B's on LATER 73 and 75 and on the notices. Then nothing: both jobs are done.
 
 # Before the joined tree
 
