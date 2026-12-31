@@ -2982,3 +2982,49 @@ fn the_terminal_is_typed_in_by_the_keys_alone() {
     let last = world(&mut w, |x, _| x.terminal.last().expect("a line").text.clone());
     assert!(heard.iter().any(|said| said.ends_with(&last)), "{heard:?}, {last:?}");
 }
+
+/// A window opened by a key has the keys, the Terminal on its line; one put away gives them to the next, and the last to its icon. Never
+/// one a hand opened, one that Ai brings, or one that comes while something is being written (B1616).
+#[test]
+fn a_window_opened_by_a_key_has_the_keys() {
+    let on = |w: &Window| w.hands.shell.reads_on(&w.hands.app, &w.hands.page).unwrap_or_default();
+    let mut w = desk();
+    w.alt("3");
+    w.settled();
+    assert_eq!((on(&w).as_str(), w.hands.shell.field(&w.hands.app)), ("world:field:prompt", Some("")));
+    // Nothing is written in it yet, and the next window has them too.
+    w.alt("1");
+    w.settled();
+    assert!(w.hands.shell.field(&w.hands.app).is_none() && on(&w) != "world:field:prompt", "{}", on(&w));
+    w.alt("1");
+    w.settled();
+    w.typed("ls");
+    // What is being written has the keys whatever opens.
+    w.alt("1");
+    w.settled();
+    assert_eq!((front(&mut w).as_deref(), w.hands.shell.field(&w.hands.app)), (Some("files"), Some("ls")));
+    w.key("escape");
+    w.alt("1");
+    w.settled();
+    assert_eq!(front(&mut w).as_deref(), Some("terminal"), "put down again");
+    assert_eq!(on(&w), "world:field:prompt", "the next in front");
+    w.key("escape");
+    w.alt("3");
+    w.settled();
+    assert_eq!((front(&mut w), on(&w)), (None, "world:icon:terminal".to_string()));
+    w.alt("1");
+    w.settled();
+    let file = on(&w);
+    let (room, at) = (w.hands.page.press_at("world:win:files"), w.hands.page.press_at(&file));
+    let (room, at) = (room.expect("the window"), at.expect("something in it"));
+    assert!(at[0] >= room[0] && at[1] > room[1] + 20.0 && at[3] <= room[3], "{file}");
+    // Ai's window, and one a pointer opened.
+    let mut w = desk();
+    world(&mut w, |x, app| x.arrive_now(app, &BuiltInApp::Terminal.app(), &AiDoes::Run("a.js".into())));
+    w.settled();
+    assert_eq!((on(&w).as_str(), w.hands.app.keys_on.is_none()), ("", true));
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Terminal]);
+    w.settled();
+    assert_eq!(on(&w), "");
+}

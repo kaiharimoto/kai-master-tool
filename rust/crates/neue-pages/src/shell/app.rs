@@ -188,6 +188,10 @@ pub struct App {
     pub listened: bool,
     /// What it is told of that the keys are not on.
     pub aloud: Aloud,
+    /// Whether what is done now is done by a key, and not by a hand, a thread or Ai.
+    pub by_key: bool,
+    /// The control a page puts the keys on once it is laid out, by its name, and whether it is a field.
+    pub keys_on: Option<(String, bool)>,
     /// Zen's clock and its hands.
     pub zen: Zen,
     /// The phone's preview, while it is open (`NeueState.preview`).
@@ -316,6 +320,8 @@ impl App {
         builder.lists = Lists::of(&settings);
         App {
             listened: false,
+            by_key: false,
+            keys_on: None,
             aloud: Aloud::default(),
             zen: Zen::on(builder.zen.clone()),
             builder,
