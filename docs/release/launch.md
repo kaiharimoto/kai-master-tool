@@ -35,6 +35,7 @@
 | ☑ | The app says what it asks for by itself, in the setup and in Settings, and no large picture is fetched without a yes |
 | ☑ | A privacy page and terms, up and true to what the app does. A robot watches at every release that it asks for nothing more |
 | ☑ | The doors attacked, each on the app while it ran: the phone's, Claude's at the desk, the Lounge's |
+| ☑ | Everything that reads what comes from outside was handed damaged words, 284 million of them over three hours, and its doors on the network 420,000 damaged requests. Nothing fell, and nothing was let in |
 | ☑ | Notices of 386 packages, in the installers for Windows, the Mac and Linux |
 | ☑ | A release refuses itself where a test fell, and what others wrote for it is held to one version |
 | ☐ | The notices in the APK too, and opened from *Licences* in Settings, with Yugipedia (CC BY-SA 4.0) named there. The session for the notices has it |
