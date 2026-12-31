@@ -275,6 +275,17 @@ fn a_blocks_own_links_go_where_they_say() {
     assert_eq!((html.matches(link).count(), html.contains("javascript:alert")), (3, false));
 }
 
+/// Whatever is in an address, nothing of it closes the string that it stands in.
+#[test]
+fn an_address_in_a_print_is_only_an_address() {
+    let mut doc = PdfDocument::new(None, "Made up", "Nobody");
+    let page = doc.page(200.0, 100.0);
+    doc.draw_on(page).web((10.0, 20.0, 30.0, 40.0), "https://guides.example/caf\u{e9}) /Launch (\\x\n");
+    let made = doc.write();
+    let text = String::from_utf8_lossy(&made);
+    assert!(text.contains("/Rect [10 40 40 80] /Border [0 0 0] /A << /S /URI /URI (https://guides.example/caf%C3%A9%29%20/Launch%20%28%5Cx%0A) >> >>"));
+}
+
 /// A heading over several chapters stands once in the contents, above the first of them.
 #[test]
 fn the_contents_have_the_headings_over_the_chapters() {
