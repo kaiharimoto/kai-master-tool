@@ -11,6 +11,7 @@ use common::window::Window;
 use neue_core::ai::chat::SESSION_JSON;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
+use neue_core::start::start_steps::StartStep;
 use neue_kit::reader::{Does, Said, What};
 use neue_pages::ai::run::Told;
 use neue_pages::builder::Form;
@@ -494,4 +495,24 @@ fn an_event_that_is_made_is_said() {
     let mut w = Walker::over(PageId::Prep, FORMS[0]);
     w.press("New event");
     assert_eq!(w.said(), ["New event, a fortnight out."]);
+}
+
+/// What a dialog says as it opens is what it is for: the first start its question and not first the list of its steps (B1514), and the
+/// help its sentence and not every key there is (B1511), which are lists to be gone into.
+#[test]
+fn a_long_dialog_says_what_it_is_for() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    let says = |w: &Walker| {
+        let dialogs: Vec<String> = w.told().iter().filter(|s| s.what == What::Dialog).map(Said::words).collect();
+        dialogs.last().cloned().expect("a dialog")
+    };
+    w.0.hands.app.run(DeskAction::Help);
+    w.0.settled();
+    assert!(says(&w).ends_with("reaches every shortcut by name."), "{}", says(&w));
+    assert!(w.hears("Command palette"), "each key is there to be read");
+    w.key("escape");
+    neue_pages::start::show(&mut w.0.hands.app, StartStep::ENTRIES.to_vec(), 0);
+    w.0.settled();
+    let said = says(&w);
+    assert!(said.contains("1 of 11. ") && said.contains("Light or dark. ") && !said.contains("Offline art"), "{said}");
 }

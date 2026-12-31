@@ -104,7 +104,9 @@ impl Dialog for Help {
                 true,
             ));
         }
-        Some(Node::column(kit.px(24.0), Bias::START, tables).outside(vec![
+        // A list to be gone into: the dialog says what it is for, and not every key there is.
+        let keys = Is::a(What::List).called("Keys and gestures");
+        Some(Node::column(kit.px(24.0), Bias::START, tables).is(keys).outside(vec![
             Modifier::Named(SCROLL.into()),
             Modifier::HeightIn(0, kit.px(TALL)),
             Modifier::Padding(0, 0, kit.px(BAR), 0),
