@@ -74,6 +74,15 @@ fn deck_of(resource: &str) -> &str {
     }
 }
 
+/// How many of the writes of the crew `of` wait here as a question of the tray.
+pub(crate) fn asked(app: &App, of: &str) -> usize {
+    let mine = |trays: &super::Trays| {
+        let open = trays.all.iter().flat_map(|one| super::mine(app, one));
+        open.filter(|q| q.does.as_ref().is_some_and(|d| d.kind == KIND) && data(q).is_some_and(|d| d.of == of)).count()
+    };
+    app.held::<super::Trays>().map_or(0, mine)
+}
+
 /// What a write is known by from now until it is decided.
 fn key(w: &CrewWrite) -> String {
     sha256::hex_text(&kotlinx::encode(w, &JSON).unwrap_or_default())

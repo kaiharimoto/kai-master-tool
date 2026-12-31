@@ -48,6 +48,9 @@ pub struct Kept {
     pub nights: Option<Read>,
     /// How long reading them takes.
     pub takes: std::time::Duration,
+    /// What waits for the person because it read outside the app, by its conversation, on the desk of that name.
+    pub outside: Vec<(String, Vec<CrewWrite>)>,
+    pub desk: Option<String>,
 }
 
 #[derive(Clone, Default)]
@@ -144,6 +147,18 @@ impl Engine for Acts {
 
     fn reviewed(&self) -> u64 {
         self.at(|kept| kept.reviewed)
+    }
+
+    fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.at(|kept| kept.outside.clone())
+    }
+
+    fn desk(&self) -> Option<String> {
+        self.at(|kept| kept.desk.clone())
+    }
+
+    fn names_desk(&self) -> Option<String> {
+        self.at(|kept| kept.desk.clone())
     }
 
     fn restore(&self, of: &str) {
