@@ -691,7 +691,7 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
         assert!(all.contains(row), "{row} in:\n{all}");
     }
     let settings = view(&mut h, r#"{"kind":"setting"}"#);
-    assert!(settings.contains("duel.aiStrength") && settings.contains("by Claude, for kai"), "{settings}");
+    assert!(settings.contains("duel.aiStrength") && settings.contains("by Claude, for the owner"), "{settings}");
 
     // Keeping the draft kai held.
     h.law(names::CREW, r#"{"op":"keep","campaign":"camp-law","n":1}"#, "ai/swarm/camp-law/journal.jsonl #1");
@@ -858,7 +858,7 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
 fn the_labs_door_is_open_to_a_look_and_held_by_the_lock_for_the_rest() {
     let mut h = Seat::new();
     h.ai(&["anthropic"]);
-    assert!(h.ok(names::LAB, r#"{"op":"status"}"#).contains("kai has not allowed trials"));
+    assert!(h.ok(names::LAB, r#"{"op":"status"}"#).contains("Trials are not allowed on this computer yet"));
     assert!(h.no(names::LAB, r#"{"op":"pick","trial":"paper"}"#).starts_with("No op pick"));
     let variant = r#"{"op":"write_variant","text":"{\"id\":\"short\",\"why\":\"A shorter brief.\"}"}"#;
     h.ai_says(1, "It is done, and here is why.");
