@@ -1,11 +1,13 @@
 //! What Ai wrote into its memory by itself after a chat, found again later (LATER 40): the file beside each memory file ([`remembered`]),
 //! and each change of it taken back.
 
+use std::time::UNIX_EPOCH;
+
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::memory::memory_review::MemoryChange;
 use neue_core::ai::memory::remembered::{self, Mark, Marks};
 
-use super::memory::on_disk;
+use super::memory::{self, on_disk};
 use super::review;
 use crate::shell::App;
 use crate::tools::files;
@@ -18,13 +20,20 @@ fn entries(app: &App, path: &str) -> Result<Vec<String>, String> {
     Ok(on_disk(root, path)?.map(|text| ai_memory::parse(&text).entries).unwrap_or_default())
 }
 
+/// When the memory file at `path` was last written here; nothing settles where that is not known.
+fn written(app: &App, path: &str) -> i64 {
+    let at = app.folder.as_ref().and_then(|root| root.stamp(&memory::place(path)).ok());
+    let since = at.and_then(|(_, at)| at.duration_since(UNIX_EPOCH).ok());
+    since.and_then(|since| i64::try_from(since.as_millis()).ok()).unwrap_or(i64::MIN)
+}
+
 /// `changes`, written after the chat called `chat` at `at`, marked beside their files.
 pub(super) fn keep(app: &App, changes: &[MemoryChange], chat: &str, at: i64) -> Result<(), String> {
     for change in changes {
         let held = remembered::path(&change.path);
         let marks = files::known_as(app, &held, remembered::read)?;
         let mut marks = marks.with(remembered::of(change, chat, at));
-        marks.settle(&entries(app, &change.path)?);
+        marks.settle(&entries(app, &change.path)?, written(app, &change.path));
         files::write(app, &held, &remembered::write(&marks).map_err(|why| why.what)?)?;
     }
     Ok(())
@@ -37,7 +46,7 @@ pub(super) fn standing(app: &App, path: &str) -> Vec<Standing> {
     let marks = changed(app, path, |marks| {
         // A file that cannot be read says nothing of what stands in it.
         if let Ok(there) = &there {
-            marks.settle(there);
+            marks.settle(there, written(app, path));
         }
     });
     let there = there.unwrap_or_default();

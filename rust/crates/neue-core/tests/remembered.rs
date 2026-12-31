@@ -47,7 +47,10 @@ fn one_that_is_over_stays_over_on_every_device() {
     let wrote = remembered::of(&change(&["Plays on Fridays."], &[]), "one", 7);
     let mut marks = Marks::default().with(took).with(wrote);
     let before = remembered::write(&marks).expect("written");
-    marks.settle(&entries(&["Likes ponds.", "Plays on Fridays, late."]));
+    let there = entries(&["Likes ponds.", "Plays on Fridays, late."]);
+    marks.settle(&there, 5);
+    assert!(!marks.marks.iter().any(|m| m.over), "the memory they are of is not here yet");
+    marks.settle(&there, 7);
     assert!(marks.marks.iter().all(|m| m.over && m.took.is_empty() && m.wrote.is_empty()), "{marks:?}");
     let after = remembered::write(&marks).expect("written");
     assert!(!after.contains("ponds"), "it holds their words no longer");
