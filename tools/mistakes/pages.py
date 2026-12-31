@@ -6,6 +6,7 @@
   pages.py show                              each one that got through
 
 MISTAKES_CRATE=neue-ai does the same to another crate, against its own tests.
+MISTAKES_TESTS=study,lab before `build` has these tests alone built and asked: the pages' tests all together take some 15 GB.
 """
 import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys, threading
 
@@ -118,7 +119,8 @@ def build(paths, since):
         open(src + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)
-        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', '--tests']), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
+        those = [a for t in filter(None, os.environ.get('MISTAKES_TESTS', '').split(',')) for a in ('--test', t)] or ['--tests']
+        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', *those]), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
         if r.returncode == 0 and not checking:
             open(OUT + '/tests', 'w').write('\n'.join(programs(r.stdout)))
             print(f"built: {len(open(OUT + '/skip').read().split())} of them do not compile and are left out")
