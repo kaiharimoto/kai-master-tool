@@ -18,8 +18,8 @@ const CANCEL: &str = "ai:campaign:day-cancel";
 const SAVE: &str = "ai:campaign:day-save";
 
 const ABOUT: &str = "At that amount nothing new is asked, the units at work are cut and go on from their drafts, and the next day it goes on by \
-                     itself. Answers on their way are still paid for. What has no price the app knows is not counted, a plan\u{2019}s answers \
-                     too, and that is said.";
+                     itself. Answers on their way are still paid for. A plan\u{2019}s answers are not counted, and what has no price the app knows \
+                     is not either: that is said beside the day\u{2019}s spending.";
 
 /// The switch, and beneath it the sum.
 #[derive(Default)]
@@ -54,7 +54,8 @@ impl Amount {
 
     pub fn shown(&self, kit: &Kit) -> Vec<Node> {
         let press = Press::new(ON).caption(if self.on { "Turn off" } else { "Turn on" });
-        let mut parts = vec![kit.toggle(self.on, "Stop for the day at an amount", true).pressing(press)];
+        let toggle = kit.toggle(self.on, "Stop for the day at an amount", true).pressing(press);
+        let mut parts = vec![toggle.outside(vec![kit.flush_start()])];
         if self.on {
             let (said, caret) = parts::written(self.writing.as_ref(), SUM, &self.sum);
             let field = kit.field_typed(said, None, "Dollars a day", caret, None);
