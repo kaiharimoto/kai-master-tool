@@ -296,6 +296,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("world/*/desk.json", &["tabs", "tabs", "id"], &[r#""t1""#]),
     ("BoardLibrary.decode", &["keys"], &["1"]),
     ("InboxMessage.ai", &["from"], &[r#""ai:w""#]),
+    // One of several alone is sent as itself, and a sample's list has one.
+    (
+        "RemoteFeed.decode",
+        &["asks", "parts"],
+        &["[]", r#"[{"deck":"d","deckName":"D","title":"one"},{"deck":"d","deckName":"D","title":"two"}]"#],
+    ),
 ];
 
 /// The fields no document of a kind holds set, by how they begin.
