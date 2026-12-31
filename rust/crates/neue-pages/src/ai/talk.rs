@@ -355,7 +355,7 @@ impl Talk<'_> {
             Entry::Line { summary, is_error } => (2, summary, is_error).hash(&mut key),
             Entry::Thought(text) => (3, text, self.unfolded(text, false), self.hides()).hash(&mut key),
             Entry::Proposed(p) => {
-                let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id));
+                let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id), self.ai.beside.get(&p.id));
                 (4, &p.id, &p.state, &p.title, said).hash(&mut key);
             }
             Entry::Request(offer) => (6, &offer.id, self.became(offer)).hash(&mut key),
@@ -659,6 +659,12 @@ impl Talk<'_> {
         parts.extend(p.expect.iter().map(|e| kit.words(&proposals::expect_words(e), false, false)));
         if !p.evidence.is_empty() {
             parts.push(kit.words(&format!("From: {}", p.evidence.join(" \u{b7} ")), false, true));
+        }
+        if let Some((noes, unlike)) = self.ai.beside.get(&p.id) {
+            parts.push(kit.label("You said no before", false));
+            parts.extend(noes.iter().map(|words| kit.words(words, false, false)));
+            parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
+            parts.push(kit.words(unlike, false, false));
         }
         match p.state.as_str() {
             APPLIED => {

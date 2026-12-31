@@ -491,3 +491,115 @@ fn only_the_persons_own_controls_answer() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert_eq!(met, [true, true, true, true, true, false, true, false, true, true, true, true]);
 }
+
+/// The deck of the window's own cards, three of the first and two of the second, open on the builder; and their names.
+fn with_cards() -> (Window, String, String) {
+    let mut w = desk();
+    let cards = w.hands.app.builder.cards.clone();
+    let main = |c: &&neue_core::model::card::Card| !c.is_extra_deck();
+    let of: Vec<_> = cards.cards().iter().filter(main).take(2).collect();
+    let main = [&of[0], &of[0], &of[0], &of[1], &of[1]].map(|c| c.id).to_vec();
+    w.hands.app.builder.deck = neue_core::model::deck::Deck { main, ..neue_core::model::deck::Deck::default() };
+    w.settled();
+    (w, of[0].name.clone(), of[1].name.clone())
+}
+
+fn cuts(card: &str, n: i32) -> String {
+    format!(r#"[{{"op":"remove","card":"{card}","count":{n}}}]"#)
+}
+
+fn about(claim: &str, ops: &str) -> String {
+    format!(r#"{{"claim":"{claim}","why":"It is slow.","changes":"The deck.","ops":{ops}}}"#)
+}
+
+fn proposes(w: &mut Window, ops: &str, unlike: &str) -> ToolResult {
+    let input = format!(r#"{{"title":"One less","ops":{ops},"why":"It is slow. (judgment)","unlike":"{unlike}"}}"#);
+    call(w, "deck_propose", &input, Caller::default)
+}
+
+/// A no to a change of the deck holds for that change in any words, and no card is made of it; and a yes changes no deck.
+#[test]
+fn a_no_to_a_change_of_the_deck_holds_for_it_in_any_words_and_on_a_card() {
+    let (mut w, one, two) = with_cards();
+    let said = asks(&mut w, &about(&format!("{one} should be at two"), &cuts(&one, 1)));
+    assert!(!said.is_error, "{}", said.content);
+    // While it waits there is no card of it either.
+    let card = proposes(&mut w, &cuts(&one, 1), "");
+    assert!(card.is_error && card.content.contains("waits for them as a question already"), "{}", card.content);
+    w.click("ai:tray");
+    assert!(w.mentions(&format!("Out of the main deck: 1 {one}")) && w.mentions("Apply is yours"), "{:?}", w.said());
+    press(&mut w, "tray:no:");
+    w.click("tray:close");
+    let again = asks(&mut w, &about("Two do the work of three here", &cuts(&one, 1)));
+    assert!(again.content.starts_with("The person has answered that."), "{}", again.content);
+    let card = proposes(&mut w, &cuts(&one, 1), "Another reason");
+    assert!(card.is_error && card.content.contains("they have said no to that very change"), "{}", card.content);
+    // The other card's is another change, and a yes to it is the person's word alone.
+    assert!(!asks(&mut w, &about("Fewer of the other", &cuts(&two, 1))).is_error);
+    let deck = w.hands.app.builder.deck.clone();
+    w.click("ai:tray");
+    press(&mut w, "tray:yes:");
+    assert!(!w.mentions("Do it now") && !w.mentions("could not be"), "{:?}", w.said());
+    assert_eq!((states(&w), w.hands.app.builder.deck == deck), (vec![State::No, State::Yes], true));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    assert!(root.read("ai/run/questions.json").is_err(), "nothing is left to be done for it");
+    let card = proposes(&mut w, &cuts(&two, 1), "");
+    assert!(!card.is_error, "{}", card.content);
+    // Ops that do not hold are no question.
+    let said = asks(&mut w, &about("One that is not there", &cuts("Made-up Nothing At All", 1)));
+    assert!(said.is_error, "{}", said.content);
+}
+
+/// A no in words binds nothing: what is new about its card is asked and proposed, and the person sees their no beside it.
+#[test]
+fn a_no_in_words_stands_beside_a_question_and_a_card_about_the_same_card() {
+    let (mut w, one, _) = with_cards();
+    asks(&mut w, &other(&format!("One {one} should go out of the deck")));
+    w.click("ai:tray");
+    w.click("tray:why");
+    w.typed("I like three");
+    press(&mut w, "tray:no:");
+    w.click("tray:close");
+    let said = asks(&mut w, &other(&format!("Do we need all of the {one}s?")));
+    assert!(!said.is_error && said.content.contains("They see beside it"), "{}", said.content);
+    w.click("ai:tray");
+    let no = format!(
+        "\u{201c}One {one} should go out of the deck\u{201d} \u{2014} you said no: \u{201c}I like three\u{201d}"
+    );
+    for words in ["Like it, asked before", &no, "How this is another", "It did not say."] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    w.click("tray:close");
+    // The card of the very change is made all the same, with the no and Ai's silence on it.
+    let card = proposes(&mut w, &cuts(&one, 1), "");
+    assert!(!card.is_error && card.content.contains("The card shows what they have said no to"), "{}", card.content);
+    let shows = |w: &mut Window, content: &str| {
+        let part = |more: serde_json::Value| serde_json::json!({ "role": "USER", "at": 0, "parts": [more] });
+        let told = part(
+            serde_json::json!({ "type": "tool_result", "id": "t", "name": "deck_propose", "content": content, "summary": "It" }),
+        );
+        let of = serde_json::json!({ "id": "a", "createdAt": 0, "updatedAt": 0, "connection": "c1", "turns": [told] });
+        common::ai::show(w, neue_core::kotlinx::decode(&of.to_string(), &chat::SESSION_JSON).expect("a session"));
+        w.settled();
+    };
+    shows(&mut w, &card.content);
+    for words in ["You said no before", &no, "How this is another", "It did not say.", "Apply"] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    // Said once more with its word, it is the same card.
+    let more = proposes(&mut w, &cuts(&one, 1), "Three jam\\nthe hand");
+    assert!(!more.is_error && !more.content.contains("did not say"), "{}", more.content);
+    shows(&mut w, &card.content);
+    assert!(w.mentions("Three jam the hand") && !w.mentions("It did not say."), "{:?}", w.said());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let book = String::from_utf8(root.read(&format!("ai/proposals/{DECK}.json")).expect("kept")).expect("text");
+    assert_eq!(book.matches("\"prop-").count(), 1, "{book}");
+    // A no that is taken back stands beside nothing.
+    let kept_no = kept(&w).all().next().expect("the no").id.clone();
+    w.click("ai:tray");
+    w.click("tray:answered");
+    press(&mut w, &format!("tray:back:{kept_no}"));
+    w.click("tray:close");
+    shows(&mut w, &card.content);
+    assert!(!w.mentions("You said no before"), "{:?}", w.said());
+}

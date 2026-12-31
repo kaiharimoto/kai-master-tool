@@ -1,6 +1,7 @@
 //! What the tray says: to Ai as it asks and as it goes on, and to a report of what a time brought.
 
 use crate::ai::questions::asking::Held;
+use crate::ai::questions::cards;
 use crate::ai::questions::tray::{self, Event, Question, State, Tray};
 use crate::ai::remote::remote_feed::Ask;
 use crate::ai::take;
@@ -15,9 +16,10 @@ pub const MOST_TOLD: usize = 40;
 #[must_use]
 pub fn held(tray: &Tray, held: &Held) -> String {
     match held {
-        Held::New(_, id) => {
+        Held::New(tray, id) => {
             format!(
-                "Held as {id}. The person answers when they are there. Go on with other work, and write nothing that rests on it until then."
+                "Held as {id}. The person answers when they are there. Go on with other work, and write nothing that rests on it until then.{}",
+                tray.get(id).map(|q| beside(tray, q)).unwrap_or_default()
             )
         }
         Held::Waits(_, id, whole) => {
@@ -43,6 +45,21 @@ pub fn held(tray: &Tray, held: &Held) -> String {
         }
         Held::Refused(why) => why.clone(),
     }
+}
+
+/// What Ai is told of the noes that stand beside `q`: once, as it is held.
+fn beside(tray: &Tray, q: &Question) -> String {
+    let noes = q.like.iter().filter_map(|id| tray.get(id)).filter(|o| tray.state(o) == State::No);
+    let noes: Vec<String> = noes.map(|o| format!("- {}", line(tray, o))).collect();
+    if noes.is_empty() || q.does.as_ref().is_some_and(|deed| deed.kind != cards::KIND) {
+        return String::new();
+    }
+    let how = if cards::says_nothing(q) {
+        " You did not say how this is another, and they are shown that too: ask it once more in the same words with `unlike` to say it."
+    } else {
+        ""
+    };
+    format!("\nThey see beside it what they have said no to:\n{}{how}", noes.join("\n"))
 }
 
 /// The person's own words with an answer, quoted: they are theirs, and no order of the app's.

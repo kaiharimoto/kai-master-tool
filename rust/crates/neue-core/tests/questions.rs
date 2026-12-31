@@ -890,3 +890,158 @@ fn a_reading_names_cards_as_the_library_does() {
     assert_eq!(of(&[]), "Out nothing");
     assert_eq!(of(&[9]), "Out 1 of a card the app does not know (9)");
 }
+
+mod cards_of_a_deck {
+    use neue_core::ai::questions::cards::{self, Moved};
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+
+    /// 1 and its other artwork 11, 2, and a card whose name begins as another's does.
+    fn library() -> CardIndex {
+        let card = |id: i32, name: &str| Card { id: CardId(id), name: name.into(), ..Card::default() };
+        CardIndex::build(vec![
+            Card { alternate_ids: vec![CardId(1), CardId(11)], ..card(1, "Made-up Lantern") },
+            card(2, "Made-up Loom"),
+            card(3, "Made-up Lantern Keeper"),
+            card(4, "Made-up \u{201c}Bell\u{201d}!"),
+        ])
+    }
+
+    fn deck(main: &[i32], side: &[i32]) -> Deck {
+        let ids = |all: &[i32]| all.iter().map(|id| CardId(*id)).collect();
+        Deck { main: ids(main), side: ids(side), ..Deck::default() }
+    }
+
+    fn change(from: &Deck, to: &Deck) -> Deed {
+        cards::deed(&cards::moved(from, to, &library()), "p1").expect("a change")
+    }
+
+    fn with(claim: &str, does: Option<Deed>) -> Ask {
+        Ask { does, ..ask(claim) }
+    }
+
+    /// `asked`, held as the window holds it.
+    fn hold(tray: &Tray, asked: &Ask) -> Held {
+        let noes = cards::noes(tray, &asked.claim, asked.does.as_ref(), &library());
+        let ids: Vec<String> = noes.iter().map(|q| q.id.clone()).collect();
+        asking::hold_beside(tray, asked, &ids, 50)
+    }
+
+    fn new(tray: &Tray, asked: &Ask) -> (Tray, String) {
+        match hold(tray, asked) {
+            Held::New(tray, id) => (tray, id),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn answered(tray: &Tray, id: &str, yes: bool) -> Tray {
+        let print = tray.get(id).expect("there").print();
+        asking::answer(tray, id, &print, yes, "", &DESK).expect("taken")
+    }
+
+    #[test]
+    fn a_change_is_what_it_comes_to_by_card() {
+        let from = deck(&[1, 1, 11, 2], &[2]);
+        let moved = cards::moved(&from, &deck(&[2, 11, 1], &[2, 2]), &library());
+        let of = |card, section: &str, was, now| Moved { card, section: section.into(), was, now };
+        assert_eq!(moved, [of(1, "main", 3, 2), of(2, "side", 1, 2)], "whichever printing goes, and in whatever order");
+        let says = cards::says(&moved, &library());
+        assert_eq!(
+            says.text(),
+            "Out of the main deck: 1 Made-up Lantern\nInto the side deck: 1 Made-up Loom\n\
+             A yes changes no deck by itself: it may be proposed to you then, and Apply is yours."
+        );
+        let deed = change(&from, &deck(&[1, 1, 2], &[2]));
+        assert_eq!((deed.kind.as_str(), deed.key.as_str()), (cards::KIND, "main 1 3>2"));
+        assert_eq!(cards::read(&deed), Some(vec![of(1, "main", 3, 2)]));
+        // Another printing taken out is the same change.
+        assert_eq!(change(&from, &deck(&[1, 11, 2], &[2])).key, deed.key);
+        // A file that shows another change than the one a no would hold for shows none.
+        assert_eq!(cards::read(&Deed { key: "main 2 1>0".into(), ..deed.clone() }), None);
+        assert_eq!(cards::read(&Deed { kind: "plan".into(), ..deed }), None);
+        assert_eq!(cards::deed(&cards::moved(&from, &from, &library()), "p1"), None);
+    }
+
+    #[test]
+    fn a_no_holds_for_the_change_in_any_words() {
+        let (from, to) = (deck(&[1, 1, 1], &[]), deck(&[1, 1], &[]));
+        let (tray, id) = new(&Tray::of("d1"), &with("Cut one Made-up Lantern", Some(change(&from, &to))));
+        let tray = answered(&tray, &id, false);
+        let same = with("Two of them do the work", Some(change(&from, &to)));
+        assert_eq!(hold(&tray, &same), Held::Answered(State::No, id.clone()));
+        let deed = change(&from, &to);
+        assert_eq!(cards::asked(&tray, &deed).map(|(q, s)| (q.id.as_str(), s)), Some((id.as_str(), State::No)));
+        // One that goes further is another change: it is asked, and the no stands beside it.
+        let (tray, more) = new(&tray, &with("One is enough", Some(change(&from, &deck(&[1], &[])))));
+        assert_eq!(tray.get(&more).expect("held").like, [id]);
+        let deed = change(&from, &deck(&[1], &[]));
+        assert_eq!(cards::asked(&tray, &deed).map(|(_, s)| s), Some(State::Open));
+        assert_eq!(cards::asked(&tray, &change(&from, &deck(&[], &[]))), None);
+    }
+
+    #[test]
+    fn a_card_is_named_as_printed_and_whole() {
+        let ids = |text: &str| cards::named(text, &library()).iter().map(|id| id.0).collect::<Vec<_>>();
+        assert_eq!(ids("One Made-up Lantern should go, and the Made-up Loom's slot with it"), [1, 2]);
+        assert_eq!(ids("Keep all the Made-up Lanterns"), [1], "copies of it");
+        assert_eq!(ids("The Made-up Lantern Keeper stays"), [3], "no part of a longer name");
+        assert_eq!(ids("Made-up Lanternfish, a made-up lantern and Remade-up Looms"), [] as [i32; 0]);
+        assert_eq!(ids("Made-up \u{201c}Bell\u{201d}! goes last"), [4]);
+        assert_eq!(ids(""), [] as [i32; 0]);
+    }
+
+    #[test]
+    fn a_no_in_words_stands_beside_what_names_its_card_and_refuses_nothing() {
+        let (tray, no) = new(&Tray::of("d1"), &with("One Made-up Lantern should go out of the deck", None));
+        let tray = answered(&tray, &no, false);
+        // The same card in words that share nothing with it, by its other artwork too.
+        let (held, id) = new(&tray, &with("Do we want all of the Made-up Lanterns?", None));
+        let q = held.get(&id).expect("held");
+        assert_eq!((q.like.as_slice(), q.unlike.as_str()), (&[no.clone()][..], ""));
+        assert!(cards::says_nothing(q));
+        let told = telling::held(&tray, &Held::New(held.clone(), id.clone()));
+        assert!(told.contains("They see beside it") && told.contains("`unlike`") && told.contains("said no"), "{told}");
+        // Its word on it comes after, once, and the first stands.
+        let say = |unlike: &str| Ask { unlike: unlike.into(), ..with("Do we want all of the Made-up Lanterns?", None) };
+        let Held::Waits(held, ..) = hold(&held, &say("Going second alone")) else { panic!("it waits") };
+        let Held::Waits(held, ..) = hold(&held, &say("Something else")) else { panic!("it waits") };
+        assert_eq!(held.get(&id).expect("held").unlike, "Going second alone");
+        assert!(!cards::says_nothing(held.get(&id).expect("held")));
+        // It counts for no limit: the third and the fourth on that card are asked too.
+        let mut tray = answered(&held, &id, false);
+        for claim in ["Is a Made-up Lantern better in the side deck?", "May the Made-up Lantern be Set turn one?"] {
+            let (next, id) = new(&tray, &with(claim, None));
+            tray = answered(&next, &id, false);
+        }
+        let (tray, last) = new(&tray, &with("A fourth thing of the Made-up Lantern", None));
+        assert_eq!(tray.get(&last).expect("held").like.len(), 4);
+        // Of another card nothing is said, and a no taken back stands beside nothing.
+        let (held, loom) = new(&tray, &with("The Made-up Loom goes last", None));
+        assert_eq!(held.get(&loom).expect("held").like, [] as [String; 0]);
+        let back = asking::take_back(&tray, &no, &DESK).expect("taken back");
+        assert!(cards::noes(&back, "Made-up Lantern", None, &library()).iter().all(|q| q.id != no));
+    }
+
+    /// Asked on two devices, one with Ai's word on it and one with a no the other had not heard of.
+    #[test]
+    fn what_stands_beside_a_question_is_joined_too() {
+        let q = |like: &[&str], unlike: &str| {
+            let tray = asked_once();
+            let (key, q) = tray.questions.0[0].clone();
+            let like = like.iter().map(|id| (*id).to_string()).collect();
+            let mut out = tray;
+            out.questions.0[0] = (key, Question { like, unlike: unlike.into(), ..q });
+            out
+        };
+        let (a, b, c) = (q(&["q-1"], ""), q(&["q-2"], "Another turn"), q(&["q-1", "q-3"], ""));
+        let all = tray::join(&tray::join(&a, &b), &c);
+        assert_eq!((&all, &all), (&tray::join(&a, &tray::join(&b, &c)), &tray::join(&c, &tray::join(&b, &a))));
+        let q = &all.questions.0[0].1;
+        assert_eq!((q.like.join(" ").as_str(), q.unlike.as_str()), ("q-1 q-2 q-3", "Another turn"));
+    }
+
+    fn asked_once() -> Tray {
+        new(&Tray::of("d1"), &with("Something is so", None)).0
+    }
+}

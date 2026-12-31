@@ -497,6 +497,14 @@ device it is theirs to press.
 **A yes counts for what was shown**, by its print, wherever more is brought: then it is asked again, with what is new. A no counts whatever is found. The
 person's last word is in the print, so a letter that comes twice is taken once.
 
+**A change of the deck's cards** (`cards.rs`; the lead's word, 31 December): `hold_question` takes `ops`, as `edit_deck` does. The app works out what they come to, by card and
+section against the deck as it is, and that is the change's key: a no holds for it in any words. A yes to it changes no deck; Ai may propose it then, and Apply is the
+person's. `deck_propose` asks the tray first: a no to the very change, or a question of it that waits, and no card is made.
+
+**A no in words alone binds nothing by itself.** Where a new question or a proposal is about a card that an earlier no is about (its printed name whole, an *s* after it
+allowed; by card, so another artwork is the same), it is made all the same and the no stands beside it, on the proposal's card too, with Ai's word on how it is another
+(`unlike`, asked for once; empty, it says *It did not say*). It counts for nothing in the two noes. A proposal keeps this in `beside`, which Kotlin reads past and drops as it writes.
+
 **A no is never asked again**: the same words in other signs or capitals, with words put to them or left out, or the same change under any words. *Not*, *no*
 and the like make a claim another. Another change of the same thing is held with the no beside it; after two noes, for one list of the deck, no more.
 A claim in quite other words with no change to compare is another question to the code: only Ai's word and the person see that it is not.
