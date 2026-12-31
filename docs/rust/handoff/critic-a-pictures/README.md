@@ -35,6 +35,8 @@ alone, 69 in all. The rest were judged by their box and their words.
 5. *Could*: *Start a swarm* says "It asks in the Questions tray" (`ai/crew/start.rs:484`); no place on the screen is called that.
 6. *Could*: on a phone some dialogs fade the tabs and the page's name (`duel/library`, `records`, `host`, `join`) and others leave them
    (`duel/combos`, `shootout/hands`, `shootout/trust`). Each is as Kotlin had it or as was chosen, but side by side they are two looks.
+   **Which is right**, asked by the lead: the whole window fades, tabs and page's name too, on a phone, because what stays bright looks as if it could be pressed, and
+   while a dialog fills a phone its *Done* is the one way on.
 7. *Could*: a day and an hour stand in some (`prep/plan-phone`, `decks/versions-phone`, the World's), so they move each time they are drawn.
 
 Looked for and not found: a sentence cut that was whole before, one over another, a box too small for its words. In `ai/crew.png` the last
