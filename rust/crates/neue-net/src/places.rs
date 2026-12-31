@@ -184,7 +184,7 @@ fn agent(near: bool) -> &'static Agent {
             .allow_non_standard_methods(true)
             .timeout_connect(Some(CONNECT))
             .user_agent(crate::USER_AGENT);
-        if near { config.proxy(None).build().into() } else { config.build().into() }
+        crate::connects(if near { config.proxy(None).build() } else { config.build() })
     };
     if near { NEAR.get_or_init(made) } else { FAR.get_or_init(made) }
 }
