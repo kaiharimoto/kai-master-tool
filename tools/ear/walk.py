@@ -15,6 +15,8 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 if os.name == "nt":
     from nvda import Ear  # noqa: E402
+elif sys.platform == "darwin":
+    from voiceover import Ear  # noqa: E402
 else:
     from hear import Ear  # noqa: E402
 
@@ -64,7 +66,7 @@ def to(ear, name, most=60):
 
 def main():
     which, kept = sys.argv[1], pathlib.Path(sys.argv[2])
-    ear = Ear(kept.parent if os.name == "nt" else pathlib.Path(os.environ["EAR_SAYS"]).parent)
+    ear = Ear(kept.parent if os.name == "nt" or sys.platform == "darwin" else pathlib.Path(os.environ["EAR_SAYS"]).parent)
     model = None
     if which in ("seeded", "event"):
         model = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "answers.py"), "18765"])
