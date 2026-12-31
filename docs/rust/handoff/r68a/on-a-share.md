@@ -9,7 +9,7 @@ Kotlin opens it. A refusal protects nothing they have: it is an app without thei
 
 - `lexical.rs` refuses `\\server\share` and `\\?\UNC\...`. A mapped drive (`Z:`) is refused too, for its real path is the second (read). On Linux and a Mac a mounted share is a plain path, and is
   opened already: nobody decided that, and most of what stands below is true of it now.
-- The person reads: *"\\\\server\\..." cannot be Neue Master Tool's data folder: it is a network path*. It names no way on.
+- Until fcb8bf608a the person read: *"\\\\server\\..." cannot be Neue Master Tool's data folder: it is a network path*. 
 - An update to the Rust app ends there, and the old one is put back (read in `main.rs`, not tried). Whoever installs it by hand has no app that opens.
 - The refusal was made for the preview: `\\localhost\C$\Users\...` is a second way into Kotlin's folder, and safe Rust on Windows cannot tell that two paths are one folder. The app itself wants that
   very folder, so that reason is gone there.
@@ -27,7 +27,7 @@ Kotlin opens it. A refusal protects nothing they have: it is an app without thei
 ## The two that worry me
 
 1. **Offline Files.** Windows may keep a copy of the folder on each computer and work on that. The lock is then that computer's own, both computers open, and Windows later asks which *whole library* to
-   keep. Kotlin has the same hole. I know no way to see it from safe Rust, so it has to be said and not hidden.
+   keep. Kotlin has the same hole. I know no way to see it from safe Rust as it happens. Afterwards it can be seen: [below](#offline-files).
 2. **Waiting.** Each saved file asks for its real path several times and is waited for, and each deck saved is waited for more than once (`synchronous = EXTRA`). Every one is a journey to the server: with
    30 ms a journey, a save may take a second. Whatever of it is on the window's thread would be felt. This wants a figure before a word is promised.
 
@@ -39,13 +39,34 @@ Kotlin opens it. A refusal protects nothing they have: it is an app without thei
 - Held by another computer: today's words send the person to the taskbar of this one. Instead: *Neue is open on another computer with the same folder. Close it there first.* `neue.open` does not say which
   computer it is on, so this wants a second file beside it, for Kotlin reads that one too.
 - The drive goes away and comes back: as now.
-- Until any of this is built, the refusal alone could say more: *Neue cannot keep its data on a network drive yet. The version before this one can.*
+- Until any of this is built (fcb8bf608a): *Neue cannot keep its data on a network drive yet. Nothing was changed. Its folder: \\\\server\\...* That the version before could is left out: it would have to be
+  taken back once that one is not to be had.
+
+## Offline Files
+
+**What a person would notice.** Nothing while it happens: both computers open, both save, neither says a word. Once they meet the server again, Windows' Sync Center counts a conflict and asks which version of
+`kai_master_tool.db` and of some small files to keep, under names that mean nothing to them; many never see the question. After it, everything made on one of the two since they parted is gone from Neue: a deck, results, a
+night of Ai's. No fault is shown, for the library that is left is whole. Backups lie in the same folder under
+their time and reason, so those of both computers should come through: the lost work is most likely in the newest one the other computer made, and what is in a backup says which computer that was.
+
+**What the lock file could say.** Not `neue.lock` itself: Windows lets nobody read the bytes another program has locked, and two copies of one file are the very conflict. But a file for each computer can, for
+two computers never write the same one: `open/<a made-up id of this computer>.json` with its name, when Neue was opened there, and when it last saved. Then:
+
+- *Before*: a start that finds the lock taken says which computer has it, and since when. That is the second file the words above want.
+- *Afterwards*: with a true lock no two of those times can lie across each other. Where they do, both were open on copies of their own, which nothing else would tell. The next start says: *Neue was open on
+  this computer and on "Desk" at the same time, on 3 January from 14:10 to 15:02, each with a copy of its own. Windows keeps only one of the two libraries. If something is missing, open Settings › Data &
+  offline › Backups & restore: the backup "Desk" made then has it.*
+- *Its bounds*: it goes by two computers' clocks, so a few minutes across each other prove nothing. It says it once, afterwards, and mends nothing. A computer's name goes no further than the person's own folder:
+  not into the log, nor a report. A program that ended by force leaves its last save as its end.
+
+That is worth having on any drive that travels, not on a share alone: a folder kept by a cloud service parts in the same way.
 
 ## The work, in this order
 
-1. **A trial, before a line of the app.** A Windows runner can share a folder with itself (`New-SmbShare`, `\\localhost\...`, `net use Z:`). Try the lock from two processes, the rename over a file that
-   is open, a thousand small writes with their time, and the share taken away in the middle of a write. This wants a workflow, so it is yours to start. It shows no slow line, no other server and no
-   Offline Files.
+1. **A trial, before a line of the app.** It is written: `tools/rewrite/on-a-share.py`, and the job as text beside this page, `rust-on-a-share.yml.txt`. A Windows runner shares a folder with itself; the
+   app's own doors try the lock from two programs, the rename over a file being read and one kept open, a thousand saves with their time beside the same on its own disk, and the share taken away in the
+   middle of a save and brought back. Three faults are planted first and must be found. It shows no slow line, no other server and no Offline Files. **Tried only with a plain folder on Linux**
+   (`--pretend`): what makes the share has never run.
 2. `Lexical` learns `\\server\share` as a drive, for the app itself and not for the preview, with the wall's tests for both. `localhost\C$` stays shut for the preview.
 3. What is started *in* a folder there: `cmd.exe` cannot stand on a `\\` path, so Python, Claude Code and the like want their working folder on this computer.
 4. The words above, and the second file.

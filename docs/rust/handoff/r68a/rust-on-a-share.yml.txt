@@ -1,0 +1,47 @@
+# What a data folder on a share would hold (B1601, docs/rust/handoff/r68a/on-a-share.md), by hand alone: Windows shares a folder with itself,
+# and the app's own doors lock it, save in it a thousand times and have it taken away in the middle of a save. Made-up data; it releases
+# nothing and writes nothing to the repository.
+name: A data folder on a share
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-on-a-share-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  share:
+    name: Windows, a share of its own
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      PYTHONUTF8: '1'
+      NEUE_THROWAWAY: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+
+      - name: The lock, the rename, a thousand saves, and the share gone in the middle of one
+        run: python -I tools/rewrite/on-a-share.py --many 1000 | tee said.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: on-a-share
+          path: said.txt
+          if-no-files-found: ignore
