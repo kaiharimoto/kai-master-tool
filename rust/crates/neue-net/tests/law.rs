@@ -86,6 +86,10 @@ fn every_request_is_one_get_made_after_the_host_list() {
     assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
     let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
     assert_eq!(made, 4, "the request itself, and the three places that make it");
+    // Words alone are followed where a server sends on (B1593), and each address is looked at before it is asked.
+    assert!(body_of("pub fn text(").contains("followed(url, &mut get)"));
+    assert_eq!(src.matches("followed(url").count(), 2, "the following itself, and the words");
+    assert!(body_of("\nfn followed(").contains(".filter(|to| allowed(to))"));
     // A speech model alone is asked by an agent of its own: its four addresses, then where those lead.
     let model = body_of("pub fn model");
     assert!(
