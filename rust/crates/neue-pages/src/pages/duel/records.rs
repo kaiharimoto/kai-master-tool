@@ -113,6 +113,7 @@ impl Duels {
             return;
         }
         let game = g.clone();
+        self.follow_the_match(app);
         self.log_to_prep(app, &game, &looked.0);
         self.note_result(app, &game, &looked.0);
         self.records.looked = Some(looked);
@@ -229,7 +230,7 @@ impl Duels {
         };
         let Some(game) = duel_scores::practice(g, me, &with) else { return };
         let opening = duel_results::opening_hand(g, me).ok().filter(|hand| !hand.is_empty());
-        let game = TestGame { opening, ..game };
+        let game = TestGame { opening, game: self.game_of_the_match(g), ..game };
         // The same end looked at again; or one the person took out of Prep themselves.
         if kept.is_none() && self.logged() == id {
             return;
