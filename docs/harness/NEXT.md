@@ -93,3 +93,6 @@ as the page showed it, and builds what is not.
 | 23 | The privacy page | The lead | Up in both places |
 | 24, 25, 26 | "18 or older, or as your provider allows" where Ai is set up; help with installing goes to the public issues; the takeover's line in the guide to Ai stays | usability | 24 to build |
 | 27 | No switch for the update check now: one after the first public release | - | LATER 37's words stay as built |
+| 28 | Claude at the desk may change `model` and `effort` of a connection that is there, nothing else of it, and says so each time (IMPROVEMENTS 2; 31 December, 18:09 UTC) | r68a | To build |
+| 29 | A line in Settings: where Claude's asking is turned off. `desk_note` is no longer marked as destructive (IMPROVEMENTS 7) | r68a | To build |
+| 30 | YGOPRODeck's lists are read until they answer, and never put up. *Your site* asks before the guide of a deck that came whole from there | release-prep/security | To build; its words are shown to kai first |
