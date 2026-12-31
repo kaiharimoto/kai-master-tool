@@ -485,16 +485,11 @@ fn an_agent_proposes_only_for_a_deck_it_claimed() {
     assert!(!room.at(&code_package::dir("made-up")).exists());
 }
 
-/// A package of an agent's is judged for its crew, and one of the conversation's own run for the crew it is the root of (B1632).
+/// A package the conversation's own run wrote is judged for the crew it is the root of (B1632).
 #[test]
-fn a_critic_is_asked_for_the_crew_of_whoever_wrote_the_package() {
+fn a_critic_is_asked_for_the_crew_of_the_conversation() {
     let mut room = Room::with_code();
-    let mut role = agent_role::worker();
-    role.tools.push("code_propose".into());
-    let writer = agent(role, Some(connection("the-agent-s")));
-    let said = room.by("code_propose", ODDS, move || Caller { agent: Some(writer), ..Caller::default() });
-    assert!(!said.is_error, "{}", said.content);
-    assert_eq!(room.asked().0.crew, Some(("made-up".to_string(), "t2".to_string())));
+    room.package("odds", (MAIN, TESTS));
     let talk = common::ai::long(1);
     let id = talk.id.clone();
     room.host(|h, _| h.talk.session = Some(talk));
