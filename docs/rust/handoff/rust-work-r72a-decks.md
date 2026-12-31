@@ -240,9 +240,11 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
    `every-test.py`, nor `true-words.sh`. The whole games were empty files there.
 4. Shift M, a word in the bar; `PRESENT_MUTE` is the person's alone. A take stores nothing new: `MIC_OFF` and `MIC_ON`, as for a call.
 5. The bar wraps on an upright phone. Before it, *Stop* had no room there either once *Mute* was in.
-6. **LATER 72** is one commit in Rust alone and may be taken by itself: each picture carries the camera's own time, and is as late as it is behind the one
+6. **LATER 72** is 6e4c10f732 with 95ebd9b2f2, in Rust alone, and may be taken by itself: each picture carries the camera's own time, and is as late as it is behind the one
    that came soonest. With a real FFmpeg held still for 0.4 s: 89 of 89 kept, 35 ms apart; without it 81 of 90 and a gap of 418 ms.
 7. FFmpeg here is Ubuntu's 6.1, and the app ships 8.1.2: `neue-takes --test by_hand -- --ignored` wants a run beside that one, on each system. A real
    camera was never opened.
 8. Android's half (`Rust.java`, `TakeCamera.java`, `platform.rs`) was **not compiled**: there is no SDK here. `rust-android.yml` has to say so.
-9. A folder of pictures with no test for undrawn states (`takes`) lets one pass unseen: a small test for every folder is worth a row.
+9. **LATER 48's Decks** is e908538569, in Rust alone: on a phone lying down the search and the tags scroll away with the decks, 304 dp for them in place of 80. As it
+   opens nothing moved, and no picture did.
+10. A folder of pictures with no test for undrawn states (`takes`) lets one pass unseen: a small test for every folder is worth a row.
