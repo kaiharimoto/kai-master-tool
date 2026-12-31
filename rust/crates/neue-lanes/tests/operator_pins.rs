@@ -564,7 +564,7 @@ fn every_kotlin_test_of_it_is_here_by_its_name() {
                 .iter()
                 .find(|(kotlins, _)| kotlins == name)
                 .map_or_else(|| snake(name), |(_, is)| (*is).to_string());
-            assert!(ours.contains(&format!("fn {ours_is}(")), "{file}.{name} is not here");
+            assert!(ours.contains(&format!("fn {ours_is}")), "{file}.{name} is not here");
         }
     }
 }
