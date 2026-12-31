@@ -6,12 +6,14 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
 
 **31 December, where it stands** (LATER 24, only what changed is painted; [the form](painted-in-part.md)):
 
-- **Done, pushed**: a page that stands as it was laid out is painted only where it changed: the words by the pointer, a card's light, Ai's face, a lean. The
-  same picture to the last point: every state of 21 pages in random boxes, and twins under one random hand (`neue-pages/tests/partly.rs`).
-- **Measured** at 3840 by 2160, the middle move of the pointer, before and now: builder 19.3 to 0.5 ms, in Material 29.1 to 0.6, siding 12 to 0.8, reader 14.4 to 1.9.
-- **Whose yes**: `hunt/pages` to the form of points 1 to 5, with eight changes, all made. The code is with them to read.
-- **In hand**: whether the tests notice the six planted mistakes the twins did not.
-- **Next**: a page laid out again held to the one before it (point 6 of the form), which waits for the reader's word. Then what the table names.
+- **Done, pushed**: points 1 to 5, a page that stands as it was laid out, painted only where it changed (the words by the pointer, a card's light, Ai's face,
+  a lean); and point 6, a page laid out again, held to the one painted before it, so only what is another is painted (`97e7f45ae0`, `45325fb61b`).
+- **Held to a whole picture** by `neue-pages/tests/partly.rs` (random boxes in every state of 21 pages, twins under one random hand) and `neue-kit`'s 27 cases.
+  No stale point. The kit's, host's and app's tests and the picture tests are green with it; the whole workspace has not been run.
+- **Measured** at 3840 by 2160, the middle move, before and now: builder 16 to 19 and 0.6 ms, in Material 31 and 0.6, siding 14.7 and 0.7, reader 18 and 2.1.
+- **Whose yes**: `hunt/pages` to the code of points 1 to 5, which can join. Point 6 is with them to read; there is no yes to it yet.
+- **In hand**: a real window (X11, under Xvfb) with point 6 in it; points 1 to 5 were tried there, 60 turns and none another.
+- **Next**: what the table names: lists that scroll, the foil shown full screen, zen, a page's first frame, a duel's moves.
 - **Not tried**: a real window on Windows, a Mac or Wayland. A Mac, Android and the Lounge's page are painted whole, as before.
 - `81cccee7f2` does not build one test file by itself (`present_looks`); the commit after it does. They join together.
 
