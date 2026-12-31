@@ -112,9 +112,16 @@ pub struct Page {
     pub unread: Vec<(Place, String)>,
     /// The goals, by their deck, as they last stood.
     pub aims: Vec<(String, Aim)>,
+    /// The devices whose reports are among them and that are not this one, by their names, each once.
+    pub others: Vec<String>,
+    /// Which other device each of [`Self::aims`] is told by; none for this one's own.
+    pub told: Vec<Option<String>>,
     /// Lines of a newer version, which this one cannot say.
     pub newer: usize,
 }
+
+/// A goal as a report has it: the device's id, the deck, it, and by which other device it is told.
+type Told<'a> = (&'a str, &'a str, Aim, Option<String>);
 
 /// What became of one thing that was changed twice: none where it is as it was before both.
 fn then(first: &str, second: &str) -> Option<&'static str> {
@@ -131,6 +138,14 @@ fn then(first: &str, second: &str) -> Option<&'static str> {
 /// ([`super::taking::now`]).
 #[must_use]
 pub fn together(reports: &[&Report], now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
+    together_on(reports, None, now)
+}
+
+/// [`together`], on the device `here`: what another one says is said with that one's name. A report speaks for its own device and for no other:
+/// what one says was undone, taken out or is over moves nothing that another says.
+#[must_use]
+pub fn together_on(reports: &[&Report], here: Option<&str>, now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
+    let other = |r: &Report| here.is_some_and(|here| r.on != here).then(|| r.on_name.clone());
     let mut all: Vec<&Report> = Vec::new();
     for r in reports {
         if !all.iter().any(|a| a.id == r.id && a.deck == r.deck) {
@@ -142,6 +157,7 @@ pub fn together(reports: &[&Report], now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
         from: all.iter().map(|r| r.from).min().unwrap_or(0),
         to: all.iter().map(|r| r.to).max().unwrap_or(0),
         hidden: distinct(all.iter().flat_map(|r| r.hidden())),
+        others: distinct(all.iter().filter_map(|r| other(r))),
         unread: distinct(all.iter().flat_map(|r| r.unread.iter().map(|u| (u.from.clone(), r.on_name.clone())))),
         ..Page::default()
     };
@@ -155,21 +171,24 @@ pub fn together(reports: &[&Report], now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
     let taken_back = |r: &Report, l: &Line| {
         undone.iter().any(|(on, p, n)| (*on, &p.kind, &p.of, *n) == (r.on.as_str(), &l.from.kind, &l.from.of, l.from.n))
     };
+    // Each with its device's id: two may have one name.
+    let mut runs: Vec<(&str, &Run, &str)> = Vec::new();
+    let mut goals: Vec<Told<'_>> = Vec::new();
     for (at, r) in all.iter().enumerate() {
         for run in &r.runs {
-            page.runs.retain(|(held, on)| (&held.from, &held.log, on) != (&run.from, &run.log, &r.on_name));
-            page.runs.push((run.clone(), r.on_name.clone()));
+            runs.retain(|(on, held, _)| (*on, &held.from, &held.log) != (r.on.as_str(), &run.from, &run.log));
+            runs.push((&r.on, run, &r.on_name));
         }
         page.cost.dollars += r.cost.dollars;
         page.cost.plan = page.cost.plan.saturating_add(r.cost.plan);
         page.cost.unpriced = page.cost.unpriced.saturating_add(r.cost.unpriced);
         for aim in &r.aims {
             // How far it was before the page's first report of it, and how far it is since the last.
-            let first =
-                page.aims.iter().find(|(d, a)| *d == r.deck && a.id == aim.id).map(|(_, a)| (a.before, a.tried));
+            let is = |(on, d, a, _): &Told<'_>| *on == r.on && *d == r.deck && a.id == aim.id;
+            let first = goals.iter().find(|g| is(g)).map(|(_, _, a, _)| (a.before, a.tried));
             let (before, tried) = first.map_or((aim.before, aim.tried), |(b, t)| (b, t.saturating_add(aim.tried)));
-            page.aims.retain(|(d, a)| *d != r.deck || a.id != aim.id);
-            page.aims.push((r.deck.clone(), Aim { before, tried, ..aim.clone() }));
+            goals.retain(|g| !is(g));
+            goals.push((&r.on, &r.deck, Aim { before, tried, ..aim.clone() }, other(r)));
         }
         // What waits and what is left is as its device last said it.
         let last = !all[at + 1..].iter().any(|later| later.deck == r.deck && later.on == r.on);
@@ -185,6 +204,9 @@ pub fn together(reports: &[&Report], now: &dyn Fn(&Asked<'_>) -> Now) -> Page {
             }
         }
     }
+    page.runs = runs.into_iter().map(|(_, run, name)| (run.clone(), name.to_string())).collect();
+    page.told = goals.iter().map(|(.., by)| by.clone()).collect();
+    page.aims = goals.into_iter().map(|(_, deck, aim, _)| (deck.to_string(), aim)).collect();
     page
 }
 
@@ -208,11 +230,17 @@ impl Page {
             if line.part == WAITS && ![Now::Waits, Now::Unknown].contains(&stands()) {
                 continue;
             }
-            // A thing of a deck's is one on every device; a draft, a write and a task are of the record they stand in.
-            let own = [CHANGED, UNDONE].contains(&line.part.as_str())
-                || [TRAY, PROPOSALS, GOALS].contains(&line.from.kind.as_str());
+            // A thing of a deck's is one in every record of a device; a draft, a write and a task are of the record they stand in. What waits on
+            // every device stands once where two say the same of it.
+            let own = [CHANGED, UNDONE].contains(&line.part.as_str());
+            let shared = [TRAY, PROPOSALS, GOALS].contains(&line.from.kind.as_str());
             let same = |held: &Row| {
-                let place = own || held.on == r.on && held.line.from.of == line.from.of;
+                let ours = held.on == r.on;
+                let alike = || {
+                    held.item.as_ref().is_some_and(|i| i.name == item.name)
+                        && (&held.line.whose, held.line.outside) == (&line.whose, line.outside)
+                };
+                let place = if ours { own || shared || held.line.from.of == line.from.of } else { shared && alike() };
                 let of = (&held.deck, &held.line.part, &held.line.what) == (&r.deck, &line.part, &line.what);
                 place && of && held.item.as_ref().is_some_and(|i| i.id == item.id)
             };
@@ -316,6 +344,13 @@ fn counted<'a>(rows: impl Iterator<Item = &'a Row>) -> String {
     of.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
+/// An id as the engine makes them (`t12`), or in quotation marks where it is of any other form: a file may say what it likes.
+fn as_engines(id: &str) -> String {
+    let digits = id.strip_prefix('t').unwrap_or(id);
+    let own = (1..=9).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit());
+    if own { id.to_string() } else { one_line::quoted(id, 60) }
+}
+
 /// One of a thing, with a capital: "A line", "An agent that needs your answer".
 fn one(what: &str) -> String {
     let (one, _) = noun(what);
@@ -330,8 +365,10 @@ impl Row {
         match (self.line.part.as_str(), self.line.what.as_str()) {
             (UNSEEN, tool) => changes(tool).map_or_else(|| "Something else".to_string(), capital),
             // Its own name in the run's log.
-            (FAILED, _) => format!("Agent {}", one_line::flat(id.rsplit('/').next().unwrap_or(id), 60)),
-            (WAITS, "agent") => format!("Agent {}", one_line::flat(id, 60)),
+            (FAILED, _) => format!("Agent {}", as_engines(id.rsplit('/').next().unwrap_or(id))),
+            (WAITS, "agent") => format!("Agent {}", as_engines(id)),
+            // Many may stand in a row: each by the number its record has it under.
+            (WAITS, "write") => format!("Change {}, which read outside the app", as_engines(id)),
             (_, "front") => "The guide\u{2019}s front".to_string(),
             (_, what) if self.line.outside => format!("{}, written after reading outside the app", one(what)),
             (_, what) => one(what),
@@ -478,7 +515,10 @@ pub fn said(page: &Page) -> Vec<Said> {
     }
     let mut out: Vec<Said> = Vec::new();
     let mut say = |part: &'static str, words: String| out.push(Said { part, words });
-    page.aims.iter().for_each(|(_, a)| say(GOAL, far(a)));
+    for ((_, a), by) in page.aims.iter().zip(page.told.iter().chain(std::iter::repeat(&None))) {
+        let by = by.as_ref().map(|name| format!(" So says {}.", one_line::quoted(name, 60))).unwrap_or_default();
+        say(GOAL, format!("{}{by}", far(a)));
+    }
     if page.hidden.iter().any(|h| h == GOAL) {
         say(GOAL, "How far its goals are is not known.".to_string());
     }
@@ -528,7 +568,7 @@ pub fn said(page: &Page) -> Vec<Said> {
         .flatten(),
     );
     let next = page.aims.iter().filter(|(_, a)| !a.next.is_empty());
-    let next = next.map(|(_, a)| format!("Next for {}: {}.", quoted(&a.words), quoted(&a.next)));
+    let next = next.map(|(_, a)| format!("Next for {}: {}", quoted(&a.words), ends_with(&a.next)));
     out.extend(next.map(|words| Said { part: NEXT, words }));
     out.extend(after(SPENT, spent(page)));
     if !page.unread.is_empty() {
@@ -545,8 +585,22 @@ pub fn said(page: &Page) -> Vec<Said> {
     out
 }
 
+/// `words` in quotation marks. An apostrophe within a word stays: it closes no quotation of two marks.
 fn quoted(words: &str) -> String {
-    one_line::quoted(words, one_line::MAX)
+    let letters: Vec<char> = words.chars().collect();
+    let within = |at: usize| {
+        at > 0 && letters[at - 1].is_alphanumeric() && letters.get(at + 1).is_some_and(|c| c.is_alphanumeric())
+    };
+    let kept = |(at, c): (usize, &char)| if "'\u{2019}".contains(*c) && within(at) { '\u{2bc}' } else { *c };
+    let said = one_line::quoted(&letters.iter().enumerate().map(kept).collect::<String>(), one_line::MAX);
+    said.replace('\u{2bc}', "\u{2019}")
+}
+
+/// The same at the end of a sentence: what ends in a stop of its own has no second one.
+fn ends_with(words: &str) -> String {
+    let said = quoted(words);
+    let stopped = said.trim_end_matches('\u{201d}').ends_with(['.', '!', '?', '\u{2026}']);
+    if stopped { said } else { format!("{said}.") }
 }
 
 /// How far a goal is, in words.
@@ -556,11 +610,16 @@ fn far(a: &Aim) -> String {
         goal::CLAUDE => "Claude\u{2019}s goal for you",
         _ => "Goal",
     };
-    let words = format!("{whose}: {}.", quoted(&a.words));
+    let words = format!("{whose}: {}", ends_with(&a.words));
     let (of, proven) = (a.of.max(0), a.proven.clamp(0, a.of.max(0)));
     let much = format!("{proven} of {of} proven");
     match a.state.as_str() {
-        goal::DROPPED => return format!("{words} Given up at {much}: {}.", quoted(&a.ended)),
+        goal::DROPPED if a.ended.is_empty() => return format!("{words} Given up at {much}."),
+        // Why it is over may say how far it was.
+        goal::DROPPED if a.ended.contains(&format!("{proven} of {of}")) => {
+            return format!("{words} Given up: {}", ends_with(&a.ended));
+        }
+        goal::DROPPED => return format!("{words} Given up at {much}: {}", ends_with(&a.ended)),
         goal::MET => {
             return format!("{words} All that Ai said would prove it is there: whether it is reached is yours to say.");
         }
@@ -610,6 +669,7 @@ fn stands(run: &Run) -> String {
         OVER => "ended",
         BUDGET => "its budget ran out",
         PAUSED => "paused, until you press Go on",
+        STOPPED if run.from.kind == SWARM => "stopped",
         STOPPED => "you stopped it",
         CUT_OFF => "the app closed under it",
         _ => "how it stands is not known",

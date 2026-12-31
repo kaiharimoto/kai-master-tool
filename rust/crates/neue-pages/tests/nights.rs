@@ -15,6 +15,7 @@ use neue_core::ai::report::night::taking::{self, Crew, Here, Read, Records};
 use neue_core::ai::report::night::telling;
 use neue_core::ai::swarm::keep::draft;
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 use neue_pages::nights;
 use neue_pages::shell::PageId;
 
@@ -170,7 +171,7 @@ fn only_what_was_made_here_is_taken_back_from_here() {
     w.click("ai:nights");
     settles(&mut w);
     assert!(
-        w.mentions("The Well") && w.mentions("Its record is on that device.") && w.mentions("on Attic"),
+        w.mentions("The Well") && w.mentions("Its record is on that device.") && w.mentions("on \u{201c}Attic\u{201d}"),
         "{:?}",
         w.said()
     );
@@ -270,6 +271,47 @@ fn a_night_that_comes_meanwhile_moves_nothing() {
 }
 
 /// *Read it* opens the night that was just made, however soon it is pressed: never the one that was laid out before it.
+/// A reading that ends while nothing else moves is on the page all the same: the window is laid out again only for what says that it changed.
+#[test]
+fn what_was_read_is_on_the_page_though_nothing_else_moves() {
+    let (mut w, acts) = desk();
+    acts.at(|kept| {
+        kept.nights = Some(read(vec![("c1", 100, vec![write(1, "The Moth")], HERE)]));
+        kept.takes = std::time::Duration::from_millis(400);
+    });
+    nights::open(&mut w.hands.app);
+    w.hands.lay_out();
+    assert!(w.mentions("Reading"), "{:?}", w.said());
+    // As the window does: laid out again only where a tick says that something changed.
+    for _ in 0..400 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        if w.hands.dispatch(Input::Tick).redraw {
+            w.hands.lay_out();
+        }
+        if w.mentions("The Moth") {
+            return;
+        }
+    }
+    panic!("it stays on Reading: {:?}", w.said());
+}
+
+/// Whose word it is stands over a page that has another device's.
+#[test]
+fn a_page_with_another_devices_report_says_whose_it_is() {
+    let (mut w, acts) = desk();
+    there(&mut w, &acts, read(vec![("c1", 100, vec![write(1, "The Moth")], HERE)]));
+    nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("The app made it from its own records") && !w.mentions("came by a sync"));
+    let (mut w, acts) = desk();
+    let two = vec![("c1", 100, vec![write(1, "The Moth")], HERE), ("c2", 200, vec![write(2, "The Well")], THERE)];
+    there(&mut w, &acts, read(two));
+    nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.mentions("The app made it from its own records"), "{:?}", w.said());
+    assert!(w.mentions("Some of it came by a sync, as \u{201c}Attic\u{201d} wrote it."), "{:?}", w.said());
+}
+
 #[test]
 fn a_night_just_made_is_the_one_that_opens() {
     let (mut w, acts) = desk();

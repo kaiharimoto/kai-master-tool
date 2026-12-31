@@ -249,6 +249,36 @@ fn what_stands_in_the_folder_and_is_no_report_is_counted_and_not_shown() {
     assert_eq!((all.len(), all[0].0.as_str(), unread), (1, path.as_str(), 2));
 }
 
+/// One that calls itself this device's is so only where this device remembers having written it.
+#[test]
+fn a_report_said_to_be_made_here_is_so_only_as_it_was_written() {
+    let desk = Desk::new();
+    desk.look();
+    desk.crew("c1", "d-1", NOW + 10, true);
+    desk.at(NOW + 1_000);
+    desk.look();
+    let (path, text, report) = desk.there().pop().expect("there");
+    let named = |on: &str, to: i64| {
+        let id = night::id("d-1", on, to);
+        let other = Report { id, on: on.into(), to, ..report.clone() };
+        desk.put(&other.path(), &night::encode(&other).expect("written"));
+        other.path()
+    };
+    named(&report.on, NOW + 2_000);
+    let theirs = named("another", NOW + 3_000);
+    let read = desk.nights.read().expect("read");
+    assert_eq!(read.reports.iter().map(|(p, ..)| p.clone()).collect::<Vec<_>>(), [path.clone(), theirs.clone()]);
+    assert_eq!(read.unread, 1);
+    // Its own with a letter another is not its own; and where what it wrote does not read, none is.
+    desk.put(&path, &text.replacen("made-up", "Made-up", 1));
+    let read = desk.nights.read().expect("read");
+    assert_eq!((read.reports.len(), read.unread), (1, 2));
+    desk.put(&path, &text);
+    desk.put(own::PATH, "{");
+    let read = desk.nights.read().expect("read");
+    assert_eq!((read.reports.len(), read.unread, read.reports[0].0.as_str()), (1, 2, theirs.as_str()));
+}
+
 /// The run that proved a line is on no record of the crew's: the playbook as it stands has it.
 #[test]
 fn a_line_proven_after_it_was_written_is_proven_on_the_report() {
