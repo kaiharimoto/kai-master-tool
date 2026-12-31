@@ -195,6 +195,9 @@ ports of `store-rows`. What came after is being checked whole.
 7. **1.3.9 and the joined tree, there and back**: tried here on made-up data, every store the old app has: written by 1.3.9, changed by the joined tree, read back whole by 1.3.9.
 8. **Reviewer C has read all of it: yes.** For the switched joined tree (`7a9864973a`): [one patch of three commits](release-prep-installs/first-copy-on-the-switched-tree.patch), `git am`. The copy's lock, two tests
    more, and **four tests of the copy that `26fc2baa45` dropped as the pieces were joined**. `neue-store` and `neue-profile` are green there. Then `rust-soak.yml` with `first_start`.
+   **What the first run says (53011554685, one machine of each)**, to the last file copied, beside the old copy's four runs: Windows' system disk 96 s for 20,000 files (38 to 56), 43 for 6,000 (16 to 44), 11 for 1,000 (5 to 11); its second disk 3.2 s for
+   6,000 (4.2 to 6.5); **the Mac is quicker at every size**, 8.2 s for 20,000 (12.5 to 20.7) and 1.3 for 6,000 (2.5 to 4.5). Machines of one name differ by three times, so it proves nothing yet: `first-start.sh` now times 1, 2, 4 and 8 files at once in turn on one machine (`rust-soak.yml` with `first_start` on
+   this branch, the lead starts it). **No release has the quicker copy until that says it is quicker on Windows.**
 9. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; `rust-release.yml`'s Start jobs, which begin though `version` refused.
 10. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
 
