@@ -639,7 +639,9 @@ impl Kit {
             inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
         }
         inside.push(own);
-        Node::stack((Bias::START, Bias::START), inside)
+        let field = Node::stack((Bias::START, Bias::START), inside);
+        // Its name to a reader, also once there are words in place of the placeholder's.
+        if placeholder.is_empty() { field } else { field.is(Is::a(What::Field).called(placeholder)) }
     }
 
     fn field_on(&self, value: &str, label: Option<&str>, placeholder: &str, line: f32) -> Node {

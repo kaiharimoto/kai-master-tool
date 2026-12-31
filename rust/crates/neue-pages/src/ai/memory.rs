@@ -559,6 +559,7 @@ impl Memory {
         kit.typed_lines(said, caret).outside(vec![
             Modifier::Width(width),
             Modifier::Height(height),
+            Modifier::Is(Box::new(Is::a(What::Field).called("The words of this file"))),
             Modifier::Press(Press::field(TEXT)),
             Modifier::Named(WRITING.into()),
             Modifier::Editable(said.to_string()),
