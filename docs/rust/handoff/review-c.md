@@ -402,10 +402,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     itself this device's is so only letter for letter as it was written here): the three `nights` tests run at `2f0b7b538`, 40, 9 and 17. For
     later, its words alone: a report of this device's that it no longer remembers is said to be one "this version" cannot read. The other
     commits of that branch on the joined tree are Reviewer A's.
-12. Of 9's two mends the name is in (`c7dd234cf`), read here and not run: Ai and a World's scripts have it in quotation marks. One place more,
-    small: Present's practice slide has it bare. The move that has to say its game is still its builder's.
-13. Next, as they come: that mend, then `duel_net` run on the whole; the pictures of `usability/practice`; IMPROVEMENTS 105; B1341. In hand:
-    nothing half done, nothing that is not pushed.
+12. Yes to B176's page, `hunt/duel` whole up to `f36e89f41`: both mends of 9 are in (a move, an ask or an answer says its game and is refused in
+    another; a name from the other device is one plain line, and quoted to Ai). Run: `net_match` 14, `duel_net` 56, `duel_link` 32, `lounge_guest`,
+    `lounge_host`, `duel_spotlight`; lanes `duel-host` and `duel-wire`, 0 differing. The pairs with Kotlin are its builder's word. kai sees its
+    pictures first.
+13. Yes to `r712` from `200d9f2b3` to `4d1c7b84a` (B1473, an old Safari let in; the box for a move at a room's table): `page.js` by reading,
+    `lounge_guest` 57, `lounge_host` 59, `duel_spotlight` 20 run. The walk on phones was not run here. B1474's form (a cookie for a friend whom
+    Safari forgot): yes with four changes, told to its builder. Next: IMPROVEMENTS 105 (`hunt/duel` `3e9bac1d4`), the pictures of
+    `usability/practice`, B1474 as built, B1341.
 14. B1477 (the line's `aff1202fd`): no as it stood, yes with `tests/b1477.patch` laid on it. As it stood, Tab to a button, the palette opened and
     closed, and Enter added a card where the parent pressed the button; a dialog closed over a dialog gave the keys to the first one's field, so
     Enter was its *Done*; and `table_by_ear.rs`, `a_dialog_takes_the_reader_in_and_gives_them_back`, fell. The patch keeps what the keys were on
