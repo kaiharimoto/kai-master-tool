@@ -1171,7 +1171,9 @@ fn polled(app: &mut App, law: Option<Rc<dyn Law>>, waits: &mut Waits<Step>) -> O
             Step::Over(Answer::default())
         }
     });
-    ready.then_some(step)
+    // What the law puts back while it still waited ends the wait: gone on with, it would say that it was done.
+    let refused = matches!(&step, Step::Over(answer) if answer.is_error);
+    (ready || refused).then_some(step)
 }
 
 /// Whose hand a call of `caller`'s is at the deck.
@@ -1199,11 +1201,11 @@ fn guarded(app: &mut App, law: Option<Rc<dyn Law>>, does: impl FnOnce(&mut App) 
     let Some(law) = law else { return does(app) };
     under_law(app, |app| app, &*law, does).unwrap_or_else(|(why, done)| {
         Step::Over(Answer::fail(match done {
-            Step::Over(answer) | Step::Replied(Reply::Done(answer)) => {
+            Step::Over(answer) | Step::Replied(Reply::Done(answer)) if !answer.content.is_empty() => {
                 format!("{why} The rest of it stands: {}", answer.content)
             }
             Step::Replied(Reply::Threw(words)) => format!("{why} It broke down too: {words}"),
-            // It had more to do, or to ask.
+            // It had more to do, to wait for or to ask.
             _ => format!("{why} It went no further; what it had done besides stands."),
         }))
     })

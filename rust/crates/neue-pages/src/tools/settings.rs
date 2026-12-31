@@ -235,7 +235,8 @@ impl Before {
 
     /// What is not as it was.
     fn moved(&self, app: &App) -> Changes {
-        let mut all = moved(&self.0, app.settings());
+        // A call that waits comes by here at every pass.
+        let mut all = if self.0 == *app.settings() { Changes::new() } else { moved(&self.0, app.settings()) };
         let (was, now) = (&PlayChoice::of(self.1, self.0.genesys), &rules::played(app));
         if was != now {
             let quoted = |of: &PlayChoice| to_text(&Element::string(of.label()));
