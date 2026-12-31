@@ -106,6 +106,16 @@ fn a_long_text_is_read_word_by_word() {
     assert_eq!(claimed(&text).len(), 12_000);
 }
 
+/// A sum may be longer than an excerpt was: its answer comes last, and is what is asked for again.
+#[test]
+fn a_long_sum_is_kept_with_its_answer() {
+    let sum_of = format!("{}0.31", "0+".repeat(240));
+    let content = format!("{sum_of} = {}", calc::format(calc::eval(&sum_of).expect("it reads")));
+    let verdict = evidence::judge("It is there in 31% of hands.", &[sum(&content)], "print", 1, &[], &|_| false);
+    let Verdict::Proved(kept) = verdict else { panic!("{content}") };
+    assert_eq!(kept.proofs[0].excerpt, content);
+}
+
 #[test]
 fn what_counts_no_share_is_none() {
     for text in [
