@@ -31,6 +31,7 @@ use neue_store::secrets::Secrets;
 
 use super::cards;
 use super::client::Client;
+use super::host::guests::{self, Guest};
 use super::host::kept::Keeps;
 use super::host::{Around, LoungeHost};
 use super::speaker::Players;
@@ -332,6 +333,28 @@ impl Center {
     /// The host itself, for a test to look at.
     pub fn host(&self) -> Option<&LoungeHost> {
         self.open.as_ref().map(|open| &open.host)
+    }
+
+    /// Who has been at the Lounge, whoever was there last first.
+    ///
+    /// # Errors
+    ///
+    /// Their list does not read, in words.
+    pub fn known(&self, app: &App) -> Result<Vec<Guest>, String> {
+        self.open.as_ref().map_or_else(|| guests::of(app.folder.clone()), |open| Ok(open.host.guests()))
+    }
+
+    /// One of them let go of, and their decks at it with them.
+    ///
+    /// # Errors
+    ///
+    /// Why they are still there, in words.
+    pub fn lets_go(&mut self, app: &mut App, id: &str) -> Result<(), String> {
+        let Some(open) = &mut self.open else { return guests::let_go(app.folder.clone(), id) };
+        let mut done = Ok(());
+        around(app, |around| done = open.host.lets_go(id, around));
+        self.settle(app);
+        done
     }
 
     /// Whether `cloudflared` is on this computer.

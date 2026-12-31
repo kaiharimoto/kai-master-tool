@@ -24,7 +24,7 @@ use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::duel::view::ViewCard;
 use neue_core::model::deck::Deck;
 use neue_pages::lounge::host::kept::Keeps;
-use neue_pages::lounge::host::{Around, HOST, LoungeHost, Rules};
+use neue_pages::lounge::host::{Around, HOST, LoungeHost, Rules, guests};
 use neue_parity::hurt::{self, Dice};
 use neue_profile::DataRoot;
 
@@ -1963,4 +1963,48 @@ fn a_lounge_that_is_closed_leaves_no_rooms_file() {
     l.with(LoungeHost::close);
     assert_eq!((l.files(), l.host.kept.len()), (Vec::new(), 1));
     assert!(l.crashes(1_000).is_empty() && l.host.lounge.rooms.is_empty());
+}
+
+/// Who has been at the Lounge, and one let go of: sent away with their decks, and somebody new when they come again (IMPROVEMENTS 120).
+#[test]
+fn whoever_was_here_is_listed_and_let_go_of_with_their_decks() {
+    let mut l = Lounge::new();
+    l.with(|host, around| host.host_joins(HOST_WINDOW, "Rowan", around));
+    let (ash, token) = l.joins(ASH, "Ash");
+    let (kim, _) = l.joins(KIM, "Kim");
+    let theirs = [l.deck(ASH, &deck(1)), l.deck(ASH, &deck(2))];
+    let kims = l.deck(KIM, &deck(3));
+    let listed = |l: &Lounge| l.host.guests().into_iter().map(|g| (g.nick, g.decks)).collect::<Vec<_>>();
+    assert_eq!(listed(&l), [("Kim".into(), 1), ("Ash".into(), 2)], "whoever came last first, and the host is no guest");
+    let came = l.host.guests()[1].at;
+    l.wait(60);
+    l.with(|host, around| host.gone(ASH, around));
+    assert!(l.host.guests()[1].at > came, "when they were last here is when they went");
+    // Here, they are sent away and told why; what is Kim's stays.
+    assert_eq!(l.back(5, "Ash", Some(&token)).0, ash);
+    let mut done = Ok(());
+    l.with(|host, around| done = host.lets_go(&ash, around));
+    assert_eq!(done, Ok(()));
+    let why = "Rowan let you go: your name and decks here are gone";
+    assert!(l.took(5).iter().any(|w| matches!(w, LoungeWire::Rejected(r) if r.reason == why)) && l.shut.contains(&5));
+    let kept = |l: &Lounge, who: &str, deck: &str| l.root.read(&format!("lounge/decks/{who}/{deck}.json")).is_ok();
+    assert!(theirs.iter().all(|deck| !kept(&l, &ash, deck)) && kept(&l, &kim, &kims));
+    assert!(l.host.lounge.members.iter().all(|m| m.id != ash));
+    let (again, _) = l.back(6, "Ash", Some(&token));
+    assert_ne!(again, ash, "they are somebody new");
+    assert_eq!(listed(&l), [("Ash".into(), 0), ("Kim".into(), 1)]);
+
+    // The same with the Lounge closed, whose file alone is there.
+    l.with(LoungeHost::close);
+    let of = |l: &Lounge| guests::of(Some(l.root.clone())).unwrap();
+    assert_eq!(of(&l).len(), 2);
+    guests::let_go(Some(l.root.clone()), &kim).unwrap();
+    assert!(!kept(&l, &kim, &kims) && of(&l).iter().map(|g| &g.id).eq([&again]));
+    // A list of a version that wrote no times reads, and one that does not read is left as it is.
+    let list = "lounge/members.json";
+    l.root.write(list, br#"[{"id":"m1","nick":"Lee","token":"00"}]"#).unwrap();
+    assert_eq!((of(&l)[0].nick.as_str(), of(&l)[0].at), ("Lee", None));
+    l.root.write(list, b"{").unwrap();
+    assert!(guests::of(Some(l.root.clone())).is_err() && guests::let_go(Some(l.root.clone()), "m1").is_err());
+    assert_eq!(l.root.read(list).unwrap(), b"{");
 }
