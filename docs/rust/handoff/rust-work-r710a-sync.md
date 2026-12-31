@@ -1,6 +1,6 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Third version, 31 December, 07:50 UTC.** Every piece that had its reader's yes by 07:32 lies on this branch, in EARLY's order, and the lead's line is in it
+**Third version, 31 December, 08:10 UTC.** Every piece that had its reader's yes by 07:54 lies on this branch, in EARLY's order, and the lead's line is in it
 (`8a531d49b4`, the base of the whole runs). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
@@ -32,20 +32,23 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 20 | The lead's line, at `aff1202fd5` (`1da2bb31f6`), with rel-security's tests of B1452 and B1456 | 3b7377e9cc |
 | 21 | r68a: IMPROVEMENTS 14, 24, 27, 28, 89 to 92 and 94; r67b-apps: 107 and what a backup says of a conversation | 0a09e4b955 |
 | 22 | improve-a's laws of the journals (29); r72a-decks: a slide's picture, a seat of Ai's as a task of its match's crew; hunt/platform's `2137ec4a98` | a8a39e719e |
-| 23 | r62-book: IMPROVEMENTS 17 (without a chapter's versions), 23, 8, 19 | 9ec2793c89 |
+| 23 | r62-book: IMPROVEMENTS 17 (without a chapter's versions, which came in row 29), 23, 8, 19 | 9ec2793c89 |
 | 24 | hunt/pages, hunt/duel's B176, r712 to `061a8df9b8`, r76b's LATER 24, r78a | da6018dcfc |
 | 25 | critic A's four (LATER 40, 108), hunt/ai's `ab0955eff9` and `2ce3438fe1`, LATER 77 | 7f909e2f65 |
 | 26 | r713 whole (`b1ca007c98`) | 8aa01f45b0 |
 | 27 | The line again, at `8a531d49b4` (`55745de2dd`); r68a's LATER 55 and 70, r712's B1470 and the cookie, hunt/ai's B1463, IMPROVEMENTS 105 | da03e73142 |
 | 28 | r68a's `060bc0a1fe`, r78a's day on a phone, r67b-apps' LATER 80 and `c3c0b0996f`, what rel-security asked for | cf4d9e1838 |
+| 29 | r62-book: a chapter's versions, a draw and a look after the hand, and their two mends (`35d8c651f0`, `16d518f0d6`) | 9184243bb2 |
+| 30 | hunt/duel whole (B1341, B1453, a room's deck); hunt/platform's B1475 for Rust and B1476; hunt/ai's B1494 | 3cd23de54d |
+| 31 | usability's words of the setup (`055025a56b`, `097e10c7e4`) | 76cddc8186 |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
-**Waits for its reader or for kai**, by hash: B477 (above); B1341 (`dae930b52c`); hunt/platform's `303348e1b2`, B1475, B1476; r62-book's `9ba75f5836` (a chapter's
-versions) and `56d2c2fd76` (a draw and a look after the hand), and with them what later commits of its own say of the two: the words of `restore_chapter`, `draws` and
-`look`, two rows of `coverage.rs` and the tests of them.
+**Waits for its reader or for kai**, by hash: B477 (above); hunt/platform's `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`; its tests of the storage
+`9777c4fb1d`, `c4e1549d16`, `e3df65cbf6` and `164d8fe18e`, for which no yes was told here (`9e2d35ede1` of the same row is laid, since B1476's tests stand on it);
+hunt/ai's `ad285024f6`; r76b's point 6 (`97e7f45ae0`, `45325fb61b`).
 
 **kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
 a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
@@ -85,6 +88,7 @@ Kept answers and pictures move with each: after the patch they are written again
 - **LATER 77 with IMPROVEMENTS 28**: a command of the palette run by Claude goes under the 30-day law as an action does.
 - **IMPROVEMENTS 24, 122, 131 with 29**: the journals' law has a line for each of their readers.
 - **LATER 80 with 127 and 131**: a call is answered for its own swarm and by its own hand, and each piece of one of Claude's is held to the 30-day law.
+- **B1494 with 126**: what stood is taken in one place, as a write begins and again where the person was asked first, and is put down there both times.
 - **LATER 71 twice**: the same mend came by two ways; the first is kept, with both tests' file as it was.
 - **B1448 with 126**: undoing an entry takes its check along, one the app kept by itself too.
 
