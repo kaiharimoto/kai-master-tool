@@ -66,6 +66,10 @@ pub(super) struct Hands {
     middle: Option<String>,
     /// What opens a menu under a finger that is the page's, held still: its name, where the finger is and when it does.
     rests: Option<(String, (f32, f32), i64)>,
+    /// What a finger is on that is told its name when it is held still ([`cursor::held`]): where it came down, what is said, and when.
+    names: Option<((f32, f32), Caption, i64)>,
+    /// The name being shown, and when it goes: a while after the finger has.
+    named: Option<(Caption, Option<i64>)>,
     /// The list under a finger that is the page's, which takes it once it runs along it.
     pub(super) list: Option<Run>,
     /// Fingers on the glass, and the tap they may be making together.
@@ -225,7 +229,8 @@ impl Shell {
 
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
-        self.hands.caption.as_ref().or(app.desk.caption.as_ref())
+        let named = self.hands.named.as_ref().map(|(caption, _)| caption);
+        named.or(self.hands.caption.as_ref()).or(app.desk.caption.as_ref())
     }
 
     /// Where the pointer is, while it is over the window.
@@ -670,6 +675,7 @@ impl Shell {
             return outcome;
         }
         let first = finger.phase == FingerPhase::Down && self.hands.on.is_empty();
+        outcome.repaint |= self.names(drawn, finger, slop, time);
         self.hands.counts(finger);
         if first {
             self.hands.tap.over = Some(self.context(app));
@@ -924,15 +930,65 @@ impl Shell {
         true
     }
 
-    /// When a finger held still on what has a menu opens it.
+    /// A finger's part in the name of what it is held on (B1465, `PlatformTip`): put down it may come to be told it, straying it is not, and
+    /// up it leaves the name there a while. Whether one that was shown goes.
+    fn names(&mut self, drawn: &Drawn<'_>, finger: Finger, slop: f32, time: i64) -> bool {
+        let at = (finger.x, finger.y);
+        match finger.phase {
+            FingerPhase::Down => {
+                self.hands.names = None;
+                let went = self.hands.named.take().is_some();
+                // One finger's alone. What is held for something else, a card or a menu, is not told by it, nor is a field.
+                let found = drawn.placed.pressed(at.0, at.1).filter(|_| self.hands.on.is_empty());
+                if let Some((press, bounds)) = found.filter(|(press, _)| !(press.holds() || press.handed || press.text))
+                    && let Some(said) = cursor::held(press, bounds, drawn.density)
+                {
+                    self.hands.names = Some((at, said, time + desk_touch::hold_ms(LONG_PRESS_MS)));
+                }
+                return went;
+            }
+            FingerPhase::Moved => {
+                self.hands.names.take_if(|(from, ..)| (from.0 - at.0).hypot(from.1 - at.1) > slop);
+            }
+            FingerPhase::Up | FingerPhase::Cancelled => {
+                self.hands.names = None;
+                if let Some((_, until)) = &mut self.hands.named {
+                    until.get_or_insert(time + desk_touch::LABEL_LINGER_MS);
+                }
+            }
+        }
+        false
+    }
+
+    /// Time passed: the name of what is held comes, or goes. Whether it did.
+    fn names_by(&mut self, time: i64) -> bool {
+        let went = self.hands.named.take_if(|(_, until)| until.is_some_and(|until| time >= until)).is_some();
+        let came = self.hands.names.take_if(|(_, _, at)| time >= *at);
+        let comes = came.is_some();
+        if let Some((_, said, _)) = came {
+            self.hands.named = Some((said, None));
+        }
+        went || comes
+    }
+
+    /// When a finger held still on what has a menu opens it, or is told a name, and when that goes.
     pub(super) fn holds_until(&self) -> Option<i64> {
         let down = self.hands.down.as_ref().and_then(|down| down.menu.as_ref()).map(|(_, at)| *at);
-        down.or(self.hands.rests.as_ref().map(|(_, _, at)| *at))
+        let menu = down.or(self.hands.rests.as_ref().map(|(_, _, at)| *at));
+        let names = self.hands.names.as_ref().map(|(_, _, at)| *at);
+        let goes = self.hands.named.as_ref().and_then(|(_, until)| *until);
+        [menu, names, goes].into_iter().flatten().min()
     }
 
     /// Time passed under a finger held still: the menu it opens, once it is time. What the finger is on is not tapped as it
     /// lifts.
     pub(super) fn held_still(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
+        let mut outcome = Outcome { repaint: self.names_by(time), ..Outcome::default() };
+        outcome.with(self.menu_held(app, drawn, time));
+        outcome
+    }
+
+    fn menu_held(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
         if let Some((name, at, _)) = self.hands.rests.take_if(|(_, _, at)| time >= *at) {
             // The page lets go of the finger, and what it is on is not tapped as it lifts.
             let id = self.hands.on.first().copied().unwrap_or_default();

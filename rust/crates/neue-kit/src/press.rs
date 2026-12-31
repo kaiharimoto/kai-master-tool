@@ -20,6 +20,8 @@ pub struct Press {
     pub shows_words: bool,
     /// The tip round it (`Tip`), its words and then its keys, said when it has no caption of its own.
     pub tip: Option<String>,
+    /// Where the tip's words end and its keys begin, in bytes: whoever has no keyboard is told the words alone.
+    pub tip_words: Option<usize>,
     /// Whether it cannot be pressed now.
     pub off: bool,
     /// Why it cannot (`reason`).
@@ -95,6 +97,7 @@ impl Press {
     /// With a tip, and the keys that do the same (`Tip(text, keys)`).
     #[must_use]
     pub fn tip(mut self, words: &str, keys: Option<&str>) -> Self {
+        self.tip_words = keys.map(|_| words.len());
         self.tip = Some(keys.map_or_else(|| words.to_string(), |keys| format!("{words} \u{b7} {keys}")));
         self
     }
