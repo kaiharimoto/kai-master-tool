@@ -999,6 +999,16 @@ class Versions(day.Day):
         phone.press((l + r) // 2, (t + b) // 2)
         self.held(phone.stands("card:main:0", 40), "Continue opens the builder")
 
+    def kotlins(self):
+        """The Kotlin app, with no network or not at all."""
+        try:
+            self.phone.without_a_network(self.beside)
+        except Gone as why:
+            if self.phone.api >= 28 or "still has a network" not in str(why):
+                raise
+            # Nothing of ours: Android 8 may keep its network, and then nothing of the Kotlin app is opened.
+            self.knows(f"not looked at: the Kotlin app on Android 8, which kept its network ({why})")
+
     def beside(self):
         """The Kotlin app on the same Android, for a person to lay its pictures beside these."""
         phone, app = self.phone, "com.kaiharimoto.mastertool"
@@ -1085,7 +1095,7 @@ class Versions(day.Day):
         self.step("crashes looked for", self.stood)
         self.step("a crash", self.crashes)
         if self.kotlin:
-            self.step("the Kotlin app", lambda: phone.without_a_network(self.beside))
+            self.step("the Kotlin app", self.kotlins)
             phone.front()
         # Last: on Android 9 the emulator itself ended as its camera was opened (run 51858506650), and with it all that was to follow.
         self.step("the scanner", self.scans)
