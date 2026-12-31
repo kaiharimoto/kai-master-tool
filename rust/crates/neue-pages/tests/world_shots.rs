@@ -21,20 +21,13 @@ use neue_pages::world::Worlds;
 use neue_specimen::picture::{Picture, distance};
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo, surfaces};
 
-/// The boards of cards, a field, a line and words, which the chat draws (R7.8), by their numbers; and one that does not read,
+/// The boards of cards, a field, a line and words, which the chat draws, by their numbers: judged in their window above; and one that does not read,
 /// where Kotlin shows its reader's own exception and this says it in words (`boards::why`).
 const OTHERS: [usize; 5] = [10, 11, 12, 14, 16];
 
-/// Whether a shot is of what is here: of the desktop's programs the ones brought over; and what Ai thinks and asks is Ai's to
-/// have said (R7.8).
-fn here(shot: &Shot) -> bool {
-    let ai = matches!(shot.arg("world-status"), Some("thinking" | "waiting"));
-    !ai
-}
-
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    let shots: Vec<Shot> = shots_of("world").into_iter().filter(here).collect();
+    let shots: Vec<Shot> = shots_of("world");
     let shots = shots.iter();
     let mut wrong: Vec<String> = shots.clone().flat_map(compare::window).collect();
     for shot in shots {
@@ -47,7 +40,7 @@ fn every_window_drawn_is_as_the_studio_draws_it() {
 #[test]
 fn every_scene_is_drawn() {
     // With `NEUE_SHOTS_OUT` naming a folder, each is kept there to be looked at.
-    for shot in shots_of("world").into_iter().filter(here) {
+    for shot in shots_of("world") {
         let drawn = shot.scene().framed.drawn();
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
             std::fs::write(format!("{out}/{}.png", shot.name), drawn.encode().expect("a picture")).expect("kept");
