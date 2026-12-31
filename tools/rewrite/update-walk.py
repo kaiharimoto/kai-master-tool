@@ -1,6 +1,6 @@
 """A release of the Rust preview put over the release before it, with the real installers, as it happens on somebody's computer.
 
-    update-walk.py --old <installer> --new <installer> --ends <installer> [--data <folder>]
+    update-walk.py --old <installer> --new <installer> --ends <installer> [--button] [--data <folder>]
 
 `--old` is installed as a person installs it and given a folder of made-up things. `--new` differs from it in its version alone, and
 `--ends` is a newer one still, whose program ends as soon as it is started. The app then puts the newer over itself by its own road:
@@ -14,6 +14,7 @@ On Windows and the Macs, in this order:
  4. on Windows, a file of the app's is held open by another program as the installer runs;
  5. the older again, and *Update* and *Install* pressed with the mouse, as a person does: it closes, and the newer opens.
     An installer that is broken as it was published first: the older opens again.
+With `--button` the fifth alone.
 On Linux the app does not install itself: the system's own tool puts half a package, then the whole one, over the running app, and the
 app is started again by its own word.
 
@@ -468,6 +469,7 @@ def main():
     ask = argparse.ArgumentParser()
     for name in ("old", "new", "ends"):
         ask.add_argument(f"--{name}", type=Path, required=True)
+    ask.add_argument("--button", action="store_true", help="on Windows and the Macs, the person's own Update alone")
     ask.add_argument("--data", type=Path, help="where the app's folder is copied to at the end, without its keys")
     given = ask.parse_args()
     if os.environ.get("NEUE_THROWAWAY") != "1":
@@ -498,7 +500,12 @@ def main():
         app.comes_up()
         decks = app.decks()
         stands(app, of["old"].version, decks, "Installed")
-        (by_the_system if sys.platform == "linux" else by_itself)(app, github, of)
+        if sys.platform == "linux":
+            by_the_system(app, github, of)
+        elif given.button:
+            by_its_button(app, github, of["old"], of["new"], decks)
+        else:
+            by_itself(app, github, of)
         app.closes()
         HERE.removes()
         if HERE.there() != ([], []) or HERE.program.exists():

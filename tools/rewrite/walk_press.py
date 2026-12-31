@@ -54,17 +54,19 @@ class Hand:
         for line in lines:
             named = re.search(r'"([^"]*)"', line)
             at = re.search(box, line[named.end():]) if named else None
-            if at and re.fullmatch(words, named[1]) and "disabled" not in line:
+            if at and re.fullmatch(words, named[1]) and "disabled" not in line and "covered by" not in line:
                 return [int(n) for n in at.groups()], [int(n) for n in whole.groups()[2:]]
         return None
 
     def presses(self, app, words, came, seconds=90):
         """It, pressed in its middle until `came`: a system may keep the first press for bringing the window to the front."""
         for _ in range(4):
-            until = time.monotonic() + seconds
-            while not (found := self.stands(app, words)):
+            until, last = time.monotonic() + seconds, None
+            # Where it stands at two looks: the first question makes the bar say *Claude*, and what stands beside that moves aside.
+            while not (found := self.stands(app, words)) or found != last:
                 if time.monotonic() > until:
-                    fail(f"{words} never stood in the window in {seconds} s:\n{app.asks('desk_tree')[:3000]}")
+                    fail(f"{words} never stood still in the window in {seconds} s:\n{app.asks('desk_tree')[:3000]}")
+                last = found
                 time.sleep(1)
             (x, y, wide, tall), inside = found
             left, top, scale = self.lies(*inside)
@@ -76,4 +78,4 @@ class Hand:
                 if came():
                     return
                 time.sleep(0.5)
-        fail(f"{words} was pressed, and nothing came of it")
+        fail(f"{words} was pressed, and nothing came of it:\n{app.asks('desk_tree')[:3000]}")
