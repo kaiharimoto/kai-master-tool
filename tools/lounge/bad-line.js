@@ -182,6 +182,8 @@ const walks = {
     ida.line.dies();
     await wait(40000);
     const says = await ida.page.evaluate(() => document.getElementById('loading').textContent);
+    const box = await ida.page.evaluate(() => { const { width, height } = document.getElementById('page').getBoundingClientRect(); return width * height; });
+    holds(box === 0, `loads: nothing but those words is seen before there is a page: a canvas of ${box}`);
     ida.line.lives();
     const at = Date.now(), failed = await opens;
     holds(!(failed instanceof Error), `loads: "${says}", and it is open ${Date.now() - at} ms after the line is back`);

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Lounge's page over a line that is slow, dies without a word and comes back as another one (docs/rust/LOUNGE-PAGE.md): bad-line.js at the
 # Rust app's door, with the host at the other seat. ENGINE=firefox or webkit walks it in another browser.
+# LOUNGE_PORT gives each a door of its own, where several run at a time.
 #   tools/lounge/bad-line.sh [slow|loads|faults|lost|dies|tabs|older]...
 # `older` needs OLDER, the folder of another version's page, and a door of its own: name it alone. Needs the page (tools/lounge/page.sh)
 # and Playwright's browsers. About ten minutes: half of it is waiting on lines that are dead. Pictures land in shots/lounge-bad-line.
@@ -8,7 +9,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 page="${CARGO_TARGET_DIR:-$root/rust/target}/lounge-page"
-shots="$root/shots/lounge-bad-line"
+shots="$root/shots/lounge-bad-line${ENGINE:+-$ENGINE}"
 log="$shots/harness.log"
 mkdir -p "$shots"
 test -f "$page/index.html" || { echo "No page at $page: run tools/lounge/page.sh first"; exit 1; }
