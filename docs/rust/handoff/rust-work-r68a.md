@@ -768,3 +768,10 @@ Checked: `proving_tests` (28), clippy on neue-pages and neue-runs, neue-pages' `
 `coverage`, `rest_law`. **Red on b3ccb0b601 itself, the same without this work**: `whole_crews_run_as_kotlin_ran_them` (answered by 1f5dc1a48b), Claude hearing of the tray (0e8e4e05c5), `crews_law` (answered later there),
 `builder_asked` (8 of 26 scripts, the arrows' choice), `ai_shots`, `ai_setup_shots` and lint's `what_was_refused_is_read_whole_before_it_is_written`: of these four I do not know whether they are answered. Not run: the rest of neue-pages,
 parity, Windows, a Mac, a phone. No picture was made of the new rows.
+
+**08:27 UTC**, the lead's word: *Not now* settles the question and is no no; B1497 waits for after the switch with the rest. **For LATER: a phone is not told what a swarm asks beside
+the panel** (B1499's other half). It is more than a line. The desk's feed has two lists, `questions` (what the crews wait for) and `asks` (the tray's), and each is answered by a signed yes or
+no over the print of what was shown. A question of `ask_user` has choices or the person's own words for its answer: it needs a kind of its own in the feed (`remote_feed.rs`, which older phones must
+read past), a signed message with the words in it (`remote_messages.rs`), the desk's check that it still asks that (`desk.rs`, `apply`), its row on the phone's page and its
+prompt, and its notice (`remote_notices.rs`). Shown and not answerable would be less: the desk would have to be asked for what it holds in the window
+(`apart::asks`), as the tray's are, and the phone would say *Answer it at your desk*. By reading alone; nothing of it is built.
