@@ -381,7 +381,8 @@ pub trait SyncLocal {
 
     /// `path` is about to be deleted here, as `version` says, which another device published: [`Self::took`], but on the disk before the
     /// file goes. Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907).
-    /// `was` is what is about to go. Once it is gone [`Self::took`] is told too.
+    /// The same before the two edits a sync made one are put here as `version`, this device's own: what the other wrote would else be taken
+    /// for written here (B906). `was` is what is about to go. Once it is done [`Self::took`] is told too.
     ///
     /// # Errors
     ///

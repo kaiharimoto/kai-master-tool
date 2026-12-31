@@ -224,7 +224,16 @@ fn settled(devices: &[&Device]) {
         if said == 0 {
             let held =
                 |d: &Device| d.items.borrow().iter().map(|(k, (b, _))| (k.clone(), b.clone())).collect::<Vec<_>>();
-            assert!(devices.iter().all(|d| held(d) == held(devices[0])), "they hold the same");
+            let all: Vec<_> = devices
+                .iter()
+                .map(|d| {
+                    held(d)
+                        .into_iter()
+                        .map(|(p, b)| format!("{p}: {}", String::from_utf8_lossy(&b)))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            assert!(devices.iter().all(|d| held(d) == held(devices[0])), "they hold the same: {all:#?}");
             return;
         }
     }
@@ -622,7 +631,6 @@ fn a_switch_turned_on_again_is_on() {
 }
 
 #[test]
-#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
 fn a_setting_that_is_not_there_put_back_is_there() {
     // A key that is there or not, as a setting that says nothing of what it is by itself.
     let there = |k: u8, n: u8, own: u8| {
@@ -769,23 +777,12 @@ fn keys_lost(plays: u64, way: Way, count: usize) -> u64 {
     lost
 }
 
-/// Not none, but no more than it is today: 9 and 4 of 300 for numbers with two devices and three.
 #[test]
-fn no_more_of_what_each_set_last_is_lost_than_today() {
-    for count in [2, 3] {
-        let lost = keys_lost(300, Way::Numbers, count);
-        assert!(lost <= 9, "{count} devices: {lost} of 300 plays lost what was set last");
-    }
-}
-
-#[test]
-#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
 fn what_each_device_set_last_stands() {
     let plays = std::env::var("KEYS").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
-    for (count, most) in [(2, [0, 3, 3]), (3, [0, 4, 6])] {
+    for (count, most) in [(2, [0; 3]), (3, [0; 3])] {
         let lost = [Way::Numbers, Way::Switches, Way::Theres].map(|way| keys_lost(plays, way, count));
         println!("{count} devices, {plays} plays: numbers {}, switches {}, there or not {}", lost[0], lost[1], lost[2]);
-        // What is left is told in `docs/rust/BUGS.md`, B901.
         assert!(
             std::env::var("KEYS").is_ok() || (0..3).all(|n| lost[n] <= most[n]),
             "{count} devices: {lost:?} of {plays} plays lost what was set last"
@@ -841,7 +838,6 @@ fn a_list_emptied_or_never_had_loses_nothing() {
 
 /// One of a list of things with ids taken out, and put back as it was, is there.
 #[test]
-#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
 fn one_of_a_list_put_back_is_there() {
     for tablet_first in [false, true] {
         let settle = |desk: &Device, tablet: &Device| {
@@ -928,14 +924,12 @@ fn games_gone_and_back(plays: u64, count: usize) -> (u64, u64) {
 }
 
 #[test]
-#[ignore = "B901, for after the switch: which ancestor was made of which is not stored"]
 fn a_game_put_back_is_there() {
     let plays = std::env::var("KEYS").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
     for count in [2, 3] {
         let (gone, back) = games_gone_and_back(plays, count);
         println!("{count} devices, {plays} plays: games gone {gone}, back {back}");
-        // Today 33 and 27 of 3,000 are gone, with two devices and three (`docs/rust/BUGS.md`, B901). A mend that was taken out had 1 and 3.
-        assert!(gone * 300 <= plays && back * 300 <= plays, "{count} devices: {gone} gone, {back} back");
+        assert!(gone == 0 && back == 0, "{count} devices: {gone} gone, {back} back");
     }
 }
 
@@ -957,7 +951,6 @@ fn what_a_device_agreed_and_its_list_lacks_is_not_brought_back() {
 
 /// B906: two edits made one by a sync that then ends early. The other device takes its line out again: it is gone everywhere.
 #[test]
-#[ignore = "B906, for after the switch"]
 fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
     let mut back = Vec::new();
     for asked in 0..40 {

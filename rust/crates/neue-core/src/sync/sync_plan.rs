@@ -7,6 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::guide_history;
+use super::lineage;
 use super::sync::Version;
 use crate::backup::paths::guide_deck;
 use crate::kotlin;
@@ -95,6 +96,11 @@ pub fn plan(
 }
 
 fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Version>, me: &str) -> Option<Step> {
+    // Whatever the clock says, it was made after what it was made of (B1009).
+    let later =
+        |l: &LocalMeta| LocalMeta { hash: l.hash.clone(), at: b.map_or(l.at, |b| l.at.max(b.at.saturating_add(1))) };
+    let l = l.map(later);
+    let l = l.as_ref();
     let base_hash = b.and_then(Version::content);
     let local_hash = l.map(|l| l.hash.as_str());
     let remote_hash = r.and_then(Version::content);
@@ -102,6 +108,10 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
     if local_hash == remote_hash {
         return match r {
             Some(r) if b == Some(r) => None,
+            // The same by chance: what this device made since is not in it, and agreed as it stands nobody would hear of it.
+            Some(r) if lineage::forgets(path, b, l.is_some_and(|l| Some(l.hash.as_str()) != base_hash), r) => {
+                l.map(send)
+            }
             Some(r) => Some(Step::Agree { path: path.to_string(), version: r.clone() }),
             None => None,
         };
@@ -126,7 +136,7 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
             return Some(send(l));
         }
         let common = guide_history::common(path, b, r).into_iter().next();
-        if guide_deck(path).is_none() && common.is_some() {
+        if guide_deck(path).is_none() && !lineage::keeps(path) && common.is_some() {
             // Two devices that settled the same two hold the same under two versions: what was made of either is made of both.
             if common == guide_history::name(path, r) && !guide_history::gone_back(path, r, b) {
                 return Some(send(l));

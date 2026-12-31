@@ -1,5 +1,9 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
+- **31 December, the next jobs** (`EARLY.md`). Two things on this branch, in commits of their own:
+  - **For the switch**: mistakes planted in `neue-store` (3,302 small ones, every file) and a test for each that mattered and nobody noticed. `neue-net`,
+    `neue-host` and `neue-runs` are next. And one mend, `2137ec4a98`, told to the lead: a store that goes away as sync asks for what two edits began from.
+  - **For after it, once no Kotlin app syncs**: [the merge of a sync](#the-merge-of-a-sync-its-design), its design first. Not to be joined with the first.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
@@ -196,3 +200,48 @@
 - **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
 - **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
 - **Size**: M. **Release**: the Rust app, before many people have it.
+
+## The merge of a sync: its design
+
+For Reviewer A, before it is finished. B901, B1005, B1006, B1007, B1009, B904, B906 and [LATER](../LATER.md) 22 and 26.
+
+**What was wrong.** Two edits of one file are made one against what both began from. The list of a version's ancestors does not say which was made of which,
+so all that any shared ancestor held was taken for had by both, and which of two values was the later was told by the time of the whole document, a time a merge
+gave it anew and a wrong clock gives wrong.
+
+**What it does instead** (`sync/lineage.rs`, and the places that ask it):
+
+1. A version says what it was made of. `guide.line` in a device's list: itself first, then its newest sixteen ancestors and any that a device still stands on, each
+   with its content's short hash, who made it, when, and which others of the line it was made of. One left out is passed over, so what is told is never wrong,
+   only shorter. Written for what is merged (settings, Prep, the webs, Ai's notes and the like, a guide), not for decks and other whole files.
+2. What two edits began from is the newest version both were made of and nothing newer was. Where there are several, those are made one first, as two edits are,
+   back to what they began from: Git's way. So one that put a thing back is heard (B901, B1006, B904), and a clock has no part in it.
+3. Of a setting both changed, the later is the one set later: each value's time is that of the first version of its line to hold it, not that of a merge since
+   (B1007). What this device sets now is later than all it said before, whatever its clock says (B1005).
+4. A merge is as old as the newer of the two, no longer as new as the moment it was made (B1007). An edit is later than what it was made of (B1009). A device never
+   gives two versions of one file the same time.
+5. What two devices hold alike by chance is not agreed as it stands where one of them had made something else between: it says so, once.
+6. A device put back to an older copy of itself makes its own newer list one with what is here first, since its next list takes that one's place.
+7. A joined file is in the store and written down as this device's before it is put here (B906), as a deletion is since B907.
+
+**Beside an app of 1.3.9.** Nothing it reads is another: the field is new and it passes over it, and `seen` and `bases` are written as before. It hands on another
+device's version without the line, so each sync puts the line back from its own list or another. What it makes itself says only what it has seen; which of the known
+versions that is tells its place. Nothing is stored in a setting, a web, Prep or a deck.
+
+**What was played.** `tools/sync-clocks`' plays with two and three devices and every clock there is, two kinds added (a setting all may set, a guide's marks), each
+play once with the store going away at any request. Of 119,000 plays of seven kinds without a device put back, a play that loses something:
+
+| | All as now | All with this | One device as now, one or two with this |
+| --- | --- | --- | --- |
+| Syncs run to their end | 6,013 | 0 | 4,341 or 1,374, by which device |
+| Syncs cut off anywhere | 4,661 | 0 | 3,307 or 1,074 |
+
+Of 1,000 plays with one setting that every device sets, clocks agreeing, the last word is lost in 268, where it was 632: of two settings changed on one device and not
+sent, only the time of the later is known. With a device put back 2,910 of 42,000 lose something for 5,367: most are a backup's files put back without what was
+agreed, which cannot be told from the person taking out what came since; the rest a switch set there and back.
+
+**What is worse.** In a mixed pair 275 or 176 of the 119,000 plays lose something that they did not before, for 1,950 or 4,800 that no longer do. A device's list grows by some
+70 bytes for each version of a line. A merge may ask the store for more than one older content, and only where two edits met unseen.
+
+**Where it stands**: built, and `neue-core`'s sync tests pass with the five that waited for B901 and B906 no longer ignored; so do `neue-pages`' 147. **Still to do**: LATER
+22's third answer; the lanes `sync-engine` and `sync-plan`, which hold Kotlin's old answers and fail; the plays kept as a test; the bug list's rows.

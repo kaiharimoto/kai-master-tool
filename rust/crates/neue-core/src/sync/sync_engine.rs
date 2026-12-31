@@ -8,11 +8,13 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use super::guide_history;
 use super::guide_merge;
 use super::hash_order::HashOrdered;
 use super::json_merge;
+use super::lineage::{self, Judge, Key, Lines, Side};
 use super::sha256;
 use super::sync::{
     BLOBS, ConflictRule, DEVICES, FORMAT, GUIDE_CHANGED, GUIDE_RECOVERY, LocalItem, Manifest, Runs, SyncError,
@@ -148,6 +150,7 @@ impl SyncEngine<'_> {
         mut known: Option<&mut ManifestCache>,
     ) -> Result<(SyncState, SyncReport), SyncError> {
         let (manifests, rewritten) = self.manifests(state, known.as_deref_mut())?;
+        let manifests = lineage::told_again(manifests, &state.items.0);
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
@@ -218,6 +221,14 @@ impl SyncEngine<'_> {
                 format: FORMAT,
                 app: app.map(str::to_string),
             };
+            // What a sync that ended early made one goes out now, and is said to.
+            let listed: HashMap<&str, &Version> =
+                mine.into_iter().flat_map(|m| &m.items.0).map(|(p, v)| (p.as_str(), v)).collect();
+            let late = agreed.iter().filter(|(p, v)| {
+                let kept = v.device == self.device && v.content().is_some() && pass.base.get(*p) == Some(*v);
+                kept && listed.get(p).is_some_and(|said| said != v)
+            });
+            pass.report.sent += i32::try_from(late.count()).unwrap_or(i32::MAX);
             let list = encode(&manifest)?;
             self.store.settle();
             self.local.publishes(manifest.at)?;
@@ -414,6 +425,9 @@ fn line(v: &Version) -> Vec<String> {
     v.guide.iter().flat_map(|g| g.bases.clone()).collect()
 }
 
+/// One side of two edits: its bytes, the versions they are made of, and when they were changed here since.
+type Edit<'a> = (&'a [u8], Vec<Key>, Option<i64>);
+
 /// So many steps are looked at ahead: their files are held in memory.
 const AHEAD: usize = 32;
 
@@ -461,14 +475,29 @@ impl Pass<'_> {
         if parent >= i64::MAX - 1 || at == i64::MAX {
             return Err(SyncError::said("A sync timestamp is invalid. Check the device clocks."));
         }
-        let guide = Some(guide_history::of(path, &[previous, peer]));
-        Ok(Version {
-            hash: hash.to_string(),
-            at: at.max(parent + 1),
-            device: self.engine.device.to_string(),
-            deleted,
-            guide,
-        })
+        let mut guide = guide_history::of(path, &[previous, peer]);
+        // Never a time it has said before, as a clock that was put back would have it: whoever saw the first would take this for known.
+        let said = lineage::last_said(self.known(path), self.engine.device);
+        let at = at.max(parent + 1).max(said.saturating_add(1));
+        let device = self.engine.device.to_string();
+        let mut version = Version { hash: hash.to_string(), at, device, deleted, guide: None };
+        if lineage::keeps(path) {
+            let mut lines = Lines::of(self.known(path));
+            let own = lineage::key(&version);
+            let made = previous.into_iter().chain(peer).map(lineage::key).collect();
+            lines.put(own.clone(), guide_history::name(path, &version).unwrap_or_default(), made);
+            let stood = self.known(path).map(lineage::key).collect();
+            guide.line = Some(lines.line(&own, &stood));
+        }
+        version.guide = Some(guide);
+        Ok(version)
+    }
+
+    /// Every version of `path` that is told of: what this device agreed, what comes, and what each list says.
+    fn known(&self, path: &str) -> impl Iterator<Item = &Version> {
+        let listed =
+            self.manifests.iter().filter_map(move |m| m.items.0.iter().find(|(p, _)| p == path).map(|(_, v)| v));
+        self.base.get(path).into_iter().chain(self.remote.get(path)).chain(listed)
     }
 
     /// An item's bytes here, which for a guide must still be those the sync began with.
@@ -513,6 +542,22 @@ impl Pass<'_> {
         let version = self.version(path, &hash, at, false)?;
         self.agreed.put(path.to_string(), version);
         Ok(())
+    }
+
+    /// `bytes`, made of what is here and what came, put here and sent as this device's. They are in the store, and said to be here, before they
+    /// are: a sync that ends in between is not taken by the next for one in which this device wrote the other's part itself (B906).
+    fn join(&mut self, path: &str, bytes: &[u8], at: i64) -> Result<(), SyncError> {
+        let hash = sha256::hex(bytes);
+        self.put_blob(&hash, bytes)?;
+        let version = self.version(path, &hash, at, false)?;
+        // What is here as it is to be already has nothing to be undone.
+        let was = self.snapshot.get(path).filter(|here| here.hash != hash);
+        self.engine.local.deletes(path, &version, was.map(Was::of))?;
+        if was.is_some() || !self.snapshot.contains_key(path) {
+            self.install(path, Some(bytes))?;
+        }
+        self.engine.local.took(path, &version);
+        self.send(path, bytes, at)
     }
 
     /// One of its sides does not read here: nothing is made of it, and it is looked at again at every sync. What this device does
@@ -866,7 +911,10 @@ impl Pass<'_> {
         self.report.conflicts += 1;
         match rule {
             ConflictRule::GuideBook | ConflictRule::GuideNotes => {
+                let ours = self.base.get(path).filter(|_| apart).cloned();
+                let met = ours.map(|ours| self.met(path, rule, &ours, remote)).transpose()?.flatten();
                 let began = match base.filter(|b| b.content().is_some()) {
+                    _ if met.is_some() => met,
                     Some(b) if self.holds(&b.hash)? => Some(self.fetch(b)?),
                     _ => None,
                 };
@@ -875,11 +923,8 @@ impl Pass<'_> {
                     self.recover(path, &mine)?;
                     self.recover(path, &theirs)?;
                 }
-                if result.bytes != mine {
-                    self.install(path, Some(&result.bytes))?;
-                }
                 let now = self.now();
-                self.send(path, &result.bytes, now)?;
+                self.join(path, &result.bytes, now)?;
                 self.report.merged += 1;
                 Ok(())
             }
@@ -915,18 +960,34 @@ impl Pass<'_> {
                     Some(began) => Some(self.completed(path, &began, shared)?.unwrap_or(began)),
                     None => None,
                 };
-                let (one, other) = if turned { (&whole, &mine) } else { (&mine, &whole) };
-                match joined(rule, began.as_deref(), one, other, local_wins || turned)? {
+                let changed = self.base.get(path).and_then(Version::content) != Some(local.hash.as_str());
+                let ours = (
+                    mine.as_slice(),
+                    self.base.get(path).map(lineage::key).into_iter().collect(),
+                    changed.then_some(local.at),
+                );
+                let other = (whole.as_slice(), vec![lineage::key(remote)], None);
+                let (one, other) = if turned { (other, ours) } else { (ours, other) };
+                // One that meets the store for the first time takes what is there, whenever it set its own.
+                let made = if self.base.contains_key(path) {
+                    let lines = Lines::of(self.known(path));
+                    self.both(rule, &lines, began.as_deref(), &one, &other, local_wins || turned)?
+                } else {
+                    joined(rule, began.as_deref(), one.0, other.0, local_wins || turned)?
+                };
+                match made {
                     // One side does not read: the newer stands whole.
                     None => self.newer(path, (&mine, &theirs), local, remote, local_wins, true),
-                    Some(result) if result == theirs || result == whole => {
-                        let republish = base != self.base.get(path);
-                        self.take(path, remote, republish)
+                    // All of what is here is in what came: it is taken, but where that was made without what this device agreed, which says then
+                    // that both are in it.
+                    Some(result) if (result == theirs || result == whole) && base == self.base.get(path) => {
+                        self.take(path, remote, false)
                     }
                     Some(result) => {
-                        self.install(path, Some(&result))?;
-                        let now = self.now();
-                        self.send(path, &result, now)?;
+                        // As old as the newer of what it is made of, or it would pass for newer than what somebody changed since (B1007).
+                        let ours = if changed { local.at } else { self.base.get(path).map_or(0, |v| v.at) };
+                        let at = ours.max(remote.at);
+                        self.join(path, &result, at)?;
                         self.report.merged += 1;
                         Ok(())
                     }
@@ -967,7 +1028,11 @@ impl Pass<'_> {
     /// What two edits that each device published unseen both began from. They may have several ancestors in common, neither of
     /// which holds the other's: what any of them held was in both, so all of them made one is what tells what was taken out.
     fn beginning(&mut self, path: &str, rule: ConflictRule, remote: &Version) -> Result<Option<Vec<u8>>, SyncError> {
-        let Some(ours) = self.base.get(path) else { return Ok(None) };
+        let Some(ours) = self.base.get(path).cloned() else { return Ok(None) };
+        let ours = &ours;
+        if let Some(both) = self.met(path, rule, ours, remote)? {
+            return Ok(Some(both));
+        }
         let mut out: Option<Vec<u8>> = None;
         for hash in guide_history::common(path, ours, remote) {
             let Some(older) = self.began(Some(&Version { hash, ..Version::default() }))? else { continue };
@@ -977,6 +1042,104 @@ impl Pass<'_> {
             });
         }
         Ok(out)
+    }
+
+    /// What two edits truly both began from, by the line of each: the newest both were made of, and where those are several, that no one of
+    /// them was made of another, all of them made one as two edits are. None where it is not known, or no longer there.
+    fn met(
+        &mut self,
+        path: &str,
+        rule: ConflictRule,
+        ours: &Version,
+        theirs: &Version,
+    ) -> Result<Option<Vec<u8>>, SyncError> {
+        if !lineage::keeps(path) {
+            return Ok(None);
+        }
+        let lines = Lines::of(self.known(path));
+        let meet = lines.meet(&lines.past(&[lineage::key(ours)]), &lines.past(&[lineage::key(theirs)]));
+        self.made_one(rule, &lines, &meet)
+    }
+
+    fn made_one(&mut self, rule: ConflictRule, lines: &Lines, of: &[Key]) -> Result<Option<Vec<u8>>, SyncError> {
+        let mut out: Option<(Vec<u8>, Vec<Key>)> = None;
+        for one in of {
+            let hash = lines.content(one).unwrap_or_default().to_string();
+            let version = Version { hash, ..Version::default() };
+            let Some(bytes) = self.began(Some(&version))? else { return Ok(None) };
+            out = Some(match out {
+                None => (bytes, vec![one.clone()]),
+                Some((before, mut held)) => {
+                    // Older than both, so it ends.
+                    let meet = lines.meet(&lines.past(&held), &lines.past(std::slice::from_ref(one)));
+                    let base = self.made_one(rule, lines, &meet)?;
+                    let (ours, theirs) =
+                        ((before.as_slice(), held.clone(), None), (bytes.as_slice(), vec![one.clone()], None));
+                    let Some(both) = self.both(rule, lines, base.as_deref(), &ours, &theirs, false)? else {
+                        return Ok(None);
+                    };
+                    held.push(one.clone());
+                    (both, held)
+                }
+            });
+        }
+        Ok(out.map(|(bytes, _)| bytes))
+    }
+
+    /// [`joined`], where of a document of settings each value that both changed is held against the other by when it was set.
+    fn both(
+        &mut self,
+        rule: ConflictRule,
+        lines: &Lines,
+        base: Option<&[u8]>,
+        one: &Edit<'_>,
+        other: &Edit<'_>,
+        one_newer: bool,
+    ) -> Result<Option<Vec<u8>>, SyncError> {
+        if rule.is_guide() {
+            return guide_merge::merge(rule, base, one.0, other.0, one_newer).map(|made| Some(made.bytes));
+        }
+        if rule != ConflictRule::Merge {
+            return joined(rule, base, one.0, other.0, one_newer);
+        }
+        let read = |bytes: &[u8]| {
+            json::parse_strict(&kotlin::decode_to_string(bytes)).ok().filter(|e| e.as_object().is_some())
+        };
+        let (Some(l), Some(r)) = (read(one.0), read(other.0)) else { return Ok(None) };
+        let base = base.and_then(read);
+        let side = |holds: &Element, edit: &Edit<'_>| Side { holds: holds.clone(), of: edit.1.clone(), since: edit.2 };
+        let (ours, theirs) = (side(&l, one), side(&r, other));
+        let device = self.engine.device;
+        let (known, failed) = (RefCell::new(HashMap::new()), RefCell::new(None));
+        let pass = RefCell::new(self);
+        let contents = |hash: &str| -> Option<Rc<Element>> {
+            if let Some(held) = known.borrow().get(hash) {
+                return Option::clone(held);
+            }
+            let version = Version { hash: hash.to_string(), ..Version::default() };
+            let bytes = pass.borrow_mut().began(Some(&version)).unwrap_or_else(|why| {
+                failed.replace(Some(why));
+                None
+            });
+            let held = bytes.as_deref().and_then(read).map(Rc::new);
+            known.borrow_mut().insert(hash.to_string(), held.clone());
+            held
+        };
+        let judge = Judge { lines, contents: &contents, me: device };
+        let merged = json_merge::three_way_by(
+            base.as_ref().and_then(Element::as_object),
+            l.as_object().unwrap_or(&Object::default()),
+            r.as_object().unwrap_or(&Object::default()),
+            one_newer,
+            &mut |way| judge.later(&ours, &theirs, way),
+            json_merge::DEPTH,
+        );
+        if let Some(why) = failed.take() {
+            return Err(why);
+        }
+        json::write(&Element::Object(merged))
+            .map(|text| Some(text.into_bytes()))
+            .map_err(|e| SyncError::Fault(e.to_string()))
     }
 
     /// What two edits both began from, where the store still has it. An ancestor of what is no guide is told by the first part
