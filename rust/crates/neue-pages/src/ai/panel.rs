@@ -255,26 +255,7 @@ impl Panel<'_> {
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
         let compose = if self.ai.demo.is_some() { Node::space() } else { own.composer(typing) };
-        // The night's report first, then what waits for the person: one line for both.
-        let lines = [
-            (nights::dialog::line(self.app), nights::dialog::OPEN),
-            (tray::dialog::line(self.app), tray::dialog::OPEN),
-        ];
-        let shows = !typing && self.ai.demo.is_none();
-        let opens: Vec<Node> = lines
-            .into_iter()
-            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
-            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
-            .collect();
-        let compose = match (!opens.is_empty()).then_some(opens) {
-            Some(opens) => {
-                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
-                let line =
-                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
-                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
-            }
-            None => compose,
-        };
+        let compose = self.reported(compose, typing);
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let high = |part: &Node| measure(part, most).bounds.height;
         // Lying down the box and what goes with it stand beside the conversation, which has the height: under one another they left it
@@ -319,6 +300,30 @@ impl Panel<'_> {
         let said = Node::column(0, Bias::START, parts.split_off(1)).with(Modifier::Width(wide));
         parts.push(Node::row(0, Bias::START, vec![aside, said]));
         Node::column(0, Bias::START, parts)
+    }
+
+    /// `compose` with the lines over it that open what came in the night and what waits for the person.
+    fn reported(&self, compose: Node, typing: bool) -> Node {
+        // The night's report first, then what waits for the person: one line for both.
+        let lines = [
+            (nights::dialog::line(self.app), nights::dialog::OPEN),
+            (tray::dialog::line(self.app), tray::dialog::OPEN),
+        ];
+        let shows = !typing && self.ai.demo.is_none();
+        let opens: Vec<Node> = lines
+            .into_iter()
+            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
+            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
+            .collect();
+        match (!opens.is_empty()).then_some(opens) {
+            Some(opens) => {
+                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
+                let line =
+                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
+                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
+            }
+            None => compose,
+        }
     }
 
     /// Whether the conversation stands beside the box: on a phone lying down that is wide enough for two parts.
