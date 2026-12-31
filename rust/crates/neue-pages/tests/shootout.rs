@@ -3769,3 +3769,30 @@ fn next_name(w: &Window) -> String {
     let id = s(w).dealt.as_ref().expect("a hand").mine(0).opening[0];
     w.hands.app.builder.cards.by_id(CardId(id)).expect("a card").name.clone()
 }
+
+/// On a phone a note has the page to itself: the hand behind it is not said while it is out of sight, and is as it comes back. Ai's answer
+/// to two hands is said as its answer to one is.
+#[test]
+fn a_hand_behind_a_phones_note_is_said_as_it_comes_back() {
+    let mut w = phone(Some(1));
+    run(&mut w, DeskAction::ShootoutStart);
+    w.hands.app.with(|s: &mut Shootouts, _| s.answer(neue_core::shootout::model::trial::Answer::CoinFlip));
+    wait(&mut w);
+    w.hands.app.with(|s: &mut Shootouts, _| s.note_on_last());
+    w.hands.app.listened = true;
+    let heard = |w: &mut Window, does: &dyn Fn(&mut Shootouts)| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        w.hands.app.with(|s: &mut Shootouts, _| does(s));
+        w.settled();
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(heard(&mut w, &|_| ()), "");
+    let back = heard(&mut w, &|s| s.send_note());
+    assert!(back.contains("Your hand: ") && !back.contains("You answered"), "{back}");
+    let says = |side: &str| neue_core::shootout::store::shootout_log::AiVerdict {
+        prefer: Some(side.into()),
+        ..Default::default()
+    };
+    assert_eq!(heard(&mut w, &|s| s.teach.verdict = Some(says("left"))), "Ai says: The left hand.");
+}

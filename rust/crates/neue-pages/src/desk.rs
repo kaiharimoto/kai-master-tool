@@ -976,7 +976,7 @@ fn on_deck(
 }
 
 /// The card at `at` of `section` chosen, by the card it is whatever picture it is in.
-fn choose(state: &mut BuilderState, section: DeckSection, at: usize) {
+pub(crate) fn choose(state: &mut BuilderState, section: DeckSection, at: usize) {
     let id = state.deck.section(section).get(at).and_then(|id| state.card_of(*id)).map(|card| card.id);
     if let Some(id) = id {
         state.selection = Some(Selection::InDeck(id, section, at));

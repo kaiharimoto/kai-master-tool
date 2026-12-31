@@ -23,7 +23,8 @@ alone='(version 1)(allow default)(deny network-outbound (remote ip "*:*"))(allow
 for walk in "$@"; do
   data="$(mktemp -d)"; mkdir -p "$out/$walk"
   if [ $walk != new ]; then NEUE_RS_DATA_DIR="$data" "$night" fixtures/ui/builder http://127.0.0.1:18765/v1 18999 tok; fi
-  NEUE_RS_DATA_DIR="$data" sandbox-exec -p "$alone" "$app" >"$out/$walk/app.txt" 2>&1 & own=$!
+  # Every key it is given is written in app.txt, with the letters that came with it.
+  NEUE_PREVIEW_TRACE=1 NEUE_RS_DATA_DIR="$data" sandbox-exec -p "$alone" "$app" >"$out/$walk/app.txt" 2>&1 & own=$!
   python3 "$here/walk.py" $walk "$out/$walk/heard.txt" || echo "the walk $walk ended by itself"
   kill $own 2>/dev/null || true; wait $own 2>/dev/null || true
   cat "$out/$walk/heard.txt" || true

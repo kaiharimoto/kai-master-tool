@@ -15,7 +15,7 @@ use neue_core::start::start_steps::StartStep;
 use neue_kit::reader::{Does, Said, What};
 use neue_pages::ai::run::Told;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 
@@ -773,4 +773,55 @@ fn a_group_and_its_colours_are_told_apart_by_ear() {
     assert_eq!(colours.len(), 6, "{colours:?}");
     assert_eq!(colours[0].0, "Red, colour 1 of 6");
     assert_eq!(colours.iter().filter(|(_, on)| *on == Some(true)).count(), 1);
+}
+
+/// A group is drawn up by the keys alone (B1611): it opens with the keys in its name, Down leaves that for the deck, and Shift Space
+/// puts the card picked in it or takes it out, said each time. In the name it is a space.
+#[test]
+fn a_group_is_drawn_up_by_the_keys() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    let groups = |w: &Walker| w.0.hands.app.builder.groups.groups.clone();
+    let drawn = |w: &Walker| {
+        let draft = w.0.hands.app.builder.draft.as_ref().expect("a group being drawn up");
+        (draft.name.clone(), draft.selection.len())
+    };
+    let before = groups(&w);
+    w.key("n");
+    w.typed("Two");
+    // The window types the letter of a key nobody took.
+    w.chord("space", false, true);
+    w.typed(" words");
+    assert_eq!(drawn(&w), ("Two words".to_string(), 0), "every letter is the name's, and a space a space");
+    w.key("down");
+    let first = w.stands_on();
+    assert!(w.0.hands.app.builder.selection.is_some() && w.0.hands.shell.field(&w.0.hands.app).is_none());
+    let news = |w: &mut Walker| {
+        w.chord("space", false, true);
+        w.0.hands.app.aloud.said().last().expect("said").name.clone()
+    };
+    assert!(news(&mut w).ends_with(&format!("{first}, in the group. 1 card.")));
+    assert!(news(&mut w).ends_with(&format!("{first}, taken out of the group. 0 cards.")));
+    assert!(news(&mut w).ends_with("1 card."));
+    w.to("Save group");
+    w.key("enter");
+    let after = groups(&w);
+    assert_eq!(after.groups.len(), before.groups.len() + 1);
+    assert_eq!(after.groups.last().expect("the new one").name, "Two words");
+    // With none being drawn up it is no key of the page's.
+    w.key("right");
+    let stood = groups(&w);
+    w.chord("space", false, true);
+    assert!(groups(&w) == stood && w.0.hands.app.desk.viewing.is_none());
+}
+
+/// The keys in a new group's name are nobody's obstacle: a click on a card puts it in and leaves the name as it was typed.
+#[test]
+fn a_click_puts_a_card_in_the_group_whose_name_is_being_written() {
+    let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Builder);
+    w.key("n");
+    w.typed("Half a na");
+    let at = w.hands.middle("card:main:0");
+    w.click_at(at, Button::Primary);
+    let draft = w.hands.app.builder.draft.as_ref().expect("still being drawn up");
+    assert_eq!((draft.name.as_str(), draft.selection.len()), ("Half a na", 1));
 }

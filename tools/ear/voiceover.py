@@ -14,6 +14,11 @@ CODES = {
     "Tab": 48, "Return": 36, "Escape": 53, "space": 49, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126, "F1": 122, "F11": 103,
     "slashkey": 44,
 }
+# A letter by its place on an American keyboard, as a hand presses it: `keystroke` made letters that no field of the app was given, under
+# VoiceOver, though it was given the same ones with Command held (run 53028044980).
+LETTERS = dict(zip("asdfghjklzxcvbnmqwertyuiop1234567890-,./? ".replace("?", ""),
+                   (0, 1, 2, 3, 5, 4, 38, 40, 37, 6, 7, 8, 9, 11, 45, 46, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 18, 19, 20, 21, 23, 22, 26,
+                    28, 25, 29, 27, 43, 47, 44, 49), strict=True))
 HELD = {"ctrl": "command down", "shift": "shift down", "alt": "option down"}
 SIGNS = {"slash": "/", "comma": ","}
 # "Leaving Setup. Entering dialog. Later, button": where it goes is not the name of what it comes to.
@@ -60,9 +65,21 @@ class Ear:
 
     def does(self, step):
         if step.startswith("="):
-            tell(f'keystroke "{step[1:]}"')
+            for letter in step[1:]:
+                code = LETTERS.get(letter.lower())
+                if code is None:
+                    tell(f'keystroke "{letter}"')
+                else:
+                    tell(f"key code {code}" + (" using {shift down}" if letter.isupper() else ""))
         elif step.startswith("."):
             time.sleep(float(step[1:]))
+        elif step == "front":
+            # Which program has the keys, as the system says it: the window may fill the screen and another have them.
+            name = subprocess.run(["osascript", "-e", 'tell application "System Events" to name of first process whose frontmost is true'],
+                                  capture_output=True, text=True, timeout=30).stdout.strip()
+            return [("says", f"({name} has the keys)")] + self.new()
+        elif step.startswith("~"):
+            tell(f'keystroke "{step[1:]}"')
         else:
             press(step)
         return self.new()
