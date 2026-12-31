@@ -3,7 +3,7 @@
 
 use neue_pages_common as common;
 
-use common::table::Table;
+use common::table::{MOMENT, Table};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -11,6 +11,7 @@ use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan};
 use neue_core::stored::generated::TestGame;
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
+use neue_specimen::picture::Picture;
 
 const NAMES: [&str; 2] = ["Tin Harbour", "Lantern Parade"];
 
@@ -111,6 +112,14 @@ fn a_match_is_played_at_one_table() {
     loses(&mut t, 0);
     assert!(t.window.says("1\u{2013}1, game 3 of 3") && t.window.says("Player 1's deck is sided: 2 out, 2 in"));
     t.click("duel:match:first:1");
+    // What was sided by hand is what the board opens on, and no plan again.
+    t.click("duel:match:side");
+    t.click("lounge:side:undo");
+    t.key("escape");
+    t.click("duel:match:side");
+    assert!(t.window.says("No changes"), "{:?}", t.window.said());
+    t.click("duel:siding:plan:0");
+    t.key("escape");
     t.click("duel:match:next");
     t.still();
     assert_eq!((t.state().active, main_of(&t, 0)), (1, sided(&decks[0], &plan)));
@@ -131,6 +140,28 @@ fn a_match_is_played_at_one_table() {
     assert!(!t.window.mentions("of 3"));
     loses(&mut t, 0);
     assert_eq!(practised(&mut t).last().map(|g| g.game), Some(1));
+    // Nothing of the match before: neither what was sided, nor who was let begin.
+    assert!(!t.window.mentions("deck is sided") && t.window.says("Player 1 chooses who goes first"));
+    t.click("duel:match:next");
+    t.still();
+    assert_eq!(t.state().active, 0);
+}
+
+/// The deck open in the builder is sided as it stands there, saved or not; and a move that is nobody's hand, as Ai's, ends a duel like
+/// any other.
+#[test]
+fn the_builders_deck_is_the_one_it_holds() {
+    let (mut t, decks, _) = seated(table());
+    let builder = &mut t.window.hands.app.builder;
+    (builder.deck_id, builder.deck) =
+        (Some("d0".into()), Deck { side: decks[0].side[..1].to_vec(), ..decks[0].clone() });
+    t.window.hands.app.with(|d: &mut neue_pages::pages::duel::duels::Duels, app| {
+        assert!(d.act(app, &[DuelAction::Concede(action::Concede { seat: 0 })], Some(0)));
+    });
+    t.window.hands.dispatch(neue_pages::desk::Input::Tick);
+    assert!(t.window.has("duel:match:next"));
+    t.click("duel:match:side");
+    assert!(t.window.has("lounge:pile:2:0") && !t.window.has("lounge:pile:2:1"), "one card in its Side Deck");
 }
 
 /// An end undone is no end: the duel goes on, and the score is what the table says when it ends again.
@@ -158,6 +189,12 @@ fn an_end_undone_is_not_counted() {
 #[test]
 fn no_next_game_where_there_is_none() {
     let (mut t, ..) = seated(table());
+    loses(&mut t, 1);
+    t.duels(|d, app| assert!(d.save_replay(app, "")));
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
+    t.duels(|d, app| d.branch(app));
+    loses(&mut t, 0);
+    assert!(!t.window.has("duel:match:next"), "what might have been");
     let mut header = t.duel().game.as_ref().expect("a game").header.clone();
     header.id = "n1800000000005".into();
     t.duels(|d, app| d.start(app, &header));
@@ -165,7 +202,7 @@ fn no_next_game_where_there_is_none() {
     assert!(!t.window.has("duel:match:next"), "a duel two devices played");
     (header.id, header.solo) = ("d5".into(), true);
     t.duels(|d, app| d.start(app, &header));
-    loses(&mut t, 0);
+    t.played("lp -8000");
     assert!(!t.window.has("duel:match:next"), "one player's table");
 }
 
@@ -200,4 +237,28 @@ fn a_match_is_played_on_a_phone() {
     t.still();
     assert_eq!(t.window.hands.shell.page(), PageId::Duel);
     assert_eq!((t.state().active, main_of(&t, 0)), (1, sided(&decks[0], &plan)));
+}
+
+/// What a person sees of it on both forms, over the made-up cards, written where `NEUE_SHOTS_OUT` says.
+#[test]
+fn a_match_at_one_table_as_it_is_seen() {
+    let desk = (table(), (1920, 1080), "desk");
+    let phone = (1080, 2400);
+    let phone = (Table::bare(neue_pages::builder::Form::Phone { tall: true }, phone, 2.625), phone, "phone");
+    for (t, size, form) in [desk, phone] {
+        let (mut t, ..) = seated(t);
+        loses(&mut t, 1);
+        for (press, name) in [(None, "between"), (Some("duel:match:side"), "siding")] {
+            press.into_iter().for_each(|press| t.click(press));
+            t.still();
+            let page = &mut t.window.hands.page;
+            let pixels = common::window::painted(size, |canvas| page.paint(canvas));
+            assert!(pixels.as_chunks::<4>().0.iter().collect::<std::collections::HashSet<_>>().len() > 100);
+            if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+                let picture = Picture::new(size.0.unsigned_abs(), size.1.unsigned_abs(), pixels).expect("a picture");
+                let to = std::path::Path::new(&out).join(format!("one-table-{name}-{form}.png"));
+                std::fs::write(to, picture.encode().expect("a PNG")).expect("written");
+            }
+        }
+    }
 }

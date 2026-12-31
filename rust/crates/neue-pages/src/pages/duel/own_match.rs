@@ -74,7 +74,7 @@ impl Duels {
     fn matchable(&self) -> Option<&DuelGame> {
         let g = self.game.as_ref()?;
         let own = !self.networked() && !net_replay::networked(g) && !self.spectating() && self.origin.is_none();
-        let dealt = !g.state.solo && g.header.start.is_none() && g.header.seats.iter().all(|s| !s.main.is_empty());
+        let dealt = g.header.start.is_none() && g.header.seats.iter().all(|s| !s.main.is_empty());
         (own && dealt && !crate::GUESTS_ALONE).then_some(g)
     }
 
