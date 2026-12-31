@@ -261,9 +261,6 @@ impl Host {
                         || of.is_some_and(|of| !self.crews.records(&of));
                 }
                 j.caller.for_the_person = self.for_the_person(j);
-                if name == "playbook_write" {
-                    j.caller.outside = self.outside_of(app, j).unwrap_or_default();
-                }
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
             }
