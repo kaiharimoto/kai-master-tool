@@ -351,7 +351,7 @@ fn the_microphone_never_opens_once_ai_is_off() {
 /// The table with the same voice, in both shells' order: its network first, which makes it, and then what hears.
 fn table() -> (Table, Mouth) {
     let mut w = Window::bare(Form::Desk, (2560, 1440), 1.0);
-    let network = Network { open: |_| Ok(None), dial: |_, _| Err(String::new()), talk: |_, _| Err(String::new()) };
+    let network = Network { open: |_, _| Ok(None), dial: |_, _| Err(String::new()), talk: |_, _| Err(String::new()) };
     table_over(&mut w.hands.app, network);
     let mouth = Mouth::given(&mut w.hands.app);
     (Table::over(w).begun(), mouth)
@@ -521,6 +521,32 @@ fn at_the_table_no_more_is_said_aloud_or_in_a_notification_than_the_log_writes()
         // Nor on the phone's notification, which stands outside the app.
         let (_, line) = neue_pages::ai::notice::answered(&mut w.hands.app).expect("told of");
         assert!(line.starts_with(told) && line.contains(&held) == (mode == MODE_CHAT), "{mode}: {line}");
+    }
+}
+
+/// The same of an answer said to a screen reader, which nobody reads aloud.
+#[test]
+fn at_the_table_a_screen_reader_is_told_no_more_than_the_log_writes() {
+    for (mode, told) in [(MODE_DUEL, "Ai: I set a card."), (MODE_CHAT, "Ai: I set ")] {
+        let (mut t, _mouth) = table();
+        let seen: Vec<String> = t.hand(0).into_iter().map(|uid| t.name(uid)).collect();
+        let held =
+            t.hand(1).into_iter().map(|uid| t.name(uid)).find(|name| !seen.contains(name)).expect("a card of its own");
+        let w = &mut t.window;
+        w.hands.app.listened = true;
+        let made = connected(&mut w.hands.app);
+        neue_pages::ai::hands::set_open(&mut w.hands.app, true);
+        w.settled();
+        w.click("ai:box");
+        w.typed("Your move");
+        w.key("enter");
+        until(w, "sent", |_| made.0.borrow().begun.len() == 1);
+        made.0.borrow_mut().begun[0].session.mode = mode.into();
+        lands(&made, &format!("I set {held}."));
+        let answer = |w: &Window| w.hands.app.aloud.said().into_iter().map(|s| s.name).find(|s| s.starts_with("Ai: "));
+        until(w, "said", |w| answer(w).is_some());
+        let said = answer(w).expect("said");
+        assert!(said.starts_with(told) && said.contains(&held) == (mode == MODE_CHAT), "{mode}: {said}");
     }
 }
 

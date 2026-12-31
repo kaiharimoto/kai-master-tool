@@ -82,10 +82,18 @@ fn what_is_written_ahead_is_nobodys_until_it_is_put_in_its_place() {
     left(1, ".rs-2.json.tmp");
     left(1, &format!(".{hash}.tmp"));
     left(1, ".syncthing.rs-1.json.tmp");
+    // Nor what only looks like one.
+    let near = [format!(".{}.tmp", &hash[1..]), format!(".{}g.tmp", &hash[1..]), "..json.tmp".to_string()];
+    for name in &near {
+        left(1, name);
+    }
     assert_eq!(place.list("blobs").expect("listed"), ["0", "1", "2", "3", "4", "5"]);
     drop(place);
+    let mut stay = names(&blobs);
+    stay.retain(|name| !near.contains(name));
+    assert_eq!(stay.len() + near.len(), names(&blobs).len(), "another's");
     assert_eq!(
-        names(&blobs),
+        stay,
         [".rs-1.json.tmp", ".syncthing.rs-1.json.tmp", ".x.ahead.tmp", ".z.tmp", "0", "1", "2", "3", "4", "5"]
     );
     // A folder that is gone is not made again.
@@ -176,6 +184,21 @@ fn a_folder_that_is_a_set_itself_is_used_as_it_is() {
     fs::create_dir_all(&empty).expect("made");
     FolderPlace::new(&empty).write("devices/rs-1.json", b"one").expect("written");
     assert_eq!(names(&empty), ["NeueMasterTool"]);
+}
+
+/// Something that is no file where one goes: it is said, it stays, and no half of what was to be there is left beside it.
+#[test]
+fn a_folder_in_a_file_s_place_is_said_and_stays() {
+    let (dir, place) = place();
+    let devices = dir.path().join("NeueMasterTool/devices");
+    fs::create_dir_all(devices.join("rs-1.json/inside")).expect("made");
+    assert!(place.write("devices/rs-1.json", b"x").is_err());
+    assert_eq!(names(&devices), ["rs-1.json"]);
+    place.ahead(vec![("devices/rs-1.json".to_string(), b"x".to_vec())]);
+    assert!(place.write("devices/rs-1.json", b"x").is_err());
+    assert_eq!(names(&devices), ["rs-1.json"]);
+    assert!(place.delete("devices/rs-1.json").is_err(), "it is not taken for gone");
+    assert!(devices.join("rs-1.json/inside").is_dir());
 }
 
 #[test]

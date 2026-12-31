@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::playbook::playbook;
@@ -617,25 +618,29 @@ fn a_setting_that_does_not_travel_sends_nothing() {
 
 #[test]
 fn nothing_the_person_does_waits_for_it() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let mut desk = Device::new("Desk", &Made::default());
-    desk.held.store(true, Ordering::SeqCst);
-    sync::folder_chosen(desk.app(), folder.path().to_str().expect("its name"));
-    let began = Instant::now();
-    for _ in 0..100 {
-        sync::follow(desk.app());
-    }
-    assert!(sync::running(desk.app()) && began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
-    // Asked for again and again meanwhile, it goes once more.
-    for _ in 0..5 {
-        sync::sync_now(desk.app());
-    }
-    desk.window.keep("d1", "Lantern Parade", &[0], None);
-    desk.held.store(false, Ordering::SeqCst);
-    desk.rest();
-    let mut phone = Device::new("Phone", &Made::default());
-    phone.folder(folder.path());
-    assert_eq!(phone.names(), ["Lantern Parade"]);
+    quick(Duration::from_secs(5), || {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut desk = Device::new("Desk", &Made::default());
+        desk.held.store(true, Ordering::SeqCst);
+        sync::folder_chosen(desk.app(), folder.path().to_str().expect("its name"));
+        let began = Instant::now();
+        for _ in 0..100 {
+            sync::follow(desk.app());
+        }
+        let took = began.elapsed();
+        assert!(sync::running(desk.app()));
+        // Asked for again and again meanwhile, it goes once more.
+        for _ in 0..5 {
+            sync::sync_now(desk.app());
+        }
+        desk.window.keep("d1", "Lantern Parade", &[0], None);
+        desk.held.store(false, Ordering::SeqCst);
+        desk.rest();
+        let mut phone = Device::new("Phone", &Made::default());
+        phone.folder(folder.path());
+        assert_eq!(phone.names(), ["Lantern Parade"]);
+        took
+    });
 }
 
 #[test]

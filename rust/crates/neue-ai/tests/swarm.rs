@@ -5,7 +5,7 @@
 mod quick;
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
@@ -21,35 +21,43 @@ use neue_ai::sleep::Sleep;
 use neue_ai::swarm::campaigns::{self, TICK_MS, entry as line};
 use neue_ai::swarm::measures::{QUESTION, Series, Told, Verdict};
 use neue_ai::swarm::review::{STALE, Said};
-use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_LINE};
+use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_DECISION, STUDY_LINE, STUDY_PLAN};
 use neue_ai::swarm::study::{Cut, SETTLED};
 use neue_ai::swarm::unit::{RanCheck, Unit};
 use neue_ai::swarm::{Checked, Home, Local, Moment, Swarms, files};
 use neue_ai::traces::Clock as _;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
+use neue_core::ai::brain::brain_checks;
 use neue_core::ai::chat::{Part, ToolResult};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
 use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
+use neue_core::ai::goal::record::{self, GoalBook};
 use neue_core::ai::held;
+use neue_core::ai::lint::claim::{self, Claim as Written};
+use neue_core::ai::lint::rule::{self, Mistake, Rules, Says};
+use neue_core::ai::lint::standing;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
-use neue_core::ai::report::book::guide_book;
+use neue_core::ai::report::book::{book_notes, book_suggestions, guide_book};
 use neue_core::ai::swarm::campaign::{self, Campaign, Lanes, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
+use neue_core::ai::swarm::day_stop::{self, DayStop};
+use neue_core::ai::swarm::keep::chapter as keep_chapter;
 use neue_core::ai::swarm::keep::draft::{
-    self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
+    self, AWAITING_KEEPER, Draft, DraftSource, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
 };
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_journal::{
-    self, DESK, DecidedBy, JournalEntry, JournalOutcome, KEEPING, Reversal,
+    self, DESK, DecidedBy, JournalEntry, JournalOutcome, KEEPING, OPERATOR, Reversal,
 };
 use neue_core::ai::swarm::keep::keeper_verdict;
 use neue_core::ai::swarm::measure::{sealed_exam, three_way};
 use neue_core::ai::swarm::plan_admit;
+use neue_core::ai::swarm::rate::counted::{Counted, Decided, Game, Opening};
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::steer::ENOUGH;
 use neue_core::ai::swarm::{progress_chapter, regional_view, swarm_paths};
@@ -59,6 +67,8 @@ use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::Map;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::operator::campaign_seat;
+use neue_core::operator::decision_log::DecidedWho;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs, Route, RoutePrefs};
 use neue_net::live::Stop;
@@ -89,12 +99,19 @@ struct Desk {
     /// The deck that is in the library no more.
     lost: Mutex<Option<String>>,
     web: Mutex<Vec<WebDeck>>,
+    /// What was counted of how the deck is played.
+    counted: Mutex<Counted>,
+    goals: Mutex<Option<(GoalBook, BTreeMap<String, String>)>>,
     /// Every deck there is, whichever is asked for.
     deck: Mutex<Option<Deck>>,
     /// The cards the app has read; none as it opens.
     cards: Mutex<Arc<CardIndex>>,
     /// The deck's print.
     print: Mutex<String>,
+    /// The deck's rules made of Ai's mistakes; none where they do not read.
+    rules: Mutex<Option<Rules>>,
+    /// What was told of a draft they refused.
+    broken: Mutex<Vec<String>>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
     notes: Mutex<Vec<String>>,
     /// The quiet notes the person was given.
@@ -144,6 +161,23 @@ impl Home for Desk {
         Checked::default()
     }
 
+    fn prove(&self, deck: &str, ids: &[String]) -> Checked {
+        let book = read(&self.files, deck);
+        let proves = held(&self.proves).clone();
+        let mut had = brain_checks::read(self.files.read(&brain_checks::path(deck)).as_deref());
+        for p in book.entries.iter().filter(|p| ids.contains(&p.id)) {
+            let state = if proves.as_ref().is_none_or(|ids| ids.contains(&p.id)) { "measured" } else { "contradicted" };
+            let print = line_print(p);
+            let record = format!(
+                r#"{{"item":"p:{}","kind":"decision","print":"{print}","state":"{state}","why":"Made up.","at":5}}"#,
+                p.id
+            );
+            had = brain_checks::put(&had, plain(&record));
+        }
+        self.files.write(&brain_checks::path(deck), Some(&brain_checks::write(&had))).expect("kept");
+        Checked::default()
+    }
+
     fn engine_busy(&self) -> bool {
         *held(&self.engine)
     }
@@ -160,6 +194,14 @@ impl Home for Desk {
         held(&self.web).clone()
     }
 
+    fn goals(&self, _: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
+        held(&self.goals).clone()
+    }
+
+    fn counted(&self, _: &str) -> Counted {
+        held(&self.counted).clone()
+    }
+
     fn deck(&self, _: &str) -> Option<Deck> {
         held(&self.deck).clone()
     }
@@ -174,6 +216,25 @@ impl Home for Desk {
 
     fn deck_is_gone(&self, deck: &str) -> bool {
         held(&self.lost).as_deref() == Some(deck)
+    }
+
+    fn ruled(&self, _: &str, entries: &[(String, Written)]) -> Option<Vec<(String, Vec<String>)>> {
+        let (rules, cards) = (held(&self.rules).clone()?, self.cards());
+        let said = |c: &Written| standing::judge(&rules, &standing::Held::default(), &cards, c).refused;
+        Some(entries.iter().map(|(id, c)| (id.clone(), said(c).into_iter().map(|(_, why)| why).collect())).collect())
+    }
+
+    fn rules_refused(&self, _: &str, entries: &[(String, Written)], came: &str) {
+        held(&self.broken).extend(entries.iter().map(|(id, _)| format!("{id} of {came}")));
+    }
+
+    fn rules_outvoted(&self, _: &str, entries: &[(String, Written)]) {
+        let cards = self.cards();
+        if let Some(rules) = held(&self.rules).as_mut() {
+            for (_, claim) in entries {
+                standing::right(rules, claim, ("kept", false), &cards, 9_000);
+            }
+        }
     }
 
     fn deck_print(&self, _: &str) -> String {
@@ -365,7 +426,11 @@ fn bed() -> Bed {
         engine: Mutex::default(),
         sitting: Mutex::default(),
         lost: Mutex::default(),
+        rules: Mutex::new(Some(Rules::default())),
+        broken: Mutex::default(),
         web: Mutex::default(),
+        counted: Mutex::default(),
+        goals: Mutex::default(),
         deck: Mutex::default(),
         cards: Mutex::new(made_cards()),
         print: Mutex::new("as-it-is".into()),
@@ -600,6 +665,8 @@ fn all_minds(request: &TurnRequest) -> Vec<BackendEvent> {
         verdict(request, "keep", 4)
     } else if offers(plan_admit::TOOL) || !answered(request).is_empty() {
         vec![answers("Nothing more.")]
+    } else if offers("reader_guide") {
+        vec![call("reader_guide", r#"{"action":"write_chapter"}"#)]
     } else {
         vec![call("playbook_write", "{}")]
     }
@@ -1054,6 +1121,90 @@ fn a_draft_is_judged_once_the_cards_are_read() {
     assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
 }
 
+/// A rule the person made of a mistake (IMPROVEMENTS 132): the one entry that makes it again is refused before any advisor sees it and is
+/// kept with the rule, and the rest of the draft goes on.
+#[test]
+fn an_entry_the_decks_rules_refuse_is_refused_alone() {
+    let bed = bed();
+    let c = bed.campaign("deck-ruled");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let rule = |bed: &Bed| {
+        let says = Says { form: rule::WORDS.into(), words: "lantern loop".into(), ..Says::default() };
+        let claim = claim::of_words(vec!["The lantern loop.".into()], Vec::new());
+        let wrong = Mistake { claim, when: 1, ..Mistake::default() };
+        let (mut rules, none) = (Rules::default(), standing::Held::default());
+        standing::make(&mut rules, says, rule::PERSON, wrong, &none, &bed.desk.cards()).expect("a rule");
+        *held(&bed.desk.rules) = Some(rules);
+    };
+    rule(&bed);
+    let looped = Play { title: "Hold the lantern loop".into(), ..principle("principle-2") };
+    let both = Draft {
+        ops: [adding(&c, &principle("principle-1")).ops, adding(&c, &looped).ops].concat(),
+        ..adding(&c, &looped)
+    };
+    bed.put(&both);
+    let said = bed.judge(&both);
+    assert!(said.starts_with("Kept by the advisor"), "{said}");
+    let refused = format!("{}-refused", both.id);
+    assert_eq!(*held(&bed.desk.broken), [format!("principle-2 of draft:{}/{refused}", c.id)]);
+    let gone = bed.swarms.draft(&c.id, &refused).expect("the entry apart");
+    assert_eq!(gone.state, REFUSED);
+    let said = bed.swarms.journal(&c.id).into_iter().find(|e| e.outcome == JournalOutcome::Refused).expect("a line");
+    assert!(said.reasons[0].contains("G14 Rule: principle-2: a rule of this deck refuses it: Never write"), "{said:?}");
+    assert_eq!(bed.brains.read(&c.deck).entries.len(), 1);
+
+    // Rules that do not read let nothing by: the draft waits, and nobody is asked.
+    *held(&bed.desk.rules) = None;
+    let later =
+        Draft { id: "d-later".into(), ..adding(&c, &Play { title: "Count".into(), ..principle("principle-3") }) };
+    bed.put(&later);
+    bed.judge(&later);
+    assert_eq!(bed.state(&later), WAITING);
+
+    // Held for the person, whose Keep is a newer word than their rule; by the operator's hand it is not.
+    for (n, device, kept) in [(20, OPERATOR, false), (21, DESK, true)] {
+        rule(&bed);
+        let one = Play { title: format!("The lantern loop {n}"), ..principle("principle-9") };
+        let d = Draft { id: format!("d-{n}"), state: HELD.into(), ..adding(&c, &one) };
+        bed.put(&d);
+        bed.line(&JournalEntry { draft: d.id.clone(), ..entry(&c, n, JournalOutcome::Held) });
+        let by = Said { device, why: "my word", sampled: false };
+        let said = bed.swarms.reverse((&c.id, n), JournalOutcome::Kept, by, None, &Stop::new()).expect("reversed");
+        assert_eq!(said.starts_with("Kept"), kept, "{device}: {said}");
+        let stopped = held(&bed.desk.rules).as_ref().is_some_and(|r| r.rules[0].1.stopped.is_some());
+        assert_eq!(stopped, kept, "{device}");
+    }
+}
+
+/// A rule that asks for a ruling, made once a unit had written: its draft is let by only where the unit looked one up on that card.
+#[test]
+fn a_draft_with_no_ruling_looked_up_is_held_to_the_rule_that_asks_for_one() {
+    let bed = bed();
+    let c = bed.campaign("deck-asked");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let says = Says { form: rule::PROOF.into(), cards: vec!["Made Starter".into()], ..Says::default() };
+    let claim = claim::of_words(vec!["Made Starter chains to it.".into()], Vec::new());
+    let mut rules = Rules::default();
+    let wrong = Mistake { claim, when: 1, ..Mistake::default() };
+    standing::make(&mut rules, says, rule::PERSON, wrong, &standing::Held::default(), &bed.desk.cards()).expect("made");
+    *held(&bed.desk.rules) = Some(rules);
+    let about = Play { cards: vec!["Made Starter".into()], ..principle("principle-1") };
+    let source = |tool: &str| DraftSource {
+        tool: tool.into(),
+        input: "{\"card\":\"Made Starter\"}".into(),
+        content: format!("{}\u{201c}Made Starter\u{201d}, each with its section:\nSo.", claim::YUGIPEDIA),
+    };
+    for (n, (tool, kept)) in [("card_info", false), (claim::RULINGS, true)].into_iter().enumerate() {
+        let one = Play { id: format!("principle-{}", n + 1), title: format!("Hold it {n}"), ..about.clone() };
+        let d = Draft { id: format!("d-asked-{n}"), evidence: vec![source(tool)], ..adding(&c, &one) };
+        bed.put(&d);
+        let said = bed.judge(&d);
+        assert_eq!(said.starts_with("Kept"), kept, "{tool}: {said}");
+    }
+}
+
 /// A campaign taken up before the cards are read does nothing by them: no cycle, no rating, and no check begun again at every
 /// step on a computer that never gets them. It goes on by itself once they are there.
 #[test]
@@ -1072,9 +1223,51 @@ fn a_campaign_waits_for_the_cards() {
     comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
     let kinds: Vec<String> = bed.swarms.log(&c.id).into_iter().map(|e| e.kind).collect();
     assert_eq!(kinds, [kinds::MADE], "after 20 steps");
+    // Where they do not come the person is told, once and no more (LATER 70).
+    let told = || held(&bed.desk.told).iter().filter(|t| t.contains("the app has no cards yet")).count();
+    comes("it is told", || told() == 1);
+    let by_now = steps.load(Ordering::SeqCst);
+    comes("it looked often again", || steps.load(Ordering::SeqCst) >= by_now + 40);
+    assert_eq!(told(), 1);
     *held(&bed.desk.refuses) = None;
     *held(&bed.desk.cards) = read_them;
     comes("it goes on", || bed.said(&c, kinds::UNIT_ENDED) > 0);
+}
+
+/// A decision's Keep is held to the same: measured again as it is stored, its record kept beside the playbook, and out again where the
+/// person's own replays speak against it.
+#[test]
+fn a_decisions_keep_is_measured_or_taken_back() {
+    let bed = bed();
+    let c = bed.campaign("deck-choice");
+    bed.brains.book(&c.deck, Vec::new());
+    advisor(&bed, "keep");
+    let choice = Play {
+        situation: "They open on two answers.".into(),
+        choice: "s h2 m3".into(),
+        why: "It stops the second.".into(),
+        cards: vec!["Made Answer".into()],
+        ..Play { kind: Kind::Decision, ..principle("decision-1") }
+    };
+    let unmeasured = adding(&c, &choice);
+    bed.put(&unmeasured);
+    assert!(bed.judge(&unmeasured).contains("no run behind it"), "no advisor sees one that was not measured");
+
+    let d = checked(Draft { id: "d2".into(), ..unmeasured.clone() });
+    bed.put(&d);
+    *held(&bed.desk.proves) = Some(Vec::new());
+    let said = bed.judge(&d);
+    assert!(said.starts_with("Refused: the check at Keep did not prove decision-"), "{said}");
+    assert!(read(bed.files(), &c.deck).entries.is_empty(), "taken back out");
+
+    let d = Draft { id: "d3".into(), ..d };
+    bed.put(&d);
+    *held(&bed.desk.proves) = None;
+    let said = bed.judge(&d);
+    assert!(said.starts_with("Kept by the advisor: decision-"), "{said}");
+    let kept = read(bed.files(), &c.deck).entries;
+    let records = bed.files().read(&brain_checks::path(&c.deck)).expect("its record");
+    assert!(kept.len() == 1 && records.contains(&format!("p:{}", kept[0].id)));
 }
 
 /// A line's Keep is proved on the stored entry: not proved it is out again and refused; not run, it waits with its decision, and
@@ -1982,6 +2175,46 @@ fn a_refused_key_hands_the_unit_over_and_a_missing_model_pauses() {
     assert!(events.iter().any(|e| e.starts_with("heavy-swarm campaign ") && e.contains(" paused: ")), "{events:?}");
 }
 
+/// The page of a campaign says how each account stands as it is written: one whose key was refused is out, for twenty minutes.
+#[test]
+fn the_page_says_which_account_is_out_for_as_long_as_it_is() {
+    let bed = bed();
+    let c = bed.campaign("deck-stands");
+    bed.brains.book(&c.deck, Vec::new());
+    writes(&bed, || principle("principle-40"));
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    bed.room.mind(move |on, request, _| {
+        if on.id == "c-made" && !request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            let message = "HTTP 401: the key was refused".to_string();
+            return vec![BackendEvent::Failed { message, auth: true, retryable: false }];
+        }
+        all_minds(request)
+    });
+    // By a clock that stands until it is moved.
+    *held(&bed.room.time.0) = Some(EVENING);
+    bed.swarms.go_on(&c.id).expect("written");
+    until("handed over", || bed.said(&c, kinds::HANDOVER) > 0);
+    bed.swarms.pause(&c.id).expect("written");
+    until("nothing is under way", || bed.swarms.view(&c.id).running().count() == 0);
+    // A hold is said on the page at once.
+    advisor(&bed, "hold");
+    let page = |id: &str| {
+        let d = Draft { id: id.into(), ..adding(&c, &principle("principle-late")) };
+        bed.put(&d);
+        assert_eq!(bed.judge(&d), "Held for you: the advisor held it.");
+        let book = guide_book::read(bed.files().read(&guide_book::path(&c.deck)).as_deref()).expect("a book");
+        format!("{:?}", book.chapters.iter().find(|ch| ch.id == progress_chapter::ID).expect("its page"))
+    };
+    let at_once = page("d-late-1");
+    assert!(at_once.contains("on c-made: out for now: its key was refused"), "{at_once}");
+    assert!(at_once.contains("on c-two: answering"), "{at_once}");
+    on(&bed.room.time, 19 * MINUTE);
+    assert!(page("d-late-2").contains("on c-made: out for now: its key was refused"));
+    on(&bed.room.time, MINUTE);
+    let after = page("d-late-3");
+    assert!(after.contains("on c-made: answering"), "{after}");
+}
+
 /// One connection has not the model a unit asks for, and another does the work (B1378): the campaign goes on with that one, and is
 /// not paused for the person, who sleeps. One that is only busy for a while counts as one that is left.
 #[test]
@@ -2220,8 +2453,32 @@ impl Bed {
         self.swarms.log(&c.id).iter().filter(|e| e.kind == kind).count()
     }
 
+    /// [`until`], that says what stands in the campaign's log and in the app's notes where it never comes.
+    fn until(&self, c: &Campaign, what: &str, is: impl Fn() -> bool) {
+        let began = Instant::now();
+        while !is() {
+            assert!(
+                began.elapsed() < Duration::from_mins(2),
+                "never: {what}\nits loop is over: {}\nits card says: {:?}\nheld: {}\nthe notes: {:#?}\nthe log: {:#?}",
+                self.swarms.is_over(),
+                self.review(c),
+                self.swarms.drafts(&c.id).iter().filter(|d| d.state == HELD).count(),
+                held(&self.desk.notes),
+                self.swarms.log(&c.id).iter().rev().take(40).collect::<Vec<_>>(),
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     fn review(&self, c: &Campaign) -> String {
         self.swarms.feed().campaigns.into_iter().find(|card| card.id == c.id).expect("its card").review
+    }
+
+    /// What its card says of drafts that wait. The parts that rest stand after it, once the models here have answered nothing often
+    /// enough, and stay there: a test that waits for a card that says nothing at all may wait for ever.
+    fn to_review(&self, c: &Campaign) -> String {
+        let said = self.review(c);
+        said.split(". ").next().filter(|words| !words.starts_with("At rest: ")).unwrap_or_default().to_string()
     }
 }
 
@@ -2246,15 +2503,19 @@ fn a_campaign_tells_of_twenty_drafts_held_for_the_person_and_goes_on() {
         bed.swarms.log(&c.id).iter().any(|e| e.kind == kinds::UNIT_BEGAN && e.unit == "u-before")
     });
     assert_eq!(bed.swarms.view(&c.id).state, RUNNING);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), ("Waiting for you: 21 drafts to review".into(), 1));
-    assert_eq!(*held(&bed.desk.told), [format!("Lanterns. {words}. It goes on meanwhile.")]);
+    let words_now = "Waiting for you: 21 drafts to review";
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (words_now.into(), 1));
+    // Its units bring nothing, so that a part may rest by now, which is told of too.
+    let told = held(&bed.desk.told).clone();
+    let of_review: Vec<&String> = told.iter().filter(|note| !note.contains(" rests: ")).collect();
+    assert_eq!(of_review, [&format!("Lanterns. {words}. It goes on meanwhile.")]);
     // Two of them settled by the person: the spell is over, and that is in the log.
     for n in [1, 2] {
         assert_eq!(bed.reverse(&c.id, n, JournalOutcome::Undone), "Undone.");
     }
     bed.again();
     bed.swarms.restore();
-    until("the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.review(&c).is_empty());
+    bed.until(&c, "the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.to_review(&c).is_empty());
     bed.swarms.stop(&c.id).expect("written");
 }
 
@@ -2264,7 +2525,7 @@ fn a_campaign_with_nineteen_drafts_held_works_on() {
     let (bed, c, asked) = for_review(19);
     bed.swarms.restore();
     until("a model asked", || asked.load(Ordering::SeqCst) > 0);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
     bed.swarms.stop(&c.id).expect("written");
 
     let (bed, c, asked) = for_review(21);
@@ -2476,6 +2737,115 @@ fn a_part_that_goes_round_in_circles_rests_and_is_taken_up_by_a_keep() {
     let kept = bed.reverse(&c.id, n, JournalOutcome::Kept);
     assert_eq!(kept, "Kept.");
     comes("it is taken up again", || line(kinds::WAKES).is_some() && bed.queued_after(&c, "lines", rests.n) > 0);
+    bed.swarms.stop(&c.id).expect("written");
+}
+
+/// What Claude does with a campaign for the person is a line of Claude's in its log, its words never kept as the person's, and the
+/// planner is told whose they are.
+#[test]
+fn a_campaign_worked_by_claude_says_so_and_its_words_are_nobody_elses() {
+    let bed = bed();
+    bed.brains.book("deck-seat", Vec::new());
+    let briefs: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = briefs.clone();
+    bed.room.mind(move |_, request, _| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            held(&seen).push(request.history[0].text());
+        }
+        vec![answers("Nothing.")]
+    });
+    let why = campaign_seat::led;
+    let c = bed.campaign("deck-seat");
+    for mark in ["WRONG", "DEEPER"] {
+        assert_eq!(
+            bed.swarms.steer(&c.id, &c.deck, "lines", mark, &why("The bell is thin.")),
+            format!("Marked {}.", mark.to_lowercase())
+        );
+    }
+    assert!(held(&bed.desk.corrected).is_empty(), "never the person's own correction");
+    bed.swarms.pause_as(&c.id, &why("Enough for now.")).expect("written");
+    bed.swarms.go_on_as(&c.id, &why("The field moved.")).expect("written");
+    until("the planner is asked", || !held(&briefs).is_empty());
+    let brief = held(&briefs)[0].clone();
+    let told = format!("- lines: deeper — {}The bell is thin.", neue_core::ai::operator_words::LEAD);
+    assert!(brief.contains(&told) && !brief.contains("the person's words: Claude"), "{brief}");
+    bed.swarms.stop_as(&c.id, &why("Done.")).expect("written");
+    let log = bed.swarms.log(&c.id);
+    let of = campaign_seat::decisions(&campaign_seat::Stands { campaign: &c, log: &log, source: "log.jsonl" });
+    let claude: Vec<&str> = of.iter().filter(|d| d.who == DecidedWho::Claude).map(|d| d.outcome.as_str()).collect();
+    assert_eq!(claude, ["wrong", "deeper", "paused", "goes on", "ended"], "{of:?}");
+}
+
+/// Claude at the desk hears of what a campaign came to, by the campaign's own name for it (improvement 130): it was paused, and by
+/// what; it rests; it ended.
+#[test]
+fn claude_is_told_that_a_campaign_paused_rests_and_ended() {
+    let told = |bed: &Bed, c: &Campaign| -> Vec<String> {
+        let all = held(&bed.room.desk.told).clone().into_iter().filter(|(kind, ..)| kind == "campaign");
+        all.map(|(_, words, about)| {
+            assert_eq!(about, [format!("campaign:{}", c.id)]);
+            words
+        })
+        .collect()
+    };
+    let bed = studies("deck-heard", |n, _| principle(&format!("principle-{}", 40 + n)));
+    *held(&bed.desk.web) = Vec::new();
+    let c = bed.swarms.start(("deck-heard", "", "Lanterns"), None, None).expect("started");
+    comes("it rests", || !told(&bed, &c).is_empty());
+    assert_eq!(told(&bed, &c), *held(&bed.desk.told), "the person's own quiet note, and nothing else");
+    bed.swarms.pause(&c.id).expect("written");
+    bed.swarms.stop(&c.id).expect("written");
+    let id = &c.id;
+    assert_eq!(
+        told(&bed, &c)[1..],
+        [format!("Campaign {id} paused: by the person"), format!("Campaign {id} stopped: by the person")]
+    );
+
+    // One that nobody can do any more: once with why, and not a second time as the person's note.
+    let bed = self::bed();
+    bed.brains.book("deck-out", Vec::new());
+    bed.room.mind(|_, request, _| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return vec![answers("Nothing.")];
+        }
+        let message = "HTTP 404: model not found".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    let c = bed.swarms.start(("deck-out", "", "Out"), None, None).expect("started");
+    until("the person is told", || !held(&bed.desk.told).is_empty());
+    let heard = told(&bed, &c);
+    assert!(
+        heard.iter().all(|w| w.starts_with(&format!("Campaign {} paused: ", c.id)) && w.contains("404")),
+        "{heard:?}"
+    );
+    // The person's own pause over it is the one Claude may not go on from, so it is told, and once.
+    let was = heard.len();
+    bed.swarms.pause(&c.id).expect("written");
+    bed.swarms.pause(&c.id).expect("written");
+    assert_eq!(told(&bed, &c)[was..], [format!("Campaign {} paused: by the person", c.id)]);
+}
+
+/// Claude is told that a part rests, and nothing of Claude's takes it up again: a mark of its own, or a pause and a Go on, would let
+/// a night go round in circles for as long as Claude likes (critic A). The person's own mark does.
+#[test]
+fn a_part_at_rest_is_woken_by_the_persons_word_and_never_by_claudes() {
+    let bed = studies("deck-asleep", |n, against| {
+        if against.is_empty() { principle(&format!("principle-{}", 40 + n)) } else { another(n, against) }
+    });
+    let c = bed.swarms.start(("deck-asleep", "", "Lanterns"), None, None).expect("started");
+    let rests = || bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kinds::RESTS && e.part == "lines");
+    comes("it rests", || rests().is_some());
+    let n = rests().expect("a line").n;
+    let others = || bed.swarms.log(&c.id).iter().filter(|e| e.kind == kinds::UNIT_ENDED && e.part != "lines").count();
+    let led = campaign_seat::led;
+    bed.swarms.pause_as(&c.id, &led("A look at it.")).expect("written");
+    bed.swarms.go_on_as(&c.id, &led("On again.")).expect("written");
+    assert_eq!(bed.swarms.steer(&c.id, &c.deck, "lines", "DEEPER", &led("Thin.")), "Marked deeper.");
+    let was = others();
+    comes("the others go on", || others() > was + 5);
+    assert_eq!((bed.said(&c, kinds::WAKES), bed.queued_after(&c, "lines", n)), (0, 0));
+    assert_eq!(bed.swarms.steer(&c.id, &c.deck, "lines", "DEEPER", ""), "Marked deeper.");
+    comes("the person's own takes it up", || bed.said(&c, kinds::WAKES) == 1 && bed.queued_after(&c, "lines", n) > 0);
     bed.swarms.stop(&c.id).expect("written");
 }
 
@@ -2738,6 +3108,466 @@ fn a_campaign_whose_every_part_rests_looks_again_once_a_day() {
     *held(&bed.desk.print) = "another-deck".into();
     comes("it is taken up again", || bed.said(&c, kinds::WAKES) == 1 && bed.queued_after(&c, "lines", n) > 1);
     bed.swarms.stop(&c.id).expect("written");
+}
+
+/// What the app has counted of a deck the person played three reviewed games with, a mistake in each of two.
+fn played() -> Counted {
+    let decided = |game: &str, gave_up: Option<f64>| Decided {
+        game: game.into(),
+        against: "deck-field".into(),
+        gave_up,
+        words: format!("{game}, turn 2: held Made Answer; better was Made Extender"),
+        at: 3,
+    };
+    Counted {
+        openings: vec![Opening { cards: vec!["Made Starter".into()], share: 0.41, together: false }],
+        decisions: vec![decided("g1", Some(18.0)), decided("g2", None), decided("g3", Some(9.0))],
+        games: vec![Game { against: "deck-field".into(), won: false, sided: false, at: 3 }],
+    }
+}
+
+/// The red team's simulation (B4, B6): over forty cycles the game plan and the decisions got no unit at all, and what the planner said
+/// of one was dropped on the way. Both are worked on, and the worker hears the target, the reason and the person's own words.
+#[test]
+fn over_forty_cycles_the_plan_and_the_decisions_are_worked_on() {
+    let bed = studies("deck-forty", another);
+    let proven = a_line("line-1");
+    bed.brains.book("deck-forty", vec![Play { check: Some(proof(&proven)), ..proven }]);
+    *held(&bed.desk.counted) = played();
+    let briefs: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = briefs.clone();
+    bed.room.mind(move |_, request, _| {
+        let offers = |name: &str| request.tools.iter().any(|t| t.name == name);
+        if offers(plan_admit::TOOL) && answered(request).is_empty() {
+            let item = r#"{"items":[{"kind":"study-decision","part":"decisions","target":"line-1","why":"it is lost there"}]}"#;
+            return vec![call(plan_admit::TOOL, item)];
+        }
+        if !offers(keeper_verdict::TOOL) && !offers(plan_admit::TOOL) {
+            held(&seen).push(request.history[0].text());
+        }
+        holds(request)
+    });
+    let c = bed.campaign("deck-forty");
+    bed.log(
+        &c.id,
+        &CampaignEntry {
+            target: "plan".into(),
+            part: "DEEPER".into(),
+            why: "how do I win going second?".into(),
+            ..line(2, 1, kinds::STEER)
+        },
+    );
+    // What the person asked for here is told to every unit; what only came from another device is told to none.
+    let mut goals = GoalBook::new("deck-forty");
+    for (id, words) in [("g1", "Beat the field going second"), ("g0", "Said on the phone alone")] {
+        goals.goals.insert(id.into(), record::goal(record::PERSON, words, "", "", 5));
+    }
+    *held(&bed.desk.goals) = Some((goals, BTreeMap::from([("g1".into(), "Beat the field going second".into())])));
+    // Two refusals of the plan's: what was read outside the app is not told on.
+    let before = |n: i32, kind: &str| {
+        let unit_kind = STUDY_PLAN.to_string();
+        bed.log(&c.id, &CampaignEntry { unit: "u90".into(), part: "plan".into(), unit_kind, ..line(n, 1, kind) });
+    };
+    before(3, kinds::UNIT_QUEUED);
+    before(4, kinds::UNIT_ENDED);
+    for (n, title, outside) in
+        [(1, "From inside", vec![]), (2, "From a page", vec!["web_fetch https://example.org".into()])]
+    {
+        let no = entry(&c, n, JournalOutcome::Refused);
+        let reasons = vec!["it says nothing of when".to_string()];
+        bed.line(&JournalEntry {
+            unit: "u90".into(),
+            draft: format!("d9{n}"),
+            title: title.into(),
+            reasons,
+            outside,
+            ..no
+        });
+    }
+    bed.paced(|| 6 * HOUR);
+    bed.swarms.restore();
+    comes("forty cycles", || bed.said(&c, kinds::CYCLE_BEGAN) >= 40);
+    bed.swarms.stop(&c.id).expect("written");
+    let log = bed.swarms.log(&c.id);
+    let units = |part: &str, kind: &str| {
+        log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.part == part && e.unit_kind == kind).count()
+    };
+    assert!(units("plan", STUDY_PLAN) >= 3, "{}", units("plan", STUDY_PLAN));
+    assert!(units("decisions", STUDY_DECISION) >= 3, "{}", units("decisions", STUDY_DECISION));
+    assert!(units("lines:made starter", STUDY_LINE) >= 1);
+    // One item of the planner's is one unit, whatever the cycle has room for.
+    let given = |cycle: usize| {
+        let began: Vec<i32> = log.iter().filter(|e| e.kind == kinds::CYCLE_BEGAN).map(|e| e.n).collect();
+        let (from, to) = (began[cycle], began[cycle + 1]);
+        log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.target == "line-1" && e.n > from && e.n < to).count()
+    };
+    assert!((0..39).all(|cycle| given(cycle) <= 1));
+    let briefs = held(&briefs).clone();
+    let told = |words: &[&str]| briefs.iter().any(|b| words.iter().all(|w| b.contains(w)));
+    assert!(told(&["Work on: line-1 (Made Starter alone)", "not the owner's: it is lost there", "kind decision"]));
+    assert!(told(&[
+        "The owner marked it \u{201c}deeper\u{201d}, and said: how do I win going second?",
+        "kind principle"
+    ]));
+    assert!(told(&["A hand holds Made Starter in 41 % of opening hands."]));
+    assert!(briefs.iter().all(|b| b.contains("The owner's goal: Beat the field going second")), "{briefs:?}");
+    assert!(!told(&["Said on the phone"]));
+    assert!(told(&["- From inside: it says nothing of when"]) && !told(&["From a page"]));
+    assert!(told(&[
+        "A mistake to learn from: g1, turn 2: held Made Answer; better was Made Extender (about 18 points"
+    ]));
+}
+
+fn chapter_of(id: &str, title: &str, text: &str) -> guide_book::Chapter {
+    let text = json::to_text(&Element::string(text));
+    let c = format!(
+        r#"{{"id":"{id}","title":"{title}","sections":[{{"id":"{id}/s","title":"How","blocks":[{{"type":"text","id":"{id}/s/1","text":{text}}}]}}]}}"#
+    );
+    plain(&c)
+}
+
+/// A deck with one line that is proven, and a unit's hand that writes `text` as the chapter it was sent to write.
+fn teaches(deck: &str, text: fn(usize) -> String) -> (Bed, Campaign) {
+    let bed = bed();
+    bed.inside();
+    let proven = a_line("line-1");
+    bed.brains.book(deck, vec![Play { check: Some(proof(&proven)), ..proven }]);
+    *held(&bed.desk.deck) = Some(Deck { main: vec![CardId(900_000_001)], ..Deck::default() });
+    let (swarms, home, n) = (bed.swarms.clone(), bed.desk.clone(), AtomicUsize::new(0));
+    bed.room.hand(move |call, by| {
+        let unit = swarms.unit_of(&by.crew).expect("a unit");
+        let Some(id) = unit.chapter() else { return Ok(ToolResult::new(&call.id, &call.name, "Nothing written.")) };
+        let stored = guide_book::read(home.files.read(&guide_book::path(&unit.deck)).as_deref());
+        let stored = stored.unwrap_or_else(|| guide_book::GuideBook::new("Made"));
+        let own = chapter_of(id, "The lines", &text(n.fetch_add(1, Ordering::SeqCst)));
+        let after = keep_chapter::into(&unit.guide(&stored), &own);
+        unit.chaptered(&stored, &after, &[]).expect("drafted");
+        Ok(ToolResult::new(&call.id, &call.name, "Drafted."))
+    });
+    bed.room.mind(|_, request, _| all_minds(request));
+    *held(&bed.room.time.0) = Some(EVENING);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    bed.paced(|| TICK_MS);
+    let c = bed.campaign(deck);
+    // The lines themselves are left: what is asked here is the guide.
+    let line = |n: i32| self::line(n, 1, kinds::STEER);
+    bed.log(&c.id, &CampaignEntry { target: "lines".into(), part: ENOUGH.into(), ..line(2) });
+    bed.log(&c.id, &CampaignEntry { target: "plan".into(), part: ENOUGH.into(), ..line(3) });
+    (bed, c)
+}
+
+impl Bed {
+    fn guide(&self, deck: &str) -> Vec<guide_book::Chapter> {
+        let book = guide_book::read(self.files().read(&guide_book::path(deck)).as_deref());
+        let own = [regional_view::ID, progress_chapter::ID];
+        book.map(|b| b.chapters).unwrap_or_default().into_iter().filter(|c| !own.contains(&&*c.id)).collect()
+    }
+
+    fn settled(&self, c: &Campaign, outcome: JournalOutcome) -> JournalEntry {
+        let of = || self.swarms.journal(&c.id).into_iter().find(|e| e.outcome == outcome && e.kind == "chapter");
+        comes("a chapter is settled", || of().is_some());
+        of().expect("one")
+    }
+}
+
+/// The guide's chapters got no unit in forty cycles (B4). One is written on what is proven, kept by the advisor into the deck's own
+/// book, and is not written again while the guide teaches all there is; the person takes it back out, and again puts it in.
+#[test]
+fn a_chapter_is_written_on_what_is_proven_and_kept_into_the_guide() {
+    let (bed, c) = teaches("deck-teach", |_| "Open with Made Starter and search Made Extender.".into());
+    let briefs: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let offered: Arc<Mutex<Vec<Vec<String>>>> = Arc::default();
+    let (seen, tools) = (briefs.clone(), offered.clone());
+    bed.room.mind(move |_, request, _| {
+        let words = request.history[0].text();
+        if words.contains("reader_guide write_chapter") {
+            held(&tools).push(request.tools.iter().map(|t| t.name.clone()).collect());
+        }
+        held(&seen).push((request.system.clone(), words));
+        all_minds(request)
+    });
+    bed.swarms.restore();
+    let kept = bed.settled(&c, JournalOutcome::Kept);
+    assert_eq!((kept.title.as_str(), kept.resource.as_str()), ("Chapter: The lines", "guide:deck-teach"));
+    let of = |b: &Bed| b.guide("deck-teach").iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+    assert_eq!(of(&bed), ["the-lines"]);
+    let told = held(&briefs).clone();
+    let unit = told.iter().find(|(_, b)| b.contains("reader_guide write_chapter")).expect("its brief");
+    assert!(unit.1.contains("Normal Summon Made Starter") && unit.1.contains("This unit is for: the guide's chapter"));
+    assert!(
+        held(&offered)
+            .iter()
+            .all(|tools| tools.contains(&"reader_guide".into()) && !tools.contains(&"playbook_write".into()))
+    );
+    let (system, advisor) = told.iter().find(|(_, b)| b.starts_with("# Draft ")).expect("the advisor's");
+    assert!(
+        system.contains("the chapter\nbelow") && advisor.contains("Open with Made Starter and search"),
+        "{advisor}"
+    );
+    // All of it is taught: no unit more, however long it runs.
+    let part = "guide:the-lines";
+    let units = || bed.queued_after(&c, part, 0);
+    let had = units();
+    let steps = Arc::new(AtomicUsize::new(0));
+    let count = steps.clone();
+    bed.paced(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        HOUR
+    });
+    comes("a day goes by", || steps.load(Ordering::SeqCst) > 24);
+    assert_eq!(units(), had);
+    let rated = || {
+        let all = bed.swarms.ratings(&c.id).into_iter();
+        all.filter(|(id, _)| id == part).flat_map(|(_, r)| r.readings).map(|r| r.value).next()
+    };
+    assert!(rated().is_some_and(|v| (v - 1.0).abs() < 1e-9), "{:?}", rated());
+    // The person takes it out by their own hand: it is not written again, and teaches nobody.
+    let path = guide_book::path("deck-teach");
+    let had_book = guide_book::read(bed.files().read(&path).as_deref()).expect("a book");
+    let without = guide_book::GuideBook {
+        chapters: had_book.chapters.iter().filter(|c| c.id != "the-lines").cloned().collect(),
+        ..had_book.clone()
+    };
+    let keep = |b: &guide_book::GuideBook| {
+        bed.files().write(&path, Some(&guide_book::write(b).expect("written"))).expect("kept");
+    };
+    keep(&without);
+    let from = steps.load(Ordering::SeqCst);
+    comes("a day more", || steps.load(Ordering::SeqCst) > from + 24);
+    assert_eq!(units(), had);
+    assert!(rated().is_some_and(|v| v.abs() < 1e-9), "{:?}", rated());
+    bed.swarms.stop(&c.id).expect("written");
+    keep(&had_book);
+
+    assert_eq!(bed.reverse(&c.id, kept.n, JournalOutcome::Undone), "Undone.");
+    assert!(of(&bed).is_empty(), "out of the guide again");
+    let n = bed.swarms.journal(&c.id).last().expect("a line").n;
+    assert_eq!(bed.reverse(&c.id, n, JournalOutcome::Kept), "Kept: the chapter \u{201c}The lines\u{201d}.");
+    assert_eq!(of(&bed), ["the-lines"]);
+    // Gone on with since, the person's words are never taken away with it.
+    let mut book = guide_book::read(bed.files().read(&guide_book::path("deck-teach")).as_deref()).expect("a book");
+    book.chapters.iter_mut().find(|c| c.id == "the-lines").expect("it").title = "My lines".into();
+    let text = guide_book::write(&book).expect("written");
+    bed.files().write(&guide_book::path("deck-teach"), Some(&text)).expect("kept");
+    let n = bed.swarms.journal(&c.id).last().expect("a line").n;
+    let said = bed.reverse(&c.id, n, JournalOutcome::Undone);
+    assert!(said.contains("changed since it was kept"), "{said}");
+    assert_eq!(bed.guide("deck-teach")[0].title, "My lines");
+}
+
+/// A chapter of the person's own is not the study's to write over: what a unit makes of it is held for them, no advisor asked, and
+/// their own stands until they keep it.
+#[test]
+fn a_chapter_of_the_persons_is_held_for_them() {
+    let (bed, c) = teaches("deck-mine", |_| "Open with Made Starter.".into());
+    let mine = chapter_of("the-lines", "The lines", "My own words.");
+    let book = guide_book::GuideBook { chapters: vec![mine.clone()], ..guide_book::GuideBook::new("Made") };
+    let text = guide_book::write(&book).expect("written");
+    bed.files().write(&guide_book::path("deck-mine"), Some(&text)).expect("kept");
+    bed.room.mind(|_, request, _| {
+        assert!(!request.tools.iter().any(|t| t.name == keeper_verdict::TOOL), "no advisor is asked");
+        all_minds(request)
+    });
+    bed.swarms.restore();
+    let held_for = bed.settled(&c, JournalOutcome::Held);
+    bed.swarms.stop(&c.id).expect("written");
+    assert!(held_for.reasons[0].contains("is your own chapter"), "{:?}", held_for.reasons);
+    assert_eq!(bed.guide("deck-mine"), [mine]);
+    let said = bed.reverse(&c.id, held_for.n, JournalOutcome::Kept);
+    assert!(said.starts_with("Kept: the chapter"), "{said}");
+    assert!(
+        guide_book::write(&guide_book::GuideBook { chapters: bed.guide("deck-mine"), ..book })
+            .expect("text")
+            .contains("Open with")
+    );
+    // Kept over their own it is theirs still: the next asks them again, and no advisor.
+    let now = bed.guide("deck-mine").remove(0);
+    let next = Draft { id: "d9".into(), ..a_chapter(&c, Some(&now), "Open with Made Starter, always.") };
+    bed.put(&next);
+    assert!(bed.judge(&next).starts_with("Held for you: "), "{:?}", bed.swarms.journal(&c.id).last());
+    assert_eq!((bed.state(&next).as_str(), bed.guide("deck-mine")), (HELD, vec![now]));
+}
+
+/// A chapter a unit drafted over `before`, on the one line [`teaches`]' deck has.
+fn a_chapter(c: &Campaign, before: Option<&guide_book::Chapter>, text: &str) -> Draft {
+    let own = chapter_of("the-lines", "The lines", text);
+    Draft {
+        id: "d5".into(),
+        kind: "chapter".into(),
+        resource: keep_chapter::store(&c.deck),
+        ops: vec![keep_chapter::op(before, &own).expect("an op")],
+        proofs: vec![keep_chapter::Rests::on(&a_line("line-1")).word()],
+        ..adding(c, &a_line("line-1"))
+    }
+}
+
+/// What happens to the guide while the advisor is asked is seen as its Keep lands: another hand's chapter stands, a sitting is waited
+/// out, a deck that went gets no guide, and a suggestion the person makes meanwhile holds it for them.
+#[test]
+fn what_happens_while_the_advisor_is_asked_is_seen_as_a_chapter_lands() {
+    type Meanwhile = fn(&Swarms, &Desk, &str);
+    let run = |deck: &str, meanwhile: Meanwhile| {
+        let (bed, c) = teaches(deck, |_| "Nothing.".into());
+        let (swarms, desk, of) = (bed.swarms.clone(), bed.desk.clone(), deck.to_string());
+        bed.room.mind(move |_, request, _| {
+            meanwhile(&swarms, &desk, &of);
+            verdict(request, "keep", 4)
+        });
+        let d = a_chapter(&c, None, "Open with Made Starter.");
+        bed.put(&d);
+        let said = bed.judge(&d);
+        (bed, d, said)
+    };
+    let (bed, d, said) = run("deck-first", |_, desk, of| {
+        let first = chapter_of("the-lines", "The lines", "Somebody was first.");
+        let book = guide_book::GuideBook { chapters: vec![first], ..guide_book::GuideBook::new("Made") };
+        let text = guide_book::write(&book).expect("written");
+        desk.files.write(&guide_book::path(of), Some(&text)).expect("kept");
+    });
+    assert!(said.contains("changed as it was being kept"), "{said}");
+    assert_eq!(bed.state(&d), REFUSED);
+    assert_eq!(bed.guide("deck-first"), [chapter_of("the-lines", "The lines", "Somebody was first.")]);
+
+    let (bed, d, said) = run("deck-sits", |_, desk, of| *held(&desk.sitting) = Some(of.into()));
+    assert!(said.contains("exam is sitting"), "{said}");
+    assert_eq!((bed.state(&d).as_str(), bed.guide("deck-sits").len()), (WAITING, 0));
+    *held(&bed.desk.sitting) = None;
+    bed.room.mind(|_, _, _| panic!("it was decided already"));
+    assert!(bed.judge(&d).starts_with("Kept by the advisor: the chapter"));
+    assert_eq!(bed.guide("deck-sits").len(), 1);
+
+    let (bed, d, said) = run("deck-leaves", |swarms, _, of| swarms.deck_gone(of));
+    assert_eq!((said.as_str(), bed.state(&d).as_str()), ("The deck was deleted: nothing is kept for it.", UNDONE));
+    assert!(bed.files().read(&guide_book::path("deck-leaves")).is_none(), "no guide is made for it again");
+
+    let (bed, d, said) = run("deck-asks", |_, desk, of| {
+        let one =
+            r#"{"items":[{"id":"s1","pass":"p1","kind":"change","target":{"chapter":"the-lines"},"text":"Shorter."}]}"#;
+        desk.files.write(&book_suggestions::path(of), Some(one)).expect("kept");
+    });
+    assert_eq!(said, "Held for you: the chapter has an open suggestion of yours on it.");
+    assert_eq!((bed.state(&d).as_str(), bed.guide("deck-asks").len()), (HELD, 0));
+    let n = bed.swarms.journal(&d.campaign).last().expect("a line").n;
+    assert!(
+        bed.reverse(&d.campaign, n, JournalOutcome::Kept).starts_with("Kept: the chapter"),
+        "their own word keeps it"
+    );
+}
+
+/// Whose a chapter is cannot be said where the study's own list or the person's notes do not read: nobody is asked, and it waits or is
+/// held.
+#[test]
+fn a_chapter_waits_where_it_cannot_be_said_whose_it_is() {
+    let (bed, c) = teaches("deck-whose", |_| "Nothing.".into());
+    bed.room.mind(|_, _, _| panic!("no advisor is asked"));
+    let d = a_chapter(&c, None, "Open with Made Starter.");
+    bed.put(&d);
+    let list = swarm_paths::taught(&c.deck);
+    bed.files().write(&list, Some("{")).expect("kept");
+    let said = bed.judge(&d);
+    assert!(said.starts_with("Which chapters the study wrote could not be read"), "{said}");
+    assert_eq!((bed.state(&d).as_str(), bed.guide("deck-whose").len()), (WAITING, 0));
+    assert_eq!(bed.files().read(&list).as_deref(), Some("{"), "it is left as it is");
+    bed.files().write(&list, None).expect("gone");
+    bed.files().write(&book_notes::path(&c.deck), Some("no list")).expect("kept");
+    assert!(bed.judge(&d).starts_with("Held for you: a suggestion or a note of yours"));
+}
+
+/// A unit writes its one chapter: what it hands over with another chapter changed, added or gone is not drafted.
+#[test]
+fn a_unit_that_changes_the_rest_of_the_book_drafts_nothing() {
+    let (bed, c) = teaches("deck-rest", |_| "Nothing.".into());
+    let (swarms, answers): (_, Arc<Mutex<Vec<String>>>) = (bed.swarms.clone(), Arc::default());
+    let heard = answers.clone();
+    bed.room.hand(move |call, by| {
+        let unit = swarms.unit_of(&by.crew).expect("a unit");
+        if unit.chapter().is_some() {
+            let other = chapter_of("mine", "Mine", "My own words.");
+            let stored = guide_book::GuideBook { chapters: vec![other], ..guide_book::GuideBook::new("Made") };
+            let own = chapter_of("the-lines", "The lines", "Open with Made Starter.");
+            let good = keep_chapter::into(&stored, &own);
+            let mut worse = [good.clone(), good.clone(), good.clone()];
+            worse[0].chapters[0].title = "Not mine".into();
+            worse[1].chapters.push(chapter_of("more", "More", "More."));
+            worse[2].chapters.remove(0);
+            for after in &worse {
+                held(&heard).push(unit.chaptered(&stored, after, &[]).expect_err("refused"));
+                assert!(unit.draft().ops.is_empty());
+            }
+        }
+        Ok(ToolResult::new(&call.id, &call.name, "Nothing written."))
+    });
+    bed.swarms.restore();
+    comes("a unit tried", || held(&answers).len() >= 3);
+    bed.swarms.stop(&c.id).expect("written");
+    assert!(held(&answers).iter().all(|why| why.contains("the rest of the guide stays as it is")));
+}
+
+/// What hardly ever comes up is noted once; how often says so, never what a mistake there costs: a deck of three in a hundred whose
+/// mistakes are cheap is worked on, one of twelve in a thousand is not, however dear.
+#[test]
+fn a_rare_deck_is_noted_once_by_its_share_and_not_by_its_mistakes() {
+    for (share, cost, works) in [(0.03, 1.0, true), (0.012, 60.0, false)] {
+        let deck = if works { "deck-cheap" } else { "deck-dear" };
+        let bed = studies(deck, another);
+        held(&bed.desk.web)[0].share = share;
+        let known = Play {
+            against_id: "deck-field".into(),
+            sources: source("the person, 2099-01-02"),
+            ..Play::new("matchup-1", Kind::Matchup, "They open on one")
+        };
+        bed.brains.book(deck, vec![known]);
+        let decided = |n: i32| Decided {
+            game: format!("g{n}"),
+            against: "deck-field".into(),
+            gave_up: Some(cost),
+            words: "turn 2: held Made Answer".into(),
+            at: 3,
+        };
+        *held(&bed.desk.counted) = Counted { decisions: (0..40).map(decided).collect(), ..Counted::default() };
+        let c = bed.campaign(deck);
+        bed.paced(|| 6 * HOUR);
+        bed.swarms.restore();
+        comes("twenty cycles", || bed.said(&c, kinds::CYCLE_BEGAN) >= 20);
+        bed.swarms.stop(&c.id).expect("written");
+        let units = ["matchup:deck-field", "field:deck-field", "siding:deck-field"].map(|p| bed.queued_after(&c, p, 0));
+        assert_eq!(units.iter().sum::<usize>() > 0, works, "{share}: {units:?}");
+    }
+}
+
+/// A chapter that says more than what it teaches is refused by code, and no advisor sees it; and a Keep an app ended in, after the
+/// book and before its journal, is settled once and written once.
+#[test]
+fn a_chapter_is_refused_by_code_and_a_keep_cut_off_is_settled_once() {
+    let (bed, c) = teaches("deck-says", |_| "It opens 63 % of hands.".into());
+    bed.swarms.restore();
+    let no = bed.settled(&c, JournalOutcome::Refused);
+    bed.swarms.stop(&c.id).expect("written");
+    assert_eq!(no.by.gate, "G1 Numbers");
+    assert!(bed.guide("deck-says").is_empty());
+    let said = bed.reverse(&c.id, no.n, JournalOutcome::Kept);
+    assert!(said.starts_with("Not kept: ") && said.contains("your word does not lift a gate"), "{said}");
+    assert!(bed.guide("deck-says").is_empty());
+
+    let d = bed.swarms.draft(&c.id, &no.draft).expect("the draft");
+    let own = chapter_of("the-lines", "The lines", "Open with Made Starter.");
+    let decided =
+        JournalEntry { reasons: vec!["Clear.".into()], kind: "chapter".into(), ..entry(&c, 0, JournalOutcome::Kept) };
+    let cut = Draft {
+        id: "d9".into(),
+        ops: vec![keep_chapter::op(None, &own).expect("an op")],
+        state: WAITING.into(),
+        decided: Some(decided),
+        entry: 0,
+        ..d
+    };
+    bed.put(&cut);
+    let book = guide_book::GuideBook { chapters: vec![own], ..guide_book::GuideBook::new("Made") };
+    bed.files().write(&guide_book::path("deck-says"), Some(&guide_book::write(&book).expect("text"))).expect("kept");
+    let said = bed.judge(&cut);
+    assert!(said.starts_with("Kept by the advisor: the chapter"), "{said}");
+    assert_eq!((bed.guide("deck-says").len(), bed.state(&cut).as_str()), (1, KEPT));
+    assert!(bed.judge(&cut).contains("already kept"));
 }
 
 /// Units that fail for no reason of their work do not make a part rest: they are tried again an hour later, not at every step.
@@ -3135,6 +3965,14 @@ impl Begins for Window {
     }
 
     fn stops(&self, _: &str) {}
+
+    fn asks(&self) -> Vec<neue_core::ai::remote::remote_feed::Ask> {
+        Vec::new()
+    }
+
+    fn decide(&self, _: &neue_core::ai::remote::remote_messages::Decide, _: &str) -> Result<String, String> {
+        Err("none".to_string())
+    }
 }
 
 /// A paired phone reaches the desk's own runs: the crews at work, their questions, a start refused in words, and Heavy Swarm only
@@ -3733,14 +4571,17 @@ fn a_night(says: fn() -> BackendEvent) {
     let kept = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept && e.n > tops[1] && e.n <= tops[2]).count();
     let book = guide_book::read(bed.files().read(&guide_book::path(deck)).as_deref()).expect("a book");
     let page = book.chapters.iter().find(|ch| ch.id == progress_chapter::ID).expect("its page");
-    // The clock goes on while it is written.
+    // The clock goes on while it is written, before the line its cycle begins with.
     let on = |m: i64| format!(" on {}.", Local::of(began[2].at - m * MINUTE, 0).words);
-    assert!((0..30).any(|m| page.summary.ends_with(&on(m))), "{} {}", page.summary, on(0));
+    let earlier = (0..30).find(|m| page.summary.ends_with(&on(*m)));
+    let written = began[2].at - earlier.unwrap_or_else(|| panic!("{} {}", page.summary, on(0))) * MINUTE;
     let page = format!("{page:?}");
     assert!(!page.contains("Units that failed"), "none did: {page}");
     assert!(kept > 0 && page.contains(&format!("[\"Kept\", \"{kept}\", ")), "{kept}: {page}");
-    let since_out = moved.iter().rfind(|e| e.at <= began[2].at).map(|e| began[2].at - e.at).expect("it was out");
-    if since_out < 15 * MINUTE {
+    // Out for twenty minutes from its unit's end. The line of that is later by this clock, which other answers move on by four minutes
+    // each, and one that came as the page was being written is not on it yet.
+    let since_out = moved.iter().rfind(|e| e.at < written).map(|e| written - e.at).expect("it was out");
+    if since_out <= 8 * MINUTE {
         assert!(page.contains("on c-made: out for now: its "), "{page}");
     }
     assert!(page.contains("on c-two: answering"), "{page}");
@@ -4026,6 +4867,9 @@ fn one_that_waits_does_not_stand_the_night_still() {
         bed.log(&c.id, &of);
     }
     let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+    // The second connection has its answer, and gives it once the loop rests.
+    let answers = Arc::new(AtomicBool::new(false));
+    let has = answers.clone();
     bed.room.mind(move |to, request, stop| {
         if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
             return all_minds(request);
@@ -4035,8 +4879,8 @@ fn one_that_waits_does_not_stand_the_night_still() {
             let _ = stop.wait(Duration::from_mins(3));
             return Vec::new();
         }
-        // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
-        thread::sleep(Duration::from_secs(1));
+        has.store(true, Ordering::SeqCst);
+        while has.load(Ordering::SeqCst) && !stop.wait(Duration::from_millis(5)) {}
         if second.fetch_add(1, Ordering::SeqCst) > 0 {
             on(&time, 25 * MINUTE);
         }
@@ -4058,6 +4902,14 @@ fn one_that_waits_does_not_stand_the_night_still() {
                 break;
             }
             thread::sleep(Duration::from_millis(5));
+        }
+        // What was refused is queued again before the next step looks, which would find its lane empty and nothing that waits.
+        let queued = || swarms.log(&night).iter().filter(|e| e.kind == kinds::REQUEUED).count();
+        let before = queued();
+        if answers.swap(false, Ordering::SeqCst) {
+            while queued() == before && began.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(5));
+            }
         }
         TICK_MS
     }));
@@ -4082,4 +4934,241 @@ fn one_that_waits_does_not_stand_the_night_still() {
     let went = log().iter().any(|e| e.n > from && e.kind == kinds::UNIT_BEGAN && e.unit != "u1" && e.crew.is_empty());
     bed.swarms.stop(&c.id).expect("written");
     assert!(went, "{after:#?}");
+}
+
+// ---- an amount a day at which a campaign stops (IMPROVEMENTS 122) ----
+
+/// A campaign on Rust's own evening clock that stops at `cents` a day, with a unit queued before it, over models that are counted.
+fn stops_at(deck: &str, cents: i64) -> (Bed, Campaign, Arc<AtomicUsize>) {
+    let bed = studies(deck, another);
+    let c = Campaign { name: "Lanterns".into(), ..bed.campaign(deck) };
+    bed.keep(&c);
+    bed.swarms.stops_at(&c.id, Some(DayStop { cents })).expect("written");
+    let queued = CampaignEntry {
+        unit: "u-before".into(),
+        unit_kind: STUDY_LINE.into(),
+        part: "lines".into(),
+        draft: "u-before".into(),
+        ..line(2, EVENING, kinds::UNIT_QUEUED)
+    };
+    bed.log(&c.id, &queued);
+    let asked: Arc<AtomicUsize> = Arc::default();
+    let count = asked.clone();
+    bed.room.mind(move |_, request, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        holds(request)
+    });
+    (bed, c, asked)
+}
+
+/// What was spent on a priced connection, or, with none, on one whose price is not known.
+fn spent(n: i32, at: i64, dollars: Option<f64>) -> CampaignEntry {
+    CampaignEntry { connection: "c-made".into(), dollars, ..line(n, at, kinds::SPENT) }
+}
+
+/// Each step of the loop counted, the clock on by a tick, and by an hour once `goes` is set.
+fn steps(bed: &Bed, goes: &Arc<AtomicBool>) -> Arc<AtomicUsize> {
+    let (steps, goes) = (Arc::new(AtomicUsize::new(0)), goes.clone());
+    let seen = steps.clone();
+    bed.paced(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+        if goes.load(Ordering::SeqCst) { HOUR } else { TICK_MS }
+    });
+    steps
+}
+
+/// At its amount nobody is asked, the person is told once, and the next day it goes on by itself.
+#[test]
+fn a_campaign_stops_at_its_amount_and_goes_on_the_next_day() {
+    let (bed, c, asked) = stops_at("deck-day", 500);
+    bed.log(&c.id, &spent(3, EVENING, Some(3.0)));
+    bed.log(&c.id, &spent(4, EVENING, Some(2.0)));
+    let goes = Arc::new(AtomicBool::new(false));
+    let steps = steps(&bed, &goes);
+    bed.swarms.restore();
+    comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    let words = "Stopped for today at $5: it goes on by itself tomorrow.";
+    assert_eq!(*held(&bed.desk.told), [format!("Lanterns. {words}")]);
+    assert_eq!((bed.said(&c, day_stop::SAID), bed.swarms.view(&c.id).state), (1, RUNNING));
+    let card = bed.swarms.feed().campaigns.remove(0);
+    assert_eq!(card.spend, "Today: $5 of your $150 line. Stopped for today at $5: it goes on by itself tomorrow");
+    goes.store(true, Ordering::SeqCst);
+    comes("the next day it goes on", || bed.said(&c, kinds::UNIT_BEGAN) > 0);
+    assert!(asked.load(Ordering::SeqCst) > 0);
+    let first = bed.swarms.log(&c.id).into_iter().find(|e| e.kind == kinds::UNIT_BEGAN).expect("a unit");
+    assert!(first.at / (24 * HOUR) > EVENING / (24 * HOUR), "not before midnight");
+}
+
+/// A cent below it goes on; and what has no price is no part of the count, though it is said.
+#[test]
+fn what_has_no_price_is_said_and_stops_nothing() {
+    let (bed, c, asked) = stops_at("deck-price", 500);
+    bed.log(&c.id, &spent(3, EVENING, Some(4.99)));
+    bed.log(&c.id, &spent(4, EVENING, None));
+    let _ = steps(&bed, &Arc::default());
+    let says = bed.swarms.feed().campaigns.remove(0).spend;
+    assert_eq!(says, "Today: $4.99 of your $150 line, plus unpriced calls on c-made. Stops for the day at $5");
+    bed.swarms.restore();
+    comes("it goes on", || asked.load(Ordering::SeqCst) > 0);
+    assert_eq!(bed.said(&c, day_stop::SAID), 0);
+}
+
+/// The units at work are counted before they end: they are cut as they come to it together, what they spent is written down, and each is
+/// queued again with its draft.
+#[test]
+fn units_at_work_are_cut_at_the_amount() {
+    let (bed, c, _) = stops_at("deck-work", 500);
+    let asked: Arc<AtomicUsize> = Arc::default();
+    let count = asked.clone();
+    bed.room.mind(move |_, request, stop| {
+        let plans = request.tools.iter().any(|t| t.name == plan_admit::TOOL);
+        if plans {
+            return vec![answers("Nothing.")];
+        }
+        count.fetch_add(1, Ordering::SeqCst);
+        if answered(request).is_empty() {
+            return vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(3.0)))];
+        }
+        let _ = stop.wait(Duration::from_mins(1));
+        Vec::new()
+    });
+    *held(&bed.desk.pace) = Some(Arc::new(|| {
+        thread::sleep(Duration::from_millis(5));
+        TICK_MS
+    }));
+    bed.swarms.restore();
+    comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+    comes("nothing is at work", || bed.swarms.view(&c.id).running().next().is_none());
+    let (log, view) = (bed.swarms.log(&c.id), bed.swarms.view(&c.id));
+    let dollars: Vec<f64> = log.iter().filter(|e| e.kind == kinds::SPENT).filter_map(|e| e.dollars).collect();
+    assert_eq!(dollars, [3.0, 3.0], "two at once, and none after them");
+    let again = log.iter().filter(|e| e.kind == kinds::REQUEUED && e.why.starts_with("cut off")).count();
+    assert_eq!((again, view.queued().count(), view.ended().count()), (2, 2, 0));
+    let before = asked.load(Ordering::SeqCst);
+    let at = bed.room.time.now();
+    comes("many more steps", || bed.room.time.now() > at + 40 * TICK_MS);
+    assert_eq!((asked.load(Ordering::SeqCst), held(&bed.desk.told).len()), (before, 1));
+}
+
+/// A pause leaves the units at work to finish: they are counted and cut at the amount all the same, and nothing is said of its going on by
+/// itself. With none at work nothing is said at all.
+#[test]
+fn a_paused_campaigns_units_are_cut_at_the_amount_too() {
+    let (bed, c, _) = stops_at("deck-paused", 500);
+    let (asked, rounds) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (count, goes) = (asked.clone(), rounds.clone());
+    bed.room.mind(move |_, request, stop| {
+        if asker(request) == "planner" {
+            return vec![answers("Nothing.")];
+        }
+        count.fetch_add(1, Ordering::SeqCst);
+        while !goes.load(Ordering::SeqCst) && !stop.wait(Duration::from_millis(2)) {}
+        // Several of the loop's steps to an answer.
+        let _ = stop.wait(Duration::from_millis(50));
+        vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(1.0)))]
+    });
+    let steps = Arc::new(AtomicUsize::new(0));
+    let seen = steps.clone();
+    // It goes on while units are at work.
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        thread::sleep(Duration::from_millis(5));
+        seen.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    }));
+    bed.swarms.restore();
+    comes("two at work", || asked.load(Ordering::SeqCst) >= 2);
+    bed.swarms.pause(&c.id).expect("written");
+    rounds.store(true, Ordering::SeqCst);
+    comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+    comes("nothing is at work", || bed.swarms.view(&c.id).running().next().is_none());
+    // Two at a dollar an answer: five, and the one the other was at.
+    let known: f64 = bed.swarms.log(&c.id).iter().filter_map(|e| e.dollars).sum();
+    assert!((5.0..=7.0).contains(&known), "{known}");
+    let (before, now) = (asked.load(Ordering::SeqCst), steps.load(Ordering::SeqCst));
+    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+    assert_eq!(asked.load(Ordering::SeqCst), before);
+    assert_eq!(*held(&bed.desk.told), ["Lanterns. Stopped for today at $5."]);
+    let (card, view) = (bed.swarms.feed().campaigns.remove(0), bed.swarms.view(&c.id));
+    assert!(card.spend.ends_with(". Stopped for today at $5"), "{}", card.spend);
+    assert_eq!((view.state, view.queued().count(), view.ended().count()), (PAUSED, 2, 0));
+    // None at work now: another amount that is reached already is nobody's news while it is paused.
+    bed.swarms.stops_at(&c.id, Some(DayStop { cents: 100 })).expect("written");
+    let now = steps.load(Ordering::SeqCst);
+    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+    assert_eq!((bed.said(&c, day_stop::SAID), held(&bed.desk.told).len()), (1, 1));
+}
+
+/// One whose amount does not read asks nobody, and says so; set anew, or taken off, it goes on. It is written before the campaign is.
+#[test]
+fn an_amount_that_does_not_read_is_never_taken_for_none() {
+    for anew in [None, Some(DayStop { cents: 900 })] {
+        let (bed, c, asked) = stops_at("deck-torn", 500);
+        bed.files().write(&day_stop::path(&c.id), Some("{\"cents\":")).expect("torn");
+        let steps = steps(&bed, &Arc::default());
+        bed.swarms.restore();
+        comes("it looked often", || steps.load(Ordering::SeqCst) >= 20);
+        assert_eq!((asked.load(Ordering::SeqCst), held(&bed.desk.told).len()), (0, 1));
+        assert!(held(&bed.desk.told)[0].contains("could not be read, so nothing is asked for it"));
+        bed.swarms.stops_at(&c.id, anew).expect("written");
+        assert_eq!(bed.swarms.day_stop(&c.id), Ok(anew));
+        comes("it goes on", || asked.load(Ordering::SeqCst) > 0);
+    }
+    let bed = bed();
+    let stop = Some(DayStop { cents: 100 });
+    let c = bed.swarms.starts(("deck-new-stop", "", "Lanterns"), None, None, stop).expect("started");
+    assert_eq!(bed.swarms.day_stop(&c.id), Ok(stop));
+}
+
+/// A request's asker: the planner, the advisor, or a unit.
+fn asker(request: &TurnRequest) -> &'static str {
+    let offers = |name: &str| request.tools.iter().any(|t| t.name == name);
+    if offers(plan_admit::TOOL) {
+        "planner"
+    } else if offers(keeper_verdict::TOOL) {
+        "advisor"
+    } else {
+        "unit"
+    }
+}
+
+/// A unit whose last answer comes to the amount, or in whose time the amount is torn: its draft waits, and the advisor is not asked of it
+/// until the next day. The planner's own answer that comes to it begins no unit.
+#[test]
+fn whoever_comes_to_the_amount_is_the_last_that_is_asked() {
+    for (dear, torn) in [("unit", false), ("unit", true), ("planner", false)] {
+        let (bed, c, _) = stops_at("deck-last", if torn { 9_000 } else { 500 });
+        let asked: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
+        let seen = asked.clone();
+        bed.room.mind(move |_, request, _| {
+            let who = asker(request);
+            held(&seen).push(who);
+            // As the unit is asked, and not before: a look in between would end the day, and rightly, with nobody asked.
+            if torn && who == "unit" {
+                files.write(&path, Some("{")).expect("torn");
+            }
+            let mut events = holds(request);
+            for event in &mut events {
+                if let BackendEvent::Finished { usage, .. } = event {
+                    *usage = Some(used(10, 10, Some(if who == dear { 3.0 } else { 0.0 })));
+                }
+            }
+            events
+        });
+        if dear == "planner" {
+            bed.swarms.stops_at(&c.id, Some(DayStop { cents: 300 })).expect("written");
+        }
+        let goes = Arc::new(AtomicBool::new(false));
+        let steps = steps(&bed, &goes);
+        bed.swarms.restore();
+        comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+        let now = steps.load(Ordering::SeqCst);
+        comes("and stays so", || steps.load(Ordering::SeqCst) > now + 10);
+        let said = held(&asked).clone();
+        assert!(!said.contains(&"advisor"), "{dear} {torn}: {said:?}");
+        assert_eq!(said.contains(&"unit"), dear == "unit", "{dear} {torn}: {said:?}");
+        bed.swarms.stops_at(&c.id, None).expect("written");
+        comes("then the advisor is", || held(&asked).contains(&"advisor"));
+    }
 }

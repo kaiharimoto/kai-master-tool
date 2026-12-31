@@ -234,3 +234,106 @@ One rule holds the first four: what is about to be put in a file is shown first 
 *What the person sees where the voice was changed on both* (B1385): the skill's own words, as a note ("… was changed since you opened it, so yours was not written over that. Copy your words, open it again and put them in."), and what they typed stays in the editor.
 
 *The red team's points on Ai* (29 December; B1395 to B1399, both apps, for 1.3.9 and 1.5.15). What the table never tells is worked out in one place (`AiState.tablePlaybook`, `learn::table_view`), from the deck as it was dealt. What a learning run writes in a playbook is kept write by write as it writes (`tuneWrote`, `Lesson.wrote`), never read off the file, so an agent's or a study's write beside it is not in its review; `PlaybookReview` nets, says and undoes it. "The person" is held to their words by `PlaybookEdits.fromPerson`. `CrewCarryOn.next` takes whether the crew may write and whether it has a budget: a lesson's own crew has none, and ends with its answer as before. Overnight begins on the time the person last gave it, on the desk and the phone; thirty kept for it counts as what the dialog itself had left there, so 480 stands. Each Kotlin test was seen to fail with its mend taken out. *Left as it is:* *Stop all* over the agents stops the agents alone, and the panel's own Stop the orchestrator; no check is run on a plan's app, which would cost a request of its own for each answer. After critic A's reading: `CrewCarryOn.next`'s `timed` is false as well for a swarm that may not write and asks near its end, so one started for a question ends with its answer; and *Forget everything* lets go of every review and of the lesson under way (B1381). Two Gradle runs at once in one tree make tests fail that are sound: `pkill java` and look before a second is begun.
+
+## 127 and 123, built before the switch (30 December)
+
+On this branch, in the Rust app alone, over `78dc1dadc1`. **All of it is built and ready to read.**
+
+*What it is.* `neue-core/src/ai/goal/`: `record.rs` (the shape, `ai/goals/<deck>.json`), `judge.rs` (whether work moved a goal, and what
+comes next), `merge.rs` (two devices). `neue-core/tests/goal.rs` asks all of it.
+
+*For who builds on it.*
+
+- **129, the report**: `Goal::found` (what is proven, `before` for what stood already, `gone` for what fell), `tried`, `ended.why`, `progress(goal)`
+  ("two of three proven"), `book.nothing_left`. What came from outside the app is marked (`Goal::outside`, `Piece::outside`): show it to
+  the person, tell it to nobody at work.
+- **130, Claude's seat**: `record::goal(CLAUDE, …)`, `reworded`, `dropped_by`, `reached_by`, `again`. Each refuses Claude over a goal of the
+  person's, or one the person ended: Claude proposes, and the person writes. Ai's own words go through `suggest`, which changes neither the
+  person's words nor a measure that is set. **Who set what** is `by`, `why_by` and `measure_by` (person, app, claude, ai).
+- **128, Heavy Swarm**: a goal the app takes is named by its part as `swarm/rate/parts.rs` names it, so a campaign's units and a night's work
+  meet in one goal; `brief(goal)` is what a worker is told of it.
+- **126, the tray**: a question the person answered is a `Fact` of kind `question`, keyed by the question's id.
+- Read a file with `record::read`; none means that it does not read or a later app wrote it, and then nothing is written over it.
+
+*What it holds to.* A goal is never done by a list, a report or a count of entries: only by facts read from the stores before the work and after it.
+What repeats something proven, in other words too (`Rests::repeats`), is nothing, and so is more of what there is enough of. Two pieces of
+work in a row that move nothing drop it, with the reason; another version of the deck takes it up again, and what the person put aside stays
+aside. What comes up in 1 game in 200 or less is looked at once. The whole of a night's choosing is `next`: an empty list asks, it never ends.
+
+*Whose word stands.* Words, why, measure and standing have a stamp each (`Stamp`): when the person's own hand last wrote it, then when anybody did.
+A join keeps the later by the first and then by the second, so what the person said, or put aside, stands against whatever had not seen it.
+Every stamp is later than the one it replaces, though the clock was set back. A backup put back is joined with what is there (`backup.rs`).
+
+*Ai measures nothing of its own.* A measure Ai sets names parts the app knows and nothing in free words, and counts only what is proven after
+it was said (`GoalRun::from_here`). A person's or Claude's goal under it is never done by it: it is **met** (`MET`), and the person calls it done
+(`reached_by`): 126's tray and 129's report are where they do. What was taken out and written again is nothing new (`Found::play`, `GoalRun::known`).
+
+*What comes by a sync sets nothing going.* A run works on a goal in somebody's words only where it was asked for on this device, and only while it
+says the words of then (`GoalRun::first` and `asked`, in the swarm's own folder, which no sync brings; `judge::is_ours`). Reworded elsewhere in the
+middle of the night, it is left, and the run is told so. The app's own goals have their words, why, measure and worth from what this app finds the deck
+needs (`judge::as_offered`), before each look, and no run is told what is next for them. What a found proof is of is read here too. The tool `goal` shows
+a run its own goals alone (`manager::told_of`). Working on by new words from the phone is for 130, by something signed; who builds a page to set goals
+on (129, 130) gives them the same local proof.
+
+*What is trusted all the same.* On a goal that was asked for here, Ai's own why and next, a measure, and what was tried and refused may have come from
+another of the person's devices, unmarked, as its playbook may. A part of the deck the person made a goal of their own on another device is not
+taken up by the app here: it is theirs, and waits for them.
+
+*Left open, for the reader.* A Kotlin app that syncs keeps the newer file whole, so of two edits made while it stands between two Rust devices the
+older may be lost. The first shape is kept in `goal.rs` (`FIRST`) until `fixtures/old/documents.json` is this app's own: `old_shapes.rs` holds that
+file to Kotlin's today.
+
+*The orchestrator outside the panel.* `neue-pages/src/ai/apart.rs`. It is the panel's own run, taken out whole (`AiState::parts`) when another
+conversation opens and put back when its own is opened again (`rejoins`); for the moment one of its calls or answers is dealt with, its
+conversation stands in the panel's place (`within`, `Host::stands_in`), so the same code judges, proves and reviews it. A call says whose run it is
+(`Caller::of`). It holds for every swarm the person started with a budget (`Engine::outlives`); a chat, a lesson and Ai's own scouts stop when they
+are left, as before. Beside the panel its tools do not move the screen, a deck it does not name is its swarm's own, and what it asks stands in
+its own conversation, with a note that says where. *A restart*: a night's swarm (Overnight) is taken up whichever conversation is open, with no agent at work
+too, and also where the app closed between an answer and its cue; the person is told. A scheduled run has no orchestrator, so nothing
+of it is cued after a restart: its agent's report is all that comes. Another swarm waits for its conversation, as before.
+Its Stop, Ai's switch, its connection or conversation gone, Forget everything and closing the app all reach it. Held by `neue-runs/src/beside_tests.rs`.
+
+*Its own deck.* A swarm keeps to the deck it was begun on: the one its scope names, or the one open as it began (`manager::is_about`, kept in the crew's
+`goal.json` for every swarm; `Host::deck_kept_to`). What its agents call, what its root calls beside the panel, and what the root of a night on goals
+calls anywhere is about that deck where no other is named, its memory, claims and context too.
+
+*A night on goals.* Only a run on Overnight that may write and has such a deck (`manager::works`).
+What was asked for is its first goal; the same words another night take the same goal up again. After each answer `carry_on.rs` hands the piece of work to `manager::after` (`Then::Judged`, on the cue's
+thread, never the window's); `neue-pages/src/goals.rs` reads what is proven and writes the book on the window's thread. **Proven is what the app ran
+or compared**: a playbook entry that stands checked or measured, a guide chapter, a siding plan that can be played. Ai's own "verified", a source
+it names, "shown", its scripts and a ticked plan are nothing (`needs.rs`). The person's stop, an error and the budget end it first, as before. An
+answer to the person's words that proved nothing is no piece of work. Where a deck's needs are all met, a part that was finished is gone into again
+for three more (`judge::deeper`), so a night ends early only once each part was dropped. Forty cues
+do not bound it; 120 pieces of work do (`PIECES`), beside the budget. The parts set in the start dialog are asked after once the goals are over. Where the goals cannot be read the night goes by its plan, as it did.
+The tool `goal` (read, suggest) is given to that run by the code that begins it and to no other; it says why, what would prove it (once) and what
+comes next, never that it is done. Beside its crew's log the run keeps `goal.json`, so a restart judges a piece once.
+
+*A night that may only read* is counted by what it and its agents read, each question and each answer once (`crew_reading.rs`), and a ticked plan
+does not end it while the last piece read something new. Its forty cues and its three without a change stand.
+
+*Keep this computer awake* is in the start dialog, off, and in `ai/run/awake.json`: this computer's alone, in no profile, setting or sync.
+`neue-runs/src/awake.rs` holds it while a swarm the person started works, waits for its provider or is about to be cued, and lets go some fifteen
+seconds after.
+
+*Tests that compare with Kotlin.* `crews_played_tests` plays whole crews against Kotlin's recordings. A Rust night on goals is another one by design, so
+each scene there begins with a goal book of a later version, and what is compared is the night that goes by its plan; `goals_tests.rs` plays the nights
+on goals, with a model that lies, repeats itself, wanders and ticks boxes. Four kept answers have one tool more (`ai-catalogue`, `ai-tiers`,
+`crew-claims`, `crew-review`), in the last commit alone.
+
+*Left open, for the reader.* A matchup's own entries are proven by the person's logged games, so a night can move those goals only with lines, decisions
+and siding plans against that deck. The start dialog does not show the goals; the report (129) is where the person sees them.
+
+*Small faults, 30 December.* Each has a commit of its own and a test seen failing.
+
+- **A run that waits for its provider while another conversation is open**: no longer so, and no commit. Only Overnight waits (`waits_out`), it runs to a
+  time (`crew_form`), and since 127 its orchestrator goes on beside the panel, so its wait ends there too:
+  `evening_tests::a_provider_at_its_limit_is_waited_for_at_night` opens another conversation in the middle of one.
+- **A sync over a conversation that is not on screen**: `came_elsewhere` did not ask whether its last words were still on their way to the disk, and nobody
+  asked an orchestrator that goes on beside the panel. Either would have written over what came. Now it waits for the next sync.
+- **Forget everything** and a review that stands under another: held by `ai_lessons.rs`. The code was right.
+- **The minutes of a Sleep with Ai and of a Deep one**: held by `neue-ai/tests/sleep.rs`. The code was right; the ceiling of a sleep's minutes is a
+  swarm's (a day), as Kotlin has it.
+- **Where a picture's file stands** is asked through `neue_profile::standing`, and `rest_law.rs` names every file that asks the system itself.
+- **Found on the way, in 127**: a night taken up again beside the panel after a restart, where the app had closed between an answer and its cue, could end at
+  once with "its conversation was no longer the one in the panel": the supervisor looked before the window had told of it. Whoever asks the window for
+  something now sees what it came to. On a busy computer a third of the runs of that test failed; now 42 of 42 pass.

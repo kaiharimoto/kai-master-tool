@@ -9,54 +9,54 @@
 {"bounds":[953.0,185.0,1018.0,238.0],"props":{"Text":"[Log]"}}
 {"bounds":[32.0,306.0,880.0,359.0],"props":{"Text":"[Type a command]"}}
 {"bounds":[922.0,306.0,1027.0,359.0],"props":{"Text":"[Speak]"}}
-{"bounds":[58.0,1119.0,102.0,1161.0],"props":{"Text":"[GY]"}}
-{"bounds":[51.0,1301.0,108.0,1343.0],"props":{"Text":"[Ban]"}}
-{"bounds":[824.0,1301.0,881.0,1343.0],"props":{"Text":"[Ban]"}}
-{"bounds":[831.0,1484.0,875.0,1526.0],"props":{"Text":"[GY]"}}
-{"bounds":[862.0,1000.0,900.0,1042.0],"props":{"Text":"[15]"}}
-{"bounds":[89.0,1000.0,127.0,1042.0],"props":{"Text":"[35]"}}
-{"bounds":[89.0,1730.0,127.0,1772.0],"props":{"Text":"[15]"}}
-{"bounds":[862.0,1730.0,900.0,1772.0],"props":{"Text":"[35]"}}
-{"bounds":[418.0,1247.0,505.0,1289.0],"props":{"Text":"[Chain]"}}
-{"bounds":[164.0,2082.0,310.0,2253.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[58.0,1097.0,102.0,1139.0],"props":{"Text":"[GY]"}}
+{"bounds":[51.0,1280.0,108.0,1322.0],"props":{"Text":"[Ban]"}}
+{"bounds":[824.0,1280.0,881.0,1322.0],"props":{"Text":"[Ban]"}}
+{"bounds":[831.0,1462.0,875.0,1504.0],"props":{"Text":"[GY]"}}
+{"bounds":[862.0,979.0,900.0,1021.0],"props":{"Text":"[15]"}}
+{"bounds":[89.0,979.0,127.0,1021.0],"props":{"Text":"[35]"}}
+{"bounds":[89.0,1709.0,127.0,1751.0],"props":{"Text":"[15]"}}
+{"bounds":[862.0,1709.0,900.0,1751.0],"props":{"Text":"[35]"}}
+{"bounds":[418.0,1226.0,505.0,1268.0],"props":{"Text":"[Chain]"}}
+{"bounds":[164.0,2040.0,310.0,2253.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
 {"bounds":[164.0,390.0,310.0,560.0],"props":{"ContentDescription":"[Made-up Rafter]"}}
-{"bounds":[279.0,2082.0,425.0,2253.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[279.0,2040.0,425.0,2253.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
 {"bounds":[279.0,390.0,425.0,560.0],"props":{"ContentDescription":"[Made-up Thimble]"}}
-{"bounds":[393.0,2082.0,539.0,2253.0],"props":{"ContentDescription":"[Made-up Valve]"}}
+{"bounds":[393.0,2040.0,539.0,2253.0],"props":{"ContentDescription":"[Made-up Valve]"}}
 {"bounds":[393.0,390.0,539.0,560.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
-{"bounds":[507.0,2082.0,653.0,2253.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[507.0,2040.0,653.0,2253.0],"props":{"ContentDescription":"[Made-up Compass]"}}
 {"bounds":[507.0,390.0,653.0,560.0],"props":{"ContentDescription":"[Made-up Valve]"}}
-{"bounds":[621.0,2082.0,767.0,2253.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[621.0,2040.0,767.0,2253.0],"props":{"ContentDescription":"[Made-up Heron]"}}
 {"bounds":[621.0,390.0,767.0,560.0],"props":{"ContentDescription":"[Made-up Compass]"}}
-{"bounds":[922.0,1656.0,1046.0,1730.0],"props":{"Text":"[8000]"}}
-{"bounds":[922.0,1730.0,1039.0,1772.0],"props":{"Text":"[Player 1]"}}
-{"bounds":[922.0,871.0,992.0,913.0],"props":{"Text":"[Rival]"}}
-{"bounds":[922.0,913.0,1046.0,987.0],"props":{"Text":"[8000]"}}
-{"bounds":[922.0,1025.0,1015.0,1067.0],"props":{"Text":"[Turn 1]"}}
-{"bounds":[922.0,1067.0,1037.0,1109.0],"props":{"Text":"[Draw…]"}}
-{"bounds":[922.0,1274.0,992.0,1316.0],"props":{"Text":"[Next]"}}
-{"bounds":[922.0,1316.0,1064.0,1369.0],"props":{"Text":"[Standby]"}}
-{"bounds":[922.0,1550.0,1069.0,1603.0],"props":{"Text":"[End turn]"}}
-{"bounds":[21.0,2253.0,170.0,2400.0],"props":{"ContentDescription":"[Builder]"}}
-{"bounds":[77.0,2285.0,115.0,2327.0],"props":{"Text":"[01]"}}
-{"bounds":[44.0,2327.0,148.0,2369.0],"props":{"Text":"[Builder]"}}
-{"bounds":[170.0,2253.0,305.0,2400.0],"props":{"ContentDescription":"[Decks]"}}
-{"bounds":[219.0,2285.0,257.0,2327.0],"props":{"Text":"[02]"}}
-{"bounds":[192.0,2327.0,283.0,2369.0],"props":{"Text":"[Decks]"}}
-{"bounds":[305.0,2253.0,442.0,2400.0],"props":{"ContentDescription":"[Siding]"}}
-{"bounds":[355.0,2285.0,393.0,2327.0],"props":{"Text":"[03]"}}
-{"bounds":[327.0,2327.0,420.0,2369.0],"props":{"Text":"[Siding]"}}
-{"bounds":[442.0,2253.0,593.0,2400.0],"props":{"ContentDescription":"[Format]"}}
-{"bounds":[499.0,2285.0,537.0,2327.0],"props":{"Text":"[04]"}}
-{"bounds":[464.0,2327.0,571.0,2369.0],"props":{"Text":"[Format]"}}
-{"bounds":[593.0,2253.0,707.0,2400.0],"props":{"ContentDescription":"[Prep]"}}
-{"bounds":[631.0,2285.0,669.0,2327.0],"props":{"Text":"[05]"}}
-{"bounds":[615.0,2327.0,685.0,2369.0],"props":{"Text":"[Prep]"}}
-{"bounds":[707.0,2253.0,890.0,2400.0],"props":{"ContentDescription":"[Shootout]"}}
-{"bounds":[780.0,2285.0,818.0,2327.0],"props":{"Text":"[09]"}}
-{"bounds":[730.0,2327.0,868.0,2369.0],"props":{"Text":"[Shootout]"}}
-{"bounds":[890.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]"}}
-{"bounds":[913.0,2327.0,1037.0,2369.0],"props":{"Text":"[Settings]"}}
+{"bounds":[922.0,1634.0,1046.0,1708.0],"props":{"Text":"[8000]"}}
+{"bounds":[922.0,1708.0,1039.0,1750.0],"props":{"Text":"[Player 1]"}}
+{"bounds":[922.0,850.0,992.0,892.0],"props":{"Text":"[Rival]"}}
+{"bounds":[922.0,892.0,1046.0,966.0],"props":{"Text":"[8000]"}}
+{"bounds":[922.0,1004.0,1015.0,1046.0],"props":{"Text":"[Turn 1]"}}
+{"bounds":[922.0,1046.0,1037.0,1088.0],"props":{"Text":"[Draw…]"}}
+{"bounds":[922.0,1253.0,992.0,1295.0],"props":{"Text":"[Next]"}}
+{"bounds":[922.0,1295.0,1064.0,1348.0],"props":{"Text":"[Standby]"}}
+{"bounds":[922.0,1529.0,1069.0,1582.0],"props":{"Text":"[End turn]"}}
+{"bounds":[21.0,2253.0,181.0,2400.0],"props":{"ContentDescription":"[Builder]"}}
+{"bounds":[82.0,2285.0,120.0,2327.0],"props":{"Text":"[01]"}}
+{"bounds":[49.0,2327.0,153.0,2369.0],"props":{"Text":"[Builder]"}}
+{"bounds":[181.0,2253.0,326.0,2400.0],"props":{"ContentDescription":"[Decks]"}}
+{"bounds":[235.0,2285.0,273.0,2327.0],"props":{"Text":"[02]"}}
+{"bounds":[208.0,2327.0,299.0,2369.0],"props":{"Text":"[Decks]"}}
+{"bounds":[326.0,2253.0,473.0,2400.0],"props":{"ContentDescription":"[Siding]"}}
+{"bounds":[381.0,2285.0,419.0,2327.0],"props":{"Text":"[03]"}}
+{"bounds":[353.0,2327.0,446.0,2369.0],"props":{"Text":"[Siding]"}}
+{"bounds":[473.0,2253.0,635.0,2400.0],"props":{"ContentDescription":"[Format]"}}
+{"bounds":[535.0,2285.0,573.0,2327.0],"props":{"Text":"[04]"}}
+{"bounds":[501.0,2327.0,608.0,2369.0],"props":{"Text":"[Format]"}}
+{"bounds":[635.0,2253.0,757.0,2400.0],"props":{"ContentDescription":"[Prep]"}}
+{"bounds":[677.0,2285.0,715.0,2327.0],"props":{"Text":"[05]"}}
+{"bounds":[661.0,2327.0,731.0,2369.0],"props":{"Text":"[Prep]"}}
+{"bounds":[757.0,2253.0,878.0,2400.0],"props":{"ContentDescription":"[Duel]"}}
+{"bounds":[799.0,2285.0,837.0,2327.0],"props":{"Text":"[07]"}}
+{"bounds":[783.0,2327.0,852.0,2369.0],"props":{"Text":"[Duel]"}}
+{"bounds":[878.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]"}}
+{"bounds":[907.0,2327.0,1031.0,2369.0],"props":{"Text":"[Settings]"}}
 {"bounds":[42.0,159.0,224.0,233.0],"props":{"Text":"[Replays]"}}
 {"bounds":[42.0,254.0,1038.0,413.0],"props":{"Text":"[Every duel can be kept and watched again, a step, a phase or a turn at a time, either way — and edited, noted, or played on from any point.]"}}
 {"bounds":[42.0,476.0,270.0,518.0],"props":{"Text":"[The duel in play]"}}

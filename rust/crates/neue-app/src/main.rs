@@ -17,6 +17,7 @@ mod keys;
 mod last_resort;
 mod launch;
 mod left_tunnel;
+mod load;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -303,8 +304,9 @@ impl App {
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
-        // Laid out, and at this size: it begins with a ground over all of it.
-        shown.present_whole(size, |canvas| host.paint(canvas));
+        // Laid out, and at this size. What is painted whole begins with a ground over all of it.
+        let changed = host.changed();
+        shown.present_changed(size, changed, |canvas, boxes| host.paint_changed(canvas, boxes));
         crashes::drew();
         if let Some(times) = &mut self.times {
             times.drawn(began, laid_out, self.host.shell.on().title());
@@ -809,6 +811,7 @@ impl App {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
                 }
+                self.host.quiet();
                 self.ask_frame();
                 return;
             }
@@ -857,6 +860,18 @@ impl App {
     }
 }
 
+/// The system's own dialogs, whose ends are told to `answers`, and what puts a newer version over this app, where it is an installed one on
+/// its `own` data.
+fn the_system(app: &mut neue_pages::shell::App, own: bool, answers: EventLoopProxy<AppEvent>) -> system::Desk {
+    let launch = app.folder.clone().filter(|_| own).map(launch::Launches::new).filter(launch::Launches::updates_itself);
+    updates::goes_over(app, launch.is_some());
+    let desk = system::Desk::new(move |answer| {
+        // The window may have closed; then there is no one to tell.
+        let _ = answers.send_event(AppEvent::Answered(answer));
+    });
+    desk.updated_by(launch)
+}
+
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(
     source: builder::Source,
@@ -892,15 +907,13 @@ fn hosted(
     });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
     host.last = last_resort::last();
-    let answers = proxy.clone();
-    host.set_system(Box::new(system::Desk::new(move |answer| {
-        // The window may have closed; then there is no one to tell.
-        let _ = answers.send_event(AppEvent::Answered(answer));
-    })));
+    let desk = the_system(&mut host.app, own, proxy.clone());
+    host.set_system(Box::new(desk));
     host.app.version = VERSION.to_string();
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();
     host.app.memory = Some(Arc::new(crashes::health));
+    host.app.load = Some(Arc::new(load::read));
     let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.
@@ -1008,7 +1021,7 @@ fn reaching_out(
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_runs::seats::sit(app, root, secrets.clone());
+        neue_runs::seats::sit(app, root, secrets.clone(), true);
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
@@ -1599,7 +1612,8 @@ mod tests {
             "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
-            "self.again |= self.host.guard(guard, &memory);",
+            "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
+            "host.app.load = Some(Arc::new(load::read));",
             "self.again |= self.host.start_again(guard, memory::read);",
             "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",

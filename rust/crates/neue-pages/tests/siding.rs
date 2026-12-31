@@ -4,8 +4,6 @@
 
 use neue_pages_common as common;
 
-use std::time::Duration;
-
 use common::window::Window;
 use neue_core::cards::banlist_store::BanlistDoc;
 use neue_core::cards::banlists::LimitationList;
@@ -167,6 +165,57 @@ fn a_card_is_sided_out_and_in_for_the_turn_chosen_and_kept_in_the_deck() {
     // The deck itself is as it was.
     let deck = window.deck(&window.ids()[0]).entry.deck;
     assert_eq!((deck.main.len(), deck.side.len()), (40, 15));
+}
+
+/// The page scrolled until `card` is in sight whole: out of it a press is a box with nothing in it.
+fn shows(window: &mut Window, card: &str) {
+    for step in 0..200 {
+        if window.hands.page.press_at(card).is_some_and(|r| r[3] - r[1] > 90.0) {
+            return;
+        }
+        window.hands.app.scrolls.insert("scroll:siding:body".to_string(), step as f32 * 20.0);
+        window.settled();
+    }
+    panic!("{card} is never in sight");
+}
+
+/// At any number: a sixth card out opened a second row, and the next tap took back one already out.
+#[test]
+fn the_deck_stays_where_it_is_however_many_cards_are_sided() {
+    for (form, size, density) in [(Form::Desk, (1920, 1200), 1.0), (Form::Phone { tall: true }, (1080, 2400), 3.0)] {
+        let mut window = over(form, size, density, 3);
+        let main: Vec<String> = (0..12).map(|i| format!("siding:card:main:{i}")).collect();
+        // On a phone the deck is under the fold.
+        shows(&mut window, &main[11]);
+        let side = "siding:card:side:0".to_string();
+        let shown = |window: &Window, name: &String| window.hands.page.press_at(name).map(|r| r.map(f32::to_bits));
+        let places = |window: &Window| main.iter().chain([&side]).map(|name| shown(window, name)).collect::<Vec<_>>();
+        let stood = places(&window);
+        for (at, card) in main.iter().enumerate() {
+            if form.touch() {
+                window.tap(card);
+            } else {
+                window.click(card);
+            }
+            assert_eq!(places(&window), stood, "{form:?}, after {} out", at + 1);
+        }
+        // Past five they lie over one another, and the last of them ends within its own half.
+        let out = plan(&window, 3, Turn::First).out;
+        assert_eq!(out.len(), 12);
+        shows(&mut window, &side);
+        if form.touch() {
+            window.tap(&side);
+        } else {
+            window.click(&side);
+        }
+        let copies = |ids: &[CardId], at: usize| ids[..at].iter().filter(|id| **id == ids[at]).count();
+        let shown = |name: String| window.hands.page.whole(&name).unwrap_or_else(|| panic!("{name}"));
+        let into = shown(format!("siding:in:0:{}:0", card(&window, "side", 0).0));
+        for at in 0..out.len() {
+            let r = shown(format!("siding:out:0:{}:{}", out[at].0, copies(&out, at)));
+            assert!(r[2] < into[0] && r[1].to_bits() == into[1].to_bits(), "{form:?}, {at}: {r:?} {into:?}");
+        }
+    }
 }
 
 #[test]
@@ -425,6 +474,27 @@ fn the_deck_sided_is_chosen_from_the_web_and_the_way_back_goes_to_it() {
     window.click("siding:back");
     window.settled();
     assert_eq!(window.hands.shell.page(), PageId::Format);
+}
+
+/// In no web its name looked as if it could be pressed, and somebody new went round by Decks for another.
+#[test]
+fn a_deck_in_no_web_is_chosen_from_the_library() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let copies = webs(&mut window, |webs, app| [2, 0].map(|at| webs.copy_to_library(app, &ids[at]).expect("copied")));
+    webs(&mut window, |webs, app| webs.side(app, &copies[0], None));
+    let (one, other) = (window.deck(&copies[0]).entry.name, window.deck(&copies[1]).entry.name);
+    window.click("siding:as");
+    let rows = window.menu();
+    assert!(rows.len() >= 2 && rows.iter().all(|row| !row.contains('\u{2605}')), "{rows:?}");
+    assert_eq!(window.chosen(), [one]);
+    choose(&mut window, "sideas", &copies[1]);
+    assert_eq!(window.hands.shell.page(), PageId::Siding);
+    let said = window.said();
+    let at = said.iter().position(|words| words == "Siding as").expect("whose plans these are");
+    assert_eq!(said[at + 1], other);
+    // It has no web to go back to.
+    assert!(!window.has("siding:back"));
 }
 
 fn webs<R>(window: &mut Window, does: impl FnOnce(&mut Webs, &mut App) -> R) -> R {
@@ -1566,15 +1636,22 @@ fn the_board_marks_a_card_by_the_rules_in_force() {
     assert_eq!(worn(&window), None, "Genesys has no list, and the board says no points");
 }
 
+/// The decks asked for again from a drive slower than the page waits for: it goes on with those it read before. The drive answers
+/// once the page has gone on, however late this machine is.
+fn slow(window: &mut Window) {
+    let (answers, held) = std::sync::mpsc::channel::<()>();
+    let library = window.hands.app.library.as_mut().expect("one");
+    // Its end let go of is its answer.
+    library.ask_each(move |_| held.recv().is_ok());
+    window.hands.app.with(Webs::reread);
+    drop(answers);
+    window.settled();
+}
+
 /// B1251. From a drive slower than a page waits for, the page has the decks as they were last read, and an edit made then wrote
 /// that over what another device had put there, or over the edit before it.
 #[test]
 fn an_edit_made_while_the_disk_is_slow_keeps_the_plans_that_came() {
-    let slow = |window: &mut Window| {
-        let library = window.hands.app.library.as_mut().expect("one");
-        library.ask_each(|_| std::thread::sleep(Duration::from_millis(150)));
-        webs(window, Webs::reread);
-    };
     // As sync writes it, and as the page then reads it.
     let comes = |window: &mut Window| {
         let (id, now) = (window.ids()[0].clone(), kept(window));
@@ -1645,9 +1722,9 @@ fn the_card_pressed_is_the_one_sided_though_the_deck_came_anew() {
     deck.main.swap(0, other);
     let library = window.hands.app.library.as_deref().expect("one");
     decks::save(library, &id, &entry.name, &deck, stored.extended.as_ref(), &entry.notes, 2).expect("kept");
-    let library = window.hands.app.library.as_mut().expect("one");
-    library.ask_each(|_| std::thread::sleep(Duration::from_millis(150)));
-    webs(&mut window, Webs::reread);
+    slow(&mut window);
+    let shown = window.hands.app.held::<Webs>().and_then(|webs| webs.deck(&id)).expect("read before");
+    assert_eq!(shown.entry.deck.main[0], pressed, "it is drawn as it was");
     window.click("siding:card:main:0");
     assert_eq!(plan(&window, 3, Turn::First).out, [pressed]);
 }

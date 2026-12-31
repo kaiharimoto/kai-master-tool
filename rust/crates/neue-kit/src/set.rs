@@ -1,7 +1,7 @@
 //! Words as they were last set, kept with their fonts: a page is laid out anew for every change of it, and nearly all of its words
 //! are what they were. Setting them is half of what laying a page out costs a slow processor.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -19,7 +19,11 @@ pub(crate) struct Set {
     pub width: i32,
     /// How tall they are.
     pub tall: i32,
+    pub ink: Ink,
 }
+
+/// How far what is drawn of some words reaches from where they are drawn from: asked of Skia once, however often they are laid out.
+pub(crate) type Ink = Rc<OnceCell<skia_safe::Rect>>;
 
 /// Everything that how words are set depends on. Where the caret stands and what is chosen are found in them afterwards.
 #[derive(PartialEq, Eq, Hash)]
@@ -262,10 +266,22 @@ mod tests {
         for i in 0..MOST * 3 {
             let sets = || {
                 stays += 1;
-                Set { paragraph: Rc::new(words(&fonts, "").paragraph()), laid: 0.0, width: 0, tall: 0 }
+                Set {
+                    paragraph: Rc::new(words(&fonts, "").paragraph()),
+                    laid: 0.0,
+                    width: 0,
+                    tall: 0,
+                    ink: Ink::default(),
+                }
             };
             fonts.sets().of(Key::of(&words(&fonts, "on the page"), within).expect("plain"), sets);
-            let gone = Set { paragraph: Rc::new(words(&fonts, "").paragraph()), laid: 0.0, width: 0, tall: 0 };
+            let gone = Set {
+                paragraph: Rc::new(words(&fonts, "").paragraph()),
+                laid: 0.0,
+                width: 0,
+                tall: 0,
+                ink: Ink::default(),
+            };
             fonts.sets().of(Key::of(&words(&fonts, &i.to_string()), within).expect("plain"), || gone);
             assert!(fonts.sets().held() <= MOST * 2);
         }

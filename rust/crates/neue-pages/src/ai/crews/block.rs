@@ -7,6 +7,7 @@ use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::run_profile::{NONE, RunBudget};
 use neue_core::ai::crew::{crew_rules, routes, taint};
 use neue_core::ai::feedback::{self as taps, GOOD, NOT_GOOD};
@@ -110,7 +111,8 @@ fn changed(w: &CrewWrite) -> String {
 }
 
 /// What is said once a swarm's agents are done and the answer they work for broke off (LATER 50): it is never asked for by itself.
-pub(in crate::ai) const REPORTS_WAIT: &str = "The agents are done, but the answer broke off before their reports were read. Say \u{201c}go on\u{201d} and Ai reads them.";
+pub(in crate::ai) const REPORTS_WAIT: &str =
+    "The agents are done, but the answer broke off before their reports were read.";
 
 /// The block, for the conversation on screen.
 pub struct Block<'a> {
@@ -127,9 +129,10 @@ impl<'a> Block<'a> {
         Some(Block { kit, app, crews, conversation })
     }
 
-    /// Whether its agents are to be shown.
+    /// Whether anything of it is to be shown: its agents, or what waits for the person's Keep or Undo, which waits though the swarm is
+    /// over, is not open here or had no agent (B1463).
     pub(in crate::ai) fn stands(&self) -> bool {
-        self.crews.shown.is_some()
+        self.crews.shown.is_some() || self.crews.read.writes.iter().any(CrewWrite::pending)
     }
 
     /// Whether the crew's root is carried on by itself, as its profile has it.
@@ -145,6 +148,16 @@ impl<'a> Block<'a> {
     pub(in crate::ai) fn reports_wait(&self) -> bool {
         let ended = |t: &TaskView| t.state.ended() && !(t.state == TaskState::Stopped && t.resumable);
         self.crews.shown.as_ref().is_some_and(|crew| !crew.tasks.is_empty() && crew.tasks.iter().all(ended))
+    }
+
+    /// What its *Stop* does: the answer with its agents while there is one under way or about to go on, else the agents alone.
+    fn stops(&self) -> String {
+        let answers = self.app.held::<AiState>().is_some_and(|ai| ai.answers_in(self.conversation));
+        if answers || self.crews.waits.is_some() {
+            format!("Stop {} and the agents", crate::tools::name(self.app))
+        } else {
+            "Stop the agents".to_string()
+        }
     }
 
     fn space(&self, units: i32) -> i32 {
@@ -169,13 +182,13 @@ impl<'a> Block<'a> {
 
     /// `CrewBlock`.
     pub(in crate::ai) fn draw(&self) -> Node {
-        let Some(crew) = &self.crews.shown else { return Node::space() };
+        let Some(crew) = &self.crews.shown else { return self.review().unwrap_or_else(Node::space) };
         let kit = self.kit;
         let working = crew.active().count();
         let head = kit.label(&format!("Agents \u{b7} {working} working of {}", crew.tasks.len()), false);
         let mut head = vec![head.weighted(1.0, true)];
         if working > 0 || self.crews.waits.is_some() {
-            head.push(self.does("Stop all", STOP_ALL.to_string()));
+            head.push(self.does(&self.stops(), STOP_ALL.to_string()));
         }
         let mut parts = vec![Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
         if let Some(at) = self.crews.waits {
@@ -188,7 +201,14 @@ impl<'a> Block<'a> {
         }
         parts.extend(self.crews.cut_off.as_ref().map(|words| kit.words(words, false, true)));
         if let Some(p) = &crew.profile {
-            let words = format!("'{}' \u{b7} {}", p.name, budget(&p.budget, self.crews.used));
+            let budget = if crew.over {
+                let none = p.budget.sanitised().kind == NONE;
+                let was = if none { "No budget set".to_string() } else { format!("Budget {}", p.budget.words()) };
+                format!("{was}. It has ended.")
+            } else {
+                budget(&p.budget, self.crews.used)
+            };
+            let words = format!("'{}' \u{b7} {budget}", p.name);
             parts.push(kit.words(&words, false, false));
         }
         parts.extend(crew.asking.as_ref().map(|asks| kit.words(asks, true, false)));
@@ -243,7 +263,8 @@ impl<'a> Block<'a> {
     fn review_of(&self, all: &[CrewWrite], of: &str) -> Option<Node> {
         let waiting: Vec<CrewWrite> = all.iter().filter(|w| w.pending()).cloned().collect();
         let rates = crew_review::keep_rate(all);
-        if waiting.is_empty() && rates.is_empty() {
+        let proved: Vec<&CrewWrite> = all.iter().filter(|w| proven_alone::proved(w)).collect();
+        if waiting.is_empty() && rates.is_empty() && proved.is_empty() {
             return None;
         }
         let kit = self.kit;
@@ -252,6 +273,16 @@ impl<'a> Block<'a> {
             let role = writes.first().map_or("", |w| w.role.as_str());
             parts.push(kit.label(&format!("{task} \u{b7} {role}"), true));
             parts.extend(writes.into_iter().map(|w| self.write(w, of)));
+        }
+        // Nobody was asked about these: each is here to be read, and taken back.
+        if !proved.is_empty() {
+            parts.push(kit.label("Kept by the app itself", true));
+            parts.extend(proved.into_iter().map(|w| {
+                let words = format!("{} \u{2014} {} {}", w.resource, w.added.join(" "), w.why);
+                let undo = Node::row(0, Bias::CENTER, vec![self.does("Undo", format!("{UNDO}{}{of}", w.n))]);
+                let undo = undo.outside(vec![kit.flush_start()]);
+                Node::column(0, Bias::START, vec![kit.words(&words, false, false), undo]).with(Modifier::FillMaxWidth)
+            }));
         }
         if !rates.is_empty() {
             let of = |(role, (kept, all)): &(String, (usize, usize))| format!("{role}s {kept} of {all}");
@@ -307,6 +338,12 @@ impl<'a> Block<'a> {
     }
 }
 
+/// The write `n` of `conversation` taken back, as its Undo in the block does it: for the page of a night, whose Undo is this one.
+pub(crate) fn undoes(app: &mut App, conversation: &str, n: i32) {
+    let conversation = conversation.to_string();
+    does(app, REVIEW, move |engine| engine.undo(&conversation, n).err());
+}
+
 /// A press on something of the block's, by its name. Whether it was one.
 pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     if !name.starts_with(OWN) {
@@ -318,6 +355,8 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     let Some(engine) = super::engine(app) else { return true };
     let number = |of: &str| name.strip_prefix(of).and_then(|n| n.parse::<i32>().ok());
     if name == STOP_ALL {
+        // The answer first, which would only start others in their place.
+        crate::ai::hands::stops_on(app, &conversation);
         engine.stop(&conversation);
     } else if let Some(task) = name.strip_prefix(STOP) {
         engine.cancel(&conversation, task);
@@ -331,7 +370,7 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     } else if let Some(n) = number(KEEP) {
         does(app, REVIEW, move |engine| engine.keep(&conversation, n).err());
     } else if let Some(n) = number(UNDO) {
-        does(app, REVIEW, move |engine| engine.undo(&conversation, n).err());
+        undoes(app, &conversation, n);
     } else if let Some((n, kind, says)) = [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")]
         .into_iter()
         .find_map(|(of, kind, says)| Some((number(of)?, kind, says)))

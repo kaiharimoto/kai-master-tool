@@ -1,6 +1,6 @@
 //! Heavy Swarm's campaigns on this desk (`SwarmCampaigns.kt`): each a loop that keeps its lanes full of units, moves a unit to the
 //! next step of its order when a connection is out, holds writing units back while the advisor's backlog is full, logs what
-//! each cost and warns once a day past the line, and never stops on it. One instance of the app runs them; one made on another
+//! each cost and warns once a day past the line. It stops on none but the amount a day the person set ([`super::day`]). One instance of the app runs them; one made on another
 //! desk, or brought back from a backup, waits for the person's Go on. What a loop does at each step is [`super::tick`]'s.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,12 +10,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::Usage;
-use neue_core::ai::providers::prices;
 use neue_core::ai::swarm::campaign::{self, Campaign, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_decisions::{self as decisions, AtLaunch};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, CampaignView, kinds};
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::swarm::failover::{self, Out};
 use neue_core::ai::swarm::rate::competency::Rating;
+use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::Part;
 use neue_core::ai::swarm::swarm_feed::Target;
 use neue_core::ai::swarm::swarm_paths;
@@ -25,6 +26,7 @@ use neue_core::kotlinx::Map;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
+use super::day::dollars_of;
 use super::files::{desk_id, lock_desk};
 use super::judge::short;
 use super::places::Places;
@@ -32,6 +34,7 @@ use super::scheduler::CHECK;
 use super::study::Cut;
 use super::unit::Unit;
 use super::{HAND, Moment, Swarms, held};
+use crate::crews::running::kind;
 use crate::remote::kept;
 
 /// `TICK_MS`.
@@ -65,12 +68,16 @@ pub(crate) struct Campaigns {
     at_work: AtomicUsize,
     /// Connections out, to when they may be tried again, and why.
     pub out_until: Mutex<BTreeMap<String, (i64, Out)>>,
+    /// Since when each campaign waits for the app's cards, and whether the person was told.
+    pub no_cards: Mutex<BTreeMap<String, (i64, bool)>>,
     /// When each connection began to stay busy, until a unit on it ends otherwise.
     pub busy_since: Mutex<BTreeMap<String, i64>>,
     pub cycle: Mutex<BTreeMap<String, CycleRead>>,
     /// The units whose crews have ended, and that are still judged and written down: their lanes are free, and their parts are not.
     pub ending: Mutex<BTreeSet<String>>,
     pub places: Places,
+    /// What the app had counted of each campaign's deck as its cycle began.
+    pub counted: Mutex<BTreeMap<String, Arc<Counted>>>,
     /// Each line's failed checks in a row, and when the last was, by deck and line.
     pub failed_checks: Mutex<BTreeMap<String, (i32, i64)>>,
     /// The declarations whose series play in this run of the app.
@@ -161,9 +168,31 @@ impl Swarms {
             let how = if entry.kind == kinds::PAUSED { "paused" } else { "stopped" };
             let why = if kotlin::is_blank(&entry.why) { "by the person" } else { &entry.why };
             self.0.app.event(&format!("heavy-swarm campaign {id} {how}: {why}"));
+            // Units that fail together each write that it paused: told once, as the person is. A pause of the person's own over
+            // one of the app's is told too: it is the one nobody else goes on from.
+            let own = kotlin::is_blank(&entry.why);
+            let again = entry.kind == kinds::PAUSED && {
+                let log = self.log(id);
+                let since = log.iter().rev().filter(|e| e.n < entry.n).take_while(|e| e.kind != kinds::RESUMED);
+                since.filter(|e| e.kind == kinds::PAUSED).any(|e| !own || kotlin::is_blank(&e.why))
+            };
+            if !again {
+                self.tells_claude(id, &format!("Campaign {id} {how}: {}", why.strip_prefix("paused: ").unwrap_or(why)));
+            }
         }
         self.0.home.changed();
         Ok(entry)
+    }
+
+    /// What the person is quietly told of a campaign, Claude at the desk is told too.
+    pub(super) fn tells(&self, campaign: &str, words: &str) {
+        self.0.home.tells(words);
+        self.tells_claude(campaign, words);
+    }
+
+    /// A campaign's word for Claude at the desk, by code: nobody there is told anything while the operator is off.
+    fn tells_claude(&self, campaign: &str, words: &str) {
+        self.0.app.tell(kind::CAMPAIGN, words, &[format!("campaign:{campaign}")]);
     }
 
     /// `save(c)`.
@@ -184,7 +213,7 @@ impl Swarms {
     // ---- the person's controls ----
 
     /// `deskId`: what a campaign's desk is checked against at launch.
-    pub(super) fn desk_id(&self) -> String {
+    pub fn desk_id(&self) -> String {
         let desk = &self.0.campaigns.desk;
         if let Some(id) = desk.get() {
             return id.clone();
@@ -198,17 +227,59 @@ impl Swarms {
         }
     }
 
+    /// [`Self::starts`] with no amount a day at which it stops, as Kotlin's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::starts`]'s.
+    pub fn start(
+        &self,
+        of: (&str, &str, &str),
+        decides: Option<Vec<RouteStep>>,
+        writes: Option<Vec<RouteStep>>,
+    ) -> Result<Campaign, String> {
+        self.starts(of, decides, writes, None)
+    }
+
     /// `start(deck, web, name, decides, writes)`: a campaign started by the person's click on the start card. One a deck: its
-    /// running one is given back instead. `decides` and `writes` are the orders they set there; none, the panel's first.
+    /// running one is given back instead, as it is. `decides` and `writes` are the orders they set there; none, the panel's first.
+    /// `stop` is the amount a day at which it stops, where they set one.
     ///
     /// # Errors
     ///
     /// An order they set has nobody in it. Kotlin starts on the panel's own instead, which they had not chosen.
-    pub fn start(
+    pub fn starts(
+        &self,
+        of: (&str, &str, &str),
+        decides: Option<Vec<RouteStep>>,
+        writes: Option<Vec<RouteStep>>,
+        stop: Option<DayStop>,
+    ) -> Result<Campaign, String> {
+        self.set_up(of, decides, writes, stop, campaign::START_WORDS)
+    }
+
+    /// [`Self::start`], its first line saying `why`: Claude at the person's desk starts one in its own name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::start`].
+    pub fn start_as(
+        &self,
+        of: (&str, &str, &str),
+        decides: Option<Vec<RouteStep>>,
+        writes: Option<Vec<RouteStep>>,
+        why: &str,
+    ) -> Result<Campaign, String> {
+        self.set_up(of, decides, writes, None, why)
+    }
+
+    fn set_up(
         &self,
         (deck, web, name): (&str, &str, &str),
         decides: Option<Vec<RouteStep>>,
         writes: Option<Vec<RouteStep>>,
+        stop: Option<DayStop>,
+        why: &str,
     ) -> Result<Campaign, String> {
         self.found(deck);
         // One at a time: a phone and the desk that start the same one at once make one.
@@ -239,8 +310,12 @@ impl Swarms {
             ..Campaign::new(&format!("c{now}"), deck)
         }
         .sanitised();
+        // Before the campaign itself: one that could not be held to its amount is not started.
+        if stop.is_some() {
+            self.stops_at(&c.id, stop)?;
+        }
         self.save_campaign(&c)?;
-        let said = CampaignEntry { why: campaign::START_WORDS.to_string(), ..self.entry(kinds::MADE) };
+        let said = CampaignEntry { why: why.to_string(), ..self.entry(kinds::MADE) };
         self.append(&c.id, said)?;
         self.run(&c.id)?;
         Ok(c)
@@ -252,7 +327,16 @@ impl Swarms {
     ///
     /// It was not written down, so it goes on: the person is told.
     pub fn pause(&self, id: &str) -> Result<(), String> {
-        self.append(id, self.entry(kinds::PAUSED))?;
+        self.pause_as(id, "")
+    }
+
+    /// [`Self::pause`], saying `why`: nothing is the person's own word.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::pause`].
+    pub fn pause_as(&self, id: &str, why: &str) -> Result<(), String> {
+        self.append(id, CampaignEntry { why: why.to_string(), ..self.entry(kinds::PAUSED) })?;
         self.awake();
         self.judge_hand_waiting();
         Ok(())
@@ -264,6 +348,15 @@ impl Swarms {
     ///
     /// It was not written down: it is as it was.
     pub fn go_on(&self, id: &str) -> Result<(), String> {
+        self.go_on_as(id, "")
+    }
+
+    /// [`Self::go_on`], saying `why`: nothing is the person's own word.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::go_on`].
+    pub fn go_on_as(&self, id: &str, why: &str) -> Result<(), String> {
         let desk = self.desk_id();
         if let Some(c) = self.campaign(id) {
             // Its deck may have been deleted and put back since the app opened: what is studied there is judged again.
@@ -272,7 +365,7 @@ impl Swarms {
                 self.save_campaign(&Campaign { desk, ..c })?;
             }
         }
-        self.append(id, self.entry(kinds::RESUMED))?;
+        self.append(id, CampaignEntry { why: why.to_string(), ..self.entry(kinds::RESUMED) })?;
         self.run(id)?;
         self.awake();
         Ok(())
@@ -285,6 +378,15 @@ impl Swarms {
     /// All of it ended, and that could not be written down: it would be taken up again when the app is next opened.
     pub fn stop(&self, id: &str) -> Result<(), String> {
         self.stops(id, "")
+    }
+
+    /// [`Self::stop`], saying `why`: nothing is the person's own word.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::stop`].
+    pub fn stop_as(&self, id: &str, why: &str) -> Result<(), String> {
+        self.stops(id, why)
     }
 
     fn stops(&self, id: &str, why: &str) -> Result<(), String> {
@@ -429,6 +531,18 @@ impl Swarms {
         first.iter().cloned().chain(rest).map(|c| RouteStep::new(&c.id, "")).collect()
     }
 
+    /// The connections `c`'s units and advisors may be asked on: those of its orders, and every one while the person set none,
+    /// for an advisor is taken from any. With no campaign, those of one started now.
+    #[must_use]
+    pub fn may_ask(&self, c: Option<&Campaign>) -> Vec<AiConnection> {
+        let mut all = self.connections();
+        if let Some(c) = c.filter(|c| c.orders_set) {
+            let steps: Vec<RouteStep> = ["worker", "keeper"].iter().flat_map(|role| self.order(c, role)).collect();
+            all.retain(|on| steps.iter().any(|step| step.connection == on.id));
+        }
+        all
+    }
+
     // ---- at launch ----
 
     /// `queueAgain(id)`: each unit its log leaves running and not at work here queued again with its saved draft as its loop is begun: at launch, and
@@ -565,7 +679,14 @@ impl Swarms {
                             break;
                         }
                         let may = decisions::may_step(state, prefs.heavy_swarm, prefs.enabled);
-                        if may { self.tick(scope, &c, stop).map(|()| true) } else { Ok(false) }
+                        if may {
+                            self.tick(scope, &c, stop).map(|()| true)
+                        } else if self.has_units(&c) {
+                            // Paused, its units go on to their ends: they spend, and are cut at its amount all the same.
+                            self.day_ends(&c).map(|_| false).map_err(Cut::Failed)
+                        } else {
+                            Ok(false)
+                        }
                     }
                     Err(why) => Err(Cut::Failed(why)),
                 };
@@ -639,12 +760,7 @@ impl Swarms {
             return Ok(());
         }
         let plan = spend::is_plan(&connection.provider);
-        let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
-        let dollars = if plan {
-            None
-        } else {
-            used.cost_usd.or_else(|| price.filter(|_| !unpriced).map(|p| prices::cost(p, used)))
-        };
+        let dollars = dollars_of(connection, used, unpriced);
         let spent = CampaignEntry {
             connection: connection.id.clone(),
             provider: connection.provider.clone(),

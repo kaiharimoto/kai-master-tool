@@ -1,7 +1,8 @@
 //! The campaigns kept on this desk, as Settings says them (`SwarmRows`): each read and folded from its log away from the
 //! window, since a long log is never folded while a page draws. A campaign stopped is not among them.
 
-use neue_core::ai::swarm::campaign::{self, STOPPED};
+use neue_core::ai::swarm::campaign::{self, PAUSED, STOPPED};
+use neue_core::ai::swarm::day_stop::{self, DayStop};
 use neue_core::ai::swarm::failover::{for_review, warn_read, warn_words};
 use neue_core::ai::swarm::keep::draft::{self, Draft};
 use neue_core::ai::swarm::rests;
@@ -20,6 +21,10 @@ pub struct Standing {
     pub deck: String,
     /// Whether its log says it runs.
     pub running: bool,
+    /// What it is called.
+    pub name: String,
+    /// The amount a day at which it stops, where the person set one; or why it does not read.
+    pub stop: Result<Option<DayStop>, &'static str>,
     /// What it is and has come to.
     pub line: String,
     /// "Waiting for you: 20 drafts to review", or empty.
@@ -63,7 +68,14 @@ fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
         let campaign = campaign::read(words(root, &swarm_paths::campaign(id)).as_deref())?;
         let log = campaign_log::read(words(root, &swarm_paths::log(id)).as_deref());
         let view = campaign_log::fold(&log, &day);
-        let spent = warn_words(&warn_read(&view, &day(now), campaign.warn_at));
+        let spent = warn_read(&view, &day(now), campaign.warn_at);
+        let stop = day_stop::read(words(root, &day_stop::path(id)).as_deref());
+        let stops = match &stop {
+            Ok(Some(stop)) => format!(". {}", stop.words(stop.is_reached(spent.dollars), view.state == PAUSED)),
+            Ok(None) => String::new(),
+            Err(why) => format!(". {why}"),
+        };
+        let spent = warn_words(&spent) + &stops;
         let (running, ended) = (view.running().count(), view.ended().count());
         (view.state != STOPPED).then(|| Standing {
             id: id.clone(),
@@ -73,6 +85,8 @@ fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
                 campaign.name, view.state
             ),
             running: view.state == campaign::RUNNING,
+            name: campaign.name,
+            stop,
             deck: campaign.deck,
         })
     };

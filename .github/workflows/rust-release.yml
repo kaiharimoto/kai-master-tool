@@ -12,6 +12,10 @@ on:
         description: 'The version, such as 2.0.0 (tagged neue-v2.0.0 and v2.0.0)'
         required: true
         type: string
+      commit:
+        description: 'To publish: the whole id of the commit to be released. main has to be it, and every test has to have passed on it'
+        required: false
+        type: string
       publish:
         description: 'Publish both releases. Off: a trial that ends before anything is released'
         type: boolean
@@ -34,10 +38,22 @@ jobs:
     name: The version, its notes and the app itself
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # To read what the other runs said of the commit. It may write nowhere.
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Never by a colour somebody saw: tools/release/passed.py asks GitHub for every job and step of every run of this very commit.
+      - name: main is the commit to be released, and every test passed on it
+        if: inputs.publish
+        env:
+          COMMIT: ${{ inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: tools/release/may-publish.sh "$COMMIT"
       - name: It fits all four systems, and rises on both tracks
         run: |
           set -euo pipefail
@@ -445,6 +461,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      actions: read
+      checks: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -463,6 +481,12 @@ jobs:
       - name: They are the files that were built and started
         working-directory: out
         run: test "$(ls | wc -l)" -eq 5 && test "$(wc -l <<< "$SUMS")" -eq 5 && sha256sum --check --strict <<< "$SUMS"
+
+      # Asked again: the packages took hours, and this job alone can be started again days later.
+      - name: main is still that commit, and nothing has failed on it since
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: tools/release/may-publish.sh "$COMMIT"
 
       # Nobody's app sees a draft. Both stand whole before either is shown.
       - name: Both as drafts

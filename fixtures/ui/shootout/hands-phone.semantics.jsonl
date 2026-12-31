@@ -220,26 +220,26 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Lantern]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[×6]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Of the hands you gave a reason for, in your words. A card's line is a count, not its rating: the ratings above read only your answers.]"}}
-{"bounds":[21.0,2253.0,170.0,2400.0],"props":{"ContentDescription":"[Builder]"}}
-{"bounds":[77.0,2285.0,115.0,2327.0],"props":{"Text":"[01]"}}
-{"bounds":[44.0,2327.0,148.0,2369.0],"props":{"Text":"[Builder]"}}
-{"bounds":[170.0,2253.0,305.0,2400.0],"props":{"ContentDescription":"[Decks]"}}
-{"bounds":[219.0,2285.0,257.0,2327.0],"props":{"Text":"[02]"}}
-{"bounds":[192.0,2327.0,283.0,2369.0],"props":{"Text":"[Decks]"}}
-{"bounds":[305.0,2253.0,442.0,2400.0],"props":{"ContentDescription":"[Siding]"}}
-{"bounds":[355.0,2285.0,393.0,2327.0],"props":{"Text":"[03]"}}
-{"bounds":[327.0,2327.0,420.0,2369.0],"props":{"Text":"[Siding]"}}
-{"bounds":[442.0,2253.0,593.0,2400.0],"props":{"ContentDescription":"[Format]"}}
-{"bounds":[499.0,2285.0,537.0,2327.0],"props":{"Text":"[04]"}}
-{"bounds":[464.0,2327.0,571.0,2369.0],"props":{"Text":"[Format]"}}
-{"bounds":[593.0,2253.0,707.0,2400.0],"props":{"ContentDescription":"[Prep]"}}
-{"bounds":[631.0,2285.0,669.0,2327.0],"props":{"Text":"[05]"}}
-{"bounds":[615.0,2327.0,685.0,2369.0],"props":{"Text":"[Prep]"}}
-{"bounds":[707.0,2253.0,890.0,2400.0],"props":{"ContentDescription":"[Shootout]"}}
-{"bounds":[780.0,2285.0,818.0,2327.0],"props":{"Text":"[09]"}}
-{"bounds":[730.0,2327.0,868.0,2369.0],"props":{"Text":"[Shootout]"}}
-{"bounds":[890.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]"}}
-{"bounds":[913.0,2327.0,1037.0,2369.0],"props":{"Text":"[Settings]"}}
+{"bounds":[21.0,2253.0,181.0,2400.0],"props":{"ContentDescription":"[Builder]"}}
+{"bounds":[82.0,2285.0,120.0,2327.0],"props":{"Text":"[01]"}}
+{"bounds":[49.0,2327.0,153.0,2369.0],"props":{"Text":"[Builder]"}}
+{"bounds":[181.0,2253.0,326.0,2400.0],"props":{"ContentDescription":"[Decks]"}}
+{"bounds":[235.0,2285.0,273.0,2327.0],"props":{"Text":"[02]"}}
+{"bounds":[208.0,2327.0,299.0,2369.0],"props":{"Text":"[Decks]"}}
+{"bounds":[326.0,2253.0,473.0,2400.0],"props":{"ContentDescription":"[Siding]"}}
+{"bounds":[381.0,2285.0,419.0,2327.0],"props":{"Text":"[03]"}}
+{"bounds":[353.0,2327.0,446.0,2369.0],"props":{"Text":"[Siding]"}}
+{"bounds":[473.0,2253.0,635.0,2400.0],"props":{"ContentDescription":"[Format]"}}
+{"bounds":[535.0,2285.0,573.0,2327.0],"props":{"Text":"[04]"}}
+{"bounds":[501.0,2327.0,608.0,2369.0],"props":{"Text":"[Format]"}}
+{"bounds":[635.0,2253.0,757.0,2400.0],"props":{"ContentDescription":"[Prep]"}}
+{"bounds":[677.0,2285.0,715.0,2327.0],"props":{"Text":"[05]"}}
+{"bounds":[661.0,2327.0,731.0,2369.0],"props":{"Text":"[Prep]"}}
+{"bounds":[757.0,2253.0,878.0,2400.0],"props":{"ContentDescription":"[Duel]"}}
+{"bounds":[799.0,2285.0,837.0,2327.0],"props":{"Text":"[07]"}}
+{"bounds":[783.0,2327.0,852.0,2369.0],"props":{"Text":"[Duel]"}}
+{"bounds":[878.0,2253.0,1059.0,2400.0],"props":{"ContentDescription":"[Settings]"}}
+{"bounds":[907.0,2327.0,1031.0,2369.0],"props":{"Text":"[Settings]"}}
 {"bounds":[42.0,190.0,305.0,264.0],"props":{"Text":"[Every hand]"}}
 {"bounds":[42.0,285.0,1038.0,444.0],"props":{"Text":"[60 hands behind this number, newest first. Change an answer you gave, or erase a hand: the ratings are read again.]"}}
 {"bounds":[42.0,513.0,220.0,555.0],"props":{"Text":"[9 Oct, 09:00]"}}

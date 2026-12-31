@@ -15,7 +15,7 @@ use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::{CrewHistory, Task};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, MEMORY, PENDING};
-use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::tool_tiers::ASK;
 use neue_core::json::Object;
 use neue_core::kotlinx::{self, Config};
@@ -103,6 +103,7 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     let mut ways = called(&w, "ai:crew:");
     ways.sort();
     assert_eq!(ways, ["ai:crew:on:t2", "ai:crew:stop", "ai:crew:stop:t1"]);
+    assert!(w.says("Stop the agents"), "with no answer under way, the agents are all it stops");
     // The conversation's crews are taken up again as it is shown, on a thread of its own.
     until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
@@ -220,6 +221,41 @@ fn a_swarm_s_budget_is_said_with_what_the_runs_used() {
     assert!(said.ends_with(&ends), "{said}");
 }
 
+/// A swarm that is over says so, not that its budget cannot be measured; and what waits is there though nothing of the swarm is.
+#[test]
+fn what_waits_is_there_when_the_swarm_is_over() {
+    let (mut w, _, acts) = desk(TALL);
+    show(&mut w, long(1));
+    let profile = run_profile::preset(run_profile::LOOK_ONLY, ASK, None, None);
+    acts.changes(|kept| {
+        let mut of = crew(vec![task("t1", TaskState::Done, "", "")], Some(profile.clone()));
+        of.over = true;
+        kept.shown = vec![("long".into(), of)];
+    });
+    let words = format!("'{}' \u{b7} Budget {}. It has ended.", profile.name, profile.budget.words());
+    until(&mut w, "that it has ended", |w| w.says(&words));
+    acts.changes(|kept| {
+        let profile = RunProfile { budget: RunBudget::default(), ..profile.clone() };
+        let mut of = crew(vec![task("t1", TaskState::Done, "", "")], Some(profile));
+        of.over = true;
+        kept.shown = vec![("long".into(), of)];
+    });
+    let none = format!("'{}' \u{b7} No budget set. It has ended.", profile.name);
+    until(&mut w, "that it had none", |w| w.says(&none));
+    acts.changes(|kept| {
+        kept.shown = Vec::new();
+        kept.writes = vec![write(1, "root", &["web_search: lanterns"], PENDING), write(2, "t1", &[], KEPT)];
+        kept.reviewed = 1;
+    });
+    until(&mut w, "what waits", |w| w.says("What the agents wrote \u{b7} 1 to review"));
+    assert!(w.has("ai:crew:keep:1") && w.has("ai:crew:undo:1") && !w.mentions("Agents \u{b7}"), "{:?}", w.said());
+    acts.changes(|kept| {
+        kept.writes = vec![write(1, "root", &[], KEPT)];
+        kept.reviewed = 2;
+    });
+    until(&mut w, "nothing waits", |w| !w.mentions("What the agents wrote"));
+}
+
 #[test]
 fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     let (mut w, _, acts) = desk(TALL);
@@ -265,6 +301,29 @@ fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     let kept = w.hands.app.folder.as_ref().expect("a folder").read("ai/feedback.jsonl").expect("a tap");
     let kept = String::from_utf8(kept).expect("text");
     assert!(kept.contains(r#""target":"crew:long/2","kind":"good""#), "{kept}");
+}
+
+/// What the app kept with nobody's Keep is there to be read, with why, and to be taken back; and is none of what the person has kept.
+#[test]
+fn what_the_app_kept_by_itself_is_shown_with_an_undo() {
+    let (mut w, _, acts) = desk(TALL);
+    show(&mut w, long(1));
+    let why = format!("{}worked out again", neue_core::ai::crew::proven_alone::PROVED);
+    let by_app =
+        CrewWrite { why, added: vec!["Three in forty.".into()], ..write(4, "t1", &["web_fetch a page"], KEPT) };
+    acts.changes(|kept| {
+        kept.shown = vec![("long".into(), crew(vec![task("t1", TaskState::Done, "", "")], None))];
+        kept.writes = vec![by_app];
+        kept.reviewed = 1;
+    });
+    until(&mut w, "the review", |w| w.says("Kept by the app itself"));
+    assert!(w.mentions("Three in forty.") && w.mentions("The app proved it: worked out again"), "{:?}", w.said());
+    assert!(!w.mentions("Kept: worker") && !w.has("ai:crew:keep:4"));
+    until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
+    acts.done();
+    w.click("ai:crew:undo:4");
+    until(&mut w, "the Undo", |_| acts.at(|kept| kept.did.len()) == 1);
+    assert_eq!(acts.done(), ["undo long 4"]);
 }
 
 #[test]
@@ -349,17 +408,23 @@ fn what_a_crew_asks_of_the_window_is_granted_on_its_tick() {
     w.settled();
     let id = fresh.recv().expect("told").expect("a conversation");
     assert_eq!(ai(&w).session().map(|s| s.id.clone()), Some(id.clone()));
-    let say = |by: &str| {
+    let begun_on = ai(&w).session().and_then(|s| s.connection.clone()).expect("a connection");
+    let say = |by: &str, on: &str| {
         let (id, by) = (id.clone(), by.to_string());
         wishes.ask(|to| Wish::Say {
             conversation: id,
             words: "Carry on.".into(),
             by,
+            on: on.into(),
             plan: Some(vec!["[ ] Read".into()]),
             to,
         })
     };
-    let said = say("app:crew");
+    // Its swarm began on another connection than the one that would answer: nobody is asked.
+    let elsewhere = say("app:crew", "another");
+    w.settled();
+    assert!(!elsewhere.recv().expect("told") && made.0.borrow().begun.is_empty());
+    let said = say("app:crew", &begun_on);
     w.settled();
     assert!(said.recv().expect("told"));
     let begun = made.0.borrow().begun[0].session.clone();
@@ -368,7 +433,7 @@ fn what_a_crew_asks_of_the_window_is_granted_on_its_tick() {
     assert_eq!(common::ai::draft(&w), "half a thought", "the person's box is theirs");
     assert_eq!(wishes.seen().plan, ["[ ] Read"]);
     // It answers now: neither another turn nor another conversation.
-    let (again, fresh) = (say(""), wishes.ask(Wish::Fresh));
+    let (again, fresh) = (say("", ""), wishes.ask(Wish::Fresh));
     w.settled();
     assert!(!again.recv().expect("told") && fresh.recv().expect("told").is_err());
     let seen = wishes.seen();
@@ -480,9 +545,17 @@ fn a_start_that_begins_nothing_keeps_its_brief() {
     assert_eq!(acts.done(), ["start Read the lanterns|look-only|20"]);
     assert!(w.says("Read the lanterns"), "the brief stays");
     acts.at(|kept| kept.refuses = None);
+    // This computer is kept awake where that is chosen here, and that is said before the swarm begins.
+    assert!(w.mentions("The screen may still turn off."));
+    w.click("ai:start:awake:0");
+    assert!(acts.done().is_empty(), "nothing is chosen before Start");
     w.click("ai:start:start");
     until(&mut w, "it is begun", |w| !w.has("ai:start:start"));
-    assert_eq!(acts.done().len(), 1);
+    assert_eq!(acts.done(), ["kept awake true", "start Read the lanterns|look-only|20"]);
+    // The next one begins on what was chosen last, and off is off.
+    start::open(&mut w.hands.app, None);
+    w.hands.lay_out();
+    w.is_set(&[("tm", "On")]);
 }
 
 /// Summed up by the run and not by the page: what the panel asks for, and what it says came of it.

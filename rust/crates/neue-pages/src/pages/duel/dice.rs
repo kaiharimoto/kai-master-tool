@@ -447,7 +447,7 @@ fn home_marks(kit: &Kit, out: &mut Layers<'_>, at: Slot, over: bool, below: bool
 /// Crop marks at the four corners of a box, each arm `arm` pixels long and `line` dp wide.
 fn crop(kit: &Kit, arm: f32, line: f32) -> Painter {
     let (ink, wide) = (kit.colors.ink, line * kit.density);
-    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         let paint = Stroke { wide, ink }.paint();
         let (x, y, h) = (at.x as f32, at.y as f32, wide / 2.0);
         let (right, foot) = (at.width as f32 - h, at.height as f32 - h);
@@ -526,7 +526,7 @@ impl Stroke {
 }
 
 fn painter(marks: Vec<Mark>) -> Painter {
-    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
         canvas.save();
         canvas.translate((at.x as f32, at.y as f32));
         for mark in &marks {

@@ -16,15 +16,16 @@ use std::cell::RefCell;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, ToolRunner, TurnRequest};
+use neue_core::ai::blind_work;
 use neue_core::ai::chat::{self, AiSession, Usage};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::providers::model_names;
 use neue_core::ai::providers::prices::{self, Price};
-use neue_core::ai::providers::providers::{self, Wire};
+use neue_core::ai::providers::providers;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::ai::combos::{self, ComboBook};
@@ -45,7 +46,10 @@ use neue_profile::DataRoot;
 
 use super::duels::Duels;
 use super::reviews::{field_of, prior_of, version_in_use};
+use super::seat_calls::{Bounds, SeatCalls};
 use super::store::{Kept, Store};
+use crate::ai::context::runs_as_cli;
+use crate::ai::crews;
 use crate::effects;
 use crate::shell::{App, Held, PageId, UNREACHED};
 use crate::tools::Host;
@@ -106,21 +110,27 @@ pub fn player_name(c: Option<&AiConnection>) -> String {
     if kotlin::is_blank(&short) { called(c).to_string() } else { short }
 }
 
-/// `unusable(connection)`: why it cannot play a seat; none when it can. A plan's command-line app runs its own loop and
-/// reaches every tool through the app's own server, which cannot be held to one seat.
+/// `unusable(connection)`: why it cannot play a seat; none when it can. A plan's command-line app plays by a server of its seat's own
+/// ([`super::seat_calls`]), where Kotlin's plays none; but not one with a shell, by which it could read the duel, the other
+/// hand in it, off this computer ([`blind_work`]).
 pub fn unusable(c: &AiConnection) -> Option<String> {
     if c.provider == SEARCH_PROVIDER {
         return None;
     }
-    let Some(p) = providers::by_id(Some(&c.provider)) else { return Some(format!("Unknown provider {}.", c.provider)) };
-    matches!(p.wire, Wire::ClaudeCli | Wire::CodexCli).then(|| {
+    if providers::by_id(Some(&c.provider)).is_none() {
+        return Some(format!("Unknown provider {}.", c.provider));
+    }
+    blind_work::refusal(Some(&c.provider), SEAT).map(|_| {
         format!(
-            "{} is a plan's command-line app: it runs its own loop and every tool through the app's own server, which cannot \
-             be held to one seat of a match's table. Choose an API connection.",
+            "{} can read this computer's files, where the duel is kept, and the other seat's hand with it. Choose Claude Code or \
+             an API connection.",
             called(c)
         )
     })
 }
+
+/// What a seat is, for the one refusal of blind work.
+const SEAT: &str = "A seat of Ai against Ai";
 
 /// What ends a request at once, from any thread.
 pub type Ender = Arc<dyn Fn() + Send + Sync>;
@@ -131,6 +141,10 @@ pub trait Model: Send {
     fn room(&self) -> i32;
     /// It opened for one request, and what ends that request.
     fn open(&mut self) -> (Box<dyn ModelBackend>, Ender);
+    /// Where a model with a loop of its own asks for its seat's tools; none for one the match goes round with.
+    fn calls(&self) -> Option<SeatCalls> {
+        None
+    }
 }
 
 /// A seat's runs written down, a cue a run (`traced`).
@@ -163,12 +177,13 @@ pub struct Learned {
 
 /// Whoever knows how to reach a model (`AiState`): its connections, its conversations and what Ai has learned.
 pub trait Connect {
-    /// `newBackend(c)`: a model of a seat's own, never one another conversation uses.
+    /// `newBackend(c)`: a model of a seat's own, never one another conversation uses. `tools` are the seat's, for one that is told of them
+    /// by a server and not with each request.
     ///
     /// # Errors
     ///
     /// Why it cannot be reached, in words.
-    fn model(&self, app: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String>;
+    fn model(&self, app: &App, connection: &AiConnection, tools: &[ToolSpec]) -> Result<Box<dyn Model>, String>;
     /// `save(session)`: a seat's conversation kept, from any thread.
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync>;
     /// Where a seat's runs are written down, and the word they go by there.
@@ -276,6 +291,8 @@ struct Input {
     root: Option<DataRoot>,
     /// What the field plays, for a search's guess at the other hand.
     field: Vec<(i32, f64)>,
+    /// What makes a model's cues tasks of the match's own crew; none in a scene.
+    crews: Option<crews::Seats>,
     clock: fn() -> i64,
 }
 
@@ -387,6 +404,8 @@ pub(crate) struct Clock {
     late: AtomicBool,
     millis: i64,
     ender: Mutex<Option<Ender>>,
+    /// The cue's task was stopped, and not the match.
+    task_over: AtomicBool,
 }
 
 impl Clock {
@@ -399,6 +418,7 @@ impl Clock {
             late: AtomicBool::new(false),
             millis,
             ender: Mutex::new(None),
+            task_over: AtomicBool::new(false),
         })
     }
 
@@ -438,24 +458,34 @@ impl Clock {
         }
     }
 
+    /// The same, for the model whose cue it is: its task's own Stop ends it as well.
+    fn cut_of_cue(&self) -> Option<Cut> {
+        self.cut().or_else(|| self.task_over.load(Ordering::Relaxed).then_some(Cut::Stopped))
+    }
+
     fn ender(&self, ender: Option<Ender>) {
         *self.ender.lock().unwrap_or_else(PoisonError::into_inner) = ender;
     }
 
     /// Ends the request under way, if its time is up.
     fn looks(&self) {
-        if self.cut().is_some() {
-            let ender = self.ender.lock().unwrap_or_else(PoisonError::into_inner).take();
-            if let Some(ender) = ender {
-                ender();
-            }
+        if self.cut_of_cue().is_some() {
+            self.stops();
+        }
+    }
+
+    /// Ends the request under way, if there is one.
+    fn stops(&self) {
+        let ender = self.ender.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(ender) = ender {
+            ender();
         }
     }
 
     /// So long and no longer: Stop ends it, and so does the end of the cue's time.
     pub(crate) fn waits(&self, pace: Duration) {
         let until = Instant::now() + pace;
-        while self.cut().is_none() {
+        while self.cut_of_cue().is_none() {
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return;
@@ -470,10 +500,17 @@ struct Timed {
     model: Box<dyn Model>,
     clock: Arc<Clock>,
     traces: Tracing,
+    /// Where it asks for its seat's tools, if its loop is its own.
+    calls: Option<SeatCalls>,
 }
 
 impl ModelBackend for Timed {
     fn runs_own_loop(&self) -> bool {
+        self.calls.is_some()
+    }
+
+    /// Nobody queues words for a seat.
+    fn takes_queue_mid_run(&self) -> bool {
         false
     }
 
@@ -484,21 +521,47 @@ impl ModelBackend for Timed {
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
         // Its time may have run out while it waited to ask again: nothing is asked then.
-        if self.clock.cut().is_some() {
+        if self.clock.cut_of_cue().is_some() {
             return ControlFlow::Break(());
         }
         let (mut backend, ender) = self.model.open();
         self.clock.ender(Some(ender));
         if let Some(traces) = &self.traces {
-            backend = traces.borrow_mut().counts(backend);
+            backend = writing(traces).counts(backend);
         }
         let over = backend.turn(request, inbox, emit);
         self.clock.ender(None);
         over
     }
+
+    /// One that asks for its tools while it works: it works beside, and its seat's table answers here.
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let Some(calls) = self.calls.clone() else { return self.turn(request, inbox, emit) };
+        let clock = Arc::clone(&self.clock);
+        let bounds = Bounds {
+            most: request.max_turns.and_then(|n| usize::try_from(n).ok()).unwrap_or(0).saturating_mul(CALLS_A_ROUND),
+            over: &|| clock.cut_of_cue().is_some(),
+            ends: &|| clock.stops(),
+        };
+        calls.answered(tools, emit, &bounds, move |emit| self.turn(request, None, emit))
+    }
 }
 
-type Tracing = Option<Rc<RefCell<Box<dyn Traces>>>>;
+/// How many calls a round of a seat's may hold, for one that goes round by itself.
+const CALLS_A_ROUND: usize = 4;
+
+/// Where a seat's runs are written down: asked for a moment at a time, by the match and by the thread its program works on.
+type Tracing = Option<Arc<Mutex<Box<dyn Traces>>>>;
+
+fn writing(traces: &Mutex<Box<dyn Traces>>) -> MutexGuard<'_, Box<dyn Traces>> {
+    traces.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A session at its seat, each cue under the clock and a run of its own in the traces.
 pub(crate) struct Seated {
@@ -510,13 +573,13 @@ pub(crate) struct Seated {
 impl MatchPlayer for Seated {
     fn cue(&mut self, text: &str, tools: &mut dyn ToolRunner) -> Result<CueResult, Cut> {
         if let Some(traces) = &self.traces {
-            traces.borrow_mut().begins();
+            writing(traces).begins();
         }
         self.clock.begins();
         let answered = self.player.cue(text, tools);
         self.clock.ends();
         if let Some(traces) = &self.traces {
-            traces.borrow_mut().ends(answered.is_err());
+            writing(traces).ends(answered.is_err());
         }
         answered
     }
@@ -544,7 +607,49 @@ impl DoorPlayer for Searching {
     }
 }
 
-fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64) -> (Player, Learned) {
+/// A seat whose every cue is a task of its match's crew. That one's Stop is over with its cue.
+struct Tasked {
+    seat: Box<dyn MatchPlayer>,
+    clock: Arc<Clock>,
+}
+
+impl MatchPlayer for Tasked {
+    fn cue(&mut self, text: &str, tools: &mut dyn ToolRunner) -> Result<CueResult, Cut> {
+        self.clock.task_over.store(false, Ordering::Relaxed);
+        let answered = self.seat.cue(text, tools);
+        self.clock.task_over.store(false, Ordering::Relaxed);
+        answered
+    }
+
+    fn spent_in_cue(&self) -> Usage {
+        self.seat.spent_in_cue()
+    }
+}
+
+/// `seated`, the player at `seat` of the match called `of`, as a task of its crew at each cue where there are crews.
+fn tasked(
+    seated: Seated,
+    clock: &Arc<Clock>,
+    crews: Option<&crews::Seats>,
+    (of, seat): (&str, usize),
+) -> Box<dyn MatchPlayer> {
+    let Some(crews) = crews else { return Box::new(seated) };
+    let over = clock.clone();
+    let ends = Arc::new(move || {
+        over.task_over.store(true, Ordering::Relaxed);
+        over.looks();
+    });
+    Box::new(Tasked { seat: crews(Box::new(seated), of, seat, ends), clock: clock.clone() })
+}
+
+fn played(
+    sits: Sits,
+    clock: &Arc<Clock>,
+    field: &[(i32, f64)],
+    now: fn() -> i64,
+    crews: Option<&crews::Seats>,
+    at: (&str, usize),
+) -> (Player, Learned) {
     match sits {
         Sits::Search(version, strength) => {
             let (field, over) = (field.to_vec(), clock.clone());
@@ -555,7 +660,7 @@ fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
         }
         Sits::Model(seat) => {
             let (seated, learned) = seated(*seat, clock, now);
-            (Player::Told(Box::new(seated)), learned)
+            (Player::Told(tasked(seated, clock, crews, at)), learned)
         }
     }
 }
@@ -563,15 +668,16 @@ fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
 /// A model's session at its seat, on the thread that asks it.
 pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seated, Learned) {
     let Seat { model, ask, session, keeps, traces, learned } = seat;
-    let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
-    let model = Box::new(Timed { model, clock: clock.clone(), traces: traces.clone() });
+    let traces: Tracing = traces.map(|t| Arc::new(Mutex::new(t)));
+    let calls = model.calls();
+    let model = Box::new(Timed { model, clock: clock.clone(), traces: traces.clone(), calls });
     let mut player = AgentPlayer::new(model, ask, Rc::new(now), session);
     player.keep = Box::new(move |session| keeps(session));
     if let Some(traces) = traces.clone() {
-        player.trace = Box::new(move |event| traces.borrow_mut().hears(event));
+        player.trace = Box::new(move |event| writing(&traces).hears(event));
     }
     let over = clock.clone();
-    player.cut = Box::new(move || over.cut());
+    player.cut = Box::new(move || over.cut_of_cue());
     let still = clock.clone();
     player.waits = Rc::new(move |ms| still.waits(Duration::from_millis(u64::try_from(ms).unwrap_or(0))));
     (Seated { player, clock: clock.clone(), traces }, learned)
@@ -579,14 +685,16 @@ pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seate
 
 /// The match played, on its thread.
 fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
-    let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, clock: now } = input;
+    let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, crews, clock: now } = input;
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
     let kit = effects::kit(root.as_ref(), &cards);
     let printed = cards.clone();
     let clock = Clock::new(asked.clone(), rules.cue_millis);
     let _watch = clock.watched();
-    let [one, two] = sits.map(|sits| played(sits, &clock, &field, now));
+    let [one, two] = sits;
+    let of = |sits, seat| played(sits, &clock, &field, now, crews.as_ref(), (&id, seat));
+    let (one, two) = (of(one, 0), of(two, 1));
     let (players, learned) = (vec![one.0, two.0], Rc::new([one.1, two.1]));
     let of = |seat: i32| usize::try_from(seat).unwrap_or(usize::MAX);
     let (books, studied) = (learned.clone(), learned);
@@ -658,6 +766,9 @@ pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<S
     let reached = app.held::<Connections>().is_some_and(|c| c.0.is_some());
     for c in std::iter::once(one).chain((one.id != two.id).then_some(two)) {
         out.extend(unusable(c));
+        if app.android && runs_as_cli(c) && unusable(c).is_none() {
+            out.push(format!("{} runs on the desktop app only.", called(c)));
+        }
         if c.provider != SEARCH_PROVIDER && unusable(c).is_none() && !reached {
             out.push(format!("{} cannot be asked. {UNREACHED} Search plays a seat without it.", called(c)));
         }
@@ -722,7 +833,8 @@ fn sit(
         return Ok(Sits::Search(Box::new(version_in_use(&duels.store)), Strength::of(&prefs.ai_strength)));
     }
     let connect = connect.ok_or("nothing here reaches a model")?;
-    let model = connect.model(app, c)?;
+    let offered = specs(&ai_match::tools());
+    let model = connect.model(app, c, &offered)?;
     // Its own deck's guide, and never the other's; none for a seat without its brain.
     let dealt = SeatSetup {
         name: s.name.clone(),
@@ -762,7 +874,7 @@ fn sit(
     };
     let ask = Asking {
         system,
-        specs: specs(&ai_match::tools()),
+        specs: offered,
         model: c.model.clone(),
         effort: effort.to_string(),
         steps: usize::try_from(choice.rules.cue_steps).unwrap_or(0),
@@ -835,6 +947,7 @@ impl Duels {
             cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
+            crews: crews::seats(app),
             clock: self.clock,
         };
         let begun = Work::begin("Ai vs Ai", app.waker.clone(), move |asked, tell| play(input, asked, tell));

@@ -50,11 +50,30 @@ pub fn flat(text: &str, max: usize) -> String {
     of(text, max, true)
 }
 
+/// `text` with each line end in it, and each sign that moves a line without being one, as one space with the blanks beside it. All else stays as
+/// it was written: brackets, quotation marks and pictures, which [`flat`] and [`quoted`] may take out. No Kotlin came before it.
+#[must_use]
+pub fn joined(text: &str) -> String {
+    let ends =
+        |c: char| c < ' ' && c != '\t' || ('\u{7f}'..'\u{a0}').contains(&c) || matches!(c, '\u{2028}' | '\u{2029}');
+    if !text.contains(ends) {
+        return text.to_string();
+    }
+    let parts = text.split(ends).map(kotlin::trim).filter(|part| !part.is_empty());
+    parts.collect::<Vec<_>>().join(" ")
+}
+
 /// `OneLine.quoted(text, max)`: one line inside quotation marks, its own dropped.
 #[must_use]
 pub fn quoted(text: &str, max: usize) -> String {
     let bare: String = of(text, max, false).chars().filter(|c| !QUOTES.contains(*c)).collect();
     format!("\u{201c}{}\u{201d}", kotlin::trim(&bare))
+}
+
+/// A name out of a file, which a sync may have brought: as it is where it is one plain word, and else inside quotation marks on one line.
+pub(crate) fn called(name: &str, max: usize) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_:/.~#@".contains(c);
+    if !name.is_empty() && name.len() <= max && name.chars().all(plain) { name.to_string() } else { quoted(name, max) }
 }
 
 fn is_blank(c: u16) -> bool {

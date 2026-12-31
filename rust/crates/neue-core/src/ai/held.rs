@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use super::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use super::queued::Queued;
 use super::tool_tiers;
 use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
@@ -144,6 +144,10 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
 
     fn takes_queue_mid_run(&self) -> bool {
         self.inner.takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        self.inner.held_to(spent);
     }
 
     fn turn(

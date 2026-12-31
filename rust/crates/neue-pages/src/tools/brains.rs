@@ -1,5 +1,6 @@
 //! A deck's brain read, checked by running it, and what the app finds in the person's own games (`AiBrainTools`).
 
+use neue_core::ai::web::one_line;
 use std::collections::HashMap;
 
 use neue_core::ai::brain::brain_checks::BrainCheck;
@@ -10,15 +11,21 @@ use neue_core::ai::exam::author_exam;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::report::session_report;
+use neue_core::ai::swarm::rate::counted::{Counted, Decided, Game, Opening};
 use neue_core::ai::{brain_tools, tool_spec};
-use neue_core::duel::coach::misplay_rate;
+use neue_core::duel::coach::review::Judged;
+use neue_core::duel::coach::{misplay_rate, win_chance};
 use neue_core::duel::effects::fx_library;
 use neue_core::duel::effects::goldfish::goldfish_result::{self, GoldfishDoc, HandEnd};
+use neue_core::duel::log::SeatSetup;
+use neue_core::duel::mapper::mapper_files;
+use neue_core::duel::mapper::starter_table::Row;
 use neue_core::duel::provenance::Provenance;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 
+use neue_core::prep::prep_model::{LOSS, WIN};
 use neue_core::shootout::bench::{shootout_patterns, shootout_results, shootout_words};
 use neue_core::stored::generated::TestGame;
 
@@ -31,6 +38,7 @@ use crate::pages::duel::store::Store;
 use crate::prep::Prep;
 use crate::shell::App;
 use crate::shootout::Shootouts;
+use crate::webs::Webs;
 
 /// The brain's tools.
 pub(super) struct Brains;
@@ -64,7 +72,7 @@ impl Group for Brains {
             "brain_measure" => measured(app, id).into(),
             "brain_read" => read(&items, &tool_spec::strings(i, "ids")).into(),
             _ if !insights => {
-                Answer::fail("The brain's insights are off: the person turns them on in Settings \u{203a} Ai.").into()
+                Answer::fail("The brain's insights are off: the person turns them on in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} The brain's insights.").into()
             }
             _ => looked_into(app, name, id, &items, i).into(),
         })
@@ -240,7 +248,7 @@ fn kept(
 }
 
 /// What was found put in the brain's own records of `deck`, each its item's latest.
-fn records(app: &mut App, deck: &str, found: Vec<BrainCheck>) -> Result<(), String> {
+pub(crate) fn records(app: &mut App, deck: &str, found: Vec<BrainCheck>) -> Result<(), String> {
     if found.is_empty() {
         return Ok(());
     }
@@ -345,31 +353,101 @@ fn looked_into(app: &mut App, name: &str, deck: &str, items: &[BrainItem], i: &O
     Ok(Answer::ok(lines.join("\n"), did))
 }
 
-/// The person's own judged decisions at a seat that played the deck, of the replays still kept.
-fn misplays(app: &mut App, deck: &str) -> Vec<miners::Decision> {
+/// One of the person's own judged decisions at a seat that played the deck: the replay, the decision, and the seat across.
+struct Mine {
+    replay: String,
+    played: i64,
+    judged: Judged,
+    across: Option<SeatSetup>,
+}
+
+/// Every one, of the replays still kept.
+fn judged_decisions(app: &mut App, deck: &str) -> Vec<Mine> {
     let books = app.with(|duels: &mut crate::pages::duel::Duels, _| {
         duels.load_reviews();
         duels.reviews.books.clone()
     });
     let headers: HashMap<String, _> =
         replays(app.folder.as_ref()).into_iter().map(|(id, record)| (id, record.header)).collect();
+    // What the person did in a duel Ai still plays, their Set cards by name too, is theirs until it ends.
+    let live = |app: &App, of: &str| {
+        let game = app.held::<crate::pages::duel::Duels>().and_then(|d| d.game.as_ref());
+        super::duel::plays_on(game, app, of)
+    };
     let mut out = Vec::new();
     for b in &books {
         let Some(header) = headers.get(&b.replay) else { continue };
+        if live(app, &b.duel) || live(app, &header.id) {
+            continue;
+        }
         let seat = |n: i32| usize::try_from(n).ok().and_then(|n| header.seats.get(n));
         for j in &b.decisions {
             let mine = seat(j.seat).is_some_and(|s| s.deck_id.as_deref() == Some(deck));
             if misplay_rate::judged(j) && j.by.as_deref() == Some(Provenance::PERSON) && mine {
-                out.push(miners::Decision {
-                    phase: j.phase.clone(),
-                    against: seat(1 - j.seat).map(|s| s.deck_name.clone()).unwrap_or_default(),
-                    mark: j.mark.clone(),
-                    ref_: format!("{}:{}", b.replay, j.at),
+                out.push(Mine {
+                    replay: b.replay.clone(),
+                    played: if b.played > 0 { b.played } else { b.at },
+                    judged: j.clone(),
+                    across: seat(1 - j.seat).cloned(),
                 });
             }
         }
     }
     out
+}
+
+/// The same as the miners read them.
+fn misplays(app: &mut App, deck: &str) -> Vec<miners::Decision> {
+    let of = |m: Mine| miners::Decision {
+        phase: m.judged.phase,
+        against: m.across.map(|s| one_line::joined(&s.deck_name)).unwrap_or_default(),
+        mark: m.judged.mark,
+        ref_: format!("{}:{}", m.replay, m.judged.at),
+    };
+    judged_decisions(app, deck).into_iter().map(of).collect()
+}
+
+/// What the app has counted of how a deck is played, for Heavy Swarm.
+pub(crate) fn counted(app: &mut App, deck: &str) -> Counted {
+    let decided = |m: Mine| {
+        let j = &m.judged;
+        Decided {
+            gave_up: win_chance::is_misplay(j.mark.as_deref()).then_some(j.drop),
+            words: format!("turn {}, {}: played {}; better was {}", j.turn, j.phase, j.played, j.best),
+            game: m.replay.clone(),
+            against: m.across.as_ref().and_then(|s| s.deck_id.clone()).unwrap_or_default(),
+            at: m.played,
+        }
+    };
+    let decisions = judged_decisions(app, deck).into_iter().map(decided).collect();
+    let web = app.with(|webs: &mut Webs, _| webs.library().web_of(Some(deck)).cloned());
+    // The people's games alone, an earlier list of an opponent's as its deck in the web.
+    let games = app.with(|prep: &mut Prep, app| prep.ledger(app, Some(deck), web.as_ref()).games.clone());
+    let games = games.iter().filter(|g| g.result == WIN || g.result == LOSS).map(|g| Game {
+        against: g.opponent.clone(),
+        won: g.result == WIN,
+        sided: g.game > 1,
+        at: g.at,
+    });
+    Counted { openings: openings(app, deck), decisions, games: games.collect() }
+}
+
+/// The openings of the deck as it is: those the Mapper found a board for going first, or going second where it was never mapped
+/// first. A table of another list says nothing of this one.
+fn openings(app: &App, deck: &str) -> Vec<Opening> {
+    let print = learn::deck_print(app, deck);
+    let read = |first: bool| {
+        let path = format!("{}/{}", fx_library::FOLDER, mapper_files::starters(deck, first));
+        let run = mapper_files::decode_starters(&files::beside(app, &path)?)?;
+        (run.deck == print && !run.rows.is_empty()).then_some(run)
+    };
+    let Some(run) = read(true).or_else(|| read(false)) else { return Vec::new() };
+    let name = |code: &i32| app.builder.cards.by_id(CardId(*code)).map(|c| c.name.clone());
+    let one = |r: &Row| {
+        let cards: Option<Vec<String>> = r.cards.iter().map(name).collect();
+        Some(Opening { cards: cards?, share: r.odds, together: !r.together.is_empty() })
+    };
+    run.rows.iter().filter(|r| !r.ends.is_empty()).filter_map(one).collect()
 }
 
 /// The hands the goldfish decided.

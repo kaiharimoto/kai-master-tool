@@ -277,16 +277,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-predict",
         file: FEEDBACK,
-        from: "is_none_or(|d| d >= QUIET_DAYS)",
-        to: "is_some_and(|d| d >= QUIET_DAYS)",
-        what: "a loop never told anything let go on",
+        from: "None => out += \". The owner has never tapped feedback\",",
+        to: "None => {}",
+        what: "a person who never tapped said nothing of",
     },
     Mutant {
         lane: "ai-predict",
         file: FEEDBACK,
-        from: "is_none_or(|d| d >= QUIET_DAYS)",
-        to: "is_none_or(|d| d > QUIET_DAYS)",
-        what: "a week of quiet let go on a day",
+        from: "if quiet >= QUIET_DAYS",
+        to: "if quiet > QUIET_DAYS",
+        what: "a week of quiet said a day late",
     },
     Mutant {
         lane: "ai-predict",

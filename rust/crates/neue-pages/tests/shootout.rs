@@ -15,11 +15,12 @@ use common::shootout::{self as made_up, Ask};
 use common::window::Window;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlin::random::Random;
 use neue_core::search::card_index::CardIndex;
 use neue_core::shootout::bench::shootout_reasons::TrialMarks;
 use neue_core::shootout::bench::shootout_results::Behind;
 use neue_core::shootout::model::trial::{Answer, Stratum};
-use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial};
+use neue_core::shootout::store::shootout_log::{self, AI, LEFT, PERSON, RIGHT, ShootoutLog, StoredTrial};
 use neue_core::shootout::store::{shootout_paths, shootout_priors};
 use neue_core::siding::deck_siding::Turn;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
@@ -1266,6 +1267,72 @@ fn the_results_say_what_is_called_and_every_number_opens_its_hands() {
         says(&window, &format!("{} behind this number", if listed.len() == 1 { "1 hand" } else { "hands" }));
         window.key("escape");
         assert!(!window.hands.app.dialog_open());
+    }
+}
+
+/// IMPROVEMENTS 118: after ten hands the page opens with what they say, and with what that is worth. The card named has the highest of
+/// every number on the page and stands clear of nothing by its own range; where none does, that is said. Once a card is called it is
+/// the call that is said.
+#[test]
+fn the_first_hands_name_a_card_only_where_it_stands_out() {
+    let said = |window: &Window| {
+        let ours = |w: &String| w.ends_with("still a guess.") || w.starts_with("No card stands out");
+        window.said().into_iter().find(ours).unwrap_or_default()
+    };
+    assert_eq!(said(&results(9)), "", "too few to say anything");
+    let mut named = 0;
+    for hands in [10, 16, 20, 25] {
+        let window = results(hands);
+        says(&window, "Too early to call:");
+        let r = s(&window).results.as_ref().expect("results");
+        let rated = r.cards.iter().flat_map(|c| c.cells.iter().map(move |(_, cell)| (c.card, cell)));
+        let (card, top) = rated
+            .filter(|(_, cell)| cell.trials > 0)
+            .max_by(|a, b| a.1.estimate.value.total_cmp(&b.1.estimate.value))
+            .expect("a number");
+        // With every number of the page counted, so that the highest of so many is not taken for more than luck.
+        let clear = r.calls(0.2).iter().any(|c| c.gains() && c.card == card && c.estimate == top.estimate);
+        let words = said(&window);
+        if clear {
+            named += 1;
+            let id = neue_core::model::card::CardId(card);
+            let name = &window.hands.app.builder.cards.by_id(id).expect("a card of the pool").name;
+            assert!(words.starts_with(&format!("{name} looks best so far, ")), "{hands}: {words:?}, and {name}");
+            assert!(words.ends_with(&format!("After {hands} hands that is still a guess.")), "{words:?}");
+        } else {
+            assert_eq!(words, format!("No card stands out yet after {hands} hands."));
+        }
+    }
+    assert!((1..4).contains(&named), "both are said among them: {named}");
+    let many = results(120);
+    says(&many, "Made-up Lantern: worth about");
+    assert_eq!(said(&many), "", "what is called needs no guess");
+}
+
+/// Answers drawn by chance, the same for every card: no card is better than another, and few pages say that one is. The highest of a
+/// dozen numbers is over nothing by its own range often enough, and oftener the more hands there are.
+#[test]
+fn answers_by_chance_name_a_best_card_seldom() {
+    let mut window = results(30);
+    let dealt = log(&window);
+    for hands in [20, 30] {
+        let mut named = 0;
+        for seed in 0..12 {
+            let mut luck = Random::new(i64::from(seed));
+            let mut log = dealt.clone();
+            log.trials.truncate(hands);
+            for t in &mut log.trials {
+                if t.answer.is_some() {
+                    t.answer = Some(Answer::ENTRIES[luck.next_int_until(5) as usize].name().to_string());
+                } else {
+                    t.prefer = Some(if luck.next_boolean() { LEFT } else { RIGHT }.to_string());
+                }
+            }
+            window.hands.app.with(|s: &mut Shootouts, _| s.stage(5, View::Results, move |_, again| again(log)));
+            wait(&mut window);
+            named += usize::from(window.said().iter().any(|words| words.ends_with("still a guess.")));
+        }
+        assert!(named <= 2, "{hands} hands: {named} of 12");
     }
 }
 

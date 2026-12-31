@@ -1159,6 +1159,21 @@ fn a_name_pressed_again_brings_the_keyboard_that_was_put_away() {
     }
 }
 
+/// A table for two on a phone lying down has its rows over the card's column, and a question stands in that column: with the rows there
+/// too its cards to choose from were under the edge.
+#[test]
+fn the_cards_a_question_asks_for_are_in_sight_on_a_phone_lying_down() {
+    for size in [(2220, 1080), (2400, 1080)] {
+        let mut t = Table::bare(Form::Phone { tall: false }, size, 3.0);
+        t.duels(|d, app| shortcut::stand_at(app, d, "pick2"));
+        (0..3).for_each(|_| t.window.settled());
+        let pick = |name: &str| name.starts_with("duel:shortcut:pick:");
+        let picks: Vec<_> =
+            t.window.hands.page.presses().into_iter().filter(|(p, _)| pick(&p.name)).map(|(_, r)| r).collect();
+        assert!(picks.iter().any(|r| r[3] - r[1] >= 60.0), "{size:?}: {picks:?}");
+    }
+}
+
 /// The log put away is not drawn beside a question that has made the columns stand, on a phone wide enough for both.
 #[test]
 fn a_log_put_away_stays_away_while_a_question_stands_beside_the_table() {

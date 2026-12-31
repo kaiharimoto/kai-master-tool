@@ -6,6 +6,7 @@ use neue_core::ai::evidence::evidence;
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_validator;
 use neue_core::duel::coach::misplay_drills::{self, Item};
+use neue_core::duel::net::net_match;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
@@ -19,6 +20,7 @@ use neue_core::prep::test_stats::{self, Prior, Rate};
 use neue_core::prep::{backtest, drill, pct, policy, practice_plan, prep_plan};
 use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{self, SidePlan, Turn};
+use neue_core::stored::generated::DeckWeb;
 use neue_core::stored::generated::{PrepEvent, TestGame};
 use neue_store::decks::StoredDeck;
 
@@ -130,7 +132,7 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
         None => deck_validator::validate(deck, find, state.format, day, None),
     };
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
     let items = prep::waiting(items, state.unjudged_of(deck));
     let one = |item: prep_plan::Item| {
         let sign = match (item.ok, item.warning) {
@@ -150,8 +152,7 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
 fn nobodys(app: &mut App, text: &str, games: &[TestGame]) -> Result<String, String> {
     let events = prep(app, |p, _| p.doc().events.clone());
     let webs = app.with(|webs: &mut Webs, _| webs.library().webs.clone());
-    let mut names: Vec<String> =
-        events.iter().map(|e| e.name.clone()).chain(webs.iter().map(|w| w.name.clone())).collect();
+    let mut names: Vec<String> = events.iter().map(|e| e.name.clone()).chain(webs.iter().map(DeckWeb::named)).collect();
     let decks = webs.iter().flat_map(|w| w.entries.iter().map(|e| e.deck_id.clone()));
     // The matchups its plans are for, named where one is not ready to register.
     for played in events.iter().filter_map(|e| e.deck_id.as_deref()) {
@@ -159,7 +160,7 @@ fn nobodys(app: &mut App, text: &str, games: &[TestGame]) -> Result<String, Stri
         names.extend(plans.into_iter().flatten().map(|m| m.name));
     }
     for id in decks.chain(events.iter().filter_map(|e| e.deck_id.clone())).collect::<Vec<_>>() {
-        names.extend(deck(app, Some(&id))?.map(|d| d.entry.name));
+        names.extend(deck(app, Some(&id))?.map(|d| d.entry.named()));
     }
     names.extend(games.iter().flat_map(|g| [g.opponent_name.clone(), g.opponent.clone()]));
     Ok(evidence::unproved(text, &names))
@@ -180,8 +181,8 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
         let now = if of.id == e.id { " \u{2190} being prepared for" } else { "" };
         out += &format!("- {}{now}\n", day(of, &today));
     }
-    let field = field.map_or_else(|| "no web linked".to_string(), |w| format!("{} (id {})", w.name, w.id));
-    let whose = mine.as_ref().map(|d| format!("{} (id {})", d.entry.name, d.entry.id));
+    let field = field.map_or_else(|| "no web linked".to_string(), |w| format!("{} (id {})", w.named(), w.id));
+    let whose = mine.as_ref().map(|d| format!("{} (id {})", d.entry.named(), d.entry.id));
     out += &format!("\nField: {field}\nDeck: {}\n", whose.as_deref().unwrap_or("none chosen"));
     if let Some(check_in) = &e.check_in {
         out += &format!("Check-in: {check_in}\n");
@@ -301,7 +302,7 @@ fn opponent(app: &mut App, against: &str, active: Option<&PrepEvent>) -> Result<
     }
     for entry in field.iter().flat_map(|w| &w.entries) {
         let of = deck(app, Some(&entry.deck_id))?;
-        if let Some(d) = of.filter(|d| kotlin::equals_ignore_case(&d.entry.name, against)) {
+        if let Some(d) = of.filter(|d| kotlin::equals_ignore_case(&d.entry.named(), against)) {
             return Ok(Some(d));
         }
     }
@@ -345,7 +346,7 @@ fn log_game(app: &mut App, i: &Object) -> Said {
         at: now(),
         deck_id: deck_id.clone(),
         opponent: entry.as_ref().map_or(against, |e| &e.id).to_string(),
-        opponent_name: entry.as_ref().map_or(against, |e| &e.name).to_string(),
+        opponent_name: entry.as_ref().map_or_else(|| against.to_string(), neue_core::model::deck::DeckEntry::named),
         turn: (if string("turn") == Some("second") { SECOND } else { FIRST }).to_string(),
         game: tool_spec::int(i, "game").map_or(1, |n| n.clamp(1, 3)),
         result: match string("result") {
@@ -389,7 +390,7 @@ fn matrix(app: &mut App, deck_id: Option<&str>) -> Said {
     let field = active.filter(|e| e.deck_id == id).and_then(|e| web(app, e.web_id.as_deref()));
     let (read, sources) =
         prep(app, |p, app| (p.read_ledger(app, id.as_deref(), field.as_ref()), p.doc().sources.clone()));
-    let games: Vec<TestGame> = read.games.iter().filter(|g| g.round.is_none()).cloned().collect();
+    let games = net_match::as_told(read.games.iter().filter(|g| g.round.is_none()).cloned().collect());
     if games.is_empty() {
         let with = id.map(|id| format!(" with deck {id}")).unwrap_or_default();
         return Ok(Answer::ok(format!("No games logged{with} yet."), "Matchup table: empty"));
@@ -429,15 +430,16 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
     if shares.is_empty() {
         return Ok(Answer::fail(format!(
             "The web {} has no shares: give its decks their share of the field (set_web_entry).",
-            web.name
+            web.named()
         )));
     }
     let own = e.deck_id.as_deref();
     let mine = deck(app, own)?;
     let (read, sources) = prep(app, |p, app| (p.read_ledger(app, own, Some(&web)), p.doc().sources.clone()));
-    let name = mine.as_ref().map(|d| d.entry.name.as_str());
-    let called = |id: &str| deck(app, Some(id)).ok().flatten().map(|d| d.entry.name);
-    let reading = event_odds::read(&read.games, &web.entries, &e, own, name, DRAWS).named(called);
+    let name = mine.as_ref().map(|d| d.entry.named());
+    let called = |id: &str| deck(app, Some(id)).ok().flatten().map(|d| d.entry.named());
+    let games = net_match::as_told(read.games.clone());
+    let reading = event_odds::read(&games, &web.entries, &e, own, name.as_deref(), DRAWS).named(called);
     let chance = |of: &[(String, i32)]| test_stats::expected(&reading.rows, of, Prior::default(), None, false);
     let total = reading.interval.map_or_else(|| chance(&shares), |i| i.point);
     let range = reading.interval.map(|i| format!(" (95% range {}\u{2013}{})", pct(i.low), pct(i.high)));
@@ -475,7 +477,7 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
         let row = reading.rows.iter().find(|r| r.opponent == *id);
         let name = match row {
             Some(row) => row.name.clone(),
-            None => deck(app, Some(id))?.map_or_else(|| id.clone(), |d| d.entry.name),
+            None => deck(app, Some(id))?.map_or_else(|| id.clone(), |d| d.entry.named()),
         };
         let own = if own == Some(id) { " (the mirror)" } else { "" };
         let one = tenth(chance(&[(id.clone(), 1)]));
@@ -492,7 +494,7 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
         Few games are pulled toward 50%: log more against the big shares to firm these up.\n\
         The rate is only as good as the web's shares: if they were taken from ygopro_field_snapshot they are shares of \
         top cuts, which over-represent strong decks \u{2014} say so, or ask the person what the event's field looks like.";
-    let out = nobodys(app, &out, &read.games)?;
+    let out = nobodys(app, &out, &games)?;
     Ok(Answer::ok(out, format!("Expected match win {}%", rounded(total * 100.0))))
 }
 
@@ -506,7 +508,7 @@ struct Drilled {
 
 fn plans(app: &App, mine: &StoredDeck) -> Vec<Drilled> {
     let mut out = Vec::new();
-    for m in &webs::siding_of(app, mine).matchups {
+    for m in &webs::in_use(app, mine).matchups {
         for turn in Turn::ENTRIES {
             let (word, plan) = (if turn == Turn::First { "FIRST" } else { "SECOND" }, m.plan(turn));
             if plan.sided() {
@@ -537,7 +539,7 @@ fn plan(app: &mut App, i: &Object) -> Said {
     };
     let plans = plans(app, &mine);
     if plans.is_empty() {
-        return Ok(Answer::fail(format!("{} has no siding plans to drill yet.", mine.entry.name)));
+        return Ok(Answer::fail(format!("{} has no siding plans to drill yet.", mine.entry.named())));
     }
     if tool_spec::string(i, "action") == Some("next") {
         let key = next(app, &plans.iter().map(|p| p.key.as_str()).collect::<Vec<_>>());

@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use super::{Beat, Crews, Engine, Job, Made, Panel, REVIEW, Read, Seen, Wish, Wishes, does};
 use crate::ai::AiState;
+use crate::ai::apart;
 use crate::ai::crew::start;
 use crate::shell::App;
 use crate::tools::Host;
@@ -49,7 +50,7 @@ pub(super) fn sees(app: &App) -> Seen {
     let session = ai.and_then(AiState::session);
     let host = app.held::<Host>();
     let builder = &app.builder;
-    let deck = builder.deck_id.clone().map(|id| (id, builder.name.clone()));
+    let deck = builder.deck_id.clone().map(|id| (id, builder.named()));
     let web = deck.as_ref().and_then(|(id, _)| Some(app.held::<Webs>()?.library().web_of(Some(id))?.id.clone()));
     Seen {
         prefs: Some(Arc::new(app.settings().ai.clone())),
@@ -61,8 +62,19 @@ pub(super) fn sees(app: &App) -> Seen {
         }),
         run_connection: host.and_then(|host| host.talk.run_connection.clone()),
         plan: ai.map(|ai| ai.todos.clone()).unwrap_or_default(),
+        aside: apart::seen(app),
         deck,
         web,
+        asks: crate::tray::asks(app),
+    }
+}
+
+/// The window told as it is now, before whoever asked something of it is answered: they look at once, and what they did is not there to
+/// see until the next tick else.
+pub(super) fn tells(app: &mut App) {
+    if app.held::<Crews>().is_some() {
+        let now = sees(app);
+        app.with(|crews: &mut Crews, _| crews.wishes.sees(now));
     }
 }
 
@@ -221,28 +233,39 @@ fn grants(app: &mut App) -> bool {
         match wish {
             Wish::Fresh(to) => {
                 let begun = app.with(|ai: &mut AiState, app| {
-                    if ai.running() {
+                    if !ai.may_leave(app) {
                         return Err("Wait for the answer under way.".to_string());
                     }
                     ai.begins_crew(app).ok_or_else(|| "Set up a connection first.".to_string())
                 });
+                tells(app);
                 let _ = to.send(begun);
             }
-            Wish::Say { conversation, words, by, plan, to } => {
-                let said = app.with(|ai: &mut AiState, app| {
-                    // On another connection than the one in use, what is said begins another conversation.
-                    let on = app.settings().ai.connection().map(|c| c.id.clone());
-                    let there =
-                        ai.session().is_some_and(|s| s.id == conversation && s.connection == on) && !ai.running();
-                    if !there {
-                        return false;
-                    }
-                    if let Some(plan) = plan {
-                        ai.todos = plan;
-                    }
-                    // Said, and refused as it began, nobody answers it.
-                    ai.says(app, &words, &by) && ai.running()
-                });
+            Wish::Say { conversation, words, by, on: began, plan, to } => {
+                let says = |app: &mut App| {
+                    app.with(|ai: &mut AiState, app| {
+                        // On another connection than the one in use, what is said begins another conversation.
+                        let on = ai.connection(app).map(|c| c.id);
+                        let there =
+                            ai.session().is_some_and(|s| s.id == conversation && s.connection == on) && !ai.running();
+                        // Beside the panel both are the conversation's own word: a swarm's began on what this device knows of it.
+                        let its = began.is_empty() || on.as_ref() == Some(&began);
+                        if !there || !its {
+                            return false;
+                        }
+                        if let Some(plan) = plan {
+                            ai.todos = plan;
+                        }
+                        // Said, and refused as it began, nobody answers it.
+                        ai.says(app, &words, &by) && ai.running()
+                    })
+                };
+                let said = if apart::is(app, &conversation) {
+                    apart::within(app, &conversation, says) == Some(true)
+                } else {
+                    says(app)
+                };
+                tells(app);
                 let _ = to.send(said);
             }
             Wish::Confirm { title, detail, action, to, gone } => {
@@ -255,4 +278,41 @@ fn grants(app: &mut App) -> bool {
         }
     }
     any
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::ai::chat::AiSession;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+
+    use super::{Crews, grants};
+    use crate::ai::{AiState, apart};
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::App;
+
+    /// A night taken up again beside the panel was looked for before the window's next tick had told of it, and ended there: its
+    /// conversation was in no panel and beside none.
+    #[test]
+    fn whoever_asked_sees_what_it_came_to_before_the_next_tick() {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let wishes = app.with(|crews: &mut Crews, _| crews.wishes.clone());
+        let asks = wishes.clone();
+        let asked = std::thread::spawn(move || {
+            asks.does(|app| {
+                let mut own = AiState::default();
+                own.show(Some(AiSession::new("night")));
+                apart::stands_beside(app, own);
+            });
+        });
+        // Granted, and no tick after it.
+        while !grants(&mut app) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        asked.join().expect("answered");
+        let beside: Vec<String> = wishes.seen().aside.into_iter().map(|(panel, _)| panel.conversation).collect();
+        assert_eq!(beside, ["night"]);
+    }
 }

@@ -13,7 +13,7 @@
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, ToolRunner, TurnRequest};
 use neue_core::ai::chat::Usage;
 use neue_core::ai::compaction;
 use neue_core::ai::providers::prices::{self, Price};
@@ -325,20 +325,13 @@ impl<'a, M: ModelBackend> Counted<'a, M> {
     }
 }
 
-impl<M: ModelBackend> ModelBackend for Counted<'_, M> {
-    fn runs_own_loop(&self) -> bool {
-        self.model.runs_own_loop()
-    }
-
-    fn takes_queue_mid_run(&self) -> bool {
-        self.model.takes_queue_mid_run()
-    }
-
-    fn turn(
+impl<M: ModelBackend> Counted<'_, M> {
+    /// `ask` made of the model for `request`, its words heard on the way to `emit`.
+    fn asks(
         &mut self,
         request: &TurnRequest,
-        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+        ask: impl FnOnce(&mut M, &mut dyn FnMut(BackendEvent) -> ControlFlow<()>) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
         let asked = compaction::estimate(&request.system, &request.history, &request.tools).into();
         let plan = self.model.runs_own_loop();
@@ -353,7 +346,7 @@ impl<M: ModelBackend> ModelBackend for Counted<'_, M> {
             call
         };
         let calls = &self.calls;
-        let over = self.model.turn(request, inbox, &mut |event| {
+        let over = ask(&mut self.model, &mut |event| {
             let uses = call.hears(&event);
             {
                 let mut known = calls.known();
@@ -374,11 +367,45 @@ impl<M: ModelBackend> ModelBackend for Counted<'_, M> {
     }
 }
 
+impl<M: ModelBackend> ModelBackend for Counted<'_, M> {
+    fn runs_own_loop(&self) -> bool {
+        self.model.runs_own_loop()
+    }
+
+    fn takes_queue_mid_run(&self) -> bool {
+        self.model.takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        self.model.held_to(spent);
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.asks(request, emit, |model, emit| model.turn(request, inbox, emit))
+    }
+
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.asks(request, emit, |model, emit| model.turn_with(request, inbox, tools, emit))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
 
-    use neue_core::ai::chat::ChatTurn;
+    use neue_core::ai::agent_loop::Thrown;
+    use neue_core::ai::chat::{ChatTurn, ToolResult};
 
     use super::*;
 
@@ -438,5 +465,51 @@ mod tests {
             assert_eq!(cut.cache_read, if warm { 100_000 } else { 0 }, "{cut:?}");
             assert!(cut.input >= if warm { 1_001 } else { 101_000 }, "{cut:?}");
         }
+    }
+
+    /// A model that asks for the run's own tools while it answers has them, and is counted all the same.
+    #[test]
+    fn a_model_that_works_by_itself_is_lent_the_runs_tools() {
+        struct Asks;
+        impl ModelBackend for Asks {
+            fn runs_own_loop(&self) -> bool {
+                true
+            }
+
+            fn turn(
+                &mut self,
+                _: &TurnRequest,
+                _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+                _: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+            ) -> ControlFlow<()> {
+                panic!("asked without the tools")
+            }
+
+            fn turn_with(
+                &mut self,
+                request: &TurnRequest,
+                inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+                tools: &mut dyn ToolRunner,
+                emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+            ) -> ControlFlow<()> {
+                assert!(tools.run_together(&[]).is_empty());
+                Once(Some(Usage { input: 7, ..Usage::default() })).turn(request, inbox, emit)
+            }
+        }
+        struct Nothing;
+        impl ToolRunner for Nothing {
+            fn run(&mut self, _: &neue_core::ai::chat::ToolUse) -> Result<ToolResult, Thrown> {
+                panic!("none is asked for")
+            }
+        }
+        let on: AiConnection = neue_core::kotlinx::constant(r#"{"id":"c","provider":"anthropic","model":"made-up"}"#);
+        let request = TurnRequest::new("Made up.", vec![ChatTurn::user("newt", None, 1, Vec::new())], Vec::new());
+        let written = RefCell::new(Vec::new());
+        let writes = |used: &Usage, _: &str| written.borrow_mut().push(used.input);
+        let mut counted = Counted::new(Asks, &on, Arc::new(Five), Calls::default()).for_a_crew(writes);
+        // Whoever asked let go of it as its answer came.
+        assert!(counted.turn_with(&request, None, &mut Nothing, &mut |_| ControlFlow::Break(())).is_break());
+        drop(counted);
+        assert_eq!(*written.borrow(), [7]);
     }
 }
