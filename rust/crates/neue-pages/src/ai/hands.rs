@@ -564,6 +564,7 @@ pub(crate) fn follows_the_switches(app: &mut App) -> bool {
         }
         matches::stop(app);
         crate::lab::shut(app);
+        super::nights::off(app);
         if let Some(words) = held::stopped(app.assistant(), &work) {
             app.note(words);
         }
@@ -586,6 +587,7 @@ fn at_work(app: &App) -> Vec<String> {
         (app.held::<Exams>().is_some_and(Exams::running), "Test scores".to_string()),
         (matches::running(app), "a match".to_string()),
         (app.held::<Labs>().is_some_and(Labs::runs), "a trial".to_string()),
+        (super::nights::plays(app), "a night\u{2019}s play".to_string()),
     ];
     all.into_iter().filter_map(|(is, words)| is.then_some(words)).collect()
 }

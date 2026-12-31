@@ -988,3 +988,12 @@ fn a_decks_night_is_begun_beside_light_work_alone() {
     ];
     assert_eq!(beside, light);
 }
+
+/// Whatever says that somebody is at the app says it to a night under way too, and there is one place that does.
+#[test]
+fn a_night_hears_of_every_hand_on_the_app() {
+    let files = [include_str!("../src/lib.rs"), include_str!("../src/system.rs")];
+    let says: usize = files.iter().map(|file| file.matches("ambient.input(").count()).sum();
+    assert_eq!(says, 1);
+    assert!(files[0].contains("self.app.ambient.input(time);\n        nights::somebody(&self.app);"));
+}
