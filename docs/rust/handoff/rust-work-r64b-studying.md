@@ -534,7 +534,11 @@ script of the pages was run just before it and agreed.
   stands (`Records::books`). Only where the entry reads as it was written, and on this version of the deck.
 - What a write changed or took out after reading outside has the name it had before, and says so. Not where that name came of such a write
   itself, in any crew or campaign there is a record of, and not while one of those does not read.
+  Two things that record cannot show: a crew's that was cleared after thirty days, and a name given outside a crew after reading outside, by a
+  course's study or a chat that read a page. A crew that read nothing told such a name before this too; it stands quoted, on one line.
 - A run that ended because nothing worthwhile was left says that (`judge::is_over`: the app's own words, letter for letter).
+
+Critic A said yes to it (`5379a944e3`, 31 December); reviewer B is asked too.
 
 Laid under the scripted night: the three hold in the full night. In the short one its `proven` looks a line up by name, and that line has none, being
 written after a page was read; the page does say that it is proven.
