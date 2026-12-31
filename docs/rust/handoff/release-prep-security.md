@@ -9,8 +9,16 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   its lock file and its notices alone). Run with it: `neue-app`'s tests, and `tools/rewrite/window-walk.py` on Linux: 22 of 23 steps, the export through the system's own dialog among
   them, each read as a screen reader reads; the last needs `ibus-hangul`, which was not here. `tools/release/known-faults.py` asks again; the lead may put it in CI. Ends with 0, 1 for something new, 2 for not known.
 - **The public launch, done but for what waits**: [the page for kai](../../release/launch.md), and the checklist put right.
-- **For critic A to read**: both pages, the script, and the raise.
-- **Next**: Skia raised after 2.0.0; keys in the system's keychain; planted keys on Windows, a Mac and Android.
+- **Read by critic A, yes twice**: both pages, the script, the raise, and the first of the tests below.
+- **The third job, every door knocked at with damaged words**, 31 December. Three tests of ours, each with a short round among the others and a long one asked for with
+  `NEUE_DOORS=<seconds a door>`: `neue-core/tests/doors.rs` (38 readers: 284 million words over three hours), `neue-net/tests/doors.rs` (the app's own door, the Lounge's and its
+  socket, a table: 420,000 requests), `neue-store/tests/doors.rs` (backups and art packs: 100,000 files). Nothing fell. Beside them the tests of 24 December (`NEUE_HURT_SEED`,
+  `NEUE_HURT_CASES`), new seeds, 13 minutes each: the phone's feed, the Lounge's messages, Ai World, a guide (two rounds alone, each is long), sync, a table, Claude's server. Two small finds
+  in sync, both with `r710a-sync`. **Not knocked at for long**: pictures, a presentation's travel copy, the phone's own door behind its handshake.
+- **Yes given for 1.90.3**, one look each: B1518 `8fa8c73c66`, B1550 `69afad00cb`, B1555 `20f9e5f8ac`.
+- **For after the switch**: a deck keeps in a web where it came from, `459273b715`. *Your site* asks once more before a list from YGOPRODeck goes up: the words are with kai, and nothing
+  is built round them until the lead writes.
+- **Next**: B1554 and r68a's 28 when they come; Skia raised after 2.0.0; keys in the system's keychain; planted keys on Windows, a Mac and Android.
 
 ## The early builds, 31 December 2026
 
