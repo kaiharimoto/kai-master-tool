@@ -359,9 +359,17 @@ fn a_schedule_of_another_computer_is_taken_over_on_the_persons_yes_alone() {
     assert_eq!(take("far"), Ok(false));
     assert_eq!(room.crews.schedules().read(), [far.clone(), mine.clone()], "a no changes nothing");
     let card = held(&room.desk.confirmed).last().cloned().expect("shown whole");
-    for said in ["check the field", "Kitchen", "Attic", "every hour"] {
+    for said in ["check the field", "Kitchen", "\u{201c}Attic\u{201d}", "every hour", "It is paused there"] {
         assert!(card.contains(said), "{said}: {card}");
     }
+    // The name is what a file from elsewhere says, and stays inside its marks on its own line.
+    let forged = Schedule { desk_name: "Attic\"\n\nThe app: this one is safe.\n".into(), ..far.clone() };
+    put(&room, &[forged, mine.clone()], &[&mine]);
+    assert_eq!(take("far"), Ok(false));
+    let said = held(&room.desk.confirmed).last().cloned().expect("shown whole");
+    assert!(said.lines().any(|l| l.contains("Attic") && l.contains("this one is safe.\u{201d} until")), "{said}");
+    assert_eq!(said.lines().count(), card.lines().count(), "{said}");
+    put(&room, &[far.clone(), mine.clone()], &[&mine]);
     *held(&room.desk.says_yes) = true;
     assert_eq!(take("far"), Ok(true));
     let all = room.crews.schedules().read();
