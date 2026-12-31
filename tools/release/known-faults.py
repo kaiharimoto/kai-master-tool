@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[2]
 OSV = "https://api.osv.dev/v1/"
 APK = "tools/release/apk-libraries.txt"
 GRADLE = "rust/crates/neue-android/apk/build.gradle.kts"
+# What that file names otherwise: a list of versions, whose libraries stand in ours by name, and the Java half of a crate, which goes by the
+# version Cargo.lock has and is asked about there.
+ELSEWHERE = ('platform("org.jetbrains.kotlin:kotlin-bom:', '"org.rustls:rustls-platform-verifier:$')
 
 
 def asked(path, body=None):
@@ -65,7 +68,14 @@ def libraries(name, text):
 
 def behind(gradle, listed):
     """What the APK's build file names by a version that the list of its libraries has not."""
-    named = re.findall(r'^\s*implementation\("([^":]+:[^":]+):([0-9][^":$]*)"\)', gradle, re.M)
+    every = re.findall(r'^\s*(?:implementation|api|runtimeOnly)\((.*)\)', gradle, re.M)
+    named = []
+    for one in every:
+        plain = re.fullmatch(r'"([^":]+:[^":]+):([0-9][^":$]*)"', one)
+        if plain:
+            named.append(plain.groups())
+        elif not any(known in one for known in ELSEWHERE):
+            raise ValueError(f"{GRADLE} names a library this cannot read: {one}")
     if not named:
         raise ValueError(f"{GRADLE} names no library this can read")
     return [f"{name} {version}" for name, version in named if ("Maven", name, version) not in listed]
