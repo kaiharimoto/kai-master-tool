@@ -1,7 +1,8 @@
 # The switch on Windows, there and back, with the real installers and the Kotlin app's own scripts (docs/release/INSTALLERS.md):
 #   switch-windows.ps1 -Kotlin <.msi> -Rust <.msi> -Scripts <WindowsScriptsExportTest's folder> -Database <a made-up one> -Report <file>
+#                      [-Next <the Rust .msi of a later version, put over the first with nobody having opened it>]
 # It installs, runs and removes Neue for this user, so it runs only on a machine made to be thrown away: NEUE_THROWAWAY=1.
-param([string]$Kotlin, [string]$Rust, [string]$Scripts, [string]$Database, [string]$Report)
+param([string]$Kotlin, [string]$Rust, [string]$Scripts, [string]$Database, [string]$Report, [string]$Next = '')
 $ErrorActionPreference = 'Stop'
 if ($env:NEUE_THROWAWAY -ne '1') { throw 'NEUE_THROWAWAY=1 says this machine may be changed' }
 $Kotlin = Resolve-Path $Kotlin; $Rust = Resolve-Path $Rust
@@ -189,6 +190,24 @@ if ($first -notmatch 'copy-check: nothing lost') { Write-Host $first; Fail 'the 
 $second = & $taken[0].FullName --move-check $copy 2>&1 | Out-String
 if ($second -notmatch 'each of them is as it was') { Write-Host $second; Fail 'the move was not tried on the copy' }
 Check $old $true 'Both checks from the program taken out of the installer, nothing installed'
+
+# A copy nobody opened in the week, and the next version over it: one Rust installer over another, whose parts have the same ids, there and
+# back. Nothing of the person's is touched, not even kept: no app was opened.
+if ($Next) {
+  $Next = Resolve-Path $Next; $later = Version-Of $Next
+  foreach ($step in @(@($Rust, $new, 'over the Kotlin app'), @($Next, $later, 'over that one'), @($Rust, $new, 'back over the later one'), @($Next, $later, 'and once more'))) {
+    $ended = Install $step[0] '/passive' "unopened-$($step[1])"
+    if ($ended -ne 0) { Fail "the installer of $($step[1]), $($step[2]), ended with $ended" }
+    Check $step[1] $false "$($step[1]) $($step[2]), never opened"
+    foreach ($part in 'licenses\LICENSE.txt', 'ffmpeg\ffmpeg.exe') {
+      if (-not (Test-Path "$folder\$part")) { Fail "$($step[1]) $($step[2]): no $part beside the program" }
+    }
+  }
+  if (@(Get-ChildItem "$data\backups" -Filter 'before-*').Count -ne 0) { Fail 'something kept a copy though nothing was opened' }
+  $ended = Install $Kotlin '/passive' 'unopened-back'
+  if ($ended -ne 0) { Fail "the Kotlin installer over a Rust app nobody opened ended with $ended" }
+  Check $old $true 'The Kotlin app back over a Rust one that was never opened'
+}
 
 # The bar's Install: no check, the new app is started.
 Run-Script 'manual.cmd' $Rust $Kotlin $new $old
