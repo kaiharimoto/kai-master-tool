@@ -45,11 +45,15 @@ impl Focus {
         self.put(placed, name, false);
     }
 
-    /// What of the page the keys are on: what they were on before something opened, once that is closed.
-    fn stands(&self, placed: &Placed) -> Option<&str> {
+    /// What of the page the keys are on: the field with the caret, however it came by them, and else what they were walked to;
+    /// what they were on before something opened, once that is closed.
+    fn stands(&self, placed: &Placed) -> Option<String> {
         let stops = stops(placed);
+        if let Some(field) = placed.caret_name().filter(|name| stops.iter().any(|press| press.name == *name)) {
+            return Some(field);
+        }
         let mut both = [&self.on, &self.under].into_iter().flatten();
-        both.find(|name| stops.iter().any(|press| press.name == **name)).map(String::as_str)
+        both.find(|name| stops.iter().any(|press| press.name == **name)).cloned()
     }
 
     /// The keys on nothing.
@@ -87,7 +91,7 @@ impl Shell {
     pub fn focus_mark(&self, placed: &Placed) -> Option<[f32; 4]> {
         let name = self.focus.stands(placed).filter(|_| self.focus.led)?;
         stops(placed).into_iter().find(|press| press.name == *name && !press.text)?;
-        placed.press_at(name).filter(|r| r[2] > r[0])
+        placed.press_at(&name).filter(|r| r[2] > r[0])
     }
 
     /// What the keys are on, by its name.
@@ -99,8 +103,8 @@ impl Shell {
     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
         let search = app.builder.search_focused.then_some(SEARCH);
         // A field the keys were walked to and that has let them go has them no more.
-        let left = |name: &&str| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == **name);
-        let on = self.focus.stands(placed).filter(|name| !left(name)).or(search).map(str::to_string);
+        let left = |name: &String| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == *name);
+        let on = self.focus.stands(placed).filter(|name| !left(name)).or_else(|| search.map(str::to_string));
         on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
     }
 
@@ -121,7 +125,7 @@ impl Shell {
     /// The control before the one the keys are on when `back`, else the one after; the first or the last from nowhere.
     pub(super) fn step_focus(&mut self, app: &mut App, drawn: &Drawn<'_>, back: bool) -> Outcome {
         let stops = stops(drawn.placed);
-        let now = self.focus.stands(drawn.placed).or_else(|| app.builder.search_focused.then_some(SEARCH));
+        let now = self.focus.stands(drawn.placed).or_else(|| app.builder.search_focused.then(|| SEARCH.to_string()));
         let at = now.and_then(|name| stops.iter().position(|press| press.name == name));
         let next = match (at, back) {
             (Some(at), false) => (at + 1) % stops.len(),
@@ -154,7 +158,7 @@ impl Shell {
 
     /// Enter or Space on what the keys are on: pressed. None while they are on nothing that is there, or on a field.
     pub(super) fn press_focus(&mut self, app: &mut App, drawn: &Drawn<'_>, again: bool) -> Option<Outcome> {
-        let name = self.focus.stands(drawn.placed)?.to_string();
+        let name = self.focus.stands(drawn.placed)?;
         stops(drawn.placed).into_iter().find(|press| press.name == name && !press.text)?;
         // A key held down presses once.
         if again {
