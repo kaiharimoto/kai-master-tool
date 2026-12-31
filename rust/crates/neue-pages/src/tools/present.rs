@@ -139,7 +139,7 @@ fn listed(all: &[Arc<Presentation>]) -> Answer {
         return Answer::ok(said, "Present: none yet");
     }
     let line = |p: &Arc<Presentation>| {
-        let deck = p.deck.as_ref().map(|deck| format!(" | deck {}", deck.name)).unwrap_or_default();
+        let deck = p.deck.as_ref().map(|deck| format!(" | deck {}", one_line::joined(&deck.name))).unwrap_or_default();
         format!("- {} | {} | {} | {} slides{deck}", p.id, p.name, style_name(&p.style), p.slides.len())
     };
     let lines: Vec<String> = all.iter().map(line).collect();
@@ -682,7 +682,7 @@ fn create(app: &mut App, op: &Object) -> Result<Making, String> {
         })?,
     };
     let creator = tool_spec::string(op, "creator").map_or_else(|| prefs.creator.clone(), String::from);
-    let named = || snapshot.as_ref().map(|deck| format!("{} deck profile", deck.name));
+    let named = || snapshot.as_ref().map(|deck| format!("{} deck profile", one_line::joined(&deck.name)));
     let name = tool_spec::string(op, "name").map(String::from).or_else(named);
     let name = name.unwrap_or_else(|| "Untitled presentation".into());
     let begun = Begun {

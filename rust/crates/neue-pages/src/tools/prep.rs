@@ -345,7 +345,7 @@ fn log_game(app: &mut App, i: &Object) -> Said {
         at: now(),
         deck_id: deck_id.clone(),
         opponent: entry.as_ref().map_or(against, |e| &e.id).to_string(),
-        opponent_name: entry.as_ref().map_or(against, |e| &e.name).to_string(),
+        opponent_name: entry.as_ref().map_or_else(|| against.to_string(), neue_core::model::deck::DeckEntry::named),
         turn: (if string("turn") == Some("second") { SECOND } else { FIRST }).to_string(),
         game: tool_spec::int(i, "game").map_or(1, |n| n.clamp(1, 3)),
         result: match string("result") {
