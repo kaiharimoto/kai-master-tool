@@ -183,6 +183,14 @@ pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|why| why.to_string())
 }
 
+/// What is said of a file written beside `chosen` under `name`: where it lies, or why it was not.
+fn saved(what: Saves, name: String, chosen: &Path, wrote: Result<(), String>) -> Answer {
+    match (wrote, chosen.parent()) {
+        (Ok(()), Some(folder)) => Answer::SavedIn(what, name, folder.to_path_buf()),
+        (wrote, _) => Answer::Saved(what, name, wrote),
+    }
+}
+
 /// The file `from` copied to `to`: over what was there only once it is whole, and never over itself.
 fn copied(from: &Path, to: &Path) -> Result<(), String> {
     let same = |one: &Path| one.canonicalize().ok();
@@ -224,7 +232,7 @@ impl System for Desk {
         self.wait(dialog, move |path| {
             let name = what.named(&offered, &name_of(&path), |name| path.with_file_name(name).exists());
             let wrote = std::fs::write(path.with_file_name(&name), bytes);
-            Answer::Saved(what, name, wrote.map_err(|why| why.to_string()))
+            saved(what, name, &path, wrote.map_err(|why| why.to_string()))
         });
     }
 
@@ -234,7 +242,8 @@ impl System for Desk {
         let offered = name.to_string();
         self.wait(dialog, move |path| {
             let name = what.named(&offered, &name_of(&path), |name| path.with_file_name(name).exists());
-            Answer::Saved(what, name.clone(), copied(&from, &path.with_file_name(name)))
+            let wrote = copied(&from, &path.with_file_name(&name));
+            saved(what, name, &path, wrote)
         });
     }
 
@@ -344,6 +353,18 @@ mod tests {
         assert!(!says(Level::Warn, portal, "Using zenity fallback"));
         assert!(!says(Level::Error, "rfd::portal", "OpenFile failed: no such name"));
         assert!(!says(Level::Error, "another", "Failed with zenity"));
+    }
+
+    #[test]
+    fn what_is_saved_is_said_with_its_folder_and_what_is_not_with_why() {
+        let (what, at) = (Saves::Document(0), Path::new("/made-up/Reed Boat/mine"));
+        let folder = PathBuf::from("/made-up/Reed Boat");
+        assert_eq!(saved(what, "mine.pdf".into(), at, Ok(())), Answer::SavedIn(what, "mine.pdf".into(), folder));
+        let refused = Err("no room".to_string());
+        assert_eq!(
+            saved(what, "mine.pdf".into(), at, refused.clone()),
+            Answer::Saved(what, "mine.pdf".into(), refused)
+        );
     }
 
     #[test]
