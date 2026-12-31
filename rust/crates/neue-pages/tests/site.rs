@@ -841,3 +841,30 @@ fn a_list_from_ygoprodeck_goes_up_by_a_second_yes_alone() {
     desk.publish("d1");
     assert!(!asked(&desk) && desk.github.writes() > writes);
 }
+
+/// A second yes while something else is under way does nothing, is said to, and is not kept for later.
+#[test]
+fn a_second_yes_while_the_site_is_busy_is_said_to_be_lost() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.write("ai/guides/d2.book.json", &guide("Another", 7, ""));
+    let app = desk.app();
+    let list = decks::by_id(app.library.as_deref().expect("a library"), "d2").expect("read").expect("there").entry.deck;
+    decks::save(app.library.as_deref().expect("a library"), "d2", "Other", &list, None, "From YGOPRODeck: x", 9)
+        .expect("kept");
+    desk.publish("d2");
+    assert!(desk.window.says("This deck came from YGOPRODeck."), "{:?}", desk.window.said());
+    // The guide that is up begins to come down, with its deck, as the question stands.
+    desk.github.0.lock().expect("kept").held = true;
+    library::delete(desk.app(), "d1").expect("deleted");
+    assert!(site::busy(desk.app()));
+    desk.window.click("site:whole");
+    assert!(desk.holds("Your site is busy just now, so nothing went up."), "{:?}", desk.window.said());
+    desk.github.0.lock().expect("kept").held = false;
+    desk.rest();
+    assert!(!desk.github.page().contains("The first turn"));
+    desk.publish("d2");
+    desk.window.click("site:whole");
+    desk.rest();
+    assert!(desk.github.page().contains("The first turn"));
+}

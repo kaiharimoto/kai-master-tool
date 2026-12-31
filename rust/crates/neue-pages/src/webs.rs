@@ -404,6 +404,7 @@ impl Webs {
         let stored = self.as_kept(app, deck)?;
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
         let id = self.add(app, web, &stored.entry.name, &document, &stored.entry.notes)?;
+        crate::library::begins(app, &id);
         // Ai's notes on it follow: in a web they are read from the web's own (`onJoined`).
         if app.settings().ai.enabled
             && let Some(of) = self.library.webs.iter().find(|w| w.id == web)
