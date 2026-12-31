@@ -288,6 +288,7 @@ impl Panel<'_> {
             faces: &self.app.faces,
             corner: &|card| self.app.builder.listed(card),
             phone: self.app.builder.form.phone(),
+            pictured: false,
         };
         let room = (height - taken).max(0);
         let talk = Talk { sheet, ai: self.ai, app: self.app, width: self.width };

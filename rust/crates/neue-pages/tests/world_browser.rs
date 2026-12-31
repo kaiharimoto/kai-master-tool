@@ -14,7 +14,7 @@ use neue_core::world::desk::world_address::WorldAddress;
 use neue_core::world::world::{AI, Board, EventKind, RunRecord, WorldEvent, YOU};
 use neue_kit::press::Press;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_pages::pages::world::pages::table_of;
 use neue_pages::shell::{App, PageId};
 use neue_pages::world::Worlds;
@@ -868,6 +868,40 @@ fn a_document_is_set_with_its_quotes_its_numbers_and_its_code() {
     for said in ["One", "Said once", "03", "third", "04", "fourth", "\u{2013}", "dashed", "let a = 1"] {
         assert!(w.says(said), "{said}: {:?}", w.said());
     }
+}
+
+/// A card the words name stands before its name as a small picture, in the line and as tall as a capital and a half, and opens as the name
+/// does (B1495). It is said and come to once. A table's words are words, and so is a name nobody knows.
+#[test]
+fn a_card_named_in_a_document_has_its_picture_before_its_name() {
+    let mut w = desk();
+    let card = w.hands.app.builder.cards.cards()[0].clone();
+    let name = &card.name;
+    let text = format!(
+        "Play [[{name}]] first.\n\nNot [[Nobody at all]].\n\n| Card | Copies |\n|---|---|\n| [[{name}]] | 3 |\n"
+    );
+    on(&mut w, |x, app| x.write(app, "all.md", &text, YOU).map(drop).expect("written"));
+    browse(&mut w, "files/all.md");
+    w.settled();
+    let named = format!("ai:card:{}", card.id.0);
+    let read: Vec<_> = w.hands.page.readings();
+    let line =
+        read.iter().find(|r| r.value == format!("Play {name} first.")).expect("the line, and no sign in it").exact;
+    let pictures: Vec<_> =
+        read.iter().filter(|r| r.property.name() == "ContentDescription" && r.value == *name).collect();
+    let [picture] = pictures[..] else { panic!("one picture: {pictures:?}") };
+    let [left, top, right, foot] = picture.exact;
+    assert_eq!((right - left, foot - top), (13.0, 19.0));
+    assert!(left > line[0] && top >= line[1] && foot <= line[3], "in its line: {picture:?} {line:?}");
+    let places: Vec<[f32; 4]> =
+        w.hands.page.presses().into_iter().filter(|(p, _)| p.name == named).map(|(_, at)| at).collect();
+    assert_eq!(places.len(), 3, "a name, its picture, and the table's name: {places:?}");
+    assert!(places[0][0] >= right && places[0][0] < right + 6.0, "the name is right after it: {places:?}");
+    assert_eq!(w.hands.page.said().all().iter().filter(|s| s.name == *name).count(), 2, "said once in each place");
+    // Pressed, the picture opens the card.
+    w.click_at((f32::midpoint(left, right), f32::midpoint(top, foot)), Button::Primary);
+    w.settled();
+    assert_eq!(w.hands.app.desk.viewing, Some(card.id));
 }
 
 #[test]
