@@ -1,6 +1,7 @@
 //! What is asked of the crews (`Crews.kt`): an agent started, waited for, taken up again or stopped; the app's own work run as
 //! a task; a question that needs the person; and all of them let go of.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -261,8 +262,15 @@ impl Crews {
 
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
-        // Until it is over it goes on ([`Self::goes_on`]), for whoever asks between the two.
+        // Until it is over it goes on ([`Self::goes_on`]), for whoever asks between the two; and no longer, should something here break down.
+        struct Over<'a>(&'a Mutex<BTreeSet<String>>, &'a str);
+        impl Drop for Over<'_> {
+            fn drop(&mut self) {
+                held(self.0).remove(self.1);
+            }
+        }
         held(&self.0.ending).insert(conversation.to_string());
+        let _over = Over(&self.0.ending, conversation);
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
         held(&self.0.waits_in_row).remove(conversation);
@@ -280,7 +288,6 @@ impl Crews {
             }
             crew.root_done(why);
         }
-        held(&self.0.ending).remove(conversation);
     }
 
     /// `route(role, panel, campaignPin)`: its route resolved now. The default, the panel's own, is `panel` itself. A family is
