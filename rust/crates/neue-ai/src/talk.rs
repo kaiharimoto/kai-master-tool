@@ -24,6 +24,7 @@ use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, 
 use neue_core::ai::cli::{self, CliWeb};
 use neue_core::ai::course::study_chunks::{self, RetryKind};
 use neue_core::ai::crew::crew_log::ROOT;
+use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::{crew_carry_on, study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
 use neue_core::ai::queued::Queued;
@@ -697,6 +698,13 @@ pub fn offered(
     tool_tiers::offered(&open, prefs, Some(connection)).into_iter().cloned().collect()
 }
 
+/// The rounds the profile of `conversation`'s crew gives its root: for a run that counts them.
+fn of_its_profile(crews: Option<&Crews>, conversation: &str, profile: Option<&RunProfile>) -> Option<usize> {
+    let counted = |crews: &Crews| crews.budgeted(conversation).is_some_and(|crew| crew.limited().is_none());
+    let profile = profile.filter(|_| crews.is_some_and(counted))?;
+    Some(usize::try_from(profile.sanitised().root_rounds()).unwrap_or(0))
+}
+
 impl Running {
     fn all(self, begin: Begin) {
         // Whether it was stopped is known by its end: nothing is told after a stop.
@@ -740,10 +748,7 @@ impl Running {
             // Working time on its crew's clock.
             crews.root_busy(&session.id);
         }
-        // Its profile's rounds are for a run that counts them.
-        let counted = |crews: &Crews| crews.budgeted(&session.id).is_some_and(|crew| crew.limited().is_none());
-        let counted = profile.as_ref().filter(|_| crews.as_ref().is_some_and(counted));
-        let rounds = counted.map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
+        let rounds = of_its_profile(crews.as_ref(), &session.id, profile.as_ref()).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
         if budget > 0 {
             let mut model = self.counted(&mut *model, (crews.as_ref(), &session.id, &connection));
