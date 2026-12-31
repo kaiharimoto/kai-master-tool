@@ -65,10 +65,12 @@ below.
 - **LATER 80**, the same round Ai's tools when Claude calls them (desk_ai_tool): 77's function stands round every piece of a call that runs in
   the window (`tools::guarded`: at once, after a wait, as it writes, once somebody said). set_setting is written down there too, and still asks
   before it asks anybody. The answer says what is put back and gives what the tool found; the call is an error, so Claude sees it.
+  - *What it leaves*: where Ai's new name could not be written down as Claude's, the setting goes back, and the voice's file and the
+    conversation keep the new one. It takes a disk that refuses that one file.
   - *What Claude will notice*: a tool that works on a list of cards, or shows the pool, is told no once the person changed that after Claude.
 - **A host's name with a mark in it** (reviewer B): a host who typed an apostrophe or a sign of wonder was not let into their own Lounge.
   What no name there may have is left out of it now, as the field is left and as they come in (`hosts_name::fitting`).
-- **Next.** Critic A's word on LATER 80, the one piece not read yet. LATER 77 has critic A's yes, and the host's name with a mark in it
+- **Next.** Nothing is in hand. LATER 77 and 80 have critic A's yes, 80 with one change, built: a refusal ends a call that still waits; and the host's name with a mark in it
   reviewer B's (`c3c0b0996f`). Left for later: a host who comes in under a name a guest already has is refused, and types another.
 
 # R6.7b, the command-line apps and the app's own MCP server
