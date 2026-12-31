@@ -323,5 +323,19 @@ mends asked for are in, to be read. Commits from 3a93ba1dff on, one by one. Noth
 4. **Pictures**: `NEUE_SHOTS_OUT=<folder> cargo test -p neue-pages --test duel_net a_match_as_it_is_seen`: seven, made-up cards.
 5. **Records**: the host's stay in memory until another match begins, the table is left or the app closes; one that crashes in a match loses
    those replays.
-6. **In hand**: nothing of it but Reviewer C's last look.
-7. **Next**: IMPROVEMENTS 105 (a match at one table), then B1341 (the host's app ended in a duel), B1453 (a room's deck never sided).
+6. **In hand**: nothing of it but Reviewer C's last look (sent 31 December, 04:20 UTC, up to f36e89f41b).
+7. **Left as it is**: a slide on practice (`present/module_data.rs`) names the opponent without quotation marks, for its audience; the name is one
+   plain line by then.
+
+## IMPROVEMENTS 105: a match at one table
+
+**Where it stands (31 December 2026).** Built and pushed, three commits after f36e89f41b; Reviewer C has not read it yet.
+
+1. **What it is**: where a duel of two decks ends on this screen, the next game, by the rules of B176 (`NetMatch`), both seats readied by one hand:
+   `neue-pages/src/pages/duel/own_match.rs`. Who lost says who goes first; the board lays out the plan its Siding holds for that matchup and turn.
+2. **Nothing new is kept.** A deck's Side Deck is found in the builder or the library as the game ends, by its very cards; a deck changed since is
+   played on with, unsided. The score lives as long as the app: one started again counts the ended duel on its table as the first game.
+3. **Prep** has each game as before, now with its number in the match; "the match as one" would have needed a field, so it is not there.
+4. **Ai across the table** plays the next game as it plays a new duel; the person sides its deck, or leaves it.
+5. **Tests**: `neue-pages/tests/duel_own_match.rs`; sixteen mistakes planted, each falls. Pictures: `NEUE_SHOTS_OUT=<folder>` with its last test.
+6. **Next**: B1341, then B1453.
