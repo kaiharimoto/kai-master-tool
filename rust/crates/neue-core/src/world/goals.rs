@@ -144,6 +144,46 @@ pub fn parse(text: &str) -> Result<Goal, String> {
     Ok(Goal { text: kotlin::trim(text).to_string(), any })
 }
 
+/// The names of a list as a person or a model writes it, `Bell, Warden of Dusk, Paper Heron`: many cards have a comma in their own name, so
+/// the longest run between commas that `is` a name is one, and only what is none is taken apart. Quotes and brackets hold what is in
+/// them together, and what is quoted is a name by itself. Not Kotlin's, which cut such a name in two and knew neither half.
+#[must_use]
+pub fn listed(list: &str, is: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let mut parts = vec![(String::new(), false)];
+    let (mut quoted, mut depth) = (false, 0_i32);
+    for c in list.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                parts.last_mut().expect("a part").1 = true;
+                continue;
+            }
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => {
+                parts.push((String::new(), false));
+                continue;
+            }
+            _ => {}
+        }
+        parts.last_mut().expect("a part").0.push(c);
+    }
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < parts.len() {
+        let joined = |to: usize| {
+            let all: Vec<&str> = parts[at..to].iter().map(|(part, _)| part.as_str()).collect();
+            kotlin::trim(&all.join(",")).to_string()
+        };
+        let bare = |to: &usize| parts[at..*to].iter().all(|(_, quoted)| !quoted);
+        let to = (at + 2..=parts.len()).rev().filter(bare).find(|to| is(&joined(*to))).unwrap_or(at + 1);
+        out.push(joined(to));
+        at = to;
+    }
+    out.retain(|name| !name.is_empty());
+    out
+}
+
 /// `OPS.find(p)`: the word, the comparison and the number, at the first place one can stand.
 fn split(p: &str) -> Option<(&str, &str, &str)> {
     for (i, c) in p.char_indices() {
