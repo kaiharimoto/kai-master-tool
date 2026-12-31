@@ -756,6 +756,23 @@ impl SyncLocal for Items<'_> {
         self.set(path, bytes)
     }
 
+    fn takes(&self, path: &str, bytes: &[u8]) -> Result<bool, SyncError> {
+        if synced_deck::id_of(path).is_some() {
+            return Ok(window::deck_of(bytes).is_some());
+        }
+        if let Some(id) = path.strip_prefix(WEBS).and_then(|name| name.strip_suffix(".json")) {
+            // Its place is its own id's, whatever the web says of itself.
+            return Ok(window::web_of(bytes).is_some_and(|web| web.id == id));
+        }
+        match path {
+            SETTINGS => window::settings_read(bytes),
+            FORMAT => window::format_reads(bytes),
+            PREP => Ok(window::prep_of(bytes).is_some()),
+            // A kind of a newer app is kept for it as it came.
+            _ => Ok(true),
+        }
+    }
+
     fn has_fields(&self, path: &str) -> bool {
         [SETTINGS, PREP].contains(&path) || path.starts_with(WEBS)
     }
