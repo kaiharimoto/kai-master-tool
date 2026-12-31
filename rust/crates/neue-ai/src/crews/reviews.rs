@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::crew::crew_log::FOLDER;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
+use neue_core::ai::crew::crew_undo;
 use neue_core::ai::crew::knowledge_reach::{self, KnowledgeReach};
 use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::review_targets;
@@ -489,13 +490,16 @@ impl Reviews {
             return Err("A later write to the same place waits: decide it first.".to_string());
         }
         let stands = kept(&*self.files, &w.path)?;
+        let mut along = Vec::new();
         match w.kind.as_str() {
             MEMORY => self.files.write(&w.path, core::undo_memory(w, stands.as_deref()).as_deref())?,
             PLAYBOOK => {
                 let deck = w.resource.split_once(':').map_or(w.resource.as_str(), |(_, deck)| deck);
                 let book = playbook::read(stands.as_deref(), deck);
                 let book = book.ok_or("The playbook could not be read; nothing was undone.")?;
-                follows.playbook(&core::undo_playbook(w, &book)?)?;
+                let (left, checks) = crew_undo::playbook(&all, w, &book)?;
+                follows.playbook(&left)?;
+                along = checks;
             }
             // Read again under its own lock: a chapter anyone wrote meanwhile stays.
             BOOK => {
@@ -511,9 +515,11 @@ impl Reviews {
             _ => self.files.write(&w.path, core::undo_file(w, stands.as_deref())?.as_deref())?,
         }
         follows.undone(w);
+        // Whoever kept them, the app too: this is the person's own no.
         let mut next = all.clone();
-        for w in next.iter_mut().filter(|w| w.n == n) {
-            (w.state, w.why) = (UNDONE.to_string(), String::new());
+        for w in next.iter_mut().filter(|w| w.n == n || along.contains(&w.n)) {
+            let why = if w.n == n { String::new() } else { format!("taken back with write {n}, which it checked") };
+            (w.state, w.why) = (UNDONE.to_string(), why);
         }
         self.put(conversation, &core::write(&next).map_err(|why| why.what)?)
     }
