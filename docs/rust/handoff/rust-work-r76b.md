@@ -12,7 +12,7 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
   No stale point. The kit's, host's and app's tests and the picture tests are green with it; the whole workspace has not been run.
 - **Measured** at 3840 by 2160, the middle move, before and now: siding 17 and 0.9 ms, the reader 15 and 2.6, a card opened large 23 and 0.7. **A hand over the
   builder's deck gains nothing** (46 and 44): its cards lean. The 0.6 ms I gave for it was wrong, its table never let the clock turn ([the table](painted-in-part.md)).
-- **Whose yes**: `hunt/pages` to points 1 to 6, `Painter::made` (`0f84dacfb8`) among them. The foil's (`5d6eb068c7`, `fdf066181e`) is with it to read.
+- **Whose yes**: `hunt/pages` to points 1 to 6, `Painter::made` (`0f84dacfb8`) among them. And to the foil (`5d6eb068c7`, `fdf066181e`), with a test more that it asked for.
 - **A real window** (X11, under Xvfb, `tools/perf/window_parts.py`) with point 6 in it: 100 turns, none another; only Ai's face is not judged there.
 - **The cards that lean**, 2 ms each: a little less foil, and no more to be had without another picture ([what was tried](painted-in-part.md)).
 - **The wheel over the deck** (50 to 70 ms): looked at, and nothing in it is done twice. **Next**: a card shown full screen (140), or what the lead has.
