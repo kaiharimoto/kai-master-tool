@@ -562,8 +562,8 @@ mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop min
    Whoever adds words to a tool of Ai's moves them too: make them anew once, on the joined tree.
 5. **Checked**: whole parity, 407 lanes and none differing; the 87 wrong ports of `guide-writer` and `goal-count` all caught; clippy; the crates touched, the pages whole.
 6. **Tests a midnight fell into**, tests alone, no fault of the app's: f43266bf83, e5e4243e76, c6c71ec48c, 63b5877ac5 (reviewer A's yes, in the base); 6f2169cad4 (study), 98c569873b (ai_swarm) and
-   612670db45 (Prep asked on purpose as days turn) are with reviewer A. The commit before them, "as 999cf408a9 has them", is for this branch alone.
-   **Open**: the lead's sweep saw `shootout` never end, once; not seen here in 33 whole runs, 32 of them with a midnight in them. Next step: catch it with its threads' stacks.
+   612670db45 (Prep asked on purpose as days turn) have reviewer A's yes too. The commit before them, "as 999cf408a9 has them", is for this branch alone.
+   **Open**: the lead's sweep saw `shootout` never end, once; not seen here in 75 whole runs, 74 of them with a midnight in them. The lead runs it on the computer that met it.
 7. **After the join**: a night on goals (127) is not read back as 8 asks yet: one line in `Crews`, once both are in.
 8. **Only kai can settle**: nothing found.
 9. **Could hurt the switch**: nothing found in this work. It adds one file a deck, `ai/chapters/<deck>.json`, which the Kotlin app does not know and leaves alone.
