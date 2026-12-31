@@ -210,18 +210,19 @@ impl Engine {
                 }
             }
         }
+        let mut unheard = None;
         if listen && !played.sound.is_empty() {
-            let title = format!("Listening to chapter {n}: {}", chapter.title);
-            self.line(&title);
-            self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", &spot);
-            let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
-            self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
-            let lines = self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt());
-            self.rest(0)?;
-            let heard = Transcript::of(&lines?, LINE);
-            self.event(&format!("transcribed chapter {n}: {} words", heard.words()));
-            if heard.words() > said.words() {
-                said = heard;
+            match self.written_out(chapter, &spot, &played)? {
+                Ok(heard) if heard.words() > said.words() => said = heard,
+                Ok(_) => {}
+                // Sound that does not read is this one video's, and no reason to play it again and again: it is said, and the study goes on.
+                // A voice model that is gone or damaged is the person's to put back.
+                Err(why) => {
+                    if let Some(deaf) = self.ways.deaf(&self.voice()) {
+                        return Ok(Watched::Waiting(deaf));
+                    }
+                    unheard = Some(why);
+                }
             }
         }
         // Gone before anything was heard or seen: tried again, and not taken for watched.
@@ -230,7 +231,9 @@ impl Engine {
         }
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {
-            return Ok(Watched::Failed(if started == "ok" {
+            return Ok(Watched::Failed(if let Some(why) = unheard {
+                why
+            } else if started == "ok" {
                 "Nothing could be heard or seen in the video.".into()
             } else {
                 format!("The video would not play: {started}")
@@ -245,7 +248,9 @@ impl Engine {
             let (reached, whole) = (clock(ms(played.reached)), clock(ms(video.duration)));
             notes.push(format!("(Only the first {reached} of {whole} could be played.)"));
         }
-        if listen && said.words() == 0 {
+        if let Some(why) = &unheard {
+            notes.push(format!("({why})"));
+        } else if listen && said.words() == 0 {
             notes.push("(No speech was heard in the video: its pictures are what it shows.)".into());
         }
         if !notes.is_empty() {
@@ -259,6 +264,29 @@ impl Engine {
             out += &format!("\n## On the page\n\n{page_words}");
         }
         Ok(Watched::Done(out))
+    }
+
+    /// What was said in the sound that was played, or why it could not be written out.
+    fn written_out(
+        &self,
+        chapter: &Chapter,
+        spot: &str,
+        played: &Played,
+    ) -> Result<Result<Transcript, String>, Trouble> {
+        let n = chapter.n;
+        let title = format!("Listening to chapter {n}: {}", chapter.title);
+        self.line(&title);
+        self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", spot);
+        let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
+        self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
+        let lines = self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt());
+        self.rest(0)?;
+        let heard = lines.map(|lines| Transcript::of(&lines, LINE));
+        match &heard {
+            Ok(heard) => self.event(&format!("transcribed chapter {n}: {} words", heard.words())),
+            Err(why) => self.event(&format!("chapter {n} was not transcribed: {why}")),
+        }
+        Ok(heard)
     }
 
     /// The video played whole, its pictures put on the disk as it goes, and its sound kept when it is `listen`ed to.
