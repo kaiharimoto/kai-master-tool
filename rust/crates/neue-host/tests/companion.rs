@@ -403,6 +403,8 @@ fn a_whole_original_waits_for_a_network_that_costs_nothing() {
 fn the_round_s_time_is_on_prep_s_day_and_its_end_is_said_once() {
     let (_dir, root) = root();
     let mut window = Window::open(&root);
+    // Ai's own face asks for steps of its own.
+    neue_pages::ai::face::hold_still(&mut window.host.app, true);
     window.host.app.with(|prep: &mut Prep, app| {
         prep.new_event(app);
         let event = prep.active().expect("an event").clone();
@@ -431,6 +433,7 @@ fn the_round_s_time_is_on_prep_s_day_and_its_end_is_said_once() {
     window.host.take_redraw();
     window.now.set(window.now.get() + 2_000);
     let _ = window.host.tick();
+    assert!(wakes(&mut window).is_none_or(|wait| wait > Duration::from_secs(5)), "nor a second it wakes for");
     assert!(!window.host.take_redraw(), "another second is no frame of the builder's");
     // Put away in a pocket, the end is said as it is taken out.
     window.host.set_focused(false);
@@ -449,4 +452,42 @@ fn the_round_s_time_is_on_prep_s_day_and_its_end_is_said_once() {
     window.tap("shell:go:prep");
     let _ = window.host.tick();
     assert!(window.says("Round 1 \u{b7} \u{2212}01:08"));
+}
+
+/// A judge reads the decklist shown alone, and the screen does not go to sleep under it.
+#[test]
+fn the_screen_stays_on_while_the_decklist_is_shown_alone() {
+    let (_dir, root) = root();
+    let mut window = Window::open(&root);
+    neue_pages::library::save_builder(&mut window.host.app).expect("the deck is saved");
+    window.host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        prep.tab = Tab::Decklist;
+    });
+    window.tap("shell:go:prep");
+    let _ = window.host.tick();
+    assert!(!window.host.keeps_screen_on());
+    window.tap("prep:list-alone");
+    assert!(window.host.keeps_screen_on());
+    window.tap("prep:list-close");
+    assert!(!window.host.keeps_screen_on());
+}
+
+/// A desk's window beside another shows the time, and says the round's end when it is looked at: its note is gone in a moment.
+#[test]
+fn a_desk_says_the_round_s_end_to_somebody() {
+    let (_dir, root) = root();
+    let mut window = Window::open(&root);
+    window.host.open_companion();
+    window.tap("c:start");
+    window.tap("c:close");
+    window.host.app.builder.form = Form::Desk;
+    let _ = window.host.tick();
+    window.host.set_focused(false);
+    window.now.set(window.now.get() + 51 * 60_000);
+    let _ = window.host.tick();
+    assert!(!window.says("The round's time is over"));
+    window.host.set_focused(true);
+    let _ = window.host.tick();
+    assert!(window.says("The round's time is over"));
 }

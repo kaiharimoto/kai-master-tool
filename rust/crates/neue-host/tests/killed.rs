@@ -128,9 +128,15 @@ fn a_round_written_is_there_when_the_app_was_killed_in_the_middle_of_an_event() 
     host.app.with(|prep: &mut Prep, _| {
         assert_eq!(prep.doc().games.first().and_then(|game| game.round), Some(1), "the round");
         assert_eq!(prep.tab, Tab::Day);
-        prep.set_against("Paper Comet");
-        assert_eq!(prep.against(), "Paper Comet");
     });
+    // An event of another day opens on its plan.
+    host.app.with(|prep: &mut Prep, app| {
+        let event = prep.active().expect("the event").clone();
+        prep.put_event(app, PrepEvent { date: "2031-05-04".into(), ..event }, true, false);
+    });
+    host.out_of_sight();
+    drop(host);
+    open(&root).app.with(|prep: &mut Prep, _| assert_eq!(prep.tab, Tab::Plan));
 }
 
 /// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.

@@ -360,14 +360,14 @@ fn a_round_is_written_from_the_first_screen_of_the_day() {
         assert_eq!(at(w, "prep:round:0").map(f32::to_bits), stood.map(f32::to_bits), "{size:?}: it is where it was");
         // Its clock is the Duel Companion's.
         w.app.scrolls.insert("scroll:prep".into(), 400.0);
-        w.press("prep:round-foe:0");
+        w.press("prep:round-foe:1");
         w.press("prep:round-clock");
         assert!(w.app.asked.contains(&neue_pages::menus::Ask::Companion), "{size:?}");
         w.press("prep:round-siding");
         settle(w);
         assert_eq!(w.shell.page(), PageId::Siding, "{size:?}");
         let read = w.lay_out().readings();
-        assert!(read.iter().any(|r| r.value == "vs Marsh Choir"), "{size:?}: the plan against them");
+        assert!(read.iter().any(|r| r.value == "vs Glass Heron"), "{size:?}: the plan against them");
     }
 }
 

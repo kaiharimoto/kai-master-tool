@@ -1698,6 +1698,14 @@ fn who_a_round_is_against_stays_while_a_plan_is_looked_up_and_a_deck_saved_elsew
     window.go(PageId::Siding);
     window.go(PageId::Prep);
     assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+    // At another event the round is against nobody yet; back at this one it is as it was.
+    let event = doc(&window).active.expect("an event");
+    window.hands.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    tab(&mut window, 4);
+    assert_eq!(field(&window, "prep:in:round"), "");
+    window.hands.app.with(|prep: &mut Prep, app| prep.select(app, &event));
+    window.settled();
+    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
     window.go(PageId::Builder);
     let mut other = window.deck(&window.ids()[1]);
     (other.entry.id, other.entry.name) = ("new".into(), "Kept elsewhere".into());
