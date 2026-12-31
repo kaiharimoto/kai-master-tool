@@ -1083,6 +1083,30 @@ fn a_crew_cut_off_in_the_night_is_taken_up_at_launch() {
     assert_eq!(taken(), 1, "once a run of the app");
 }
 
+/// A conversation deleted while its crew is worked out for the panel, wherever that has got to: it is not shown again, as if somebody
+/// still worked for it.
+#[test]
+fn a_crew_deleted_as_it_is_worked_out_is_not_shown_again() {
+    let room = Room::new();
+    let transcript = write(&[ChatTurn::user("read three", None, 0, Vec::new())]);
+    for ms in 0..24 {
+        let of = format!("s-{ms}");
+        killed(&room, &of, &transcript);
+        // Long enough that working it out takes a while.
+        let mut log = std::fs::read_to_string(room.path(&format!("{of}/log-1000.jsonl"))).expect("a log");
+        for seq in 4..12_000 {
+            let spent = CrewEntry { seq, input: 1, output: 1, ..CrewEntry::new(1_500, "t1", crew_log::SPENT) };
+            log += &(crew_log::line(&spent).expect("a line") + "\n");
+        }
+        room.put(&format!("{of}/log-1000.jsonl"), &log);
+        assert!(room.crews.of(&of).snapshot().tasks.iter().any(|t| t.id == "t1"));
+        thread::sleep(Duration::from_millis(ms));
+        room.crews.delete(&of).expect("deleted");
+        room.crews.settle();
+        assert_eq!(room.crews.all_shown().into_iter().map(|(id, _)| id).collect::<Vec<_>>(), [""; 0], "after {ms} ms");
+    }
+}
+
 /// `forget`: nothing a crew writes after it is kept, and one begun after it writes again.
 #[test]
 fn what_is_forgotten_leaves_no_log() {

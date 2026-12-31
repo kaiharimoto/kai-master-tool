@@ -28,15 +28,17 @@ in `Page::chose`. What several pages share is a type with `Held`, made the first
 1. `neue-core/src/input/desk_shortcuts.rs`: the action at the end of `DeskAction` with its name in capitals, and its row at the end of
    `ALL`: the chord, the scope it lives in, its words. `.typing()` lets it work while somebody types, which a
    chord with Ctrl may and a bare letter never.
-   The same file says who may run it: if it answers or decides for the person, put it in `PERSON_ONLY_LISTED`, or Ai can.
+   The same file says who may run it: if it answers or decides for the person, or opens a microphone or a camera, put it in `PERSON_ONLY_LISTED`,
+   or Ai can. What Ai is told then is in `run_action`, `neue-pages/src/tools/settings.rs`, which takes every action it does not name for a
+   move at the duel table; `--test tools_law` holds the words by each action's name.
 2. What it does: in the page's `run` when it is a page's (`neue-pages/src/pages/builder.rs` for the deck), in `shell/keys.rs` when it is the
    window's.
-3. Its palette row in `neue-pages/src/shell/commands.rs`: `act("Deck", "Export", DeskAction::Export)`. The palette
+3. Its palette row, where it is wanted there: a page's own in the page's `commands`, the window's in `neue-pages/src/shell/commands.rs`: `act("Deck", "Export", DeskAction::Export)`. The palette
    shows the key beside it by itself. The help and Ai's `run_action` take it from the table.
    An action that already has a palette row gains its key there, so the row's words have less room.
 4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways --test frame`, then the
-   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `ai-catalogue` move, and `desk-menu-bar` when it stands in the
-   Mac's menus. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
+   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `desk-menu-bar` move, which name every action, and `ai-catalogue` where Ai
+   may run it. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
 
 Goes wrong when: two rows of one scope share a chord (the first wins, silently: search the table for yours first); a bare letter has
 `.typing()`; the words in the palette and the table say different things.

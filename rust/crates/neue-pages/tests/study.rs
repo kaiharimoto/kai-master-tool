@@ -970,7 +970,7 @@ fn a_study_cut_off_anywhere_goes_on_as_kotlins_does() {
     for (given, theirs) in scenes.iter().filter(|(given, _)| given["cuts"] == true) {
         let whole = left(&theirs["left"]);
         let cuts = theirs["cuts"].as_array().expect("cuts");
-        assert_eq!(play(&cards, given, None).points, cuts.len(), "as many places to be cut at");
+        assert_eq!(on_one_day(&cards, given, None).points, cuts.len(), "as many places to be cut at");
         for cut in cuts {
             let at = usize::try_from(cut["at"].as_u64().unwrap()).unwrap();
             let ours = on_one_day(&cards, given, Some(at));

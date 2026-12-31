@@ -150,6 +150,10 @@ pub struct Faces {
     /// The one card shown alone, its whole original by its passcode (`ArtLibrary`'s file), as its file decodes.
     whole: Option<(i32, Image)>,
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
+    /// Which change each picture came by, counted from 1: what keeps a picture of a face looks whether it is still that one
+    /// ([`Faces::print`]).
+    came: HashMap<i32, u64>,
+    changes: u64,
     /// Every card's original on this device, where they are kept ([`crate::art_library`]).
     library: Option<Arc<Library>>,
     /// Their decodes, by passcode: how wide each was asked for, itself, and when it was last drawn.
@@ -281,6 +285,28 @@ impl Faces {
         Self::forget_shown(self.reach.get_mut(), |p| p == passcode);
         self.seen.insert(passcode, self.settled);
         self.originals.insert(passcode, image);
+        self.comes(passcode);
+    }
+
+    /// Another picture of `passcode` is here than was.
+    fn comes(&mut self, passcode: i32) {
+        self.changes += 1;
+        self.came.insert(passcode, self.changes);
+    }
+
+    /// What the card `passcode` is drawn with now: the picture it wears, and which change that came by.
+    pub(crate) fn print(&self, passcode: i32) -> (i32, u64) {
+        let worn = self.worn(passcode);
+        (worn, self.came.get(&worn).copied().unwrap_or_default())
+    }
+
+    /// The picture `passcode` is on screen in something painted before, though no box draws it: it is fetched, sharpened and
+    /// kept as any other that is.
+    pub(crate) fn stands(&self, passcode: i32) {
+        let mut asked = self.drawn.borrow_mut();
+        if asked.1.insert(passcode) {
+            asked.0.push(passcode);
+        }
     }
 
     /// The picture for `passcode` failed (`AsyncImagePainter.State.Error`): its face is its name, until it is drawn
@@ -501,6 +527,12 @@ impl Faces {
         self.sharp.borrow().get(&passcode).is_some_and(|made| !made.is_empty())
     }
 
+    /// Whether a wider decode of its original than any here has been asked for since the last frame was settled: what was drawn
+    /// of it is to be drawn again.
+    pub(crate) fn sharpens(&self, passcode: i32) -> bool {
+        self.sharper.borrow().iter().any(|(asked, _)| *asked == passcode)
+    }
+
     /// An original decoded `width` pixels wide, or (`None`) one that does not read. Whether it changes what is drawn.
     pub(crate) fn put_sharp(&mut self, passcode: i32, width: i32, image: Option<Image>) -> bool {
         let Some(image) = image else {
@@ -511,6 +543,7 @@ impl Faces {
         let made = self.sharp.get_mut().entry(passcode).or_default();
         made.retain(|(had, ..)| *had != width);
         made.push((width, image, self.frame.get()));
+        self.comes(passcode);
         self.on.contains(&passcode) || self.beside.contains(&passcode) || self.waited(passcode)
     }
 
@@ -691,12 +724,7 @@ impl Faces {
     /// (`isCacheValueValidForSize`, `Precision.INEXACT`), else decodes the file at that width and the card's height,
     /// scaled down by Skia's nearest pixel when it is larger, as `makeFromImage` does, and puts it in the cache.
     pub fn decoded(&self, slot: Slot, passcode: i32, drawn: i32) -> Option<Image> {
-        {
-            let mut asked = self.drawn.borrow_mut();
-            if asked.1.insert(passcode) {
-                asked.0.push(passcode);
-            }
-        }
+        self.stands(passcode);
         // The box's reach grows as it is drawn, picture or not, so a picture that arrives later is decoded for the
         // widest the box has been (`onSizeChanged`).
         let mut boxes = self.reach.borrow_mut();

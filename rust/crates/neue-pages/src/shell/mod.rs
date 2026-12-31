@@ -313,7 +313,7 @@ impl Shell {
     }
 
     /// Whether what a hand moves now has the window's frames, and Material's ground holds still for it (`GroundRest`): a card
-    /// carried, a list run by a finger, a phone's dock on its way, zen's cards arranged.
+    /// carried, a list run by a finger, a phone's dock or the deck's size on its way, zen's cards arranged.
     pub fn moves_something(&self, app: &App) -> bool {
         app.builder.carry.is_some() || app.zen.held() || self.hands.runs() || app.desk.moving(&app.builder)
     }
@@ -529,6 +529,7 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         face::hand(app, drawn, &input, time);
+        self.focus.follows(drawn.placed);
         // Ai's box may have taken the keys since the last input, by a thread's word.
         let took = self.one_field(app);
         let mut outcome = self.answer(app, drawn, input, time);

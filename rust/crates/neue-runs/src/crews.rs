@@ -427,8 +427,8 @@ pub struct Runs {
     standing: Arc<Standing>,
     /// The reports of the nights: made on a desk, read anywhere.
     nights: Nights,
-    /// Whether agents run here.
-    desk: bool,
+    /// Whether agents run here (`Crews.here`): on a desk.
+    agents: bool,
 }
 
 /// Made for `app`'s window, whose folder is `root`: nothing of a crew runs until the person or Ai starts one, but what the app
@@ -475,7 +475,7 @@ pub fn runs(
         let standing = Arc::new(Standing { root: window.root.clone(), made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone() };
         let nights = Nights::new(crews.clone(), window.clone());
-        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone(), nights, desk });
+        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone(), nights, agents: desk });
         made = Some(runs.clone());
         page::Made {
             engine: runs,
@@ -571,7 +571,7 @@ impl Runs {
     ///
     /// `heavy`: Heavy Swarm's switch is on, and the campaigns that ran are taken up too.
     pub fn launch(&self, heavy: bool) {
-        let (nights, desk) = (self.nights.clone(), self.desk);
+        let (nights, desk) = (self.nights.clone(), self.agents);
         let (crews, standing, root) = (self.crews.clone(), self.standing.clone(), self.window.root.clone());
         away("ai-crews-launch", move || {
             crews.reopen();
@@ -632,6 +632,13 @@ impl page::Engine for Runs {
 
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
+    }
+
+    fn arrived(&self, conversations: &[String]) -> Result<(), String> {
+        if !self.agents {
+            return Ok(());
+        }
+        self.crews.reviews().outside().all_arrived(conversations)
     }
 
     fn waits(&self, conversation: &str) -> Option<i64> {

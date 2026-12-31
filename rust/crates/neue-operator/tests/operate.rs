@@ -2109,6 +2109,7 @@ fn an_update_that_cannot_go_back_or_would_cut_something_short_is_not_made() {
     h.ok(names::UPDATE, r#"{"confirm":true}"#);
     let why = told(&mut h);
     assert!(why.starts_with("Not installed: GitHub has no installer of 1.2.3"), "{why}");
+    assert!(why.contains("Ask the person to update it themselves: Settings"), "a way on: {why}");
     assert!(made.did().is_empty() && h.host.leaves.is_none());
 
     let mut h = Seat::new();

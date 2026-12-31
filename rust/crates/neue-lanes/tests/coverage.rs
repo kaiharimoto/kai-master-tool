@@ -2854,6 +2854,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/tool_spec.rs", "NAME_MOST", "problem refuses a longer name by it"),
     ("ai/tool_spec.rs", "NAMES", "problem holds each of them to a length"),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
+    ("backup/paths.rs", "duel_syncs", "the sync leaves the duel in play through it (NeueSyncLocal, pinned)"),
     (
         "backup/paths.rs",
         "world_syncs",
