@@ -424,20 +424,26 @@ mod tests {
     }
 
     #[test]
-    fn the_classic_settings_are_replaced_only_over_what_reads_whole() {
+    fn the_classic_settings_are_replaced_only_over_what_reads() {
         let connection = database();
         let backed = r#"{"format":"OCG"}"#;
-        for (here, left) in [(r#"{"format":"MD"}"#, "Unreadable"), (r#"{"format":"TCG","fromLater":1}"#, "Unknown")] {
+        let here = r#"{"format":"MD"}"#;
+        upsert(&connection, documents::CLASSIC_UI, here).expect("a row");
+        let why = replace_classic_ui(&connection, backed).expect_err("it stays");
+        assert_eq!(
+            (format!("{why:?}"), get(&connection, documents::CLASSIC_UI)),
+            ("Unreadable".into(), Ok(Some(here.into())))
+        );
+        // A key of a later version's is no reason to refuse, and is not lost.
+        let later = [
+            (r#"{"format":"TCG"}"#, backed),
+            (r#"{"format":"TCG","fromLater":1}"#, r#"{"format":"OCG","fromLater":1}"#),
+        ];
+        for (here, after) in later {
             upsert(&connection, documents::CLASSIC_UI, here).expect("a row");
-            let why = replace_classic_ui(&connection, backed).expect_err("it stays");
-            assert_eq!(
-                (format!("{why:?}"), get(&connection, documents::CLASSIC_UI)),
-                (left.into(), Ok(Some(here.into())))
-            );
+            replace_classic_ui(&connection, backed).expect("replaced");
+            assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(after));
         }
-        upsert(&connection, documents::CLASSIC_UI, r#"{"format":"TCG"}"#).expect("a row");
-        replace_classic_ui(&connection, backed).expect("replaced");
-        assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(backed));
     }
 
     #[test]
