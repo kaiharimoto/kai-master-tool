@@ -887,5 +887,8 @@ B1499 and 126 are right; B1497 has a *must*: each `App::note` is added to a note
 notes after a crash's: one note of thirteen sentences). neue-runs' `proving_tests` 28, neue-pages' `tray` 15, `nights`, `names_told`,
 `ai_crews`, `every_press`, green.
 
-Expected: `hunt/ai`'s small commit on B1494, and r68a's on B1497. Nothing else waits.
+Round two: **a yes** to `fb4f0b1b60`, and with it to `6fe52b097d` and `79f0a7d087`, which join only together. The note that stays keeps its
+words, press and time, and the newest passing one stands by it for its own. The notes' own tests 6, `one_evening` 7, `operate` 63, green.
+
+Expected: `hunt/ai`'s small commit on B1494. Nothing else waits.
 B477 is right as built and waits for kai's own yes.
