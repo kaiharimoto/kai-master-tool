@@ -70,6 +70,10 @@ fn the_arrows_place_in_the_results_is_seen_on_a_tablet_with_a_keyboard() {
     }
 }
 
+fn said(w: &Window) -> Option<&str> {
+    w.hands.shell.caption(&w.hands.app).map(|caption| caption.words.as_str())
+}
+
 /// What the pointer says of the card it rests on is not said over what a key opens there, or on the page a key turns to (B1636).
 #[test]
 fn a_cards_caption_is_not_said_over_what_a_key_opens() {
@@ -81,9 +85,6 @@ fn a_cards_caption_is_not_said_over_what_a_key_opens() {
         assert_eq!(said(&w), Some("Select"));
         w
     };
-    fn said(w: &Window) -> Option<&str> {
-        w.hands.shell.caption(&w.hands.app).map(|caption| caption.words.as_str())
-    }
     let opens = [("f1", false), ("k", true), ("space", false), ("i", false)];
     for (key, ctrl) in opens {
         let mut w = over();
