@@ -70,8 +70,8 @@ pub enum Art {
     Here(Vec<u8>),
     /// There is none.
     None,
-    /// It could not be had just now, and may be in a while.
-    Later,
+    /// It could not be had just now, and may be in as long.
+    Later(Duration),
 }
 
 /// What stands behind the door, asked from its threads.
@@ -731,7 +731,10 @@ impl Door {
         let picture = match wanted.map_or(Art::None, |(original, id)| self.behind.art(original, id)) {
             Art::Here(picture) => picture,
             Art::None => return Answer::empty(404),
-            Art::Later => return Answer::empty(503).with("Retry-After", "5"),
+            Art::Later(wait) => {
+                let seconds = wait.as_millis().div_ceil(1000).max(1);
+                return Answer::empty(503).with("Retry-After", seconds.to_string());
+            }
         };
         Answer::bytes(200, "image/jpeg", Arc::new(picture)).with("Cache-Control", "private, max-age=604800, immutable")
     }
