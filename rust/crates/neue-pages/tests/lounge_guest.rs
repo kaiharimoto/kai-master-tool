@@ -2490,7 +2490,12 @@ fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
     roll(&mut t, &mut b, &ash);
     mine(&mut b, DuelAction::EndTurn);
     b.runs(&mut t);
-    let theirs = ash.update().view.seats[0].hand[0].reference;
+    // One whose attack comes to anything, whatever they drew.
+    let hits = |code: Option<i32>| {
+        code.and_then(|code| b.hands.app.builder.cards.by_id(CardId(code))?.atk).is_some_and(|atk| atk > 0)
+    };
+    let hand = ash.update().view.seats[0].hand.clone();
+    let theirs = hand.iter().find(|card| hits(card.code)).expect("a card with ATK").reference;
     let to = Place::zone(0, ZoneKind::Monster, 3);
     let pos = Some(CardPosition::FaceUpAtk);
     intent(&ash, DuelAction::Move(Move { uid: theirs, to, pos, how: None, over: false }));
