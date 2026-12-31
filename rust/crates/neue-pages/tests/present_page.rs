@@ -1184,17 +1184,13 @@ fn a_slide_is_known_by_ear() {
     };
     let p = opened(&window);
     let named = |at: usize| format!("Slide {} of {}, {}", at + 1, p.slides.len(), p.slides[at].title);
-    let rows = |w: &Window| -> Vec<(String, Option<bool>)> {
+    let in_view = |w: &Window| -> Vec<String> {
         let page = w.hands.page.said();
-        let all = page
-            .all()
-            .into_iter()
-            .filter(|said| said.name.starts_with("Slide 1 ") || said.name.starts_with("Slide 2 "));
-        all.map(|said| (said.name.clone(), said.on)).filter(|(_, on)| on.is_some()).collect()
+        page.all().iter().filter_map(|said| said.name.strip_suffix(", in view").map(str::to_string)).collect()
     };
-    assert_eq!(rows(&window), [(named(0), Some(true)), (named(1), Some(false))]);
+    assert_eq!(in_view(&window), [named(0)]);
     assert_eq!(heard(&mut window, "down"), format!("{}.", named(1)));
-    assert_eq!(rows(&window), [(named(0), Some(false)), (named(1), Some(true))]);
+    assert_eq!(in_view(&window), [named(1)]);
     assert_eq!(heard(&mut window, "f5"), format!("{}.", named(0)));
     assert_eq!(heard(&mut window, "b"), "The screen is black.");
     assert_eq!(heard(&mut window, "b"), "The slide is shown again.");
