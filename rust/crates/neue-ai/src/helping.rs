@@ -479,10 +479,8 @@ impl Models for Reaching {
         if let (Ok((_, body)), Some(crews), Some((of, task))) = (&said, self.crews.get(), &by.crew)
             && let Some(used) = gemini_video::used(body)
         {
-            // One the price list does not have costs nothing here, as a plan's does: a budget in dollars could not be read any more, and one
-            // video would end a night's run. Its tokens are counted.
-            let price = prices::of_connection("gemini", None, &model).map_or(0.0, |price| prices::cost(price, &used));
-            crews.beside_spent(of, task, &Usage { cost_usd: Some(price), ..used });
+            let price = prices::of_connection("gemini", None, &model).map(|price| prices::cost(price, &used));
+            crews.watched(of, task, &used, price);
         }
         let said = said.and_then(|(status, body)| gemini_video::read(i32::from(status), &body));
         Some(match said {

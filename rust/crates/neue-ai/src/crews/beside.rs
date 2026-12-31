@@ -10,7 +10,7 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::queued::Queued;
 use neue_core::stored::generated::AiConnection;
 
-use super::cut_calls::BESIDE;
+use super::cut_calls::{BESIDE, UNPRICED};
 use super::running::{Crews, held, priced};
 use crate::counted::{Calls, Counted};
 use crate::traces::Clock;
@@ -88,6 +88,13 @@ impl Crews {
     /// What a call asked beside `conversation`'s own used, by `from` of its crew.
     pub fn beside_spent(&self, conversation: &str, from: &str, used: &Usage) {
         self.logs(conversation, from, used, BESIDE);
+    }
+
+    /// The same of a video, `price` its list price where there is one: one that has none costs nothing there, as a plan's call does, since a
+    /// budget in dollars could not be read any more, and one video would end a night's run. The log says so, and so does the crew's line.
+    pub fn watched(&self, conversation: &str, from: &str, used: &Usage, price: Option<f64>) {
+        let used = Usage { cost_usd: Some(price.unwrap_or(0.0)), ..used.clone() };
+        self.logs(conversation, from, &used, if price.is_some() { BESIDE } else { UNPRICED });
     }
 
     /// Whether what `from` spends is a crew's: an agent's always, the root's in one the person started.

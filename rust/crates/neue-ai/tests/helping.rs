@@ -297,6 +297,20 @@ fn what_a_crew_asks_of_a_model_beside_its_talk_is_the_crews() {
     assert!(cost.is_some_and(|cost| cost > 1.0), "{cost:?}");
     let all = desk.crews.of("swarm").snapshot().spent;
     assert!(all.input > 1_000_000, "the budget reads it: {all:?}");
+    assert_eq!(desk.crews.cut_off("swarm"), None);
+
+    // By a model without a price: it costs nothing in a budget of dollars, and that is said.
+    for said in ["1 video was not priced.", "2 videos were not priced."] {
+        let models = models.replace("gemini-2.5-pro", "gemini-99-pro");
+        let (at, _heard) = server(vec![answer("200 OK", "{}"), answer("200 OK", &models), answer("200 OK", watched)]);
+        let reaching = room.reaching(Vec::new(), &at, &[(VIDEO_KEY, KEY)]);
+        assert!(reaching.crews.set((*desk.crews).clone()).is_ok());
+        assert!(matches!(reaching.watch(&by, "abc", None, &Ending::default()), Some(Watched::Seen { .. })));
+        let log = desk.crews.of("swarm").entries();
+        let last = log.iter().rfind(|e| e.kind == crew_log::SPENT).expect("counted");
+        assert_eq!((last.input, last.cost_usd), (1_000_000, Some(0.0)));
+        assert_eq!(desk.crews.cut_off("swarm").as_deref(), Some(said));
+    }
 }
 
 #[test]
