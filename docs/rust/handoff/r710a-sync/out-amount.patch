@@ -1,8 +1,8 @@
 diff --git a/docs/release/STORES.md b/docs/release/STORES.md
-index 04f569b554..65b6b1b19f 100644
+index 660ed97582..c2462c03ba 100644
 --- a/docs/release/STORES.md
 +++ b/docs/release/STORES.md
-@@ -74,7 +74,7 @@ another thing's own id.
+@@ -75,7 +75,7 @@ another thing's own id.
  | `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, (Rust alone) the goal it works on, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
  | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
  | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
@@ -12,10 +12,10 @@ index 04f569b554..65b6b1b19f 100644
  | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | `neue-ai/src/crews/start.rs` |
  | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 diff --git a/rust/crates/neue-ai/src/crews/asked.rs b/rust/crates/neue-ai/src/crews/asked.rs
-index 75ee360387..cd167bc08d 100644
+index dd48453d63..70271cd361 100644
 --- a/rust/crates/neue-ai/src/crews/asked.rs
 +++ b/rust/crates/neue-ai/src/crews/asked.rs
-@@ -902,14 +902,6 @@ impl Crews {
+@@ -905,14 +905,6 @@ impl Crews {
          }
      }
  
@@ -30,7 +30,7 @@ index 75ee360387..cd167bc08d 100644
      /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
      pub fn stop_all(&self) {
          // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
-@@ -929,7 +921,7 @@ impl Crews {
+@@ -932,7 +924,7 @@ impl Crews {
          self.0.stops.load(Ordering::SeqCst)
      }
  
@@ -388,7 +388,7 @@ index bb22e65589..64688fa87a 100644
              }
          }
 diff --git a/rust/crates/neue-ai/tests/swarm.rs b/rust/crates/neue-ai/tests/swarm.rs
-index 7f30430c6e..ad7c85f5cc 100644
+index 704071de89..ad7c85f5cc 100644
 --- a/rust/crates/neue-ai/tests/swarm.rs
 +++ b/rust/crates/neue-ai/tests/swarm.rs
 @@ -45,7 +45,6 @@ use neue_core::ai::playbook::playbook_ids;
@@ -399,7 +399,7 @@ index 7f30430c6e..ad7c85f5cc 100644
  use neue_core::ai::swarm::keep::chapter as keep_chapter;
  use neue_core::ai::swarm::keep::draft::{
      self, AWAITING_KEEPER, Draft, DraftSource, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
-@@ -4935,239 +4934,3 @@ fn one_that_waits_does_not_stand_the_night_still() {
+@@ -4935,240 +4934,3 @@ fn one_that_waits_does_not_stand_the_night_still() {
      bed.swarms.stop(&c.id).expect("written");
      assert!(went, "{after:#?}");
  }
@@ -607,10 +607,15 @@ index 7f30430c6e..ad7c85f5cc 100644
 -    for (dear, torn) in [("unit", false), ("unit", true), ("planner", false)] {
 -        let (bed, c, _) = stops_at("deck-last", if torn { 9_000 } else { 500 });
 -        let asked: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+-        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
 -        let seen = asked.clone();
 -        bed.room.mind(move |_, request, _| {
 -            let who = asker(request);
 -            held(&seen).push(who);
+-            // As the unit is asked, and not before: a look in between would end the day, and rightly, with nobody asked.
+-            if torn && who == "unit" {
+-                files.write(&path, Some("{")).expect("torn");
+-            }
 -            let mut events = holds(request);
 -            for event in &mut events {
 -                if let BackendEvent::Finished { usage, .. } = event {
@@ -621,10 +626,6 @@ index 7f30430c6e..ad7c85f5cc 100644
 -        });
 -        if dear == "planner" {
 -            bed.swarms.stops_at(&c.id, Some(DayStop { cents: 300 })).expect("written");
--        }
--        let (files, path) = (bed.files().clone(), day_stop::path(&c.id));
--        if torn {
--            bed.at(Moment::UnitStarts, move || files.write(&path, Some("{")).expect("torn"));
 -        }
 -        let goes = Arc::new(AtomicBool::new(false));
 -        let steps = steps(&bed, &goes);
@@ -1607,10 +1608,10 @@ index 852539678c..994cf17ef9 100644
      room.until("it began", |_| from.try_recv().ok()).expect("begun");
      let kept = room.root.clone();
 diff --git a/rust/crates/neue-runs/src/evening_tests.rs b/rust/crates/neue-runs/src/evening_tests.rs
-index db48f28b4f..f910be90f3 100644
+index 524c6c2ca8..17948a087e 100644
 --- a/rust/crates/neue-runs/src/evening_tests.rs
 +++ b/rust/crates/neue-runs/src/evening_tests.rs
-@@ -704,7 +704,7 @@ fn the_app_that_is_ended() {
+@@ -712,7 +712,7 @@ fn the_app_that_is_ended() {
          let swarm = crews::swarm(&app.host.app).expect("it runs here");
          let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
          let steps = move || vec![RouteStep::new(&on, "")];
@@ -1619,7 +1620,7 @@ index db48f28b4f..f910be90f3 100644
          // And the person talks to Ai meanwhile.
      }
      // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
-@@ -1367,7 +1367,7 @@ fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
+@@ -1375,7 +1375,7 @@ fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
      let begun = spawned(move || {
          for deck in decks {
              let steps = || vec![RouteStep::new(&on, "")];

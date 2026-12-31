@@ -1,6 +1,6 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Third version, 31 December, 10:15 UTC.** Every piece that had its reader's yes by 09:41 lies on this branch, in EARLY's order, and the lead's line is in it
+**Fourth version, 31 December, 11:30 UTC.** Every piece that had its reader's yes and was named by the lead by 11:04 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
@@ -45,13 +45,17 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 33 | hunt/duel's `0228a768f6`; r68a's four on its own LATER 55 and 56; hunt/ai's `561cb6c484`, with which B1494 is whole | 1a62c607db |
 | 34 | hunt/duel's `876619ba39` and `7f97334a91`; the lead's line at `fc173d07f9` (`fe96de9932`); r76b's painting in part, points 1 to 6 | f31261c231 |
 | 35 | A report of the night that said *cut off* of a run just ended | the commit after it |
+| 36 | What reviewer A asked for: the person's words written while a crew's tool waits, and the three of a night's report | 612e1b7689, 21df98f364 |
+| 37 | hunt/ai's scripted night, played on this tree, and the list of Ai's files that travel | a4ed779dcd, 46f304bef3 |
+| 38 | r76b's painting, `5d6eb068c7` `fdf066181e` `6c39c7e784` | a5000d0099 |
+| 39 | r67c whole (`0bc77630ed` with `21fad9e7e2`), and one word for a swarm's question | 591370494a |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
 **Waits for its reader or for kai**, by hash: B477 (above); hunt/platform's `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`;
-hunt/ai's `ad285024f6`; r67c's `0bc77630ed`.
+hunt/ai's `ad285024f6`; r76b's `b2e1879298` and `af2f90cf9e` (hunt/pages reads them).
 
 **kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
 a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
@@ -93,6 +97,10 @@ Kept answers and pictures move with each: after the patch they are written again
 - **LATER 80 with 127 and 131**: a call is answered for its own swarm and by its own hand, and each piece of one of Claude's is held to the 30-day law.
 - **B1494 with 126**: what stood is taken in one place, as a write begins and again where the person was asked first, and is put down there both times.
 - **LATER 71 twice**: the same mend came by two ways; the first is kept, with both tests' file as it was.
+- **B1494 with B1446**: what stands is read again as the tool writes, so that what the person wrote while it waited is theirs and no write of the tool's.
+- **r67c with 126**: a swarm's question goes by one word, `proven_alone::KIND`, and the tray reads that one. None of Ai's questions is refused for want of room.
+- **A list of every file of Ai's (r67c) with eleven pieces**: each new file has its row. A chapter's versions stay on the device that made them (r62-book's answer): another
+  device's list would bring back what a review took back here. So no backup holds them either, for one gate asks both.
 - **B1448 with 126**: undoing an entry takes its check along, one the app kept by itself too.
 
 ## Which tests have run
