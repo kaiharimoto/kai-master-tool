@@ -753,3 +753,24 @@ fn what_an_opponents_name_suggests_is_said() {
     w.key("enter");
     assert_eq!(w.waited(), [format!("{card} taken out, 0 of 3")]);
 }
+
+/// A group's line says whose it is, its colour in a word and its figures, and each of the six colours which it is and whether it is
+/// the one chosen (B1612).
+#[test]
+fn a_group_and_its_colours_are_told_apart_by_ear() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    if !w.0.hands.app.settings().groups_panel {
+        w.key("g");
+    }
+    let group = w.0.hands.app.builder.groups.groups.groups.first().expect("a group").name.clone();
+    w.to(&format!("{group}, red, "));
+    let said = w.on().expect("the group's square").name;
+    assert!(said.contains(" cards, opens ") && said.ends_with("% going second"), "{said}");
+    w.0.hands.app.run(DeskAction::NewGroup);
+    w.0.settled();
+    let colours: Vec<(String, Option<bool>)> =
+        w.told().into_iter().filter(|s| s.name.contains(", colour ")).map(|s| (s.name, s.on)).collect();
+    assert_eq!(colours.len(), 6, "{colours:?}");
+    assert_eq!(colours[0].0, "Red, colour 1 of 6");
+    assert_eq!(colours.iter().filter(|(_, on)| *on == Some(true)).count(), 1);
+}
