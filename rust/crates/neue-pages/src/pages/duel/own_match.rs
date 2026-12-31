@@ -241,10 +241,7 @@ impl Duels {
         let [main, extra, side] = [&of.main, &of.extra, &of.side].map(|ids| codes(ids));
         let siding = Siding { room: String::new(), game, main, extra, side, choose: false };
         let last = seat.sides.as_ref();
-        Some(last.map_or_else(
-            || Sides::at_a_table(&siding),
-            |s| if s.is_of(&siding) { s.clone() } else { s.again(&siding) },
-        ))
+        Some(last.map_or_else(|| Sides::of(&siding), |s| if s.is_of(&siding) { s.clone() } else { s.again(&siding) }))
     }
 
     /// Whether either deck has anything to side.

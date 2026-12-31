@@ -556,6 +556,35 @@ fn a_match_sides_between_its_games_and_the_loser_chooses() {
     assert_eq!((l.host.kept.len(), l.host.lounge.rooms[0].score.clone()), (2, None));
 }
 
+/// A room that is not held to legal decks deals one of more cards than a tournament allows: its player plays the next game with it as it
+/// was brought, and may not side it so (B1453).
+#[test]
+fn a_deck_as_it_was_brought_is_played_on_with() {
+    let mut l = Lounge::new();
+    let mut decks = l.table();
+    let more = (0..21).map(|n| (10_001_900 + n).to_string()).collect::<Vec<_>>().join("\n");
+    let large = deck(1).replace("#extra", &format!("{more}\n#extra"));
+    decks[0] = l.deck(ASH, &large);
+    let room = l.room();
+    l.say(ASH, &LoungeWire::RoomSet(RoomSet { best_of: Some(3), ..set(&room) }));
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    l.took(ASH);
+    l.wait(15);
+    let (mine, theirs) = (l.last(ASH, siding), l.last(MIRA, siding));
+    assert_eq!(mine.main.len(), 61);
+    let as_it_is = |s: &Siding, first| {
+        LoungeWire::Side(Side { main: s.main.clone(), extra: s.extra.clone(), side: s.side.clone(), first })
+    };
+    let LoungeWire::Side(mut sided) = as_it_is(&mine, Some(true)) else { unreachable!() };
+    std::mem::swap(&mut sided.main[0], &mut sided.side[0]);
+    assert!(l.refusal(ASH, &LoungeWire::Side(sided)).contains("at most 60"));
+    l.say(ASH, &as_it_is(&mine, Some(true)));
+    l.say(MIRA, &as_it_is(&theirs, None));
+    assert_eq!(l.game().header.seats[0].main.len(), 61, "game 2 is dealt");
+}
+
 // ---- who is here
 
 #[test]
