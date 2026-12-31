@@ -343,9 +343,9 @@ fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<
     std::thread::scope(|scope| {
         let some = files.chunks(files.len().div_ceil(AT_ONCE).max(1)).map(|some| {
             scope.spawn(|| {
-                some.iter()
-                    .take_while(|_| !late())
-                    .try_for_each(|file| fs::File::options().write(true).open(file).and_then(|file| file.sync_all()))
+                some.iter().take_while(|_| !late()).try_for_each(|file| {
+                    fs::File::options().write(true).open(file).and_then(|file| neue_profile::settled(&file))
+                })
             })
         });
         let all: Vec<_> = some.collect();
