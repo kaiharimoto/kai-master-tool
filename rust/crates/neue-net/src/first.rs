@@ -19,7 +19,18 @@ pub(crate) const SOON: Duration = Duration::from_millis(250);
 /// How much longer each time after.
 const LONGER: u32 = 4;
 
-/// The first of `all` that `one` reaches, given an address and how long it may take. `late` says of an error that nobody answered in that time.
+/// What an error says of the address it came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Of {
+    /// Nobody answered in the time there was: it may be asked again.
+    Late,
+    /// It said no.
+    No,
+    /// Nothing: it is not the address's, and no other one is asked. A Stop is such.
+    Neither,
+}
+
+/// The first of `all` that `one` reaches, given an address and how long it may take. `of` says what an error says of its address.
 ///
 /// # Errors
 ///
@@ -28,7 +39,7 @@ pub(crate) fn first<T, E>(
     mut all: Vec<SocketAddr>,
     until: Instant,
     one: &mut dyn FnMut(SocketAddr, Duration) -> Result<T, E>,
-    late: &dyn Fn(&E) -> bool,
+    of: &dyn Fn(&E) -> Of,
 ) -> Result<T, Option<E>> {
     let (mut wait, mut last) = (SOON, None);
     while !all.is_empty() {
@@ -41,8 +52,10 @@ pub(crate) fn first<T, E>(
             match one(at, if all.len() == 1 { left } else { wait.min(left) }) {
                 Ok(there) => return Ok(there),
                 Err(why) => {
-                    if !late(&why) {
-                        all.retain(|other| *other != at);
+                    match of(&why) {
+                        Of::Late => {}
+                        Of::No => all.retain(|other| *other != at),
+                        Of::Neither => return Err(Some(why)),
                     }
                     last = Some(why);
                 }
@@ -90,8 +103,14 @@ impl<In: Transport> Connector<In> for Soon {
             };
             Connector::<In>::connect(&self.0, &one, None)
         };
-        let late = |why: &ureq::Error| matches!(why, ureq::Error::Timeout(_));
-        first(details.addrs.iter().copied().collect(), Instant::now() + most, &mut one, &late)
+        let of = |why: &ureq::Error| match why {
+            ureq::Error::Timeout(_) => Of::Late,
+            // The agent was shut down meanwhile, by a Stop: the library says so of a connection it has made and lets go of.
+            ureq::Error::Io(why) if why.kind() == std::io::ErrorKind::NotConnected => Of::Neither,
+            ureq::Error::Io(_) => Of::No,
+            _ => Of::Neither,
+        };
+        first(details.addrs.iter().copied().collect(), Instant::now() + most, &mut one, &of)
             .map_err(|why| why.unwrap_or(ureq::Error::Timeout(details.timeout.reason)))
     }
 }
