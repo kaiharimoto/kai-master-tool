@@ -51,6 +51,9 @@ fn called(key: &str, own: bool) -> String {
 
 /// `text` between the app's quotation marks: whole up to `most`, and else its beginning, at least `least` of it, and its end, and how long it is.
 fn shown(text: &str, most: usize, least: usize) -> String {
+    let marked = ends_marked(text);
+    let ends = marked.contains(END);
+    let text = marked.as_str();
     let flat = one_line::flat(text, usize::MAX);
     let signs = |text: &str| text.chars().filter(|c| !kotlin::is_whitespace_char(*c)).count();
     let all = units(&flat);
@@ -70,7 +73,51 @@ fn shown(text: &str, most: usize, least: usize) -> String {
     if hidden > 0 {
         out += &format!(" (and {hidden} signs that do not show)");
     }
+    if ends {
+        out += &format!(" ({END} is where a line ends)");
+    }
     out
+}
+
+/// The sign for a line's end: on one line without it, what follows a remark in a script would read as more of the remark.
+const END: char = '\u{23ce}';
+
+/// Whatever ends a line, for a reader or for a script.
+fn ends_line(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// `text` with every line's end but the last shown by [`END`], which nothing of its own passes for.
+fn ends_marked(text: &str) -> String {
+    let text = text.replace(END, "?").replace("\r\n", "\n");
+    text.trim_end_matches(ends_line).replace(ends_line, &format!(" {END} "))
+}
+
+/// `text` a line at a time, each with its number and between marks of its own, and what it is set in by before them: a script goes by that too.
+fn by_lines(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let lines = text.trim_end_matches(ends_line).split(ends_line).enumerate();
+    let one = |(at, line): (usize, &str)| {
+        let own = line.trim_start_matches([' ', '\t']);
+        let set_in = line[..line.len() - own.len()].replace('\t', "    ");
+        let said = if kotlin::is_blank(own) { String::new() } else { shown(own, WHOLE, 0) };
+        format!("\n{}. {set_in}{said}", at + 1)
+    };
+    lines.map(one).collect::<Vec<_>>().concat()
+}
+
+/// What a file holds, for a card that is shown whole: `held` are the person's own keys, of which none is shown.
+#[must_use]
+pub fn file(text: &str, held: &[String]) -> String {
+    let text = withheld::keys(text, held);
+    if kotlin::is_blank(&text) {
+        return "The file is empty.".to_string();
+    }
+    let all = units(&text);
+    if all.len() <= WHOLE {
+        return format!("The file holds:{}", by_lines(&text));
+    }
+    format!("The file holds {} characters, and begins:{}", all.len(), by_lines(&text_of(&all[..WHOLE])))
 }
 
 /// How much of an address is its scheme and its host, which are never cut.
@@ -192,8 +239,14 @@ fn rows(name: &str, input: &Object, held: &[String], here: &Here<'_>, whole: boo
         if kotlin::is_blank(&text) {
             return NOTHING.to_string();
         }
+        // Several lines are read a line at a time where there is the room.
+        let flat = |text: &str| kotlin::length(&one_line::flat(text, usize::MAX));
+        let lines = text.trim_end_matches(ends_line).contains(ends_line);
+        if whole && lines && kotlin::length(&text) <= WHOLE {
+            return by_lines(&text);
+        }
         let most = if whole { WHOLE } else { most };
-        cut.set(cut.get() || kotlin::length(&one_line::flat(&text, usize::MAX)) > most);
+        cut.set(cut.get() || lines || flat(&ends_marked(&text)) > most);
         shown(&text, most, least)
     };
     let own = fields_of(name);

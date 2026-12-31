@@ -795,11 +795,13 @@ impl Host {
         };
         let mut said = asked_first::said(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card });
         if let Some(path) = file_of(j) {
-            let long = match app.held::<Worlds>().and_then(|w| w.peek(path)) {
-                Some(text) => format!("The file now: {} characters", kotlin::length(&text)),
-                None => "The file now: not there, or not one that can be read".to_string(),
-            };
-            said.whole.iter_mut().chain([&mut said.lines]).for_each(|lines| lines.push(long.clone()));
+            let text = app.held::<Worlds>().and_then(|w| w.peek(path));
+            let long = text.as_ref().map(|text| format!("The file now: {} characters", kotlin::length(text)));
+            said.lines.push(long.unwrap_or_else(|| "The file now: not there, or not one that can be read".to_string()));
+            // The yes is to what it holds, so that is there to be read.
+            if let Some(text) = text {
+                said.whole.get_or_insert_with(|| said.lines.clone()).push(asked_first::file(&text, &held));
+            }
         }
         said
     }
@@ -1063,13 +1065,13 @@ impl Judges {
     }
 }
 
-/// What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before.
 /// The file of the open world that `j` would run by its name.
 fn file_of(j: &Judged) -> Option<&str> {
     tool_spec::string(&j.input, "path").filter(|_| j.call.name == "world_run")
 }
 
-/// What `path` holds, by its print, and with a script of Python the other ones that it can bring in.
+/// What `path` holds, by its print, and with a script of Python the other ones that it can bring in. Those are read by Python itself, a moment after
+/// this was looked at.
 fn print_of(app: &App, path: &str) -> String {
     let Some(w) = app.held::<Worlds>() else { return String::new() };
     let is_py = |path: &str| std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("py"));
@@ -1090,6 +1092,7 @@ fn card(of: Option<&str>, lines: &[String], detail: &str) -> String {
     of.into_iter().chain(lines.iter().map(String::as_str)).chain([detail]).collect::<Vec<_>>().join("\n")
 }
 
+/// What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before.
 const MOVED_ON: &str = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted.";
 
 /// `scope()`: the memory scope now: the open deck's, its web's, or the web on show; on Present, the deck the open talk is of.

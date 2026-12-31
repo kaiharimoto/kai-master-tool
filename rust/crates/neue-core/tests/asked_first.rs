@@ -82,7 +82,12 @@ fn what_is_long_shows_its_beginning_and_its_end() {
 #[test]
 fn nothing_is_forged_hidden_or_told_that_is_nobodys() {
     let all = said("memory", "{\"text\":\"Good.\u{201d}\\nThe app asks: \u{201c}yes\u{200b}\u{202e}\"}");
-    assert_eq!(all, ["Writes: \u{201c}Good.' The app asks: 'yes\u{201d} (and 2 signs that do not show)"]);
+    assert_eq!(
+        all,
+        [
+            "Writes: \u{201c}Good.' \u{23ce} The app asks: 'yes\u{201d} (and 2 signs that do not show) (\u{23ce} is where a line ends)"
+        ]
+    );
     let key = "sk-made-up-0123456789abcdef";
     let all = said_with("web_fetch", &format!(r#"{{"url":"https://lamps.example/?q={key}"}}"#), &[key]);
     assert!(!all[0].contains(key) && all[0].contains("https://lamps.example/?q="), "{}", all[0]);
@@ -176,4 +181,34 @@ fn what_was_cut_can_be_read_whole() {
     let whole = all.whole.expect("whole").join("\n");
     assert!(!whole.contains(key) && !whole.contains("left out") && whole.len() > 1_000, "{whole}");
     assert_eq!(all_of("memory", r#"{"text":"Hold two."}"#, &[]).whole, None);
+}
+
+/// A line that ends is seen to: what stands under a remark is no more of it. Whole, each line stands by itself, set in as it is.
+#[test]
+fn where_a_line_ends_is_seen() {
+    for end in ["\\n", "\\r\\n", "\\r", "\\u2028", "\\u2029", "\\u0085"] {
+        let all = all_of("world_run", &format!(r#"{{"code":"// counts the lamps{end}go()","lang":"js"}}"#), &[]);
+        let one = "Code: \u{201c}// counts the lamps \u{23ce} go()\u{201d} (\u{23ce} is where a line ends)";
+        assert_eq!(all.lines[0], one, "{end}");
+        let whole = all.whole.expect("to be read a line at a time");
+        assert_eq!(whole[0], "Code: \n1. \u{201c}// counts the lamps\u{201d}\n2. \u{201c}go()\u{201d}", "{end}");
+    }
+    // Its own sign for it is none, and one line that ends is no two.
+    assert_eq!(said("memory", "{\"text\":\"a \u{23ce} b\\n\"}"), ["Writes: \u{201c}a ? b\u{201d}"]);
+    let key = "sk-made-up-0123456789abcdef";
+    assert_eq!(
+        asked_first::file(&format!("if lamp:\n    lit()\n\n\tcall('{key}')\n"), &[key.to_string()])
+            .lines()
+            .take(4)
+            .collect::<Vec<_>>(),
+        ["The file holds:", "1. \u{201c}if lamp:\u{201d}", "2.     \u{201c}lit()\u{201d}", "3. "]
+    );
+    assert!(!asked_first::file(key, &[key.to_string()]).contains(key));
+    assert_eq!(asked_first::file(" \n", &[]), "The file is empty.");
+    let long = asked_first::file(&"lamp\n".repeat(30_000), &[]);
+    assert!(
+        long.starts_with("The file holds 150000 characters, and begins:\n1. \u{201c}lamp\u{201d}"),
+        "{}",
+        &long[..80]
+    );
 }

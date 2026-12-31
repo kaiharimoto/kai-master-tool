@@ -374,9 +374,10 @@ fn a_yes_to_a_file_is_to_what_it_held() {
         let waiting = asking(&mut w, "world_run", &format!(r#"{{"path":"{path}"}}"#));
         w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
         w.hands.app.update_settings(|s| s.ai.tiers.outward = "ask".into());
-        let (at, detail, _) = card_of(&mut w);
+        let (at, detail, whole) = card_of(&mut w);
         assert!(detail.contains(&format!("Path: \u{201c}{path}\u{201d}")), "{detail}");
         assert!(detail.contains("The file now: 12 characters"), "{detail}");
+        assert!(whole.contains("The file holds:\n1. \u{201c}") && !detail.contains("The file holds"), "{whole}");
         if let Some((path, text)) = change {
             let root = w.hands.app.folder.clone().expect("a folder");
             root.write(&format!("world/{id}/files/{path}"), text.as_bytes()).expect("written");
