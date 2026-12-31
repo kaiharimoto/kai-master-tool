@@ -282,3 +282,33 @@ fn what_is_one_of_several_says_which_and_what_is_alike_says_whose() {
     let w = Walker::over(PageId::World, FORMS[0]);
     assert!(w.hears("Files") && !w.names().iter().any(|name| name == "files Files"));
 }
+
+/// What a hand walked to before a field took the keys is pressed no more: Enter and a space are the field's.
+#[test]
+fn a_field_that_took_the_keys_has_enter_and_the_space() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.to("format, TCG");
+    w.key("slash");
+    assert_eq!(w.stands_on(), "Search 60 cards");
+    w.typed("made-up chisel");
+    let cards = w.cards();
+    w.key("enter");
+    assert!(w.0.hands.app.menu.is_none(), "the button it was at is not pressed");
+    assert_eq!(w.cards(), cards + 1);
+    w.key("space");
+    assert!(w.0.hands.app.menu.is_none());
+
+    let (w, _made) = ai::window(FORMS[0]);
+    let mut w = Walker(w);
+    w.0.hands.app.listened = true;
+    w.0.settled();
+    w.to("format, TCG");
+    w.chord("i", true, false);
+    for word in ["how", "many"] {
+        w.typed(word);
+        w.key("space");
+        w.typed(" ");
+        assert!(w.0.hands.app.menu.is_none(), "a space in a message is a space");
+    }
+    assert_eq!(ai::draft(&w.0), "how many ");
+}
