@@ -1,0 +1,88 @@
+# For the lead: two more jobs of .github/workflows/rust-ear.yml. NVDA reads the Lounge's page in Edge, as a friend at a made-up table hears it. The
+# page is built on Linux, where Emscripten is, and handed over.
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rust-work/r713
+      - uses: actions/cache@v4
+        id: emsdk
+        with:
+          path: ~/emsdk
+          key: emsdk-4.0.23-${{ runner.os }}
+      - name: Fetch Emscripten
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          # 4.0.23, by its commit: a tag can be moved.
+          git init --quiet ~/emsdk
+          git -C ~/emsdk fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
+          git -C ~/emsdk checkout --quiet FETCH_HEAD
+          ~/emsdk/emsdk install 4.0.23
+          ~/emsdk/emsdk activate 4.0.23
+      - name: Build the page
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update
+          source ~/emsdk/emsdk_env.sh
+          tools/lounge/page.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lounge-page-to-hear
+          path: rust/target/lounge-page
+          if-no-files-found: error
+          retention-days: 3
+
+  nvda-lounge:
+    needs: page
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      NVDA: '2026.1'
+      NVDA_SHA256: 8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rust-work/r713
+      - uses: actions/download-artifact@v4
+        with:
+          name: lounge-page-to-hear
+          path: lounge-page
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: Where Windows keeps libclang
+        shell: bash
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the house, with the page in it
+        working-directory: rust
+        shell: bash
+        run: |
+          export NEUE_LOUNGE_PAGE="$(cygpath -w "$GITHUB_WORKSPACE/lounge-page")"
+          cargo test --locked -p neue-app --bin neue-preview --no-run --message-format=json > built.json
+          house=$(python -c "import json; print([one['executable'] for one in map(json.loads, open('built.json', encoding='utf-8')) if one.get('executable') and one['profile']['test']][-1])")
+          echo "HOUSE=$house" >> "$GITHUB_ENV"
+      - name: Take NVDA from its makers
+        shell: bash
+        run: curl -fsSL --retry 3 -o "$RUNNER_TEMP/nvda.exe" "https://github.com/nvaccess/nvda/releases/download/release-$NVDA/nvda_$NVDA.exe"
+      - name: Listen
+        shell: powershell
+        run: >
+          & tools/ear/ear-windows.ps1 -House $env:HOUSE -Nvda "$env:RUNNER_TEMP/nvda.exe" -Sha256 $env:NVDA_SHA256 -Out "$env:RUNNER_TEMP/ear"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lounge-heard-by-nvda
+          path: |
+            ${{ runner.temp }}/ear/*/*.txt
+            ${{ runner.temp }}/ear/*/*.log
