@@ -473,3 +473,17 @@ Looked at first, then built where it still held. Reviewer B said yes to 16 and 6
 
 **Kept answers** are the last commits but for this note: three lanes, 26 answers, and three of Ai's conversations. **Tried**: the whole of parity (407 lanes, these 26 alone differed), all of neue-runs, clippy over
 the five crates touched. **No mistakes were planted** in these four but those the lanes have.
+- **For later, by reviewer B**: a disputed count ("the deck runs 14 starters") is settled by a calculation with the number alone, though `analyze_deck` prints that very count (`disputed::settles`).
+
+# Where this stands, 31 December (ten lines)
+
+1. **Done, 129** (the morning report): its commits up to `6689d237e4`. Critic A and security said yes; the scripted night holds on it. In no tree of this branch after 717a70e88e.
+2. **Done, IMPROVEMENTS 5, 6, 13, 16**: b531344744, f24b43d753, 8afb3d3ebd, 85968c5ec7, c3934b8dba, ba635265d2. Reviewer B said yes up to 1dde4fe4be.
+3. **Kept answers** are c601d9b4f1 and 1dde4fe4be, alone: leave them out as this joins and write them anew. The filled-up lists in `fixtures/tools/meta.json` and `limits.json` are asked for by 6 and must come along.
+4. **Not built**: 14 (r68a's now), and 13's last point, for the fact-check reads no write.
+5. **In hand elsewhere**: `usability/practice` draws the morning report's page anew on `6689d237e4`; r710a-sync joins.
+6. **Beside others**: `lab`, `ai_settings`, `two_at_once` and neue-runs' `whole_crews_run_as_kotlin_ran_them` are red with 129 until r67c is in. 127's `aff51d213e` asks for `runs` in 129's test.
+7. **The lead's, as 129 joins**: A14 in `AUTONOMY.md`, `K.md` and `CLAUDE.md` still tells the old rule on a week without a tap.
+8. **Run**: the whole of parity, neue-runs, clippy. Every test of neue-pages, neue-lanes, neue-ai, neue-core and neue-operator is running as this is written.
+9. **Not run by me**: Windows, Mac, Android; the joined tree. No question is left that only kai can settle.
+10. **Next**: what the joined tree's tests let fall in the report, the crews, the evidence and siding.
