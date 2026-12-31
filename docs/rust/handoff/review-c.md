@@ -406,3 +406,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     small: Present's practice slide has it bare. The move that has to say its game is still its builder's.
 13. Next, as they come: that mend, then `duel_net` run on the whole; the pictures of `usability/practice`; IMPROVEMENTS 105; B1341. In hand:
     nothing half done, nothing that is not pushed.
+14. B1477 (the line's `aff1202fd`): no as it stood, yes with `tests/b1477.patch` laid on it. As it stood, Tab to a button, the palette opened and
+    closed, and Enter added a card where the parent pressed the button; a dialog closed over a dialog gave the keys to the first one's field, so
+    Enter was its *Done*; and `table_by_ear.rs`, `a_dialog_takes_the_reader_in_and_gives_them_back`, fell. The patch keeps what the keys were on
+    with its mark and its caret, and has the reader told of a dialog before its field, as before. Two tests, both falling without it. Run with it:
+    eighteen test programs of `neue-pages`, formatting and clippy. `every_press` ran before the last change, not after; the rest of the suite not at all.

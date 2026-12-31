@@ -1,0 +1,227 @@
+diff --git a/rust/crates/neue-pages/src/shell/focus.rs b/rust/crates/neue-pages/src/shell/focus.rs
+index 7a7af05535..7490e563b5 100644
+--- a/rust/crates/neue-pages/src/shell/focus.rs
++++ b/rust/crates/neue-pages/src/shell/focus.rs
+@@ -22,10 +22,22 @@ pub(super) struct Focus {
+     /// Whether the keys led last: the mark is shown while they did.
+     led: bool,
+     /// What they were on when something opened over it, which they are on again once that is closed.
+-    under: Option<String>,
++    under: Option<Under>,
+     /// The field that had the caret when the keys were last put somewhere, or an input came. A dialog's goes on showing its own
+     /// as they go on from it, so only one that has come since has taken them.
+     caret: Option<String>,
++    /// Whether they are on a field that took them by itself: nobody walked to it or pressed it.
++    came: bool,
++}
++
++/// What the keys were on when something opened over it.
++#[derive(Debug)]
++struct Under {
++    name: String,
++    /// Whether they led there: they do again, as what is over it closes.
++    led: bool,
++    /// The field that had the caret then. One that has it as they come back has not taken them.
++    caret: Option<String>,
+ }
+ 
+ impl Focus {
+@@ -39,8 +51,10 @@ impl Focus {
+     fn put(&mut self, placed: &Placed, name: &str, led: bool) {
+         let stops = stops(placed);
+         let there = |name: &str| stops.iter().any(|press| press.name == name);
+-        let under = [self.under.take(), self.on.take()].into_iter().flatten().find(|name| !there(name));
+-        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name() };
++        let (led_there, caret) = (self.led, self.caret.take());
++        let on = self.on.take().map(|name| Under { name, led: led_there, caret });
++        let under = [self.under.take(), on].into_iter().flatten().find(|under| !there(&under.name));
++        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false };
+     }
+ 
+     /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
+@@ -48,6 +62,14 @@ impl Focus {
+         self.put(placed, name, false);
+     }
+ 
++    /// What was under something that has closed: there again, with the caret where it was, so that nothing has taken the keys.
++    fn back(&self, placed: &Placed) -> Option<&Under> {
++        let stops = stops(placed);
++        let there = |name: &str| stops.iter().any(|press| press.name == name);
++        let closed = self.on.as_ref().is_some_and(|name| !there(name));
++        self.under.as_ref().filter(|under| closed && there(&under.name) && under.caret == placed.caret_name())
++    }
++
+     /// The field the caret has come to since, by a key of its own or as something opened: the keys are its.
+     fn taken(&self, placed: &Placed) -> Option<String> {
+         let caret = placed.caret_name().filter(|name| self.caret.as_ref() != Some(name))?;
+@@ -57,18 +79,33 @@ impl Focus {
+     /// An input has come: a field that has taken the keys since the last one has Enter and the space too, and what they were
+     /// walked to before it is pressed no more (B1477).
+     pub(super) fn follows(&mut self, placed: &Placed) {
++        if self.back(placed).is_some()
++            && let Some(Under { name, led, caret }) = self.under.take()
++        {
++            *self = Focus { on: Some(name), led, caret, ..Focus::default() };
++            return;
++        }
+         match self.taken(placed).filter(|field| self.on.as_ref() != Some(field)) {
+-            Some(field) => self.put(placed, &field, false),
++            Some(field) => {
++                self.put(placed, &field, false);
++                self.came = true;
++            }
+             None => self.caret = placed.caret_name(),
+         }
+     }
+ 
++    /// Whether what they are on is a field that took them by itself.
++    fn came(&self, placed: &Placed) -> bool {
++        let taken = self.taken(placed).is_some_and(|field| self.on.as_ref() != Some(&field));
++        self.back(placed).is_none() && (taken || self.came)
++    }
++
+     /// What of the page the keys are on: a field that has just taken them, what they were put on, or what they were on before
+     /// something opened, once that is closed.
+     fn stands(&self, placed: &Placed) -> Option<String> {
+-        self.taken(placed).or_else(|| {
++        self.back(placed).map(|under| under.name.clone()).or_else(|| self.taken(placed)).or_else(|| {
+             let stops = stops(placed);
+-            let mut both = [&self.on, &self.under].into_iter().flatten();
++            let mut both = [self.on.as_ref(), self.under.as_ref().map(|under| &under.name)].into_iter().flatten();
+             both.find(|name| stops.iter().any(|press| press.name == **name)).cloned()
+         })
+     }
+@@ -106,7 +143,8 @@ pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
+ impl Shell {
+     /// Where the control the keys are on is drawn, while they led last: never a field, whose own mark is its caret.
+     pub fn focus_mark(&self, placed: &Placed) -> Option<[f32; 4]> {
+-        let name = self.focus.stands(placed).filter(|_| self.focus.led)?;
++        let led = self.focus.back(placed).map_or(self.focus.led, |under| under.led);
++        let name = self.focus.stands(placed).filter(|_| led)?;
+         stops(placed).into_iter().find(|press| press.name == *name && !press.text)?;
+         placed.press_at(&name).filter(|r| r[2] > r[0])
+     }
+@@ -117,9 +155,11 @@ impl Shell {
+     }
+ 
+     /// What a screen reader is told the keys are on: the control, the builder's search, or what the page's own keys stand on.
++    /// Nothing as a dialog opens, though its field has them already: the dialog itself is told of first.
+     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
+         let search = app.builder.search_focused.then_some(SEARCH);
+-        let on = self.focus.stands(placed).or_else(|| search.map(str::to_string));
++        let opened = app.overlaid() && self.focus.came(placed);
++        let on = self.focus.stands(placed).filter(|_| !opened).or_else(|| search.map(str::to_string));
+         on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
+     }
+ 
+diff --git a/rust/crates/neue-pages/tests/tabbing.rs b/rust/crates/neue-pages/tests/tabbing.rs
+index 157853ec63..61e455844d 100644
+--- a/rust/crates/neue-pages/tests/tabbing.rs
++++ b/rust/crates/neue-pages/tests/tabbing.rs
+@@ -7,10 +7,14 @@ use common::ai;
+ use common::window::Window;
+ use neue_core::input::desk_shortcuts::DeskAction;
+ use neue_core::stored::generated::NeuePreferences;
++use neue_kit::kit::{ActionStyle, Kit};
++use neue_kit::layout::{Modifier, Node};
++use neue_kit::press::Press;
+ use neue_kit::reader::Does;
++use neue_kit::text::Caret;
+ use neue_pages::builder::{self, Form, SEARCH};
+ use neue_pages::desk::Input;
+-use neue_pages::shell::Confirm;
++use neue_pages::shell::{After, App, Confirm, Dialog};
+ 
+ fn desk() -> Window {
+     Window::bare(Form::Desk, (1920, 1080), 1.0)
+@@ -246,3 +250,90 @@ fn the_keys_go_on_from_a_dialogs_field_to_its_actions() {
+     w.key("enter");
+     assert!(!w.hands.app.dialog_open(), "Enter presses what the keys are at");
+ }
++
++/// What Tab was at before something with a field opened over it has the keys and its mark again once that is closed: Enter
++/// presses it, and is not the page's own, which would add a card.
++#[test]
++fn the_keys_are_back_on_the_button_once_a_field_over_it_has_closed() {
++    let mut w = desk();
++    for walked in [false, true] {
++        reach(&mut w, builder::GROUPS);
++        let (groups, had) = (w.hands.app.builder.groups_on, w.hands.total());
++        w.hands.dispatch(Input::Chosen(DeskAction::Palette));
++        w.settled();
++        assert_eq!(w.hands.shell.focus_mark(&w.hands.page), None, "the palette's field has them");
++        if walked {
++            tab(&mut w, false);
++        }
++        w.key("escape");
++        w.hands.lay_out();
++        assert!(w.hands.shell.focus_mark(&w.hands.page).is_some(), "walked {walked}");
++        w.key("enter");
++        w.settled();
++        assert_eq!((w.hands.app.builder.groups_on, w.hands.total()), (!groups, had), "walked {walked}");
++    }
++
++    // A field the keys are given as it closes has them all the same.
++    reach(&mut w, builder::GROUPS);
++    let groups = w.hands.app.builder.groups_on;
++    w.hands.dispatch(Input::Chosen(DeskAction::Palette));
++    w.settled();
++    w.key("escape");
++    w.hands.app.builder.search_focused = true;
++    w.hands.lay_out();
++    w.key("space");
++    assert_eq!((w.hands.app.builder.groups_on, on(&w).as_deref()), (groups, Some(SEARCH)));
++}
++
++/// The same of a dialog over a dialog, each with a field that shows its caret.
++#[test]
++fn the_keys_are_back_in_the_dialog_under_one_that_has_closed() {
++    let mut w = desk();
++    w.hands.app.open_dialog(Asks("first"));
++    w.settled();
++    reach(&mut w, "first:more");
++    w.key("enter");
++    w.settled();
++    assert_eq!(w.hands.page.caret_name().as_deref(), Some("second:field"));
++    w.key("escape");
++    w.hands.lay_out();
++    assert_eq!(w.hands.shell.reads_on(&w.hands.app, &w.hands.page).as_deref(), Some("first:more"));
++    assert!(w.hands.shell.focus_mark(&w.hands.page).is_some());
++    w.key("enter");
++    w.settled();
++    assert_eq!(w.hands.page.caret_name().as_deref(), Some("second:field"), "Enter presses it again");
++}
++
++/// A dialog of one field, and of one action that opens another such.
++struct Asks(&'static str);
++
++impl Dialog for Asks {
++    fn title(&self, _: &App) -> String {
++        self.0.into()
++    }
++
++    fn body(&self, kit: &Kit, _: &App, _: i32) -> Option<Node> {
++        let field = kit.field_typed("", Some("Name"), "", Some(Caret::at(0)), None);
++        let press = Press::field(format!("{}:field", self.0));
++        Some(field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)]))
++    }
++
++    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
++        vec![kit.action("More", ActionStyle::default()).pressing(Press::new(format!("{}:more", self.0)))]
++    }
++
++    fn chose(&mut self, app: &mut App, name: &str) -> After {
++        if name == "first:more" {
++            app.open_dialog(Asks("second"));
++        }
++        After::Stays
++    }
++
++    fn key(&mut self, _: &mut App, key: &str) -> bool {
++        key == "enter"
++    }
++
++    fn field(&self) -> Option<&str> {
++        Some("")
++    }
++}
