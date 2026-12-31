@@ -106,6 +106,9 @@ pub mod what {
     pub const HUSHED: i32 = 40;
     /// A video in the player the person chooses: where it is.
     pub const PLAY: i32 = 41;
+    /// A mouse's pointer over the page: `arrow`, the system's own, or `none`; the app's triangle goes by `NeueActivity.give`, its side and its
+    /// tip in place of a file's name. Nothing answers.
+    pub const POINTER: i32 = 42;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.

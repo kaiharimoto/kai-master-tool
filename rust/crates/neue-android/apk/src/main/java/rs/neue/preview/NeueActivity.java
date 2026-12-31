@@ -17,6 +17,7 @@ import android.content.pm.ShortcutManager;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
@@ -40,6 +41,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.PointerIcon;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.View;
@@ -172,6 +174,8 @@ public final class NeueActivity extends GameActivity {
     static final int HUSHED = 40;
     /** A video in the player the person chooses: where it is. */
     static final int PLAY = 41;
+    /** A mouse's pointer over the page: the system's arrow, none, or the app's own picture by {@code give}. */
+    static final int POINTER = 42;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -636,6 +640,28 @@ public final class NeueActivity extends GameActivity {
         Say.line("NeueScreen", "the screen " + (on ? "stays on" : "sleeps by itself") + "; the bars' ink is " + (paper ? "dark" : "light"));
     }
 
+    /** The pointer a mouse has over the page: the page's one view has none of its own, so Android asks the window's. */
+    private void points(PointerIcon icon) {
+        getWindow().getDecorView().setPointerIcon(icon);
+    }
+
+    /** The app's own pointer: straight colour, four bytes a point, of a square whose side and whose tip's place {@code said} says. */
+    private void points(String said, byte[] rgba) {
+        try {
+            String[] words = said.split(" ");
+            int side = Integer.parseInt(words[0]);
+            int tip = Integer.parseInt(words[1]);
+            int[] argb = new int[side * side];
+            for (int i = 0; i < argb.length; i++) {
+                argb[i] = (rgba[4 * i + 3] & 0xff) << 24 | (rgba[4 * i] & 0xff) << 16 | (rgba[4 * i + 1] & 0xff) << 8 | (rgba[4 * i + 2] & 0xff);
+            }
+            points(PointerIcon.create(Bitmap.createBitmap(argb, side, side, Bitmap.Config.ARGB_8888), tip, tip));
+        } catch (RuntimeException e) {
+            // The system's arrow stays.
+            Say.line("NeueScreen", "the pointer: " + e);
+        }
+    }
+
     /** Whether the launcher can pin a shortcut ({@code canPinCompanion}). */
     private boolean canPin() {
         try {
@@ -760,6 +786,9 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case SCREEN:
                         screen(first);
+                        break;
+                    case POINTER:
+                        points(PointerIcon.getSystemIcon(this, "none".equals(first) ? PointerIcon.TYPE_NULL : PointerIcon.TYPE_DEFAULT));
                         break;
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
@@ -1042,9 +1071,13 @@ public final class NeueActivity extends GameActivity {
 
     /**
      * A file of bytes to the share sheet ({@code deliverFile}), written off this thread into the one folder the provider hands
-     * out; why it could not be, in Kotlin's words. Called on Rust's thread.
+     * out; why it could not be, in Kotlin's words. The pointer's picture comes this way too, and is no file. Called on Rust's thread.
      */
     public void give(int what, String name, String type, byte[] bytes) {
+        if (what == POINTER) {
+            runOnUiThread(() -> points(name, bytes));
+            return;
+        }
         off(() -> {
             Uri uri;
             try {

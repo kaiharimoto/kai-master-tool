@@ -632,3 +632,28 @@ fn the_screens_words_are_read_in_the_order_they_are_said() {
         assert_eq!(java.matches(line).count(), 1, "{line}");
     }
 }
+
+/// The app's triangle is a mouse's pointer on a tablet as on the desk (B1489): asked for once a mouse has been there, its picture handed
+/// over as the bytes `neue_pages::cursor` makes, red first, and put together by Java alpha first.
+#[test]
+fn a_mouse_on_a_tablet_wears_the_apps_triangle() {
+    let shell = shell();
+    let mouse = shell.split("fn mouse(&mut self,").nth(1).expect("it hears a mouse");
+    let mouse = mouse.split(" fn ").next().expect("its end");
+    assert!(mouse.contains("if self.pointer.is_none() { self.follow_pointer(); }"));
+    assert!(
+        shell.contains("if self.pointer.is_some() { self.follow_pointer(); }"),
+        "and as the page or its look changes"
+    );
+    assert!(shell.contains(r#"platform::give(&self.app, what::POINTER, (&format!("{side} {tip}"), ""), &pixels)"#));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "if (what == POINTER) { runOnUiThread(() -> points(name, bytes)); return; }",
+        "int side = Integer.parseInt(words[0]); int tip = Integer.parseInt(words[1]);",
+        "argb[i] = (rgba[4 * i + 3] & 0xff) << 24 | (rgba[4 * i] & 0xff) << 16 | (rgba[4 * i + 1] & 0xff) << 8 | (rgba[4 * i + 2] & 0xff);",
+        "getWindow().getDecorView().setPointerIcon(icon);",
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+}
