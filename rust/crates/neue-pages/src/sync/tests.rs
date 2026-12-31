@@ -582,6 +582,7 @@ fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
             items: Map::default(),
             format: FORMAT,
             app: None,
+            lines: None,
         };
         let place = pair.place();
         let whole = encode(&list).expect("words");
@@ -1217,8 +1218,15 @@ fn newer(pair: &Pair, items: &[(&str, &str)]) {
         Version { hash, at: now(), device: "rs-newer".into(), deleted: false, guide: None }
     };
     let held = items.iter().map(|(path, text)| ((*path).to_string(), version(text))).collect();
-    let manifest =
-        Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1, app: None };
+    let manifest = Manifest {
+        device: "rs-newer".into(),
+        name: "Newer".into(),
+        at: now(),
+        items: Map(held),
+        format: 1,
+        app: None,
+        lines: None,
+    };
     place.write("devices/rs-newer.json", encode(&manifest).expect("words").as_bytes()).expect("sent");
 }
 
@@ -1247,7 +1255,15 @@ fn the_page_says_what_every_other_device_runs() {
     let place = pair.place();
     let list = |id: &str, name: &str, at: i64, app: Option<&str>| {
         let app = app.map(str::to_string);
-        let list = Manifest { device: id.into(), name: name.into(), at, items: Map::default(), format: FORMAT, app };
+        let list = Manifest {
+            device: id.into(),
+            name: name.into(),
+            at,
+            items: Map::default(),
+            format: FORMAT,
+            app,
+            lines: None,
+        };
         encode(&list).expect("words")
     };
     // 3 December 2026, 12:00 UTC; and a day of the year before.
@@ -1955,7 +1971,13 @@ fn what_changes_here_while_its_newer_version_is_on_its_way_is_kept() {
         };
         let place = pair.place();
         let place = Meanwhile { place: &place, happens: Cell::new(Some(Box::new(|| deed(&pair.desk)))) };
-        assert_eq!(pair.desk.sync(&place).expect_err("stopped").to_string(), window::MOVED);
+        // The rest is here, and that one is the next sync's.
+        let rest = format!("ai/decks/{mine}.md");
+        pair.phone.write(&rest, "- the rest\n");
+        pair.sync(&pair.phone);
+        let report = pair.desk.sync(&place).expect("the rest is synced");
+        assert_eq!(report.moved.len(), 1, "{report:?}");
+        assert_eq!(pair.desk.read(&rest).as_deref(), Some("- the rest\n"));
         pair.settle();
     }
     // The file's newer stands, and the decks are both there.
@@ -2357,7 +2379,7 @@ fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
     std::fs::File::options().write(true).open(&path).and_then(|file| file.set_modified(time)).expect("the same time");
     pair.phone.write(at, r#"{"by":"theirs"}"#);
     pair.sync(&pair.phone);
-    assert_eq!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string(), window::MOVED);
+    assert_eq!(pair.desk.sync(&pair.place()).expect("the rest is synced").moved, [at]);
     assert_eq!(pair.desk.read(at).as_deref(), Some(r#"{"by":"two"}"#));
     pair.settle();
 }
@@ -2496,8 +2518,10 @@ fn decks_that_come_together_are_one_step_of_the_library_and_the_persons_own_is_n
     }
     pair.sync(&pair.desk);
     pair.phone.meanwhile.replace(Some(Box::new(|phone: &Device| phone.deck("d03", "Mine", &[3]))));
-    let why = pair.phone.sync(&pair.place()).expect_err("it changed as it was synced");
-    assert!(why.to_string().contains("Sync again"), "{why}");
+    let report = pair.phone.sync(&pair.place()).expect("the rest is synced");
+    assert_eq!((report.received, report.moved.as_slice()), (39, &["decks/d03.json".to_string()][..]));
+    let said = super::centre::describe(&pair.phone.app.borrow(), &report);
+    assert!(said.contains("39 received, 1 changed here meanwhile, for the next sync."), "{said}");
     let held = pair.phone.decks();
     assert!(held.contains(&"Mine".to_string()) && !held.contains(&"Kite d03".to_string()), "{held:?}");
     pair.settle();

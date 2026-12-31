@@ -637,6 +637,10 @@ impl SyncCenter {
                 if report.copies > 0 {
                     self.queue.offer(Request::Save);
                 }
+                // Nor is anything that changed here meanwhile left till something else changes: once it had time to come to rest.
+                if !report.moved.is_empty() {
+                    self.send_at = Some((self.clock)() + SETTLES_MS);
+                }
                 // Said in the log as one begins to wait, not at every look.
                 let known = self.last.as_ref().map_or(&[][..], |last| &last.unread);
                 for path in report.unread.iter().filter(|path| !known.contains(path)) {
@@ -668,7 +672,7 @@ impl SyncCenter {
         let asked = if let SyncError::Busy(_, asked) = &why { *asked } else { None };
         self.checks.failed((self.clock)(), asked);
         let words = match why {
-            SyncError::Said(words) | SyncError::Busy(words, _) => words,
+            SyncError::Said(words) | SyncError::Busy(words, _) | SyncError::Moved(words) => words,
             SyncError::Fault(why) => format!("Sync could not finish: {why}"),
         };
         // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
@@ -949,7 +953,9 @@ impl SyncCenter {
         });
         match kept {
             Ok(found) => self.choose(app, found),
-            Err(SyncError::Said(words) | SyncError::Busy(words, _)) => self.problem = Some(words),
+            Err(SyncError::Said(words) | SyncError::Busy(words, _) | SyncError::Moved(words)) => {
+                self.problem = Some(words);
+            }
             Err(SyncError::Fault(why)) => {
                 self.problem = Some(format!("Signing in to {} did not finish: {why}", DRIVE.label));
             }
@@ -1281,6 +1287,9 @@ pub(super) fn describe(app: &App, r: &SyncReport) -> String {
     }
     if let Some(first) = r.unread.first() {
         parts.push(format!("{} waiting, as they cannot be read ({first})", r.unread.len()));
+    }
+    if !r.moved.is_empty() {
+        parts.push(format!("{} changed here meanwhile, for the next sync", r.moved.len()));
     }
     let with = if r.runs.is_empty() {
         " No other device has synced here yet.".to_string()

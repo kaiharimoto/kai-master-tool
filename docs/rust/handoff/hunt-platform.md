@@ -1,9 +1,18 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
-- **31 December, the next jobs** (`EARLY.md`). Two things on this branch, in commits of their own:
-  - **For the switch**: mistakes planted in `neue-store` (3,302 small ones, every file) and a test for each that mattered and nobody noticed. `neue-net`,
-    `neue-host` and `neue-runs` are next. And one mend, `2137ec4a98`, told to the lead: a store that goes away as sync asks for what two edits began from.
-  - **For after it, once no Kotlin app syncs**: [the merge of a sync](#the-merge-of-a-sync-its-design), its design first. Not to be joined with the first.
+- **Where this stands, 31 December** (the lead's ten lines; the last word is the newest commit of this branch):
+  1. **For after the switch, ready but for a yes**: B1475 (`2137ec4a98`, reviewer A: "reads right", its run to come), B1476 (`59e99c2cf4`, not read yet).
+  2. **Tests alone**: `neue-store`, 3,302 mistakes planted in every file, a test for each that mattered. No shipped line but a hook for tests in `adopt.rs`.
+  3. **In hand**: `neue-net`, 2,933 planted, 658 that a few tests missed asked again of all; then `neue-host` and `neue-runs`, which are not begun.
+  4. **The merge of a sync**: built, behind a gate that opens when every device's app knows it; [its design](#the-merge-of-a-sync-its-design) answers reviewer A's
+     six points. No yes yet. It joins last.
+  5. **What it does beside an app of 1.3.9**: nothing else than today, to the letter in 55,200 plays; Kotlin's own answers in the lanes stand as they are.
+  6. **For kai, when it joins, and nothing before**: may a device whose files were put back from a backup, without what it had agreed, lose what cannot be told from
+     its person taking it out? Recommended: yes, as today; Neue's own way back puts both back and loses nothing.
+  7. **Not run**: anything of this on Windows or a Mac; Kotlin's engine as one of the devices of a mixed play (the lanes and `play.sh` say the two are alike).
+  8. **Next step for whoever comes after**: reviewer A's answer on the design; then `tools/mistakes/pages.py` with `MISTAKES_CRATE=neue-host`.
+  9. Nothing here waits for a machine, a key or an account. Nothing is half joined: what is pushed builds and its tests pass, unless the commit says otherwise.
+  10. **The two are kept apart**: the merge is every commit whose subject says "for once no Kotlin app syncs", and the plays' tool; the rest may be joined without them.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
@@ -224,24 +233,56 @@ gave it anew and a wrong clock gives wrong.
 6. A device put back to an older copy of itself makes its own newer list one with what is here first, since its next list takes that one's place.
 7. A joined file is in the store and written down as this device's before it is put here (B906), as a deletion is since B907.
 
-**Beside an app of 1.3.9.** Nothing it reads is another: the field is new and it passes over it, and `seen` and `bases` are written as before. It hands on another
-device's version without the line, so each sync puts the line back from its own list or another. What it makes itself says only what it has seen; which of the known
-versions that is tells its place. Nothing is stored in a setting, a web, Prep or a deck.
+**When it begins.** Beside one device that does not know lines, everything is done exactly as today. A device's list says that its app knows them (`lines`), and
+the new way begins on the day every list in the store says so; one that says nothing, Kotlin's or an older Rust one, keeps it shut for all. Until then a device of ours
+only writes the lines down, which an app of 1.3.9 passes over, so that the past is told on the day it is asked. A device that is put away for good and never updated
+keeps it shut: its list has to be taken out of the store, and it is then as it is today, no worse.
 
-**What was played.** `tools/sync-clocks`' plays with two and three devices and every clock there is, two kinds added (a setting all may set, a guide's marks), each
-play once with the store going away at any request. Of 119,000 plays of seven kinds without a device put back, a play that loses something:
+The first form of this (`303348e1b2`) had no such gate. Beside an older engine it lost far less in all, and in 275, 176 or 74 plays something else. By kind (reviewer
+A's first question): without a device put back always a setting, back at its old value, but for four of a deck and four of Ai's voice, one version of several not kept;
+with one put back also a line of Ai's memory in 7 plays and a game of Prep's in 12. That is not a trade to make, so it is not made.
 
-| | All as now | All with this | One device as now, one or two with this |
+**What is said of one that was not asked**: a time past the year 9999 in somebody's list is passed over; every file's versions are looked up in a table made once a sync.
+
+**What was played** (`tools/sync-clocks/mixed.sh`: two and three devices, every clock there is, the store going away at any request in half of the syncs where it is cut;
+eight kinds, a setting that all may set and a guide's marks among them):
+
+| | All as now | One or two as now, the others with this | All with this |
 | --- | --- | --- | --- |
-| Syncs run to their end | 6,013 | 0 | 4,341 or 1,374, by which device |
-| Syncs cut off anywhere | 4,661 | 0 | 3,307 or 1,074 |
+| Loses something, of 119,000 plays without a device put back | 6,013 | the same plays, to the letter | 0 |
+| The same, cut off anywhere | 4,661 | the same, to the letter | 0 |
+
+"To the letter": what every device holds at the end is the same file, compared for 55,200 plays each with the desk, the tablet, or both on the older engine, whole and cut
+off. The older engine is the Rust one of `be93a77b00`. That Kotlin's does the same is held by the lane `sync-engine`: the gate shut, its 397 scripts pass again as they
+stand, with Kotlin's own answers, and so do the five other lanes of sync (1,333 cases, none differs). So nothing has to be rewritten there.
 
 Of 1,000 plays with one setting that every device sets, clocks agreeing, the last word is lost in 268, where it was 632: of two settings changed on one device and not
-sent, only the time of the later is known. With a device put back 2,910 of 42,000 lose something for 5,367: most are a backup's files put back without what was
-agreed, which cannot be told from the person taking out what came since; the rest a switch set there and back.
+sent, only the time of the later is known.
 
-**What is worse.** In a mixed pair 275 or 176 of the 119,000 plays lose something that they did not before, for 1,950 or 4,800 that no longer do. A device's list grows by some
-70 bytes for each version of a line. A merge may ask the store for more than one older content, and only where two edits met unseen.
+**With a device put back to an older copy of itself**, every one with this, 1,800 plays a kind: a game is lost in 292 for 324, a line of Ai's in 293 for 327, a guide's mark in
+291 for 306, a setting in 18 for 289, a switch in 84 for 292. Nearly all are a backup's files put back without what had been agreed, which cannot be told from the
+person taking out what came since. **Not nought**: in 3 of the plays a game and in 34 a mark is lost that was not before, each of them of that kind, and in 48 and 50 a game
+or a line that was taken out is back. Put back by the app's own way back, with what had been agreed, no game, line or mark is lost in any play.
 
-**Where it stands**: built, and `neue-core`'s sync tests pass with the five that waited for B901 and B906 no longer ignored; so do `neue-pages`' 147. **Still to do**: LATER
-22's third answer; the lanes `sync-engine` and `sync-plan`, which hold Kotlin's old answers and fail; the plays kept as a test; the bug list's rows.
+**The days on which devices update**, each at its own step in the middle of the tangle, so that some make one what others made the old way. Of 5,100 plays a kind:
+
+| All three update | Prep's games | Ai's memory | A setting | A switch | One that is not there | A guide's marks |
+| --- | --- | --- | --- | --- | --- | --- |
+| Lose something: as now, then with this | 0, 0 | 0, 0 | 585, 110 | 593, 183 | 678, 182 | 0, 0 |
+| What was taken out is back: as now, then with this | 17, 19 | 5, 10 | | | | 650, 202 |
+
+In 22, 34 and 7 of those plays a setting is at its old value that would not have been. It cannot be nought: two devices never learn in the same moment that both know. It is
+once, on the day of the update, and only for what two of them changed unseen of each other then. A device that goes back to an older app shuts the gate again; of
+its settings and switches some 120 of 15,300 plays then end otherwise than they would have.
+
+**What is worse.** A device's list grows by some 70 bytes for each version of a line, from the first day. A merge may ask the store for more than one older content, and only
+where two edits met unseen.
+
+**LATER 22** is in it too, and is not behind the gate, since it touches this device alone: what changed here while its newer version was on its way waits for the next sync,
+said in the sync's own line, and the rest goes on. Before, the whole sync ended there.
+
+**An older app that starts between two writes** (reviewer A's last): `join` says what it is about to put here with what stood there (`was`), as a deletion does since B1285.
+Kotlin's 1.3.9 reads that too and takes it back where what stood is there still. Only an app of before 1.3.9 would not, and one that was gone back to by hand.
+
+**Where it stands**: built whole, with its tests: `sync_apart` with the five that waited for B901 and B906, `sync_plays` (a few seeds of each play; that beside an app of
+before all goes as before; that no list loses a thing while the devices are updated), `neue-pages`' sync tests. Clippy is clean over every target of the crates touched. **To join**: after a yes, once no Kotlin app syncs, though with the gate the day matters less. **Then**: the bug list's rows.

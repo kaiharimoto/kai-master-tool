@@ -179,7 +179,12 @@ pub fn resume(
 
 /// What this device's own list has and what it agreed lacks, it said before it was put back to an older copy of itself. Its next list takes
 /// that one's place, so what nobody else has of it is made one with what is here first; the others' are there at the next sync still.
-fn own_first(manifests: &[Manifest], state: &Map<String, Version>, me: &str, latest: &mut HashMap<String, Version>) {
+pub(super) fn own_first(
+    manifests: &[Manifest],
+    state: &Map<String, Version>,
+    me: &str,
+    latest: &mut HashMap<String, Version>,
+) {
     let Some(own) = manifests.iter().rev().filter(|m| m.device == me).max_by_key(|m| m.at) else { return };
     let agreed: HashMap<&str, &Version> = state.0.iter().map(|(path, v)| (path.as_str(), v)).collect();
     for (path, said) in &own.items.0 {
@@ -224,6 +229,5 @@ pub fn peers(manifests: &[Manifest], state: &Map<String, Version>, me: &str) -> 
             latest.insert(path.clone(), other);
         }
     }
-    own_first(manifests, state, me, &mut latest);
     latest
 }

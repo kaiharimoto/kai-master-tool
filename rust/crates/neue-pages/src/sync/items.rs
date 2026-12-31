@@ -561,7 +561,7 @@ impl<'a> Items<'a> {
             let mut seen = self.seen.borrow_mut();
             seen.forget(path);
             seen.save();
-            SyncError::said(moved)
+            SyncError::Moved(moved.to_string())
         };
         if now.as_deref() != was {
             return Err(gone_on());

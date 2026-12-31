@@ -38,6 +38,8 @@ struct Device {
     now: Cell<i64>,
     /// The app ends as the next thing is deleted here: before it is, or after.
     falls: Cell<Option<bool>>,
+    /// It is an app of before, from now on.
+    before: Cell<bool>,
 }
 
 impl SyncStore for Device {
@@ -67,7 +69,7 @@ impl SyncStore for Device {
 
 impl SyncLocal for Device {
     fn app(&self) -> Option<&str> {
-        Some("1")
+        (!self.before.get()).then_some("1")
     }
     fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
         Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
@@ -116,6 +118,7 @@ impl Device {
         let (items, store) = Default::default();
         let state = RefCell::new(SyncState::new(&name.to_lowercase()));
         Self {
+            before: Cell::new(false),
             name,
             items,
             store,
@@ -183,6 +186,8 @@ impl Device {
         for (_, v) in list.items.0.iter_mut().chain(&mut state.items.0).filter(|(_, v)| v.device == device) {
             v.guide = None;
         }
+        self.before.set(true);
+        list.lines = None;
         self.state.replace(state);
         let text = encode(&list).expect("written");
         self.store.borrow_mut().insert(format!("devices/{device}.json"), text.into_bytes());
