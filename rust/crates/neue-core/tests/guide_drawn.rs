@@ -294,6 +294,13 @@ fn the_contents_have_the_headings_over_the_chapters() {
     assert!(order.is_sorted(), "{said:?}");
 }
 
+/// The layout measures each letter by itself, and so does a print. A browser that set some closer would leave the room it saved before the next
+/// bold word or link, up to twice a space.
+#[test]
+fn a_page_sets_its_letters_as_they_were_measured() {
+    assert!(page().contains("svg text{text-rendering:geometricPrecision;font-kerning:none}"));
+}
+
 /// Every letter that a font lacks is drawn as the same box, and copied as itself; a print with none is as it was.
 #[test]
 fn letters_a_font_lacks_are_each_copied_as_themselves() {
