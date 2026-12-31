@@ -414,6 +414,9 @@ mod tests {
         let all = entries(&root);
         let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
         assert_eq!(e.kind, crash_entry::CAUGHT);
+        assert_eq!((e.version.as_str(), e.session.as_str()), ("1.2.16", "2026-12-04 01:00:00"));
+        assert_eq!((e.system.as_str(), e.thread.as_str()), ("Neue Master Tool 1.2.16 \u{b7} Linux", "Test worker"));
+        assert!((now() - 60_000..=now()).contains(&e.at), "when it was: {}", e.at);
         assert_eq!(e.page, "Builder");
         assert_eq!(e.running, ["crew c1: t2 (writer) working"]);
         assert_eq!(e.log.len(), 200);
@@ -479,6 +482,10 @@ mod tests {
         assert_eq!(e.version, "1.2.15", "the version the log named, not this launch's");
         assert_eq!(e.session, "2026-12-04 01:00:00");
         assert!(e.log.iter().any(|l| l.contains("chapter 4")));
+        assert_eq!((e.system.as_str(), e.id.as_str()), ("sys", crash_fingerprint::unclean().id.as_str()));
+        assert_eq!(e.fingerprint, crash_fingerprint::unclean().key);
+        assert!(e.headline.starts_with("The launch of 2026-12-04 01:00:00 ended without"), "{}", e.headline);
+        assert!((now() - 60_000..=now()).contains(&e.at), "when it was seen: {}", e.at);
         // A run that closed owes nothing.
         let (_dir, other) = super::tests::root();
         let closed =
@@ -544,6 +551,51 @@ mod tests {
         assert!(kept.contains("OS: Windows"), "{kept}");
         assert!(!place.join("hs_err_pid4242.log").exists(), "moved, not copied");
         assert!(place.join("hs_err_pid7.log").exists(), "another program's report is left alone");
+    }
+
+    /// The environment goes whole, whatever its lines look like, and nothing else does.
+    #[test]
+    fn an_environment_is_taken_out_up_to_what_comes_after_it() {
+        let after = "Signal Handlers:\n   SIGSEGV: here\n";
+        for (env, rest) in [
+            ("ONE=made-up-key\nTWO=made-up: key\n  made-up: folded\nmade-up, folded again\n", after),
+            ("ONE=made-up-key\n", "\nSystem:\nA=b\n"),
+            ("ONE=made-up-key\n", " \t\nSystem: made here\n"),
+        ] {
+            let report = format!("# A crash\nKEPT=1\n\nEnvironment Variables:\n{env}{rest}");
+            let said = scrub(report.trim_end_matches('\n'));
+            assert_eq!(said, format!("# A crash\nKEPT=1\n\nEnvironment Variables: [taken out]\n{rest}"));
+        }
+    }
+
+    /// Nothing but a runtime's own report is read as one or taken away, and one that is kept already is not kept again.
+    #[test]
+    fn only_a_runtimes_own_report_is_taken_and_once() {
+        let (dir, root) = root();
+        let place: &Path = &dir.path().join("cwd");
+        fs::create_dir_all(place).expect("the working folder");
+        let report = "# Problematic frame:\n# C  [lamp.dll+0x1a]\njava_command: com.kaiharimoto.neue.MainKt\n";
+        let names = ["hs_err_pid1.log", "hs_err_pid1.txt", "notes about kaiharimoto.log", "hs_err_pid1.log.old"];
+        for name in names {
+            fs::write(place.join(name), report).expect("written");
+        }
+        let last =
+            crash_journal::last_run("2026-12-04 01:00:00  started \u{b7} x\n2026-12-04 02:00:00  closed \u{b7} y\n");
+        for _ in 0..2 {
+            at_launch(&root, last.as_ref(), "1.2.16", "sys", &[&Folder(place.to_path_buf())]);
+            let all = entries(&root);
+            let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+            assert_eq!((e.version.as_str(), e.system.as_str()), ("1.2.16", "sys"));
+            assert_eq!((e.session.as_str(), e.trace.as_str()), ("2026-12-04 01:00:00", scrub(report).as_str()));
+            assert!(e.headline.ends_with("its report is crashes/hs_err_pid1.log"), "{}", e.headline);
+            let print = crash_fingerprint::of_native(&scrub(report));
+            assert_eq!((&e.fingerprint, &e.id), (&print.key, &print.id));
+            for name in &names[1..] {
+                assert!(place.join(name).exists(), "{name} is left alone");
+            }
+            // One that could not be taken away the first time stands there still.
+            fs::write(place.join(names[0]), report).expect("written");
+        }
     }
 
     #[test]
