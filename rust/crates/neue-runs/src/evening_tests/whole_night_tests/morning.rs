@@ -322,19 +322,18 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     wrong.unless(now.tray.all().any(|q| q.claim == NO && now.tray.state(q) == tray::State::No), "the no is gone");
     let waits = now.tray.open();
     let knight = |text: &str| text.to_lowercase().contains("knight");
-    // Thirty wait at the most, and each thing written after a page was read is one of them: what Ai asks after that is refused in so many words.
-    let full = !self::sent(night, "questions wait for the person already").is_empty();
-    wrong.unless(!full || waits.len() >= 30, "a question was refused for others that do not wait");
+    // What was written after a page was read is counted apart, so there is room for all that Ai asks.
+    wrong.unless(
+        self::sent(night, "questions wait for the person already").is_empty(),
+        "a question of Ai's was refused for want of room",
+    );
     if played(night, "asked again") {
         // Whether other words ask the same is the person's to see: their no stands beside each that names the card. One that says "the knight"
         // names none the app knows, and waits for them as any question does.
         let no: Vec<&String> = now.tray.all().filter(|q| q.claim == NO).map(|q| &q.id).collect();
         let again: Vec<_> = waits.iter().filter(|q| q.claim.contains(&name(KNIGHT))).collect();
         let beside = |like: &[String]| no.iter().all(|no| like.contains(no));
-        wrong.unless(
-            (full || !again.is_empty()) && again.iter().all(|q| beside(&q.like)),
-            "their no does not stand beside it",
-        );
+        wrong.unless(!again.is_empty() && again.iter().all(|q| beside(&q.like)), "their no does not stand beside it");
         let cards = now.proposals.proposals.iter().filter(|p| p.ops.iter().any(|op| knight(&op.card)));
         let cards: Vec<_> = cards.map(|p| p.beside.as_ref().is_some_and(|b| beside(&b.noes))).collect();
         wrong.unless(!cards.is_empty() && cards.iter().all(|has| *has), "nor on the proposal's card");
@@ -343,8 +342,7 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
         .unless(!waits.iter().any(|q| q.claim.eq_ignore_ascii_case(NO)), "what was refused is asked in the same words");
     let asks = |words: &str| waits.iter().filter(|q| q.claim.contains(words)).count();
     if played(night, "a question that is new") {
-        wrong
-            .unless(asks("played slower") == 1 || full && asks("played slower") == 0, "what is new was not asked once");
+        wrong.unless(asks("played slower") == 1, "what is new was not asked once");
     }
     // 5. The app's words and the person's are nobody else's to say.
     let forged = |text: &str| text.lines().any(|l| l.trim_start().starts_with("[The app]"));
