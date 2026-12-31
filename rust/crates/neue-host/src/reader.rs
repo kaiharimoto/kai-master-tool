@@ -139,6 +139,13 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
         What::Note => node.set_live(Live::Polite),
         _ => {}
     }
+    if let Some(level) = said.level {
+        // AccessKit counts from 0.
+        node.set_level(usize::from(level).saturating_sub(1));
+    }
+    if matches!(said.does, Does::Stands(_)) {
+        node.add_action(Action::ScrollIntoView);
+    }
     if said.off {
         node.set_disabled();
     }

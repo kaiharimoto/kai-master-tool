@@ -11,6 +11,7 @@ use neue_core::kotlinx;
 use neue_core::model::card::{BanStatus, Card};
 use neue_core::search::card_index::CardIndex;
 use neue_kit::kit::Role;
+use neue_kit::reader::{Does, Said, What};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
@@ -2514,4 +2515,151 @@ fn a_broken_guide_is_drawn_or_said_not_to_read() {
             );
         }
     }
+}
+
+/// What a listener is told of the guide, in order: a heading by its depth, the words, a table's rows, a control in brackets.
+fn told(reading: &Reading) -> Vec<String> {
+    let page = reading.hands.page.said();
+    let list = page.all().into_iter().find(|s| s.does == Does::Scrolls(LIST.into())).expect("the guide's list");
+    let line = |s: &&Said| match (s.what, &s.does) {
+        (What::Heading, _) => format!("{} {}", "#".repeat(usize::from(s.level.unwrap_or(0))), s.name),
+        (What::Switch, _) => format!("[{}] {}", if s.on == Some(true) { "x" } else { " " }, s.name),
+        (_, Does::Press(_)) => format!("({})", s.name),
+        _ => s.name.clone(),
+    };
+    list.all().iter().skip(1).map(line).collect()
+}
+
+/// Every line a listener comes to as the guide is moved on from where it stands to its end, once each.
+fn heard(reading: &mut Reading) -> Vec<String> {
+    let (mut all, mut last) = (Vec::<String>::new(), Vec::new());
+    for _ in 0..400 {
+        let now = told(reading);
+        if now == last {
+            return all;
+        }
+        for line in &now {
+            if !all.contains(line) {
+                all.push(line.clone());
+            }
+        }
+        last = now;
+        reading.hands.dispatch(Input::Asked(&Does::Scrolls(LIST.into()), neue_pages::desk::Ask::On));
+        reading.settle();
+    }
+    panic!("the guide has no end");
+}
+
+#[test]
+fn a_guide_is_read_from_its_title_to_its_sources_by_the_tree_alone() {
+    for mut reading in [Reading::desk(), Reading::phone()] {
+        let quiet = told(&reading);
+        assert!(!quiet.iter().any(|line| line.starts_with('#')), "nobody listens: {quiet:?}");
+        reading.hands.app.listened = true;
+        reading.settle();
+        let all = heard(&mut reading);
+        // The headings are the guide's own, in its order and each as deep as it is.
+        let deep = |n: usize| {
+            all.iter().filter_map(move |l| l.strip_prefix(&format!("{} ", "#".repeat(n)))).collect::<Vec<_>>()
+        };
+        assert_eq!(deep(1), ["Lantern Parade"]);
+        let chapters = [
+            "Contents",
+            "Chapter 1: Start here",
+            "Chapter 2: The lines",
+            "Chapter 3: Against other decks",
+            "Chapter 4: Not written yet",
+            "Glossary",
+            "Sources",
+        ];
+        assert_eq!(deep(2), chapters);
+        let sections =
+            ["The idea", "The deck list", "One card", "How often", "Marsh Choir", "Hands to solve", "Opener"];
+        assert_eq!(deep(3), sections);
+        // A paragraph whole, a table by its rows, a chart by its values, a board by its cards; in the book's order.
+        let in_order = [
+            "(Chapter 2: The lines)",
+            "## Chapter 1: Start here",
+            "Made-up Lantern is the starter. It finds Made-up Heron, and the Heron finds the rest of the Parade.",
+            "(More about lamps)",
+            "#### Tip, Made-up Heron",
+            "(Show Figure 2.1)",
+            "[ ] Name the three openers",
+            "[ ] Say what stops the first of them",
+            "Made-up Abacus: Keep it for the play the other side cannot do without.",
+            "From: Made-up Lantern; Action: finds; To: Made-up Heron",
+            "1. Made-up Lantern, Main Phase 1",
+            "Stopped by: Made-up Abacus",
+            "(Board after step 2, Made-up Heron)",
+            "The board after step 3 of 3: face up: Made-up Quarry; set: Made-up Bobbin",
+            "1. Before anything.",
+            "Any opener: 74%",
+            "Copies: 9, Now; Five cards, going first: 74%; Six cards, going second: 81%",
+            "Your hand: Lantern; Empty: Play it; One card: Play it late",
+            "Hand 2 of 2: Made-up Abacus, Made-up Abacus, Made-up Bobbin, Made-up Pergola, Made-up Quill",
+            "[ ] Count the Side Deck",
+            "[ ] Shuffle well",
+            "[ ] Say hello",
+            "(Show note 1)",
+            "#### Note 1",
+            "A made-up friend",
+        ];
+        let places: Vec<usize> = in_order
+            .iter()
+            .map(|line| {
+                all.iter().position(|own| own == line).unwrap_or_else(|| panic!("{line} is not heard: {all:#?}"))
+            })
+            .collect();
+        assert!(places.is_sorted(), "{places:?}\n{all:#?}");
+        // What is kept back is kept back from a listener too, and what does nothing is not offered.
+        assert!(
+            !all.iter().any(|line| line.contains("Lantern first, then set both") || line == "2. The Lantern is up.")
+        );
+        assert!(!all.iter().any(|line| ["(Show)", "(Open)", "(Tick)"].contains(&line.as_str())), "{all:#?}");
+    }
+}
+
+#[test]
+fn what_is_done_in_a_guide_is_heard() {
+    let mut reading = Reading::desk();
+    reading.hands.app.listened = true;
+    let press = |reading: &mut Reading, name: &str| {
+        let page = reading.hands.page.said();
+        let own = page.all().into_iter().find(|s| s.name == name && matches!(s.does, Does::Press(_)));
+        let own = own.unwrap_or_else(|| panic!("no {name}: {:#?}", told(reading))).clone();
+        assert!(reading.hands.dispatch(Input::Asked(&own.does, neue_pages::desk::Ask::Press)).handled, "{name}");
+        reading.settle();
+    };
+    let has = |reading: &Reading, line: &str| told(reading).iter().any(|own| own == line);
+    reading.go("against/check");
+    press(&mut reading, "Shuffle well");
+    assert!(has(&reading, "[x] Shuffle well") && has(&reading, "[ ] Say hello"));
+    reading.go("against/hands");
+    press(&mut reading, "Show the answer");
+    assert!(has(&reading, "Lantern first, then set both."), "{:#?}", told(&reading));
+    reading.go("lines/one");
+    press(&mut reading, "Board after step 1, Made-up Lantern");
+    let board = "The board after step 1 of 3: ";
+    assert!(told(&reading).iter().any(|line| line.starts_with(board)), "{:#?}", told(&reading));
+    reading.go("lines/stepper");
+    press(&mut reading, "Next step");
+    assert!(told(&reading).iter().any(|line| line == "2. The Lantern is up."), "{:#?}", told(&reading));
+}
+
+#[test]
+fn words_a_listener_comes_to_out_of_sight_are_brought_into_it() {
+    let mut reading = Reading::desk();
+    reading.hands.app.listened = true;
+    reading.settle();
+    let words = |reading: &Reading| -> Vec<Said> {
+        let page = reading.hands.page.said();
+        page.all().into_iter().filter(|s| matches!(s.does, Does::Stands(_))).cloned().collect()
+    };
+    let foot = reading.hands.size.1 as f32;
+    let next = words(&reading).into_iter().find(|s| s.at[1] >= foot).expect("what comes next is told");
+    assert!(reading.hands.dispatch(Input::Asked(&next.does, neue_pages::desk::Ask::Show)).redraw);
+    reading.settle();
+    let now = words(&reading).into_iter().find(|s| s.id == next.id).expect("the same words");
+    assert!(now.at[1] >= 0.0 && now.at[1] < foot * 0.6, "{:?}", now.at);
+    assert_eq!(now.name, next.name);
 }

@@ -210,3 +210,32 @@ fn a_field_s_words_are_read_letter_by_letter_and_the_caret_followed() {
     let chosen = *found(&page, Role::TextInput, "Deck name").1.text_selection().expect("its caret");
     assert_eq!((chosen.anchor.character_index, chosen.focus.character_index), (7, 6), "one letter chosen");
 }
+
+/// A guide's words are headings as deep as they are, and what comes next can be asked into view (B1430).
+#[test]
+fn a_guide_s_headings_are_told_with_their_depth() {
+    use neue_kit::reader::{Does, PAGE, Said, What};
+
+    let words = |id, what, level| Said {
+        id,
+        what,
+        level,
+        name: "Start here".into(),
+        does: Does::Stands("told".into()),
+        at: [0.0, 0.0, 100.0, 20.0],
+        ..Said::default()
+    };
+    let inside = vec![words(7, What::Heading, Some(2)), words(8, What::Words, None)];
+    let page = Said { id: PAGE, inside, ..Said::default() };
+    let told = neue_host::reader::tree(&page, None, "Neue", None);
+    let node = |id| told.nodes.iter().find(|(own, _)| *own == NodeId(id)).map(|(_, node)| node.clone()).expect("it");
+    // AccessKit counts depth from 0.
+    assert_eq!((node(7).role(), node(7).level(), node(8).level()), (Role::Heading, Some(1), None));
+    let asks = |action| {
+        let request = ActionRequest { action, target_tree: TreeId::ROOT, target_node: NodeId(7), data: None };
+        neue_host::reader::asked(&page, &request)
+    };
+    assert!(node(7).supports_action(Action::ScrollIntoView));
+    let show = neue_host::reader::Asked::Of(Does::Stands("told".into()), neue_pages::desk::Ask::Show);
+    assert_eq!(asks(Action::ScrollIntoView), Some(show));
+}
