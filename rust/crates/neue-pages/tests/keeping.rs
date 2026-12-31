@@ -1256,6 +1256,26 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
     assert_eq!(opens(&[], true), "");
 }
 
+/// A deck's groups that do not read are said this once, so the first start's own words stand beside them, and a crash's with its
+/// press (B1525).
+#[test]
+fn what_is_said_once_is_not_covered_by_what_else_a_start_says() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.keep("d1", "Lantern Parade", &[0], None);
+    let app = &mut window.hands.app;
+    let sql = "UPDATE deckEntity SET extendedJson = '{\"groups\":'";
+    app.library.as_ref().expect("a library").execute(sql, []).expect("written");
+    neue_pages::library::set_aside(app);
+    backups::began(app, &start::Began::Gone);
+    let words = app.notes.said().expect("said").words();
+    assert!(words.contains(" The file with your decks is not in the data folder"), "{words}");
+    app.notes.beside(Note::new("It closed after an error.").with("Copy report", |_| ()).lasting(20_000));
+    let said = app.notes.said().expect("said");
+    let words = said.words();
+    assert!(words.starts_with("The groups and siding of \u{201c}Lantern Parade\u{201d} could not be read."), "{words}");
+    assert!(words.ends_with(" It closed after an error.") && said.acts() && said.lasts() == 30_000, "{words}");
+}
+
 /// The page Decks leaves a web's decks to Format: told of five decks and shown two, somebody took the other three for lost.
 #[test]
 fn the_first_start_says_which_decks_the_page_does_not_show() {

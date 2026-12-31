@@ -811,7 +811,8 @@ fn the_search_and_what_it_finds_are_walked_by_the_keys() {
         window.hands.dispatch(Input::Key(key, with_ctrl, false, false));
         assert_eq!(window.hands.shell.field(&window.hands.app), Some(""), "{key}");
         window.key("escape");
-        assert_eq!(window.hands.shell.field(&window.hands.app), Some(""), "Esc has nothing to put away");
+        assert_eq!(window.hands.shell.field(&window.hands.app), None, "Esc lets go of it, as of every field");
+        window.hands.dispatch(Input::Key(key, with_ctrl, false, false));
         window.click_at((1500.0, 1000.0), Button::Primary);
         assert_eq!(window.hands.shell.field(&window.hands.app), None, "a press on the page lets go of it");
     }
@@ -1200,4 +1201,36 @@ fn the_keys_named_are_all_there_are_and_as_the_keyboard_has_them() {
     );
     turn(&mut window, SettingsTopic::Teaching);
     assert!(window.mentions("Ctrl Shift .") && !window.mentions("PERIOD"), "{:?}", window.said());
+}
+
+/// What a field keeps as it is left (`onFocusChange`), however it is left.
+#[test]
+fn a_field_left_by_esc_by_tab_or_with_the_page_keeps_what_was_typed() {
+    for leaves in ["escape", "tab", "1"] {
+        for (topic, name) in [
+            (SettingsTopic::Lounge, "settings:lounge:address"),
+            (SettingsTopic::Runs, "settings:lab:run"),
+            (SettingsTopic::Sync, "settings:sync:name"),
+        ] {
+            let mut window = desk();
+            window.hands.app.update_settings(|s| s.sync.service = "folder".into());
+            window.settled();
+            turn(&mut window, topic);
+            reach(&mut window, name, DETAIL);
+            window.click(name);
+            ctrl(&mut window, "a");
+            window.typed("12");
+            assert_eq!(window.hands.shell.field(&window.hands.app), Some("12"));
+            window.hands.dispatch(Input::Key(leaves, leaves == "1", false, false));
+            window.settled();
+            let settings = window.hands.app.settings();
+            match topic {
+                SettingsTopic::Lounge => assert_eq!(settings.lounge.address, "12", "{leaves}"),
+                SettingsTopic::Runs => assert_eq!(settings.lab.run_tokens, 12_000_000, "{leaves}"),
+                // Renamed by its button or by Enter alone.
+                _ => assert_eq!(settings.sync.device_name, "", "{leaves}"),
+            }
+            assert_ne!(window.hands.shell.field(&window.hands.app), Some("12"), "{name} let go of by {leaves}");
+        }
+    }
 }

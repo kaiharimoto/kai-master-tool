@@ -208,6 +208,15 @@ impl Settings {
         app.says(&format!("{}. {}", found.topic.title(), found.label));
     }
 
+    /// Whichever field has the keys lets go of them, and what is kept as it is left is kept (`onFocusChange`). Whether one had.
+    fn lets_go(&mut self, app: &mut App) -> bool {
+        self.writing.take().is_some()
+            | self.forms.let_go(app)
+            | lab::lets_go(app)
+            | lounge::lets_go(app)
+            | running::lets_go(app)
+    }
+
     /// Whether there is anything of the navigator's to put away (`hasBack`).
     fn has_back(&self) -> bool {
         self.picking || self.opened.is_some() || self.searching()
@@ -383,14 +392,7 @@ impl Page for Settings {
                 outcome
             }
             // A press on the page itself lets go of the field with the keys.
-            Input::Pressed(_, _, Button::Primary, _) => {
-                let was = self.writing.take().is_some()
-                    | self.forms.let_go(app)
-                    | lab::lets_go(app)
-                    | lounge::lets_go(app)
-                    | running::lets_go(app);
-                Outcome { redraw: was, ..Outcome::default() }
-            }
+            Input::Pressed(_, _, Button::Primary, _) => Outcome { redraw: self.lets_go(app), ..Outcome::default() },
             _ => Outcome::default(),
         }
     }
@@ -436,26 +438,22 @@ impl Page for Settings {
         lab::field(app).or_else(|| lounge::field(app)).or_else(|| running::field(app)).or_else(written)
     }
 
-    fn unwinds(&self, _app: &App, flags: &mut BackFlags) {
+    fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         flags.settings_navigation = self.has_back();
+        flags.focus = self.field(app).is_some();
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
             Unwind::SettingsNavigation => self.back(app),
-            Unwind::Focus => {
-                self.writing = None;
-                self.forms.let_go(app);
-            }
+            Unwind::Focus => _ = self.lets_go(app),
             _ => {}
         }
     }
 
     fn close(&mut self, app: &mut App) {
         crate::remote::left(app);
-        lab::lets_go(app);
-        running::lets_go(app);
-        self.forms.let_go(app);
+        self.lets_go(app);
         self.forms = Forms::default();
     }
 
