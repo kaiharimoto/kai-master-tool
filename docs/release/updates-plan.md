@@ -41,7 +41,7 @@ What it stores anew:
 | Files of their own under `ai/`: `goals`, `rules`, `questions`, `nights`, `remembered`, `better/skills` | Neither opens them. Both carry them in a sync and a backup, as they are. A deck deleted there leaves them behind |
 | `ai/chapters/*`, `ai/better/device.json`: this device's own | **Neither knows that they are private**: see below |
 | `ai/run/*`, `ai/swarm/*/day-stop.json`, `duel/net/current.json`, `lounge/rooms/*` | On the device alone. The duel of a table that was cut off cannot be gone on with there |
-| A field more in a proposal (`beside`), a duel's record (`byHand`) and a version of the search (`pairing`) | Read past. Lost where that app saves the file again; nothing rests on it but a note on a card and a count |
+| A field more in a proposal (`beside`), a duel's record (`byHand`), a version of the search (`pairing`) and a guest of the Lounge (`at`, their last visit) | Read past. Lost where that app saves the file again; what rests on them is a note on a card, two counts and a date |
 
 - **On Android there is no way back** from it either: only a higher number.
 - Devices on 2.0.0 and on it may sync with each other. A phone still on 2.0.0 does not show what a newer desk asks for a yes or no on; that waits at the desk.
@@ -62,6 +62,8 @@ What it stores anew:
 Rust app's own button. `app/` is the same on the joined tree as on the week's commit, so this holds until `after-the-switch.sh`. Then a Rust release has to be above 2.0.1.
 
 **Tried here on 31 December, with made-up data**: 1.3.9's own code (`7997d5ae3`) wrote one of every store, the joined tree (`3903b9609f`) opened and changed each, and 1.3.9 read them all back, with nothing lost (`kotlin-stores.sh neue-v1.3.9`, run in the joined tree).
+The week's app (`fc173d07f9`) and the joined tree opened what the other had left as well, in both orders, with a key in every document that no version knows, and without: no file, deck, setting or key of theirs was gone but the last visit above,
+and every step that was not done already went through. Five steps of thirteen stop at a thing the other had done ("That is already remembered"), and what comes after it in that step was not asked. The new files of the joined tree's own were not in that folder.
 
 ## Two things that break on the day of 2.0.0
 
