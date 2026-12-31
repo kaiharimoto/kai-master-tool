@@ -6,6 +6,9 @@
 two computers with copies of their own, so the file for each computer and a backup on this one come with the opening, and not after it (critic A). A school or a company chooses such a folder for the person (Folder Redirection of AppData), and
 Kotlin opens it. A refusal protects nothing they have: it is an app without their decks. The preview goes on refusing.
 
+**Decided by the lead, 31 December 2026**: Neue opens there only when the lock is held, and is asked for again before the first write after any cut; when a file there says which computer has it open and since
+when, so that another is told that name and opens nothing; and when a backup on this computer was made at that opening. All of it comes with the opening, or none.
+
 ## Today
 
 - `lexical.rs` refuses `\\server\share` and `\\?\UNC\...`. A mapped drive (`Z:`) is refused too, for its real path is the second (read). On Linux and a Mac a mounted share is a plain path, and is
