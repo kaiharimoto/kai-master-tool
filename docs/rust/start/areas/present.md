@@ -38,7 +38,8 @@ what it made and leaves what a hand changed. What it needs of the app is gathere
 ## Add something to a show or to a take
 
 1. A key while presenting lives in `DeskScope::Presenting` ([add a key](builder.md#add-a-key)); none of a show's has a palette row. What it does: `run` in `pages/present/show.rs`, and for a take in `recording.rs`.
-2. A word in the bar: `bar` and `chose` in `recording.rs`. The bar stands on an upright phone too, where its words wrap. What a click, a
+2. A word in the bar: `bar` and `chose` in `recording.rs`. The bar stands on an upright phone too, where one more word
+   does not fit in its line: let the words go on below. What a click, a
    right-click and a held finger do on the bar's light is a row of `neue-core/src/input/present_input.rs`.
 3. What a take has to remember is an event in `neue-core/src/present/record/take.rs`, written by `take_log.rs`. An older app passes over a
    kind it does not know, so the video must still make sense there.

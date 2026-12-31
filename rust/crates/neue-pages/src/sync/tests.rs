@@ -360,6 +360,27 @@ fn what_is_this_devices_own_never_leaves_it() {
     assert!(!everything.windows(planted.len()).any(|part| part == planted.as_bytes()), "it left the device");
 }
 
+/// Nor does it come from one, by the name the app gives it or by another that a disk may take for it.
+#[test]
+fn what_is_this_devices_own_never_comes_to_it() {
+    let own = ["ai/run/x", "ai/remote/x", "ai/crews/c/x", "ai/swarm/s/x", "ai/courses/c/x", "duel/current.json"];
+    let spelt = own.map(|path| {
+        let (folder, rest) = path.split_once('/').expect("in a folder");
+        format!("{folder}/{}{}", rest[..1].to_uppercase(), &rest[1..])
+    });
+    let pair = Pair::new();
+    let items: Vec<(&str, &str)> =
+        own.iter().copied().chain(spelt.iter().map(String::as_str)).map(|path| (path, "made up")).collect();
+    newer(&pair, &[&items[..], &[("ai/MEMORY.md", "- kept")]].concat());
+    for _ in 0..3 {
+        pair.sync(&pair.desk);
+    }
+    for (path, _) in items {
+        assert_eq!(pair.desk.read(path), None, "{path}");
+    }
+    assert_eq!(pair.desk.read("ai/MEMORY.md").as_deref(), Some("- kept"));
+}
+
 /// What one device does before it syncs.
 type Deed = fn(&Device);
 
