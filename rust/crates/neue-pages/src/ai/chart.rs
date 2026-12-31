@@ -299,9 +299,9 @@ mod tests {
 
     #[test]
     fn a_chart_of_several_says_whose_each_value_is_and_one_alone_does_not() {
-        let two = r#"{"type":"bar","labels":["9","12"],"series":[{"name":"First","values":[78,88]},{"values":[83]}],"unit":"%"}"#;
+        let two = r#"{"type":"bar","labels":["9","12"],"series":[{"name":"First","values":[78,88]},{"values":[83,91]}],"unit":"%"}"#;
         let two = chat_chart::parse(two).expect("a chart");
-        assert_eq!(said(&two), "Chart. 9: First 78%, series 2 83%; 12: First 88%");
+        assert_eq!(said(&two), "Chart. 9: First 78%, series 2 83%; 12: First 88%, series 2 91%");
         let one = chat_chart::parse(r#"{"labels":["9"],"series":[{"name":"Alone","values":[3]}]}"#).expect("a chart");
         assert_eq!(said(&one), "Chart. 9: 3");
     }
