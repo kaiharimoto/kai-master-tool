@@ -1018,12 +1018,14 @@ pub fn connect(app: &mut App, url: &str, user: &str, word: &str) {
     app.with(|centre: &mut SyncCenter, app| {
         let Some(ways) = centre.ways.clone().filter(|_| !centre.connecting) else { return };
         (centre.connecting, centre.refused) = (true, None);
+        let switched = app.folder.as_ref().is_some_and(DataRoot::taken);
         centre.begin(app, "sync's connection", move || {
             let tried = || -> Result<(), String> {
                 let http = ways.web_dav(&url)?;
                 let store = WebDavStore::new(&*http, &url, &user, &word, "WebDAV");
-                // Looked at before anything is made there.
-                OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| untried(why).to_string())
+                // The preview looks before anything is made there: the app itself joins the devices that sync there already.
+                let met = if switched { Ok(()) } else { OwnPlace::met(&store).map(drop) };
+                met.and_then(|()| store.test()).map_err(|why| untried(why).to_string())
             };
             let done = tried();
             let found = move |sync: &mut SyncPrefs| {

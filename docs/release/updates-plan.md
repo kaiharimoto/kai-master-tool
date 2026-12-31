@@ -75,3 +75,6 @@ and every step that was not done already went through. Five steps of thirteen st
 
 - The three publishing steps, and an update from GitHub's real 2.0.0: they need the release. Steps 2 and 3 above are their first time.
 - The app's own packages, Rust over Rust, on a Mac and on Linux: the walk uses the preview's. On both the app is replaced whole, and the switch trial does that with the real ones from Kotlin's.
+
+**The first version after 2.0.0 has the mend of B1531 and adds no setting.** 2.0.0 keeps nothing of what is changed in a document that holds a key it does not know. So a
+setting, or a field in webs, Prep or decks, is added only once every device of the person's has the version with that mend; the 30 days of the way back are longer than that anyway.
