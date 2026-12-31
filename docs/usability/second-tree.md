@@ -1,9 +1,9 @@
-# Three changes for the second tree, before and after
+# Five changes for the second tree, before and after
 
-For kai to see before the second tree joins. All three were approved and tried before; they are laid anew on the joined tree (`3903b9609f`). **No question goes
+For kai to see before the second tree joins. All five were approved and tried before; they are laid anew on the joined tree (`3903b9609f`). **No question goes
 with them.** The cards are made up.
 
-The same evening as [this afternoon's](strangers-on-the-joined-tree.md) was played again at a desk by somebody new: the setup, a friend's list, some opening hands, a regional, three practice
+The first three were met by a stranger again. The same evening as [this afternoon's](strangers-on-the-joined-tree.md) was played again at a desk by somebody new: the setup, a friend's list, some opening hands, a regional, three practice
 games, a list for the judge, and dark. *Strangers* are agents given only the picture of the screen, a hand and a goal. They are no count of people.
 
 | | Without them | With them |
@@ -38,6 +38,24 @@ On a phone the press at the top that leads to the odds stays as kai approved it;
 *New hand* deals again in one press, and the hands before it are kept as they were left.
 
 ![One hand and no way to the next; now New hand, Previous hand and Next hand](second-tree/hand.png)
+
+*New* here: the press *New hand* in the bar of a table for one, and *Previous hand* and *Next hand* beside it from the second hand on.
+
+## A guide by hand
+
+*New* here: a guide can be begun without Ai, with *Write it myself*, and a paragraph or a chapter of one's own is added where one reads. *Share* is a word on the page, and offers three ways: a file that opens in
+any browser, a PDF, and a link on one's own site. Under them it says that notes and highlights stay at home, whichever one takes. Until now a guide began with Ai or not at all.
+
+![Ai alone could begin a guide; now one can be written by hand, or by Ai](second-tree/guide.png)
+
+## Ai set up by who you are
+
+*New* here: the first page asks which of four one is, and says of each what it costs; the free one stands first, and the age under the four. The steps after it are fewer: the name, the model and what it may do
+are taken as most people take them, and changed in Settings. The figure in Ai's panel that counted what it reads says *Cost…*, and opens what the talk has cost, in money where the service names its prices.
+
+![It asked for a name first, and then which of many services; now it asks who one is](second-tree/ai.png)
+
+This one was **not** played again by a stranger today. In December a deck was mended with it in 3 presses where it was 28, and one could ask for nothing after 9 where it was 15.
 
 ## What the new stranger met, and what came of it
 
