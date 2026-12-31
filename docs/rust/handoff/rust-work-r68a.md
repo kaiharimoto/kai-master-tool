@@ -866,3 +866,7 @@ Not run: `day_five.py` with a Kotlin device. Beside one of the old app the first
 
 **20:20 UTC**: critic A's yes to a89befdf0f, cf61a4e7ec and 03a254ab9f. Its *not yet* to df1f0a32ac is mended by the commit before this one: the trainer's five files may name a world in one way alone, to read
 where its Python is. The branch's tree is the joined one again; the two for 1.90.3 are taken by their hashes.
+
+**20:35 UTC**: critic A's yes to 4560e231d9, and with it to df1f0a32ac (never that one alone). rel-security's yes to a89befdf0f by reading, with one thing before it joins, which is the commit before this
+one: a model that reads the web by itself is refused where the present one does not. hunt/platform's yes to B1599 and B1600. For later, small: `rustix::fs::fsync` in `neue_profile::settled` does not ask
+again after EINTR, as `sync_all` does.
