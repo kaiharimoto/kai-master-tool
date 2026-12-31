@@ -126,4 +126,18 @@ mod tests {
     fn windows_answers_what_it_is_asked() {
         assert_eq!(windows(&asks(1_000_000_000_000)).as_deref().map(neue_core::kotlin::trim), Some(""));
     }
+
+    /// A shutdown asked for a moment ago and called off again is in Windows' own log, and a run that wrote its last line then was ended
+    /// by it. For a machine that somebody set to shut down first: `shutdown /r /t 3600`, then `shutdown /a`.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "a shutdown is to be asked for first"]
+    fn windows_says_that_a_shutdown_was_asked_for() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a clock").as_millis();
+        let now = i64::try_from(now).expect("a time");
+        // A line a minute: the last one was written a while before.
+        let last = |before: i64| run(false, &format!("{}  memory", log::stamp(now - before)));
+        assert!(ended(&last(60_000)), "Windows' log has no shutdown in the last two minutes");
+        assert!(!ended(&last(24 * 3_600_000 * 365 * 20)), "twenty years ago nobody asked for one");
+    }
 }
