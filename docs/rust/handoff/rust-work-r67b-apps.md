@@ -56,17 +56,19 @@ below.
 - **LATER 77**, a setting changed by an action of Claude's at the desk: held by the 30-day law now, its form critic A's yes with three
   changes, all built. Whatever an action does goes through one function (`tools::under_law`, round the whole of the operator's
   `run_action`): what moved of the settings is put to the law, and goes back whole where one of them is the person's. What stands is
-  written down as Claude's before it is said to be done, or goes back too. No list of actions; two *places* are named that are no decision
-  (`tools::PLACES`: Ai's panel, the World that is open). Ai's own `run_action` by Claude's hand points at desk_action for all but a look.
+  written down as Claude's before it is said to be done, or goes back too. No list of actions; three *places* are named that are no decision
+  (`tools::PLACES`: Ai's panel, the World and the presentation that are open). Ai's own `run_action` by Claude's hand points at desk_action for all but a look.
   - *What Claude will notice*: a pane, the zoom or the theme the person moved after Claude is theirs for thirty days.
   - *A list of cards is one setting*, as in desk_set_prefs: Claude adds a card, the person adds another, Claude's next is refused.
   - *With r68a's palette rows* (`04d84391fb`, `9fe9dbae21`): `run_command` is called inside `acted`, so the law stands round it. If git
     asks, their new lines go into `acted`, not into `run_action`. `whatever_claude_does_is_held_by_what_it_moves` holds a deed as such a row.
-  - *Outside it*: other tools of Ai's change a setting on the way and ask no law, `present_edit` one of Present's.
+- **LATER 80**, the same round Ai's tools when Claude calls them (desk_ai_tool): 77's function stands round every piece of a call that runs in
+  the window (`tools::guarded`: at once, after a wait, as it writes, once somebody said). set_setting is written down there too, and still asks
+  before it asks anybody. The answer says what is put back and gives what the tool found; the call is an error, so Claude sees it.
+  - *What Claude will notice*: a tool that works on a list of cards, or shows the pool, is told no once the person changed that after Claude.
 - **A host's name with a mark in it** (reviewer B): a host who typed an apostrophe or a sign of wonder was not let into their own Lounge.
   What no name there may have is left out of it now, as the field is left and as they come in (`hosts_name::fitting`).
-- **Next.** Critic A's word on LATER 77 as built. Then LATER 80: the same law round Ai's other tools that change a setting on the way
-  when Claude calls them (`present_edit` one of Present's), in one place with 77's if one can hold both.
+- **Next.** A reader's word on LATER 80 and on the host's name with a mark in it. LATER 77 has critic A's yes. Nothing else is in hand.
 
 # R6.7b, the command-line apps and the app's own MCP server
 
