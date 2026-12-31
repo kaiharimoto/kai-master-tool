@@ -729,4 +729,11 @@ fn the_amount_a_day_is_changed_in_settings() {
     w.click("ai:campaign:day");
     w.click("ai:campaign:day-save");
     assert_eq!(asked(&mut w, &acts), ["campaign a stops at None"]);
+    // One that does not read is said to be so where it is set again: it is not off.
+    w.click("settings:swarm:day:b");
+    assert!(
+        w.says("What Torn may spend a day")
+            && w.mentions("could not be read, so nothing is asked for it. Set it again. Off")
+    );
+    w.click("ai:campaign:day-cancel");
 }

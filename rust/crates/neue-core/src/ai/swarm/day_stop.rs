@@ -19,6 +19,7 @@ use crate::kotlinx_class;
 pub const FILE: &str = "day-stop.json";
 /// The line of a campaign's log that says it stopped for the day. No app takes it for a change of the campaign's state.
 pub const SAID: &str = "day-stopped";
+const TOMORROW: &str = ": it goes on by itself tomorrow";
 /// Said of a file that does not read.
 pub const UNREADABLE: &str =
     "The amount a day at which this campaign stops could not be read, so nothing is asked for it. Set it again.";
@@ -90,19 +91,22 @@ impl DayStop {
         all.strip_suffix(".00").map_or_else(|| all.clone(), str::to_string)
     }
 
-    /// What is said of it beside the day's spending.
+    /// What is said of it beside the day's spending. A `paused` campaign goes on when the person says so, and not by itself.
     #[must_use]
-    pub fn words(self, reached: bool) -> String {
-        if reached {
-            format!("Stopped for today at {}: it goes on by itself tomorrow", self.amount())
-        } else {
-            format!("Stops for the day at {}", self.amount())
+    pub fn words(self, reached: bool, paused: bool) -> String {
+        let amount = self.amount();
+        match (reached, paused) {
+            (true, false) => format!("Stopped for today at {amount}{TOMORROW}"),
+            (true, true) => format!("Stopped for today at {amount}"),
+            (false, _) => format!("Stops for the day at {amount}"),
         }
     }
 }
 
-/// Whether `log` has `words` for the day `today` already: they are told once, and again where another amount was set and reached.
+/// Whether `log` has `words` for the day `today` already, paused or not: they are told once, and again where another amount was set and
+/// reached.
 #[must_use]
 pub fn is_said(log: &[CampaignEntry], words: &str, today: &dyn Fn(i64) -> bool) -> bool {
-    log.iter().rev().any(|e| e.kind == SAID && e.why == words && today(e.at))
+    let bare = |words: &str| words.trim_end_matches('.').trim_end_matches(TOMORROW).to_string();
+    log.iter().rev().any(|e| e.kind == SAID && bare(&e.why) == bare(words) && today(e.at))
 }
