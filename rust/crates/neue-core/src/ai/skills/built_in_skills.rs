@@ -35,7 +35,8 @@ const APP_CONTROL: &str = r#"# Driving the app
 - A web is the field at one event. `create_web`, then `add_deck_to_web` for each deck (from the library, or
   from a decklist), with `share` in percent and `mine: true` for the person's own deck.
 - A siding plan: `set_siding_plan` for one deck against one web deck, per turn (first / second), cards out
-  of main or extra, cards in from the side deck, and why. Out and in should balance (40 stays 40).
+  of main or extra, cards in from the side deck, and why. As many in as out, only what the deck holds: one that could not be played is not saved.
+  Where a plan stands for that turn the person is asked before it changes.
 
 ## Settings and everything else
 - `get_settings` lists every setting with what it means; `set_setting` changes one.
@@ -165,11 +166,12 @@ const SIDING: &str = r#"# Siding plans
 - Take out, in order: cards that are dead in the matchup (a hand trap that has no target, a floodgate that does
   not touch them), then your weakest non-engine, then — rarely — a copy of an engine piece. Never cut starters
   to fit side cards unless the deck is overloaded.
-- Bring in only what the side deck holds. Keep the count even (in = out) so the deck stays at its size.
+- Bring in only what the side deck holds. As many in as out, or the plan is not saved.
 - Know their choke points and your own: side what beats their key card, and cut what their deck blanks.
 - Write the why in one sentence the person will remember at the table ("Their turn one is all Special Summons:
   Droll does nothing, Veiler stops Diabellstar").
-- `get_siding` shows what is there; `set_siding_plan` replaces one turn's plan."#;
+- `get_siding` shows what is there; `set_siding_plan` writes one turn's plan. Where one stands already it asks the person,
+  who sees both, and nothing changes until their yes."#;
 
 /// A phase, a name, a description and a body.
 type Shipped = (i32, &'static str, &'static str, String);
