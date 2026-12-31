@@ -204,8 +204,8 @@
   phone's own microphone switch.
 - **`hunt/platform` again**: yes to B1502 (`c3a99d4fd4`), the two mends on B1476 (`8ac5e68b70`, `b092dac73d`) and the tests of `neue-runs` (`b31126b7a5`),
   run at the last of them: all of `neue-runs`, the library of `neue-store`, clippy.
-- **B1516** (`d2b1eaa922`, the takes' walk, an app put away): not yet. The upper end follows the app's own letting go, so an app that records
-  on for five seconds out of sight passes on all seven kept logs, where the old bound fell. Told the lead, with a mend that measures from the
-  moment Android put the app away; my yes stands for exactly that mend once Android 13, 14 and 16 are green with it.
+- **B1516** (the takes' walk, an app put away): no to `d2b1eaa922`, whose upper end followed the app's own letting go, so that an app recording on
+  for five seconds out of sight passed. Yes to `0ad82a169d`, which measures from the moment Android put the app away: on seven kept logs the real
+  takes hold, and every planted fault and missing line falls. It counts once run 52981813419 is green on Android 13, 14 and 16.
 - **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
