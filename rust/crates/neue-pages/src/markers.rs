@@ -146,7 +146,7 @@ struct Strip {
 }
 
 /// A group's name on its tab: where its words are drawn from, the width they are laid out in, and how.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Tab {
     at: (f32, f32),
     width: f32,
@@ -154,24 +154,12 @@ struct Tab {
 }
 
 /// One group's marks: its colour, the strips round its pieces, and its tab.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Marks {
     colour: Color,
     strips: Vec<Strip>,
     tab: Option<(Strip, Tab)>,
     seen: f32,
-}
-
-/// Everything a group's marks are drawn by, but for the kit they were made with.
-type MarksMade = (Color, f32, Vec<Strip>, Option<(Strip, (f32, f32), f32, String, TypeRole, Color, f32)>);
-
-impl Marks {
-    fn made(&self) -> MarksMade {
-        let tab = self.tab.as_ref().map(|(strip, Tab { at, width, words })| {
-            (*strip, *at, *width, words.text.clone(), words.role.clone(), words.colour, words.density)
-        });
-        (self.colour, self.seen, self.strips.clone(), tab)
-    }
 }
 
 /// What a section's outlines are drawn from (`drawPieces`' parameters).
@@ -246,11 +234,10 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
         let seen = if o.alone.is_some_and(|alone| alone != key) { COVERED } else { 1.0 };
         groups.push(Marks { colour, strips, tab, seen });
     }
-    let made: Vec<_> = groups.iter().map(Marks::made).collect();
-    let draws = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    Some(Painter::made((frame, groups), |canvas, bounds, &(frame, ref groups)| {
         let (ox, oy) = (bounds.x as f32, bounds.y as f32);
         let (w, h) = (bounds.width as f32, bounds.height as f32);
-        for group in &groups {
+        for group in groups {
             // `saveLayer` over the grid and four frames round it, laid down whole.
             let layer =
                 skia_safe::Rect::from_xywh(ox - frame * 4.0, oy - frame * 4.0, w + frame * 8.0, h + frame * 8.0);
@@ -269,8 +256,7 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
             }
             canvas.restore_to_count(saved);
         }
-    }));
-    Some(draws.made_from((frame, made)))
+    }))
 }
 
 /// `drawGroupLabel` as the builder draws it: `key`'s `name` on a tab `tab` high over the longest top edge of its pieces

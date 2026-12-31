@@ -683,6 +683,22 @@ mod tests {
     }
 
     #[test]
+    fn a_card_that_is_gone_from_a_page_that_says_where_its_cards_stand_is_not_found_there() {
+        let lights = Lights::default();
+        let at = |left: f32| skia_safe::Rect::new(left, 0.0, left + 100.0, 200.0);
+        lights.asks();
+        lights.stands(ONE, at(0.0), at(0.0));
+        lights.stands(TWO, at(100.0), at(100.0));
+        lights.point(Some((150.0, 50.0)));
+        assert_eq!(lights.hit().map(|(slot, _)| slot), Some(TWO));
+        // Laid out again without it, and asked again.
+        lights.laid_out();
+        lights.asks();
+        lights.stands(ONE, at(0.0), at(0.0));
+        assert!(lights.hit().is_none());
+    }
+
+    #[test]
     fn a_card_is_drawn_otherwise_when_its_light_is_another_and_one_that_leans_every_time() {
         let lights = lights();
         lights.point(Some((50.0, 100.0)));

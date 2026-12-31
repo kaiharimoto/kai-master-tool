@@ -550,6 +550,20 @@ mod tests {
         }))
     }
 
+    /// The same, which says what it is made from.
+    fn made(colour: Color) -> Painter {
+        Painter::made(colour, |canvas, r, colour| crate::grounds::ground(canvas, r, Ground::Paper(*colour), None))
+    }
+
+    /// Two of it are the same whatever they hold, as a clock is that both pages read.
+    struct Alike(bool);
+
+    impl PartialEq for Alike {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
     /// `node` painted whole, `does` done, and then what of it changed painted over that: whether it is as
     /// all of it painted afresh.
     fn after(node: &Node, tile: Option<&Tile>, does: impl FnOnce()) -> (Option<Vec<IRect>>, bool) {
@@ -725,17 +739,18 @@ mod tests {
         }),
         ("what a painter is made from", |node, now| {
             let colour = if now { Color::RED } else { Color::GREEN };
-            node.outside(vec![Modifier::Draw(filled(colour).made_from(colour))])
+            node.outside(vec![Modifier::Draw(made(colour))])
         }),
         ("what a painter says", |node, now| {
-            let says = Painter::tells(
-                move || now,
-                |canvas, r, now| {
+            let says = Painter::made_telling(
+                Alike(now),
+                |now| now.0,
+                |canvas, r, _, now| {
                     let colour = if *now { Color::RED } else { Color::GREEN };
                     crate::grounds::ground(canvas, r, Ground::Paper(colour), None);
                 },
             );
-            node.outside(vec![Modifier::Draw(says.made_from("the same"))])
+            node.outside(vec![Modifier::Draw(says)])
         }),
         ("a clip", |node, now| node.outside(if now { vec![Modifier::Clip] } else { vec![Modifier::WidthIn(0, 500)] })),
         ("how far it cuts", |node, now| node.outside(vec![Modifier::ScrollClip(if now { 6 } else { 0 })])),
@@ -766,26 +781,26 @@ mod tests {
         }),
         ("what is done with its picture", |node, now| {
             let by = if now { 12.0 } else { 0.0 };
-            let through = crate::layout::Through::tells(
-                || (),
-                move |canvas, r, picture, ()| {
+            let through = crate::layout::Through::made_telling(
+                by,
+                |_| (),
+                |canvas, r, picture, (by, ())| {
                     canvas.save();
                     canvas.clip_rect(SkRect::from_xywh(r.x as f32 + by, r.y as f32, 40.0, 40.0), None, false);
                     canvas.draw_picture(picture, None, None);
                     canvas.restore();
                 },
             );
-            node.outside(vec![Modifier::Through(through.made_from(now))])
+            node.outside(vec![Modifier::Through(through)])
         }),
         ("which is over", |node, now| {
-            let two =
-                vec![square(30, filled(Color::RED).made_from(1)), square(30, filled(Color::BLUE).made_from(2)), node];
+            let two = vec![square(30, made(Color::RED)), square(30, made(Color::BLUE)), node];
             let over = Over(Rc::new(move |_| Some(usize::from(now))), 1);
             Node::place(vec![(40, 10), (55, 20), (0, 0)], two).with(Modifier::Over(over))
         }),
         ("one more in it", |node, now| {
             let mut all = vec![node];
-            all.extend(now.then(|| square(15, filled(Color::BLUE).made_from(3))));
+            all.extend(now.then(|| square(15, made(Color::BLUE))));
             Node::row(4, Bias::START, all)
         }),
         ("words", |node, now| {
@@ -812,25 +827,24 @@ mod tests {
             node.outside(vec![Modifier::Turned(crate::layout::Turned::by(if now { 190.0 } else { 10.0 }))])
         }),
         ("how many stay over it", |node, now| {
-            let made =
-                [Color::RED, Color::BLUE, Color::GREEN].map(|colour| square(30, filled(colour).made_from(colour)));
+            let made = [Color::RED, Color::BLUE, Color::GREEN].map(|colour| square(30, made(colour)));
             let over = Over(Rc::new(|_| Some(0)), usize::from(now));
             let all = Node::place(vec![(0, 0), (10, 5), (20, 10)], made.into()).with(Modifier::Over(over));
             Node::stack((Bias::START, Bias::START), vec![node, all])
         }),
         ("where it stands under what cuts it", |node, now| {
             // Bands of its own, longer than the box that shows it, either way.
-            let bands = Painter::still(Rc::new(|canvas: &Canvas, r: Rect| {
+            let bands = Painter::made((), |canvas, r, ()| {
                 for i in 0..r.height / 6 {
                     let band = Rect { y: r.y + i * 6, height: 3, ..r };
                     crate::grounds::ground(canvas, band, Ground::Paper(Color::BLUE), None);
                 }
-            }));
+            });
             let long = Node::space().outside(vec![
                 Modifier::VerticalScrolled(0, if now { 31 } else { 28 }),
                 Modifier::Width(20),
                 Modifier::Height(300),
-                Modifier::Draw(bands.made_from("bands")),
+                Modifier::Draw(bands),
             ]);
             let shown = Node::stack((Bias::START, Bias::START), vec![long]);
             Node::row(4, Bias::START, vec![node, shown.outside(vec![Modifier::Width(20), Modifier::Height(40)])])
@@ -851,10 +865,7 @@ mod tests {
             let page = |now: bool| {
                 let own = Node::stack(
                     (Bias::START, Bias::START),
-                    vec![
-                        square(24, filled(Color::YELLOW).made_from("own")),
-                        square(9, filled(Color::MAGENTA).made_from("small")),
-                    ],
+                    vec![square(24, made(Color::YELLOW)), square(9, made(Color::MAGENTA))],
                 );
                 let node = Node::place(vec![(20, 20)], vec![change(own, now)]).with(Modifier::FillMaxSize);
                 measure(&node, Constraints::fixed(SIZE.0, SIZE.1))

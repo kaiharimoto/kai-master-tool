@@ -10,10 +10,11 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
   a lean); and point 6, a page laid out again, held to the one painted before it, so only what is another is painted (`97e7f45ae0`, `45325fb61b`).
 - **Held to a whole picture** by `neue-pages/tests/partly.rs` (random boxes in every state of 21 pages, twins under one random hand) and `neue-kit`'s 27 cases.
   No stale point. The kit's, host's and app's tests and the picture tests are green with it; the whole workspace has not been run.
-- **Measured** at 3840 by 2160, the middle move, before and now: builder 16 to 19 and 0.6 ms, in Material 31 and 0.6, siding 14.7 and 0.7, reader 18 and 2.1.
-- **Whose yes**: `hunt/pages` to the code of points 1 to 5, which can join. Point 6 is with them to read; there is no yes to it yet.
+- **Measured** at 3840 by 2160, the middle move, before and now: siding 17 and 0.9 ms, the reader 15 and 2.6, a card opened large 23 and 0.7. **A hand over the
+  builder's deck gains nothing** (46 and 44): its cards lean. The 0.6 ms I gave for it was wrong, its table never let the clock turn ([the table](painted-in-part.md)).
+- **Whose yes**: `hunt/pages` to points 1 to 5 and to point 6. It asked that what a painter is made from cannot be left out: `Painter::made`, with it to read.
 - **A real window** (X11, under Xvfb, `tools/perf/window_parts.py`) with point 6 in it: 100 turns, none another; only Ai's face is not judged there.
-- **Next**: what the table names: lists that scroll, the foil shown full screen, zen, a page's first frame, a duel's moves.
+- **In hand, and next**: the cards that lean, 2 ms each: first the foil on them. Then the wheel over the deck, which draws all of them anew.
 - **Not tried**: a real window on Windows, a Mac or Wayland. A Mac, Android and the Lounge's page are painted whole, as before.
 - `81cccee7f2` does not build one test file by itself (`present_looks`); the commit after it does. They join together.
 
