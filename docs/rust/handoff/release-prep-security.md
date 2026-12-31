@@ -14,14 +14,19 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   `NEUE_DOORS=<seconds a door>`: `neue-core/tests/doors.rs` (38 readers: 284 million words over three hours), `neue-net/tests/doors.rs` (the app's own door, the Lounge's and its
   socket, a table, and since `a06c0ea105` a paired phone's: its handshake, certificate, pairing, what it says and what its desk says back), `neue-store/tests/doors.rs` (backups and art
   packs: 100,000 files). Beside them the tests of 24 December (`NEUE_HURT_SEED`, `NEUE_HURT_CASES`) for long: the phone's feed, the Lounge's messages, Ai World, a guide, sync, a table,
-  Claude's server; 13.6 million pictures, 4.2 million travel copies and packs, 162,000 backups. Two small finds in sync, both with `r710a-sync`; nothing else fell. The long run of the paired
-  phone's door was still going as this was written.
+  Claude's server; 13.6 million pictures, 4.2 million travel copies and packs, 162,000 backups. Two small finds in sync, both with `r710a-sync`; nothing else fell. The paired phone's
+  door ran for long twice, four parts of its five whole: 430,000 broken handshakes, 66,000 certificates, 57,000 requests to pair. The first stopped at the test's own mistake (one key
+  written in two ways). The second stopped in what a paired phone says: its words could end a line of the desk's log; mended. **What a paired phone says, and what a desk says to its
+  phone, run for long since the mend**: still going as this was written, 21:20 UTC.
 - **Yes given for 1.90.3**, one look each: B1518 `8fa8c73c66`, B1550 `69afad00cb`, B1555 `20f9e5f8ac`, B1523 `de37fc98f2`, `ee2572b869` and `add28074b6`, B1554 `e925884e77`, B1593, B1595.
 - **B1588, a WebP is read**: `8f15b9871f`, reviewer C's yes; for 1.90.3 the lead takes [the patch](release-prep-security/b1588-on-c0780e5e75.patch). On it, for after, wants a reader:
   `b6af94f5a1`, at most 80 million points. Not done: a WebP's turning (EXIF) and its colour profile. Not run: Windows, a Mac, Android.
 - **Yes given for after the switch**: r68a's 28, `a89befdf0f` with `d3b4dec9d9`.
-- **For after the switch**: a deck keeps in a web where it came from, `459273b715`. *Your site* asks once more before a list from YGOPRODeck goes up: the words are with kai, and nothing
-  is built round them until the lead writes.
+- **For after the switch, both want critic A**: a deck keeps in a web where it came from, `459273b715`; and *Your site* asks once more before the guide of a deck that came whole from
+  YGOPRODeck goes up ([the question](release-prep-security/site-asks-once-more.png)), by Publish and by Settings' Update. A yes holds for that deck's list as it stands; a changed list, another
+  deck or a guide taken down asks anew. It is a reminder and no wall: a deck that Ai types in from a list it read has no such note, nor has a web's deck from before, and how many
+  cards were changed is counted from the first version kept, so of a deck imported before it may say too few. An exported guide says nothing. `site/site.json` has one field more, `allowed`;
+  Kotlin passes over it.
 - **Next**: Skia raised after 2.0.0; keys in the system's keychain; planted keys on Windows, a Mac and Android.
 
 ## The early builds, 31 December 2026
