@@ -848,4 +848,9 @@ r710a-sync: `c162385cbb`: yes; the law of what lanes ask is green at its tip `f6
 compared and rightly moved; one must of words in `brain_items.rs` ("its steps and end board engine, checked"), and with it 132 is whole. Later:
 22 clean drafts of `swarm-keep` are refused by G7 since; its mutants are caught all the same (102 of 103 seen).
 
+**Read by 06:30 UTC on 31 December.** r710a-sync's `236941d48b`, with `0982f4239d` without which it does not build: yes. improve/a's `4537e40857`
+and `9829d3ae60`: yes, so 132 is whole; IMPROVEMENTS 29 `75259d35d5`: yes. r68a's `9685c49fe9` and `b87afafbc3`: yes. Joined with r68a's 24 and 27,
+the law of 29 wants four lines (`again` twice, `of` and `crashes` of the digest). LATER 77 (r67b-apps): its form answered, two musts; to be read
+when built. Of 127, `ee0f45a0d4` on r710a-sync still wants hunt/ai's mend.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
