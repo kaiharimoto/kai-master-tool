@@ -197,7 +197,8 @@ the deck changed while a lesson is kept.
    line's 3ac652dd9b, no number yet). Classic settings that do not read went into a backup as the defaults, and a restore put those over good ones; Kotlin's go in as stored (B514).
    Its test falls without the mend; neue-store whole, neue-pages' `backups` and clippy of neue-store green. Rare, and only the format and the effect search are at stake: it can wait.
    **Read in the late evening, all yes**: the lead's 37016a7056 (the Mac's menu bar; by reading); hunt/platform's 49badce110 (B1586), with the sync merge: the words that say a person's own edit waits are to count
-   what does not read too, and a web of another id than its path's is not held by a test; usability's c18435f61b (the cover): a card held right through Tab and Enter, the pointer not moving, is still played;
+   what does not read too, and a web of another id than its path's is not held by a test; usability's c18435f61b (the cover): a card held right through Tab and Enter, the pointer not moving, was still played: mended in c5ab6e6757, yes, with
+   the tests of 35123d13c1;
    r72a-decks' 8dde354278, together with 8ba9e4b4ea and 8413a0a895; hunt/ai's 836c1521a3 (B1617), 22aa2041af (B1621) and 37534186ed (B1622), with ac70b58d7d and ffe92e59db: the two evening tests 16 times under load,
    none fell, and ten planted mistakes, all caught.
    **Next**: nothing in hand. usability's other three are reviewer C's, r62-book's ba06b58abb and after are critic A's.
