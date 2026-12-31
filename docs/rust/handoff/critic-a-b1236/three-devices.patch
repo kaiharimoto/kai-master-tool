@@ -1,0 +1,109 @@
+diff --git a/rust/crates/neue-core/tests/sync_apart.rs b/rust/crates/neue-core/tests/sync_apart.rs
+index 44e27385b1..754a7d0b61 100644
+--- a/rust/crates/neue-core/tests/sync_apart.rs
++++ b/rust/crates/neue-core/tests/sync_apart.rs
+@@ -1254,3 +1254,104 @@ fn an_older_deletion_met_while_the_list_with_the_change_is_away_takes_it_nowhere
+         }
+     }
+ }
++
++/// A new phone given a backup, whose folder has not caught up with the desk, which deleted the deck long before.
++#[test]
++fn zz_restored_on_a_new_phone() {
++    for path in [DECK, MEMORY] {
++        let (desk, tablet) = two(path, "a");
++        desk.now.set(5_000);
++        desk.put(path, None);
++        settled(&[&desk, &tablet]);
++        let phone = Device::new("Phone");
++        phone.now.set(90_000);
++        phone.put(path, Some("a"));
++        phone.sync().expect("a sync"); // its folder is empty yet
++        let r = phone.list("Phone");
++        let _ = r;
++        let all = [&desk, &tablet, &phone];
++        for _ in 0..12 { carried(&all); for d in all { d.sync().expect("s"); carried(&all); } }
++        println!("ZZ {path}: phone {:?} desk {:?} tablet {:?}", phone.holds(path), desk.holds(path), tablet.holds(path));
++    }
++}
++/// The same with the folder there from the first.
++#[test]
++fn zz_restored_with_the_folder() {
++    let (desk, tablet) = two(DECK, "a");
++    desk.now.set(5_000);
++    desk.put(DECK, None);
++    settled(&[&desk, &tablet]);
++    let phone = Device::new("Phone");
++    phone.now.set(90_000);
++    phone.put(DECK, Some("a"));
++    settled(&[&desk, &tablet, &phone]);
++    println!("ZZ folder: phone {:?} desk {:?}", phone.holds(DECK), desk.holds(DECK));
++}
++
++/// Three devices: two settle at once, the person deletes or changes the copy on one, in every order after.
++#[test]
++fn zz_three() {
++    let mut bad = std::collections::BTreeMap::<String, usize>::new();
++    for does in [None, Some("d")] {
++        for mine in 0..3 {
++            for seed in 0..27usize {
++                for third in [false, true] {
++                let (desk, tablet) = two(DECK, "a");
++                let phone = Device::new("Phone");
++                let all = [&desk, &tablet, &phone];
++                settled(&all);
++                both(&desk, &tablet, DECK, Some("b"), Some("c"));
++                carried(&all);
++                desk.sync().expect("s");
++                tablet.sync().expect("s");
++                if third { phone.sync().expect("s"); }
++                let who = all[mine];
++                let at = who.items.borrow().keys().find(|k| *k != DECK).cloned();
++                let Some(at) = at else { continue };
++                who.now.set(9_000);
++                who.put(&at, does);
++                for i in [seed % 3, seed / 3 % 3, seed / 9] { all[i].sync().expect("s"); if seed % 2 == 0 { carry(all[i], all[(i + 1) % 3], |_| true); } }
++                for _ in 0..8 { carried(&all); for d in all { d.sync().expect("s"); carried(&all); } }
++                let held = |d: &Device| d.items.borrow().values().map(|(b, _)| String::from_utf8(b.clone()).unwrap()).collect::<Vec<_>>().join(",");
++                let h: Vec<String> = all.iter().map(|d| held(d)).collect();
++                *bad.entry(format!("does {does:?} third {third}: {h:?}")).or_default() += 1;
++                }
++            }
++        }
++    }
++    for (k, n) in bad { println!("ZZ3 {n} {k}"); }
++}
++/// The desk settles, its copy is deleted or changed there, and only then does the tablet settle the same clash. A phone looks on.
++#[test]
++fn zz_later() {
++    let mut bad = std::collections::BTreeMap::<String, usize>::new();
++    for does in [None, Some("d")] {
++        for phones in 0..4u8 {
++            for late in [6_100i64, 90_000] {
++                for order in 0..6usize {
++                    let (desk, tablet) = two(DECK, "a");
++                    let phone = Device::new("Phone");
++                    let all = [&desk, &tablet, &phone];
++                    settled(&all);
++                    both(&desk, &tablet, DECK, Some("b"), Some("c"));
++                    carried(&all);
++                    desk.sync().expect("s");
++                    if phones & 1 != 0 { carry(&desk, &phone, |_| true); phone.sync().expect("s"); }
++                    let at = desk.items.borrow().keys().find(|k| *k != DECK).cloned().expect("copy");
++                    desk.now.set(desk.now.get().max(7_000));
++                    desk.put(&at, does);
++                    desk.sync().expect("s");
++                    if phones & 2 != 0 { carry(&desk, &phone, |_| true); phone.sync().expect("s"); }
++                    tablet.now.set(late);
++                    tablet.sync().expect("s");
++                    let o = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]][order];
++                    for _ in 0..10 { carried(&all); for i in o { all[i].sync().expect("s"); carried(&all); } }
++                    let held = |d: &Device| d.items.borrow().values().map(|(b, _)| String::from_utf8(b.clone()).unwrap()).collect::<Vec<_>>().join(",");
++                    let h: Vec<String> = all.iter().map(|d| held(d)).collect();
++                    *bad.entry(format!("does {does:?} phone {phones} tablet at {late}: {h:?}")).or_default() += 1;
++                }
++            }
++        }
++    }
++    for (k, n) in bad { println!("ZZ4 {n} {k}"); }
++}

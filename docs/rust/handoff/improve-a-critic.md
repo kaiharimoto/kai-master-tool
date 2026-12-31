@@ -929,5 +929,8 @@ stored, and four reasons mended: `critic-a-names/`.
 31 December, release-prep/security: yes to `12cfcb8a5a` (zbus raised) and to `tools/release/known-faults.py` of `87ff436ed6`. The two pages,
 `known-faults.md` and `launch.md`, went back once with five points; round 1 of 3.
 
+31 December, r68a's `f252ed4727` (B1236): its first half is right (the copy is sent in the sync that makes it). Its second goes back: with a third
+device the devices can end holding different decks. The probes are in `critic-a-b1236/`. Round 1 of 3.
+
 Expected: B1525 and B1526, from r67b-apps, on the line's tip; and release-prep/security's two pages again.
 B477 is right as built and waits for kai's own yes.
