@@ -137,9 +137,11 @@ fn a_crashs_note_stays_beside_what_the_night_says() {
     room.runs.window().talks.settle();
     let mut again = room.cut();
     again.host.app.notes.say(Note::new("The app closed.").lasting(20_000).staying().with("Copy report", |_| {}));
-    let words = again.until("the night's", |room| Some(note(room)).filter(|n| n.contains("asks you something")));
-    assert!(words.starts_with("The app closed. The swarm in "), "{words}");
-    assert!(words.contains("goes on") && again.host.app.notes.said().is_some_and(Note::acts), "{words}");
+    for said in ["goes on", "asks you something"] {
+        let words = again.until(said, |room| Some(note(room)).filter(|n| n.contains(said)));
+        assert!(words.starts_with("The app closed. The swarm in "), "{words}");
+        assert!(again.host.app.notes.said().is_some_and(Note::acts), "{words}");
+    }
 }
 
 /// Its time up beside the panel: the last note says why it stopped (B1498).
