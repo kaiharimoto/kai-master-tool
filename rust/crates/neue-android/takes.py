@@ -19,6 +19,7 @@ It needs ffmpeg and ffprobe on this computer. What could not be tried is said, a
 import argparse
 import base64
 import json
+import math
 import os
 import re
 import subprocess
@@ -318,6 +319,18 @@ class Takes(day.Day):
         phone.front()
         phone.wait(2)
 
+    def out_of_sight(self, take):
+        """When Android put the app away in `take`, when it had let go of the camera and the microphone, and when it was back: in seconds of the
+        take, by the phone's own clock. A slow emulator took over three seconds to put it away (run 52974654735), which no wait here knows of."""
+        begun, when = take["startedAt"] / 1000 + COUNTED_IN, {"stopped": [], "let go of": [], "started": []}
+        for line in self.phone.adb("logcat", "-d", "-v", "epoch", "-s", "NeueLife:I", "NeueTakes:I").splitlines():
+            for what, at in when.items():
+                if re.search(rf"ms (\d+ was )?{what}\b", line):
+                    at.append(float(line.split()[0]) - begun)
+        away = min((at for at in when["stopped"] if at > 0), default=math.inf)
+        back = min((at for at in when["started"] if at > away), default=math.inf)
+        return away, max((at for at in when["let go of"] if away - 1 < at < back), default=math.inf), back
+
     def goes_away(self):
         phone = self.phone
         self.presents("away")
@@ -334,7 +347,10 @@ class Takes(day.Day):
         phone.picture("away-back")
         self.told("The app went out of sight", "away", since)
         take = self.keeps("away", [0, 1], "LEFT")
-        self.held(7 <= take["durationMs"] / 1000 <= 13, "away: it ends as the app was left, and not as it came back")
+        ends, (away, done, back) = take["durationMs"] / 1000, self.out_of_sight(take)
+        self.held(ends >= 7 and away - 1 <= ends <= min(done + 1, back - 3),
+                  f"away: it ends as the app was left, and not as it came back: at {ends:.1f} s, the app out of sight at {away:.1f}, done with the "
+                  f"devices at {done:.1f} and back at {back:.1f}")
         self.ends_the_show()
         self.renders("away", take)
 
