@@ -6,6 +6,9 @@
 window.hears = (tell, canvas, typed, touch, kept) => {
   const NAME = 'lounge.hears', button = document.getElementById('hears'), words = canvas.getAttribute('aria-label');
   const page = document.createElement('div'), notes = document.createElement('div');
+  // The way back, last on the page: a phone has no F2.
+  const stop = document.createElement('button');
+  stop.id = 'unhears'; stop.type = 'button'; stop.textContent = 'Stop having the page read by a screen reader';
   page.id = 'heard'; page.tabIndex = -1;
   // The page has keys of its own for all of it, as the app has: a reader is not to take them for its own.
   page.setAttribute('role', 'application'); page.setAttribute('aria-label', 'The Lounge');
@@ -114,11 +117,12 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     kept.put(NAME, on ? '1' : null);
     button.hidden = on;
     attribute(canvas, 'aria-hidden', on ? true : null);
-    if (on) document.body.append(page, notes);
-    else { page.remove(); notes.remove(); page.textContent = notes.textContent = ''; there = new Map(); heard = new Map(); soon = []; canvas.focus({ preventScroll: true }); }
+    if (on) document.body.append(page, stop, notes);
+    else { page.remove(); stop.remove(); notes.remove(); page.textContent = notes.textContent = ''; there = new Map(); heard = new Map(); soon = []; canvas.focus({ preventScroll: true }); }
     tell({ is: 'listens', on });
   };
   button.addEventListener('click', () => turned(true));
+  stop.addEventListener('click', () => turned(false));
   canvas.setAttribute('aria-label', `${words}. Press F2 to have the page read by a screen reader.`);
   // The first Tab of all goes to the button, whatever has the keys: whoever needs it hears of it before anything else. The next goes on
   // in the page, and once anything else was pressed Tab is the page's alone.

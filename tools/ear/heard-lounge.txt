@@ -1,18 +1,19 @@
 What Orca 46.1 says of the walk `lounge` in tools/ear/walk.py, 31 December: a friend in Chromium at a made-up table of the Lounge, everything made up.
 
-(as it opens) The Lounge frame. | Finished loading The Lounge. | The Lounge | The Lounge is loading, 3 %
+(as it opens) The Lounge frame. | Finished loading The Lounge. | The Lounge | The Lounge is loading, 9 %
 
 ## The way in
-F2             Passcode password text. | Focus mode
+Tab            Have the page read by a screen reader: Enter here, or F2 at any time push button.
+Return         Passcode password text. | Focus mode
 =made-up-nigh  (nothing)
-Return         (nothing)
+Return         That is not the passcode
 .1             (nothing)
 ctrl+a         (nothing)
 =made-up-night (nothing)
-Return         Nickname entry.
+Return         Nickname entry. | Joining the Lounge Fetching the cards
 .3             (nothing)
 =Rin           (nothing)
-Return         The Lounge embedded.
+Return         The Lounge embedded. | Joining the Lounge You are in the Lounge
 .2             (nothing)
 
 ## A deck
@@ -28,37 +29,37 @@ Tab            Lobby. | not selected radio button
 ## A seat
 to:Lobby       Lobby. | not selected radio button
 Return         (nothing)
-to:Go in       Go in push button.
+to:Go in       Go in, Locals push button.
 Return         The Lounge embedded.
 .1             (nothing)
-to:Sit         Sit push button.
+to:Sit         Sit, seat 2 push button.
 Return         The Lounge embedded.
 .1             (nothing)
-to:Use         Use push button.
+to:Use         Use, Pasted deck push button.
 Return         The Lounge embedded. | Turn 1. kai shuffles their Deck. kai draws 5 cards. Rin shuffles their Deck. Rin draws 5 cards
 .4             (nothing)
 
 ## The roll
-shift+r        Rin rolls 2 and 5 (7) kai rolls 4 and 6 (10) · kai wins the roll and chooses kai wins the roll and goes second
+shift+r        Rin rolls 4 and 5 (9) kai rolls 3 and 3 (6) · Rin wins the roll and chooses
 .5             (nothing)
 .5             (nothing)
 slash          Type a move, or ask entry.
 =go first      (nothing)
-Return         The Lounge embedded. | Who goes first is decided
+Return         The Lounge embedded. | Rin wins the roll and goes first
 .1             (nothing)
 Escape         (nothing)
 
 ## A turn
-d              Rin draws Made-up Kettle
+d              Rin draws Made-up Compass
 .1             (nothing)
 n              Standby Phase
 n              Main 1 Phase
-Down           Made-up Thimble, in hand, 1 of 6 push button.
-Right          Made-up Orchard, in hand, 2 of 6 push button.
-Right          Made-up Kettle, in hand, 3 of 6 push button.
+Down           Made-up Easel, in hand, 1 of 6 push button.
+Right          Made-up Kettle, in hand, 2 of 6 push button.
+Right          Made-up Anchor, in hand, 3 of 6 push button.
 Return         Summon push button.
 Down           Special Summon push button.
-Return         Made-up Kettle, Monster Zone 3, 600 ATK, 1400 DEF push button. | Rin Special Summons Made-up Kettle from the hand to M3
+Return         Made-up Anchor, Monster Zone 3, 2100 ATK, 1900 DEF push button. | Rin Special Summons Made-up Anchor from the hand to M3
 .1             (nothing)
 Up             their Extra Monster Zone on the left, empty push button.
 Right          their Extra Monster Zone on the right, empty
@@ -72,7 +73,9 @@ shift+n        Turn 2. Rin ends the turn · Turn 2
 .4             (nothing)
 
 ## Said to the host
-to:Say something (never come to by Tab in 60)
-=Good game     Type a move, or ask entry go.
-Return         No card of yours you can see matches “good game” (theirs: “their good game”)
+Escape         (nothing)
+Escape         (nothing)
+Return         Say something · / for a command · Enter entry.
+=Good game     (nothing)
+Return         Rin: Good game
 .1             (nothing)

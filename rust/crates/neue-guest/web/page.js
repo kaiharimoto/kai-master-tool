@@ -254,10 +254,10 @@
       if (e.isComposing || e.keyCode === 229) return;
       // The one button that is the browser's own.
       if (heard.tabs(e)) return;
-      if (e.target.id === 'hears') {
+      if (['hears', 'unhears'].includes(e.target.id)) {
         if (['Enter', ' '].includes(e.key)) return;
         // From it the keys are the page's again, and this one with them.
-        canvas.focus({ preventScroll: true });
+        (heard.is() ? document.getElementById('heard') : canvas).focus({ preventScroll: true });
         if (e.key === 'Tab') { e.preventDefault(); return; }
       }
       const soft = e.target === typed;

@@ -62,7 +62,7 @@ NEW = [
 # Fourteen of the made-up cards, three of each, as a friend pastes them.
 CODE = base64.b64encode(b"".join(struct.pack("<I", 900000001 + i % 14) for i in range(40))).decode()
 LOUNGE = [
-    ("The way in", ["F2", "=made-up-nigh", "Return", ".1", "ctrl+a", "=made-up-night", "Return", ".3", "=Rin", "Return", ".2"]),
+    ("The way in", ["Tab", "Return", "=made-up-nigh", "Return", ".1", "ctrl+a", "=made-up-night", "Return", ".3", "=Rin", "Return", ".2"]),
     ("A deck", ["to:Decks", "Return", "to:Paste", f"=ydke://{CODE}!!!", "Tab", "Return", ".1", "Tab"]),
     ("A seat", ["to:Lobby", "Return", "to:Go in", "Return", ".1", "to:Sit", "Return", ".1", "to:Use", "Return", ".4"]),
     ("The roll", ["shift+r", ".5", ".5", "slash", "=go first", "Return", ".1", "Escape"]),

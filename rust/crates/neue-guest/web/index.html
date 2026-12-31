@@ -15,8 +15,8 @@
   /* What a soft keyboard types into: under the page, never seen, and never so small that a phone zooms to it. */
   #typed { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; border: 0; padding: 0; }
   /* The page a second time, for a screen reader (heard.js): each thing where it is drawn, seen by nobody and in no hand's way. */
-  #hears { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #hears:focus { z-index: 1; left: 12px; top: 12px; width: auto; height: auto; padding: 8px 12px; clip-path: none; font: 13px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--paper); outline: 2px solid var(--ink); }
+  #hears, #unhears { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #hears:focus, #unhears:focus { z-index: 1; left: 12px; top: 12px; width: auto; height: auto; padding: 8px 12px; clip-path: none; font: 13px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--paper); outline: 2px solid var(--ink); }
   #heard { position: fixed; inset: 0; }
   #heard, #heard * { pointer-events: none; outline: none; color: transparent; background: transparent; }
   #heard * { position: fixed; margin: 0; border: 0; padding: 0; overflow: hidden; caret-color: transparent; font-size: 16px; resize: none; }
