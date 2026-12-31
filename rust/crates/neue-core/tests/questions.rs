@@ -848,6 +848,10 @@ fn a_phone_signs_all_that_it_was_shown() {
     let feed = RemoteFeed { asks: vec![shown(tray.get(&id).expect("there")); 30], ..RemoteFeed::default() };
     let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
     assert_eq!((there.asks.len(), there.asks[0].too_long), (30, true));
+    // What does not come with it is counted: the phone says how many are left, and not how many it was sent.
+    let feed = RemoteFeed { asks: vec![ask.clone(); 101], ..RemoteFeed::default() };
+    let there = remote_feed::decode(&remote_feed::encode(&feed).expect("written")).expect("read");
+    assert_eq!((there.asks.len(), there.asks_more), (30, 71));
     // One too long to show whole goes as a name, and has nothing to sign.
     let long = Ask { why: "x".repeat(asking::LINE), ..plan(CLAIM, "in: 3") };
     let many = (0..8).map(|n| point(&format!("{n}{}", "y".repeat(asking::LINE - 1)))).collect();
