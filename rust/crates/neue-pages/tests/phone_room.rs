@@ -5,6 +5,7 @@
 
 use neue_pages_common as common;
 
+use common::decks::{settle, shots_of};
 use common::window::Window;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Property, Reading};
@@ -234,5 +235,57 @@ fn settings_are_named_once_on_a_phone_lying_down() {
         assert!(!w.hands.page.readings().iter().any(named), "{size:?}: {:?}", w.said());
         assert!(read(&w, "Settings").is_some_and(|r| r.exact[1] < 96.0));
         assert!(!w.mentions("Stored on this phone"));
+    }
+}
+
+/// An event's odds and its rounds stand two screens under its form on a phone held upright, and its first line goes there (B182).
+#[test]
+fn a_plan_s_odds_are_one_tap_from_its_top() {
+    for size in UPRIGHT {
+        for letters in [1.0, 2.0] {
+            let shots = shots_of("prep");
+            let mut scene = shots.iter().find(|shot| shot.name == "plan-phone").expect("the shot").scene();
+            let w = &mut scene.framed;
+            (w.size, w.density, w.app.font_scale) = ((size.0 * 2, size.1 * 2), 2.0, letters);
+            settle(w);
+            settle(w);
+            let at = format!("{size:?} x{letters}");
+            let placed = w.lay_out();
+            let foot = w.size.1 as f32;
+            assert!(placed.whole("prep:odds").expect("the odds")[1] > foot, "{at}: they are out of sight");
+            let press = placed.press_at("prep:down").unwrap_or_else(|| panic!("{at}: nothing goes there"));
+            assert!(press[3] < foot && press[3] - press[1] >= 80.0, "{at}: {press:?}");
+            drop(placed);
+            w.press("prep:down");
+            settle(w);
+            let placed = w.lay_out();
+            let (odds, page) = (placed.whole("prep:odds").expect("it"), placed.whole("scroll:prep").expect("it"));
+            assert!((odds[1] - page[1]).abs() < 2.0, "{at}: {odds:?} on {page:?}");
+        }
+    }
+}
+
+/// What a tap on a siding's cards does is read to its last word, under its section's title where it has no room beside it (LATER 52).
+#[test]
+fn what_a_tap_sides_is_read_to_its_end_with_large_letters() {
+    for (wide, _) in UPRIGHT {
+        for letters in [1.3, 2.0] {
+            let shots = shots_of("siding");
+            let mut scene = shots.iter().find(|shot| shot.name == "siding-phone").expect("the shot").scene();
+            let w = &mut scene.framed;
+            // High enough for the whole of the page to be read at once.
+            (w.size, w.density, w.app.font_scale) = ((wide * 2, 12_000), 2.0, letters);
+            settle(w);
+            settle(w);
+            let (kit, all) = (w.kit(), w.lay_out().readings());
+            let hints: Vec<_> = all.iter().filter(|r| r.value.starts_with("tap to ")).collect();
+            assert!(hints.len() >= 2, "{wide} x{letters}: {hints:?}");
+            for hint in hints {
+                let (across, high) = (hint.exact[2] - hint.exact[0], hint.exact[3] - hint.exact[1]);
+                let lines = (high / kit.density / kit.text_scale / 20.0).round().max(1.0);
+                let asks = kit.width_of(&hint.value, Role::Text) as f32;
+                assert!(across * lines + 1.0 >= asks, "{wide} x{letters}: {} in {across} of {asks}", hint.value);
+            }
+        }
     }
 }
