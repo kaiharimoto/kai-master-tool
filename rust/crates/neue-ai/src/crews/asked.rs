@@ -261,6 +261,8 @@ impl Crews {
 
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
+        // Until it is over it goes on ([`Self::goes_on`]), for whoever asks between the two.
+        held(&self.0.ending).insert(conversation.to_string());
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
         held(&self.0.waits_in_row).remove(conversation);
@@ -278,6 +280,7 @@ impl Crews {
             }
             crew.root_done(why);
         }
+        held(&self.0.ending).remove(conversation);
     }
 
     /// `route(role, panel, campaignPin)`: its route resolved now. The default, the panel's own, is `panel` itself. A family is
@@ -1004,6 +1007,7 @@ impl Crews {
             || answers()
             || held(&self.0.looks).contains_key(conversation)
             || held(&self.0.waits).contains_key(conversation)
+            || held(&self.0.ending).contains(conversation)
     }
 
     /// Each run under a profile that is here and does not go on ([`Self::goes_on`]), by its conversation and how far its log has come.

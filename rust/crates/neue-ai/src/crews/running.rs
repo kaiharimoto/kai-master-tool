@@ -269,6 +269,8 @@ pub(super) struct Shared {
     pub memos: Mutex<BTreeMap<String, Memo>>,
     /// The runs whose guide was read back to their root: it is told what stands twice in it once.
     pub read_back: Mutex<BTreeSet<String>>,
+    /// The conversations whose run is being ended: taken out of what is looked at by then, and not over yet.
+    pub ending: Mutex<BTreeSet<String>>,
     /// The budget each root answers under now, for as long as its answer lasts.
     pub spent: Mutex<BTreeMap<String, Spent>>,
     /// The look at each conversation's root that is still to come, by its number.
@@ -563,6 +565,7 @@ impl Crews {
             full: Mutex::default(),
             memos: Mutex::default(),
             read_back: Mutex::default(),
+            ending: Mutex::default(),
             spent: Mutex::default(),
             looks: Mutex::default(),
             waits: Mutex::default(),

@@ -318,12 +318,15 @@ fn a_run_that_has_just_ended_is_told_as_over_however_slow_the_disk_is() {
     *held(&desk.room.desk.saves) = Some(until_kept);
     desk.at(NOW + 1_000);
     desk.room.crews.root_done("c1", Some(DONE));
-    let disk = std::thread::spawn(move || {
+    // One that hangs: nothing is said of it, now or for good.
+    assert!(desk.nights.look().is_err_and(|why| why.contains("the disk has not yet taken what ended")));
+    assert!(desk.there().is_empty());
+    let writer = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(300));
         kept.send(()).expect("waited for");
     });
     assert_eq!(desk.look(), 1);
-    disk.join().expect("ended");
+    writer.join().expect("ended");
     assert_eq!(desk.there()[0].2.runs[0].how, night::OVER);
 }
 
