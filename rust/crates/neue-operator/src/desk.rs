@@ -179,15 +179,6 @@ pub trait CrewRuns: Send + Sync {
     /// `law` is asked once it is its turn, which may be minutes: what it says is the answer, and nothing is decided. What came
     /// of it, in words.
     fn reverse(&self, row: (&str, i32), to: JournalOutcome, why: &str, law: &dyn Fn() -> Option<String>) -> String;
-    /// The morning report as the person reads it, `back` pages before the first (IMPROVEMENTS 129); an error says why there is none.
-    ///
-    /// # Errors
-    ///
-    /// There is none, or it could not be read.
-    fn report(&self, back: usize) -> Result<String, String> {
-        let _ = back;
-        Err("This desk makes no reports.".to_string())
-    }
     /// What of `conversation` a word of Ai's in it is judged by.
     fn measured(&self, conversation: &str) -> Measured;
     /// `conversation` was begun on this desk (`begunHere`), marked before anything in it can spawn.
@@ -216,15 +207,6 @@ pub trait Desk: Send + Sync + 'static {
     ///
     /// The window did not answer.
     fn live(&self) -> Result<String, String>;
-    /// See [`CrewRuns::report`].
-    ///
-    /// # Errors
-    ///
-    /// There is none, or it could not be read.
-    fn report(&self, back: usize) -> Result<String, String> {
-        let _ = back;
-        Err("This desk makes no reports.".to_string())
-    }
     /// `liveCrews()`: the conversations whose crews run in the app now.
     fn live_crews(&self) -> Vec<String> {
         Vec::new()

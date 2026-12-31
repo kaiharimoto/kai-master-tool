@@ -96,20 +96,25 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::Halt;
+    use crate::quickly::quick;
 
     #[test]
     fn a_wait_ends_the_moment_it_is_asked_to() {
-        let halt = Halt::default();
-        assert!(halt.rest(5) && halt.rest(0) && halt.rest(-3));
-        let stops = halt.clone();
-        let asks = thread::spawn(move || {
-            thread::sleep(Duration::from_millis(30));
-            stops.stop();
+        quick(Duration::from_secs(5), || {
+            let halt = Halt::default();
+            assert!(halt.rest(5) && halt.rest(0) && halt.rest(-3));
+            let stops = halt.clone();
+            let asks = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(30));
+                stops.stop();
+            });
+            let begun = Instant::now();
+            assert!(!halt.rest(60_000));
+            let took = begun.elapsed();
+            asks.join().expect("asked");
+            assert!(halt.stopped() && !halt.rest(0));
+            took
         });
-        let begun = Instant::now();
-        assert!(!halt.rest(60_000) && begun.elapsed() < Duration::from_secs(5));
-        asks.join().expect("asked");
-        assert!(halt.stopped() && !halt.rest(0));
     }
 
     #[test]

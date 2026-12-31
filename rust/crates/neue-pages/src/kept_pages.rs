@@ -11,7 +11,7 @@ use crate::present::holder;
 use crate::reader::shelf;
 use crate::shell::App;
 use crate::world::Worlds;
-use crate::{effects, mapper, nights, present, shootout, tray};
+use crate::{effects, mapper, present, shootout};
 
 /// Where the files came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +47,6 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
     }
     if came("ai") || came("guides") {
         shelf::came(app);
-        tray::read_again(app);
-        nights::read_again(app);
     }
     if came("shootout") {
         shootout::read_again(app);

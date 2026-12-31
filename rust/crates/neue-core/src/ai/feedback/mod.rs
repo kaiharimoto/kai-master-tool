@@ -21,8 +21,7 @@ pub const NOT_NOW: &str = "not_now";
 pub const KINDS: &[&str] = &[GOOD, NOT_GOOD, NOT_NOW];
 /// `Feedback.DESK`: where a tap at the desk was given.
 pub const DESK: &str = "desk";
-/// `Feedback.QUIET_DAYS`: with no tap for this many days the digest says so. It holds the loop to nothing (kai, 28 December 2026): what the person makes of
-/// the work is in what they undo, keep and answer from the morning report and the question tray.
+/// `Feedback.QUIET_DAYS`: with no tap for this many days, the loop is held to fixes and measurement.
 pub const QUIET_DAYS: i64 = 7;
 
 const DAY_MS: i64 = 24 * 3_600_000;
@@ -132,6 +131,12 @@ pub fn quiet_days(taps: &[Tap], now: i64) -> Option<i64> {
     first_max(taps, |t| t.at).map(|t| now.wrapping_sub(t.at).max(0) / DAY_MS)
 }
 
+/// `Feedback.held(taps, now)`: whether the loop is held to fixes and measurement.
+#[must_use]
+pub fn held(taps: &[Tap], now: i64) -> bool {
+    quiet_days(taps, now).is_none_or(|d| d >= QUIET_DAYS)
+}
+
 /// `Feedback.digest(taps, from, to)`: the digest's line.
 #[must_use]
 pub fn digest(taps: &[Tap], from: i64, to: i64) -> String {
@@ -145,10 +150,12 @@ pub fn digest(taps: &[Tap], from: i64, to: i64) -> String {
         let (good, not_good, not_now) = (of(GOOD), of(NOT_GOOD), of(NOT_NOW));
         out += &format!("{n} tap{s} (good {good}, not good {not_good}, not now {not_now})");
     }
-    match quiet_days(taps, to) {
-        None => out += ". kai has never tapped feedback",
-        Some(quiet) if quiet >= QUIET_DAYS => out += &format!(". The last tap was {quiet} days ago"),
-        Some(_) => {}
+    if held(taps, to) {
+        let hold = "hold the loop to fixes and measurement, no new directions (AUTONOMY A14)";
+        out += &match quiet_days(taps, to) {
+            None => format!(". kai has never tapped feedback: {hold}"),
+            Some(quiet) => format!(". No word from kai for {quiet} days: {hold}"),
+        };
     }
     out + ". [ai/feedback.jsonl]"
 }

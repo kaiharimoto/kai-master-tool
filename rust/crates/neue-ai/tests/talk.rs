@@ -20,8 +20,11 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_profile::{DataRoot, Scratch};
+use quick::quick;
 use scripted::{Model, Round, Ticking, Tools, answer, call, calls, finished, gated, hangs, says, two, uncounted};
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 mod scripted;
 
 #[derive(Default)]
@@ -263,59 +266,74 @@ fn a_stop_is_answered_at_once_in_every_state() {
     let at_once = |talk: &Talk| {
         let began = Instant::now();
         let left = talk.stop().expect("it ran");
-        assert!(began.elapsed() < Duration::from_millis(200), "{:?}", began.elapsed());
+        let took = began.elapsed();
         assert_eq!(talk.stop(), None, "once");
-        left
+        (left, took)
     };
     // In the middle of a word.
-    let room = Room::new();
-    let begun = vec![
-        BackendEvent::ReasoningDelta("Hm.".to_string()),
-        BackendEvent::ToolSeen { name: "web_search".to_string(), summary: "newts".to_string() },
-        BackendEvent::TextDelta("The first ha".to_string()),
-    ];
-    let (first, waiting) = hangs(begun);
-    let (talk, _wakes) = room.begin(&asking("Go"), vec![first]);
-    waiting.recv().expect("asked");
-    let left = at_once(&talk);
-    let kept = left.turns.last().expect("what was said");
-    assert_eq!((kept.role, kept.text().as_str()), (Role::Assistant, "The first ha \u{2026}"));
-    assert!(matches!(&kept.parts[0], Part::Activity(a) if a.name == "web_search"));
-    assert_eq!(room.kept(&left.id), left);
+    quick(Duration::from_millis(200), || {
+        let room = Room::new();
+        let begun = vec![
+            BackendEvent::ReasoningDelta("Hm.".to_string()),
+            BackendEvent::ToolSeen { name: "web_search".to_string(), summary: "newts".to_string() },
+            BackendEvent::TextDelta("The first ha".to_string()),
+        ];
+        let (first, waiting) = hangs(begun);
+        let (talk, _wakes) = room.begin(&asking("Go"), vec![first]);
+        waiting.recv().expect("asked");
+        let (left, took) = at_once(&talk);
+        let kept = left.turns.last().expect("what was said");
+        assert_eq!((kept.role, kept.text().as_str()), (Role::Assistant, "The first ha \u{2026}"));
+        assert!(matches!(&kept.parts[0], Part::Activity(a) if a.name == "web_search"));
+        assert_eq!(room.kept(&left.id), left);
+        took
+    });
 
     // In a tool, the second of three.
-    let room = Room::new();
-    let (reached, waiting) = channel();
-    let (let_go, late) = channel::<()>();
-    let tools = Tools(Box::new(move |call| {
-        if call.id == "c2" {
-            reached.send(()).expect("told");
-            let _ = late.recv();
-        }
-        Ok(ToolResult::new(&call.id, &call.name, "2"))
-    }));
-    let (talk, _wakes) = room.begin_with(&asking("Go"), vec![calls(&["c1", "c2", "c3"])], tools, Work::Answer);
-    waiting.recv().expect("running");
-    let left = at_once(&talk);
-    let results = left.turns.last().expect("the results").tool_results().into_iter().cloned().collect::<Vec<_>>();
-    assert_eq!(results.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["c1", "c2", "c3"]);
-    assert_eq!((results[0].content.as_str(), results[0].is_error), ("2", false), "the one that ran keeps its answer");
-    assert!(results[1].content.starts_with("Interrupted while it ran, by the person's Stop") && results[1].is_error);
-    assert_eq!(results[2].content, "Stopped by the person before it ran.");
-    // The tool comes back late, and nothing comes of it.
-    let_go.send(()).expect("let go");
-    thread::sleep(Duration::from_millis(100));
-    assert_eq!((room.asked().len(), talk.next(), room.kept(&left.id)), (1, None, left));
+    quick(Duration::from_millis(200), || {
+        let room = Room::new();
+        let (reached, waiting) = channel();
+        let (let_go, late) = channel::<()>();
+        let tools = Tools(Box::new(move |call| {
+            if call.id == "c2" {
+                reached.send(()).expect("told");
+                let _ = late.recv();
+            }
+            Ok(ToolResult::new(&call.id, &call.name, "2"))
+        }));
+        let (talk, _wakes) = room.begin_with(&asking("Go"), vec![calls(&["c1", "c2", "c3"])], tools, Work::Answer);
+        waiting.recv().expect("running");
+        let (left, took) = at_once(&talk);
+        let results = left.turns.last().expect("the results").tool_results().into_iter().cloned().collect::<Vec<_>>();
+        assert_eq!(results.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["c1", "c2", "c3"]);
+        assert_eq!(
+            (results[0].content.as_str(), results[0].is_error),
+            ("2", false),
+            "the one that ran keeps its answer"
+        );
+        assert!(
+            results[1].content.starts_with("Interrupted while it ran, by the person's Stop") && results[1].is_error
+        );
+        assert_eq!(results[2].content, "Stopped by the person before it ran.");
+        // The tool comes back late, and nothing comes of it.
+        let_go.send(()).expect("let go");
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!((room.asked().len(), talk.next(), room.kept(&left.id)), (1, None, left));
+        took
+    });
 
     // In the wait before another try.
-    let room = Room::new();
-    let stumbles = || BackendEvent::Failed { message: "Busy".to_string(), auth: false, retryable: true };
-    let (talk, wakes) = room.begin(&asking("Go"), vec![says(stumbles)]);
-    until((&talk, &wakes), |t| matches!(t, Told::Event(AgentEvent::Status(_))));
-    let left = at_once(&talk);
-    assert_eq!(left.turns.len(), 1);
-    thread::sleep(Duration::from_millis(100));
-    assert_eq!(room.asked().len(), 1, "it is not tried again");
+    quick(Duration::from_millis(200), || {
+        let room = Room::new();
+        let stumbles = || BackendEvent::Failed { message: "Busy".to_string(), auth: false, retryable: true };
+        let (talk, wakes) = room.begin(&asking("Go"), vec![says(stumbles)]);
+        until((&talk, &wakes), |t| matches!(t, Told::Event(AgentEvent::Status(_))));
+        let (left, took) = at_once(&talk);
+        assert_eq!(left.turns.len(), 1);
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!(room.asked().len(), 1, "it is not tried again");
+        took
+    });
 }
 
 #[test]

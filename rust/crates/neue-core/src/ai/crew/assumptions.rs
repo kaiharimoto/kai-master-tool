@@ -25,7 +25,7 @@ pub fn assumed_no(tool: &str, title: &str) -> String {
 pub const STANDS_MS: u64 = 10 * 60_000;
 
 /// `Assumptions.UNANSWERED`: what the orchestrator hears of a question of its own that nobody answered in that time.
-pub const UNANSWERED: &str = "Nobody answered in ten minutes: the person is away. Do not guess: put it in hold_question, go on with what does not rest on it, and say in your report what waits for them.";
+pub const UNANSWERED: &str = "Nobody answered in ten minutes: the person is away. Go on with what you think best, and say in your report what you asked and what you assumed.";
 
 /// `Assumptions.unanswered(asked)`: what the conversation says of it, by what was asked.
 #[must_use]

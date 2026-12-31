@@ -4,14 +4,11 @@
 //! Parity lanes: `crew-claims` (the roles), `ai-code`.
 
 use super::claim_scope;
-use crate::ai::{ai_tools, question_tools};
+use crate::ai::ai_tools;
 use crate::kotlin;
 
 /// `Roles.TALK`.
 pub const TALK: &[&str] = &["agent_inbox", "agent_send"];
-
-/// What every agent asks the person through, whatever else it may do.
-const ASKS: &[&str] = &[question_tools::HOLD];
 
 /// `AgentRole`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,13 +96,13 @@ others'. Do exactly the job in your brief, no more. Your tools only read.\n\
 - Look things up with tools; never answer from memory what a tool can tell you.\n\
 - End with your report as your last message, nothing after it:\n\
 \x20 **Found** — each finding on its own line, with where it came from (the tool and what you asked it).\n\
-\x20 **Open** — what you could not settle, and why. What only the person can settle goes in hold_question first.\n\
+\x20 **Open** — what you could not settle, and why.\n\
 - Messages from the agent who sent you may arrive with a tool's answer (\"new messages: agent_inbox\"): read them,\n\
 \x20 they may change your job."
             .to_string(),
         steps: 12,
         most_steps: 30,
-        tools: with(with(reading(), TALK), ASKS),
+        tools: with(reading(), TALK),
         ..apps_own(SCOUT, "Reads and reports; changes nothing.")
     }
 }
@@ -155,7 +152,6 @@ others'. Do exactly the job in your brief. You may write only what you claimed w
 else is refused, with why.\n\
 - Look things up with tools before you write; a number goes in only as a tool computed it, else \"(estimate)\".\n\
 - A change to a deck's cards is never yours to make: deck_propose it; the person applies it.\n\
-- Never guess: what only the person can settle goes in hold_question, and you go on without it.\n\
 - You work without the screen: read decks with the tools, never by opening them.\n\
 - End with your report as your last message, nothing after it:\n\
 \x20 **Wrote** — each thing you wrote, where, and why.\n\
@@ -167,7 +163,7 @@ else is refused, with why.\n\
         looks_only: false,
         tools: with(
             with(reading().into_iter().filter(|t| !claim_scope::HEADLESS.contains(&t.as_str())).collect(), TALK),
-            &[WRITES, ASKS].concat(),
+            WRITES,
         ),
         ..apps_own(
             WORKER,

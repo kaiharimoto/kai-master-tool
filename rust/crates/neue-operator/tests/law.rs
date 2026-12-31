@@ -547,6 +547,6 @@ fn only_a_chat_tells_claude_and_only_the_runs_starter_says_so() {
     let gives = holding(&["neue-pages/src/tools/mod.rs"], &["claude_line: ", "claude_line = Some", ".claude_line ="]);
     assert_eq!(gives, ["neue-runs/src/talk.rs"]);
     let run = source("neue-runs/src/talk.rs");
-    assert_eq!((run.matches("lined(").count(), run.matches("lined(calls, stop, None, None)").count()), (4, 1));
+    assert_eq!((run.matches("lined(").count(), run.matches("lined(calls, stop, None)").count()), (4, 1));
     assert!(source("neue-pages/src/tools/claude.rs").contains("caller.claude_line.as_ref()"));
 }

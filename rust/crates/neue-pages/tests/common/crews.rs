@@ -9,7 +9,6 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::{self, Resolved};
-use neue_core::ai::report::night::taking::Read;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::crews::{self, Beat, Campaigns, Engine, Made as Runs, Routed, Row, Standing, Wishes};
@@ -30,8 +29,6 @@ pub struct Kept {
     pub reviewed: u64,
     pub did: Vec<String>,
     pub refuses: Option<String>,
-    /// Whether this computer is kept awake, as the person chose it.
-    pub awake: bool,
     pub wishes: Option<Wishes>,
     pub beat: Beat,
     pub schedules: Vec<Standing>,
@@ -43,8 +40,6 @@ pub struct Kept {
     pub keeping: bool,
     pub units: usize,
     pub working: Vec<(String, usize)>,
-    /// The reports of the nights, as they were read.
-    pub nights: Option<Read>,
 }
 
 #[derive(Clone, Default)]
@@ -130,10 +125,6 @@ impl Engine for Acts {
         self.did(format!("cancel {of} {task}"));
     }
 
-    fn nights(&self) -> Option<Read> {
-        self.at(|kept| kept.nights.clone())
-    }
-
     fn reviewed(&self) -> u64 {
         self.at(|kept| kept.reviewed)
     }
@@ -185,17 +176,6 @@ impl Engine for Acts {
     fn start(&self, form: &Fields) -> Result<(), String> {
         self.did(format!("start {}|{}|{}", form.brief, form.preset, form.minutes));
         self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
-    }
-
-    fn keeps_awake(&self) -> bool {
-        self.at(|kept| kept.awake)
-    }
-
-    fn keep_awake(&self, on: bool) -> Result<(), String> {
-        if self.at(|kept| std::mem::replace(&mut kept.awake, on) != on) {
-            self.did(format!("kept awake {on}"));
-        }
-        Ok(())
     }
 
     fn schedules(&self) -> Vec<Standing> {

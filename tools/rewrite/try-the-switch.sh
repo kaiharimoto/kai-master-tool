@@ -52,4 +52,6 @@ for flow in sorted(Path(".github/workflows").glob("*.yml")):
             if need not in jobs:
                 sys.exit(f"try-the-switch: {flow}: {name} waits for {need}, which is not there")
 P
+# And a release would still know what to ask for.
+python3 -I tools/release/passed-try.py
 echo "try-the-switch: both scripts would run today."

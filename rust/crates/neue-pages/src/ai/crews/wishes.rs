@@ -7,7 +7,6 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use neue_core::ai::remote::remote_feed::Ask;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::ai::crew::start::Proposal;
@@ -37,14 +36,10 @@ pub struct Seen {
     pub run_connection: Option<AiConnection>,
     /// The plan it keeps, each item with its mark.
     pub plan: Vec<String>,
-    /// The conversations that go on outside the panel, each with its plan.
-    pub aside: Vec<(Panel, Vec<String>)>,
     /// The saved deck open in the builder, by its id and its name.
     pub deck: Option<(String, String)>,
     /// The web that deck belongs to.
     pub web: Option<String>,
-    /// The tray's questions, as a phone is shown them.
-    pub asks: Arc<Vec<Ask>>,
 }
 
 /// One wish.

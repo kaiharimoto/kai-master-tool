@@ -179,10 +179,6 @@ impl Tools {
                 let taps = self.taps().unwrap_or_default();
                 paged(feedback::report(&taps, self.desk.now(), |at| self.day(at), 200))
             }
-            names::REPORT => {
-                let back = tool_spec::int(input, "back").and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
-                paged(self.desk.report(back)?)
-            }
             names::SCREENSHOT => self.screenshot(input),
             names::TREE => self.tree(input),
             names::PREFS => paged(self.desk.prefs_json()?),

@@ -2074,8 +2074,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-words",
         file: LEARNING,
-        from: "seminar::dir(deck_id), night::dir(deck_id)]",
-        to: "format!(\"seminars/{}\", safe_id(deck_id)), night::dir(deck_id)]",
+        from: "seminar::dir(deck_id)]",
+        to: "format!(\"seminars/{}\", safe_id(deck_id))]",
         what: "a blank id's seminars in the seminars folder itself",
     },
     Mutant {
