@@ -116,13 +116,43 @@ pub fn stored_docs(input: &Value) -> Value {
     json!({ "failed": failed, "sha256": sha256::hex_text(&text), "changed": changed })
 }
 
+/// Kotlin's own `InboundPath.aiPrivate`, by the letters alone.
+fn kotlins_private(rel: &str) -> bool {
+    let own = ["credentials.", "run/", "cache/", "traces/", "crews/", "remote/", "swarm/", "sessions/seat-"];
+    own.iter().any(|own| rel.starts_with(own))
+        || (rel.starts_with("brain/") && !neue_core::backup::paths::brain_synced(rel))
+}
+
+/// What is asked for `name`. The Rust app keeps more of Ai's folder at home than Kotlin's does: a folder spelt as the app spells none, and
+/// a file by the name of one of its own (B1452, held by `neue_core::backup`'s own tests). A name kept back by that alone is asked for
+/// with as many plain letters where the folder's name was, so that every other rule is still held to Kotlin's answer for it.
+fn asked_for(name: &str) -> String {
+    let Some(rel) = name.strip_prefix("ai/") else { return name.to_string() };
+    if !neue_core::backup::paths::ai_private(rel) || kotlins_private(rel) {
+        return name.to_string();
+    }
+    let first = rel.split('/').next().unwrap_or(rel);
+    // What no path may hold is refused by both, whichever folder it names.
+    if first.is_empty() || first.starts_with('.') || first.chars().any(|c| c == '\\' || c == ':' || c < ' ') {
+        return name.to_string();
+    }
+    format!("ai/{}{}", "x".repeat(first.encode_utf16().count()), &rel[first.len()..])
+}
+
 /// `backup-paths`: an entry's path checks and route, and a backup's manifest and deck read and written again.
 pub fn backup_paths(input: &Value) -> Value {
     use neue_core::backup::{self, paths};
     match text(input, "op") {
         "entry" => {
             let name = text(input, "name");
-            json!({ "safe": paths::safe(name), "restorable": paths::restorable(name), "named": paths::named(name, true), "route": paths::route(name).word() })
+            let asked = asked_for(name);
+            let own = |taken: Option<&str>| taken.map(|taken| if taken == asked { name } else { taken }.to_string());
+            json!({
+                "safe": own(paths::safe(&asked)),
+                "restorable": own(paths::restorable(&asked)),
+                "named": paths::named(name, true),
+                "route": paths::route(&asked).word(),
+            })
         }
         "manifest" => {
             let written = backup::manifest(text(input, "text"))
