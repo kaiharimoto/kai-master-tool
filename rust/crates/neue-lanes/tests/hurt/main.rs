@@ -199,6 +199,40 @@ fn inputs(lane: &LaneRunner) -> Vec<Value> {
     load_lane(&dir, &manifest, lane.name).expect("a lane").cases.into_iter().map(|c| c.input).collect()
 }
 
+/// No whole replay the lane of replays keeps is as long, in bytes.
+const WHOLE_REPLAY: usize = 10_000;
+
+/// The lane of replays deletes, puts in, notes and branches at every place it is given, four hundred steps with one replay, which is
+/// written out again after each: with one that damage made many times as long that sum is slow and no step of it is (B1609). It is given
+/// as many times fewer places then, evenly apart, and one at the least, so that a step of each kind is always asked. What is said of it
+/// beside the seed; nothing where every place is asked.
+fn fewer(lane: &LaneRunner, input: &mut Value, was: usize, size: usize) -> String {
+    if lane.name != "duel-replays" || size <= WHOLE_REPLAY {
+        return String::new();
+    }
+    let Some(Value::Array(places)) = input.get_mut("at") else { return String::new() };
+    let all = places.len();
+    let kept = (all * was / size).clamp(1, all.max(1));
+    *places = (0..kept).filter_map(|i| places.get((2 * i + 1) * all / (2 * kept)).cloned()).collect();
+    format!(", asked at {} of {all} places", places.len())
+}
+
+#[test]
+fn a_replay_that_damage_made_long_is_asked_at_fewer_places_and_at_one_at_the_least() {
+    let lane = LANES.iter().find(|lane| lane.name == "duel-replays").expect("the lane of replays");
+    let asked = |lane: &LaneRunner, was: usize, size: usize| {
+        let mut input = serde_json::json!({ "at": [-1, 0, 1, 2, 4, 6, 8, 10] });
+        let said = fewer(lane, &mut input, was, size);
+        (input["at"].to_string(), said)
+    };
+    let every = ("[-1,0,1,2,4,6,8,10]".to_string(), String::new());
+    assert_eq!(asked(lane, 2_500, 10_000), every, "as long as a whole one");
+    assert_eq!(asked(lane, 5_000, 20_000), ("[1,8]".into(), ", asked at 2 of 8 places".into()));
+    assert_eq!(asked(lane, 2_500, 200_000), ("[4]".into(), ", asked at 1 of 8 places".into()));
+    let other = LANES.iter().find(|lane| lane.name != "duel-replays").expect("another");
+    assert_eq!(asked(other, 2_500, 200_000), every, "and no other lane");
+}
+
 /// `cases` bad ones asked of `lane`: what was found, each once, with how often and the first.
 fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> Found {
     let inputs = inputs(lane);
@@ -233,7 +267,8 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> Found {
         }
         let head: String = text.chars().take(200).collect();
         let size = text.len();
-        let called = format!("{} seed {seed} n {n} case {} at {} :: {head:?}", lane.name, at.0, at.1);
+        let fewer = fewer(lane, &mut input, at.2, size);
+        let called = format!("{} seed {seed} n {n} case {} at {}{fewer} :: {head:?}", lane.name, at.0, at.1);
         ask(lane, &input, size, &called, &mut found);
     }
     found
