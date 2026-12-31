@@ -629,6 +629,11 @@ def match(p):
     _, h, _ = p.do("H", "state")
     must(h["active"] == 0 and h["turn"] == 1 and not stands(p, "H").get("offered"), "game 2 was not dealt as the guest chose")
     must(came() == [2, 1], f"{came()} cards were sided in, for 2 and 1")
+    # What the guest did in the last game was still on its way as this one was dealt.
+    before = len(p.refused)
+    p.wire.put("guest", json.dumps({"t": "intent", "seq": 900, "actions": [{"t": "concede", "seat": 1}], "seen": h["cursor"], "game": 1}))
+    p.until(lambda: p.settle("a move of the last game") and len(p.refused) > before, "the refusal of a move of the last game")
+    must(field(p.host.tell("state"), "conceded") == "null", "a move of the last game was made in this one")
     # An end taken back: the game goes on, and nobody is ready any more.
     clear(p)
     loses("H")
