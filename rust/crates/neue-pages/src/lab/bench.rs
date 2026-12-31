@@ -130,6 +130,7 @@ impl Bench {
             app_version: &table.version,
             review_deck: None,
             sided: None,
+            ruled: None,
         })
     }
 }

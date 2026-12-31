@@ -363,7 +363,13 @@ fn on_a_phone_the_files_stand_over_the_one_read_and_the_footer_is_on_screen() {
 
 #[test]
 fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
-    let files = [("USER.md", YOU), ("SOUL.md", "# Ai\n"), ("guides/d1.md", "- a\n"), ("skills/x/SKILL.md", "y\n")];
+    let files = [
+        ("USER.md", YOU),
+        ("SOUL.md", "# Ai\n"),
+        ("guides/d1.md", "- a\n"),
+        ("skills/x/SKILL.md", "y\n"),
+        ("better/skills/x/1-a.json", "{}"),
+    ];
     // What is no memory, no skill and no conversation of its own is not what was asked.
     let others = [("credentials.json", "a login"), ("schedules.json", "[]"), ("swarm/c1/campaign.json", "{}")];
     let (mut w, made) = common::ai::open(DESK);
@@ -395,7 +401,7 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     w.settled();
     assert!(w.mentions("the skills it wrote and every conversation will be deleted. Its connections stay."));
     press(&mut w, "ai:forget:cancel");
-    assert_eq!(there(&w), 4);
+    assert_eq!(there(&w), 5);
     hands::ask_to_forget(&mut w.hands.app);
     w.settled();
     press(&mut w, "ai:forget:everything");

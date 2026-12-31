@@ -101,6 +101,7 @@ impl Apart {
         // A course's id is its address's last words: the trace keeps a hash of it, never what was studied. A lab's run is its own.
         let session = if mode.starts_with("lab") { about } else { run_trace::session("course", &about) };
         let tracing = self.traces.begin(mode, &session, &connection);
+        let backend = tracing.counts(backend, &connection);
         let mut tracing = Some(tracing);
         let trace = Box::new(move |event: &AgentEvent| {
             if let Some(run) = &tracing {

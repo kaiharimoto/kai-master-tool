@@ -21,6 +21,7 @@ mod duel_words;
 mod edits;
 mod effects;
 pub(crate) mod files;
+mod goals;
 mod guide;
 pub mod held;
 pub mod helpers;
@@ -32,14 +33,16 @@ pub(crate) mod measure;
 mod memory;
 mod meta;
 pub(crate) mod numbers;
-mod odds;
+pub(crate) mod odds;
 mod outside;
 mod past;
 mod policy;
 mod predict;
 mod prep;
 mod present;
+mod questions;
 mod roles;
+mod ruled;
 mod rulings;
 mod seminars;
 mod settings;
@@ -62,7 +65,8 @@ pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
 pub(crate) use policy::{SWARM, scope};
-pub(crate) use webs::fold_into_web;
+pub(crate) use webs::{WebTools, fold_into_web, plan_stands};
+pub(crate) use {guide::Guide, learn::Learn, memory::Memory};
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -81,6 +85,8 @@ use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
+use crate::ai::apart::{self, Seat};
+use crate::edits::Hand;
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 use crews::{Agent, BookWrite, Crews, NoCrews, Waits};
@@ -134,6 +140,9 @@ pub enum Reply {
     Asks(Asked, Then),
     /// It is not done yet: asked again each time the window is woken.
     Waits(Waits<Reply>),
+    /// What took its time is over, and this writes what it found. The review takes its picture of what stands now, not as the call began:
+    /// what the person or a sync wrote meanwhile is not the call's.
+    Writes(Box<dyn FnOnce(&mut App) -> Reply>),
     /// Effects offered by an agent of a crew, whose profile says what comes of it.
     Offers(Box<effects::Offering>),
 }
@@ -228,8 +237,16 @@ pub struct Caller {
     /// `ClaudeLine`: the conversation Claude opened whose own run this is, and which alone may send Claude a word. Given by the
     /// code that starts that run and by nothing else.
     pub claude_line: Option<String>,
+    /// What whoever asks read outside the app, for a call that keeps it: the policy's to say.
+    pub outside: Vec<String>,
+    /// The conversation whose own run asks, in the panel or beside it ([`crate::ai::apart`]): its tools read that one, whichever is on
+    /// screen. None for whoever is no conversation's own run.
+    pub of: Option<String>,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
+    /// The deck its swarm is about, by its id and its name, where that is not simply the one open: the policy's to say, whatever it was made
+    /// with ([`Host::judge`]).
+    pub about: Option<(String, String)>,
     /// How the policy let the call through: its alone to say, whatever it was made with.
     pub within: Within,
 }
@@ -553,7 +570,8 @@ impl Calls {
         let (session, connection) = (session.clone(), connection.clone());
         let does = move |host: &mut Host, app: &mut App| {
             let mut given = Vec::new();
-            let said = told::standing(app, &session, Some(&connection), &mut given);
+            let about = host.deck_kept_to(app, &session.id, false);
+            let said = told::standing(app, &session, (Some(&connection), about.as_ref()), &mut given);
             // What cannot be weighed is not given: what is written after it would pass for untainted.
             host.weigh(&session.id, given).map_or_else(|_| String::new(), |()| said)
         };
@@ -666,6 +684,8 @@ pub struct Host {
     pub(crate) seen_at: u64,
     /// Whether the panel's run was at work when it was last looked at.
     pub(crate) ran: bool,
+    /// For the moment [`Host::talk`] is of a conversation that goes on outside the panel.
+    aside: bool,
     groups: Vec<Box<dyn Group>>,
     calls: Calls,
     running: Vec<Running>,
@@ -693,6 +713,7 @@ impl Held for Host {
             Box::<meta::Meta>::default(),
             Box::new(prep::PrepTools),
             Box::new(predict::Predict),
+            Box::new(goals::Goals),
             Box::new(shootout::ShootoutTools),
             Box::new(duel::DuelTools),
             Box::new(learn::Learn),
@@ -708,6 +729,8 @@ impl Held for Host {
             Box::new(roles::Roles),
             Box::new(code::Code),
             Box::new(claude::Claude),
+            Box::new(questions::Questions),
+            Box::new(ruled::Ruled),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.android;
@@ -723,6 +746,7 @@ impl Host {
             crews: Box::new(NoCrews),
             seen_at: 0,
             ran: false,
+            aside: false,
             groups,
             calls: Calls::default(),
             running: Vec::new(),
@@ -752,6 +776,40 @@ impl Host {
         self.groups.iter_mut().any(|group| group.answer(&mut desk, name, &Object::default()).is_some())
     }
 
+    /// What it holds of the panel's conversation changed for what `seat` holds of another. What waits for the person's Keep stays where it
+    /// is.
+    pub(crate) fn trades(&mut self, seat: &mut Seat) {
+        use std::mem::swap;
+        swap(&mut self.talk, &mut seat.talk);
+        swap(&mut self.talk.review, &mut seat.talk.review);
+        swap(&mut self.seen_at, &mut seat.seen_at);
+        swap(&mut self.ran, &mut seat.ran);
+        swap(&mut self.aside, &mut seat.aside);
+    }
+
+    /// Whether it holds, for now, a conversation that goes on outside the panel.
+    pub(crate) fn is_aside(&self) -> bool {
+        self.aside
+    }
+
+    /// `does` done with the conversation `of` in the panel's place, where that one goes on outside the panel; else as things stand.
+    fn stands_in<R>(&mut self, app: &mut App, of: Option<&str>, does: impl FnOnce(&mut Self, &mut App) -> R) -> R {
+        let Some((at, mut own)) = of.and_then(|of| apart::takes(app, of)) else { return does(self, app) };
+        own.trades_panel(app);
+        self.trades(own.seat());
+        let done = does(self, app);
+        self.trades(own.seat());
+        own.trades_panel(app);
+        apart::puts(app, (at, own));
+        done
+    }
+
+    /// Whose run asks what is asked by `id`; none where it is no conversation's own.
+    fn whose(&self, id: u64) -> Option<&str> {
+        let run = self.running.iter().find(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id))?;
+        run.judged.caller.of.as_deref()
+    }
+
     /// What a run's thread asks with.
     pub fn calls(&self) -> Calls {
         self.calls.clone()
@@ -774,9 +832,13 @@ impl Host {
         offered(app, &self.talk)
     }
 
-    /// What the person is asked now, and by what it is answered.
+    /// What the person is asked now, and by what it is answered: what another conversation's run asks stands there, and not in front of
+    /// this one's.
     pub fn asking(&self) -> Option<(u64, &Asked)> {
-        self.asked.front().map(|(id, asked)| (*id, asked))
+        let on = self.talk.session.as_ref().map(|s| s.id.as_str());
+        // One that is no conversation's own is the panel's.
+        let here = |id: u64| self.whose(id).map_or(!self.aside, |of| Some(of) == on);
+        self.asked.iter().find(|(id, _)| here(*id)).map(|(id, asked)| (*id, asked))
     }
 
     /// The person's answer to the ask called `id`; to one that is gone, nothing.
@@ -794,8 +856,12 @@ impl Host {
         self.asked.retain(|(ask, _)| *ask != id);
         let mut run = self.running.remove(at);
         let Stage::Asks(_, then) = run.stage else { return };
-        let step = guarded(app, |app| then(self, app, &mut run.judged, said));
-        self.on(app, run.judged, step, run.to, run.gone);
+        let of = run.judged.caller.of.clone();
+        let hand = hand(&run.judged.caller);
+        self.stands_in(app, of.as_deref(), |host, app| {
+            let step = handed(app, hand, |app| guarded(app, |app| then(host, app, &mut run.judged, said)));
+            host.on(app, run.judged, step, run.to, run.gone);
+        });
     }
 
     /// What was asked for since, begun, and what waits asked after. Whether anything came of it.
@@ -810,17 +876,20 @@ impl Host {
         }
         let mut at = 0;
         while at < self.running.len() {
-            let Stage::Waits(waits) = &mut self.running[at].stage else {
+            let of = self.running[at].judged.caller.of.clone();
+            let went_on = self.stands_in(app, of.as_deref(), |host, app| {
+                let run = &mut host.running[at];
+                let Stage::Waits(waits) = &mut run.stage else { return false };
+                let Some(ready) = handed(app, hand(&run.judged.caller), |app| polled(app, waits)) else { return false };
+                let run = host.running.remove(at);
+                host.on(app, run.judged, ready, run.to, run.gone);
+                true
+            });
+            if went_on {
+                any = true;
+            } else {
                 at += 1;
-                continue;
-            };
-            let Some(ready) = polled(app, waits) else {
-                at += 1;
-                continue;
-            };
-            let run = self.running.remove(at);
-            self.on(app, run.judged, ready, run.to, run.gone);
-            any = true;
+            }
         }
         // One at a time while the window owes a page or an action: the next call reads what this one did.
         while !app.owes() {
@@ -828,7 +897,9 @@ impl Host {
             if sent.gone.is() {
                 continue;
             }
-            self.begin(app, sent.call, (sent.caller)(), sent.to, sent.gone);
+            let caller = (sent.caller)();
+            let of = caller.of.clone();
+            self.stands_in(app, of.as_deref(), |host, app| host.begin(app, sent.call, caller, sent.to, sent.gone));
             any = true;
         }
         any
@@ -846,8 +917,8 @@ impl Host {
                 continue;
             }
             let own = of.agent.is_none() && of.study.is_none() && of.operator.is_none() && of.read_back.is_none();
-            let session = self.talk.session.as_ref().filter(|_| own);
-            self.stands.push((*id, session.and_then(|session| self.crews.stands(&session.id))));
+            let on = of.of.clone().or_else(|| self.talk.session.as_ref().map(|s| s.id.clone())).filter(|_| own);
+            self.stands.push((*id, on.and_then(|on| self.crews.stands(&on))));
         }
         let over = |(id, waits): &mut (u64, Option<Waits<()>>)| {
             waits.as_mut().is_some_and(|waits| waits(app).is_ready()).then_some(*id)
@@ -869,7 +940,13 @@ impl Host {
             return;
         };
         let Some((_, asked)) = self.asked.remove(front) else { return };
-        let mut run = self.running.remove(at);
+        let run = self.running.remove(at);
+        let of = run.judged.caller.of.clone();
+        self.stands_in(app, of.as_deref(), |host, app| host.lapsed(app, run, asked));
+    }
+
+    /// What asked `asked` goes on as one that nobody answered.
+    fn lapsed(&mut self, app: &mut App, mut run: Running, asked: Asked) {
         let Stage::Asks(_, then) = run.stage else { return };
         let step = match asked {
             Asked::Question { question, .. } => {
@@ -900,7 +977,10 @@ impl Host {
             if let Stage::Asks(id, _) = &run.stage {
                 self.asked.retain(|(ask, _)| ask != id);
             }
-            self.no_more(run.judged.shown);
+            // Beside the panel what is said to be at work goes with its run.
+            let of = run.judged.caller.of.as_ref();
+            let here = of.is_none_or(|of| self.talk.session.as_ref().is_some_and(|s| s.id == *of));
+            self.no_more(run.judged.shown && here);
         }
         let given_up = |(_, _, gone): &(u64, Sender<bool>, Arc<AtomicBool>)| gone.load(Ordering::Acquire);
         let (left, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut self.owed).into_iter().partition(given_up);
@@ -922,8 +1002,12 @@ impl Host {
         self.on(app, judged, Step::Judge(policy::At::Start), to, gone);
     }
 
-    /// A call carried on until it waits or is answered.
-    fn on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Gone) {
+    /// A call carried on until it waits or is answered, its edits of the deck its caller's.
+    fn on(&mut self, app: &mut App, judged: policy::Judged, step: Step, to: To, gone: Gone) {
+        handed(app, hand(&judged.caller), |app| self.goes_on(app, judged, step, to, gone));
+    }
+
+    fn goes_on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Gone) {
         loop {
             step = match step {
                 Step::Judge(at) => match self.judge(app, &mut judged, at) {
@@ -980,6 +1064,10 @@ impl Host {
                         }
                     }
                 }
+                Step::Replied(Reply::Writes(writes)) => match self.pictured(app, &mut judged) {
+                    Ok(()) => guarded(app, |app| Step::Replied(writes(app))),
+                    Err(why) => Step::Replied(Reply::Threw(why)),
+                },
                 Step::Over(answer) => {
                     let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
@@ -997,7 +1085,11 @@ impl Host {
         let at_table = matches!(asked, Asked::Question { .. })
             && self.talk.session.as_ref().is_some_and(|s| s.mode == neue_core::ai::chat::MODE_DUEL)
             && app.page() == crate::shell::PageId::Duel;
-        if !at_table && !app.settings().ai.panel_open {
+        if self.aside {
+            // The person looks at something else: they are told where it asks, and nothing comes before them.
+            let which = self.talk.session.as_ref().map(apart::named).unwrap_or_default();
+            app.note(format!("The swarm in {which} asks you something: open that conversation to answer."));
+        } else if !at_table && !app.settings().ai.panel_open {
             app.update_settings(|s| s.ai.panel_open = true);
         }
         self.asks += 1;
@@ -1049,6 +1141,19 @@ fn polled(app: &mut App, waits: &mut Waits<Step>) -> Option<Step> {
     ready.then_some(step)
 }
 
+/// Whose hand a call of `caller`'s is at the deck.
+fn hand(caller: &Caller) -> Hand {
+    if caller.operator.is_some() { Hand::Claude } else { Hand::Ai }
+}
+
+/// `does`, with the edits it makes of the deck `hand`'s.
+fn handed<R>(app: &mut App, hand: Hand, does: impl FnOnce(&mut App) -> R) -> R {
+    let was = std::mem::replace(&mut app.builder.hand, hand);
+    let did = does(app);
+    app.builder.hand = was;
+    did
+}
+
 /// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app.
 fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
     held::held(|| does(app)).unwrap_or_else(|words| {
@@ -1089,4 +1194,25 @@ pub(crate) fn units(text: &str, n: usize) -> String {
     }
     let units: Vec<u16> = text.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+
+    /// A call of Ai's that broke down where nothing of its own caught it left the person's next edits Ai's, which Ai's undo takes back
+    /// unasked (LATER 62).
+    #[test]
+    fn what_the_person_does_after_a_call_broke_down_is_theirs() {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let broke = held::held(|| handed(&mut app, Hand::Ai, |_| panic!("a made-up fault")));
+        assert!(broke.is_err() && app.builder.hand == Hand::Ai);
+        app.mend();
+        assert_eq!(app.builder.hand, Hand::Person);
+    }
 }

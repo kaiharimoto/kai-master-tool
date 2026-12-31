@@ -11,6 +11,7 @@ mod opponent;
 mod plans;
 mod theirs;
 
+use neue_core::ai::lint::claim;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
 use neue_core::hand::goal_count::{self, Over};
@@ -31,15 +32,18 @@ use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
+use crate::ai::again::Again;
 use crate::cursor;
 use crate::desk::{Input, Outcome};
 use crate::groups::pct_bare;
 use crate::library;
+use crate::lint::{self, by_hand};
 use crate::pages::board;
 use crate::pages::decks::open_deck;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
 use crate::siding_guide;
+use crate::tray;
 use crate::webs::{self, Webs};
 
 /// The page. Which matchup it is on and which turn are the webs' ([`webs::Editor`]), so what a note undoes reaches them.
@@ -77,6 +81,10 @@ const TURN: &str = "siding:turn:";
 const WHY: &str = "siding:why:";
 /// A copy of a plan's list: `siding:out:<turn>:<card>:<which>`, and the same in.
 const OUT: &str = "siding:out:";
+/// A plan of Ai's marked wrong, by its turn.
+const AGAIN: &str = "siding:again:";
+/// What Ai asks of a plan, shown, by its turn.
+const ASKED: &str = "siding:asked:";
 const IN: &str = "siding:in:";
 /// Sides the opponent's own deck, against this one.
 const SIDE_AS: &str = "siding:side-as";
@@ -280,11 +288,17 @@ impl Siding {
             for scroll in [PLANS, BODY, THEIR] {
                 app.scrolls.remove(scroll);
             }
+        } else if let Some(turn) = of(ASKED).and_then(turn_at) {
+            if let Some((deck, id)) = read(app, |m| m.asked(turn)) {
+                tray::dialog::open_on(app, &deck, &id);
+            }
         } else if let Some(turn) = of(TURN).and_then(turn_at) {
             app.with(|webs: &mut Webs, _| webs.editor.turn = turn);
         } else if let Some(turn) = of(WHY).and_then(turn_at) {
             let why = read(app, |m| Some(m.plan(turn).note)).unwrap_or_default();
             self.writing = Some(Writing::new(name, &why, true));
+        } else if let Some(turn) = of(AGAIN).and_then(turn_at) {
+            never_again(app, turn);
         } else if let Some((turn, card)) = of(OUT).and_then(copy_at) {
             change_plan(app, turn, |plan| plan.minus_out(card, None));
         } else if let Some((turn, card)) = of(IN).and_then(copy_at) {
@@ -397,6 +411,27 @@ impl<'a> Model<'a> {
         self.matchup().map(|m| m.plan(turn).clone()).unwrap_or_default()
     }
 
+    /// A turn's plan as the rules read it, with the reason beside it.
+    fn claim(&self, turn: Turn) -> claim::Claim {
+        let (plan, name) = (self.plan(turn), self.name());
+        let across = self.opponent().map(|o| o.entry.id.as_str()).unwrap_or_default();
+        claim::of_plan((across, &name), lint::moves_of(&self.app.builder.cards, turn, &plan), &plan.note)
+    }
+
+    /// Whether a turn's plan stands as Ai saved it.
+    fn is_ais(&self, turn: Turn) -> bool {
+        self.matchup().is_some_and(|m| {
+            let moves = lint::moves_of(&self.app.builder.cards, turn, m.plan(turn));
+            m.plan(turn).sided() && self.webs.is_ais(self.app, &self.me.entry.id, &lint::plan_at(&m.id, turn), &moves)
+        })
+    }
+
+    /// Ai's question whether to change a turn's plan, by its deck and id.
+    fn asked(&self, turn: Turn) -> Option<(String, String)> {
+        let deck = &self.me.entry.id;
+        Some((deck.clone(), tray::siding::waits(self.app, deck, &self.matchup()?.id, turn)?))
+    }
+
     /// Its groups as the builder has them, or as they were saved, over every printing it holds.
     fn groups(&self) -> DeckGroups {
         let state = &self.app.builder;
@@ -475,10 +510,34 @@ fn change(app: &mut App, edit: impl FnOnce(Matchup) -> Matchup) {
 
 /// One turn's plan changed.
 fn change_plan(app: &mut App, turn: Turn, edit: impl FnOnce(SidePlan) -> SidePlan) {
+    let stands = |app: &App| read(app, |m| Some((m.me.entry.id.clone(), m.claim(turn))));
+    let before = stands(app);
     change(app, |matchup| {
         let plan = matchup.plan(turn).clone();
         matchup.with_plan(turn, edit(plan))
     });
+    // What Ai asked over the plan that is gone needs no answer any more.
+    if let Some((deck, matchup, plan)) =
+        read(app, |m| Some((m.me.entry.id.clone(), m.matchup()?.id.clone(), m.plan(turn))))
+    {
+        tray::siding::by_hand(app, &deck, (&matchup, turn), &plan);
+    }
+    // Sided so by hand, a rule that says never to is not the person's word any more.
+    let Some(((deck, before), (_, after))) = before.zip(stands(app)) else { return };
+    if before.plans == after.plans {
+        return;
+    }
+    for rule in by_hand::sided(app, &deck, &before, &after) {
+        app.note(format!("Stopped, since you sided it so yourself: {rule}"));
+    }
+}
+
+/// The person marks a plan of Ai's wrong.
+fn never_again(app: &mut App, turn: Turn) {
+    if let Some((deck, claim)) = read(app, |m| Some((m.me.entry.id.clone(), m.claim(turn)))) {
+        let dialog = Again::new(app, &deck, claim, "siding");
+        app.open_dialog(dialog);
+    }
 }
 
 /// What `does` makes of the plan of the turn it is on, for the copy of the board called `name`.

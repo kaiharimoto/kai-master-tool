@@ -312,7 +312,7 @@ impl Shot {
         if self.arg("world-app") == Some("library") {
             // The studio's deck is saved, and its id is another each time: the one it had in this picture.
             let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
-            let said = std::fs::read_to_string(file).unwrap_or_default();
+            let said = std::fs::read_to_string(super::answers::kept(&file)).unwrap_or_default();
             let path = said.split_once("ai/").map_or("", |(_, rest)| rest.split('.').next().unwrap_or(""));
             let id = path.rsplit_once('/').map_or("", |(_, id)| id);
             app.builder.deck_id =

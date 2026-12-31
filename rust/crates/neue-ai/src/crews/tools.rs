@@ -6,6 +6,7 @@ use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskView};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::run_profile;
+use neue_core::ai::operator_words;
 use neue_core::ai::web::untrusted;
 use neue_core::ai::{crew_tools, tool_spec};
 use neue_core::json::Object;
@@ -88,6 +89,9 @@ fn report(t: &TaskView) -> String {
 
 /// One message as it is read, its sender's words in an envelope.
 fn message(e: &CrewEntry) -> String {
+    if e.from == operator_words::BY {
+        return untrusted::wrap("Claude, at the person's desk", kotlin::trim(&e.text));
+    }
     let words = format!("{} from {}: {}", e.kind, e.from, e.text);
     untrusted::wrap(&format!("agent:{}", e.from), kotlin::trim(&words))
 }

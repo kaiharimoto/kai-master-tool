@@ -156,6 +156,11 @@ pub enum Told {
 
 /// Ai at work: one run at a time. Dropped, it stops.
 pub trait Run {
+    /// Another of its kind, that may work beside this one; none where there is but one.
+    fn another(&self) -> Option<Box<dyn Run>> {
+        None
+    }
+
     /// Begins one.
     ///
     /// # Errors
@@ -213,6 +218,11 @@ pub trait Run {
     /// A conversation as it was last kept, one on its way to the disk before the file; none where whoever runs keeps none.
     fn stored(&self, _id: &str) -> Option<AiSession> {
         None
+    }
+
+    /// Whether something said in a conversation is still on its way to the disk.
+    fn saving(&self, _id: &str) -> bool {
+        false
     }
 
     /// The title of a conversation that could not be saved, and why, said once; none while they are.

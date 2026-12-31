@@ -4,7 +4,7 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
 #[cfg(target_os = "linux")]
-mod plans;
+pub(crate) mod plans;
 mod talking;
 
 use std::collections::{BTreeSet, VecDeque};
@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::crews::cut_calls::is_cut;
 use neue_ai::remote::standing::Runs as OnPhone;
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn, Part};
@@ -40,7 +41,7 @@ use neue_kit::fonts::Fonts;
 use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, apart, hands};
 use neue_pages::desk::{Button, Input};
 use neue_pages::library;
 use neue_pages::tools::Host as Tools;
@@ -51,6 +52,7 @@ use serde_json::{Value, json};
 use super::crews::Runs;
 use super::desk_crews::AtDesk;
 use super::table_tests::cards;
+use super::whole_tests::door;
 use super::{Place, talk};
 
 /// Set for the process that is ended by force: its folder, and where its models are.
@@ -823,8 +825,9 @@ fn a_save_that_fails_as_the_app_closes_is_in_the_log() {
 #[test]
 fn the_app_closed_in_an_answer_keeps_what_waited() {
     let by_day = evening();
+    let (closed, waits) = door();
     let models = Models::serve(Arc::new(move |body, tools| {
-        thread::sleep(Duration::from_millis(300));
+        waits();
         by_day(body, tools)
     }));
     let folder = DataRoot::scratch().expect("a folder");
@@ -833,6 +836,7 @@ fn the_app_closed_in_an_answer_keeps_what_waited() {
     app.says("And paper ones?");
     assert_eq!(app.ai(|ai| ai.waiting().len()), 1);
     app.closes();
+    closed.store(true, Ordering::SeqCst);
     let mut app = App::opens(folder.root(), &models.at);
     let kept = app.kept();
     assert_eq!(kept.iter().map(|s| s.turns.len()).collect::<Vec<_>>(), [1], "{kept:?}");
@@ -1032,21 +1036,18 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         );
         assert!(app.runs.crews().waits(&id).is_none());
     }
-    // Another conversation opened meanwhile does not end it: it is cued once its own is in the panel again.
+    // Another conversation opened meanwhile neither ends it nor holds it up: it is cued beside that one.
     let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_millis(40));
     app.until("its wait", |app| app.runs.crews().waits(&id));
     hands::new_chat(&mut app.host.app);
-    let later = Instant::now() + Duration::from_millis(2_500);
-    while Instant::now() < later {
-        app.host.dispatch(Input::Tick);
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
-    hands::open_kept(&mut app.host.app, &id);
-    app.until("its wait is over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
-    // Read again before its cue is written, it is not told that the app closed (B1412).
+    app.until("the run over", |app| {
+        let logs = app.crew_logs(&id);
+        (!apart::is(&app.host.app, &id) && logs.iter().any(|crew| crew.over)).then_some(())
+    });
+    assert!(app.ai(|ai| ai.session().is_none()), "the person's own panel is as they left it");
+    // Read again where it is over, it is not told that the app closed (B1412).
     app.runs.crews().restore(&id);
-    let talk = over(&mut app, &id);
+    let talk = app.kept().into_iter().find(|talk| talk.id == id).expect("kept");
     assert_eq!(
         (cues(&talk), talk.turns.last().map(ChatTurn::text)),
         (vec![crew_carry_on::waited()], Some("There are three.".into()))
@@ -1092,9 +1093,10 @@ fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
     for claude in [false, true] {
         let asked = Arc::new(AtomicI64::new(0));
         let counts = asked.clone();
+        let (stopped, waits) = door();
         let models = Models::serve(Arc::new(move |_, _| {
             counts.fetch_add(1, Ordering::SeqCst);
-            thread::sleep(Duration::from_secs(3));
+            waits();
             words("There are three.")
         }));
         let home = Home::new();
@@ -1111,7 +1113,9 @@ fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
             app.until("the stop", |_| stops.is_finished().then_some(()));
             assert_eq!(app.ai(AiState::running), runs_on, "by Claude: {claude}");
         }
-        let later = Instant::now() + Duration::from_secs(4);
+        // Its model answers after all, and nobody listens.
+        stopped.store(true, Ordering::SeqCst);
+        let later = Instant::now() + Duration::from_secs(2);
         while Instant::now() < later {
             app.host.dispatch(Input::Tick);
             thread::sleep(Duration::from_millis(5));
@@ -1128,10 +1132,11 @@ fn a_stop_from_elsewhere_stops_the_orchestrator_too() {
 fn a_conversation_deleted_takes_its_crew_with_it() {
     for at_work in [false, true] {
         let by_day = evening();
-        // An agent that takes long to answer is still at work as its conversation is deleted.
+        // An agent whose model answers only once its conversation is gone is still at work as that is deleted.
+        let (gone, waits) = door();
         let models = Models::serve(Arc::new(move |body, tools| {
             if at_work && body.contains("You are a helper") {
-                thread::sleep(Duration::from_millis(1500));
+                waits();
             }
             by_day(body, tools)
         }));
@@ -1165,6 +1170,7 @@ fn a_conversation_deleted_takes_its_crew_with_it() {
                 let files = app.root.files(&format!("ai/crews/{id}")).unwrap_or_default();
                 files.is_empty().then_some(())
             });
+            gone.store(true, Ordering::SeqCst);
             let over = Instant::now() + Duration::from_millis(if at_work { 2500 } else { 200 });
             while Instant::now() < over {
                 app.host.dispatch(Input::Tick);
@@ -1209,8 +1215,10 @@ fn stop_at_any_moment_leaves_a_conversation_that_goes_on() {
         app.nobody_is_left_at_work();
         let kept =
             app.until("it is kept", |app| app.kept().into_iter().find(|s| s.id == talk.id && s.turns == talk.turns));
-        let crew = app.runs.crews().shown(&talk.id);
-        let spent = crew.map_or(0, |c| c.spent.input + c.spent.output);
+        // What was cut off is reckoned beside it, and no trace has it yet (LATER 39).
+        let log = app.runs.crews().of(&talk.id).entries();
+        let told = log.iter().filter(|e| e.kind == crew_log::SPENT && !is_cut(e));
+        let spent: i64 = told.map(|e| e.input + e.output).sum();
         // Rounds the person stopped are paid for too, and said so. An agent stopped as its answer comes is not charged for it.
         let (own, agents) = app.runs();
         assert_eq!(kept.usage.input + kept.usage.output, own, "{on}");
@@ -1751,6 +1759,8 @@ fn a_week(models: &Models, home: &Home) {
 fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
     let door = TcpListener::bind("127.0.0.1:0").expect("a port");
     let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+    // It says no more for as long as the test lasts.
+    let (_lasts, over) = std::sync::mpsc::channel::<()>();
     thread::spawn(move || {
         for came in door.incoming() {
             let mut came = came.expect("a caller");
@@ -1759,21 +1769,23 @@ fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
             let said = json!({ "choices": [{ "delta": { "content": "Three " } }] });
             let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
             let _ = std::io::Write::write_all(&mut came, format!("{head}data: {said}\n\n").as_bytes());
-            thread::sleep(Duration::from_secs(20));
+            let _ = over.recv();
         }
     });
     let folder = DataRoot::scratch().expect("a folder");
     let mut app = App::opens(folder.root(), &at);
     app.says("How many lanterns?");
-    let begun = Instant::now();
-    app.until("it began", |app| {
-        let on = app.ai(AiState::running);
-        (on && begun.elapsed() > Duration::from_secs(2)).then_some(())
+    // Once they stand on the page, however long they were on their way: what had not come yet cannot be kept.
+    app.until("the first words, on the page", |app| {
+        app.host.invalidate();
+        app.host.lay_out()?;
+        app.host.tell().nodes.iter().any(|(_, said)| said.value() == Some("Three")).then_some(())
     });
+    assert!(app.ai(AiState::running), "it answers still");
     let talks = app.runs.window().talks.clone();
     drop(app);
     assert!(talks.settle_within(Duration::from_secs(20)), "on its way to the disk still");
     let file = folder.root().files("ai/sessions").expect("kept");
     let kept = String::from_utf8(folder.root().read(&file[0]).expect("read")).expect("text");
-    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there");
+    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there: {kept}");
 }

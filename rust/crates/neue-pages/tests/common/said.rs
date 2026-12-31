@@ -173,6 +173,18 @@ impl Same {
         }
     }
 
+    /// A deck's rules, with the plans Ai saved in the order their matchups were first told of: the file has them by their ids, which are new
+    /// each time.
+    pub fn rules(&self, raw: &str) -> String {
+        const WROTE: &str = "\"wrote\":{";
+        let Some((before, plans)) = raw.split_once(WROTE) else { return raw.to_string() };
+        let Some(plans) = plans.strip_suffix("}}") else { return raw.to_string() };
+        let mut all: Vec<&str> = plans.split_inclusive('}').map(|one| one.trim_start_matches(',')).collect();
+        let told = |one: &&str| self.ids.iter().position(|id| one[1..].starts_with(id.as_str())).unwrap_or(usize::MAX);
+        all.sort_by_key(told);
+        format!("{before}{WROTE}{}}}}}", all.join(","))
+    }
+
     pub fn text(&mut self, raw: &str) -> String {
         let mut out = String::new();
         let mut rest = raw;

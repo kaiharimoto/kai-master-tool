@@ -74,6 +74,7 @@ fn judge(input: &Value) -> Value {
         seminars: &|id| seminars.iter().find(|s| s.id == id),
         brain: marks.map(|_| Brain { view: &view, read: &learn_sleep::read }),
         matchups: None,
+        rules: None,
     };
     let refused: Vec<String> = keep_gates::judge(&d, &c).iter().map(ToString::to_string).collect();
     let may: Vec<&str> = conflicts::candidates(&d, &stored).iter().map(|p| p.id.as_str()).collect();
@@ -216,6 +217,7 @@ fn matchups_judged(d: &Draft, stored: &Playbook) -> Vec<Refusal> {
             seminars: &|_| None,
             brain: None,
             matchups: Some(*held),
+            rules: None,
         };
         keep_gates::judge(d, &c)
     })

@@ -72,6 +72,7 @@ ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/mem
   core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md skills//SKILL.md
   neue/ai/AiFiles.kt : SKILL.md
   neue/ai/MemoryDialog.kt : SKILL.md
+ai/better/skills/*/*.json | Every text a skill of Ai's has had | opened | neue-pages/src/ai/skill_files.rs :: versions::path
 ai/reports/*.json | Fine Tuning's reports | opened | neue-pages/src/tools/memory.rs :: session_report::path
   core/ai/report/SessionReport.kt : reports/*.json
 ai/evidence/*.json | The proof behind each number in a guide | opened | neue-pages/src/tools/memory.rs :: ledger::
@@ -83,12 +84,16 @@ ai/playbooks/*.json | What Ai knows of a deck, play by play, with the same in wo
 ai/exams/ | Ai's exams on a course's author | opened | neue-pages/src/ai/course/studies.rs :: author_exam::path
   core/ai/exam/AuthorExam.kt : */**.control.sitting.json */*.*.sitting.json */*.json */*.sitting.json
   core/ai/DeckLearning.kt : .sitting.json
+ai/goals/*.json | What is being worked towards for a deck: each goal, what proves it, what was tried and why it was dropped | format | neue-core/src/ai/goal/record.rs :: pub fn read
 ai/proposals/*.json | Changes to a deck that Ai proposed | opened | neue-pages/src/tools/edits.rs :: proposals::encode
   core/ai/proposals/Proposals.kt : */*.json
+ai/rules/*.json | What Ai is not to write again, made of its mistakes | opened | neue-pages/src/lint.rs :: rule::path
 ai/predictions.json | Chances Ai gave, and how they came out | opened | neue-pages/src/tools/predict.rs :: predictions::
   core/ai/predict/Predictions.kt : predictions.json
 ai/feedback.jsonl | Good, not good and not now | opened | neue-pages/src/ai/feedback.rs :: root.append
   core/ai/feedback/Feedback.kt : feedback.jsonl
+ai/questions/*.json | What Ai asked and waits for the person's yes or no on, and their answers | format | neue-core/src/ai/questions/tray.rs :: "questions"
+ai/nights/*/*.json | What a night of Ai's work came to for a deck | opened | neue-ai/src/nights.rs :: fn reports
 ai/traces/*.jsonl | What each run of Ai did and cost | opened | neue-ai/src/traces.rs :: run_trace::file
   core/ai/trace/RunTrace.kt : *.jsonl
   neue/platform/Diagnostics.kt : @"ai/${TraceBook.FOLDER}"
@@ -120,7 +125,7 @@ ai/replays/ | The person's own DuelingBook replays | opened | neue-pages/src/ai/
 ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/src/seminars/files.rs :: seminar::FOLDER
   core/ai/seminar/Seminar.kt : */*.json
   neue/seminar/Seminars.kt : *.json
-ai/crews/*/ | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | opened | neue-ai/src/crews/reviews.rs :: core::path
+ai/crews/*/ | A crew's log, its agents' conversations and what they wrote, (Rust alone) the goal it works on, and (Rust alone) when old ones were last looked for | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
   core/ai/crew/CrewReview.kt : */*/wrote.json */*/deleted.json
   neue/ai/crew/CrewReviews.kt : */*/outside.json
@@ -138,7 +143,7 @@ ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | 
   neue/ai/swarm/SwarmScheduler.kt : /ratings.json
 ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
   neue/ai/swarm/SwarmCampaigns.kt : */desk.lock
-ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
+ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, and which goals were set here | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
   core/ai/crew/Schedules.kt : run/confirmed.json
   core/ai/Unsent.kt : run/unsent.json
   core/ai/crew/Routes.kt : run/routes-seen.json

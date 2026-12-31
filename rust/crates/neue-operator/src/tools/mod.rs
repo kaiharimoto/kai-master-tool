@@ -94,7 +94,7 @@ impl std::fmt::Debug for Tools {
 }
 
 /// `safeId(id)`: an id as the app writes them, with nothing in it that leaves its folder.
-fn safe_id(id: &str) -> bool {
+pub(crate) fn safe_id(id: &str) -> bool {
     (1..=128).contains(&kotlin::length(id))
         && id != "."
         && id != ".."
@@ -178,6 +178,10 @@ impl Tools {
             names::FEEDBACK => {
                 let taps = self.taps().unwrap_or_default();
                 paged(feedback::report(&taps, self.desk.now(), |at| self.day(at), 200))
+            }
+            names::REPORT => {
+                let back = tool_spec::int(input, "back").and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+                paged(self.desk.report(back)?)
             }
             names::SCREENSHOT => self.screenshot(input),
             names::TREE => self.tree(input),

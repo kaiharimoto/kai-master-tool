@@ -537,3 +537,29 @@ fn both_of_a_monster_s_numbers_are_read_on_every_look() {
         }
     }
 }
+
+/// How many cards the deck has stands over it on a tablet and at a desk whatever the letters, and is told to whoever hears the screen
+/// on every window: with large ones it was not there at all (B1406).
+#[test]
+fn the_deck_s_counts_are_there_whatever_the_letters() {
+    let tablets = [((2_560, 1_600), 2.0), ((3_360, 2_100), 2.625), ((1_920, 1_200), 1.5)];
+    let mut places = tablets.map(|(size, density)| (Form::Tablet, size, density)).to_vec();
+    places.push((Form::Desk, (1_024, 680), 1.0));
+    let upright = (Form::Tablet, (1_600, 2_560), 2.0);
+    for (n, place) in places.iter().copied().chain([upright, UPRIGHT, LYING]).enumerate() {
+        for letters in LETTERS {
+            for groups in [false, true] {
+                let mut window = over(place, letters, PageId::Builder);
+                window.hands.app.builder.set_groups(groups);
+                (0..2).for_each(|_| window.settled());
+                let told = |r: &Reading| r.value.starts_with("Main ") && r.value.contains(", Extra ");
+                let told: Vec<Reading> = window.hands.page.readings().into_iter().filter(told).collect();
+                let on = format!("x{letters}, {:?}, groups {groups}", place.1);
+                assert!(told.len() == 1 && told[0].exact[2] > told[0].exact[0], "{on}: {told:?}");
+                // One narrow window at a desk keeps its switches whole at the letters' own size, as it always did.
+                let whole = n >= places.len() || letters <= 1.0;
+                assert!(whole || told[0].exact[2] - told[0].exact[0] > 40.0, "{on}: none is drawn");
+            }
+        }
+    }
+}

@@ -21,7 +21,7 @@ use crate::ai::hands;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::{lists, offline, reader, rules, sets, updates};
+use crate::{lists, nights, offline, reader, rules, sets, tray, updates};
 use neue_core::ai::chat::{MODE_PRINCIPLES, MODE_REFACTOR, MODE_WRITE};
 
 /// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
@@ -233,6 +233,10 @@ fn rest(app: &App) -> Vec<Command> {
     if !touch {
         rows.extend(seminars(app));
     }
+    if hands::enabled(app) {
+        rows.push(Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS));
+        rows.push(Command::new("Ai", nights::dialog::TITLE, nights::dialog::open).also(nights::dialog::WORDS));
+    }
     rows
 }
 
@@ -268,6 +272,10 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
         let name = app.assistant().to_string();
         rows.push(Row::new("ai", name.clone(), |app: &mut App| hands::set_open(app, true)).hint("Your assistant"));
         rows.push(Row::new("ai-brain", format!("Look into {name}"), hands::look_into).hint("What it knows"));
+        let waits = tray::dialog::line(app).unwrap_or_else(|| "What you answered".to_string());
+        rows.push(Row::new("ai-tray", tray::dialog::TITLE, tray::dialog::open).hint(waits));
+        let new = if nights::waits(app) { "Not read yet" } else { "What Ai\u{2019}s work came to" };
+        rows.push(Row::new("ai-nights", nights::dialog::TITLE, nights::dialog::open).hint(new));
         rows.push(Row::new("ai-scores", format!("{name}'s test scores"), hands::open_scores).hint("Known answers"));
     }
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));

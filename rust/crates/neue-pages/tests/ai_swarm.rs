@@ -10,8 +10,9 @@ use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::feedback;
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_paths;
+use neue_core::kotlinx;
 use neue_core::settings::settings_catalog::SettingsTopic;
-use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::stored::generated::{AiConnection, AiPrefs, PrepDoc, TestGame};
 use neue_pages::ai::swarm::{journal, start};
 use neue_pages::builder::Form;
 use neue_pages::library;
@@ -173,6 +174,32 @@ fn a_campaign_says_what_its_log_says() {
     memory(&mut w);
     until(&mut w, |w| w.mentions("Here:"));
     assert!(!w.has("settings:swarm:start"));
+}
+
+/// A campaign that runs does nothing without the cards, and an app that never got any says what brings them (LATER 70).
+#[test]
+fn a_campaign_that_waits_for_the_cards_says_so() {
+    let waits = "It waits until the app has its cards. If they do not come, connect to the internet and press Update now by Card pool, in Data & offline.";
+    let (mut w, _) = window();
+    let now = library::now();
+    campaign(&w, "a", "elsewhere", "Lantern", &[]);
+    set(&mut w, |ai| ai.heavy_swarm = true);
+    memory(&mut w);
+    until(&mut w, |w| w.mentions("Lantern:"));
+    assert!(!w.says(waits));
+    let cards = std::mem::take(&mut w.hands.app.builder.cards);
+    w.settled();
+    assert!(w.says(waits), "{:?}", w.said());
+    w.hands.app.builder.cards = cards;
+    w.settled();
+    assert!(!w.says(waits));
+    // One that is paused waits for the person.
+    campaign(&w, "a", "elsewhere", "Lantern", &[&format!(r#"{{"n":1,"at":{now},"kind":"paused"}}"#)]);
+    w.hands.app.builder.cards = std::sync::Arc::default();
+    w.go(PageId::Builder);
+    memory(&mut w);
+    until(&mut w, |w| w.mentions("Lantern: paused"));
+    assert!(!w.says(waits));
 }
 
 fn on(id: &str, provider: &str) -> AiConnection {
@@ -498,4 +525,146 @@ fn a_lesson_taught_as_a_keep_is_saved_is_never_written_over() {
     let saving = save(holds("mine"), holds("both"));
     assert!(came(&mut w, saving));
     assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("both")));
+}
+
+/// What a Keep measures is measured on one deck: where that changes while it runs, nothing of it is kept, and that is said.
+#[test]
+fn what_is_measured_as_the_deck_changes_is_not_kept() {
+    use neue_core::ai::brain::brain_checks;
+    use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+    use neue_pages::brain_work;
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let ruling = Play { body: "It resolves without effect.".into(), ..Play::new("ruling-1", Kind::Ruling, "One") };
+    let book = Playbook { entries: vec![ruling], ..Playbook::new(&deck) };
+    write(&w, &format!("ai/{}", playbook::path(&deck)), &playbook::write(&book).expect("written"));
+    let path = format!("ai/{}", brain_checks::path(&deck));
+    for moves in [true, false] {
+        let (wishes, of) = (wishes.clone(), deck.clone());
+        let proving = std::thread::spawn(move || brain_work::prove(&wishes, &of, &["ruling-1".to_string()]));
+        while !proving.is_finished() {
+            w.settled();
+            if moves {
+                // Another copy at every frame, so that no two readings of the deck are of the same one.
+                let card = w.hands.app.builder.deck.main[0];
+                w.hands.app.builder.deck.main.push(card);
+            }
+        }
+        let why = proving.join().expect("it ran");
+        let there = w.hands.app.folder.as_ref().expect("a folder").read(&path).is_ok();
+        let changed = why.as_ref().is_some_and(|why| why.starts_with("The deck changed while they ran"));
+        assert_eq!((changed, there), (moves, !moves), "{why:?}");
+    }
+}
+
+/// A unit is told a goal that was asked for on this device, as a swarm's own folder here says, and none from a book that does not read.
+#[test]
+fn a_study_is_told_the_goals_asked_for_here() {
+    use neue_core::ai::goal::manager::{self, GoalRun};
+    use neue_core::ai::goal::record::{self, GoalBook};
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let told = |w: &mut Window| {
+        let wishes = wishes.clone();
+        let asks = std::thread::spawn(move || neue_pages::goals::asked_here(&wishes, "deck-a"));
+        until(w, |_| asks.is_finished());
+        asks.join().expect("it ran")
+    };
+    assert_eq!(told(&mut w), Some((GoalBook::new("deck-a"), std::collections::BTreeMap::new())));
+    let mut book = GoalBook::new("deck-a");
+    book.goals.insert("g1".into(), record::goal(record::PERSON, "Go second", "", "", 5));
+    let path = format!("ai/{}", record::path("deck-a"));
+    write(&w, &path, &record::write(&book).expect("written"));
+    for (conversation, deck, first) in [("c1", "deck-a", "g1"), ("c2", "deck-b", "g2"), ("c3", "deck-a", "")] {
+        let run = GoalRun { first: first.into(), asked: "Go second".into(), ..GoalRun::about(deck) };
+        write(&w, &format!("ai/{}", manager::path(conversation)), &manager::write(&run));
+    }
+    let asked = std::collections::BTreeMap::from([("g1".to_string(), "Go second".to_string())]);
+    assert_eq!(told(&mut w), Some((book, asked)));
+    write(&w, &path, r#"{"deckId":"deck-a","version":99,"goals":{}}"#);
+    assert_eq!(told(&mut w), None, "a later app's book says nothing here");
+}
+
+/// What Heavy Swarm is told that the app has counted: the openings mapped on this very list, and the person's own judged decisions with
+/// the deck across. A duel Ai still plays is left out whole: its review could name what the person holds.
+#[test]
+fn a_study_is_told_what_the_app_has_counted_and_nothing_of_a_duel_in_play() {
+    use neue_core::duel::log::{DuelCodec, DuelGame};
+    use neue_pages::brain_work;
+    use neue_pages::pages::duel::Duels;
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let card = w.hands.app.builder.deck.main[0];
+    let name = w.hands.app.builder.cards.by_id(card).expect("a card").name.clone();
+    let told = |w: &mut Window| {
+        let (wishes, of) = (wishes.clone(), deck.clone());
+        let asks =
+            std::thread::spawn(move || (brain_work::deck_print(&wishes, &of), brain_work::counted(&wishes, &of)));
+        until(w, |_| asks.is_finished());
+        asks.join().expect("it ran")
+    };
+
+    let table = |print: &str| {
+        format!(
+            r#"{{"deck":"{print}","rows":[{{"cards":[{0}],"ends":["a board"],"odds":0.4}},{{"cards":[{0},{0}],"odds":0.1}}]}}"#,
+            card.0
+        )
+    };
+    let starters = format!("effects/{}", neue_core::duel::mapper::mapper_files::starters(&deck, true));
+    write(&w, &starters, &table("another list"));
+    let replay = format!(
+        r#"{{"name":"One","header":{{"id":"duel-1","seed":1,"seats":[{{"name":"A","deckName":"Mine","deckId":"{deck}"}},{{"name":"B","deckName":"Theirs","deckId":"deck-b"}}]}},"entries":[]}}"#
+    );
+    let record = DuelCodec::decode(&replay).expect("a replay");
+    write(&w, "duel/replays/r1.json", &replay);
+    let one = |at: i32, by: &str, mark: &str| {
+        format!(
+            r#"{{"at":{at},"seat":0,"by":"{by}","played":"Set it","best":"Attack","drop":18.0,{mark}"turn":3,"phase":"Main 1"}}"#
+        )
+    };
+    let blunder = r#""mark":"BLUNDER","#;
+    let decisions = [one(1, "person", blunder), one(2, "person", ""), one(3, "ai", blunder)].join(",");
+    write(
+        &w,
+        "duel/coach/r1.json",
+        &format!(r#"{{"replay":"r1","duel":"duel-1","played":7,"decisions":[{decisions}]}}"#),
+    );
+
+    let (print, counted) = told(&mut w);
+    assert!(counted.openings.is_empty(), "a table of another list says nothing of this one");
+    assert_eq!(counted.decisions.len(), 2, "the person's alone: {counted:?}");
+    let first = &counted.decisions[0];
+    assert_eq!((first.against.as_str(), first.gave_up, first.at), ("deck-b", Some(18.0), 7));
+    assert_eq!(first.words, "turn 3, Main 1: played Set it; better was Attack");
+    assert_eq!(counted.decisions[1].gave_up, None);
+
+    write(&w, &starters, &table(&print));
+    let openings = told(&mut w).1.openings;
+    assert_eq!(openings.len(), 1, "one that reaches no board is no opening");
+    assert_eq!((openings[0].cards.clone(), openings[0].share), (vec![name], 0.4));
+
+    // A drawn game is neither won nor lost: it is left out, not counted as a loss.
+    let game = |id: &str, result: &str| TestGame {
+        id: id.into(),
+        deck_id: Some(deck.clone()),
+        opponent: "deck-b".into(),
+        result: result.into(),
+        ..kotlinx::constant(r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#)
+    };
+    w.prepare(PrepDoc { games: vec![game("1", "W"), game("2", "D"), game("3", "L")], ..kotlinx::constant("{}") });
+    let games = told(&mut w).1.games;
+    let won: Vec<(&str, bool)> = games.iter().map(|g| (g.against.as_str(), g.won)).collect();
+    assert_eq!((won.len(), won.iter().filter(|(_, won)| *won).count()), (2, 1), "{games:?}");
+
+    // The same duel on the table, Ai at its other seat.
+    set(&mut w, |ai| ai.enabled = true);
+    w.hands.app.update_settings(|s| s.duel.ai_plays = true);
+    let game = DuelGame::of(&record).expect("a duel");
+    w.hands.app.with(|d: &mut Duels, _| d.game = Some(game));
+    assert!(told(&mut w).1.decisions.is_empty(), "what the person did there is theirs until it ends");
 }

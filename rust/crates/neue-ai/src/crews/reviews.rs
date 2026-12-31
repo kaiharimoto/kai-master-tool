@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use neue_core::ai::crew::crew_log::FOLDER;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
 use neue_core::ai::crew::knowledge_reach::{self, KnowledgeReach};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::review_targets;
 use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::playbook::playbook::{self, Playbook};
@@ -407,6 +408,58 @@ impl Reviews {
         self.decide(conversation, &all, n, (KEPT, why))
     }
 
+    /// What the app proved of `was` kept with nobody's Keep ([`proven_alone::part`]), as long as the write waits just as it was judged and `stands` says that
+    /// what it wrote stands where it was put.
+    ///
+    /// # Errors
+    ///
+    /// It is another write by now, or is decided, or its place has changed: it waits for the person as before.
+    pub fn proves(
+        &self,
+        conversation: &str,
+        was: &CrewWrite,
+        (proven, why): (&[String], &str),
+        stands: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let _turn = self.turn();
+        let all = self.known(conversation)?;
+        if !all.iter().any(|w| w == was && w.pending()) {
+            return Err(DECIDED.to_string());
+        }
+        let place = kept(&*self.files, &was.path)?;
+        if !stands(place.as_deref().unwrap_or_default()) {
+            return Err("What it wrote is not there as it was judged.".to_string());
+        }
+        self.put(conversation, &core::write(&proven_alone::part(&all, was.n, proven, why)).map_err(|why| why.what)?)
+    }
+
+    /// Every conversation's writes that wait for the person because they read outside the app.
+    pub fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.waiting_writes()
+            .into_iter()
+            .filter_map(|(of, all)| Some((of, all?)))
+            .filter(|(_, all)| !all.is_empty())
+            .collect()
+    }
+
+    /// Its writes; none where the record is there and does not read, which is not the same as none written.
+    pub fn read(&self, conversation: &str) -> Option<Vec<CrewWrite>> {
+        self.known(conversation).ok()
+    }
+
+    /// What was written to `resource` after reading outside the app and taken back by the person, in any conversation whose review is still here; none
+    /// where a review does not read.
+    pub fn taken_back(&self, resource: &str) -> Option<Vec<String>> {
+        let all: Option<Vec<Vec<CrewWrite>>> = self.files.list(FOLDER).into_iter().map(|of| self.read(&of)).collect();
+        let its = |w: &CrewWrite| w.state == UNDONE && w.tainted() && w.resource == resource;
+        Some(all?.into_iter().flatten().filter(its).flat_map(|w| w.added).collect())
+    }
+
+    /// Why nothing goes in by itself in `conversation`: this desk does not know all that it read.
+    pub fn is_known(&self, conversation: &str) -> bool {
+        self.outside.unknown_of(conversation).is_empty()
+    }
+
     fn decide(&self, of: &str, all: &[CrewWrite], n: i32, (to, why): (&str, &str)) -> Result<(), String> {
         let text = core::write(&core::decide(all, n, to, why)).map_err(|why| why.what)?;
         self.put(of, &text)
@@ -421,10 +474,18 @@ impl Reviews {
     pub fn undo(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
         let _turn = self.turn();
         let all = self.known(conversation)?;
-        let found = all.iter().find(|w| w.n == n && w.pending());
+        // What the app kept by itself nobody has decided: the person takes that back too.
+        let found = all.iter().find(|w| w.n == n && (w.pending() || proven_alone::proved(w)));
         let w = found.ok_or(DECIDED)?;
         // Later writes to the same file go first: an undo takes back one write, as it was made.
-        if all.iter().any(|other| core::after(w, other)) {
+        // Entries that were only added are taken out by themselves, whatever was added after them: a no to one waits for no other.
+        let alone = w.tainted()
+            && match w.kind.as_str() {
+                MEMORY => w.removed.is_empty(),
+                PLAYBOOK => w.entries.iter().all(|e| e.before.is_none()),
+                _ => false,
+            };
+        if !alone && all.iter().any(|other| core::after(w, other)) {
             return Err("A later write to the same place waits: decide it first.".to_string());
         }
         let stands = kept(&*self.files, &w.path)?;
@@ -450,6 +511,10 @@ impl Reviews {
             _ => self.files.write(&w.path, core::undo_file(w, stands.as_deref())?.as_deref())?,
         }
         follows.undone(w);
-        self.decide(conversation, &all, n, (UNDONE, ""))
+        let mut next = all.clone();
+        for w in next.iter_mut().filter(|w| w.n == n) {
+            (w.state, w.why) = (UNDONE.to_string(), String::new());
+        }
+        self.put(conversation, &core::write(&next).map_err(|why| why.what)?)
     }
 }

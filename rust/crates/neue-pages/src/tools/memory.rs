@@ -2,14 +2,16 @@
 //! `AiMemoryRoom`). A course study keeps to its own deck's guide; an agent writes where its claim was judged.
 
 use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::brain::brain_checks;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Role, SESSION_JSON};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, MODE_AGENT, Role, SESSION_JSON};
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::context_windows;
 use neue_core::ai::crew::claim_scope;
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
 use neue_core::ai::evidence::ledger::{self, Proven};
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::lint::claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind, MemoryWrite};
 use neue_core::ai::memory::{guide_work, memory_budget, memory_query, memory_review};
 use neue_core::ai::providers::providers::{self, ConnectKind, Wire};
@@ -27,13 +29,15 @@ use neue_core::stored::generated::AiConnection;
 
 use super::decks::{DECK_IS_GONE, is_gone, print, stored};
 use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
+use crate::ai::skill_files;
 use crate::library::{day, fixed, now};
+use crate::lint;
 use crate::prep;
 use crate::shell::App;
 use crate::webs::Webs;
 
 /// The tools of Ai's memory.
-pub(super) struct Memory;
+pub(crate) struct Memory;
 
 type Told = Result<Answer, String>;
 
@@ -82,6 +86,9 @@ impl Group for Memory {
 /// The deck a guide, report or book write is about: a Fine Tuning run's own to its end, whatever the builder shows meanwhile;
 /// else the builder's.
 pub(super) fn about(desk: &Desk<'_>) -> (Option<String>, String) {
+    if let Some((deck, name)) = &desk.caller.about {
+        return (Some(deck.clone()), name.clone());
+    }
     let pinned = desk.talk.session.as_ref().filter(|s| s.pins_guide());
     let builder = &desk.app.builder;
     (
@@ -118,7 +125,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
             {
                 return Some((MemoryKind::Web, Some(id.into()), name));
             }
-            let here = policy::scope(app).filter(|s| s.kind == MemoryKind::Web)?;
+            let here = policy::scope_on(app, desk.caller.about.as_ref()).filter(|s| s.kind == MemoryKind::Web)?;
             let name = web_named(app, &here.id)?;
             Some((MemoryKind::Web, Some(here.id), name))
         }
@@ -127,7 +134,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
                 return Some((MemoryKind::Deck, Some(id.into()), desk.app.builder.name.clone()));
             }
             // A deck in a web keeps its notes in the web's file.
-            let here = policy::scope(desk.app)?;
+            let here = policy::scope_on(desk.app, desk.caller.about.as_ref())?;
             let kind = if here.kind == MemoryKind::Web { MemoryKind::Web } else { MemoryKind::Deck };
             Some((kind, Some(here.id), here.name))
         }
@@ -255,6 +262,23 @@ fn prove(
     Ok(if code { next } else { evidence::code_off(&next) })
 }
 
+/// The rules made of Ai's mistakes, asked of what is new of a deck's guide or of its notes.
+fn by_the_rules(
+    desk: &mut Desk<'_>,
+    of: &str,
+    (before, after): (&MemoryDoc, &MemoryDoc),
+    i: &Object,
+) -> Result<(), String> {
+    let mut rules = lint::of(desk.app, of)?;
+    let heard = lint::said_in(desk.proof());
+    rules.hears(desk.app, &heard);
+    let fresh: Vec<String> = after.entries.iter().filter(|e| !before.entries.contains(e)).cloned().collect();
+    let broken = rules.asks(desk.app, &claim::of_words(fresh, Vec::new()));
+    let scope = tool_spec::string(i, "scope").unwrap_or("guide");
+    rules.keep(desk.app, &format!("memory:{scope}"), &lint::call(desk.caller, of, "memory", i))?;
+    if broken.is_empty() { Ok(()) } else { Err(format!("Not saved: {}", broken.join(" "))) }
+}
+
 fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     let no = |why: &str| Ok(Answer::fail(why));
     let (text, old) = (tool_spec::string(i, "text"), tool_spec::string(i, "old_text"));
@@ -338,6 +362,11 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
             }
             return no(&why);
         }
+    }
+    if let (MemoryKind::Guide | MemoryKind::Deck, Some(id)) = (kind, on.1.as_deref())
+        && let Err(why) = by_the_rules(desk, id, (&doc, &next), i)
+    {
+        return no(&why);
     }
     let app = &*desk.app;
     let path = ai_memory::path(kind, on.1.as_deref());
@@ -540,20 +569,41 @@ fn skill_manage(desk: &mut Desk<'_>, i: &Object) -> Reply {
         let input = i.clone();
         let then = move |desk: &mut Desk<'_>, said: Said| {
             if said == Said::Confirmed(true) {
-                return manage(desk.app, &name, &input).into();
+                return manage(desk, &name, &input).into();
             }
             Answer::fail(format!("The person said no: {name} stays the app's. Don't change it unless they ask.")).into()
         };
         return Reply::Asks(asked, Box::new(then));
     }
-    manage(desk.app, &name, i).into()
+    manage(desk, &name, i).into()
 }
 
-fn manage(app: &App, name: &str, i: &Object) -> Told {
+/// In whose name a skill is changed, the kind of conversation it is in and which one.
+fn whose(desk: &Desk<'_>) -> (&'static str, String, String) {
+    if desk.caller.operator.is_some() {
+        return (skill_versions::CLAUDE, String::new(), String::new());
+    }
+    if let Some(agent) = &desk.caller.agent {
+        return (skill_versions::CREW, MODE_AGENT.to_string(), agent.crew.clone());
+    }
+    let session = desk.talk.session.as_ref().map(|s| (s.mode.clone(), s.id.clone()));
+    let (mode, id) = session.unwrap_or_default();
+    (skill_versions::AI, mode, id)
+}
+
+fn manage(desk: &Desk<'_>, name: &str, i: &Object) -> Told {
+    let app = &*desk.app;
+    let (by, mode, session) = whose(desk);
     let no = |why: &str| Ok(Answer::fail(why));
     let string = |key: &str| tool_spec::string(i, key);
     let own = own_skills(app).into_iter().find(|s| s.name == name);
-    let save = |skill: &Skill| files::write(app, &skills::path(&skill.name), &skill.render());
+    let why = string("why").unwrap_or_default();
+    let change = |how: &str, text: Option<&str>| {
+        let root = app.folder.as_ref().ok_or("there is no folder to keep it in")?;
+        let of = Change { at: now(), by, how, why, mode: &mode, session: &session, text };
+        skill_files::change(root, name, &of)
+    };
+    let save = |skill: &Skill| change(skill_versions::WROTE, Some(&skill.render()));
     match string("action") {
         Some("create") => {
             let Some(body) = string("body") else { return no("create needs body.") };
@@ -579,6 +629,7 @@ fn manage(app: &App, name: &str, i: &Object) -> Told {
             if own.is_none() {
                 return no(&format!("Only your own skills can be deleted; {name} is the app's."));
             }
+            change(skill_versions::DELETED, None)?;
             for file in files::names(app, &format!("skills/{name}")) {
                 files::delete(app, &format!("skills/{name}/{file}"));
             }
@@ -705,7 +756,7 @@ fn reach(desk: &Desk<'_>, label: &str, kind: MemoryKind, id: Option<&str>, scope
 
 /// `memoryReport()`: what memory is in reach.
 fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
-    let here = policy::scope(desk.app);
+    let here = policy::scope_on(desk.app, desk.caller.about.as_ref());
     let mut lines = vec![
         reach(desk, "Your profile (user)", MemoryKind::User, None, "user"),
         reach(desk, "Your notes (agent)", MemoryKind::Agent, None, "agent"),

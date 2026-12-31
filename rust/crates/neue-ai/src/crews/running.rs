@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use neue_core::ai::agent_loop::{ModelBackend, Thrown};
+use neue_core::ai::agent_loop::{ModelBackend, Spent, Thrown};
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse, Usage};
 use neue_core::ai::crew::assumptions;
 use neue_core::ai::crew::claim_board::ClaimBoard;
@@ -27,6 +27,8 @@ use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::schedules;
+use neue_core::ai::goal::manager::{GoalRun, Turn};
+use neue_core::ai::goal::record::Piece;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers::{self, Wire};
@@ -82,6 +84,8 @@ pub mod kind {
     pub const QUESTION: &str = "question";
     /// `NOTICE`.
     pub const NOTICE: &str = "notice";
+    /// A Heavy Swarm campaign's own word.
+    pub const CAMPAIGN: &str = "campaign";
 }
 
 /// What a crew asks of the app. Any of it is called from any thread, and none of it may wait for a crew's files
@@ -119,6 +123,20 @@ pub trait App: Send + Sync {
     fn saved(&self);
     /// Whether `conversation` is the panel's, and whether it answers now.
     fn panel_is(&self, conversation: &str) -> Panel;
+    /// `conversation`, whose swarm goes on by itself after a restart, taken up wherever the panel is by then: beside it, where that shows
+    /// another. Whether it is there now, and nothing answers in it. Waits for the window.
+    fn takes_up(&self, _conversation: &str) -> bool {
+        false
+    }
+    /// A run on `deck` begun with the words of `by` as its goal `id`; none where the deck's goals cannot be read. Waits for the window.
+    fn begins_goal(&self, _on: (&str, &str), _by: (&str, &str), _now: i64) -> Option<GoalRun> {
+        None
+    }
+    /// What came of a run's piece of work, judged by what is proven of its deck and written into its goals, and what comes next. None as
+    /// [`App::begins_goal`]. Waits for the window.
+    fn judges(&self, _run: &GoalRun, _piece: &Piece, _turns: (i32, bool)) -> Option<(GoalRun, Turn)> {
+        None
+    }
     /// `ai.todos`: the plan `conversation` keeps, each item with its mark.
     fn plan(&self, conversation: &str) -> Vec<String>;
     /// `ai.sendTurn(words, CrewCarryOn.BY)`: the supervisor's turn sent to `conversation`, by
@@ -247,11 +265,15 @@ pub(super) struct Shared {
     pub full: Mutex<BTreeSet<String>>,
     /// `carryMemos`: what the supervisor remembers of each run's cues.
     pub memos: Mutex<BTreeMap<String, Memo>>,
+    /// The budget each root answers under now, for as long as its answer lasts.
+    pub spent: Mutex<BTreeMap<String, Spent>>,
     /// The look at each conversation's root that is still to come, by its number.
     pub looks: Mutex<BTreeMap<String, u64>>,
     /// The conversations whose root waits for its provider, and until when; and how long that is.
     pub waits: Mutex<BTreeMap<String, i64>>,
     pub waits_for: Mutex<Duration>,
+    /// The waits before an agent asks a provider again that is busy or out of reach ([`super::agent::TRIES`]).
+    pub tries: Mutex<Vec<i64>>,
     /// How many of them each has made with no answer of its provider's between them, and how many end its run.
     pub waits_in_row: Mutex<BTreeMap<String, u32>>,
     pub waits_most: AtomicU32,
@@ -530,9 +552,11 @@ impl Crews {
             reopened: AtomicBool::new(false),
             full: Mutex::default(),
             memos: Mutex::default(),
+            spent: Mutex::default(),
             looks: Mutex::default(),
             waits: Mutex::default(),
             waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),
+            tries: Mutex::new(super::agent::TRIES.to_vec()),
             waits_in_row: Mutex::default(),
             waits_most: AtomicU32::new(crew_carry_on::WAITS_MOST),
             stops: AtomicU64::default(),
@@ -805,7 +829,8 @@ impl Crews {
             }
         });
         let taken_up = !made.history.is_empty();
-        let crew = Crew::new(made, Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
+        let cut = self.owed(conversation, profile.is_some(), &made.history);
+        let crew = Crew::again((made, cut), Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
         // Shown as its log left it from the start, and not only once something more happens to it.
         if taken_up && !hosting.telling.swap(true, Ordering::SeqCst) {
             let (hosting, shared) = (hosting.clone(), self.0.clone());

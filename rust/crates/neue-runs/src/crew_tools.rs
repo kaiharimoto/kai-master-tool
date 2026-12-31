@@ -112,6 +112,10 @@ impl Crews for Policy {
         self.0.crews().profile_of(conversation)
     }
 
+    fn deck_of(&self, conversation: &str) -> Option<(String, bool)> {
+        self.0.crews().deck_of(conversation)
+    }
+
     fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
         let crews = self.0.crews().clone();
         if crews.budgeted(conversation).is_none() {
@@ -120,8 +124,17 @@ impl Crews for Policy {
         let conversation = conversation.to_string();
         // It waits only while the person is asked whether to go past four fifths of the budget.
         let lost = Some("The budget could not be read.".to_string());
-        waits(("ai-crew-budget", self.waker()), lost, move |stop| {
+        let (root, own) = (conversation.clone(), crews.clone());
+        let mut asks = waits(("ai-crew-budget", self.waker()), lost, move |stop| {
             crews.before_root_tool(&conversation, stop).unwrap_or_else(|_| Some("The swarm was stopped.".to_string()))
+        });
+        // Counted here, where the refusal is what the root is told: one that could not be read too.
+        Box::new(move |app| {
+            let said = asks(app);
+            if matches!(said, Poll::Ready(Some(_))) {
+                own.root_refused(&root);
+            }
+            said
         })
     }
 
@@ -130,6 +143,10 @@ impl Crews for Policy {
         Some(waits(("ai-crew-stands", self.waker()), (), move |stop| {
             let _ = stop.wait(time);
         }))
+    }
+
+    fn claudes_note(&self, conversation: &str) -> String {
+        self.0.crews().claudes_note(conversation)
     }
 
     fn claims_of(&self, agent: &Agent) -> Vec<Claim> {

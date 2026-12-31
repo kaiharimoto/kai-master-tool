@@ -360,13 +360,14 @@ impl Sheet<'_> {
     fn situation_cell(&self, r: &ShootoutResults, stratum: Stratum) -> Node {
         let mut cell = vec![self.kit.label(words::stratum(stratum), false)];
         let why = of(&r.waiting, stratum);
-        match of(&r.win_rates, stratum).filter(|_| why.is_none()) {
+        let n = of(&r.counts, stratum).copied().unwrap_or(0);
+        // Before a hand is dealt here the model has only its own first guess, which is no reading.
+        match of(&r.win_rates, stratum).filter(|_| why.is_none() && n > 0) {
             None => {
                 cell.push(self.quiet("Waiting"));
                 cell.push(self.lines(why.map_or("No hands dealt here yet.", |why| why), false, 3));
             }
             Some(e) => {
-                let n = of(&r.counts, stratum).copied().unwrap_or(0);
                 let rate = self.title(&format!("{}%", nought(e.value)), 1);
                 let rate = rate.pressing(Press::new(behind(&Behind::WinRate(stratum))).caption("Its hands"));
                 let half = format!("±{} · {}", nought(e.half_width95()), words::hands(n));

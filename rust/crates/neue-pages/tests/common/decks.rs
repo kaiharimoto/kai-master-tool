@@ -172,9 +172,28 @@ impl Shot {
             }
             // Ai's settings beside its panel, which is `ai`'s to judge: all but its mark, and the controls whose part is not
             // here yet.
-            "ai-connections" => Some(vec![still([0, 0, 1512, 130]), still([0, 162, 1512, 1080])]),
+            // Its switch says a line more than Kotlin's (LATER 63), so what is under that stands a line lower.
+            "ai-connections" => Some(vec![
+                still([0, 0, 1512, 130]),
+                still([0, 162, 600, 1080]),
+                still([600, 162, 1512, 208]),
+                Part { at: [600, 232, 1512, 1060], moved: (0, 20) },
+            ]),
             "ai-permissions" | "ai-permissions-dark" => Some(vec![still([0, 0, 1512, 1080])]),
-            "ai-teaching" => Some(vec![still([0, 0, 984, 1080]), still([984, 316, 1512, 352])]),
+            // All but the words of one key, which Kotlin writes "PERIOD" (LATER 66).
+            "ai-teaching" => Some(vec![
+                still([0, 0, 984, 408]),
+                still([0, 408, 624, 508]),
+                still([0, 508, 984, 1080]),
+                still([984, 316, 1512, 352]),
+            ]),
+            // All but the words that say which keys reach the pages: Kotlin's say seven of the ten (LATER 66).
+            "navigation" => Some(vec![
+                still([0, 0, 1920, 256]),
+                still([0, 256, 1056, 316]),
+                still([1400, 256, 1920, 316]),
+                still([0, 316, 1920, 1080]),
+            ]),
             "ai-memory" => Some(vec![still([0, 0, 984, 1080]), still([984, 130, 1512, 632])]),
             // Its question stands over the page under the veil.
             "sets" => Some(vec![still([0, 0, 1550, 1080])]),
@@ -1089,8 +1108,8 @@ pub fn settle(framed: &mut Framed) {
 struct ToFolder;
 
 impl Ways for ToFolder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder)).of(device)))
     }
     fn folder_label(&self, folder: &str) -> String {
         folder.to_string()

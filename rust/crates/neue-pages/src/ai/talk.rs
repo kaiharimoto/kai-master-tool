@@ -18,7 +18,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
-use super::crews::block::Block;
+use super::crews::block::{Block, REPORTS_WAIT};
 use super::directory::file;
 use super::face;
 use super::rows::{Entry, Reply, Who, check_line};
@@ -37,6 +37,8 @@ pub(super) const THOUGHT: &str = "ai:thought:";
 pub(super) const OPENS: &str = "ai:opens:";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
+/// Why a question takes no answer yet.
+const JUST_CAME: &str = "This question has just come up: read it first";
 /// What an answer to choose begins with, then its place.
 pub(super) const OPTION: &str = "ai:option:";
 pub(super) const OWN: &str = "ai:own";
@@ -276,7 +278,9 @@ impl Talk<'_> {
             return None;
         }
         let words = unanswered::words(&session.turns, &session.mode, ai.opened_at)?;
-        let carried = self.crew().is_some_and(|crew| crew.carries_on());
+        let crew = self.crew();
+        let carried = crew.as_ref().is_some_and(Block::carries_on);
+        let words = if crew.is_some_and(|crew| crew.reports_wait()) { REPORTS_WAIT } else { words };
         (!carried && !self.elsewhere(session)).then_some(words)
     }
 
@@ -355,7 +359,7 @@ impl Talk<'_> {
             Entry::Line { summary, is_error } => (2, summary, is_error).hash(&mut key),
             Entry::Thought(text) => (3, text, self.unfolded(text, false), self.hides()).hash(&mut key),
             Entry::Proposed(p) => {
-                let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id));
+                let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id), self.ai.beside.get(&p.id));
                 (4, &p.id, &p.state, &p.title, said).hash(&mut key);
             }
             Entry::Request(offer) => (6, &offer.id, self.became(offer)).hash(&mut key),
@@ -590,13 +594,16 @@ impl Talk<'_> {
     /// `QuestionCard` and what is asked first; `numbered` where the digit keys choose the first answers.
     pub(super) fn asks(&self, ask: &Ask, numbered: bool) -> Node {
         let kit = self.kit();
+        // One that took another's place by itself is read before it is answered (B1387).
+        let settles = ask.settles.is_some();
         match &ask.what {
             Asked::Confirm { title, detail, .. } => {
-                let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-                let actions = vec![
-                    self.action("Don't", NO.into(), ActionStyle::default()).outside(vec![kit.flush_start()]),
-                    self.action("Do it", YES.into(), primary),
-                ];
+                let action = |words: &str, name: &str, primary: bool| {
+                    let style = ActionStyle { primary, disabled: settles, ..ActionStyle::default() };
+                    kit.action(words, style).pressing(Press::new(name).unless(settles, Some(JUST_CAME)))
+                };
+                let actions =
+                    vec![action("Don't", NO, false).outside(vec![kit.flush_start()]), action("Do it", YES, true)];
                 let parts = vec![
                     kit.words(title, true, false),
                     kit.words(detail, false, false),
@@ -623,7 +630,7 @@ impl Talk<'_> {
                     let does = if *multiple { "Choose" } else { "Answer" };
                     let digit = (numbered && k < DIGITS).then(|| (k + 1).to_string());
                     let does = digit.as_ref().map_or_else(|| does.to_string(), |n| format!("{does} \u{b7} {n}"));
-                    let press = Press::new(format!("{OPTION}{k}")).caption(does);
+                    let press = Press::new(format!("{OPTION}{k}")).caption(does).unless(settles, Some(JUST_CAME));
                     kit.tag(option, chosen, digit.as_deref()).pressing(press)
                 });
                 let gap = kit.px(6.0);
@@ -634,8 +641,10 @@ impl Talk<'_> {
                 let typed = !kotlin::is_blank(ask.own.text());
                 if *multiple || typed {
                     let off = ask.picked.is_empty() && !typed;
+                    let why = if off { "Choose or type an answer" } else { JUST_CAME };
+                    let off = off || settles;
                     let style = ActionStyle { primary: true, disabled: off, ..ActionStyle::default() };
-                    let press = Press::new(ANSWER).unless(off, Some("Choose or type an answer"));
+                    let press = Press::new(ANSWER).unless(off, Some(why));
                     line.push(kit.action("Answer", style).pressing(press));
                 }
                 parts.push(Node::row(kit.px(8.0), Bias::CENTER, line));
@@ -659,6 +668,12 @@ impl Talk<'_> {
         parts.extend(p.expect.iter().map(|e| kit.words(&proposals::expect_words(e), false, false)));
         if !p.evidence.is_empty() {
             parts.push(kit.words(&format!("From: {}", p.evidence.join(" \u{b7} ")), false, true));
+        }
+        if let Some((noes, unlike)) = self.ai.beside.get(&p.id) {
+            parts.push(kit.label("You said no before", false));
+            parts.extend(noes.iter().map(|words| kit.words(words, false, false)));
+            parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
+            parts.push(kit.words(unlike, false, false));
         }
         match p.state.as_str() {
             APPLIED => {

@@ -7,11 +7,16 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use neue_core::ai::crew::crew_awake;
 use neue_core::ai::crew::routes::SEEN_PATH;
 use neue_core::ai::crew::schedules::CONFIRMED_PATH;
+use neue_core::ai::goal::asked;
+use neue_core::ai::questions::doing::PATH as DOING_PATH;
+use neue_core::ai::report::night::own;
 use neue_core::ai::unsent::UNSENT_PATH;
 
 use crate::crews::schedules::DESK_FILE;
+
 use crate::remote::desk::LAST_MINUTES;
 
 /// `SecretFiles.FOLDER`: where the keys are kept.
@@ -25,8 +30,20 @@ pub const CLI_RUN: &str = "cli-run";
 /// `CliRun.OLD_FOLDER`: where they ran until 1.0.98, inside Ai's folder.
 pub const OLD_CLI_RUN: &str = "ai/run";
 /// What the app keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it, and what
-/// they last chose and saw, and what is half written to Ai. Kotlin deletes these with the rest, and a schedule never runs again.
-pub const KEPT_IN_RUN: [&str; 5] = [DESK_FILE, CONFIRMED_PATH, LAST_MINUTES, SEEN_PATH, UNSENT_PATH];
+/// they last chose and saw, whether it is kept awake, what is half written to Ai, what their answers to its questions did here, how far
+/// its nights were told, and which goals were set here. Kotlin deletes these with the rest, and a schedule never runs again.
+pub const KEPT_IN_RUN: [&str; 10] = [
+    DESK_FILE,
+    CONFIRMED_PATH,
+    LAST_MINUTES,
+    SEEN_PATH,
+    UNSENT_PATH,
+    DOING_PATH,
+    crew_awake::PATH,
+    own::PATH,
+    own::SEEN,
+    asked::PATH,
+];
 
 /// `OwnerOnly.apply(f)`: `path` is its owner's alone to read and write, as far as the file system can say so. Never an
 /// error: whether it is now.

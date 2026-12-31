@@ -3,6 +3,9 @@
 
 #![allow(clippy::disallowed_types, clippy::unwrap_used)]
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -14,8 +17,9 @@ use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_gate::{FAILURES, HEADER, WINDOW_MS};
 use neue_core::duel::lounge::lounge_probe;
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, MAX_IN};
-use neue_net::lounge_door::{self as door, Behind, EACH, Holds, MOST};
+use neue_net::lounge_door::{self as door, Art, Behind, EACH, Holds, MOST};
 use neue_net::ws::Says;
+use quick::quick;
 
 const RIGHT: &str = "a-quiet-night";
 
@@ -61,8 +65,13 @@ impl Behind for Doorman {
         (of, Arc::new(format!("[{of}]").into_bytes()))
     }
 
-    fn art(&self, original: bool, id: i32) -> Option<Vec<u8>> {
-        (id == 1001).then(|| if original { b"large".to_vec() } else { b"small".to_vec() })
+    fn art(&self, original: bool, id: i32) -> Art {
+        match id {
+            1001 if original => Art::Here(b"large".to_vec()),
+            1001 => Art::Here(b"small".to_vec()),
+            1003 => Art::Later,
+            _ => Art::None,
+        }
     }
 
     fn opened(&self, guest: u64, says: Says) {
@@ -324,6 +333,9 @@ fn nothing_is_told_before_the_passcode() {
     assert_eq!(get(port, "/api/me", &mine).status, 204);
     assert_eq!(get(port, "/art/s/1001.jpg", &mine).body, b"small");
     assert_eq!(get(port, "/art/f/1001.jpg", &mine).body, b"large");
+    // Not now is another thing than never: a page asks for that one again (LATER 47).
+    let later = get(port, "/art/s/1003.jpg", &mine);
+    assert_eq!((later.status, later.header("Retry-After")), (503, Some("5")));
     for path in ["/art/s/1002.jpg", "/art/s/-1.jpg", "/art/s/x.jpg", "/art/s/1001.png", "/art/1001.jpg", "/art/"] {
         assert_eq!(get(port, path, &mine).status, 404, "{path}");
     }
@@ -730,14 +742,17 @@ fn a_friends_kept_connection_is_nobodys_between_requests() {
 
 #[test]
 fn a_socket_turned_away_has_one_time_for_all_it_sends() {
-    let (_house, holds) = opened();
-    let begun = Instant::now();
-    let mut stranger = Friend::new(holds.port, "x=1", &own(holds.port));
-    assert_eq!(stranger.closed(), 1008);
-    while stranger.0.write_all(&[0]).is_ok() {
-        assert!(begun.elapsed() < Duration::from_secs(4), "a byte now and then bought more time");
-        thread::sleep(Duration::from_millis(300));
-    }
+    quick(Duration::from_secs(4), || {
+        let (_house, holds) = opened();
+        let begun = Instant::now();
+        let mut stranger = Friend::new(holds.port, "x=1", &own(holds.port));
+        assert_eq!(stranger.closed(), 1008);
+        // A byte now and then buys no more time.
+        while stranger.0.write_all(&[0]).is_ok() && begun.elapsed() < Duration::from_secs(4) {
+            thread::sleep(Duration::from_millis(300));
+        }
+        begun.elapsed()
+    });
 }
 
 #[test]

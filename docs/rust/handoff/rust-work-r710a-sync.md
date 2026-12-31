@@ -1,3 +1,90 @@
+# `rust-work/r710a-sync`: two parts of improvement 133, before the switch (`docs/harness/EARLY.md`)
+
+Begun again from the lead's `78dc1dadc1` on 30 December. What is under the next heading of this size is older work of this branch, joined long ago or
+handed over.
+
+**Where it stands: both forms and both builds have critic A's yes**, and what it asked for beside them is in.
+
+| Form | File | Its tests |
+| --- | --- | --- |
+| Every text a skill of Ai's has had | `neue-core/src/ai/better/skill_versions.rs` | `neue-core/tests/skill_versions.rs` |
+| What is weak, the largest loss first | `neue-core/src/ai/better/weak.rs` | `neue-core/tests/weak.rs` |
+
+## The versions of a skill
+
+- **Stored** at `ai/better/skills/<name>/<id>.json`, a file a version, written once and never again. So a sync carries only what is new, two devices have both sides' by
+  having the files, no rule of their own is needed, and a torn or a newer app's file loses no other version: it is passed over and left. Going back is one more, and so is
+  keeping Ai's text over a newer one of the app's. `skills/<name>/SKILL.md` stays what Ai reads and stays the truth of what is in force.
+- **What was there first is kept first**: a text that nobody wrote down (the Kotlin app's, another device's) goes in as `found` before it is written over, and the
+  app's own as `shipped` when Ai's first stands in its place.
+- **"A release has changed the app's own"** is worked out by print: each version holds the print of the app's text it stands in place of. Code can say that it
+  changed, not that it is better, and the page is to say it so. Only the person makes that go away, by Keep, by taking the app's or by taking the skill away:
+  Ai writing over its own does not, nor Ai taking it away and writing it again. A device whose app is older than the text kept over says nothing.
+- **A skill Ai wrote before this** is held to the app's own of the day it is found, since which one it was made from cannot be known any more. A change the app's
+  own had before that day is not told.
+- **One way in**: `neue-pages/src/ai/skill_files.rs`. It writes the version before the skill, and where the version cannot be written the skill stays as it was and it is
+  said why. Through it go `skill_manage` (Ai, a crew's agent, Claude at the desk), the brain's own editor, a lesson's undo and a crew's review. A sync, a restore and the
+  app's opening first write down every skill as it stands (`settle`), since what they write over comes past it.
+- **A sync settles at each look**, so `settle` remembers how it left each skill, by the print of its words and its versions' names, and reads the versions only where one of
+  them is another.
+- **The person's side** is `ai/memory/versions.rs`, *Versions* over a skill in the brain: every text with when, by whom and why, *Go back to this*, and the app's own where
+  Ai's stands in its place. A skill taken away stands under *Skills taken away*. No tool, action or preference reaches any of it.
+- **The notice says no more than is known**: the app's own has other words than the one Ai's took the place of, and a release may have changed it. A device whose app is
+  behind another's may still show it.
+- **Blind work and the exam** see no old text: nothing that makes a prompt or answers a tool reads `ai/better/`. *Forget everything* takes the folder with it here; the Kotlin
+  app's leaves it.
+- **What it costs a sync**: a file a version, asked for one at a time by a new device's first sync. Ai rewriting one skill thirty times in a night is thirty small files.
+- **Synced and backed up** as any file under `ai/`. A Kotlin app carries them and never writes one: `neue-lanes/tests/sync_pins.rs` asks its own source.
+
+## What is weak
+
+- **Outcomes before effort**: games, the person's No, what was taken out again, claims found wrong once said; then what was caught or did not go in, work that came to
+  nothing, runs that failed. No count makes the second worth the first.
+- **Inside each, by pieces of work surely lost**: the low end of the 95 % range of the share lost, times how many there were. A game counts beyond an even match.
+- **Fourteen days**, as long as Ai's runs are kept; games fifty-six, their loss brought to fourteen days' worth, and only with the deck as it is by its print, where that is
+  known. A game Ai wrote down is never counted. The page says the time on the line (`Kind::days`).
+- **What proven things cost is a number apart, never ranked**: Ai moves what stands proven by wording an entry anew, and so does a deck that changes. It is ranked
+  once there is something only ever added to that counts it.
+- **"Writes that did not go in"** and not claims refused: a run's trace says neither which action of a tool it was nor why it failed.
+- **The person, or Claude for them**: a proposal's record does not say which of the two, so the page says "you or Claude" of a No and of what was taken out.
+- **A draft a gate turned back stands in two lines**, its gate's and all drafts'. So does a game, in its deck's and its match-up's. Neither is added to the other.
+- **No word anybody typed**: `About` has no place for one. An opponent who is no deck of the library's is not named; the page asks the library for a deck's name.
+- **The place for 126, 127 and 132** is `Records::{questions, goals, rules}`, handed in as `Tally`. Until each is there `Found::absent` says so, and what is recorded in
+  its place is read: the person's No to a tool and to a proposal, the agents' tasks that came to nothing, Heavy Swarm's gates.
+
+### Its build
+
+- **The reader**, `neue-pages/src/ai/weak/read.rs`, away from the window. It writes nothing: a test holds every file to what it said before. From the window it is handed
+  what only that has: Prep's games, the decks' prints and the crews at work, whose unfinished tasks are not lost (those of an app that ended are).
+- **What does not read is named**, a whole file or a line of one, and what stands beside it is counted. Only a last line still being written is passed by in silence.
+- **The window**, `ai/weak/mod.rs` and `words.rs`: outcomes, then effort, then what proven things cost, then what is not counted and why. A line names two files, and all of
+  them on a press.
+- **Next to nothing**: a line of which less than one was surely lost, of those of its own days (`Weak::slight`), waits on a press at its group's end. A phone names a line's
+  files on a press of their own.
+- **The switch**, Settings, Ai's runs, *What is weak*; its list is there only while it is on. It is kept in `ai/better/device.json`, which `backup::paths::ai_private` keeps
+  out of a sync and a backup, so it is off on every device until somebody turns it on there. Kotlin has no word for that path; no lane asks it of one.
+- **Ai's own seat** at this device's table is read off the duels' records here, since the ledger of games has none of them: only where Ai played its seat itself, so not the
+  app's own search, not where the person moved for it, and not one played on from a replay.
+- **When 126, 127 or 132 has a file**, it is read in `read.rs` into `Records::{questions, goals, rules}`, and its line under *Not counted* goes by itself.
+
+## Decided with the reader
+
+`skill_manage` gains an optional `why`, one line of Ai's, kept with the version. It is shown as Ai's word, and nothing is counted or ranked by it.
+
+## Mistakes planted
+
+Forty-one in the first forms, each alone. Two were not seen: one stood on a line that did nothing, now gone, the other has a test. Seventeen more in what was mended: all seen. In the build of the first, fifteen: one
+was not seen (a version that cannot be written let the skill be changed), and has its test now.
+In the build of the second, seventeen: one was not seen (a game of the Lounge's told by the library and not by its own record), and has its test now.
+
+## Kept answers that move
+
+In one last commit alone, written by the Rust app itself now that both builds have critic A's yes: `ai-catalogue` (`skill_manage` has `why`), `memory_and_the_guide` in `neue-pages/tests/tools.rs` (the versions
+beside each skill that is written, and the size of the tools' words), the count of tokens in the panel's pictures (`ai_shots`, 41k to 42k), and `settings-catalogue` (two rows
+after the lab's), and `ai-words` (*Forget everything* takes one folder more). Whole parity, 407 lanes, differs in those three alone. The whole of `neue-pages` differed in
+`tools` and `ai_shots`, and in `crews_law`: the list held what runs the crews only to ask which are at work. It asks `crews::busy` now, which can do
+nothing else, and the law is as it was.
+
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
 ## R7.8j, the lab from its window

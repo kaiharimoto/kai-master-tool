@@ -24,6 +24,7 @@ use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::schedules::Schedule;
+use neue_core::ai::report::night::taking::Read as NightsRead;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::stored::generated::AiConnection;
 
@@ -31,6 +32,7 @@ use crate::shell::{App, Held, Waker};
 use crate::tools::Until;
 use crate::work::Work;
 
+pub(super) use hears::settles;
 pub use hears::{hear, runs};
 use learns::Learns;
 pub use wishes::{Panel, Seen, Wish, Wishes};
@@ -86,8 +88,17 @@ pub trait Engine: Send + Sync {
     }
     /// At once: `budgeted(conversation)?.shownUsed()`: how much of its budget is used; none where that cannot be measured.
     fn used(&self, conversation: &str) -> Option<f64>;
+    /// At once: what is said of the calls to a model that were cut off in its crew; none where none was.
+    fn cut_off(&self, _conversation: &str) -> Option<String> {
+        None
+    }
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
     fn profiled(&self, conversation: &str) -> bool;
+    /// At once: the person started its swarm, that has a budget and is not over: its orchestrator goes on when the panel turns elsewhere.
+    fn outlives(&self, conversation: &str) -> bool {
+        let _ = conversation;
+        false
+    }
     /// At once: the conversations whose crews have a task at work now, and how many.
     fn working(&self) -> Vec<(String, usize)>;
     /// At once: the questions that wait.
@@ -126,6 +137,44 @@ pub trait Engine: Send + Sync {
     fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
         Vec::new()
     }
+    /// Every conversation's writes that wait for the person because they read outside the app.
+    fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        Vec::new()
+    }
+    /// Whether this desk knows all that `conversation` read: where it does not, nothing of it goes in by itself.
+    fn knows(&self, _conversation: &str) -> bool {
+        false
+    }
+    /// What the app proved of `was` kept with nobody's Keep, and why, as long as it waits as it was judged and its place `stands`.
+    ///
+    /// # Errors
+    ///
+    /// It waits for the person as before.
+    fn proves(
+        &self,
+        _conversation: &str,
+        _was: &CrewWrite,
+        _proven: (&[String], &str),
+        _stands: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        Err("Nothing is kept by itself here.".to_string())
+    }
+    /// The entries of `resource` that were written after reading outside the app and taken back by the person; none where a review does not read.
+    fn taken_back(&self, _resource: &str) -> Option<Vec<String>> {
+        None
+    }
+    /// What its agents wrote; none where the record is there and does not read.
+    fn review(&self, _conversation: &str) -> Option<Vec<CrewWrite>> {
+        None
+    }
+    /// This desk's own id, which no other device has; none before anything needed one.
+    fn desk(&self) -> Option<String> {
+        None
+    }
+    /// The same, made where there is none.
+    fn names_desk(&self) -> Option<String> {
+        None
+    }
     /// The person deleted `conversation`: its crew stops, and its files go with it, but for the writes that wait.
     ///
     /// # Errors
@@ -161,6 +210,18 @@ pub trait Engine: Send + Sync {
     ///
     /// Why nothing began, in words: the dialog stays, with its brief.
     fn start(&self, form: &Fields) -> Result<(), String>;
+    /// At once: whether this computer is kept awake while a swarm of the person's works, as they chose it here.
+    fn keeps_awake(&self) -> bool {
+        false
+    }
+    /// Another choice of theirs, kept on this computer alone. It writes a file, so it is never asked on the window's thread.
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words for the person.
+    fn keep_awake(&self, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
     /// The schedules, as this desk has them.
     fn schedules(&self) -> Vec<Standing>;
     /// One paused, or on again.
@@ -181,6 +242,10 @@ pub trait Engine: Send + Sync {
     ///
     /// It could not be written down.
     fn confirm(&self, schedule: &str) -> Result<bool, String>;
+    /// The reports of the nights and what stands now of what they say; none where that cannot be read now. It reads many files.
+    fn nights(&self) -> Option<NightsRead> {
+        None
+    }
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
 }
@@ -343,6 +408,7 @@ pub struct Crews {
     /// The panel's conversation's crew, as it last was.
     pub(super) shown: Option<CrewSnapshot>,
     pub(super) used: Option<f64>,
+    pub(super) cut_off: Option<String>,
     pub(super) waits: Option<i64>,
     pub(super) tray: Vec<Row>,
     /// The conversation that was in the panel when it was last looked at.
@@ -375,6 +441,7 @@ impl Held for Crews {
             told: 0,
             shown: None,
             used: None,
+            cut_off: None,
             waits: None,
             tray: Vec::new(),
             was: None,
@@ -402,6 +469,11 @@ pub(crate) fn budget_lines(app: &App, conversation: &str) -> Vec<String> {
     let more = if after > 0 { format!(" Its reports took {after} tokens more.") } else { String::new() };
     out.extend(crew.limit.map(|limit| format!("{limit}{more}")));
     out
+}
+
+/// Whether the swarm of `conversation` goes on when that leaves the panel ([`Engine::outlives`]).
+pub(super) fn outlives(app: &App, conversation: &str) -> bool {
+    engine(app).is_some_and(|engine| engine.outlives(conversation))
 }
 
 /// The crews with tasks at work, each in words: what starting the app again would cut short (`AppWork.kt`).
@@ -443,6 +515,18 @@ pub(in crate::ai) fn left_behind(app: &App) -> Option<impl FnOnce() -> Vec<(Stri
     Some(move || engine.left_behind())
 }
 
+/// What reads, away from the window, the reports of the nights ([`Engine::nights`]), and can do nothing else.
+pub(crate) fn nights(app: &App) -> Option<impl FnOnce() -> Option<NightsRead> + Send + 'static> {
+    let engine = engine(app)?;
+    Some(move || engine.nights())
+}
+
+/// The conversations whose crews have a task at work now, for what only reads ([`Engine::working`]).
+pub(in crate::ai) fn busy(app: &App) -> Vec<String> {
+    let working = engine(app).map(|engine| engine.working()).unwrap_or_default();
+    working.into_iter().map(|(conversation, _)| conversation).collect()
+}
+
 /// Whoever runs them, for a screen that asks it something away from the window.
 pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
     app.held::<Crews>()?.engine.clone()
@@ -479,6 +563,9 @@ pub fn swarms(app: &mut App, what: impl FnOnce(&dyn Campaigns) -> Said + Send + 
     let Some(swarm) = swarm(app) else { return };
     does(app, "ai-swarm", move |_| what(&*swarm));
 }
+
+/// The lane of what the person does to a conversation's own: Keep and Undo in its review, and deleting it.
+pub(super) const REVIEW: &str = "ai-crew-review";
 
 /// Something the person pressed done by the engine away from the window, after what was pressed before it in the same `lane`:
 /// Pause, then Go on, are never done the other way round. What it says of it is noted when it is done.

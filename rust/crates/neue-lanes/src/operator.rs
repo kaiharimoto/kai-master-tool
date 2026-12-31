@@ -298,7 +298,7 @@ impl Desk {
                 self.message(Some(&m))
             }
             "end" => {
-                let m = self.inbox.end_turn(said(0), number(&a[1]), said(2), now);
+                let m = self.inbox.end_turn(said(0), number(&a[1]), said(2), a.get(3).map_or(0, number), now);
                 self.message(Some(&m))
             }
             "read" => {
@@ -403,6 +403,8 @@ pub fn operator_inbox(input: &Value) -> Value {
             operator_inbox::CRASH,
             operator_inbox::UPDATE,
             operator_inbox::NOTICE,
+            operator_inbox::CAMPAIGN,
+            operator_inbox::GOAL,
             operator_inbox::AI_DONE,
             operator_inbox::AI_STUCK,
             operator_inbox::AI_DECISION,
@@ -457,7 +459,9 @@ pub fn operator_inbox(input: &Value) -> Value {
             operator_tools::UPDATE,
             operator_tools::RESTART,
             operator_tools::AI_SAY,
-            operator_tools::LAB
+            operator_tools::LAB,
+            operator_tools::CAMPAIGN,
+            operator_tools::GOAL
         ]),
         "filled" => Desk::new(false).take(&[json!("filled"), input["at"].clone(), input["n"].clone()]),
         "run" => run(input),
@@ -574,7 +578,6 @@ pub fn operator_channel(input: &Value) -> Value {
         "fixed" => json!([
             claude_channel::PER_DAY,
             claude_channel::PER_SOURCE_HOUR,
-            claude_channel::HOPS,
             claude_channel::NO_CHANGE,
             double_bits(claude_channel::SPIKE),
             claude_channel::SPIKE_FLOOR,
@@ -592,6 +595,10 @@ pub fn operator_channel(input: &Value) -> Value {
                 said(&claude_channel::judge(&asked, &kept, now)),
                 said(&claude_channel::may_turn(&asked, &kept, now))
             ])
+        }
+        "note" => {
+            let of = |key: &str| list(input, key).iter().map(number).collect::<Vec<i64>>();
+            json!(claude_channel::may_note(&of("said"), &of("moved")))
         }
         "spike" => json!(claude_channel::spike(long(input, "today"), long(input, "before"))),
         "thread" => {
@@ -852,7 +859,10 @@ pub fn operator_decisions(input: &Value) -> Value {
             decision_log::CREW,
             decision_log::SETTING,
             decision_log::WINDOW_MS,
-            decision_log::FILE
+            decision_log::FILE,
+            decision_log::CAMPAIGN,
+            decision_log::QUESTION,
+            decision_log::GOAL
         ]),
         "view" => {
             let all = decided(input);

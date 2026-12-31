@@ -10,11 +10,14 @@ use common::mapper::{asked, asking, came, until};
 use common::table::{Table, header};
 use common::window::Window;
 use neue_core::ai::asked::Said;
+use neue_core::ai::compaction::RESULT_CAP;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
+use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_pages::tools::Host;
+use neue_pages::webs::Webs;
 
 const MINE: &str = "deck-of-ai";
 const THEIRS: &str = "deck-of-the-person";
@@ -110,6 +113,45 @@ fn ai_moves_nothing_while_a_replay_is_open_over_the_table() {
     let (refused, said) = asked(&mut t.window, "duel_act", r#"{"ops":["d"],"pace_ms":0}"#);
     assert!(refused && said.contains("A replay is open on the table"), "{said}");
     assert_eq!((t.pile(1, PileKind::Deck).len(), t.entries()), (deck, entries));
+}
+
+/// Notes too long for one answer would lose their middle in it, and there is no Undo for them: they are not written over, unless all of them
+/// stand in what is written (LATER 61).
+#[test]
+fn notes_too_long_to_be_told_whole_are_not_written_over() {
+    let mut w = table().window;
+    let written = |tool: &str, id: (&str, &str), notes: &str| {
+        (tool.to_string(), serde_json::json!({ id.0: id.1, "notes": notes }).to_string())
+    };
+    let web = w.hands.app.with(|webs: &mut Webs, app| webs.create(app, "Lanterns"));
+    w.hands.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    let event = w.hands.app.held::<Prep>().expect("Prep").doc().events[0].id.clone();
+    for (tool, id) in [("set_web_notes", ("web_id", web.as_str())), ("set_event", ("event_id", event.as_str()))] {
+        let kept = |w: &Window| {
+            let app = &w.hands.app;
+            if tool == "set_event" {
+                return app.held::<Prep>().expect("Prep").doc().events[0].notes.clone();
+            }
+            app.held::<Webs>().expect("the webs").library().by_id(Some(&web)).expect("it").notes.clone()
+        };
+        let ask = |w: &mut Window, notes: &str| {
+            let (tool, input) = written(tool, id, notes);
+            asked(w, &tool, &input)
+        };
+        let short = "a lantern ".repeat(1_400);
+        assert!(!ask(&mut w, &short).0);
+        // As long as an answer holds: written over, and told whole.
+        let (refused, said) = ask(&mut w, "Short.");
+        assert!(!refused && said.contains(&short) && said.encode_utf16().count() <= RESULT_CAP, "{tool}");
+        let long = "a lantern ".repeat(1_700);
+        assert!(!ask(&mut w, &long).0);
+        let (refused, said) = ask(&mut w, "Short.");
+        assert!(refused && said.contains("17000 characters") && said.contains("Nothing was changed"), "{tool}: {said}");
+        assert_eq!(kept(&w), long, "{tool}");
+        let more = format!("{long}\nAnd one more.");
+        assert!(!ask(&mut w, &more).0, "{tool}: all of it stands");
+        assert_eq!(kept(&w), more);
+    }
 }
 
 #[test]

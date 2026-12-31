@@ -16,8 +16,8 @@ use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, HOLD, Hold, PageId};
 use super::{
-    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, Tapped, UPDATE, VEIL, WORK, notes,
-    palette, turn,
+    After, DONE, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, Tapped, UPDATE, VEIL, WORK,
+    notes, palette, turn,
 };
 use crate::ai::seminar::bar as seminar;
 use crate::ai::{self, AiState, hands};
@@ -1085,6 +1085,9 @@ impl Shell {
                 if app.palette.take().is_none() {
                     app.back_or_close();
                 }
+            }
+            DONE => {
+                app.close_dialog();
             }
             PLACE if app.index_stands() => self.go(app, PageId::Builder, None),
             PLACE => self.held = !self.held,

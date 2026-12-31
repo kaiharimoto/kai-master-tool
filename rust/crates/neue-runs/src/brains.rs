@@ -1,6 +1,7 @@
 //! Sleep and Heavy Swarm over this window: what they ask of the app ([`sleep::Home`], [`swarm::Home`]), and what the page asks
 //! of them ([`Sleeps`], [`Campaigns`]).
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use neue_ai::sleep::batches::{self, Batches};
@@ -11,10 +12,14 @@ use neue_ai::swarm::{self, Checked, Local, Swarms};
 use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::goal::record::GoalBook;
+use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
+use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
+use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::duel::matches::series::player_series::Verdict;
@@ -28,6 +33,8 @@ use neue_pages::ai::crews::{Beat, Campaigns, Sleeps, Wish, Wishes};
 use neue_pages::ai::playbook_series;
 use neue_pages::ai::setup::secret_name;
 use neue_pages::brain_work;
+use neue_pages::goals;
+use neue_pages::lint;
 use neue_pages::mapper;
 use neue_pages::reader::shelf;
 use neue_pages::shell::BookLock;
@@ -165,6 +172,18 @@ impl swarm::Home for Brains {
         Checked { refused: brain_work::check(&self.wishes, deck, lines) }
     }
 
+    fn prove(&self, deck: &str, ids: &[String]) -> Checked {
+        Checked { refused: brain_work::prove(&self.wishes, deck, ids) }
+    }
+
+    fn counted(&self, deck: &str) -> Counted {
+        brain_work::counted(&self.wishes, deck)
+    }
+
+    fn goals(&self, deck: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
+        goals::asked_here(&self.wishes, deck)
+    }
+
     fn engine_busy(&self) -> bool {
         // A window that has closed runs nothing, and is asked for nothing more.
         self.wishes.does(mapper::runs_now).unwrap_or(false)
@@ -204,6 +223,26 @@ impl swarm::Home for Brains {
 
     fn cards(&self) -> Arc<CardIndex> {
         brain_work::cards(&self.wishes)
+    }
+
+    fn ruled(&self, deck: &str, entries: &[(String, Claim)]) -> Option<Vec<(String, Vec<String>)>> {
+        let (deck, entries) = (deck.to_string(), entries.to_vec());
+        self.wishes.does(move |app| lint::of_draft(app, &deck, &entries))?
+    }
+
+    fn rules_refused(&self, deck: &str, entries: &[(String, Claim)], came: &str) {
+        let (deck, entries, came) = (deck.to_string(), entries.to_vec(), came.to_string());
+        self.wishes.does(move |app| lint::draft_settled(app, &deck, &entries, &came));
+    }
+
+    fn rules_outvoted(&self, deck: &str, entries: &[(String, Claim)]) {
+        let (deck, entries) = (deck.to_string(), entries.to_vec());
+        self.wishes.does(move |app| lint::person_kept(app, &deck, &entries));
+    }
+
+    fn rules_told(&self, deck: &str) -> String {
+        let deck = deck.to_string();
+        self.wishes.does(move |app| lint::told(app, &deck)).unwrap_or_default()
     }
 
     fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String {
@@ -436,5 +475,21 @@ impl Unit for AtWork {
 
     fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String> {
         self.0.ran(play, RanCheck { ok: check.is_some(), verdict, words, check, at })
+    }
+
+    fn chapter(&self) -> Option<(String, Vec<String>)> {
+        self.0.chapter().map(|id| (id.to_string(), self.0.teaches()))
+    }
+
+    fn guide(&self, stored: &GuideBook) -> GuideBook {
+        self.0.guide(stored)
+    }
+
+    fn chaptered(&self, stored: &GuideBook, after: &GuideBook, evidence: &[Source]) -> Result<(), String> {
+        self.0.chaptered(stored, after, evidence)
+    }
+
+    fn measured(&self, play: &Play, held: bool, verdict: &str, words: &str, at: i64) -> Result<(), String> {
+        self.0.ran(play, RanCheck { ok: held, verdict, words, check: None, at })
     }
 }

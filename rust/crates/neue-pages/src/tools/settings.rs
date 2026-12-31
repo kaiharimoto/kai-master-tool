@@ -89,6 +89,7 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
     if steps
         && desk.app.page() != PageId::Present
         && let Some(why) = edits::held_back(desk, action == DeskAction::Redo, 1)
+            .or_else(|| edits::not_yours(desk, action == DeskAction::Redo))
     {
         return Answer::fail(why);
     }

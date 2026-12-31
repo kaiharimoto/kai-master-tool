@@ -115,7 +115,7 @@ impl Notes {
     }
 
     /// Takes the window's own note away, handing back what its action does.
-    pub(super) fn answer(&mut self) -> Option<Deed> {
+    pub(crate) fn answer(&mut self) -> Option<Deed> {
         self.own_until = None;
         self.own.take()?.action.map(|(_, does)| does)
     }

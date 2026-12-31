@@ -20,6 +20,10 @@ const WAKES: &[(&str, &str)] = &[
          until each has settled; and a hand on the face at the box, until it is answered",
     ),
     ("neue-pages/src/ai/hands.rs", "the demo the person started, to its last scene, while the panel is open"),
+    (
+        "neue-pages/src/ai/joined.rs",
+        "once, as a question that took another's place may be answered; and a minute at a time while a model that is waited for says nothing",
+    ),
     ("neue-pages/src/ai/seminar/bar.rs", "the seconds of a seminar the person records, until it is stopped or paused"),
     ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
     (
@@ -103,16 +107,27 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "between two looks at the schedules, for as long as one is on this device; and at a run that stands as the app closed under it, until it goes on or a day has gone",
     ),
     ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
+    (
+        "neue-ai/src/nights.rs",
+        2,
+        "ten minutes between two looks at whether a morning came, or until a run ends, and then a few seconds for what it wrote last",
+    ),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-ai/src/swarm/campaigns.rs", 1, "for a deleted deck's campaign to end, a few seconds at most"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-android/src/stops.rs", 1, "the app's thread has kept what it keeps out of sight, or five seconds went by"),
     (
         "neue-app/src/last_resort.rs",
         2,
         "once, for the window to be put away and for Windows to end the process, as the app ends",
+    ),
+    (
+        "neue-app/src/lounge/pictures.rs",
+        1,
+        "a friend's page behind another's: the maker of the pictures is asked for one at a time, and three seconds is the most one waits",
     ),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     (
@@ -185,7 +200,17 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         3,
         "for the window's answer, a minute and a half at most, or as long as a look is worth",
     ),
+    (
+        "neue-pages/src/ai/crews/hears.rs",
+        1,
+        "as the app closes, for what was pressed of a crew, two seconds at the most",
+    ),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
+    (
+        "neue-pages/src/ai/nights.rs",
+        1,
+        "for another program to be done with the computer, a look each five seconds, while a deck's night is under way",
+    ),
     (
         "neue-pages/src/art_library.rs",
         3,
@@ -268,6 +293,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
          second apart; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
     ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
+    ("neue-runs/src/awake.rs", 1, "five seconds, while a swarm works on a computer the person had kept awake for it"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
     ("neue-sound/src/aloud.rs", 2, "for what is read aloud to end, or to be hushed"),
@@ -341,7 +367,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         8,
         "the system handed something over; a network only while somebody waits for one",
     ),
-    ("wake(", "neue-android/src/platform.rs", 9, "the system handed something over"),
+    (
+        "wake(",
+        "neue-android/src/platform.rs",
+        10,
+        "the system handed something over, or the input method said what it holds: after a telling, or by the person's hand",
+    ),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
@@ -593,4 +624,21 @@ fn what_moves_by_itself_is_asked_for_only_while_somebody_is_there() {
     assert_eq!(asks, ["neue-pages/src/shell/mod.rs"], "only the shell asks a page what moves on it by itself");
     let shell = all.iter().find(|(name, _)| name == asks[0]).expect("the shell");
     assert!(shell.1.contains("page.ambient(app).filter(|at| app.ambient.awake("), "and passes it on only while awake");
+}
+
+/// The files that ask the system itself where something stands, and why it is no file the app writes: on Windows one that is just then
+/// written again answers with a place in a folder of the disk's own (B1413). Every other asks `neue_profile::standing`.
+const STANDS: &[(&str, &str)] = &[
+    ("neue-app/src/left_tunnel.rs", "a program"),
+    ("neue-app/src/system.rs", "a file the person chose, against the place they chose for its copy"),
+    ("neue-host/src/lent.rs", "Android's alone"),
+    ("neue-operator/src/files.rs", "the data folder itself"),
+    ("neue-profile/src/lib.rs", "it is what asks again"),
+    ("neue-store/src/adopt.rs", "folders and links, before anything is written"),
+    ("neue-store/src/diagnostics.rs", "folders, for their names"),
+];
+
+#[test]
+fn where_a_file_of_the_apps_stands_is_asked_again_while_it_is_written() {
+    held_to(STANDS, &["canonicalize("]);
 }

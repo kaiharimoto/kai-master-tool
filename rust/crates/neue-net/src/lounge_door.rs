@@ -63,6 +63,17 @@ const KNOCK: Duration = Duration::from_millis(300);
 /// `NO_PAGE`: what a build without the page says.
 pub const NO_PAGE: &str = "The Lounge's page is not in this build of Neue. kai's released installers carry it.";
 
+/// What there is of a card's picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Art {
+    /// It, as its file.
+    Here(Vec<u8>),
+    /// There is none.
+    None,
+    /// It could not be had just now, and may be in a while.
+    Later,
+}
+
 /// What stands behind the door, asked from its threads.
 pub trait Behind: Send + Sync + 'static {
     /// The passcode's hash (`LoungeAuth.hash`), read each time: it may be changed while the door is open.
@@ -72,7 +83,7 @@ pub trait Behind: Send + Sync + 'static {
     /// Every card, as JSON, and a word that changes when the cards do.
     fn cards(&self) -> (u64, Arc<Vec<u8>>);
     /// A card's picture, the original or the small one.
-    fn art(&self, original: bool, id: i32) -> Option<Vec<u8>>;
+    fn art(&self, original: bool, id: i32) -> Art;
     /// A browser let in opened a socket: what it is told with.
     fn opened(&self, guest: u64, says: ws::Says);
     /// It said something, a message of the Lounge's by its text ([`lounge_wire`]). Nothing more is read from it until this comes back.
@@ -717,8 +728,11 @@ impl Door {
             let id = file.strip_suffix(".jpg")?.parse::<i32>().ok().filter(|id| *id > 0)?;
             Some((size == "f", id))
         });
-        let picture = wanted.and_then(|(original, id)| self.behind.art(original, id));
-        let Some(picture) = picture else { return Answer::empty(404) };
+        let picture = match wanted.map_or(Art::None, |(original, id)| self.behind.art(original, id)) {
+            Art::Here(picture) => picture,
+            Art::None => return Answer::empty(404),
+            Art::Later => return Answer::empty(503).with("Retry-After", "5"),
+        };
         Answer::bytes(200, "image/jpeg", Arc::new(picture)).with("Cache-Control", "private, max-age=604800, immutable")
     }
 

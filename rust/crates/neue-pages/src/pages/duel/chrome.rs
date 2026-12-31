@@ -510,7 +510,7 @@ pub(super) fn strip_ground(v: &View<'_>, out: &mut Layers<'_>, seat: i32, kind: 
     let mut inside = Vec::new();
     let start = Modifier::Padding(kit.px(8.0), 0, 0, 0);
     if !kit.touch {
-        inside.push(strip_head(v, seat, kind).outside(vec![
+        inside.push(strip_head(v, seat, kind, kit.px(ground.width - 8.0)).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Height(kit.px(STRIP_HEAD)),
             start.clone(),
@@ -533,7 +533,7 @@ pub(super) fn strip_ground(v: &View<'_>, out: &mut Layers<'_>, seat: i32, kind: 
         out.put(
             Z_STRIP + 0.5,
             (ground.left, top),
-            strip_head(v, seat, kind).outside(vec![
+            strip_head(v, seat, kind, kit.px(ground.width - 8.0)).outside(vec![
                 Modifier::Width(kit.px(ground.width)),
                 Modifier::HeightIn(kit.px(TOUCH_ICON), INFINITY),
                 held,
@@ -544,7 +544,8 @@ pub(super) fn strip_ground(v: &View<'_>, out: &mut Layers<'_>, seat: i32, kind: 
     }
 }
 
-fn strip_head(v: &View<'_>, seat: i32, kind: PileKind) -> Node {
+/// The open pile's head, in a row `room` pixels wide.
+fn strip_head(v: &View<'_>, seat: i32, kind: PileKind, room: i32) -> Node {
     let (kit, s) = (v.kit, v.state());
     let n = s.seat(seat).map(|st| st.pile(kind).len()).unwrap_or_default();
     let head = format!("{} \u{b7} {} \u{b7} {n}", words::seat_name(s, seat), kind.label());
@@ -559,23 +560,41 @@ fn strip_head(v: &View<'_>, seat: i32, kind: PileKind) -> Node {
         row.push(glyph(kit, "duel:strip:later", "\u{2193}", "Later rows", off(first >= last, "The last rows")));
     }
     if kind == PileKind::Deck {
-        let shut = action(kit, "duel:strip:shuffle", "Shuffle and close", ActionStyle::default(), None);
-        row.push(shut.weighted(1.0, false));
+        let does = |words, caption| action(kit, "duel:strip:shuffle", words, ActionStyle::default(), caption);
+        let close = glyph(kit, "duel:strip:close", "\u{d7}", "Close", None);
+        let wide = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+        // What the pile is called has an even share with it, where that is all its words; on a phone it is not, and "S…" says
+        // nothing (B1403): they come first there, and are fewer before they are cut.
+        let glyphs: i32 = row.iter().filter(|node| node.weight.is_none()).chain([&close]).map(wide).sum();
+        let shares = i32::try_from(row.iter().filter(|node| node.weight.is_some()).count()).unwrap_or(0);
+        let whole = does("Shuffle and close", None);
+        row.push(match wide(&whole) {
+            its if its <= (room - glyphs) / (shares + 1) => whole.weighted(1.0, false),
+            its if its <= room - glyphs => whole,
+            _ => does("Shuffle", Some("Shuffle and close")),
+        });
+        row.push(close);
+        return Node::row(0, Bias::CENTER, row);
     }
     row.push(glyph(kit, "duel:strip:close", "\u{d7}", "Close", None));
     Node::row(0, Bias::CENTER, row)
 }
 
-/// `ShuffleOffer`: a deck looked through and closed: "Shuffle" stands on its foot for a few seconds.
+/// `ShuffleOffer`: a deck looked through and closed: "Shuffle" stands on its foot for a few seconds, as wide as the card or, where
+/// that is a phone's, as its word (B1403), inside the table.
 pub(super) fn shuffle_offer(v: &View<'_>, out: &mut Layers<'_>) {
-    let kit = v.kit;
+    let (kit, l) = (v.kit, v.layout());
     let Some(slot) = v.duels.offer_shuffle.and_then(|(seat, _)| v.layout().pile(seat, PileKind::Deck)) else { return };
     let shuffle = action(kit, SHUFFLE, "Shuffle", ActionStyle::default(), Some("Shuffle the Deck"));
+    let size = measure(&shuffle, Constraints::up_to(INFINITY, INFINITY)).bounds;
+    let (wide, tall) = (size.width as f32 / kit.density, size.height as f32 / kit.density);
+    let wide = wide.max(slot.width);
+    let left = (slot.left + (slot.width - wide) / 2.0).min(l.width - wide).max(0.0);
     out.put(
         45.0,
-        (slot.left, slot.bottom() - 26.0),
+        (left, (slot.bottom() - 26.0).min(l.height - tall).max(0.0)),
         Node::stack((Bias::CENTER, Bias::CENTER), vec![shuffle]).outside(vec![
-            Modifier::Width(kit.px(slot.width)),
+            Modifier::Width(kit.px(wide)),
             Modifier::HeightIn(kit.px(26.0), INFINITY),
             over(kit),
         ]),

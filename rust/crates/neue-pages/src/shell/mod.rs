@@ -46,7 +46,7 @@ use neue_kit::tokens::tokens;
 
 pub use ambient::{Ambient, IDLE_AFTER_MS};
 pub(crate) use app::Own;
-pub use app::{App, BookLock, Held, Tapped, Work};
+pub use app::{App, BookLock, Held, Loads, Tapped, Work};
 pub(crate) use app::{UNKEPT, UNREACHED};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
@@ -77,6 +77,8 @@ pub const SETTLES: usize = 3;
 /// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
 /// version; what is being fetched; the help; the index pinned or let go; the palette; and the other theme.
 const VEIL: &str = "shell:veil";
+/// What closes a dialog that has no action of its own, on a phone.
+const DONE: &str = "shell:done";
 const PLACE: &str = "shell:place";
 const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";

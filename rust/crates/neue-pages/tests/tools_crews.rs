@@ -14,13 +14,16 @@ use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::{PARTS_MAX, RunProfile};
+use neue_core::ai::lint::claim;
+use neue_core::ai::lint::rule::{self, Mistake, Rule, Rules, Says as Ruled};
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId, Format};
-use neue_core::model::deck::Deck;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::face::worn;
+use neue_pages::edits::History;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
@@ -843,6 +846,48 @@ fn a_call_let_go_of_is_never_run() {
     u.w.settled();
     assert!(waits.now().is_some());
     assert_eq!(u.ran().len(), 1);
+}
+
+/// Ai's undo takes back its own steps, says what each was in the words of History, and stops before one of the person's unless they
+/// asked for that; and so does the undo of its `run_action` (B1333).
+#[test]
+fn ais_undo_stops_before_a_step_of_the_persons() {
+    let mut u = real(Double::default()).free();
+    let app = &mut u.w.hands.app;
+    app.builder.cards = Arc::new(cards());
+    app.builder.deck = Deck { main: vec![CardId(1), CardId(1), CardId(2)], ..Deck::default() };
+    app.builder.history = History::default();
+    let left = |u: &Under| u.w.hands.app.builder.deck.main.len();
+    let keeper = |n: i32| format!(r#"{{"ops":[{{"op":"set","card":"Lantern Keeper","count":{n}}}]}}"#);
+    // Ai's step, the person's, and two of Ai's.
+    let _ = u.panel("edit_deck", &keeper(2));
+    let card = u.w.hands.app.builder.cards.by_id(CardId(1)).cloned().expect("a card");
+    assert!(u.w.hands.app.builder.add_card(&card, DeckSection::Main));
+    let (_, _) = (u.panel("edit_deck", &keeper(3)), u.panel("edit_deck", &keeper(1)));
+    assert_eq!(left(&u), 4, "{:?}", u.w.hands.app.builder.told());
+
+    let said = u.panel("undo", r#"{"steps":9}"#);
+    let (first, rest) = said.content.split_once(": ").expect("each step");
+    assert_eq!((first, said.is_error, left(&u)), ("Undid 2 steps", false, 5), "{rest}");
+    assert_eq!(rest.matches("(yours)").count(), 2, "{rest}");
+    let theirs = "The next step is the person's: \u{201c}";
+    let asks = "Take it back only if the person asked for that, with undo and all: true.";
+    assert!(rest.contains(theirs) && rest.ends_with(asks), "{rest}");
+    for (tool, input) in [("undo", "{}"), ("run_action", r#"{"action":"UNDO"}"#)] {
+        let said = u.panel(tool, input);
+        assert!(said.is_error && said.content.starts_with(theirs), "{tool}: {}", said.content);
+    }
+    assert_eq!(left(&u), 5);
+    // Put back, its steps are its own still; asked for, the person's goes too, and is said to be theirs.
+    let said = u.panel("undo", r#"{"redo":true,"steps":2}"#);
+    assert_eq!((said.content.matches("(yours)").count(), left(&u)), (2, 4), "{}", said.content);
+    let said = u.panel("undo", r#"{"steps":9,"all":true}"#);
+    assert_eq!((said.content.matches("(yours)").count(), said.content.matches("(the person's)").count()), (3, 1));
+    assert_eq!(left(&u), 3);
+    // The person's own undo asks nobody.
+    let _ = u.panel("undo", r#"{"redo":true,"steps":9,"all":true}"#);
+    u.w.hands.app.builder.undo();
+    assert!(u.w.hands.app.builder.history.can_redo());
 }
 
 /// `OperatorDeckLaw`: a deck Claude changes, steps back through or deletes is judged first, as it was and as it would be, and what
@@ -1862,4 +1907,45 @@ fn a_plan_keeps_every_part_a_crew_may_have_and_its_own_items() {
     let mut asked = |n: usize| common::mapper::asked(&mut w, "todo_write", &format!(r#"{{"items":[{}]}}"#, items(n))).1;
     assert_eq!(asked(PARTS_MAX + 20), "Plan shown: 60 of 60 done.");
     assert_eq!(asked(90), "Plan shown: 60 of 60 done.");
+}
+
+/// What a rule refused of a conversation that read from outside for its crew, or whose crew's writes wait for a Keep, does not come
+/// back by itself; and neither drafts a rule. One with nothing of either does both.
+#[test]
+fn a_crews_root_gets_nothing_back_without_the_persons_press() {
+    let outside = || Double { outside: Arc::new(Mutex::new(vec!["web_fetch".into()])), ..Double::default() };
+    let made: [(Double, bool); 3] = [(Double::default(), true), (outside(), false), (profile(PROFILE), false)];
+    for (n, (crews, alone)) in made.into_iter().enumerate() {
+        let mut u = real(crews).free();
+        u.w.hands.app.builder.deck_id = None;
+        neue_pages::library::save_builder(&mut u.w.hands.app).expect("the deck is kept");
+        let at = format!("ai/rules/{}.json", u.w.hands.app.builder.deck_id.as_deref().expect("a deck"));
+        let root = u.w.hands.app.folder.clone().expect("a folder");
+        root.create_dir("ai/rules").expect("made");
+        let says = Ruled { form: rule::WORDS.into(), words: "lantern loop".into(), ..Ruled::default() };
+        let claim = claim::of_words(vec!["The lantern loop.".into()], Vec::new());
+        let wrong = Mistake { claim, ..Mistake::default() };
+        let id = rule::id(&says);
+        let mut rules = Rules::default();
+        rules.put(&id, Rule { says, from: rule::PERSON.into(), mistakes: vec![wrong], ..Rule::default() });
+        root.write(&at, rule::write(&rules).expect("written").as_bytes()).expect("written");
+        let said = u.panel("memory", r#"{"action":"add","scope":"guide","text":"Go into the lantern loop at once."}"#);
+        assert!(said.is_error && said.content.contains("lantern loop"), "{n}: {}", said.content);
+        let kept = root.read(&at).expect("there");
+        let kept = rule::read(Some(&String::from_utf8(kept).expect("text"))).expect("read");
+        let (_, refused) = kept.rule(&id).expect("it").to_put_back()[0];
+        assert!(refused.held.contains(&format!("\"byItself\":{alone}")), "{n}: {}", refused.held);
+        let draft = r#"{"form":"reminder","mistake":"Say which turn a plan is for","sort":"turn"}"#;
+        assert_eq!(u.panel("rule_draft", draft).is_error, !alone, "{n}");
+    }
+}
+
+/// Nothing is begun again for a deck that is gone from the library.
+#[test]
+fn no_rule_is_drafted_for_a_deck_that_is_gone() {
+    let mut u = real(Double::default()).free();
+    let draft = r#"{"form":"reminder","mistake":"Say which turn a plan is for","sort":"turn"}"#;
+    let said = u.panel("rule_draft", draft);
+    assert!(said.is_error && said.content.contains("not in the library any more"), "{}", said.content);
+    assert!(u.w.hands.app.folder.as_ref().expect("a folder").read("ai/rules/deck-open.json").is_err());
 }

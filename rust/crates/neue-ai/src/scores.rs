@@ -179,7 +179,8 @@ pub(crate) fn run(
         ..AgentLoop::default()
     };
     let mut went = Went { said: String::new(), spent: Usage::default(), rounds: Usage::default() };
-    let end = agent.run(&mut Unstopped(model, stop), &mut By(runs), request, &mut |event| {
+    let mut counted = trace.counted(model, connection);
+    let end = agent.run(&mut Unstopped(&mut counted, stop), &mut By(runs), request, &mut |event| {
         trace.event(&event);
         match event {
             AgentEvent::Appended(turn) if turn.role == Role::Assistant && !kotlin::is_blank(&turn.text()) => {

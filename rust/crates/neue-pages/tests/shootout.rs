@@ -1491,6 +1491,44 @@ fn an_answer_changed_or_a_hand_erased_reads_the_ratings_again_and_undo_puts_it_b
     assert_eq!((numbers(&window), log(&window).trials), (now.0, now.1.trials));
 }
 
+/// A reason that spoke for the answer goes with it: a loss made a win is no brick any more, and the counts of reasons
+/// say so (LATER 66). What may be so of either is kept, and so is what is still true.
+#[test]
+fn a_reason_that_an_answer_changed_can_no_longer_have_goes_with_it() {
+    let mut log = log(&results(3));
+    let said = |tags: &[&str]| tags.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let id = log.trials.iter().find(|t| t.answer.is_some()).expect("rated").id.clone();
+    let of = |log: &ShootoutLog| log.trials.iter().find(|t| t.id == id).expect("there").clone();
+    for (was, to, tags, left) in [
+        (Answer::ClearLoss, Answer::ClearWin, ["bricked", "interrupted"], &["interrupted"][..]),
+        (Answer::LeanLoss, Answer::CoinFlip, ["bricked", "out-resourced"], &["out-resourced"]),
+        (Answer::ClearLoss, Answer::LeanLoss, ["bricked", "interrupted"], &["bricked", "interrupted"]),
+        (Answer::ClearWin, Answer::ClearLoss, ["interrupted", "opponent-bricked"], &["interrupted"]),
+        (Answer::LeanWin, Answer::ClearWin, ["interrupted", "opponent-bricked"], &["interrupted", "opponent-bricked"]),
+        // Marked against the answer from the first, it is the person's own word, and no change of the answer's.
+        (Answer::LeanWin, Answer::ClearWin, ["bricked", "interrupted"], &["bricked", "interrupted"]),
+    ] {
+        let at = log.trials.iter().position(|t| t.id == id).expect("there");
+        log.trials[at].answer = Some(was.name().into());
+        let card = log.trials[at].hand[0];
+        let marked = log.marked(&id, &said(&tags), Some(card)).expect("marked");
+        let changed = of(&marked.adjusted(&id, to.name(), 1).expect("changed"));
+        assert_eq!(changed.tags, said(left), "{was:?} made {to:?}");
+        assert_eq!(changed.decisive, Some(card));
+    }
+}
+
+/// A situation none of its hands was dealt in has no number to show: it said "34% ±115 · 0 hands" (LATER 66).
+#[test]
+fn a_situation_with_no_hands_shows_no_number() {
+    let window = results(1);
+    let empty = s(&window).results.as_ref().expect("read").counts.iter().filter(|(_, n)| *n == 0).count();
+    assert!(empty > 0);
+    assert!(!window.mentions("· 0 hands"), "{:#?}", window.said());
+    says(&window, "No hands dealt here yet.");
+    says(&window, "· 1 hand");
+}
+
 /// Undone once the page is on another opponent's hands, or another deck's, a hand goes back among those it was of (B1316).
 #[test]
 fn a_hand_erased_goes_back_among_its_own_whatever_the_page_is_on_by_then() {

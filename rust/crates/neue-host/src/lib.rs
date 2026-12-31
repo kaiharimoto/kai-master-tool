@@ -40,6 +40,9 @@ pub mod lent;
 pub mod log;
 pub mod panics;
 pub mod pool;
+#[cfg(test)]
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 pub mod reader;
 pub mod seed;
 pub mod session_end;
@@ -850,6 +853,18 @@ impl Host {
     pub fn tells(&mut self, on: bool) {
         (self.read, self.heard_whole) = (on, false);
         self.invalidate();
+    }
+
+    /// The name of the field the caret is in, on the page as it stands: two of one dialog are told apart by it.
+    pub fn field_name(&mut self) -> Option<String> {
+        self.lay_out()?;
+        self.laid.as_ref()?.placed.caret_name()
+    }
+
+    /// Whether what was just pressed, by its name, is the field that has the keys: its soft keyboard is asked for again where it is not up.
+    /// Ai's message, the setup of Ai and a dialog keep the keys as their keyboard is put away, and nothing changes as they are pressed (B1447).
+    pub fn pressed_its_field(&mut self, pressed: &str) -> bool {
+        self.field_name().is_some_and(|name| name == pressed)
     }
 
     /// The page for a screen reader, when one listens and it was not told of this one yet.

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::playbook::playbook;
@@ -234,11 +235,15 @@ impl SyncStore for Slow {
 }
 
 impl Ways for Test {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         if folder == "falls" {
             return Ok(Box::new(Falls));
         }
-        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held), Arc::clone(&self.ending))))
+        Ok(Box::new(Slow(
+            FolderPlace::new(Path::new(folder)).of(device),
+            Arc::clone(&self.held),
+            Arc::clone(&self.ending),
+        )))
     }
     fn folder_label(&self, folder: &str) -> String {
         format!("~{folder}")
@@ -610,25 +615,29 @@ fn a_setting_that_does_not_travel_sends_nothing() {
 
 #[test]
 fn nothing_the_person_does_waits_for_it() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let mut desk = Device::new("Desk", &Made::default());
-    desk.held.store(true, Ordering::SeqCst);
-    sync::folder_chosen(desk.app(), folder.path().to_str().expect("its name"));
-    let began = Instant::now();
-    for _ in 0..100 {
-        sync::follow(desk.app());
-    }
-    assert!(sync::running(desk.app()) && began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
-    // Asked for again and again meanwhile, it goes once more.
-    for _ in 0..5 {
-        sync::sync_now(desk.app());
-    }
-    desk.window.keep("d1", "Lantern Parade", &[0], None);
-    desk.held.store(false, Ordering::SeqCst);
-    desk.rest();
-    let mut phone = Device::new("Phone", &Made::default());
-    phone.folder(folder.path());
-    assert_eq!(phone.names(), ["Lantern Parade"]);
+    quick(Duration::from_secs(5), || {
+        let folder = tempfile::tempdir().expect("a folder");
+        let mut desk = Device::new("Desk", &Made::default());
+        desk.held.store(true, Ordering::SeqCst);
+        sync::folder_chosen(desk.app(), folder.path().to_str().expect("its name"));
+        let began = Instant::now();
+        for _ in 0..100 {
+            sync::follow(desk.app());
+        }
+        let took = began.elapsed();
+        assert!(sync::running(desk.app()));
+        // Asked for again and again meanwhile, it goes once more.
+        for _ in 0..5 {
+            sync::sync_now(desk.app());
+        }
+        desk.window.keep("d1", "Lantern Parade", &[0], None);
+        desk.held.store(false, Ordering::SeqCst);
+        desk.rest();
+        let mut phone = Device::new("Phone", &Made::default());
+        phone.folder(folder.path());
+        assert_eq!(phone.names(), ["Lantern Parade"]);
+        took
+    });
 }
 
 #[test]
@@ -1700,6 +1709,27 @@ impl SyncStore for Falls {
     fn delete(&self, _: &str) -> Result<(), SyncError> {
         Ok(())
     }
+}
+
+/// The set that lies in the shared folder, chosen itself: this device stays in it where an older app makes a second one inside (LATER 66).
+#[test]
+fn another_devices_second_set_takes_nobody_out_of_the_first() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.folder(folder.path());
+    let set = folder.path().join("NeueMasterTool");
+    desk.folder(&set);
+    let inner = set.join("NeueMasterTool/devices");
+    std::fs::create_dir_all(&inner).expect("made");
+    std::fs::write(inner.join("dolder00001.json"), "{}").expect("written");
+    let blobs = || std::fs::read_dir(set.join("blobs")).expect("there").count();
+    let was = blobs();
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+    assert!(blobs() > was, "what is saved goes where it went");
+    assert_eq!(std::fs::read_dir(&inner).expect("there").count(), 1);
 }
 
 #[test]
