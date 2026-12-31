@@ -800,6 +800,9 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 
 ## The 96, by their lines at c44e7796b6 (what stands there, and what was put in its place)
 
+Reviewer C read them all: six, in four places, do change something, and have cases since (`room_kept.rs` 127 and 137, a file of before; `duel_mirror.rs` 150, whose
+Deck lies open; `lounge_words.rs` 42, a name nobody can see; `duel_host.rs` 282, a Deck shuffled for nothing). Each was planted again and falls. 90 are left.
+
 ```text
 duel/lounge/lounge_auth.rs:90  16 as 17
 duel/lounge/lounge_auth.rs:90  char '0'

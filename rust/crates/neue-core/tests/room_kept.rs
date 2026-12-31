@@ -13,6 +13,12 @@ use neue_core::model::deck::Deck;
 
 const OURS: [u8; KEY] = [7; KEY];
 const NONCE: [u8; 16] = [1; 16];
+/// A room with Ash in it, sealed with those two.
+const BEFORE: &str = "\
+    neue-room-1.01010101010101010101010101010101.176f51005783afe82ebc6d555542d0e0a4d04b5b9bfcf3309819c21\
+    748fcaffb17dfd544a6f7f24ab4334164769481ec549ecc4426969a5729f416ecad6e272abe34e3a91711f75753898e2944a\
+    aad393dac52d4ec267529552d995690cea28d8d693bf1db2a050f80c3.5ca1cbfe2a9382c962ec0329eedf6e53dcd424091d\
+    f34908cf7ebda3e2646fcd";
 
 fn sits(id: &str) -> Seat {
     Seat { member: Some(id.into()), deck: Some("d1".into()), ready: true, ..Seat::default() }
@@ -180,4 +186,12 @@ fn keys_are_read_as_they_were_kept_and_what_is_none_is_passed_over() {
     assert_eq!(room_kept::keys(&kept), some);
     assert_eq!(room_kept::keys(&format!("no {} 01 {kept}x", "g".repeat(64))), [some[0]]);
     assert!(room_kept::keys("").is_empty());
+}
+
+/// A room kept by this version is opened by every later one: its seal, its cover and its mark stay as they are.
+#[test]
+fn a_file_of_before_is_opened() {
+    let kept = room_kept::opened(BEFORE, &OURS).expect("the same seal");
+    assert_eq!((kept.at, kept.room.id.as_str(), kept.players.len()), (9, "r1-abc", 1));
+    assert_eq!(room_kept::sealed(&kept, &OURS, &NONCE).unwrap(), BEFORE);
 }

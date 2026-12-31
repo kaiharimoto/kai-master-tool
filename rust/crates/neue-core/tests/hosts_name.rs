@@ -2,7 +2,7 @@
 
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk};
 use neue_core::duel::lounge::rooms::{Lounge, NAMELESS};
-use neue_core::duel::lounge::{hosts_name, lounge_auth};
+use neue_core::duel::lounge::{hosts_name, lounge_auth, lounge_words};
 
 /// Nobody else is let in under a name that would pass for that of a host who has said none.
 #[test]
@@ -83,4 +83,13 @@ fn a_damaged_hash_lets_nobody_in() {
         let other = kept.replacen("$1$", &format!("${rounds}$"), 1);
         assert!(other != kept && !lounge_auth::verify("made-up", &other), "{rounds:?}");
     }
+}
+
+/// Signs that only join others are no name, with a blank between them either.
+#[test]
+fn a_name_nobody_can_see_is_none() {
+    for unseen in ["\u{200d}", "\u{200d} \u{200d}", " \u{200d} ", "   "] {
+        assert_eq!(lounge_words::plain(unseen), "", "{unseen:?}");
+    }
+    assert_eq!(lounge_words::plain(" Zo\u{eb}  M. "), "Zo\u{eb} M.");
 }
