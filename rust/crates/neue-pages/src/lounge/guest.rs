@@ -819,6 +819,11 @@ impl Guest {
         (if second { ROW + SECOND } else { ROW }, rows)
     }
 
+    /// Whether `screen` is the one on show: a field of another has none of the keys, or the table's would go to a line nobody sees.
+    fn shows(&self, screen: Screen) -> bool {
+        self.screen == screen
+    }
+
     /// An input to the passcode's or the name's field. Whether it was its.
     fn takes(&mut self, input: &Input<'_>) -> bool {
         let Some(writing) = &mut self.writing else { return false };
@@ -1009,7 +1014,9 @@ impl Page for GuestPage {
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let took = Self::with(app, |guest, app, client| {
-            guest.takes(&input) || guest.decks.finds(app, client, &input) || guest.lobby.takes(client, &input)
+            guest.takes(&input)
+                || guest.shows(Screen::Decks) && guest.decks.finds(app, client, &input)
+                || guest.shows(Screen::Lobby) && guest.lobby.takes(client, &input)
         });
         if took {
             return Outcome::done();
@@ -1032,7 +1039,9 @@ impl Page for GuestPage {
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         let own = app.with(|guest: &mut Guest, _| {
-            parts::edits(&mut guest.writing, change) || guest.decks.edits(change) || guest.lobby.edits(change)
+            parts::edits(&mut guest.writing, change)
+                || guest.shows(Screen::Decks) && guest.decks.edits(change)
+                || guest.shows(Screen::Lobby) && guest.lobby.edits(change)
         });
         own || Self::at_table(app) && self.duel.edits(app, change)
     }
@@ -1041,7 +1050,9 @@ impl Page for GuestPage {
         let guest = app.held::<Guest>()?;
         let own = guest.writing.as_ref().map(|w| w.field.text());
         let table = || Self::at_table(app).then(|| self.duel.field(app)).flatten();
-        own.or_else(|| guest.decks.field_says()).or_else(|| guest.lobby.field_says()).or_else(table)
+        let decks = || guest.shows(Screen::Decks).then(|| guest.decks.field_says()).flatten();
+        let lobby = || guest.shows(Screen::Lobby).then(|| guest.lobby.field_says()).flatten();
+        own.or_else(decks).or_else(lobby).or_else(table)
     }
 
     fn stands(&self, app: &App) -> Option<String> {

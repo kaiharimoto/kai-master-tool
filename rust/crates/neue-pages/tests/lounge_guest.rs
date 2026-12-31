@@ -2545,3 +2545,50 @@ fn no_card_is_named_to_a_reader_that_the_seat_may_not_see() {
         assert!(told(page).iter().any(set), "{:?}", told(page));
     }
 }
+
+/// By keys alone from the decks to the table, past a field on the way: the table's keys are the table's.
+#[test]
+fn a_field_passed_on_the_way_does_not_keep_the_tables_keys() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.hands.app.listened = true;
+    let goes = |b: &mut Browser, name: &str| {
+        for _ in 0..60 {
+            key(b, "tab");
+            if on(b).is_some_and(|on| on.starts_with(name)) {
+                return;
+            }
+        }
+        panic!("Tab never comes to {name}");
+    };
+    goes(&mut b, "Decks");
+    key(&mut b, "enter");
+    goes(&mut b, "Paste");
+    goes(&mut b, "Lobby");
+    key(&mut b, "enter");
+    goes(&mut b, "Use");
+    key(&mut b, "enter");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    roll(&mut t, &mut b, &ash);
+    key(&mut b, "d");
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6, "{:?}", on(&b));
+}
+
+/// Whoever writes to the room as the duel begins has the table's keys, and their words are there when they come back to them.
+#[test]
+fn a_duel_that_begins_takes_the_keys_from_the_rooms_line() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.click("lounge:ready:0");
+    b.click("lounge:line");
+    b.types("Good lu");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    assert_eq!(b.hands.shell.field(&b.hands.app), None);
+    roll(&mut t, &mut b, &ash);
+    key(&mut b, "d");
+    b.runs(&mut t);
+    assert_eq!(b.duels().state().unwrap().seats[1].hand.len(), 6);
+    b.click("guest:screen:0");
+    assert_eq!(b.hands.shell.field(&b.hands.app), Some("Good lu"));
+}
