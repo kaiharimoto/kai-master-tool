@@ -46,7 +46,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1341** The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight
 - **B1456** (Rust alone) A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place
 - **B1458** (Rust alone) When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on…
-- **B1459** (Rust alone) Present goes on showing a card's old picture after the person has chosen another for it, until the app is opened again
+- **B1459** (Rust alone) Present goes on showing a card's old picture after the person has chosen another for it, until something of the presentation is changed
 - **B1463** After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*
 
 *Small*
@@ -586,7 +586,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B1420 | A version of a deck made again over itself in the moment its file cannot be read loses the name, the date and the version before it that the file had. The cards are kept. By reading (hunt/platform). | `neue/versions/DeckVersionStore.kt` (`of`, `record`); Rust `neue-pages/src/library.rs` (`holds`, `versions_unless`) | Open in Kotlin alone, left there, for it asks that the same cards are saved again just then. Mended in Rust: the one that cannot be read is not made again, and any later one is made all the same. Test: `a_version_that_cannot_be_read_now_is_not_made_again` |
 | B1456 | A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place. | `neue-ai/src/crews/outside.rs`, `neue-pages/src/sync/` | Open in Rust alone. Being mended before kai's week (release-prep/security) |
 | B1458 | When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
-| B1459 | Present goes on showing a card's old picture after the person has chosen another for it, until the app is opened again. | `neue-pages/src/present/stand.rs`, `Stands::forget`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
+| B1459 | Present goes on showing a card's old picture after the person has chosen another for it, until something of the presentation is changed. | `neue-pages/src/present/stand.rs`, `Stands::forget`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
 | B1463 | After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*: a new, empty swarm is begun in its place. The changes stand, and Heavy Swarm's report reaches its own. By reading alone for Kotlin. | `neue-pages/src/ai/crews/`, Kotlin's `Crews.kt` | Open in both. For after the switch, by hunt/ai |
 
 
