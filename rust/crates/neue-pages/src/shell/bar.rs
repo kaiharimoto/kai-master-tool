@@ -17,6 +17,7 @@ use crate::ai::{face, hands};
 use crate::art_library;
 use crate::operator;
 use crate::pages::world;
+use crate::{nights, tray};
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
 const NARROW: f32 = 1500.0;
@@ -100,6 +101,7 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         after.push(kit.action(&words, UPDATES).pressing(press));
     }
     gap(&mut after);
+    after.extend(waits(kit, app, page.id(), false));
     if hands::enabled(app) && !matches!(page.id(), PageId::Duel | PageId::World) {
         after.push(badge(kit, app, BADGE));
     }
@@ -134,6 +136,26 @@ const BADGE_PHONE: f32 = 40.0;
 
 fn badge(kit: &Kit, app: &App, size: f32) -> Node {
     face::badge(kit, app, face::At::Bar, size, hands::BADGE)
+}
+
+/// What of Ai's waits for the person while its panel is closed, in a word or two beside its face: the report of a night first, which leads to
+/// the rest, then what was asked. Nothing stands there on any other day, nor on the pages where a duel or the World has the window.
+fn waits(kit: &Kit, app: &App, page: PageId, phone: bool) -> Option<Node> {
+    if !hands::enabled(app) || hands::open(app) || matches!(page, PageId::Duel | PageId::World) {
+        return None;
+    }
+    let asked = tray::waiting(app);
+    let (words, press) = if nights::waits(app) {
+        (if phone { "Report" } else { nights::dialog::TITLE }.to_string(), nights::dialog::OPEN)
+    } else if asked > 0 {
+        let words = if phone { format!("{asked} asked") } else { tray::dialog::line(app)? };
+        (words, tray::dialog::OPEN)
+    } else {
+        return None;
+    };
+    let full = if press == tray::dialog::OPEN { tray::dialog::TITLE } else { nights::dialog::TITLE };
+    let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    Some(kit.action(&words, opens).pressing(Press::new(press).caption(full)))
 }
 
 /// How the newer version is offered: the one action in medium, and it asks first.
@@ -172,6 +194,7 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
             Press::new(UPDATE).tip("A newer build is ready: read what changed and install it", None).caption("Update");
         after.push(kit.action("Update", UPDATES).pressing(press));
     }
+    after.extend(waits(kit, app, page.id(), true));
     // Down in the World's app on screen, the face is not here too.
     if hands::enabled(app) && (page.id() != PageId::World || world::face_home(app)) {
         after.push(badge(kit, app, BADGE_PHONE));
