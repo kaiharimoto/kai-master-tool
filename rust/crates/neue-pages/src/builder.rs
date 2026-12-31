@@ -61,6 +61,7 @@ use crate::groups::{BandCache, Bands, Keying, Placer, main_bands, roles};
 use crate::lean::{self, Lean};
 use crate::lists::{Likeness, Lists};
 use crate::markers::{self, Floating, Outlines};
+use crate::opening::{self, Opening};
 use crate::own_art::Artwork;
 use crate::phone::{self, DockMetrics, PhoneCardSize, PoolStop};
 use crate::questions::Counted;
@@ -473,6 +474,8 @@ pub struct BuilderState {
     pub(crate) dock: Sliding,
     /// The deck on its way to the size the wheel gave it.
     pub(crate) sizing: Sizing,
+    /// The gaps between the groups on their way open or shut.
+    pub(crate) opening: RefCell<Opening>,
     /// How far down a deck too tall for its room is scrolled, in pixels.
     pub deck_scroll: f32,
     /// An enlarged deck as it was last laid out, and its row: what keeps its reading row when the size changes.
@@ -522,6 +525,7 @@ pub(crate) struct Own {
     last_read: Option<CardId>,
     dock: Sliding,
     sizing: Sizing,
+    opening: RefCell<Opening>,
     deck_scroll: f32,
     deck_was: Option<(i32, deck_fit::DeckFit)>,
     zen: Rc<ZenLayer>,
@@ -572,6 +576,7 @@ impl BuilderState {
         swap(&mut self.last_read, &mut other.last_read);
         swap(&mut self.dock, &mut other.dock);
         swap(&mut self.sizing, &mut other.sizing);
+        self.opening.swap(&other.opening);
         swap(&mut self.deck_scroll, &mut other.deck_scroll);
         swap(&mut self.deck_was, &mut other.deck_was);
         swap(&mut self.zen, &mut other.zen);
@@ -663,6 +668,7 @@ impl BuilderState {
             last_read: None,
             dock: Sliding::default(),
             sizing: Sizing::default(),
+            opening: RefCell::default(),
             deck_scroll: 0.0,
             deck_was: None,
             zen: ZenLayer::new(),
@@ -1057,7 +1063,7 @@ pub struct Pieces {
     pub sections: Vec<Section>,
     /// The Main Deck's bands, when they are on.
     pub bands: Option<BandLayout>,
-    /// 1 with the groups out, 0 with the deck plain.
+    /// 1 with the groups out, 0 with the deck plain, and how far between the two on the way ([`Opening`]).
     pub crack: f32,
     /// A name tab's height; none where a phone fits every section, whose pieces are told by their colour alone.
     pub tab: f32,
@@ -1068,7 +1074,8 @@ pub struct Pieces {
 impl Pieces {
     /// `deck_width` × `under` pixels (the deck's column under the bar) at `density`.
     fn of(state: &BuilderState, deck_width: f32, under: f32, density: f32) -> Self {
-        let crack = if state.groups_on { 1.0 } else { 0.0 };
+        let mut opening = state.opening.borrow_mut();
+        let crack = opening.aim(state.groups_on, state.still);
         let phone = state.form.phone();
         let overview = phone && state.prefs.cards == PhoneCardSize::Overview;
         let enlarged = (phone && !overview).then(|| state.prefs.cards.columns(deck_width / density));
@@ -1082,13 +1089,16 @@ impl Pieces {
         let keyings: Vec<Keying> = shown.iter().map(|s| state.keying(*s)).collect();
         let pane = (deck_width, (deck_height - chrome) * density);
         let bands = state.main_bands(&mut state.bands.borrow_mut(), &keyings[0], pane, (gap, gap), enlarged);
+        let bands = opening.bands(bands, state.deck.main.len());
         let sections = shown
             .into_iter()
             .zip(keyings)
             .map(|(section, keying)| {
-                let pieces = match (&bands, section) {
-                    (Some(bands), DeckSection::Main) => bands.pieces(),
-                    _ => group_pieces::of(&keying.of_cell, enlarged.unwrap_or_else(|| columns_of(section))),
+                let pieces = if let (Some(bands), DeckSection::Main) = (&bands, section) {
+                    bands.pieces()
+                } else {
+                    let live = group_pieces::of(&keying.of_cell, enlarged.unwrap_or_else(|| columns_of(section)));
+                    opening.pieces(section, live)
                 };
                 Section { section, keying, pieces, gap_x: gap, gap_y: gap }
             })
@@ -2699,7 +2709,7 @@ fn under_the_cards(
     };
     let mark = |painter| Node::space().with(Modifier::Draw(painter)).with(Modifier::FillMaxSize);
     let mut under = vec![mark(markers::afloat(kit, afloat))];
-    if !section.keying.is_empty() && pieces.crack > 0.01 {
+    if !section.keying.is_empty() && pieces.crack > opening::SHUT {
         let outlines = Outlines {
             keying: &section.keying,
             pieces: &section.pieces,
@@ -2711,6 +2721,7 @@ fn under_the_cards(
             frame: kit.density * if pieces.tab > 0.0 { markers::FRAME } else { 2.0 },
             role: &tokens().types.label,
             alone: state.alone.as_deref(),
+            seen: pieces.crack,
         };
         let marks = markers::outlines(kit, &outlines);
         under.extend(marks.map(|painter| mark(painter).outside(vec![zen.outlines()])));

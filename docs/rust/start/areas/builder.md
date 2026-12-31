@@ -78,5 +78,9 @@ The field and whether it syncs are in [storage](storage.md#add-a-setting). Its r
 - **A siding plan changed under the person's hand by Ai.** It asks first, with both plans shown ([the tray](nights.md)). A deck may hold a second plan
   against one opponent from before one was kept for each: only the one it is sided by is counted, drilled and printed (`--test siding_second`).
 
-Its tests: `gestures`, `deck_ways`, `kept_before`, `grouping`, `phone`, `fingers`, `settings`, `frame`, `decks`, `siding`,
+- **Something of the deck that moves.** `opening.rs` (the groups' gaps) and `lean.rs` (a card selected, the lean) step in `Desk`'s tick, and `moving` or
+  `wakes` says so while they do. At rest nothing is asked for. A test that puts the groups out waits for them (`hands.wait(1_000)`) before it measures a card, or
+  stands still (`motion::stand_still`), as the shots do. (`--test glides`)
+
+Its tests: `glides`, `gestures`, `deck_ways`, `kept_before`, `grouping`, `phone`, `fingers`, `settings`, `frame`, `decks`, `siding`,
 `webs`, `prep`, `shootout` in `neue-pages/tests/`.

@@ -280,3 +280,6 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
 14. **For after the switch**: B1462, the seats of Ai against Ai as tasks of the crews, is built here and not read yet. Left: B1465, the tip under a held
     finger, whose form is in the list; then the list's way over the phone's own library.
 15. A slide of Present is painted again when its cards' pictures change, by `Faces::print`. Whatever else keeps a picture of a face may ask the same.
+16. **Kai's pick 12** is two commits, the card and then the gaps. The gaps fit the deck anew at every frame, for a card grows as they close: Kotlin does, and so
+    does the wheel's glide (B1460). The card is its layer's alone. In Fitted and Separate the cards change rows at the first frame, as in Kotlin, and only the gaps
+    glide. A covers picker's card rises in Kotlin too, and stands at once here.

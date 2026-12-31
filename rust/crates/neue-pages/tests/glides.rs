@@ -1,11 +1,12 @@
-//! A glide of Kotlin's kai asked back on 31 December 2026: a selected card stands up out of the page (`NeueCard.kt`, `raiseState`, 180 ms).
-//! It sets off from the picture that stood, ends in the one that stands without it, and asks for nothing from there on.
+//! The two of Kotlin's glides kai asked back on 31 December 2026: the gaps between the groups open and shut (`DeckColumn.kt`, `crack`, 320 ms),
+//! and a selected card stands up out of the page (`NeueCard.kt`, `raiseState`, 180 ms). Each sets off from the picture that stood, ends in the one that
+//! stands without it, and asks for nothing from there on.
 
 use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroup;
-use neue_pages::builder::Form;
+use neue_pages::builder::{Arrangement, Form};
 use neue_pages::desk::{Button, Input};
 use neue_pages::motion;
 use neue_pages::shell::PageId;
@@ -33,6 +34,142 @@ fn builder(form: Form, size: (i32, i32), density: f32) -> Window {
 
 fn moves(w: &Window) -> bool {
     w.hands.shell.wakes(&w.hands.app, w.hands.clock) == Some(i64::MIN)
+}
+
+/// Frames at sixty a second until none is asked for, and what `reads` of each.
+fn frames<T>(w: &mut Window, reads: impl Fn(&mut Window) -> T) -> Vec<T> {
+    let mut out = vec![reads(w)];
+    while moves(w) {
+        w.hands.wait(16);
+        w.hands.lay_out();
+        out.push(reads(w));
+        assert!(out.len() < 60, "it never rests");
+    }
+    out
+}
+
+/// How far apart the first and the last card of the Main Deck's first row stand, and how wide one is.
+fn row(w: &mut Window) -> (f32, f32) {
+    let at = |name: &str| w.hands.page.whole(name).unwrap_or_else(|| panic!("no {name}"));
+    let (first, last) = (at("card:main:0"), at("card:main:9"));
+    (last[0] - first[0], first[2] - first[0])
+}
+
+#[test]
+fn the_groups_gaps_glide_open_and_shut() {
+    for (form, size, density) in [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    ] {
+        for how in [Arrangement::AsIs, Arrangement::Fitted, Arrangement::Separate] {
+            let mut w = builder(form, size, density);
+            w.hands.app.builder.prefs.arrangement = how;
+            w.hands.lay_out();
+            w.settled();
+            let shut = w.picture();
+            w.hands.app.builder.set_groups(true);
+            w.hands.lay_out();
+            assert!(moves(&w), "{form:?} {how:?}: it sets off");
+            let widths = frames(&mut w, |w| row(w).1);
+            assert!((15..=30).contains(&widths.len()), "{form:?} {how:?}: {} frames in 320 ms", widths.len());
+            w.settled();
+            let open = w.picture();
+            assert_ne!(neue_specimen::picture::sha256(&open), neue_specimen::picture::sha256(&shut));
+            // Where it rests is where it is with nothing to move.
+            let mut there = builder(form, size, density);
+            there.hands.app.builder.prefs.arrangement = how;
+            motion::stand_still(true);
+            there.hands.app.builder.set_groups(true);
+            there.hands.lay_out();
+            motion::stand_still(false);
+            there.settled();
+            assert!(!moves(&there));
+            assert!(there.picture() == open, "{form:?} {how:?}: open");
+
+            w.hands.app.builder.set_groups(false);
+            w.hands.lay_out();
+            let back = frames(&mut w, |w| row(w).1);
+            assert!(back.len() >= 15, "{form:?} {how:?}: {back:?}");
+            w.settled();
+            assert!(w.picture() == shut, "{form:?} {how:?}: shut again");
+        }
+    }
+}
+
+/// Half way the cards are between where they stood and where they will.
+#[test]
+fn half_way_the_gaps_are_half_open() {
+    let mut w = builder(Form::Desk, (1920, 1080), 1.0);
+    // In bands the cards stand in other rows from the first frame, as in Kotlin, and the gaps alone glide.
+    w.hands.app.builder.prefs.arrangement = Arrangement::AsIs;
+    w.hands.lay_out();
+    let shut = row(&mut w);
+    w.hands.app.builder.set_groups(true);
+    w.hands.lay_out();
+    assert_eq!(row(&mut w), shut, "it sets off from where it was");
+    w.hands.wait(16);
+    w.hands.wait(160);
+    w.hands.lay_out();
+    let half = row(&mut w);
+    let open = *frames(&mut w, row).last().expect("some");
+    assert!(
+        shut.1 > half.1 && half.1 > open.1,
+        "the wider the gaps, the smaller the cards: {shut:?} {half:?} {open:?}"
+    );
+    // A page left on the way is come back to with the gaps open.
+    w.hands.app.builder.set_groups(false);
+    w.hands.lay_out();
+    w.hands.wait(32);
+    w.go(PageId::Decks);
+    w.go(PageId::Builder);
+    assert_eq!(row(&mut w), shut);
+    assert!(!w.hands.shell.moves_something(&w.hands.app));
+}
+
+/// What closes on the pieces it had lets go of them for a card that went.
+#[test]
+fn a_card_taken_out_on_the_way_leaves_the_deck_plain_and_whole() {
+    let mut w = builder(Form::Desk, (1920, 1080), 1.0);
+    w.hands.app.builder.prefs.arrangement = Arrangement::Fitted;
+    w.hands.app.builder.set_groups(true);
+    w.hands.lay_out();
+    frames(&mut w, |_| ());
+    w.hands.app.builder.set_groups(false);
+    w.hands.lay_out();
+    w.hands.wait(64);
+    w.hands.app.builder.deck.main.pop();
+    w.hands.lay_out();
+    let last = w.hands.app.builder.deck.main.len() - 1;
+    let there = |w: &Window, at: usize| w.hands.page.whole(&format!("card:main:{at}")).is_some();
+    assert!(there(&w, last) && !there(&w, last + 1));
+    frames(&mut w, |_| ());
+    let mut plain = builder(Form::Desk, (1920, 1080), 1.0);
+    plain.hands.app.builder.deck.main.pop();
+    plain.hands.lay_out();
+    assert_eq!(row(&mut w), row(&mut plain));
+}
+
+/// The groups' lines are as faint as the gaps they stand in are narrow (`alphaOf`).
+#[test]
+fn the_groups_lines_come_with_their_gaps() {
+    let mut w = builder(Form::Desk, (1920, 1080), 1.0);
+    // Beside the first card, where its group's line stands.
+    let beside = |w: &Window| {
+        let [left, top, _, bottom] = w.hands.page.whole("card:main:0").expect("a card").map(|v| v.round() as i32);
+        let middle = i32::midpoint(top, bottom);
+        w.cut([left - 2, middle, left - 1, middle + 1])
+    };
+    let shut = beside(&w);
+    w.hands.app.builder.set_groups(true);
+    w.hands.lay_out();
+    w.hands.wait(16);
+    w.hands.wait(64);
+    w.hands.lay_out();
+    let half = beside(&w);
+    frames(&mut w, |_| ());
+    let open = beside(&w);
+    assert!(shut != half && half != open && shut != open, "{shut:?} {half:?} {open:?}");
 }
 
 #[test]
