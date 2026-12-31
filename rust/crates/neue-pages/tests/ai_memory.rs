@@ -156,6 +156,25 @@ fn what_ai_wrote_by_itself_after_a_chat_is_found_later_and_taken_back() {
     press(&mut w, "ai:memory:unmark:1");
     assert!(get(&w, "USER.md").ends_with("- Owns two sleeves\n"), "{}", get(&w, "USER.md"));
     assert!(!w.mentions("Taken out"));
+    // Put back and deleted by hand later, it went by the person's own hand.
+    let text = get(&w, "USER.md").replace("- Owns two sleeves\n", "");
+    put(&w, "USER.md", &text);
+    hands::open_brain(&mut w.hands.app, "USER.md");
+    read(&mut w);
+    assert!(!w.mentions("Taken out"), "{:?}", w.said());
+}
+
+/// What was taken out is told of until the person says that it is well so, and its words go with that.
+#[test]
+fn what_ai_took_out_can_be_left_out() {
+    let gone = MemoryChange { path: "USER.md".into(), added: Vec::new(), removed: vec!["Owns two sleeves".into()] };
+    let marks = Marks::default().with(remembered::of(&gone, "one", 86_400_000 * 20_000));
+    let marks = remembered::write(&marks).expect("written");
+    let mut w = open(PHONE, &[("USER.md", YOU), ("remembered/USER.json", &marks)], "USER.md");
+    assert!(w.mentions("Taken out after a chat on 2024-10-04"), "{:?}", w.said());
+    press(&mut w, "ai:memory:let-be:0");
+    assert!(!w.mentions("Taken out") && get(&w, "USER.md") == YOU, "{:?}", w.said());
+    assert!(!get(&w, "remembered/USER.json").contains("sleeves"));
 }
 
 /// B843, as every dialog that scrolls itself does.

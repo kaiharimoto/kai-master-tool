@@ -69,6 +69,8 @@ const SAVE: &str = "ai:memory:save";
 const CLOSE: &str = "ai:memory:close";
 /// What Ai wrote there by itself after a chat taken back: its place among those.
 const UNMARK: &str = "ai:memory:unmark:";
+/// The same let be.
+const LET_BE: &str = "ai:memory:let-be:";
 /// The file as the document it is: a deck's teaching notes, or the person's profile.
 const DOCUMENT: &str = "ai:memory:document";
 /// A skill's earlier texts in the place of the one in force.
@@ -582,18 +584,27 @@ impl Memory {
             (_, true) => (format!("From a chat on {day}"), "Undo"),
             _ => (format!("From a chat on {day}, in the place of {}", took()), "Undo"),
         };
-        let back = kit.action(back, ActionStyle::default()).pressing(Press::new(format!("{UNMARK}{at}")));
-        Node::row(kit.px(8.0), Bias::CENTER, vec![kit.words(&words, false, true).weighted(1.0, false), back])
+        let press = |words: &str, name: &str| {
+            kit.action(words, ActionStyle::default()).pressing(Press::new(format!("{name}{at}")))
+        };
+        let mut ways = vec![press(back, UNMARK)];
+        // Nothing in the file shows that it went, so it is told of until the person says that it is well so.
+        if change.added.is_empty() {
+            ways.push(press("Leave it out", LET_BE));
+        }
+        let words = kit.words(&words, false, true).weighted(1.0, false);
+        Node::row(kit.px(8.0), Bias::CENTER, std::iter::once(words).chain(ways).collect())
     }
 
-    /// The change at `at` among the marks taken back, what is typed kept first.
-    fn unmark(&mut self, app: &mut App, at: usize) {
+    /// The change at `at` among the marks taken back, or let be, what is typed kept first.
+    fn unmark(&mut self, app: &mut App, at: usize, back: bool) {
         let Some((mark, _)) = self.marks.get(at).cloned() else { return };
         if !self.save(app) {
             return;
         }
-        if let Err(why) = marks::undo(app, &mark, &self.path) {
-            app.note(format!("{} was not put back: {why}", self.called(app, &self.path)));
+        let done = if back { marks::undo(app, &mark, &self.path) } else { marks::ends(app, &mark, &self.path) };
+        if let Err(why) = done {
+            app.note(format!("{} was left as it is: {why}", self.called(app, &self.path)));
         }
         self.look(app);
     }
@@ -754,7 +765,11 @@ impl Dialog for Memory {
             return After::Stays;
         }
         if let Some(at) = name.strip_prefix(UNMARK).and_then(|at| at.parse::<usize>().ok()) {
-            self.unmark(app, at);
+            self.unmark(app, at, true);
+            return After::Stays;
+        }
+        if let Some(at) = name.strip_prefix(LET_BE).and_then(|at| at.parse::<usize>().ok()) {
+            self.unmark(app, at, false);
             return After::Stays;
         }
         if name.starts_with(CARD) {

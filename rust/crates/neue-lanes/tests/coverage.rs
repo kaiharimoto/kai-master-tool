@@ -1570,6 +1570,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("prep/drill.rs", "is_due", "due_words says it, which the prep lane asks"),
     ("prep/prep_plan.rs", "counts", "AiSpend.on goes by it, which lounge-gate asks"),
     ("ai/web/one_line.rs", "joined", "every name told by named() goes through it, which names_told asks"),
+    ("ai/course/course.rs", "deck_or", "a course's briefs say its deck by it, which ai-course and names_told ask"),
     (
         "ai/providers/prices.rs",
         "beside",
