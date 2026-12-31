@@ -47,6 +47,8 @@ pub mod state;
 pub mod tally;
 pub mod text;
 pub mod turn_start;
+#[cfg(test)]
+mod verb_lists;
 pub mod verbs;
 pub mod view;
 pub mod voice;

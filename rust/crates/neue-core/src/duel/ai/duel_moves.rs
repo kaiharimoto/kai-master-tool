@@ -70,6 +70,10 @@ const PILE: &[DuelVerb] = &[
 const EXTRA: &[DuelVerb] = &[DuelVerb::Special, DuelVerb::Grave, DuelVerb::Banish];
 const THEIRS: &[DuelVerb] = &[DuelVerb::Target, DuelVerb::Grave, DuelVerb::Banish, DuelVerb::Hand, DuelVerb::Special];
 
+/// All of them, for the test that no verb is passed by ([`super::super::verb_lists`]).
+#[cfg(test)]
+pub(in crate::duel) const LISTS: [&[DuelVerb]; 5] = [HAND, FIELD, PILE, EXTRA, THEIRS];
+
 /// `CAP`: how many moves are shown at once.
 pub const CAP: usize = 160;
 

@@ -41,22 +41,33 @@ pub const MANY: &[DuelVerb] = &[
 /// `ORDERED`: the verbs that put the selection on a Deck in an order the person chooses.
 pub const ORDERED: [DuelVerb; 2] = [DuelVerb::DeckTop, DuelVerb::DeckBottom];
 
+/// What an unseen card takes wherever it lies, but to where it is already; what it takes in a zone as well; and what under another card.
+const AWAY: [DuelVerb; 8] = [
+    DuelVerb::Target,
+    DuelVerb::Grave,
+    DuelVerb::Banish,
+    DuelVerb::BanishDown,
+    DuelVerb::Hand,
+    DuelVerb::DeckTop,
+    DuelVerb::DeckBottom,
+    DuelVerb::DeckShuffle,
+];
+const IN_A_ZONE: [DuelVerb; 3] = [DuelVerb::Flip, DuelVerb::Attach, DuelVerb::CounterUp];
+const UNDER_ANOTHER: [DuelVerb; 4] = [DuelVerb::Detach, DuelVerb::Hand, DuelVerb::Banish, DuelVerb::DeckTop];
+
+/// All of them, for the test that no verb is passed by ([`super::verb_lists`]).
+#[cfg(test)]
+pub(super) fn every_blind_verb() -> Vec<DuelVerb> {
+    [&AWAY[..], &IN_A_ZONE, &UNDER_ANOTHER].concat()
+}
+
 /// `blindVerbs(s, uid)`: what a card the eyes cannot see takes, by where it lies alone.
 #[must_use]
 pub fn blind_verbs(s: &DuelState, uid: i32) -> Vec<DuelVerb> {
-    let mut away = vec![
-        DuelVerb::Target,
-        DuelVerb::Grave,
-        DuelVerb::Banish,
-        DuelVerb::BanishDown,
-        DuelVerb::Hand,
-        DuelVerb::DeckTop,
-        DuelVerb::DeckBottom,
-        DuelVerb::DeckShuffle,
-    ];
+    let mut away = AWAY.to_vec();
     match s.place_of(uid) {
         Some(Place::Zone(_)) => {
-            away.extend([DuelVerb::Flip, DuelVerb::Attach, DuelVerb::CounterUp]);
+            away.extend(IN_A_ZONE);
             away
         }
         Some(Place::Pile(p)) => {
@@ -69,7 +80,7 @@ pub fn blind_verbs(s: &DuelState, uid: i32) -> Vec<DuelVerb> {
             away.retain(|v| *v != not);
             away
         }
-        Some(Place::Under(_)) => vec![DuelVerb::Detach, DuelVerb::Hand, DuelVerb::Banish, DuelVerb::DeckTop],
+        Some(Place::Under(_)) => UNDER_ANOTHER.to_vec(),
         _ => Vec::new(),
     }
 }

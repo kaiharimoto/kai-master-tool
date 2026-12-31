@@ -91,7 +91,7 @@ const NO_OTHER: &str = "There is no other player at this table";
 const WHOSE_SHORTCUT: &str = "Which card's Shortcut? \u{201c}u h2\u{201d}, \u{201c}u h2 e2\u{201d}";
 
 /// The verbs a line may give several cards at once.
-const SEVERAL: [DuelVerb; 12] = [
+pub(in crate::duel) const SEVERAL: [DuelVerb; 12] = [
     DuelVerb::Grave,
     DuelVerb::Banish,
     DuelVerb::BanishDown,
@@ -107,7 +107,7 @@ const SEVERAL: [DuelVerb; 12] = [
 ];
 
 /// The verbs a hidden card takes: none of them needs to know what it is.
-const BLIND: [DuelVerb; 15] = [
+pub(in crate::duel) const BLIND: [DuelVerb; 15] = [
     DuelVerb::Target,
     DuelVerb::Attack,
     DuelVerb::Flip,
