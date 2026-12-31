@@ -62,7 +62,7 @@ impl View<'_> {
                 Modifier::Named(format!("world:body:{key}")),
                 Modifier::Width(inside.0),
                 Modifier::Height(inside.1),
-                Modifier::Press(Press::new(format!("{WINDOW}{key}")).handed()),
+                Modifier::Press(Press::new(format!("{WINDOW}{key}")).dragged()),
             ])
         } else {
             self.launcher("scroll:world:launcher")

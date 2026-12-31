@@ -160,7 +160,7 @@ pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
     let from = presses.iter().rposition(over).map_or(0, |at| at + 1);
     let mut out: Vec<&Press> = Vec::new();
     for (press, _) in &presses[from..] {
-        let stop = !press.holds() && !press.off;
+        let stop = !press.holds() && !press.off && !press.dragged;
         if stop && !out.iter().any(|own| own.name == press.name) {
             out.push(press);
         }

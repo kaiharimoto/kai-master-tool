@@ -37,6 +37,9 @@ pub struct Press {
     pub emphasis: bool,
     /// Whether what is on it is the page's own hands' to answer, and nothing under it is pressed through it.
     pub hands: bool,
+    /// Whether a pointer alone has any use for it, to drag it by: a window's edge, the window itself. No key comes to it, and what
+    /// stands on it is told and not it.
+    pub dragged: bool,
 }
 
 impl Press {
@@ -92,6 +95,12 @@ impl Press {
     pub fn handed(mut self) -> Self {
         self.handed = true;
         self
+    }
+
+    /// Handed to its page to be dragged by, and nothing else ([`Press::dragged`]).
+    #[must_use]
+    pub fn dragged(self) -> Self {
+        Press { dragged: true, ..self.handed() }
     }
 
     /// With a tip, and the keys that do the same (`Tip(text, keys)`).
