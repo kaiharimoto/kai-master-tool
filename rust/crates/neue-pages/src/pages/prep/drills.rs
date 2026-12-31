@@ -204,7 +204,7 @@ impl Drills {
             self.moved(app, name, board::pressed);
         } else {
             match name {
-                SIDING => side(app),
+                SIDING => side(app, None),
                 AGAIN => self.picked = SidePlan::default(),
                 CHECK => self.check(app),
                 NEXT => {

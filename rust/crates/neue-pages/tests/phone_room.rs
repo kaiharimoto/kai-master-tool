@@ -334,3 +334,39 @@ fn the_pool_s_lines_stay_over_few_cards() {
         );
     }
 }
+
+/// The day of an event with one thumb: the next round stands in the first screen however many are written, and its siding plan
+/// and its clock are a tap from it.
+#[test]
+fn a_round_is_written_from_the_first_screen_of_the_day() {
+    for size in UPRIGHT {
+        let shots = shots_of("prep");
+        let mut scene = shots.iter().find(|shot| shot.name == "day-phone").expect("the shot").scene();
+        let w = &mut scene.framed;
+        (w.size, w.density) = ((size.0 * 2, size.1 * 2), 2.0);
+        settle(w);
+        settle(w);
+        let foot = (w.size.1 - 112) as f32;
+        let at = |w: &neue_pages_common::frame::Framed, name: &str| w.lay_out().whole(name).expect("it is there");
+        assert!(at(w, "prep:round-foe:0")[3] < foot, "{size:?}: who it is against");
+        let stood = at(w, "prep:round:0");
+        assert!(size.1 < 700 || stood[3] < foot, "{size:?}: how it ended, {stood:?}");
+        w.app.scrolls.insert("scroll:prep".into(), 200.0);
+        w.press("prep:round-foe:0");
+        w.press("prep:round:0");
+        settle(w);
+        w.app.scrolls.insert("scroll:prep".into(), 0.0);
+        settle(w);
+        assert_eq!(at(w, "prep:round:0").map(f32::to_bits), stood.map(f32::to_bits), "{size:?}: it is where it was");
+        // Its clock is the Duel Companion's.
+        w.app.scrolls.insert("scroll:prep".into(), 400.0);
+        w.press("prep:round-foe:0");
+        w.press("prep:round-clock");
+        assert!(w.app.asked.contains(&neue_pages::menus::Ask::Companion), "{size:?}");
+        w.press("prep:round-siding");
+        settle(w);
+        assert_eq!(w.shell.page(), PageId::Siding, "{size:?}");
+        let read = w.lay_out().readings();
+        assert!(read.iter().any(|r| r.value == "vs Marsh Choir"), "{size:?}: the plan against them");
+    }
+}

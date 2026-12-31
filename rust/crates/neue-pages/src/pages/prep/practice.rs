@@ -151,7 +151,7 @@ impl Log {
         } else if let Some((result, words)) = at(RESULT).and_then(|at| RESULTS.get(at)) {
             self.record(app, result, words);
         } else if let Some(id) = of(UNLOG) {
-            app.with(|prep: &mut Kept, app| prep.remove_game(app, id));
+            take_out(app, id);
         } else if name == PICKING {
             self.picking = !self.picking;
         } else if name == LOGGING {
@@ -207,6 +207,19 @@ impl Log {
             app.with(|prep: &mut Kept, app| prep.remove_game(app, &id));
         }));
     }
+}
+
+/// A game or a round taken out of the log, and a note that puts it back: the way to it stands where a thumb goes by.
+fn take_out(app: &mut App, id: &str) {
+    let Some(game) = app.held::<Kept>().and_then(|prep| prep.doc().games.iter().find(|g| g.id == id)).cloned() else {
+        return;
+    };
+    app.with(|prep: &mut Kept, app| prep.remove_game(app, id));
+    let what = game.round.map_or_else(|| "The game".to_string(), |round| format!("Round {round}"));
+    let note = Note::new(format!("{what} against {} is taken out", game.opponent_name));
+    app.notes.say(note.with("Undo", move |app| {
+        app.with(|prep: &mut Kept, app| prep.put_back(app, game.clone()));
+    }));
 }
 
 /// The web's decks, then the matchups of the deck's own siding that none of them is.

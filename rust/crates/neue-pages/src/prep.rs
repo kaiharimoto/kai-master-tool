@@ -189,6 +189,8 @@ pub struct Prep {
     /// A typed change is still to be written, and whether the window was told since it was made.
     typed: bool,
     told: bool,
+    /// Who the next round is against, and the event it is of: kept while a siding plan is looked up.
+    against: (String, String),
     /// The page's tab, kept while another page is looked at.
     pub tab: Tab,
     /// The Drills tab shows the drills from one's own mistakes rather than the siding plans.
@@ -213,13 +215,14 @@ impl Held for Prep {
         let read = app.library.as_deref().map(prefs::prep);
         let unread = matches!(read, Some(Err(_)));
         let doc = read.and_then(Result::ok).map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
-        Prep {
+        let mut prep = Prep {
             doc,
             unread,
             failed: false,
             writing: None,
             typed: false,
             told: false,
+            against: (String::new(), String::new()),
             tab: Tab::Plan,
             drill_mistakes: false,
             clock: now,
@@ -231,7 +234,12 @@ impl Held for Prep {
             lines: Memo::default(),
             scored: Memo::default(),
             mistakes: Memo::default(),
+        };
+        // Opened again in the middle of an event, it is on the event's day.
+        if prep.active().is_some_and(|event| event.date == prep.today()) {
+            prep.tab = Tab::Day;
         }
+        prep
     }
 }
 
@@ -353,6 +361,21 @@ impl Prep {
     /// `profile(p, typing)`.
     pub fn set_profile(&mut self, app: &mut App, profile: PrepProfile) {
         self.commit(app, PrepDoc { profile, ..self.doc.clone() }, true);
+    }
+
+    /// A game taken out a moment ago put back as it was.
+    pub fn put_back(&mut self, app: &mut App, game: TestGame) {
+        self.commit(app, self.doc.record(game), false);
+    }
+
+    /// Who the next round of the event is against, as it is chosen or typed; nothing for nobody yet.
+    pub fn against(&self) -> &str {
+        self.active().filter(|event| event.id == self.against.0).map_or("", |_| &self.against.1)
+    }
+
+    /// The next round is against `who`.
+    pub fn set_against(&mut self, who: &str) {
+        self.against = (self.active().map(|event| event.id.clone()).unwrap_or_default(), who.to_string());
     }
 
     /// `check(event, item, on)`.

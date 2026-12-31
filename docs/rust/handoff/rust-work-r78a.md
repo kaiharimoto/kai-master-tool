@@ -58,4 +58,16 @@ On the lead's line of e79cc72105. The code is 8ab33809b9, 7a1d035e1a, 487675fbff
 7. **B1371 is mended already** (28 December, `keeping.rs`); its open row in BUGS.md is stale. At the largest letters with no installer the whole dialog scrolls.
 8. **B1437 is left, by my judgement:** it wants an Android 16 device with a real keyboard to show no letter is lost. The way would be to tell the input method where the caret stands, not to start it again (`NeueActivity.java`, `typing.rs`).
 9. **Held by** `neue-pages/tests/phone_room.rs`, eleven tests, at 320, 360 and 412 dp. `prep_asked` leaves the new line out of its scripts' count.
-10. **hunt/pages says yes** to the four (31 December, 04:15 UTC), and asked for one mend and three tests: the commit after them, with the reader. "Odds 54% and rounds" is kai's to see, asked of the lead. Nothing else is in hand.
+10. **hunt/pages says yes** to the four (31 December, 04:15 UTC); 56266c0c46 answers what it asked, and is with it. "Odds 54% and rounds" is kai's to see.
+
+## An event's day on a phone (31 December)
+
+Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. The findings went to the lead at 05:00 UTC.
+
+1. **Done, for Prep's The day:** a round or a game taken out has an Undo, and so has a result; a round taken out of the middle is written again in its place;
+   who the round is against stays while a plan is looked up; on a phone the rounds stand first once the day has come or one is written, the next one above
+   those written; *Siding plan* and *Round clock…* are under it; on the event's day Prep opens on The day.
+2. **Taps, for a round:** two, with no scrolling upright at 360 × 740 (it was two and two screens of scrolling). The siding plan: one more. The clock: two.
+3. **Left:** the opponent chosen is lost where the system ends the app (it wants a stored field). The clock's time is not on Prep, and nothing says that time is up.
+   No bye among the results. The decklist cannot be shown alone, and lying down it is under the first screen.
+4. **Held by** `prep.rs`, `phone_room.rs` and `neue-host/tests/killed.rs`. Whose yes: none yet; hunt/pages reads.
