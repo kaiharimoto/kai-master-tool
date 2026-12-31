@@ -674,7 +674,7 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   is done twice; a face-down target gives none. Between two devices without the Lounge there is still none.
 - **A move without its answer for two seconds** (LATER 44) is said to be on its way, until it is answered or the line goes.
 - **How much of the other player's moves waits** (IMPROVEMENTS 121) is chosen in the room by whoever sits there, and told to the host alone. On a phone
-  the fourth choice would have no width, so they wrap there. In New duel it is still so, as in Kotlin (cut off on a desk): not changed here.
+  the fourth choice would have no width, so they wrap there, and since B1470 in New duel too.
 - **Who has been at the Lounge** (IMPROVEMENTS 120): Settings, *Lounge hosting*, Guests. Let go of by two presses, decks and all, open or closed.
   `members.json` has `at` beside each, which older versions pass over and write back without.
 - **Found on the way**: a step of the setup was met as far down as the one before it was scrolled.
@@ -699,7 +699,9 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   which offers it at a room's table since 6b0aa4dd14; on a phone typed). The phones' walk chooses that every move waits. Not met there: the guests' list,
   which `a_guest_is_let_go_of_from_the_settings` has with ten friends at a real door.
 - **At the join**: hunt/duel moves the siding strip out of `lounge/lobby.rs` to `lounge/sides.rs`; both touch `net.rs` and `duels.rs`.
-- **Next**: B1474's form is with reviewer C (below); the evening's friends meet what is new; then B1470, whose four pictures come last of all.
+- **B1470**: every choice of what waits has its place in New duel now, wrapped where the width ends. Its four pictures are the branch's last commit.
+- **Two commits of kept answers**, for the switch and not before: 200d9f2b3f and the last one. What lies between moves none.
+- **Next**: reviewer C reads B1474 as built and B1470; the evening and the phones' walk in all three browsers on GitHub's machine. Nothing is half done.
 
 # The page on a phone with Safari 15 (B1473, 31 December)
 
