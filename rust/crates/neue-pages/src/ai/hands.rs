@@ -116,14 +116,10 @@ pub fn set_up(app: &mut App, adding: bool) {
     setup::open(app, adding);
 }
 
-/// Ai wanted, or not (`Assistant`): off, what runs is stopped and a setup part-way through leaves nothing (`shutDown`).
+/// Ai wanted, or not (`Assistant`): off, what runs is stopped, and which that was is said ([`follows_the_switches`]).
 pub fn enable(app: &mut App, on: bool) {
-    if !on {
-        setup::put_away(app);
-        stops(app);
-        hearing::off(app);
-    }
     app.update_settings(|s| s.ai.enabled = on);
+    follows_the_switches(app);
 }
 
 /// `use(connectionId)`: answers go through it from now on, in a conversation of its own.

@@ -80,6 +80,7 @@ fn off_nothing_of_it_is_left_and_what_ran_is_stopped() {
     press(&mut w, "settings:ai:on:off");
     assert!(!prefs(&w).enabled && !ai(&w).running());
     assert!(made.0.borrow().stops == 1, "the run itself was told");
+    assert!(w.says("Ai is off, which stopped its answer."), "{:?}", w.said());
     for gone in ["ai:badge", "ai:box", "settings:ai:set-up", "settings:ai:quick"] {
         assert!(!w.has(gone), "{gone}");
     }
