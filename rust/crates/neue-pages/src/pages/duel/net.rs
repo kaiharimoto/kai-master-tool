@@ -1367,7 +1367,8 @@ impl Duels {
     }
 
     /// `asking`: something a guest asked of the host has not been answered.
-    fn asking(&self) -> bool {
+    #[must_use]
+    pub fn asking(&self) -> bool {
         self.net.guest() && self.net.asks.waiting()
     }
 

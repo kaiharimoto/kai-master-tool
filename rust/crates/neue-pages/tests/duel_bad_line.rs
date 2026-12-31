@@ -572,6 +572,10 @@ impl Pair {
             return Err(format!("the guest has no table: {}", self.stands()));
         }
         self.held += 1;
+        // Nothing is on its way, so neither waits for anything of the other's that was said.
+        if self.two[1].duel().asking() || self.two.iter().any(|t| t.duel().net.asked.is_some()) {
+            return Err(format!("something is waited for that is not on its way: {}", self.stands()));
+        }
         let g = self.host().clone();
         let (lines, sent) = self.two[0].duels(|d, app| {
             let pool = d.pool(app);
