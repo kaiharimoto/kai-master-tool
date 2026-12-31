@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 60.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 61.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -90,6 +90,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 *In tests, CI and tools*
 
 - **B1432** (Rust alone) A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's…
+- **B1450** (Rust alone) Two tests that play a course's study as Kotlin played it (`a_study_cut_off_anywhere_goes_on_as_kotlins_does`, `a_course_is_studied_as_kotlin_studied_it`) fall where a…
 
 **In the Kotlin app alone, or in its tests: 86.** They go when it does: B1374, B1441, B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1420, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1413, B1416, B1412, B1410, B1355, B1446, B1365, B1421, B1424, B1426, B1427, B1428, B1429, B792, B63, B64, B65, B66, B67, B90, B619.
 
@@ -1047,6 +1048,7 @@ These need odd input, or are only words.
 | B90 | Kotlin's studio keeps the field it last read outside the folder a picture is given, so one picture's lists can stand in the next. | `neue/NeueHolders.kt:372`, `studio` (`--data`) | Open. The lead's drawing script clears it |
 | B619 | With the random inputs on, two of Kotlin's parity tests fail: `ai-evidence` gives two cases one name, and reading everything back runs out of memory. Neither says anything of the app. | `app/core/src/jvmTest/…/parity/` | Open |
 | B1432 | A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's pictures that the Rust app writes anew. Until the switch none is. | `neue-pages/tests/answers.rs` | Open in Rust alone, a test's own. hunt/pages mends it for after the switch |
+| B1450 | Two tests that play a course's study as Kotlin played it (`a_study_cut_off_anywhere_goes_on_as_kotlins_does`, `a_course_is_studied_as_kotlin_studied_it`) fall where a midnight comes while a scene is played, about 12 seconds of a day here: pages are counted by the day, and the count begins anew, as it should. It fell so on Windows at 00:00 UTC on 31 December. | `neue-pages/tests/study.rs` | Open in Rust alone, a test's own. The mend is made and tried, and waits in [handoff/midnight.md](handoff/midnight.md), so that the runs before kai's week still count |
 
 
 ## Fixed
