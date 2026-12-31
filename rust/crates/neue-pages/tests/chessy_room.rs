@@ -657,14 +657,21 @@ fn her_room_is_drawn_for_whoever_asks() {
     save(&mut window, "room-phone");
 }
 
-/// The pointer says what a hand on her does. (Over the builder and the duel, the page under her writes its own over it.)
+/// The pointer says what a hand on her does, over the pages with words of their own by the pointer too, which wrote theirs over it as
+/// they came to rest under her (B1641), and still as the clock goes on.
 #[test]
 fn a_hand_on_her_is_told_what_it_does() {
-    for page in [PageId::Decks, PageId::Prep] {
+    for page in [PageId::Decks, PageId::Prep, PageId::Builder, PageId::Duel] {
         let mut window = out(Window::desk(page));
-        let at = head(&window);
-        window.point(at);
-        let hands = &window.hands;
-        assert_eq!(hands.shell.caption(&hands.app).map(|c| c.words.as_str()), Some("Pet"), "{page:?}");
+        let places = [(head(&window), "Pet"), (slot(&window, 0), "Throw"), (slot(&window, 2), "Wind up")];
+        for (at, words) in places {
+            window.point(at);
+            for _ in 0..2 {
+                let hands = &window.hands;
+                assert_eq!(hands.shell.caption(&hands.app).map(|c| c.words.as_str()), Some(words), "{page:?}");
+                window.hands.wait(300);
+                window.settled();
+            }
+        }
     }
 }

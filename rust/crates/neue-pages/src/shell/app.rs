@@ -187,6 +187,8 @@ pub struct App {
     pub listened: bool,
     /// What it is told of that the keys are not on.
     pub aloud: Aloud,
+    /// What the pointer is told in Chessy's room. The page under it goes on having words of its own ready, and never says them there.
+    pub(crate) hers: Option<crate::cursor::Caption>,
     /// Whether what is done now is done by a key, and not by a hand, a thread or Ai.
     pub by_key: bool,
     /// The control a page puts the keys on once it is laid out, by its name, and whether it is a field.
@@ -319,6 +321,7 @@ impl App {
         builder.lists = Lists::of(&settings);
         App {
             listened: false,
+            hers: None,
             by_key: false,
             keys_on: None,
             aloud: Aloud::default(),
