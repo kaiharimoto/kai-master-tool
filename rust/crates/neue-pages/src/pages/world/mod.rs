@@ -6,6 +6,7 @@
 //! Every press the page is handed is [`hands`]', and everything that moves a window is a [`DeskOp`]. A page at rest asks for no
 //! frame but the taskbar's clock, one a minute.
 
+mod aloud;
 mod app_hands;
 mod app_window;
 mod apps;
@@ -167,6 +168,8 @@ pub(super) struct World {
     hands: Hands,
     /// The field that has the keys.
     writing: Option<Writing>,
+    /// How far whoever listens has been told.
+    told: aloud::Told,
     /// What each field but the editor's says.
     drafts: HashMap<&'static str, String>,
     /// The launcher shows every world.
@@ -223,6 +226,7 @@ impl Default for World {
             seen: 0,
             hands: Hands::default(),
             writing: None,
+            told: aloud::Told::default(),
             drafts: HashMap::new(),
             all_worlds: false,
             launching: false,
@@ -1251,6 +1255,7 @@ impl Page for World {
             changed |= self.settles_study(app, w);
             changed |= self.settles_thoughts(app, w);
             changed |= self.settles_browser(app, w);
+            aloud::follow(app, w, &mut self.told);
             changed | self.scrolls(app, w, drawn)
         });
         let of_effects = |framed: &[String]| framed.iter().any(|app| app == BuiltInApp::Effects.id());

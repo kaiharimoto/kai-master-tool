@@ -2912,3 +2912,27 @@ fn a_hand_on_ai_s_face_on_the_desktop_is_answered_and_one_beside_it_is_not() {
     assert_eq!(pets(0.0), shy);
     assert_ne!(pets(300.0), shy);
 }
+
+/// The window that comes to the front is said, and what the Terminal answers, beside the line the keys are on.
+#[test]
+fn a_window_that_comes_to_the_front_and_what_the_terminal_answers_are_said() {
+    let mut w = desk();
+    w.hands.app.listened = true;
+    w.settled();
+    let heard = |w: &mut Window, does: &dyn Fn(&mut Window)| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        does(w);
+        w.settled();
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(heard(&mut w, &|w| w.alt("1")), "Files window.");
+    assert_eq!(heard(&mut w, &|w| w.alt("3")), "Terminal window.");
+    let answer = heard(&mut w, &|w| {
+        w.click("world:field:prompt");
+        w.typed("ls");
+        w.key("enter");
+    });
+    let last = world(&mut w, |x, _| x.terminal.last().expect("a line").text.clone());
+    assert!(!last.is_empty() && answer.ends_with(&last) && !answer.contains("window"), "{answer:?}, {last:?}");
+}
