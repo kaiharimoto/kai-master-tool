@@ -989,9 +989,14 @@ fn a_run_mends_nothing_but_the_want_of_one() {
     let card = json!({ "kind": "card", "title": "The ward", "body": "Kept for later.", "cards": [shelf.ward], "sources": [{ "ref": "a made-up study" }] });
     let (refused, said) = asked(&mut w, "playbook_write", &adds(true, &[shelf.alone("Alone", ""), card]));
     assert!(refused && said.contains("\u{201c}The ward\u{201d} is none"), "{said}");
-    let many: Vec<Value> = (0..40).map(|n| shelf.alone(&format!("Line {n}"), "")).collect();
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, &many));
-    assert!(refused, "{said}");
+    // Each a line of its own, or they were refused as one.
+    let own = |n: i32| {
+        let mut line = shelf.alone(&format!("Line {n}"), "");
+        line["steps"][0]["action"] = json!(format!("Normal Summon it, way {n}"));
+        line
+    };
+    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, &(0..40).map(own).collect::<Vec<_>>()));
+    assert!(refused && said.contains("lines are run a call"), "{said}");
     let (refused, said) = asked(&mut w, "playbook_write", r#"{"op":"remove","id":"line-1","run":true}"#);
     assert!(refused && said == "run goes with op add and update alone." && shelf.titles().is_empty(), "{said}");
 }
