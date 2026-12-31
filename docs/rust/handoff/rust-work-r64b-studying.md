@@ -449,3 +449,34 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     its clock moves it a second at a time (`pass`), and `sleeps` is the lid.
   - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
   - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.
+
+# A course's video without captions (B1518), 31 December
+
+## For kai: the first real try on your PC
+
+- **Before it.** Listening needs a speech model, downloaded once. Standard, the one chosen from the start, is 148 MB; Fast is 78, Accurate 488.
+  It is asked for at *Settings › Assistant › Voice & teaching › Seminar speech model*, and is the same one the microphone uses: if you have
+  spoken to Ai in this app, it is there already. Without it the study goes on, and says at the course: "1 chapter video without captions wait for the
+  voice model: download it in …". Once it is there, those chapters are watched next.
+- **What you see.** The study's own browser plays the video, without sound, at one and a half times its pace; the study says "Watching chapter 3:
+  …". Then "Listening to chapter 3: …" and "Transcribing the video's sound on this computer…". There is no bar that says how far it is. After
+  that the chapter's text holds what was said, each part with its moment in the video, and the pictures kept.
+- **How long it takes.** An hour of video plays for 40 minutes, and that cannot be hurried. Writing it out then took, on the 4 slower cores of the
+  machine this was tried on, 65 seconds for 14 minutes of video with Standard: about 5 minutes for the hour. With 8 cores it should be
+  less; **that is reckoned, not measured**. Fast took 36 seconds for the same 14 minutes.
+- **What is good to know.** The computer is busy while it writes out. Pause and Stop end it at once. Nothing of the sound leaves the computer, and no file
+  of it is kept. Names of cards come out as they sound: Ai reads them against the card list as it takes its notes.
+- **When it goes wrong.** The chapter's text says so in brackets at its end ("What was heard ends soon after 12:30. The video's sound could not be read:
+  …"), and the study goes on with the next. The page itself does not show that yet.
+- **Tried**: once whole on Linux, with a made-up film on a page of that machine. **Not tried**: Windows, a Mac, a real course.
+
+## For whoever goes on with it
+
+- `neue-takes/src/listen.rs` hands the recording to the `FFmpeg` beside the app and takes its sound in pieces; `neue-app/src/study.rs` (`Ears`) writes each out;
+  `neue-pages/src/study/watch.rs` (`written_out`) says what became of it. The page decides what is in a recording, so the arguments let in what a
+  browser records and nothing else: do not loosen them.
+- The whole way by hand: `NEUE_FFMPEG`, `NEUE_WHISPER_MODEL` (the Fast model's file) and `NEUE_VIDEO` (a `WebM` of somebody speaking), then
+  `cargo test -p neue-app --bin neue-preview a_recording -- --ignored --nocapture`.
+- **Open**: `FFmpeg` ends without an error on a recording that is damaged or cut short, so what is missing is not said. The seconds that came of it, held
+  against how far the video played over its pace, would tell.
+- **Open**: `video_note` keeps why a video was not heard whole, and no page shows it, in Kotlin's app neither.
