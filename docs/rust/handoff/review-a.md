@@ -163,7 +163,7 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 12:05 UTC
+## Where this stands, 31 December, 12:25 UTC
 
 **Yes**, each told to its builder and the lead:
 
@@ -179,7 +179,7 @@ the deck changed while a lesson is kept.
   All green but `ai_skills`, which falls once in ten: its `read` waits for the skill's text and not for its versions.
   What fell at 1ab7236e2a, two tests, is mended by dac002a1e4, which I read and did not run.
 
-- **hunt/platform's merge of a sync: yes to join, last, once no Kotlin app syncs**: 303348e1b2, 8466ba9642, 2631037241, 94851d6786, 140b4104af. It begins only when every device's newest
+- **hunt/platform's merge of a sync: yes to join, last, once no Kotlin app syncs**: 303348e1b2, 8466ba9642, 2631037241, 94851d6786, 140b4104af, 3e8019f9f6. It begins only when every device's newest
   list says it knows it; until then all is as today. Seven mistakes planted in it, all caught; neue-pages' 144 sync tests green. Kotlin's own engine was never a device of a mixed play.
   The store's tests: 9777c4fb1d, c4e1549d16, e3df65cbf6, 164d8fe18e, 9e2d35ede1. B1475, B1476 and neue-net's tests are reviewer B's.
 
