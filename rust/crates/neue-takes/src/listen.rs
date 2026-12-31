@@ -12,25 +12,45 @@ use neue_core::ai::voice::pcm;
 use crate::program::{LOOKS, Program, Running};
 use crate::video::HANGS;
 
-/// The most sound one recording gives, in samples: four hours of it, where the longest video a study plays is three.
-const MOST: usize = pcm::RATE * 4 * 3_600;
+/// The most sound one recording gives, in samples: two hours and a half of it, where the longest video a study plays takes two.
+const MOST: usize = pcm::RATE * 9_000;
 
 /// What the program is told: a `WebM` read from a pipe, its sound written to one, in one channel of 32-bit floats.
 ///
-/// The recording is a page's, and the page is somebody else's: what it holds is read as `WebM` and as nothing else, the program may reach
-/// for no file and no address whatever the recording names, and of what is in it the sound alone is taken.
-const ARGUMENTS: [&str; 20] = [
+/// The recording is a page's, and the page is somebody else's: it is read as `WebM` with Opus in it, as a browser records, and as nothing
+/// else. No other format and no other decoder of the program's hundreds is opened, a picture's neither, as the file is looked at (which
+/// `-vn` alone leaves be); it may reach for no file and no address, whatever the recording names; and what it takes of memory is bounded.
+/// The lists stand before `-i`, or they are not the input's.
+const ARGUMENTS: [&str; 38] = [
     "-loglevel",
     "error",
     "-protocol_whitelist",
     "pipe",
+    "-format_whitelist",
+    "matroska,webm",
+    "-codec_whitelist",
+    "opus",
+    "-fflags",
+    "+nofillin+noparse",
+    "-max_streams",
+    "4",
+    "-max_alloc",
+    "33554432",
     "-f",
-    "webm",
+    "matroska",
+    "-threads",
+    "1",
     "-i",
     "pipe:0",
+    "-map",
+    "0:a:0",
     "-vn",
     "-sn",
     "-dn",
+    "-map_metadata",
+    "-1",
+    "-map_chapters",
+    "-1",
     "-ac",
     "1",
     "-ar",
@@ -50,6 +70,8 @@ pub struct Heard {
     pieces: Receiver<io::Result<Vec<f32>>>,
     /// How much longer it is waited for, all told.
     left: Duration,
+    /// Whether any of it has come.
+    some: bool,
 }
 
 impl Program {
@@ -74,7 +96,7 @@ impl Program {
         named("a video's recording").spawn(move || drop({ to }.write_all(&webm))).map_err(said)?;
         let (gives, pieces) = sync_channel(2);
         named("a video's sound").spawn(move || taken(from, (piece.max(1), most), &gives)).map_err(said)?;
-        Ok(Heard { running, pieces, left: WAITS })
+        Ok(Heard { running, pieces, left: WAITS, some: false })
     }
 }
 
@@ -105,7 +127,8 @@ impl Heard {
     ///
     /// # Errors
     ///
-    /// The recording does not read, in the program's own words; it stopped answering, and is ended; or it is no longer `wanted`.
+    /// The recording does not read or has no sound in it, said in the app's own words, for the program's are the page's in part; it stopped
+    /// answering, and is ended; or it is no longer `wanted`.
     pub fn next(&mut self, wanted: &dyn Fn() -> bool) -> Result<Option<Vec<f32>>, String> {
         let failed = |why: &str| Err(format!("The video's sound could not be read: {why}"));
         let began = Instant::now();
@@ -123,16 +146,23 @@ impl Heard {
         };
         self.left = self.left.saturating_sub(began.elapsed());
         match come {
-            Some(Ok(piece)) => return Ok(Some(piece)),
+            Some(Ok(piece)) => {
+                self.some = true;
+                return Ok(Some(piece));
+            }
             Some(Err(why)) => return failed(&why.to_string()),
             None => {}
         }
         let ended = self.running.ended(HANGS, wanted).map_err(|why| why.to_string())?;
-        if ended && self.running.child.wait().is_ok_and(|status| status.success()) {
-            return Ok(None);
+        if !ended {
+            return failed("FFmpeg stopped answering");
         }
-        let why = self.running.why();
-        failed(&why)
+        match self.running.child.wait() {
+            Ok(status) if !status.success() => failed(&format!("FFmpeg made nothing of it ({status})")),
+            Ok(_) if self.some => Ok(None),
+            Ok(_) => failed("there is none in it"),
+            Err(why) => failed(&why.to_string()),
+        }
     }
 }
 

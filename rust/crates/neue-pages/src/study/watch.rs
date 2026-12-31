@@ -27,6 +27,8 @@ const CAPTION_WORDS: usize = 60;
 const SHOT_EVERY: i64 = 4_000;
 /// `STALL_MS`: a video that stood this long is over as far as it got.
 const STALL: i64 = 60_000;
+/// The most a recording may weigh, in bytes: two hours of the best sound a browser records are half of it. A page may hand over anything.
+const SOUND: usize = 256 * 1024 * 1024;
 /// How long a line of the transcript is, about (`Transcript.of`'s own).
 const LINE: usize = 240;
 /// How different two scenes are (`KeyFrames.pick`'s own).
@@ -57,6 +59,17 @@ struct Played {
     ended: bool,
     /// The page left while it played: what was taken as it did is let go of.
     left: bool,
+}
+
+impl Played {
+    /// What the page gives of its sound, for as long as there is room: past that nothing more is held, and none of it is listened to.
+    fn takes(&mut self, sound: Vec<Vec<u8>>) {
+        for piece in sound {
+            if self.sound.len() <= SOUND {
+                self.sound.extend(piece);
+            }
+        }
+    }
 }
 
 /// Where a video is watched, to say whether the browser is still there.
@@ -279,7 +292,11 @@ impl Engine {
         self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", spot);
         let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
         self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
-        let lines = self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt());
+        let lines = if played.sound.len() > SOUND {
+            Err("The video's sound could not be read: the page gave more of it than any video has.".into())
+        } else {
+            self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt())
+        };
         self.rest(0)?;
         let heard = lines.map(|lines| Transcript::of(&lines, LINE));
         match &heard {
@@ -322,7 +339,7 @@ impl Engine {
             };
             unsaid = false;
             if listen {
-                played.sound.extend(sound.into_iter().flatten());
+                played.takes(sound);
             }
             let Some(now) = now else { break };
             if now.ended {
@@ -352,7 +369,7 @@ impl Engine {
         if !played.left {
             let rest = rest?;
             if listen {
-                played.sound.extend(rest.into_iter().flatten());
+                played.takes(rest);
             }
         }
         Ok(())
@@ -476,5 +493,19 @@ impl Engine {
         let page = self.page_text(course, snap.as_ref())?;
         let watched = self.watch(course, chapter, &page, &stands)?;
         self.settle_video(course, n, &page, watched, false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_never_stops_giving_sound_is_not_held_for_ever() {
+        let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false, left: false };
+        for _ in 0..12 {
+            played.takes(vec![vec![0; SOUND / 8]; 2]);
+        }
+        assert_eq!(played.sound.len(), SOUND / 8 * 9, "one piece past it, which says it was too much, and none after");
     }
 }
