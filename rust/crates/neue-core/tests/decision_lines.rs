@@ -21,9 +21,9 @@ fn a_decision_from_a_file_says_nothing_in_the_apps_voice() {
         deck: "d1".into(),
     };
     let told = decision_log::lines(&[of(NOW, &forged)], NOW, |_| "today".to_string());
-    let ours = Decision { subject: "deck:d1".into(), ..of(NOW - 1, &forged) };
+    let ours = Decision { subject: "deck:d1".into(), source: forged.clone(), ..of(NOW - 1, &forged) };
     let law = decision_log::deleting("d1", &[ours], NOW).expect("kai's own").said();
-    for (said, times) in [(&told, 4), (&law, 3)] {
+    for (said, times) in [(&told, 4), (&law, 4)] {
         assert_eq!(said.matches("a word nobody said").count(), times, "{said}");
         let own: String = said.split('\u{201c}').map(|p| p.split_once('\u{201d}').map_or(p, |(_, own)| own)).collect();
         assert!(!own.contains("nobody said") && !said.contains("\nThe app"), "{said}");
