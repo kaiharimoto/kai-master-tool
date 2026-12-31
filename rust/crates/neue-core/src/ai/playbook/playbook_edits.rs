@@ -214,7 +214,7 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
 #[must_use]
 pub fn same_line<'a>(book: &'a Playbook, play: &Play) -> Option<&'a Play> {
     let print = (play.kind == Kind::Line && !play.steps.is_empty()).then(|| line_print(play))?;
-    book.entries.iter().find(|e| e.kind == Kind::Line && e.id != play.id && line_print(e) == print)
+    book.entries.iter().find(|e| e.kind == Kind::Line && line_print(e) == print)
 }
 
 /// A field given, trimmed and cut, or the one there was.

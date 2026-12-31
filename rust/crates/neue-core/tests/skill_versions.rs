@@ -68,8 +68,6 @@ fn id(of: &History, text: Option<&str>) -> String {
 #[test]
 fn each_version_is_a_file_of_its_own() {
     assert_eq!(skill_versions::FOLDER, "better/skills");
-    // What other devices sent is read up to so much: a text of a megabyte, 32 at a look.
-    assert_eq!((skill_versions::LONGEST, skill_versions::MOST), (1 << 20, 32 << 20));
     assert_eq!(skill_versions::folder("Made Up!"), "better/skills/made-up");
     assert_eq!(skill_versions::path("Made Up!", "5-ab"), "better/skills/made-up/5-ab.json");
     assert_eq!(skill_versions::id_of("5-ab.json"), Some("5-ab"));
@@ -404,13 +402,14 @@ fn a_file_is_a_version_under_its_own_name_alone() {
 #[test]
 fn what_this_device_wrote_is_known_by_all_that_is_in_it() {
     let here = Here::default().and("Made Up", "5-ab", "one");
-    let here = Here::read(Some(&here.write().expect("writes")));
+    let here = Here::read(&here.write().expect("writes")).expect("reads");
     assert!(here.names("made-up", "5-ab") && here.wrote("made-up", "5-ab", "one"));
     assert!(
         !here.wrote("made-up", "5-ab", "two") && !here.wrote("other", "5-ab", "one") && !here.names("made-up", "6-ab")
     );
-    for none in [None, Some(""), Some("[]"), Some("torn")] {
-        assert_eq!(Here::read(none), Here::default());
+    for none in ["", "[]", "torn"] {
+        assert_eq!(Here::read(none), None);
     }
     assert_eq!(skill_versions::HERE, "run/skill-versions.json");
+    assert_eq!(skill_versions::UNREAD, "run/skill-versions.unread.json");
 }

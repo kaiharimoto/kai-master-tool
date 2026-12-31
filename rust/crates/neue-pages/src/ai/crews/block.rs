@@ -111,7 +111,8 @@ fn changed(w: &CrewWrite) -> String {
 }
 
 /// What is said once a swarm's agents are done and the answer they work for broke off (LATER 50): it is never asked for by itself.
-pub(in crate::ai) const REPORTS_WAIT: &str = "The agents are done, but the answer broke off before their reports were read. Say \u{201c}go on\u{201d} and Ai reads them.";
+pub(in crate::ai) const REPORTS_WAIT: &str =
+    "The agents are done, but the answer broke off before their reports were read.";
 
 /// The block, for the conversation on screen.
 pub struct Block<'a> {
@@ -148,6 +149,16 @@ impl<'a> Block<'a> {
         self.crews.shown.as_ref().is_some_and(|crew| !crew.tasks.is_empty() && crew.tasks.iter().all(ended))
     }
 
+    /// What its *Stop* does: the answer with its agents while there is one under way or about to go on, else the agents alone.
+    fn stops(&self) -> String {
+        let answers = self.app.held::<AiState>().is_some_and(|ai| ai.answers_in(self.conversation));
+        if answers || self.crews.waits.is_some() {
+            format!("Stop {} and the agents", crate::tools::name(self.app))
+        } else {
+            "Stop the agents".to_string()
+        }
+    }
+
     fn space(&self, units: i32) -> i32 {
         self.kit.px((tokens().grid.unit * units) as f32)
     }
@@ -176,7 +187,7 @@ impl<'a> Block<'a> {
         let head = kit.label(&format!("Agents \u{b7} {working} working of {}", crew.tasks.len()), false);
         let mut head = vec![head.weighted(1.0, true)];
         if working > 0 || self.crews.waits.is_some() {
-            head.push(self.does("Stop all", STOP_ALL.to_string()));
+            head.push(self.does(&self.stops(), STOP_ALL.to_string()));
         }
         let mut parts = vec![Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
         if let Some(at) = self.crews.waits {
@@ -336,6 +347,8 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     let Some(engine) = super::engine(app) else { return true };
     let number = |of: &str| name.strip_prefix(of).and_then(|n| n.parse::<i32>().ok());
     if name == STOP_ALL {
+        // The answer first, which would only start others in their place.
+        crate::ai::hands::stops_on(app, &conversation);
         engine.stop(&conversation);
     } else if let Some(task) = name.strip_prefix(STOP) {
         engine.cancel(&conversation, task);

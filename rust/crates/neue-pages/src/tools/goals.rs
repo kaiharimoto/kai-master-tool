@@ -62,7 +62,7 @@ fn answered(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
     let next = record::suggest(goal, &says, &parts, now())?;
     if next.measured != goal.measured {
         // First: a measure that is not kept leaves a run that counts less, and never one that counts what was there.
-        files::write(desk.app, &path, &manager::write(&run.from_here(&look.facts)))?;
+        files::write(desk.app, &path, &manager::write(&run.measured(&next, &look.facts, now())))?;
     }
     let told = judge::brief(&next);
     book.goals.insert(run.goal.clone(), next);

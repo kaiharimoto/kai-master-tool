@@ -17,6 +17,7 @@ use crate::ai::lint::claim::Ruled;
 use crate::ai::report::reader_guide::{self, Line, Role};
 use crate::ai::siding_judge::Sided;
 use crate::ai::style::writing_style::letter_or_digit;
+use crate::ai::web::one_line;
 use crate::ai::{take, tool_spec};
 use crate::json::{Element, Object};
 use crate::kotlin;
@@ -143,22 +144,25 @@ fn title_taken(book: &GuideBook, title: &str, of: Option<usize>) -> Vec<String> 
 pub(crate) fn outline(book: &GuideBook, ctx: Option<&Context>) -> String {
     let older =
         ctx.map_or_else(Vec::new, |c| book_freshness::of(book, Some(c.deck_print), Some(c.notes_hash), &[]).older_deck);
-    let mut head = format!("# {}", book.title);
+    let mut head = format!("# {}", one_line::joined(&book.title));
     if !blank(&book.subtitle) {
-        head.push_str(&format!(" \u{2014} {}", book.subtitle));
+        head.push_str(&format!(" \u{2014} {}", one_line::joined(&book.subtitle)));
     }
     head.push('\n');
     if !blank(&book.big_idea) {
-        head.push_str(&format!("Big idea: {}\n", book.big_idea));
+        head.push_str(&format!("Big idea: {}\n", one_line::joined(&book.big_idea)));
     }
     head.push_str(&format!("{}\n", guide_pages::tagline(book)));
     let mut rest = String::new();
     if !blank(&book.reader_theme) {
-        rest.push_str(&format!("Reader theme \u{2014} {}\n", book.reader_theme));
+        rest.push_str(&format!("Reader theme \u{2014} {}\n", one_line::joined(&book.reader_theme)));
     }
     rest.push_str(&format!("{}\n{}\n", guide_pages::home(book), guide_pages::names(book)));
-    let roles: Vec<String> =
-        book.roles.iter().map(|r| format!("{} {}", r.name, r.cards.iter().map(|c| c.copies).sum::<i32>())).collect();
+    let roles: Vec<String> = book
+        .roles
+        .iter()
+        .map(|r| format!("{} {}", one_line::joined(&r.name), r.cards.iter().map(|c| c.copies).sum::<i32>()))
+        .collect();
     let roles = if roles.is_empty() { "none yet (set_front)".to_string() } else { roles.join("; ") };
     rest.push_str(&format!("Roles: {roles}\n"));
     if book.chapters.is_empty() {
@@ -167,7 +171,7 @@ pub(crate) fn outline(book: &GuideBook, ctx: Option<&Context>) -> String {
     let mut part: Option<&str> = None;
     for (i, c) in book.chapters.iter().enumerate() {
         if !blank(&c.part) && Some(c.part.as_str()) != part {
-            rest.push_str(&format!("Part \u{2014} {}\n", c.part));
+            rest.push_str(&format!("Part \u{2014} {}\n", one_line::joined(&c.part)));
         }
         part = Some(&c.part);
         let size = if c.written() {
@@ -177,10 +181,10 @@ pub(crate) fn outline(book: &GuideBook, ctx: Option<&Context>) -> String {
         };
         let stale =
             if older.contains(&c.id) { " \u{2014} written on an older deck: check it and write it again" } else { "" };
-        rest.push_str(&format!("{}. [{}] {} \u{2014} {size}{stale}\n", i + 1, c.id, c.title));
+        rest.push_str(&format!("{}. [{}] {} \u{2014} {size}{stale}\n", i + 1, c.id, one_line::joined(&c.title)));
         for s in &c.sections {
             let kinds = s.blocks.0.iter().map(Block::kind).collect::<Vec<_>>().join(", ");
-            rest.push_str(&format!("   - [{}] {} ({kinds})\n", s.id, s.title));
+            rest.push_str(&format!("   - [{}] {} ({kinds})\n", s.id, one_line::joined(&s.title)));
         }
     }
     let gaps = gaps(book, ctx);

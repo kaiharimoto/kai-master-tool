@@ -26,7 +26,7 @@ pub(super) type Against = (String, String);
 pub(super) fn start(app: &mut App, mode: &str, intensity: TuneIntensity, against: Option<Against>) {
     let Some(id) = app.builder.deck_id.clone() else { return begins(app, mode, intensity, None, |_, _| String::new()) };
     let read = |path: &str| app.folder.as_ref().and_then(|root| on_disk(root, path).ok().flatten());
-    let deck = app.builder.name.clone();
+    let deck = app.builder.named();
     let brief = match mode {
         MODE_REFACTOR => refactor(&deck, read(&ai_memory::path(MemoryKind::Guide, Some(&id))).as_deref(), intensity),
         MODE_WRITE => {
@@ -72,7 +72,7 @@ pub(super) fn begins(
         super::setup::open(app, false);
         return;
     }
-    let deck = app.builder.name.clone();
+    let deck = app.builder.named();
     let Some(id) = app.builder.deck_id.clone() else {
         app.note("Save the deck first: Fine Tuning writes a guide to a saved deck");
         return;

@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 pub use super::judge::Fact;
+use super::judge::Held;
 use super::judge::{self, Next, Offered, Step};
 use super::record::{self, APP, Goal, GoalBook, OPEN, Piece};
 use crate::ai::chat::{ChatTurn, Role};
@@ -46,6 +47,12 @@ kotlinx_class! {
         "turns" => pub turns: i32 = 0,
         /// How many pieces this run has done.
         "pieces" => pub pieces: i32 = 0,
+        /// The chapters that said again what others do, by their keys: it was told of each once.
+        "again" => pub again: Vec<String> = Vec::new(),
+        /// The goals in somebody's words that are worked on here, as this device left them, by their ids.
+        "held" => pub held: BTreeMap<String, Held> = BTreeMap::new(),
+        /// The connection the swarm began on, by its id: nothing carries it on by itself on another.
+        "on" => pub on: String = String::new(),
     }
 }
 
@@ -69,9 +76,44 @@ impl GoalRun {
         Self { known, ..self.clone() }
     }
 
+    /// The run once what proves the goal it works on was said, and that is `goal` now: what is proven by then counts for nothing, and the measure
+    /// is this device's to keep.
+    #[must_use]
+    pub fn measured(&self, goal: &Goal, facts: &[Fact], now: i64) -> Self {
+        let mut run = self.from_here(facts);
+        if goal.by != APP {
+            run.held.insert(self.goal.clone(), Held::of(goal, now));
+        }
+        run
+    }
+
+    /// The run once the goal `id` was said anew at this desk, `was` before and `goal` now: it is held in those words, and by that measure where
+    /// the measure is what was said. What a file from elsewhere made of the measure meanwhile is not taken over with the words.
+    #[must_use]
+    pub fn said_here(&self, id: &str, was: &Goal, goal: &Goal, now: i64) -> Self {
+        let mut run = self.clone();
+        if let Some(own) = run.held.get_mut(id).filter(|own| own.words == was.words) {
+            own.words.clone_from(&goal.words);
+            if goal.measured != was.measured {
+                own.proves.clone_from(&goal.proves);
+                own.measure_by.clone_from(&goal.measure_by);
+                own.measured = goal.measured;
+            }
+            own.at = now;
+        }
+        run
+    }
+
     /// The next piece of work, on `goal`.
     fn on(&self, goal: &str, look: &Look, turns: i32) -> Self {
-        Self { goal: goal.to_string(), turns, pieces: self.pieces.saturating_add(1), ..self.from_here(&look.facts) }
+        let again = look.again.iter().map(|(key, _)| key.clone()).collect();
+        Self {
+            goal: goal.to_string(),
+            turns,
+            again,
+            pieces: self.pieces.saturating_add(1),
+            ..self.from_here(&look.facts)
+        }
     }
 }
 
@@ -106,6 +148,10 @@ pub struct Look {
     pub print: String,
     /// The goals that were asked for on this device, by their ids, each in the words of then.
     pub asked: BTreeMap<String, String>,
+    /// And as this device last left each of them.
+    pub held: BTreeMap<String, Held>,
+    /// The guide's chapters that say again what others before them do, by their keys, with their titles: none of them is proven work.
+    pub again: Vec<(String, String)>,
 }
 
 /// What the orchestrator is told next.
@@ -169,7 +215,15 @@ pub fn answers(turns: &[ChatTurn], from: i32) -> bool {
 /// looked at by that.
 #[must_use]
 pub fn here(book: &GoalBook, look: &Look, now: i64) -> GoalBook {
-    judge::looked_at(&judge::as_offered(book, &look.offers, now), &look.facts, &look.print, now)
+    let book = judge::as_held(&judge::as_offered(book, &look.offers, now), &look.held);
+    judge::looked_at(&book, &look.facts, &look.print, now)
+}
+
+/// The run with what it works on in somebody's words held as `book` has it, which this device just worked out.
+fn holding(run: GoalRun, book: &GoalBook, look: &Look, now: i64) -> GoalRun {
+    let asked = asked(&run, look);
+    let ours = book.goals.iter().filter(|(id, g)| g.by != APP && asked.get(*id) == Some(&g.words));
+    GoalRun { held: ours.map(|(id, g)| (id.clone(), Held::of(g, now))).collect(), ..run }
 }
 
 /// The goals of `book` that `run` may be told of: what it was begun with, what was asked for on this device, and what this app finds the deck
@@ -206,6 +260,7 @@ pub fn begun(book: &GoalBook, id: &str, (by, words): (&str, &str), look: &Look, 
     let run = GoalRun { works: true, first: id.clone(), asked: goal.words.clone(), ..GoalRun::about(&book.deck_id) };
     let run = GoalRun { pieces: 0, ..run.on(&id, look, 0) };
     book.goals.insert(id, goal);
+    let run = holding(run, &book, look, now);
     (book, run)
 }
 
@@ -217,11 +272,25 @@ pub fn after(
     run: &GoalRun,
     piece: &Piece,
     look: &Look,
+    turns: (i32, bool),
+) -> (GoalBook, GoalRun, Turn) {
+    let (book, next, turn) = judged(book, run, piece, look, turns);
+    let next = holding(next, &book, look, piece.at);
+    (book, next, turn)
+}
+
+fn judged(
+    book: &GoalBook,
+    run: &GoalRun,
+    piece: &Piece,
+    look: &Look,
     (turns, answers): (i32, bool),
 ) -> (GoalBook, GoalRun, Turn) {
     let now = piece.at;
-    // A goal under way is judged by what this app measures it by, though a sync wrote over the file meanwhile.
-    let mut book = judge::as_offered(book, &look.offers, now);
+    // A goal under way is judged by what this device measures it by, though a sync wrote over the file meanwhile.
+    let mut held = look.held.clone();
+    held.extend(run.held.clone());
+    let mut book = judge::as_held(&judge::as_offered(book, &look.offers, now), &held);
     let asked = asked(run, look);
     let mut told = String::new();
     let last = run.pieces.saturating_add(1) >= PIECES;
@@ -231,20 +300,27 @@ pub fn after(
     };
     // What the person did to it meanwhile stands: one they put aside is judged no more.
     let ours = |g: &Goal| judge::is_ours(&run.goal, g, &look.offers, &asked);
+    let again = said_again(run, piece, look);
     let open = book.goals.get(&run.goal).filter(|g| g.state == OPEN);
     if open.is_some_and(|g| !ours(g)) {
-        told = LEFT.to_string();
+        told = joined(&[LEFT, &again]);
     } else if let Some(goal) = open {
         let id = format!("{}/{}", piece.run, run.pieces + 1);
         let worked = judge::worked(goal, &id, piece, (&run.known, &look.facts));
         // One written down as the app closed is not judged again, and an answer to somebody else's words is no work that came to nothing.
         let moved = worked.tried.get(&id).is_some_and(|p| !p.found.is_empty());
-        let counts = !goal.tried.contains_key(&id) && turns != run.turns && (moved || !answers);
+        // One in somebody's words has lost what that piece found, for this device had not yet written down that it did.
+        let counts = if goal.tried.contains_key(&id) {
+            moved && goal.by != APP
+        } else {
+            turns != run.turns && (moved || !answers)
+        };
         let goal = if counts { worked } else { goal.clone() };
         let step = judge::step(&goal);
         let settled = judge::settled(&goal, &step, &look.print, now);
         let ended = matches!(step, Step::Done | Step::Met | Step::Drop(_));
-        told = if counts || ended { came(&settled, &step) } else { String::new() };
+        let what = if counts || ended { came(&settled, &step) } else { String::new() };
+        told = joined(&[&what, &again]);
         book.goals.insert(run.goal.clone(), settled);
         if last {
             return over(book);
@@ -291,6 +367,26 @@ pub fn after(
 
 /// What is said of a goal under way that says something else than it was begun with, or that the deck needs no more.
 const LEFT: &str = "The goal you worked on was changed meanwhile, on another device or by a change of the deck's field: leave it. It waits for a run begun on it here.";
+
+/// So many titles are told at the most.
+const TITLES: usize = 3;
+
+/// What is said of the chapters written since that say again what the guide says already: nobody refused them, and they count for nothing. Their
+/// titles are the writer's own words, and are not told on where that had read outside.
+fn said_again(run: &GoalRun, piece: &Piece, look: &Look) -> String {
+    let new: Vec<&str> =
+        look.again.iter().filter(|(key, _)| !run.again.contains(key)).map(|(_, title)| title.as_str()).collect();
+    if new.is_empty() {
+        return String::new();
+    }
+    let titles: Vec<String> = new.iter().take(TITLES).map(|title| one_line::quoted(title, DID_MAX)).collect();
+    let which = if piece.outside || new.len() > TITLES { String::new() } else { format!(" ({})", titles.join(", ")) };
+    let (many, says) = if new.len() == 1 { ("chapter", "says") } else { ("chapters", "say") };
+    format!(
+        "{} {many}{which} {says} again what the guide says already, so that counts for nothing: a chapter counts by what it says that no other does, whatever its title.",
+        new.len()
+    )
+}
 
 /// What came of the goal, for whoever worked on it.
 fn came(goal: &Goal, step: &Step) -> String {
@@ -342,4 +438,4 @@ fn joined(words: &[&str]) -> String {
 }
 
 /// What the orchestrator of a night on goals is told as it begins, after the person's words.
-pub const OPENING: &str = "This is kept as a goal of the deck's, and the app judges it: say first, before any work, with the goal tool (action suggest), why it matters for winning and what would prove it done: only what is proven after that counts. After each of your answers the app looks at what is newly proven, not at your plan: it has you go on, go another way or drop the goal, and gives you the next one until your time is up. Set out each piece of work with todo_write, prove what you write (playbook_check for a line, brain_check for any other entry, a siding plan that can be played, a chapter that passes), and look up what hardly ever comes up once at most.";
+pub const OPENING: &str = "This is kept as a goal of the deck's, and the app judges it: say first, before any work, with the goal tool (action suggest), why it matters for winning and what would prove it done: only what is proven after that counts. After each of your answers the app looks at what is newly proven, not at your plan: it has you go on, go another way or drop the goal, and gives you the next one until your time is up. Set out each piece of work with todo_write, prove what you write (playbook_check for a line, brain_check for any other entry, a siding plan that can be played, a chapter that says what no other does), and look up what hardly ever comes up once at most.";

@@ -6,6 +6,7 @@
 
 use crate::ai::playbook::line_read::Verb;
 use crate::ai::playbook::matchup_words::words;
+use crate::ai::web::one_line;
 use crate::ai::{distinct, take};
 use crate::json::{Element, Object};
 use crate::kotlin;
@@ -334,7 +335,8 @@ fn together(cards: &[String]) -> String {
 #[must_use]
 pub(super) fn refusal(says: &Says, why: &str) -> String {
     let why = if kotlin::is_blank(why) { String::new() } else { format!(" ({})", take(kotlin::trim(why), 200)) };
-    format!("a rule of this deck refuses it: {}{why}", sentence(says))
+    // A rule may have come from another device: whoever is told it is told one line.
+    one_line::joined(&format!("a rule of this deck refuses it: {}{why}", sentence(says)))
 }
 
 /// The cards named in words, as they are printed, each once.
@@ -377,8 +379,8 @@ pub fn refuses(s: &Says, c: &Claim, index: &CardIndex) -> bool {
         }),
         PROOF => {
             // A ruling is of the cards, and so of all that is said of them; a run proves what it ran and no word beside it.
-            let ruled = c.ruled && s.proof != ENGINE;
             let all = |of: &dyn Fn(&String) -> bool| !s.cards.is_empty() && s.cards.iter().all(of);
+            let ruled = s.proof != ENGINE && all(&|card| c.ruled.iter().any(|n| same_name(n, card)));
             // About these cards and no other, or a sentence that names them all.
             let alone = c.cards.iter().all(|n| s.cards.iter().any(|m| same_name(n, m)))
                 && all(&|card| c.cards.iter().any(|n| same_name(n, card)));

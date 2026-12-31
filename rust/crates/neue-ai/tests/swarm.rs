@@ -1193,7 +1193,7 @@ fn a_draft_with_no_ruling_looked_up_is_held_to_the_rule_that_asks_for_one() {
     let source = |tool: &str| DraftSource {
         tool: tool.into(),
         input: "{\"card\":\"Made Starter\"}".into(),
-        content: "So.".into(),
+        content: format!("{}\u{201c}Made Starter\u{201d}, each with its section:\nSo.", claim::YUGIPEDIA),
     };
     for (n, (tool, kept)) in [("card_info", false), (claim::RULINGS, true)].into_iter().enumerate() {
         let one = Play { id: format!("principle-{}", n + 1), title: format!("Hold it {n}"), ..about.clone() };

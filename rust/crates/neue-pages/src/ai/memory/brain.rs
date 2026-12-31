@@ -168,7 +168,7 @@ impl Brain {
     fn wrote(&self, app: &App, id: &str) -> Option<(Claim, String)> {
         if let Some(entry) = id.strip_prefix("p:") {
             let book = files::playbook(app, &self.deck)?;
-            return Some((claim::of_play(book.entry(entry)?, false), format!("playbook:{entry}")));
+            return Some((claim::of_play(book.entry(entry)?, &[]), format!("playbook:{entry}")));
         }
         let guide = files::read(app, &ai_memory::path(MemoryKind::Guide, Some(&self.deck)))?;
         let entry = ai_memory::parse(&guide).entries.into_iter().find(|e| brain_items::guide_id(e) == id)?;

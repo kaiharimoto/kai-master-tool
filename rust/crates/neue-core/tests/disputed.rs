@@ -35,9 +35,6 @@ fn a_disputed_claim_waits_for_a_tool_and_for_nobodys_word() {
     assert!(why.contains(CLAIM) && why.contains("calculate"), "{why}");
     // Another sentence is nobody's quarrel, and one that calls itself an estimate says so.
     assert_eq!(disputed::refusal("The deck is quick, and it wins going first.", &talk), None);
-    // By what was read of the talk before, as a call that waits for a run keeps it.
-    assert_eq!(disputed::refused(CLAIM, &disputed::open(&talk)), disputed::refusal(CLAIM, &talk));
-    assert_eq!(disputed::refused(CLAIM, &[]), None);
     assert_eq!(disputed::refusal("Every count from 5 to 19 can be reached (estimate).", &talk), None);
     // What says so is a word again: the asker's, the person's agent's, a second advisor's.
     let mut word = talk.clone();

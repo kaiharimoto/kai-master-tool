@@ -10,7 +10,7 @@ use neue_kit::press::Press;
 use super::app::App;
 use super::page::Drawn;
 use super::pointer::{SCROLL, scroll};
-use super::{Shell, VEIL};
+use super::{Shell, VEIL, palette};
 use crate::builder::SEARCH;
 use crate::desk::Outcome;
 
@@ -98,8 +98,19 @@ impl Shell {
     /// What a screen reader is told the keys are on: the control, the builder's search, or what the page's own keys stand on.
     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
         let search = app.builder.search_focused.then_some(SEARCH);
-        let on = self.focus.stands(placed).or(search).map(str::to_string);
+        // A field the keys were walked to and that has let them go has them no more.
+        let left = |name: &&str| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == **name);
+        let on = self.focus.stands(placed).filter(|name| !left(name)).or(search).map(str::to_string);
         on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
+    }
+
+    /// What Enter in the field that has the keys would take, of a list the arrows walk while it is written in: the pool's
+    /// results, the commands.
+    pub fn reads_among(&self, app: &App) -> Option<String> {
+        if let Some(open) = &app.palette {
+            return Some(format!("{}{}", palette::ROW, open.at));
+        }
+        self.shown().among(app).filter(|_| !app.overlaid())
     }
 
     /// Whether the keys were walked to what they are on, and no pointer has pressed anything since.

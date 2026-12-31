@@ -8,8 +8,8 @@ use neue_core::ai::brain::brain_items::BrainItem;
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::goal::asked::{self, AskedHere};
-use neue_core::ai::goal::judge::Offered;
-use neue_core::ai::goal::manager::{self, Fact, GoalRun, Look, Turn};
+use neue_core::ai::goal::judge::{Held, Offered};
+use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{self, CLAUDE, GoalBook, OPEN, Piece};
 use neue_core::ai::playbook::playbook::{Play, Playbook};
@@ -22,6 +22,7 @@ use neue_core::operator::operator_inbox::GOAL;
 
 use crate::ai::crews::Wishes;
 use crate::brain_work;
+use crate::library::now;
 use crate::operator;
 use crate::shell::App;
 use crate::tools::{brain, files, is_gone, learn, stored};
@@ -90,12 +91,13 @@ fn written(app: &mut App, deck: &str) -> Option<Look> {
     };
     let own = [regional_view::ID, progress_chapter::ID];
     let chapters = guide.iter().filter(|ch| !own.contains(&ch.id.as_str()) && !ch.sections.is_empty());
-    let mut facts: Vec<Fact> = chapters.map(|ch| needs::chapter(&ch.id, &ch.title)).collect();
+    let (mut facts, again) = needs::chapters(chapters);
     let web = brain_work::web_of(app, deck);
     let (cards, list) = (&app.builder.cards, webs::deck_of(app, &kept));
     let is_extra = |id| cards.by_id(id).map(Card::is_extra_deck);
     facts.extend(webs::in_use(app, &kept).matchups.iter().filter_map(|m| needs::siding(list, m, is_extra)));
-    Some(Look { facts, offers: offers(web, deck), print: learn::deck_print(app, deck), asked: asked(app, deck) })
+    let (asked, held) = asked(app, deck);
+    Some(Look { facts, offers: offers(web, deck), print: learn::deck_print(app, deck), asked, held, again })
 }
 
 fn offers(web: Vec<parts::WebDeck>, deck: &str) -> Vec<Offered> {
@@ -143,6 +145,11 @@ pub fn changed_at_the_desk(
         if measured(&run.goal) {
             *run = run.from_here(&facts);
         }
+        for (id, g) in &next.goals {
+            if let Some(was) = was.goals.get(id).filter(|was| *was != g) {
+                *run = run.said_here(id, was, g, now());
+            }
+        }
         if *run != before {
             files::write(app, path, &manager::write(run))?;
         }
@@ -165,12 +172,20 @@ pub(crate) fn deck_gone(app: &App, deck: &str) {
     }
 }
 
-/// The goals of `deck` that were asked for on this device, each in the words of then: a swarm's own folder says so, or what was set here with no swarm
-/// begun; no sync brings either.
-fn asked(app: &App, deck: &str) -> BTreeMap<String, String> {
-    let set = set_here(app).unwrap_or_default().of(deck);
-    let runs = runs_on(app, deck).into_iter().filter(|(_, run)| !run.first.is_empty());
-    runs.map(|(_, run)| (run.first, run.asked)).chain(set).collect()
+/// The goals of `deck` that were asked for on this device, each in the words of then, and as this device last left it: a swarm's own folder says
+/// so, or what was set here with no swarm begun; no sync brings either.
+fn asked(app: &App, deck: &str) -> (BTreeMap<String, String>, BTreeMap<String, Held>) {
+    let (mut asked, mut held) = (BTreeMap::new(), BTreeMap::<String, Held>::new());
+    for (_, run) in runs_on(app, deck).into_iter().filter(|(_, run)| !run.first.is_empty()) {
+        asked.insert(run.first, run.asked);
+        for (id, own) in run.held {
+            if held.get(&id).is_none_or(|was| was.at < own.at) {
+                held.insert(id, own);
+            }
+        }
+    }
+    asked.extend(set_here(app).unwrap_or_default().of(deck));
+    (asked, held)
 }
 
 /// The swarms of this device that are about `deck`, each with where it keeps so.
@@ -189,7 +204,7 @@ fn runs_on(app: &App, deck: &str) -> Vec<(String, GoalRun)> {
 #[must_use]
 pub fn asked_here(window: &Wishes, deck: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
     let of = deck.to_string();
-    window.does(move |app| Some((book(app, &of).ok()?, asked(app, &of))))?
+    window.does(move |app| Some((book(app, &of).ok()?, asked(app, &of).0)))?
 }
 
 /// A run on `deck` begun with what `by` asked for as its goal `id`; none where its goals or what is proven of it cannot be read, and the run

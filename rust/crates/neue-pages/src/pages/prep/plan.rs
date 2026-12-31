@@ -265,7 +265,10 @@ fn form(sheet: &Sheet<'_>) -> Node {
         sheet.head("Check-in", None),
         sheet.field(CHECK_IN, "Check-in", "Saturday 9:00, closes 9:45"),
         sheet.head("Notes", None),
-        parts::notes(kit, sheet.app, NOTES, notes, "The venue, the prize support, who you are going with."),
+        parts::called(
+            parts::notes(kit, sheet.app, NOTES, notes, "The venue, the prize support, who you are going with."),
+            "Notes",
+        ),
         Node::row(
             sheet.unit(3),
             Bias::CENTER,

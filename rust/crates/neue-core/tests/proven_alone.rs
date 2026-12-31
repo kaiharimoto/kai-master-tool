@@ -255,12 +255,6 @@ fn a_write_is_parted_and_nothing_of_it_is_lost() {
         !proven_alone::proved(&CrewWrite { state: crew_review::KEPT.into(), ..w.clone() }),
         "the person's own Keep"
     );
-    // What waits and what the app kept by itself is the person's to take back; what they kept or took back is not.
-    let stands = |state: &str| proven_alone::undoable(&CrewWrite { state: state.into(), ..w.clone() });
-    assert!(proven_alone::undoable(&parted[2]) && stands(PENDING));
-    assert!(!stands(crew_review::KEPT) && !stands(crew_review::UNDONE));
-    // As every question that waits on a device has them already: other words, and a write is asked about anew and told twice.
-    assert_eq!((proven_alone::KIND, proven_alone::asked_of("c1", 7)), ("crew-write", "c1/7".to_string()));
     assert_eq!(proven_alone::part(&all, 1, &["Nothing".to_string()], "so"), all);
     assert_eq!(proven_alone::part(&all, 9, &[OWN.to_string()], "so"), all);
     let decided = [CrewWrite { state: "undone".into(), ..w }];

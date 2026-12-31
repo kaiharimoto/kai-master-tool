@@ -21,12 +21,14 @@ use neue_core::ai::skills::built_in_skills;
 use neue_core::ai::skills::skills::{self, Skill};
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::vision::read_cards;
+use neue_core::ai::web::one_line;
 use neue_core::duel::coach::review;
 use neue_core::duel::record::duel_results;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::DeckWeb;
 
 use super::decks::{DECK_IS_GONE, is_gone, print, stored};
 use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
@@ -94,7 +96,7 @@ pub(super) fn about(desk: &Desk<'_>) -> (Option<String>, String) {
     let builder = &desk.app.builder;
     (
         pinned.and_then(|s| s.deck_id.clone()).or_else(|| builder.deck_id.clone()),
-        pinned.and_then(|s| s.deck_name.clone()).unwrap_or_else(|| builder.name.clone()),
+        pinned.and_then(|s| s.deck_name.as_deref().map(one_line::joined)).unwrap_or_else(|| builder.named()),
     )
 }
 
@@ -102,7 +104,7 @@ pub(super) fn about(desk: &Desk<'_>) -> (Option<String>, String) {
 type Target = (MemoryKind, Option<String>, String);
 
 fn web_named(app: &mut App, id: &str) -> Option<String> {
-    app.with(|webs: &mut Webs, _| webs.library().by_id(Some(id)).map(|w| w.name.clone()))
+    app.with(|webs: &mut Webs, _| webs.library().by_id(Some(id)).map(DeckWeb::named))
 }
 
 fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> {
@@ -112,7 +114,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
         // How the deck plays: a course study writes the guide of the deck it was started for, whatever the builder shows.
         "guide" => {
             if let Some(study) = &desk.caller.study {
-                return Some((MemoryKind::Guide, Some(study.deck.clone()), study.deck_name.clone()));
+                return Some((MemoryKind::Guide, Some(study.deck.clone()), one_line::joined(&study.deck_name)));
             }
             let (about, name) = about(desk);
             let of = id.map(String::from).or_else(|| about.clone())?;
@@ -132,7 +134,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
         }
         "deck" => {
             if let Some(id) = id {
-                return Some((MemoryKind::Deck, Some(id.into()), desk.app.builder.name.clone()));
+                return Some((MemoryKind::Deck, Some(id.into()), desk.app.builder.named()));
             }
             // A deck in a web keeps its notes in the web's file.
             let here = policy::scope_on(desk.app, desk.caller.about.as_ref())?;
@@ -147,7 +149,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
 /// message, never what is open by now, and none where that is not known or gone since. A deck put in a web since has its notes
 /// there.
 fn target_now(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> {
-    let Some(ReadBack(stood)) = desk.caller.read_back.clone() else { return target(desk, scope, id) };
+    let Some(ReadBack { about: stood, .. }) = desk.caller.read_back.clone() else { return target(desk, scope, id) };
     if id.is_some() || matches!(scope, "user" | "agent") {
         return target(desk, scope, id);
     }
@@ -161,7 +163,7 @@ fn target_now(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Targ
     let web = desk.app.with(|webs: &mut Webs, _| {
         let (webs, id) = (webs.library(), Some(at.id.as_str()));
         let web = if at.kind == MemoryKind::Web { webs.by_id(id) } else { webs.web_of(id) };
-        web.map(|web| (web.id.clone(), web.name.clone()))
+        web.map(|web| (web.id.clone(), web.named()))
     });
     match web {
         Some((id, name)) => Some((MemoryKind::Web, Some(id), name)),
@@ -190,7 +192,7 @@ fn pinned_target(app: &mut App, on: &str) -> Option<Target> {
         return None;
     }
     let builder = &app.builder;
-    let deck = if builder.deck_id.as_deref() == Some(id) { builder.name.clone() } else { "this deck".into() };
+    let deck = if builder.deck_id.as_deref() == Some(id) { builder.named() } else { "this deck".into() };
     let of = |kind, name| Some((kind, Some(id.to_string()), name));
     match kind {
         "guide" => of(MemoryKind::Guide, deck),
@@ -291,6 +293,19 @@ fn by_the_rules(
     if broken.is_empty() { Ok(()) } else { Err(format!("Not saved: {}", broken.join(" "))) }
 }
 
+/// The deck whose rules are asked of what is written to `on`. A deck in a web has its notes in the web's file, and its rules are its own
+/// there too.
+fn whose_rules(desk: &Desk<'_>, on: &Target, in_web: bool) -> Option<String> {
+    match on.0 {
+        MemoryKind::Guide | MemoryKind::Deck => on.1.clone(),
+        MemoryKind::Web if in_web => match &desk.caller.read_back {
+            Some(back) => back.about.as_ref().and_then(|stood| stood.deck.clone()),
+            None => desk.app.builder.deck_id.clone(),
+        },
+        _ => None,
+    }
+}
+
 fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     let no = |why: &str| Ok(Answer::fail(why));
     let (text, old) = (tool_spec::string(i, "text"), tool_spec::string(i, "old_text"));
@@ -323,8 +338,8 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     };
     let in_web = scope == "deck" && kind == MemoryKind::Web;
     let entry = text.map(|t| {
-        let stood = desk.caller.read_back.as_ref().and_then(|back| back.0.as_ref());
-        let name = stood.map_or(&desk.app.builder.name, |stood| &stood.deck_name);
+        let stood = desk.caller.read_back.as_ref().and_then(|back| back.about.as_ref());
+        let name = stood.map_or_else(|| desk.app.builder.named(), |stood| stood.deck_name.clone());
         if in_web && !t.starts_with('[') { format!("[{name}] {t}") } else { t.to_string() }
     });
     let write = match (action, &entry, old) {
@@ -375,8 +390,8 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
             return no(&why);
         }
     }
-    if let (MemoryKind::Guide | MemoryKind::Deck, Some(id)) = (kind, on.1.as_deref())
-        && let Err(why) = by_the_rules(desk, id, (&doc, &next), i)
+    if let Some(id) = whose_rules(desk, &on, in_web)
+        && let Err(why) = by_the_rules(desk, &id, (&doc, &next), i)
     {
         return no(&why);
     }
@@ -780,7 +795,7 @@ fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
     let session = desk.talk.session.as_ref();
     let builder = &desk.app.builder;
     let of = session.and_then(|s| s.deck_id.clone()).or_else(|| builder.deck_id.clone());
-    let name = session.and_then(|s| s.deck_name.clone()).unwrap_or_else(|| builder.name.clone());
+    let name = session.and_then(|s| s.deck_name.as_deref().map(one_line::joined)).unwrap_or_else(|| builder.named());
     if let Some(of) = of {
         lines.push(reach(desk, &format!("The guide to {name} (guide)"), MemoryKind::Guide, Some(&of), "guide"));
     }

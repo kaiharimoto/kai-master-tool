@@ -12,9 +12,10 @@
 
 use std::collections::BTreeMap;
 
+use super::chapters;
 use super::record::{
     self, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PERSON,
-    PLAN, Piece, Wanted, Weight,
+    PLAN, Piece, Stamp, Wanted, Weight,
 };
 use crate::ai::distinct;
 use crate::ai::playbook::playbook::Play;
@@ -55,6 +56,8 @@ kotlinx_class! {
         "says" => pub says: String = String::new(),
         /// What of the playbook's entry, where it is one, tells a repetition in other words ([`Fact::entry`]).
         "play" => pub play: Option<Play> = None,
+        /// The runs of a chapter's own words, where it is one: what tells it from another ([`chapters`]).
+        "runs" => pub runs: String = String::new(),
     }
 }
 
@@ -65,11 +68,14 @@ impl Fact {
         Play { against_id: play.against_id.clone(), cards: play.all_cards(), ..Play::new("", play.kind, &play.title) }
     }
 
-    /// Whether it says what `other` says.
+    /// Whether it says what `other` says. Of two chapters: whether `other` adds nothing to it, whatever either is called.
     #[must_use]
     pub fn repeats(&self, other: &Self) -> bool {
         if self.key == other.key {
             return true;
+        }
+        if [&self.runs, &other.runs].iter().all(|runs| !runs.is_empty()) {
+            return !chapters::adds(&other.runs, &[&self.runs]);
         }
         match (&self.play, &other.play) {
             (Some(a), Some(b)) => rests::repeats(a, b),
@@ -84,7 +90,8 @@ impl Fact {
 
 /// What was found, as the fact it was.
 fn was(key: &str, f: &Found) -> Fact {
-    Fact { key: key.to_string(), kind: f.kind.clone(), of: f.of.clone(), says: f.says.clone(), play: f.play.clone() }
+    let (kind, of, says) = (f.kind.clone(), f.of.clone(), f.says.clone());
+    Fact { key: key.to_string(), kind, of, says, play: f.play.clone(), runs: f.runs.clone() }
 }
 
 /// Whether what is proven is what is wanted. A kind of part asked for alone, "lines", takes any of its own, "lines:a"; and a line the
@@ -135,7 +142,7 @@ fn standing(goal: &mut Goal, facts: &[Fact], now: i64) {
 
 fn found(fact: &Fact, now: i64, before: bool) -> Found {
     let (kind, of, says) = (fact.kind.clone(), fact.of.clone(), fact.says.clone());
-    Found { kind, of, says, at: now, before, gone: None, play: fact.play.clone() }
+    Found { kind, of, says, at: now, before, gone: None, play: fact.play.clone(), runs: fact.runs.clone() }
 }
 
 /// Whether the goal is somebody's own and nobody who may said what would prove it: Ai did, or none that this version knows.
@@ -172,7 +179,7 @@ pub fn worked(goal: &Goal, id: &str, piece: &Piece, (before, after): (&[Fact], &
     let had: Vec<Fact> = out.found.iter().map(|(key, f)| was(key, f)).collect();
     let mut new: Vec<&Fact> = Vec::new();
     for fact in after {
-        let known = before.iter().chain(&had).chain(new.iter().copied()).any(|f| f.repeats(fact));
+        let known = said_by(before.iter().chain(&had).chain(new.iter().copied()), fact);
         let short = |w: &Wanted| fits(w, &fact.kind, &fact.of) && has(&out, w) < w.count;
         if !known && out.proves.iter().any(short) {
             out.found.insert(fact.key.clone(), found(fact, at, false));
@@ -182,6 +189,13 @@ pub fn worked(goal: &Goal, id: &str, piece: &Piece, (before, after): (&[Fact], &
     let found = new.iter().map(|f| f.key.clone()).collect();
     out.tried.insert(id.to_string(), Piece { at, found, ..piece.clone() });
     out
+}
+
+/// Whether what `fact` says is said already by `known`: by one of them, or, of a chapter, by several together.
+fn said_by<'a>(known: impl Iterator<Item = &'a Fact>, fact: &Fact) -> bool {
+    let known: Vec<&Fact> = known.collect();
+    let all: Vec<&str> = known.iter().map(|f| f.runs.as_str()).collect();
+    known.iter().any(|f| f.repeats(fact)) || !fact.runs.is_empty() && !chapters::adds(&fact.runs, &all)
 }
 
 /// How many pieces of work in a row, the last ones since it was taken up, moved nothing.
@@ -357,6 +371,58 @@ fn first_round(part: &str) -> &str {
 #[must_use]
 pub(super) fn is_ours(id: &str, goal: &Goal, offered: &[Offered], asked: &BTreeMap<String, String>) -> bool {
     if goal.by == APP { offered.iter().any(|o| o.part == first_round(id)) } else { asked.get(id) == Some(&goal.words) }
+}
+
+kotlinx_class! {
+    /// What this device itself knows of a goal in somebody's words that is worked on here: what proves it, who said so, and which proofs this
+    /// device found. A goal's file goes between devices, and its measure is no other's to say.
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct Held {
+        /// The goal's words then.
+        "words" => pub words: String = String::new(),
+        /// What proves it.
+        "proves" => pub proves: Vec<Wanted> = Vec::new(),
+        /// Who said so.
+        "measureBy" => pub measure_by: String = String::new(),
+        /// When.
+        "measured" => pub measured: Stamp = Stamp::default(),
+        /// The proofs found for it, by their keys, and when.
+        "found" => pub found: BTreeMap<String, i64> = BTreeMap::new(),
+        /// When this was written.
+        "at" => pub at: i64 = 0,
+    }
+}
+
+impl Held {
+    /// Of `goal`, as it is after this device's own work on it.
+    #[must_use]
+    pub fn of(goal: &Goal, now: i64) -> Self {
+        Self {
+            words: goal.words.clone(),
+            proves: goal.proves.clone(),
+            measure_by: goal.measure_by.clone(),
+            measured: goal.measured,
+            found: goal.found.iter().map(|(key, f)| (key.clone(), f.at)).collect(),
+            at: now,
+        }
+    }
+}
+
+/// The book with each goal that is `held` here measured as this device has it, whatever a file says by now. One that was put in other words is
+/// another goal, and left.
+#[must_use]
+pub(super) fn as_held(book: &GoalBook, held: &BTreeMap<String, Held>) -> GoalBook {
+    let mut out = book.clone();
+    for (id, goal) in out.goals.iter_mut().filter(|(_, g)| g.by != APP) {
+        let Some(own) = held.get(id).filter(|own| own.words == goal.words) else { continue };
+        (goal.proves, goal.measure_by, goal.measured) = (own.proves.clone(), own.measure_by.clone(), own.measured);
+        goal.found.retain(|key, f| {
+            let at = own.found.get(key);
+            f.at = at.copied().unwrap_or(f.at);
+            at.is_some()
+        });
+    }
+    out
 }
 
 /// The book with every goal of the app's as this app has it: its words, why, what proves it and its worth from what it finds the deck needs
@@ -581,7 +647,7 @@ pub fn word(kind: &str) -> &'static str {
     match kind {
         record::LINE => "lines the engine followed",
         record::ENTRY => "playbook entries that are proven",
-        record::CHAPTER => "chapters that passed the check",
+        record::CHAPTER => "chapters that say something new",
         record::PLAN => "siding plans that can be played",
         record::QUESTION => "questions answered",
         record::WON => "comparisons won",
@@ -589,9 +655,11 @@ pub fn word(kind: &str) -> &'static str {
     }
 }
 
-/// How much a run of `conversation` proved for the goals of `book` that was new: the app wrote it down with each piece of work.
+/// How much a run of `conversation` proved for the goals of `book` that was new: the app wrote it down with each piece of work. Not a chapter:
+/// it is found as it is written, though it waits for a Keep, and one that is kept is counted as a write kept.
 #[must_use]
 pub fn proved_by(book: &GoalBook, conversation: &str) -> usize {
     let pieces = book.goals.values().flat_map(|g| g.tried.values()).filter(|p| p.run == conversation);
-    distinct(pieces.flat_map(|p| p.found.iter().cloned())).len()
+    let chapter = |key: &&String| key.strip_prefix(CHAPTER).is_some_and(|rest| rest.starts_with(':'));
+    distinct(pieces.flat_map(|p| p.found.iter()).filter(|key| !chapter(key)).cloned()).len()
 }

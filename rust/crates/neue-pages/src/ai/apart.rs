@@ -114,9 +114,16 @@ fn kept_as(app: &App, file: &str) -> Option<String> {
 
 /// The conversation kept as `file` has come as `text` from another device: whether it may take the file's place now
 /// ([`AiState::came_elsewhere`]), asked of the panel, or of the run beside it that would write what it holds over what came.
-pub(crate) fn came_elsewhere(app: &mut App, file: &str, text: &str) -> bool {
+pub fn came_elsewhere(app: &mut App, file: &str, text: &str) -> bool {
     let asks = |app: &mut App| app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
-    match kept_as(app, file) {
+    let beside = kept_as(app, file);
+    // While a swarm goes on in it, at rest between two answers too, it is this device's: what came waits, and is kept beside it then.
+    let on = app.held::<AiState>().and_then(AiState::session).map(|s| s.id.clone());
+    let on = on.filter(|id| neue_core::ai::memory::ai_memory::safe_id(id) == file);
+    if crews::outlives(app, beside.as_deref().or(on.as_deref()).unwrap_or(file)) {
+        return false;
+    }
+    match beside {
         Some(id) => within(app, &id, asks).unwrap_or(false),
         None => asks(app),
     }

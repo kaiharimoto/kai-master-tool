@@ -103,6 +103,7 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     let mut ways = called(&w, "ai:crew:");
     ways.sort();
     assert_eq!(ways, ["ai:crew:on:t2", "ai:crew:stop", "ai:crew:stop:t1"]);
+    assert!(w.says("Stop the agents"), "with no answer under way, the agents are all it stops");
     // The conversation's crews are taken up again as it is shown, on a thread of its own.
     until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
@@ -372,17 +373,23 @@ fn what_a_crew_asks_of_the_window_is_granted_on_its_tick() {
     w.settled();
     let id = fresh.recv().expect("told").expect("a conversation");
     assert_eq!(ai(&w).session().map(|s| s.id.clone()), Some(id.clone()));
-    let say = |by: &str| {
+    let begun_on = ai(&w).session().and_then(|s| s.connection.clone()).expect("a connection");
+    let say = |by: &str, on: &str| {
         let (id, by) = (id.clone(), by.to_string());
         wishes.ask(|to| Wish::Say {
             conversation: id,
             words: "Carry on.".into(),
             by,
+            on: on.into(),
             plan: Some(vec!["[ ] Read".into()]),
             to,
         })
     };
-    let said = say("app:crew");
+    // Its swarm began on another connection than the one that would answer: nobody is asked.
+    let elsewhere = say("app:crew", "another");
+    w.settled();
+    assert!(!elsewhere.recv().expect("told") && made.0.borrow().begun.is_empty());
+    let said = say("app:crew", &begun_on);
     w.settled();
     assert!(said.recv().expect("told"));
     let begun = made.0.borrow().begun[0].session.clone();
@@ -391,7 +398,7 @@ fn what_a_crew_asks_of_the_window_is_granted_on_its_tick() {
     assert_eq!(common::ai::draft(&w), "half a thought", "the person's box is theirs");
     assert_eq!(wishes.seen().plan, ["[ ] Read"]);
     // It answers now: neither another turn nor another conversation.
-    let (again, fresh) = (say(""), wishes.ask(Wish::Fresh));
+    let (again, fresh) = (say("", ""), wishes.ask(Wish::Fresh));
     w.settled();
     assert!(!again.recv().expect("told") && fresh.recv().expect("told").is_err());
     let seen = wishes.seen();

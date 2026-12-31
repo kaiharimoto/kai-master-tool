@@ -340,6 +340,7 @@ mod brief_tests {
             before: false,
             gone: None,
             play: None,
+            runs: String::new(),
         };
         let mine = record::goal(PERSON, "Win going\nsecond", "", "", 5);
         let says = Suggested {

@@ -11,6 +11,7 @@ use neue_core::ai::lint::forms;
 use neue_core::ai::lint::rule::{self, Mistake, OFF, PERSON, Refused, Reminder, Rule, Rules, Says, UNDONE};
 use neue_core::ai::lint::standing::{self, Made, Standing};
 use neue_core::ai::report::book::guide_book;
+use neue_core::ai::web::one_line;
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlin;
 
@@ -125,7 +126,8 @@ pub(crate) fn set(app: &mut App, deck: &str, (every, id): (bool, &str), hand: Ha
             Hand::Off => standing::hand(&mut rule, OFF, now()),
             Hand::Undone => standing::hand(&mut rule, UNDONE, now()),
         }
-        let waits = rule.to_put_back().iter().map(|(key, r)| (key.to_string(), by_itself(&r.held))).collect();
+        let here = |held: &str| by_itself(held).is_some_and(|for_deck| super::was_here(app, &for_deck, held));
+        let waits = rule.to_put_back().iter().map(|(key, r)| (key.to_string(), here(&r.held))).collect();
         rules.put(id, rule);
         Some(waits)
     })?;
@@ -205,9 +207,58 @@ pub(crate) fn sided(app: &App, deck: &str, before: &Claim, after: &Claim) -> Vec
     stopped
 }
 
-/// Whether what was refused may come back with no press on it: the conversation on the panel wrote it, and no agent and no study.
-fn by_itself(held: &str) -> bool {
-    matches!(parse(held), Ok(Element::Object(call)) if call.get("byItself").and_then(Element::content) == Some("true"))
+/// The deck of what was refused, where it may come back with no press on it: the conversation on the panel wrote it, and no agent and no
+/// study. Whether it was here is asked apart: a file that came by sync says what it likes.
+fn by_itself(held: &str) -> Option<String> {
+    let Ok(Element::Object(call)) = parse(held) else { return None };
+    let own = call.get("byItself").and_then(Element::content) == Some("true");
+    call.get("deck").and_then(Element::content).filter(|_| own).map(String::from)
+}
+
+/// What was refused as the person reads it before they have it written: whose it is, what they had read outside the app, and every word
+/// that would be written.
+pub(crate) struct Whole {
+    /// Who wrote it.
+    pub by: String,
+    /// What they had read outside; none where nothing is known of it.
+    pub outside: Vec<String>,
+    /// All of it, a line a field, each with how deep it stands.
+    pub lines: Vec<(usize, String)>,
+}
+
+/// `r` whole; none where it is not kept as a call.
+pub(crate) fn whole(r: &Refused) -> Option<Whole> {
+    let Ok(Element::Object(call)) = parse(&r.held) else { return None };
+    let by = call.get("by").and_then(Element::content).map(one_line::joined).filter(|by| !by.is_empty());
+    let outside = match call.get("outside") {
+        Some(Element::Array(all)) => all.iter().filter_map(Element::content).map(one_line::joined).collect(),
+        _ => Vec::new(),
+    };
+    let mut lines = Vec::new();
+    laid_out(call.get("input")?, 0, None, &mut lines);
+    Some(Whole { by: by.unwrap_or_else(|| "It is not known who".into()), outside, lines })
+}
+
+fn laid_out(of: &Element, deep: usize, name: Option<&str>, out: &mut Vec<(usize, String)>) {
+    let head = |words: &str| name.map_or_else(|| words.to_string(), |name| format!("{name}: {words}"));
+    match of {
+        Element::Object(of) => {
+            out.extend(name.map(|name| (deep, format!("{name}:"))));
+            let deep = deep + usize::from(name.is_some());
+            for (key, value) in of.entries() {
+                laid_out(value, deep, Some(key), out);
+            }
+        }
+        Element::Array(all) if all.iter().all(|one| one.content().is_some()) => {
+            out.push((deep, head(&all.iter().filter_map(Element::content).collect::<Vec<_>>().join(", "))));
+        }
+        Element::Array(all) => {
+            for (n, one) in all.iter().enumerate() {
+                laid_out(one, deep, Some(&format!("{} {}", name.unwrap_or("part"), n + 1)), out);
+            }
+        }
+        of => out.push((deep, head(of.content().unwrap_or("nothing")))),
+    }
 }
 
 /// One thing a rule alone refused, put through every other check of its door. It is not tried again by itself, whatever they say.
@@ -247,7 +298,8 @@ pub(crate) fn put_back(app: &mut App, deck: &str, (every, id): (bool, &str), key
 /// What was refused, in a line for the person: what it was and what it said first.
 pub(crate) fn gist(r: &Refused) -> String {
     let Ok(Element::Object(call)) = parse(&r.held) else {
-        let what = if r.held.is_empty() { "Too long to keep" } else { "In a draft of Heavy Swarm\u{2019}s" };
+        let draft = "In a draft of Heavy Swarm\u{2019}s: Keep it in the campaign\u{2019}s journal";
+        let what = if r.held.is_empty() { "Too long to keep" } else { draft };
         let words = if r.held.is_empty() { format!(": {}", r.words) } else { String::new() };
         return format!("{what}{words}");
     };
@@ -295,6 +347,10 @@ fn in_the_way(app: &mut App, tool: &str, deck: &str, input: &Object) -> Option<S
             Err(why) => Some(why),
         },
         "playbook_write" if word("op") == "add" => None,
+        // A deck's notes are written where the deck stands now, which is asked of the one that is open.
+        "memory" if word("scope") == "deck" && app.builder.deck_id.as_deref() != Some(deck) => {
+            Some("its deck is not the one open: open it first.".into())
+        }
         "memory" if word("action") == "add" => None,
         "reader_guide" if word("action") == "write_chapter" => {
             let text = files::known(app, &guide_book::path(deck)).ok();
@@ -363,7 +419,7 @@ mod tests {
     #[test]
     fn only_the_panels_own_write_comes_back_by_itself() {
         let kept = |caller: &Caller| by_itself(&crate::lint::call(caller, "d", "memory", &Object::default()));
-        assert!(kept(&Caller::default()));
+        assert_eq!(kept(&Caller::default()).as_deref(), Some("d"));
         let role = agent_role::named(Some("worker")).expect("a role");
         let agent = Agent {
             crew: "c".into(),
@@ -374,11 +430,11 @@ mod tests {
             turns: Vec::new(),
             unit: None,
         };
-        assert!(!kept(&Caller { agent: Some(agent), ..Caller::default() }));
+        assert_eq!(kept(&Caller { agent: Some(agent), ..Caller::default() }), None);
         let mut outside = Caller::default();
         outside.within.read_outside = true;
-        assert!(!kept(&outside));
-        assert!(!by_itself("draft:swarm-1/d-1") && !by_itself(""));
+        assert_eq!(kept(&outside), None);
+        assert_eq!((by_itself("draft:swarm-1/d-1"), by_itself("")), (None, None));
     }
 
     /// Another device turned the rule on again between the list and the press: the refused thing stays where it is.

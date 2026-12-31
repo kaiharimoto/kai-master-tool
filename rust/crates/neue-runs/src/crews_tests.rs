@@ -235,7 +235,7 @@ impl Room {
     }
 
     /// What is called `name` pressed, as the pointer presses it.
-    fn press(&mut self, name: &str) {
+    pub fn press(&mut self, name: &str) {
         let r = self.until(name, |room| room.host.lay_out()?.placed.press_at(name));
         self.click(r);
     }
@@ -711,7 +711,10 @@ fn stop_reaches_an_agent_at_work() {
         match body.matches("\"role\":\"tool\"").count() {
             0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
             1 => Says::Calls("agent_wait", r#"{"seconds":60}"#),
-            _ => Says::Words("Never."),
+            _ => {
+                waits();
+                Says::Words("Never.")
+            }
         }
     });
     room.says("How many lanterns?");
@@ -722,9 +725,12 @@ fn stop_reaches_an_agent_at_work() {
     let waits = [format!("swarm {id}: 1 task at work")];
     assert_eq!(crews::at_work(&room.host.app), waits, "the app is not to be started again now");
     let pressed = Instant::now();
+    room.until("what it stops", |room| {
+        room.host.lay_out()?.placed.readings().iter().any(|r| r.value == "Stop Ai and the agents").then_some(())
+    });
+    // The one press ends both: the agents alone stopped, the answer would go on and start others.
     room.press("ai:crew:stop");
     room.until("it stopped", |room| (room.crew(&id).active().count() == 0).then_some(()));
-    hands::stops(&mut room.host.app);
     room.until("the answer ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
     assert!(pressed.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", pressed.elapsed());
     assert_eq!(room.crew(&id).tasks[0].state, TaskState::Cancelled);

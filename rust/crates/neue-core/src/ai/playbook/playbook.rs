@@ -286,8 +286,7 @@ impl Play {
 
     /// It with every field but its body on one line, as it is given out: one that is stored or came by a sync may hold a line end where a
     /// newer one is let in without.
-    #[must_use]
-    pub fn on_lines(&self) -> Self {
+    pub(super) fn on_lines(&self) -> Self {
         let one = |text: &String| one_line::joined(text);
         let all = |list: &[String]| list.iter().map(one).collect();
         let step = |s: &Step| Step { card: one(&s.card), action: one(&s.action), result: one(&s.result) };

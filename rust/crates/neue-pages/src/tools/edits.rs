@@ -50,8 +50,9 @@ impl Group for Edits {
         let said: Said = match name {
             "show_in_pool" => Ok(show_in_pool(desk.app, i)),
             "open_deck" => must("deck_id").and_then(|id| open_deck(desk.app, id)),
-            "new_deck" => must("name")
-                .and_then(|name| new_deck(desk.app, name, &strings("main"), &strings("extra"), &strings("side"))),
+            "new_deck" => must("name").and_then(|name| {
+                new_deck(desk.app, &one_line::joined(name), &strings("main"), &strings("extra"), &strings("side"))
+            }),
             "edit_deck" => edit_deck(desk, &tool_spec::objects(i, "ops")),
             "set_groups" => {
                 let replace = tool_spec::bool(i, "replace").unwrap_or(false);
@@ -59,9 +60,10 @@ impl Group for Edits {
                 Ok(set_groups(desk.app, &tool_spec::objects(i, "groups"), replace, show))
             }
             "rename_deck" => must("name").map(|name| {
+                let name = one_line::joined(name);
                 let state = &mut desk.app.builder;
                 if state.name != name {
-                    state.name = name.to_string();
+                    state.name.clone_from(&name);
                     state.dirty = true;
                 }
                 Answer::ok(
@@ -70,14 +72,15 @@ impl Group for Edits {
                 )
             }),
             "save_deck" => save(desk.app).map(|id| {
-                Answer::ok(format!("Saved as {id}."), format!("Saved \u{201c}{}\u{201d}", desk.app.builder.name))
+                Answer::ok(format!("Saved as {id}."), format!("Saved \u{201c}{}\u{201d}", desk.app.builder.named()))
             }),
             "undo" => {
                 let steps = tool_spec::int(i, "steps").unwrap_or(1);
                 let of = |name| tool_spec::bool(i, name) == Some(true);
                 Ok(undo(desk, steps, of("redo"), of("all")))
             }
-            "import_deck" => must("text").and_then(|text| import_deck(desk.app, text, string("name"))),
+            "import_deck" => must("text")
+                .and_then(|text| import_deck(desk.app, text, string("name").map(one_line::joined).as_deref())),
             "export_deck" => must("format").map(|format| export_deck(desk.app, format)),
             "delete_deck" => must("deck_id").and_then(|id| delete_deck(desk, id)),
             "deck_propose" => deck_propose(desk, i),
@@ -146,12 +149,12 @@ fn open_deck(app: &mut App, id: &str) -> Said {
     };
     library::open_kept(app, id);
     follow(app);
-    let (name, state) = (&s.entry.name, &app.builder);
+    let (name, state) = (&s.entry.named(), &app.builder);
     // Said as it is: "Opened" only once it is.
-    if state.deck_id.as_deref() != Some(id) || state.name != *name {
+    if state.deck_id.as_deref() != Some(id) || state.named() != *name {
         return Ok(Answer::fail(format!(
             "\u{201c}{name}\u{201d} did not open in time: the builder still shows \u{201c}{}\u{201d}. app_state says what is open.",
-            state.name
+            state.named()
         )));
     }
     let said = format!("Opened \u{201c}{name}\u{201d}");
@@ -709,11 +712,11 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         if app.builder.dirty {
             return format!(
                 "\u{201c}{}\u{201d} has unsaved changes on the builder: save them first, then Apply.",
-                app.builder.name
+                app.builder.named()
             );
         }
         if !library::load(app, &p.deck_id) {
-            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.name);
+            return format!("\u{201c}{}\u{201d} did not open: nothing changed.", target.entry.named());
         }
     }
     let before = app.builder.deck.clone();
@@ -1025,6 +1028,6 @@ fn delete_deck(desk: &mut Desk<'_>, id: &str) -> Said {
     library::delete(desk.app, id)?;
     library::reread(desk.app);
     follow(desk.app);
-    let said = format!("Deleted \u{201c}{}\u{201d}", s.entry.name);
+    let said = format!("Deleted \u{201c}{}\u{201d}", s.entry.named());
     Ok(Answer::ok(format!("{said}."), said))
 }

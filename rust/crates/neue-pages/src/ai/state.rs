@@ -25,6 +25,8 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::ai::unanswered;
+use neue_core::ai::web::one_line;
 use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
@@ -621,6 +623,11 @@ impl AiState {
         self.reflections.end();
     }
 
+    /// Whether an answer or a check is under way in the conversation called `id`, which holds it as it was when it began.
+    pub(super) fn works_in(&self, id: &str) -> bool {
+        self.answering.as_deref() == Some(id) || self.checking && self.session().is_some_and(|on| on.id == id)
+    }
+
     /// Whether a connection's model runs its own loop.
     pub(super) fn own_loop(&self, connection: &AiConnection) -> bool {
         self.run.as_ref().is_some_and(|run| run.own_loop(connection))
@@ -1070,8 +1077,10 @@ impl AiState {
         self.demo = None;
         (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
         self.todos = Vec::new();
-        let (deck_id, deck_name) = deck.unzip();
-        let (against_id, against_name) = against.unzip();
+        // Kept with the conversation to be told to Ai: on one line, as every name is.
+        let on_a_line = |(id, name): (String, String)| (id, one_line::joined(&name));
+        let (deck_id, deck_name) = deck.map(on_a_line).unzip();
+        let (against_id, against_name) = against.map(on_a_line).unzip();
         let of = AiSession { deck_id, deck_name, against_id, against_name, ..begun(&connection, now()) };
         let session = AiSession { mode: mode.to_string(), ..of };
         let id = session.id.clone();
@@ -1096,6 +1105,31 @@ impl AiState {
         let said = self.says(app, words, "");
         (self.draft, self.attached) = box_of;
         said
+    }
+
+    /// Whether the conversation on screen was held on the connection the panel uses.
+    pub(super) fn is_on_its_own(&self, app: &App) -> bool {
+        let on = app.settings().ai.connection().map(|c| &c.id);
+        on.is_some() && self.session.as_ref().and_then(|s| s.connection.as_ref()) == on
+    }
+
+    /// The person's press under a question the app ended on (LATER 36): it is asked as it stands, so that it is not written twice. Where an
+    /// answer broke off, they say that it is to go on, as they would have typed it.
+    pub(super) fn asks_again(&mut self, app: &mut App) {
+        if self.running() || !self.is_on_its_own(app) {
+            return;
+        }
+        let words = self.session.as_ref().and_then(|s| unanswered::words(&s.turns, &s.mode, self.opened_at));
+        if words == Some(unanswered::BROKE_OFF) {
+            self.goes_on_with(app, "Go on");
+            return;
+        }
+        let connection = app.settings().ai.connection().cloned();
+        if let Some((session, connection)) = self.session.clone().zip(connection).filter(|_| words.is_some()) {
+            (self.problem, self.notice) = (None, None);
+            super::claude::person_spoke(app, &session);
+            self.begin(app, session, connection, Work::Answer);
+        }
     }
 
     /// Whether there is anything that answers.
@@ -1171,6 +1205,11 @@ impl AiState {
         if self.does.0 == Work::Answer {
             *if short { &mut self.ends.short } else { &mut self.ends.landed } += 1;
         }
+    }
+
+    /// Whether an answer is under way in `conversation`.
+    pub(super) fn answers_in(&self, conversation: &str) -> bool {
+        self.running() && self.session().is_some_and(|s| s.id == conversation)
     }
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.

@@ -301,6 +301,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-sound/src/source.rs", 1, "for a microphone's next piece, while it is listened to"),
     ("neue-sound/src/waits.rs", 1, "for a microphone to be shut, no longer than whoever waits said"),
     (
+        "neue-store/src/adopt.rs",
+        1,
+        "at a first start, for Linux to write the copy to the disk, until it did, for half of 45 seconds or until it is stopped",
+    ),
+    (
         "neue-store/src/shelf.rs",
         3,
         "for the library's thread or whoever holds its file, no longer than whoever waits said",

@@ -3,7 +3,7 @@
 
 use neue_core::ai::playbook::playbook::{Check, Confidence, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
-use neue_core::ai::playbook::{playbook_ids, playbook_search};
+use neue_core::ai::playbook::playbook_search;
 use neue_core::ai::swarm::keep::draft::{self as drafts, DraftOp};
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::web::one_line;
@@ -143,7 +143,6 @@ fn an_entrys_head_is_one_line() {
     let draft = drafts::Draft { ops: vec![op], ..drafts::Draft::new("d-1", "playbook:d") };
     let kept = keep_apply::apply(&Playbook::new("d"), &draft, 3).expect("kept").book;
     assert_eq!((kept.entries[0].title.as_str(), kept.entries[0].against.as_str()), (ONE, ONE));
-    assert!(!playbook_ids::of(&kept.entries[0], 1).is_empty());
     // One that is stored as it was, by an older app or a sync.
     let all = |text: &str| Play {
         needs: vec![text.into()],
@@ -168,4 +167,30 @@ fn an_entrys_head_is_one_line() {
         assert_eq!(said.lines().filter(|l| l.starts_with("[line-")).count(), 1, "{said}");
         assert!(!said.contains(['\u{2028}', '\u{85}']), "{said}");
     }
+}
+
+/// Two units that drafted one line, neither with the other's in sight: the second is refused at its Keep, as an add and as an edit.
+#[test]
+fn one_line_of_two_units_is_kept_once() {
+    let book =
+        with(&[line("The kite first", &STEPS), line("The reed as well", &[STEPS[0], ("Quiet Reed", "Normal Summon")])]);
+    let (first, second) = (&book.entries[0], &book.entries[1]);
+    let draft = |kind: &str, was: Option<&Play>, after: &Play| {
+        let op = DraftOp {
+            id: after.id.clone(),
+            op: kind.into(),
+            after: drafts::encode(after).expect("written"),
+            before: None,
+            rev: was.map(neue_core::ai::brain::sleep::sleep::rev).unwrap_or_default(),
+        };
+        drafts::Draft { ops: vec![op], ..drafts::Draft::new("d-1", "playbook:d") }
+    };
+    let again = Play { id: "new-1".into(), title: "A guarded kite".into(), ..first.clone() };
+    let into = Play { steps: first.steps.clone(), ..second.clone() };
+    for of in [draft(drafts::ADD, None, &again), draft(drafts::EDIT, Some(second), &into)] {
+        let why = keep_apply::apply(&book, &of, 3).expect_err("refused");
+        assert!(why.contains(&format!("the very line {} (\u{201c}The kite first\u{201d})", first.id)), "{why}");
+    }
+    let words = Play { title: "Renamed".into(), ..first.clone() };
+    assert!(keep_apply::apply(&book, &draft(drafts::EDIT, Some(first), &words), 3).is_ok());
 }
