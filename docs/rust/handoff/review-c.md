@@ -513,3 +513,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 49. `usability/practice` `a9a6d81e8`, `50cc0f76a`, `c26260457`: yes, run at `2c3d0bc9f`. `hunt/duel` `d89d466bd`, `2bb2338d4`, `006197aa5`, `01d15dff6`, `76854f276`, `dd482de58`: yes by reading.
 50. `r713` `4e823300e` (47's patch, line for line) and `53dfa6955` (B1641, which mends 48): yes. Run here: five `chessy*`, `keyboard`, `duel_hands`, `duel_dice`, `present_page`, `zen`. Older,
     small, not mended: her room shut by a key, the page under it says the card the pointer was on before the room opened, at that card, until the pointer moves.
+
+51. **rust-work/r67b-apps, 5251086370, 65428acaf2, 5dd1388ea4 and a274e87793** (for after the switch). B1344, B887 and the
+    three words: yes. Read whole; the page tests I ran at 74b0e27aef passed (the lib's 639 and twelve of the files in
+    `tests/`; not `settings_shots`, whose one red the builder names). B887's growth covers the window for five kinds of card
+    in eight windows, from 400 × 300 and 1200 × 200 to 5120 × 1440, a tenth of a millisecond each.
+    B1556: one fault. With the pointer in the last 8 dp of the pool the page is told that the pointer has left, so the
+    **wheel turns nothing there**, where it turned the cards before; a list the shell moves is not touched by it. The test
+    (30 dp in passes, 3 dp in falls) and a mend are `tests/b1556_wheel.patch`, laid on 74b0e27aef: with it the file's four
+    pass. Clippy and the other files were not run with the mend.
