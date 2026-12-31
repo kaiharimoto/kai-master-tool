@@ -387,6 +387,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
    it was last kept.
 8. Yes to `release-prep/installs` `f9b64c85e` and `90cd2e621` (LATER 27). One lock more for `mend`. Not run by this reader: `power-cut.sh`, Windows,
    a Mac. That B608 and LATER 13 are mended already is its builder's word; not looked up here.
+   Yes also to `8e5dbb16d`, which is of the app itself: in the `switched` build Claude's update at the desk asked for the preview's releases and was
+   refused. Run in both builds. And to `e95cc1ce6` (`switch-windows.ps1 -Next`) by reading alone; it has never run.
 9. Next, as they come: the mends of 6 and 7 and the pages of B176 (its promises 1 to 16, the eighth first), IMPROVEMENTS 105, B1341; `r712`'s
    LATER 65, 38, 44, IMPROVEMENTS 120 and 121.
 10. In hand: nothing half done, nothing that is not pushed.
