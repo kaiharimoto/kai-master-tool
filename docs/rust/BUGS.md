@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 66.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 87.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -44,8 +44,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 - **B1203** Two desks on one place, each with a phone paired, write each other's `mail/desk/feed.json` over for ever
 - **B1341** The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight
-- **B1458** (Rust alone) When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on…
-- **B1459** (Rust alone) Present goes on showing a card's old picture after the person has chosen another for it, until something of the presentation is changed
 - **B1463** After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*
 
 *Small*
@@ -89,9 +87,32 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1430** A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone
 - **B1453** In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at…
 - **B1454** (Rust alone) In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page
-- **B1460** (Rust alone) The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there
 - **B1462** (Rust alone) A seat of Ai against Ai is no task of a swarm
 - **B1465** (Rust alone) On a tablet or a phone a finger held on a control does not show what it is called
+- **B1470** In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off
+- **B1471** (Rust alone) In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight
+- **B1473** (Rust alone) A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode
+- **B1474** Safari, on iPhone and Mac, deletes what the Lounge's page kept once a friend has not come for seven days
+- **B1475** A store that goes away (a place over a network) just as a sync asks for what two edits began from is taken for one that no longer has it
+- **B1476** (Rust alone) A way back cut in its middle and not undone is tried again at the next start; if the disk refuses the second try before its first file, the start says that nothing was…
+- **B1478** (Rust alone) To somebody who hears the app, Ai's answer and its end are never said
+- **B1479** (Rust alone) The same in a duel: a draw, the next phase, the end of a turn, an undo and what a typed line did are silent
+- **B1480** (Rust alone) A menu is gone through by Tab alone and not by the arrows, and each is said to be "Menu menu"
+- **B1481** (Rust alone) A card added from the search is not said to somebody who hears the app
+- **B1482** (Rust alone) In a narrow window "Ex" and "Si" are read out for the Extra and Side Deck
+- **B1483** (Rust alone) The field of the life points is read out by its example, "-1000"
+- **B1484** (Rust alone) A dialog's description is read out with its words run together, the setups' worst; F1's two columns are read across
+- **B1485** (Rust alone) Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app
+- **B1486** At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good
+- **B1487** The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change
+- **B1489** (Rust alone) With a mouse on a tablet the pointer is Android's own arrow, not the triangle of the desk
+- **B1490** (Rust alone) In deep zen on a 90 or 120 Hz screen the phone goes on drawing at the screen's full pace, where Kotlin asks for 60
+- **B1491** At the first start *Next* says nothing to somebody who hears the app, at any of its steps
+- **B1492** (Rust alone) In a dialog with a field, Tab on to its buttons is silent
+- **B1493** (Rust alone) A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does
+- **B1494** The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing…
+- **B1495** (Rust alone) Ai World's words draw no small picture of a card before its name, where the old app does
+- **B1496** For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a…
 
 *In tests, CI and tools*
 
@@ -583,8 +604,6 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B1322 | In Kotlin, a room of the Lounge left from its second seat left kai's own table turned round, and what was picked or laid open in the one stayed so in the other. A replay left open lay over the room's table that was sat down at. | `lounge/LoungeClient.kt` | Kotlin only. Mended: as Rust has it. Tests: `theOwnTableIsSeenFromItsOwnSeatAgain`, `theTableSatDownAtIsTheOneShown` |
 | B1341 | The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight: the duel is in its file, but nobody can go on with it. The host reads *You left this table*, though nobody left. The guest reads *Join again with the same code*, and that code leads nowhere. By reading, both apps. | `duel/DuelNetTable.kt` (`readBack`, `join`); `neue-pages/src/pages/duel/net.rs` (`read_back`) | Open in both, a row alone: the words are small. Going on needs the table opened again with the same seat, token and code, which is after the switch |
 | B1420 | A version of a deck made again over itself in the moment its file cannot be read loses the name, the date and the version before it that the file had. The cards are kept. By reading (hunt/platform). | `neue/versions/DeckVersionStore.kt` (`of`, `record`); Rust `neue-pages/src/library.rs` (`holds`, `versions_unless`) | Open in Kotlin alone, left there, for it asks that the same cards are saved again just then. Mended in Rust: the one that cannot be read is not made again, and any later one is made all the same. Test: `a_version_that_cannot_be_read_now_is_not_made_again` |
-| B1458 | When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
-| B1459 | Present goes on showing a card's old picture after the person has chosen another for it, until something of the presentation is changed. | `neue-pages/src/present/stand.rs`, `Stands::forget`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
 | B1463 | After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*: a new, empty swarm is begun in its place. The changes stand, and Heavy Swarm's report reaches its own. By reading alone for Kotlin. | `neue-pages/src/ai/crews/`, Kotlin's `Crews.kt` | Open in both. For after the switch, by hunt/ai |
 
 
@@ -1043,9 +1062,32 @@ These need odd input, or are only words.
 | B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Open in Kotlin alone, left there; mended in Rust. [More](bugs/B792.md) |
 | B1453 | In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at the table and can never be sided: in a best of three the match stops after game 1, and ending it is the way out. | `core/duel/lounge` `LoungeMatch.check`; `neue-core/src/duel/lounge/`, `neue-pages/src/lounge/host.rs` | Open in both. Read by reviewer C, not run. After the switch, with B176 |
 | B1454 | In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page. The Mapper's two rows of the phone were named the same way, as if they ran down. | The setup's dialog and the phone's Mapper | Open in Rust alone. Mended on rust-work/r67b-apps, for after the switch |
-| B1460 | The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there. | `neue-pages/src/`, `deck_zoom::approach`, which nothing calls | Open in Rust alone. By r72a-decks |
 | B1462 | A seat of Ai against Ai is no task of a swarm: it does not stand in the swarm's log nor in what `desk_runs` lists, takes no place in the lanes, and a swarm's *Stop* does not end it; the match's own does. The match is played the same, and a restart waits for it. | `neue-ai/src/crews/seat.rs`, `CrewSeat`, which nothing builds; `neue-pages/src/pages/duel/matches.rs` | Open in Rust alone. For after the switch, by r72a-decks |
 | B1465 | On a tablet or a phone a finger held on a control does not show what it is called. In Kotlin its words stand clear of the finger until a second and a half after the lift, which presses nothing. By reading. | `neue-android`, `neue-pages/src/shell/pointer.rs`; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks |
+| B1470 | In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off. | `neue-pages/src/pages/duel/online.rs`; `duel/DuelOnline.kt` | Open in both. Small. After the switch (r712): four pictures of `duel` move with it |
+| B1471 | In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight. | the first setup in `neue-pages/src/start.rs` | Open in Rust alone, by r712's reading. Small. Mended at `cd176a4f35` on rust-work/r712, for after the switch |
+| B1473 | A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode: the page uses a word their browser has not. By reading. | `page.js`, `AbortSignal.timeout`; `index.html` lets Safari 15.2 in | Open in Rust alone. After the switch (r712) |
+| B1474 | Safari, on iPhone and Mac, deletes what the Lounge's page kept once a friend has not come for seven days: they are somebody new, and the decks they left here are out of their reach. By WebKit's own words, not tried. | The page's token, in the browser's own store | Open in both. After the switch (r712), its form first |
+| B1475 | A store that goes away (a place over a network) just as a sync asks for what two edits began from is taken for one that no longer has it: what one device took out of a memory file or the settings comes back everywhere. | `sync/SyncEngine.kt`; `neue-core/src/sync` | Open in both. After the switch: mended in Rust at `2137ec4a98` on hunt/platform |
+| B1476 | A way back cut in its middle and not undone is tried again at the next start; if the disk refuses the second try before its first file, the start says that nothing was changed and lets go of it, with half of the old files in place. What stood there is in `backups/replaced`. By reading. | `neue-store`, `Midway` | Open in Rust alone. Very rare. After the switch (hunt/platform) |
+| B1478 | To somebody who hears the app, Ai's answer and its end are never said. | `neue-pages/src/ai` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1479 | The same in a duel: a draw, the next phase, the end of a turn, an undo and what a typed line did are silent. | `neue-pages/src/pages/duel` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1480 | A menu is gone through by Tab alone and not by the arrows, and each is said to be "Menu menu". | `neue-pages/src/menus.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1481 | A card added from the search is not said to somebody who hears the app. | `neue-pages/src/builder.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1482 | In a narrow window "Ex" and "Si" are read out for the Extra and Side Deck. | `neue-pages/src/builder.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1483 | The field of the life points is read out by its example, "-1000". | `neue-pages/src/pages/duel` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1484 | A dialog's description is read out with its words run together, the setups' worst; F1's two columns are read across. | `neue-kit/src/reader.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1485 | Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1486 | At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good: no question and no Undo. A round's result has no Undo either, and a round taken out in the middle cannot be put back in its place. On a phone the × stands where a right thumb scrolls. | `PrepPage.kt:721`, `:1030`; `neue-pages/src/pages/prep/practice.rs`, `UNLOG` | Open in both. After the switch (r78a): an Undo in the note, as the log of a duel has it |
+| B1487 | The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change. | `PrepPage.kt`; `neue-pages/src/pages/prep` | Open in both, by reading. After the switch (r78a); over an app the system ended it wants a stored field, so not while the way back is open |
+| B1489 | With a mouse on a tablet the pointer is Android's own arrow, not the triangle of the desk. | `NeueCursor.android.kt`; `neue-android/src/shell.rs` | Open in Rust alone. After the switch (r72a-decks) |
+| B1490 | In deep zen on a 90 or 120 Hz screen the phone goes on drawing at the screen's full pace, where Kotlin asks for 60: it costs battery and nothing else. | `MainActivity.kt:437`; `neue-android/src/shell.rs` | Open in Rust alone. After the switch (r72a-decks) |
+| B1491 | At the first start *Next* says nothing to somebody who hears the app, at any of its steps: what is asked now is not told. | `StartSteps`; `neue-pages/src/start` | Open in both. After the switch (r713) |
+| B1492 | In a dialog with a field, Tab on to its buttons is silent: *Cancel* and *Add* go unheard. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1493 | A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does. | `neue-pages/src/pages/settings` | Open in Rust; the first half in Kotlin not looked at. After the switch (r713) |
+| B1494 | The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing says so | what a swarm writes, and the list of what waits | Open in both. Being mended for after the switch |
+| B1495 | Ai World's words draw no small picture of a card before its name, where the old app does | Ai World | Open in Rust alone. After the switch |
+| B1496 | For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a new web opens without a word | Format, the settings | Open in both. Mended for after the switch |
 
 ## In tests, CI and tools
 
@@ -1065,6 +1107,12 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| On a phone or tablet *Play* on a take's finished video did nothing and said nothing, and so did *Play* in the note as a render ends (B1488). Android was never asked: the request was dropped as a desk's alone. It opens in the player the person chooses, that one file lent to be read, and where nothing plays it the app says so in Kotlin's words. Found by r72a-decks, who read every function the desk reaches and the phone does not | `neue-android/src/asks.rs` (`plays`), `NeueActivity.java` (`play`), `file_paths.xml`; `wiring.rs`, `a_takes_video_is_opened_in_a_player`; `takes.py` presses it on an emulator | 31 December, Rust alone |
+| After Tab had led to a button, a field that took the keys by a key of its own (the search by `/`, Ai's box by Ctrl I) left Enter and the space with that button: the first space of a message to Ai pressed it (B1477). A field has them now from when the caret comes to it; a dialog's field, which goes on showing its caret, lets Tab go on from it as before. What the keys were on has them again, marked, once that field is gone, also through a dialog that opened over it. | `neue-pages/src/shell/focus.rs` (`follows`); `tabbing.rs`, `a_field_that_took_the_keys_has_enter_and_the_space`, `the_keys_go_on_from_a_dialogs_field_to_its_actions`, `the_keys_are_back_on_the_button_once_a_field_over_it_has_closed`, `the_keys_are_back_in_the_dialog_under_one_that_has_closed`, `what_opened_over_a_field_gives_the_keys_back_to_the_field_first` | 31 December, Rust alone |
+| The wheel over the deck gave its cards their new size in one jump, where Kotlin's close on it in about a fifth of a second (B1460). `deck_zoom::approach` was held to Kotlin's by a lane, and nothing called it. | `neue-pages/src/sizing.rs`; `sizing.rs`, three tests | 31 December, Rust alone |
+| Where the cards' originals are on the disk, *Export* in Present could give up after ten seconds with "Some slide artwork did not load", and Ai's look at a slide come without its picture (B1472): both waited for a card's small picture as well, which nobody asks for once the original is drawn. And where the small ones were here, what was written out could be drawn from them alone, softer than on screen. Kotlin waits for whichever it draws, the original first. | `neue-pages/src/present/stand.rs`, `faces.rs` (`sharpens`), `pages/present/export.rs`; `present_out.rs`, `an_export_waits_for_no_small_picture_where_the_originals_are_here`, `an_export_is_drawn_from_the_originals` | 31 December, Rust alone |
+| Present kept each slide's picture for as long as its presentation was the same. A card's picture that came, was sharpened or was changed for another artwork since then did not show on it until the presentation was edited, or the app opened again (B1459). `Stands::forget` was to do it, and nothing called it. Kotlin draws the cards anew by itself. | `neue-pages/src/present/stand.rs` (`Worn`), `faces.rs` (`print`); `present_page.rs`, `a_slide_shows_the_picture_its_cards_have_now` | 31 December, Rust alone |
+| When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. (B1458) | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | 31 December, Rust alone |
 | A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place. (B1456) | `neue-ai/src/crews/outside.rs`, `neue-pages/src/sync/` | 31 December, Rust alone |
 | In the app itself, not the preview, an update by Claude at the desk (`desk_update`) looks for the preview's releases, is refused, and so never installs one. The person's own button is right. (B1457) | `neue-net/src/releases.rs`, `neue-app/src/versions.rs` | 31 December, Rust alone |
 | On Windows and a Mac the Rust app's own *Download* fetches the new version, opens its installer and says "Close Neue, then go on in it". Kotlin's closes Neue, installs and opens it again by itself. The scripts for it are ported and held to Kotlin's; nothing in the app calls them. (B1455) | `neue-pages/src/updates.rs`, `neue-host/src/system.rs`, `neue-app/src/launch.rs` | 31 December, Rust alone. It says what goes on, if anything does, before it closes; elsewhere the installer is opened as before |

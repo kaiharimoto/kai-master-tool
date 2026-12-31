@@ -90,12 +90,23 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # Built before anything is asked for: the app looks at the last two minutes, and the build takes five.
+          Set-Location rust
+          cargo test --locked -p neue-host --lib --no-run
+          if ($LASTEXITCODE) { throw "The test did not build." }
           shutdown /r /t 3600 /c "Neue asks Windows' own log"
+          if ($LASTEXITCODE) { throw "The shutdown was not asked for." }
+          # Called off a moment later, as nobody would: what Windows writes down by then is not known, so it has some seconds.
+          Start-Sleep -Seconds 10
           shutdown /a
           if ($LASTEXITCODE) { throw "The shutdown was not called off." }
+          Start-Sleep -Seconds 5
+          # What the log holds of the last minutes, by whom and which, so that a fall says whether nothing was written or not found.
+          wevtutil qe System "/q:*[System[Provider[@Name='User32']]]" /c:3 /rd:true /f:xml
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue |
+            Select-Object -First 15 TimeCreated, ProviderName, Id | Format-Table -AutoSize | Out-String -Width 160
           # How a sign-out is written down is named by no page of Microsoft's: whether this machine has one is only said.
           wevtutil qe System "/q:*[System[Provider[@Name='Microsoft-Windows-Winlogon'] and EventID=7002]]" /c:2 /f:text
-          Set-Location rust
           $test = 'session_end::tests::windows_says_that_a_shutdown_was_asked_for'
           cargo test --locked -p neue-host --lib -- --ignored --exact $test | Tee-Object said.txt
           if ($LASTEXITCODE -or -not (Select-String -Quiet '1 passed' said.txt)) { throw "Windows' log did not tell of it." }

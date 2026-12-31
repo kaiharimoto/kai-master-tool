@@ -53,7 +53,9 @@ phone it has 60 cards and one deck, a made-up model answers Ai's questions, and 
 
 It ended by being closed, and no minute is missing from its log. The run is
 [51769619448](https://github.com/kaiharimoto/kai-master-tool/actions/runs/51769619448), of the code at `64793eba6` (25 December, 10:03 UTC).
-What was changed since has not had a night.
+
+**The second Windows night**, 30 December, of the code at `66be837a5`: 176 MB in the first minute, never more, and 133 at the end. Nothing gained in use before or after the crews, and nothing drawn in 132 minutes at rest. The run is
+[52692063666](https://github.com/kaiharimoto/kai-master-tool/actions/runs/52692063666). What was changed since has not had a night.
 
 ## The other nights of five hours
 

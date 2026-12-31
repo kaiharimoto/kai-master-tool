@@ -297,8 +297,8 @@ impl System for Desk {
         }
         match self.launch.as_ref().map(|launch| launch.update(file)) {
             Some(Ok(())) => {
-                let name = file.file_name().unwrap_or_default().to_string_lossy();
-                crashes::event(&format!("closing for the person's own update: {name}"));
+                let installer = file.file_name().unwrap_or_default().to_string_lossy();
+                crashes::event(&format!("closing for the person's own update: {installer}"));
                 return Ok(Installs::ByItself);
             }
             // One begun since the look above.
