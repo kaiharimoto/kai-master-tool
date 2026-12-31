@@ -127,6 +127,9 @@ pub mod present;
 pub mod qr;
 pub mod qr_dialog;
 pub mod questions;
+#[cfg(test)]
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quickly;
 pub mod reader;
 pub mod remote;
 pub(crate) mod rules;

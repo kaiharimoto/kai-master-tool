@@ -203,6 +203,7 @@ internal class AiBrainTools(
         val asked = ids.map { it.trim().removePrefix("p:") }.filter { it.isNotEmpty() }.distinct()
         if (asked.isEmpty()) return fail("Name the entries to check (ids from brain_search, p:…).")
         if (asked.size > LineCheck.MOST) return fail("At most ${LineCheck.MOST} entries a call.")
+        if (h.builder.index.size == 0) return fail(AiLearn.NO_CARDS)
         val conversation = ai.session?.id
         val words = if (ai.crews.here && conversation != null) {
             ai.crews.codeTask(conversation, currentCoroutineContext()[CrewRun], "Check ${asked.joinToString()} by running them") {

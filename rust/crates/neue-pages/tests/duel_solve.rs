@@ -106,9 +106,18 @@ fn it_is_asked_from_the_menu_and_from_a_replays_step() {
 fn stop_ends_it_with_what_it_has_and_closing_leaves_nothing_running() {
     let mut t = desk(5);
     t.key("alt s");
-    assert!(t.window.mentions("Searching every line the written effects allow"));
-    t.click("duel:solve:stop");
-    searched(&mut t);
+    // On a computer that stands still for a second a search may be over before it is stopped: it is asked for again.
+    for again in 0..20 {
+        if t.duel().solver.running() {
+            assert!(t.window.mentions("Searching every line the written effects allow"));
+            t.click("duel:solve:stop");
+        }
+        searched(&mut t);
+        if again == 19 || t.duel().solver.found.as_ref().is_some_and(|found| found.counted.0 < 50_000) {
+            break;
+        }
+        t.click("duel:solve:again");
+    }
     let found = t.duel().solver.found.clone().expect("what it had");
     assert!(!found.complete && found.counted.0 < 50_000, "{found:?}");
     assert!(t.window.mentions("The search was cut short"), "{:?}", t.window.said());

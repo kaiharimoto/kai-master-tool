@@ -54,7 +54,7 @@ impl Files for AiFiles {
     fn read(&self, path: &str) -> Option<String> {
         // As Kotlin's `readText` reads: a byte that is no letter spoils that letter, and not the file.
         let read = self.root.read(&Self::at(path)).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-        if read.is_none() && self.size(path).is_some() {
+        if read.is_none() && !self.is_none(path) {
             self.unread().insert(path.to_string());
         } else {
             self.unread().remove(path);
@@ -64,7 +64,8 @@ impl Files for AiFiles {
 
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
         let at = Self::at(path);
-        let there = self.root.file_path(&at).map_err(unwritten)?.exists();
+        self.root.file_path(&at).map_err(unwritten)?;
+        let there = !self.root.is_none(&at);
         if there && text.is_some() && self.unread().contains(path) {
             return Err(UNREAD.to_string());
         }
@@ -81,6 +82,10 @@ impl Files for AiFiles {
 
     fn size(&self, path: &str) -> Option<u64> {
         self.root.size(&Self::at(path)).ok()
+    }
+
+    fn is_none(&self, path: &str) -> bool {
+        self.root.is_none(&Self::at(path))
     }
 
     fn changed(&self, path: &str) -> Option<i64> {

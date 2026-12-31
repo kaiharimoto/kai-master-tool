@@ -140,6 +140,27 @@ fn a_light_sleep_is_kept_as_its_record_and_each_change_is_the_persons() {
     assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
 }
 
+/// `ChecksBeforeCardsTest.aSleepIsNeitherMadeNorKept`: before the app has read its cards every item reads as stale.
+#[test]
+fn before_the_cards_are_read_a_sleep_is_neither_made_nor_kept() {
+    let (bed, deck) = (bed(), "sleep-deck");
+    let a = principle("principle-1", "Go second into floodgates", "chapter 1");
+    let b = Play { id: "principle-2".into(), sources: of_source("replay 2"), ..a.clone() };
+    bed.book(deck, vec![a, b]);
+    let r = bed.sleep.light(deck).expect("a sleep");
+    let merge = r.ops.iter().find(|o| o.kind == MERGE).expect("a merge").n;
+    *held(&bed.brains.no_cards) = true;
+    let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
+    assert_eq!(bed.sleep.light(deck).expect_err("no cards"), why);
+    assert_eq!(bed.sleep.decide(deck, 1, merge, true).expect_err("no cards"), why);
+    assert_eq!((bed.sleep.sleeps(deck), bed.read(deck).entries.len()), (vec![r], 2));
+    *held(&bed.brains.no_cards) = false;
+    bed.sleep.decide(deck, 1, merge, true).expect("kept");
+    // What was kept is taken back without them.
+    *held(&bed.brains.no_cards) = true;
+    bed.sleep.decide(deck, 1, merge, false).expect("undone");
+}
+
 /// `aSleepThatCannotBeReadKeepsItsNumberAndItsFile`: a later version's, with a word this one does not know.
 #[test]
 fn a_sleep_that_cannot_be_read_keeps_its_number_and_its_file() {
@@ -238,6 +259,49 @@ fn keeping_a_distil_writes_the_guide_and_undo_puts_it_back() {
     // Kept again, then a later sleep is not refused.
     bed.sleep.decide(deck, r.n, n, true).expect("kept again");
     assert!(bed.sleep.light(deck).is_ok(), "a later sleep is not refused");
+}
+
+/// An entry written in the guide by another hand, while a Keep or an Undo is worked out, is not lost: neither is written, and it is asked
+/// again on the guide as it is.
+#[test]
+fn a_guide_changed_while_a_decision_is_worked_out_is_not_written_over() {
+    let (bed, deck) = (bed(), "moved-deck");
+    bed.book(deck, Vec::new());
+    let guide = ai_memory::path(MemoryKind::Guide, Some(deck));
+    let write = |entries: Vec<String>| {
+        let doc = MemoryDoc { preamble: vec!["# Guide".into()], entries };
+        bed.brains.files.write(&guide, Some(&doc.render())).expect("kept");
+    };
+    let old = ["Game plan: open with the engine first.", "Game plan: lead with the engine."].map(str::to_string);
+    write(old.to_vec());
+    let made = "Game plan: open with the engine.".to_string();
+    let mut r = bed.sleep.light(deck).expect("a sleep");
+    let n = r.ops.iter().map(|o| o.n).max().unwrap_or(0) + 1;
+    r.ops.push(SleepOp {
+        why: "one thing said twice".into(),
+        guide_before: old.to_vec(),
+        guide_after: vec![made.clone()],
+        guide_forwards: Map(old.iter().map(|e| (brain_items::guide_id(e), brain_items::guide_id(&made))).collect()),
+        by: AI.into(),
+        ..SleepOp::new(n, DISTIL, Vec::new())
+    });
+    let record = sleep::write_record(&r).expect("written");
+    bed.brains.files.write(&sleep::record_path(deck, r.n), Some(&record)).expect("kept");
+    for keep in [true, false] {
+        let theirs = format!("Fears: the wind, keep: {keep}.");
+        let mut entries = bed.guide(deck);
+        entries.push(theirs.clone());
+        let (files, path) = (bed.brains.files.clone(), guide.clone());
+        let doc = MemoryDoc { preamble: vec!["# Guide".into()], entries: entries.clone() };
+        *held(&bed.brains.once_read) =
+            Some(Box::new(move || files.write(&path, Some(&doc.render())).expect("theirs is kept")));
+        let why = bed.sleep.decide(deck, r.n, n, keep).expect_err("the guide moved");
+        assert!(why.contains("nothing was written"), "{why}");
+        assert_eq!(bed.guide(deck), entries, "keep: {keep}");
+        bed.sleep.decide(deck, r.n, n, keep).expect("asked again");
+        assert!(bed.guide(deck).contains(&theirs), "keep: {keep}");
+        assert_eq!(bed.guide(deck).contains(&made), keep);
+    }
 }
 
 /// `aiProposesWithOneToolAndWritesNothing`: on the desk as a task of its own crew, and where there are no crews as it stands.

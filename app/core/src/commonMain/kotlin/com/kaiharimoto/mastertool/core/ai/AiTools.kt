@@ -450,8 +450,8 @@ object AiTools {
 
     val setSidingPlan = ToolSpec(
         "set_siding_plan",
-        "Writes a siding plan: deck_id sided against a matchup (a web deck id, or a name), for one turn, " +
-            "the cards out of the main/extra deck and in from the side deck, one entry per copy, and why. " +
+        "Writes a siding plan: deck_id sided against a matchup, for one turn: " +
+            "cards out of the main/extra deck, as many in from the side deck, and why. " +
             "Replaces that turn's plan. $CARD_WORDS",
         schema {
             string("deck_id", "The deck being sided", required = true)

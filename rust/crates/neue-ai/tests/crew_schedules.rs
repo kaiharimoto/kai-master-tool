@@ -307,3 +307,34 @@ fn a_schedule_on_a_deck_that_is_gone_is_paused() {
     room.crews.begin("s-every", &all[2].profile).expect("begun");
     assert_eq!((room.crews.studying("lamps"), room.crews.studying("ponds")), (vec!["s-lamps".to_string()], Vec::new()));
 }
+
+/// A yes kept or taken back while the file of them is held for a moment lets go of none of the others (B1423).
+#[test]
+fn a_yes_kept_beside_others_that_cannot_be_read_now_keeps_them() {
+    let room = Room::new();
+    let of = |id: &str| schedule(&room, id, None);
+    let (one, other, gone) = (of("one"), of("other"), of("gone"));
+    put(&room, &[one.clone(), other, gone.clone()], &[&one, &gone]);
+    let kept = room.crews.schedules();
+    let runs = || kept.standing().into_iter().filter(|(_, here)| *here).map(|(s, _)| s.id).collect::<Vec<_>>();
+    // Whichever look at the file is the one that is refused.
+    let at = format!("ai/{CONFIRMED_PATH}");
+    for reads in 0..4 {
+        room.root.refuse_after(&at, reads, 1);
+        let _ = kept.confirm_again("one", &|_| true);
+        room.root.refuse(&at, 0);
+        assert_eq!(runs(), ["one", "gone"], "after {reads}");
+    }
+    assert!(kept.confirm_again("other", &|_| true).expect("kept"));
+    assert_eq!(runs(), ["one", "other", "gone"]);
+    // One that is deleted takes its yes with it, or stays: brought back by a sync, it would run unasked.
+    for reads in 0..4 {
+        let all = kept.read();
+        room.root.refuse_after(&at, reads, 1);
+        let gone = kept.delete("gone").is_ok();
+        room.root.refuse(&at, 0);
+        room.put(&format!("../{PATH}"), &schedules::write(&all).expect("written"));
+        assert_eq!(runs().contains(&"gone".to_string()), !gone, "after {reads}");
+        assert!(kept.confirm_again("gone", &|_| true).expect("kept"));
+    }
+}

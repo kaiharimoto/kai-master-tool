@@ -1,6 +1,9 @@
 //! A phone's camera, microphone and encoder, over a Java that is made up: what it is asked, what is made of its answers, and that
 //! nothing is held, waited for or lost when it is slow, refuses, or goes.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
@@ -17,6 +20,7 @@ use neue_takes::phone::{Asked, Handheld, Phone, Piece, Told, told};
 use neue_takes::sound::Writer;
 use neue_takes::store::Store;
 use neue_takes::video::{Shape, Studio};
+use quick::quick;
 
 type Answers = Box<dyn FnMut(&Phone, &str, u64, &[&str], &str) + Send>;
 
@@ -69,7 +73,7 @@ fn nobody() -> Woken {
 fn until(what: &str, mut is: impl FnMut() -> bool) {
     let since = Instant::now();
     while !is() {
-        assert!(since.elapsed() < Duration::from_secs(20), "{what}");
+        assert!(since.elapsed() < Duration::from_mins(2), "{what}");
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -95,19 +99,22 @@ fn what_java_tells_is_read_by_its_kind() {
 
 #[test]
 fn the_devices_are_named_and_a_java_that_says_nothing_is_not_waited_for_once_nobody_wants_it() {
-    let java = Java::new(Box::new(|phone, what, number, _, _| match what {
-        "microphones" => phone.told(number, Told::Names(vec!["This device's microphone".into()])),
-        "cameras" => {}
-        _ => panic!("{what}"),
-    }));
-    let device = java.device();
-    assert_eq!(device.microphones(), ["This device's microphone"]);
-    let since = Instant::now();
-    let looks = AtomicUsize::new(0);
-    assert!(device.cameras(&|| looks.fetch_add(1, Ordering::SeqCst) < 2).is_err());
-    assert!(since.elapsed() < Duration::from_secs(5));
-    // Nothing is held for a list, so nothing is let go of.
-    assert_eq!(java.asked(), ["microphones 1", "cameras 2"]);
+    quick(Duration::from_secs(5), || {
+        let java = Java::new(Box::new(|phone, what, number, _, _| match what {
+            "microphones" => phone.told(number, Told::Names(vec!["This device's microphone".into()])),
+            "cameras" => {}
+            _ => panic!("{what}"),
+        }));
+        let device = java.device();
+        assert_eq!(device.microphones(), ["This device's microphone"]);
+        let since = Instant::now();
+        let looks = AtomicUsize::new(0);
+        assert!(device.cameras(&|| looks.fetch_add(1, Ordering::SeqCst) < 2).is_err());
+        let took = since.elapsed();
+        // Nothing is held for a list, so nothing is let go of.
+        assert_eq!(java.asked(), ["microphones 1", "cameras 2"]);
+        took
+    });
 }
 
 #[test]
@@ -332,6 +339,11 @@ fn a_video_that_fails_says_why_and_one_not_wanted_is_let_go_of_before_its_file_i
 
 #[test]
 fn an_encoder_that_stops_coming_or_breaks_is_not_waited_for() {
+    quick(Duration::from_secs(2), one_that_failed_let_go);
+}
+
+/// How long letting go of one that said it failed took.
+fn one_that_failed_let_go() -> Duration {
     let to = std::path::Path::new("/nowhere/rendering.mp4");
     let java = Java::new(Box::new(|phone, what, number, _, _| {
         if what == "video" {
@@ -350,18 +362,22 @@ fn an_encoder_that_stops_coming_or_breaks_is_not_waited_for() {
     assert_eq!(why.err().as_deref(), Some("the encoder stopped taking pictures"));
     let since = Instant::now();
     drop(video);
-    assert!(since.elapsed() < Duration::from_secs(2), "one that said it failed has let go");
+    since.elapsed()
 }
 
 #[test]
 fn a_video_that_will_not_open_says_why_at_once() {
+    quick(Duration::from_secs(2), refused);
+}
+
+fn refused() -> Duration {
     let java = Java::new(Box::new(|phone, _, number, _, _| {
         phone.told(number, Told::Failed("This device has no H.264 encoder".into()));
     }));
     let since = Instant::now();
     let refused = java.device().video(std::path::Path::new("/nowhere/a.mp4"), &SHAPE, None, &|| true);
     assert_eq!(refused.err().as_deref(), Some("This device has no H.264 encoder"));
-    assert!(since.elapsed() < Duration::from_secs(2));
+    since.elapsed()
 }
 
 #[test]

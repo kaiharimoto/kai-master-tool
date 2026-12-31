@@ -24,7 +24,14 @@ as_before() {
   diff "$1/before.txt" "$1/after.txt" | grep '^[<>]' | while read -r line; do say "$line"; done
   return 1
 }
-close() { pkill -f "$app/Contents/MacOS/" || true; sleep 3; }
+# Told to end, and waited for until it is gone: the Kotlin app may take 8 seconds over it, and `open` starts no second one meanwhile,
+# it brings the one that is closing to the front.
+close() {
+  pkill -f "$app/Contents/MacOS/" || true
+  for _ in $(seq 120); do pgrep -f "$app/Contents/MacOS/" > /dev/null || { sleep 1; return; }; sleep 0.5; done
+  pgrep -fl "$app/Contents/MacOS/" || true; tail -5 "$data/logs/neue.log" || true
+  fail "the app was told to end and is still there a minute later"
+}
 untried=""
 # Asked to quit as the Mac asks at a logout, a shutdown and ⌘Q: with an Apple event, which waits for the answer. "Called off" (-128)
 # would stop the logout. Kotlin up to 1.3.7 answers so (B1115). It has to go by itself then, and say in its log that it closed.
@@ -35,7 +42,7 @@ asked_to_quit() { # <kotlin|rust>
   for at in $(seq 60); do kill -0 "$pid" 2> /dev/null || break; sleep 0.5; done
   if grep -q -- '-1743' <<< "$answer"; then untried="$untried $1's app asked to quit;"; say "NOT KNOWN: this Mac lets no script ask $1's app to quit: \`$answer\`"; close; return; fi
   ! kill -0 "$pid" 2> /dev/null || fail "asked to quit, $1's app stayed open: ${answer:-it said nothing}"
-  tail -3 "$data/logs/neue.log" | grep -q ' closed' || { tail -5 "$data/logs/neue.log"; fail "asked to quit, $1's app went without saying that it closed"; }
+  tail -3 "$data/logs/neue.log" | grep -q ' closed' || { tail -5 "$data/logs/neue.log" || true; fail "asked to quit, $1's app went without saying that it closed"; }
   if ! grep -q -- '-128' <<< "$answer"; then say "Asked to quit, $1's app went, and said that it closed${answer:+ (\`$answer\`)}"
   elif [ "$1" = kotlin ] && [ "$(printf '%s\n1.3.7\n' "$old" | sort -V | tail -1)" = 1.3.7 ]; then say "Asked to quit, Kotlin $old went and answered as it is known to (B1115): \`$answer\`"
   else fail "asked to quit, $1's app called it off: $answer"; fi
@@ -138,7 +145,7 @@ marks() { touch "$work/stamp"; sleep 2; }
 kept_by() { # <whose>
   for _ in $(seq 90); do if [ "$plist" -nt "$work/stamp" ] && holds; then break; fi; sleep 1; done
   if [ ! "$plist" -nt "$work/stamp" ] || ! holds; then
-    ls -la "$HOME/Library/LaunchAgents"; tail -20 "$data/logs/neue.log"
+    ls -la "$HOME/Library/LaunchAgents"; tail -20 "$data/logs/neue.log" || true
     fail "Keep Neue running was not registered by $1"
   fi
   [ "$(ls "$HOME/Library/LaunchAgents" | grep -ci neue)" = 1 ] || fail "more than one agent: $(ls "$HOME/Library/LaunchAgents")"

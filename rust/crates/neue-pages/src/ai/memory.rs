@@ -80,7 +80,7 @@ const BESIDE: f32 = 600.0;
 /// It is there and does not read.
 pub(super) fn on_disk(root: &DataRoot, path: &str) -> Result<Option<String>, String> {
     let name = place(path);
-    if !root.file_path(&name).is_ok_and(|at| at.exists()) {
+    if root.is_none(&name) {
         return Ok(None);
     }
     let bytes = root.read(&name).map_err(|why| why.to_string())?;
@@ -125,22 +125,40 @@ pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, te
     let now = on_disk(root, path)?;
     // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
     if !is_entries(path) && now.is_some() && now.as_deref() != loaded {
-        return Err("it was changed since you opened it. Copy your words, open it again and put them in".into());
+        return Err(CHANGED.into());
+    }
+    // What stands above the entries, as most of the voice does, is one piece of writing too.
+    let alone = |now: &str| {
+        let (was, now, mine) = (above(loaded.unwrap_or_default()), above(now), above(text));
+        was != now && now != mine && mine != was
+    };
+    if is_entries(path) && now.as_deref().is_some_and(alone) {
+        return Err(CHANGED.into());
     }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
 
-/// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
-/// Kotlin's lets it go when the file was written meanwhile.
+/// What is said where the file was changed meanwhile and the two cannot be laid together.
+const CHANGED: &str = "it was changed since you opened it. Copy your words, open it again and put them in";
+
+/// What a memory file says above its first entry.
+fn above(text: &str) -> Vec<String> {
+    ai_memory::parse(text).preamble
+}
+
+/// `laid(loaded, now, text)`: `MemoryReview.merge`, and what stands above the first entry as the person left it where they changed
+/// that, and else as it is now.
 pub(super) fn merged(loaded: Option<&str>, now: Option<&str>, text: &str) -> String {
     let next = memory_review::merge(loaded, now, text);
-    let above = |text: &str| ai_memory::parse(text).preamble;
-    if now == loaded || above(loaded.unwrap_or_default()) == above(text) {
+    if now == loaded {
         return next;
     }
-    MemoryDoc { preamble: above(text), entries: ai_memory::parse(&next).entries }.render()
+    let same = above(loaded.unwrap_or_default()) == above(text);
+    let preamble = above(now.filter(|_| same).unwrap_or(text));
+    let doc = ai_memory::parse(&next);
+    if doc.preamble == preamble { next } else { MemoryDoc { preamble, ..doc }.render() }
 }
 
 /// A deck's name, from the builder and the library's `names`.
@@ -177,6 +195,9 @@ pub(super) fn called(app: &App, names: &HashMap<String, String>, path: &str) -> 
         // The guide a person reads, beside what Ai has noted of the same deck.
         Some(("guides", name)) if name.ends_with(BOOK) => {
             format!("{} \u{b7} the player's guide", deck(name.strip_suffix(BOOK).unwrap_or(name)))
+        }
+        Some(("playbooks", name)) if name.strip_suffix(".json").is_some() => {
+            format!("{} \u{b7} its playbook", deck(name.strip_suffix(".json").unwrap_or(name)))
         }
         Some(("decks" | "guides" | "brain", name)) => deck(name),
         Some(("skills", name)) => name.split('/').next().unwrap_or(name).to_string(),
@@ -767,6 +788,7 @@ impl Dialog for Forgetting {
             FORGET => {
                 let left = forget_everything(app);
                 let name = app.assistant();
+                // `forgotWords(name, left)`.
                 let said = match left {
                     0 => format!("{name} forgot everything"),
                     1 => format!("{name} forgot everything but one file, which would not go"),
@@ -790,6 +812,7 @@ fn forget_everything(app: &mut App) -> usize {
     if let Some(engine) = super::crews::engine(app) {
         engine.forget();
     }
+    super::review::forgotten(app);
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
     let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
@@ -803,7 +826,7 @@ fn forget_everything(app: &mut App) -> usize {
     // The other versions sync put aside of Ai's own files hold what they held.
     left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
     // One that is not there is no longer kept: it went with the file it was to be, or never was.
-    let gone = |file: &String| root.file_path(file).is_ok_and(|at| !at.exists());
+    let gone = |file: &String| root.is_none(file);
     left + files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count()
 }
 

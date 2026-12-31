@@ -639,6 +639,31 @@ fn a_judge_cut_off_has_read_nothing() {
     }
 }
 
+/// A trial whose plan is held for a moment is there: no other is made under its name (B1421).
+#[test]
+fn a_trial_that_cannot_be_read_now_is_not_made_again() {
+    let (given, was) = (fixture("trials.json"), fixture("played.json"));
+    let cards = CardIndex::build(was["cards"].as_array().expect("cards").iter().map(card).collect());
+    let given = &given["scenes"][0];
+    let played = scene(given);
+    let mut w = opens(&cards, &played);
+    let steps = given["steps"].as_array().expect("steps");
+    let done =
+        |w: &mut Window, step: &Value| does(w, &cards, &played, step).filter(|said| !said.starts_with("refused"));
+    let make =
+        steps.iter().find(|step| done(&mut w, step).is_some() && asked(step) == "make").expect("a trial that is made");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let at = format!("{}/{}", LabPaths::FOLDER, LabPaths::plan(make["make"]["id"].as_str().expect("its name")));
+    let was = root.read(&at).expect("its plan");
+    root.refuse(&at, u32::MAX);
+    let mut again = make.clone();
+    again["make"]["why"] = "another".into();
+    let said = does(&mut w, &cards, &played, &again).expect("why not");
+    assert!(said.starts_with("refused") && said.contains("could not be read"), "{said}");
+    root.refuse(&at, 0);
+    assert_eq!(root.read(&at).expect("its plan"), was);
+}
+
 /// Never two of Ai's at once: no trial begins while Test scores run.
 #[test]
 fn no_trial_begins_beside_test_scores() {

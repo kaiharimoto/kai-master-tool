@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.atWork
 import com.kaiharimoto.neue.builder.BuilderScripts
 import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
@@ -101,7 +102,7 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
         val until = System.currentTimeMillis() + 20_000
         while (still < 6 && System.currentTimeMillis() < until) {
             test.waitForIdle()
-            val busy = Thread.getAllStackTraces().keys.any { it.name.startsWith("DefaultDispatcher-worker") && it.state == Thread.State.RUNNABLE && it.stackTrace.firstOrNull()?.methodName != "park" }
+            val busy = runBlocking { atWork() }
             still = if (busy) 0 else still + 1
             Thread.sleep(2)
         }

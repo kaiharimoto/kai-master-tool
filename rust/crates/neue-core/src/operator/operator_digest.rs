@@ -111,9 +111,9 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
     ran(&mut out, d, &runs);
     ended(&mut out, d);
     decided(&mut out, d);
-    // A campaign with too many drafts held for the person starts nothing that asks a model until some are reviewed.
+    // A campaign with many drafts held for the person; it goes on meanwhile.
     if !d.reviews.is_empty() {
-        let _ = writeln!(out, "Paused for review: {}. [ai/swarm/]", named(&d.reviews));
+        let _ = writeln!(out, "Waiting for review: {}. [ai/swarm/]", named(&d.reviews));
     }
     refused(&mut out, d, &calls);
     channel(&mut out, d, &calls);

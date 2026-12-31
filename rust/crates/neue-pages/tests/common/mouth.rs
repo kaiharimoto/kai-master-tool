@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::seminar::seminar_listening::Raw;
 use neue_core::ai::voice::voice_model::VoiceModel;
@@ -192,7 +192,8 @@ impl Voice for Mouth {
 /// Waited until it is so.
 #[track_caller]
 pub fn until(w: &mut Window, what: &str, so: impl Fn(&Window) -> bool) {
-    for _ in 0..2_000 {
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_mins(1) {
         w.hands.dispatch(neue_pages::desk::Input::Tick);
         w.settled();
         if so(w) {

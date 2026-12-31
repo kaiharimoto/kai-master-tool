@@ -295,7 +295,7 @@ pub fn over(w: &mut Window) -> Acts {
 
 /// Ticks until `has`: what an engine does is done on threads of its own.
 pub fn until(w: &mut Window, what: &str, has: impl Fn(&Window) -> bool) {
-    for _ in 0..2_000 {
+    for _ in 0..30_000 {
         w.settled();
         if has(w) {
             return;

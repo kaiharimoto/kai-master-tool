@@ -12,6 +12,7 @@ use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits::Draft;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::kotlin;
+use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::WebEntry;
 use neue_profile::DataRoot;
@@ -72,6 +73,13 @@ pub fn open_print(window: &Wishes, deck: &str) -> String {
     let of = deck.to_string();
     let prints = window.does(move |app| brain::prints_now(app, &of)).unwrap_or_default();
     prints.into_iter().next().unwrap_or_default()
+}
+
+/// The print of a deck as it is saved now, or as it is open; empty where it cannot be read, or the window closed.
+#[must_use]
+pub fn deck_print(window: &Wishes, deck: &str) -> String {
+    let of = deck.to_string();
+    window.does(move |app| learn::deck_print(app, &of)).unwrap_or_default()
 }
 
 /// What a deck's entries are measured and followed with, taken from the window.
@@ -199,6 +207,19 @@ pub fn web(window: &Wishes, deck: &str) -> Vec<WebDeck> {
 pub fn deck_name(window: &Wishes, deck: &str) -> Option<String> {
     let of = deck.to_string();
     window.does(move |app| learn::known_name(app, &of))?
+}
+
+/// A deck as it is kept: the builder's while it is open there, else the library's.
+#[must_use]
+pub fn deck(window: &Wishes, id: &str) -> Option<Deck> {
+    let id = id.to_string();
+    window.does(move |app| learn::deck_of(app, &id).ok().flatten())?
+}
+
+/// Every card there is; none where the window has closed.
+#[must_use]
+pub fn cards(window: &Wishes) -> Arc<CardIndex> {
+    window.does(|app| Arc::clone(&app.builder.cards)).unwrap_or_default()
 }
 
 /// Whether the library has no such deck; one that cannot be read, or a window that has closed, is not taken for gone.

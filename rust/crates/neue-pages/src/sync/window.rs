@@ -13,12 +13,19 @@ use neue_store::{decks, prefs};
 
 use super::memory;
 use crate::ai::AiState;
+use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
+use crate::present::holder::Presentations;
 use crate::shell::App;
 use crate::webs::Webs;
+use crate::world::Worlds;
 
 /// `NeueSyncLocal.WEBS`.
 pub(super) const WEBS: &str = "webs/";
+/// `NeueSyncLocal.REPLAYS`.
+const REPLAYS: &str = "duel/replays/";
+/// What the World's editor writes in: its own folders, and that of the written effects.
+const EDITED: [&str; 2] = ["world/", "effects/"];
 /// `NeueSyncLocal.PREP`.
 pub(super) const PREP: &str = "prefs/prep.json";
 /// `SyncedPrefs.PATH` and `SyncedPrefs.FORMAT_PATH`.
@@ -274,10 +281,32 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     Ok(put)
 }
 
-/// Whether the conversation `file`, gone on with on another device, may take its place here: it is on screen from this moment where it
-/// is the one there. Not while Ai works in it.
-pub(super) fn talk(app: &mut App, file: &str, text: &str) -> bool {
-    app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text))
+/// The name of a document right in `folder`, where `path` is one.
+fn document<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
+    path.strip_prefix(folder)?.strip_suffix(".json").filter(|name| !name.contains('/'))
+}
+
+/// `standsOpen(path)`: whether `path` is of a kind that may stand open here: the screen holds what the file does, and writes all of
+/// it back.
+pub(super) fn stands_open(path: &str) -> bool {
+    ["ai/sessions/", "present/", REPLAYS].iter().chain(&EDITED).any(|folder| path.starts_with(folder))
+}
+
+/// `openHere(path, bytes)`: what came for `path` put on screen where that is what is open there, so that the next change is made to it
+/// and not written over it (B1380). False while the screen holds what its file does not: it waits.
+pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
+    if let Some(file) = document(path, "ai/sessions/") {
+        return app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
+    }
+    if let Some(id) = document(path, "present/") {
+        let held = app.held::<Presentations>().is_some();
+        return !held || app.with(|present: &mut Presentations, _| present.came_elsewhere(id, text));
+    }
+    if let Some(id) = document(path, REPLAYS) {
+        return app.held::<Duels>().is_none() || app.with(|duels: &mut Duels, _| duels.replay_came(id, text));
+    }
+    let edited = EDITED.iter().any(|folder| path.starts_with(folder)) && app.held::<Worlds>().is_some();
+    !edited || app.with(|worlds: &mut Worlds, _| worlds.came_elsewhere(path, text))
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices

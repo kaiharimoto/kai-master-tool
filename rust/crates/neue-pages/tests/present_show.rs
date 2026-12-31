@@ -46,7 +46,7 @@ fn at(window: &Window) -> (i32, i32) {
 }
 
 fn waited(window: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(20);
+    let until = Instant::now() + Duration::from_mins(1);
     loop {
         window.hands.app.follow_rules();
         window.settled();

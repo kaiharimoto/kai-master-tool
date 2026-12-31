@@ -48,7 +48,7 @@ class RemoteDesk(private val ai: AiState) {
             schedules = crews.schedules.list.map { s ->
                 RemoteFeed.Sched(s.id, s.brief, Schedules.rhythmWords(s.everyMinutes), s.paused, crews.schedules.runsHere(s), Schedules.print(s), schedule = s)
             },
-            profiles = profiles.map { RemoteFeed.Profile(it, lastMinutes(ai)[it] ?: START_MINUTES) },
+            profiles = profiles.map { RemoteFeed.Profile(it, CrewForm.minutesFor(it, lastMinutes(ai)[it])) },
             door = if (RemoteDoor.doorEnd != null) DoorThrottle.url(ai.h.neue.prefs.lounge.address).orEmpty() else "",
             deck = ai.h.builder.deckId.orEmpty(),
             deckName = if (ai.h.builder.deckId == null) "" else ai.h.builder.deckName,
@@ -96,7 +96,8 @@ class RemoteDesk(private val ai: AiState) {
             if (m.reply == RemoteMessages.YES) "Allowed." else "Not allowed."
         }
         is RemoteMessage.Stop -> {
-            if (m.task.isBlank()) ai.crews.stop(m.conversation) else ai.crews.cancel(m.conversation, m.task)
+            // On the window's thread: the panel's own run is ended there, and its state and what waits to be saved are touched there alone.
+            withContext(Dispatchers.Main) { if (m.task.isBlank()) ai.stopCrew(m.conversation) else ai.crews.cancel(m.conversation, m.task) }
             "Stopping."
         }
         is RemoteMessage.Start -> {
@@ -206,9 +207,6 @@ class RemoteDesk(private val ai: AiState) {
     companion object {
         /** Said to a phone while the desk's assistant is off. */
         const val AI_OFF = "Ai is off on the desk: turn it on there, then try again."
-
-        /** A preset's default on the phone when the desk never started it. */
-        const val START_MINUTES = 30
 
         /** The minutes the person last gave each preset at the desk: the phone's defaults. This desk's alone. */
         const val LAST_MINUTES = "run/start-minutes.json"

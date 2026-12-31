@@ -41,8 +41,8 @@ pub(super) trait Window {
         Ok(decks.iter().map(|_| None).collect())
     }
     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
-    /// Whether the conversation of this name may be written over with this ([`window::talk`]).
-    fn talk(&self, file: &str, text: &str) -> Result<bool, SyncError>;
+    /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
+    fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// The library's mark (`memory.rs`).
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
@@ -105,7 +105,7 @@ pub(super) fn is_here(root: &DataRoot, library: &neue_store::Database, path: &st
     if let Some(id) = path.strip_prefix(WEBS).and_then(|name| name.strip_suffix(".json")) {
         return neue_store::prefs::webs(library).map_or(true, |webs| webs.value.by_id(Some(id)).is_some());
     }
-    place(path, cfg!(windows)).is_none_or(|at| root.stamp(&at).is_ok())
+    place(path, cfg!(windows)).is_none_or(|at| !root.is_none(&at))
 }
 
 /// What came in this sync, by the word its screens go by (`changed`).
@@ -130,6 +130,8 @@ pub(super) struct Items<'a> {
     pub agrees: RefCell<Option<memory::Over>>,
     /// The deletions that a sync that ended early wrote down, and may not have done.
     pub undone: RefCell<Vec<Undone>>,
+    /// The times of this device's lists that earlier syncs put into the store and may not have ended after ([`memory::lists`]).
+    pub lists: RefCell<String>,
     /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
     passed: RefCell<HashSet<String>>,
     /// The folders as the sync began with them.
@@ -160,7 +162,7 @@ impl<'a> Items<'a> {
         Ok(Self {
             window,
             root: root.clone(),
-            seen: RefCell::new(SeenTimes::read(root, Rc::clone(&clock))),
+            seen: RefCell::new(SeenTimes::read(root, Rc::clone(&clock))?),
             shelf: RefCell::new(Shelf::read(root)?),
             version: version.to_string(),
             changed: RefCell::default(),
@@ -169,6 +171,7 @@ impl<'a> Items<'a> {
             art: Cell::default(),
             agrees: RefCell::default(),
             undone: RefCell::default(),
+            lists: RefCell::default(),
             passed: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
@@ -241,7 +244,8 @@ impl<'a> Items<'a> {
                 out.insert(path, item);
             }
         }
-        if self.stores.borrow().as_ref().is_some_and(|stores| !stores.stand(&self.root)) {
+        let stand = self.stores.borrow().as_ref().map_or(Ok(true), |stores| stores.stand(&self.root));
+        if !stand.map_err(SyncError::Said)? {
             return Err(SyncError::said("A folder on this device changed while it was read. Sync again."));
         }
         Ok(out)
@@ -467,7 +471,7 @@ impl<'a> Items<'a> {
             // One whose name differs only in capitals from a file here, on a disk that has one file for both, or is a folder's with
             // files in it, is kept aside: what is here is neither written over nor taken away.
             Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
-            // A conversation Ai works in here waits on the shelf, and is looked at again by the next sync.
+            // What is changed here and not written yet waits on the shelf, and is looked at again by the next sync.
             Some(at) if !self.may_take(path, &at, bytes, was)? => Ok(Routed::Unread),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
@@ -505,16 +509,17 @@ impl<'a> Items<'a> {
         here
     }
 
-    /// Whether what came may take the place of the file `at`: a conversation is asked for, but where its file is not the one the sync
-    /// found, which [`Self::file`] says.
+    /// Whether what came may take the place of the file `at`: what may stand open is asked for, but where its file is not the one the
+    /// sync found, which [`Self::file`] says.
     fn may_take(&self, path: &str, at: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<bool, SyncError> {
-        let name = path.strip_prefix("ai/sessions/").and_then(|name| name.strip_suffix(".json"));
-        let (Some(name), Some(bytes)) = (name.filter(|name| !name.contains('/')), bytes) else { return Ok(true) };
+        // A picture or a sound is nothing anybody writes in.
+        let text = bytes.and_then(|bytes| std::str::from_utf8(bytes).ok());
+        let Some(text) = text.filter(|_| window::stands_open(path)) else { return Ok(true) };
         let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
         if now.as_deref() != was {
             return Ok(true);
         }
-        self.window.talk(name, &String::from_utf8_lossy(bytes))
+        self.window.open_here(path, text)
     }
 
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
@@ -548,7 +553,8 @@ impl<'a> Items<'a> {
         moved: &str,
     ) -> Result<Put, SyncError> {
         let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
-        let there = self.root.size(at).is_ok();
+        // One that is there and cannot be looked at now is read, which says so.
+        let there = !self.root.is_none(at);
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
         let gone_on = || {
             // One rewritten with the length and the time it had is read again by the next, or it would stop each.
@@ -567,7 +573,7 @@ impl<'a> Items<'a> {
             // Asked again once the new one is on the disk, which takes a moment: what is written here meanwhile stays.
             let same = || {
                 let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
-                now.as_deref() == was && (now.is_some() || self.root.size(at).is_err())
+                now.as_deref() == was && (now.is_some() || self.root.is_none(at))
             };
             if !self.together.borrow_mut().write_if(at, bytes, same).map_err(unwritten)? {
                 return Err(gone_on());
@@ -777,7 +783,7 @@ impl SyncLocal for Items<'_> {
     }
 
     fn published(&self, at: i64) -> bool {
-        memory::published(&self.root, at)
+        memory::published(&self.lists.borrow(), at)
     }
 
     fn took(&self, path: &str, version: &Version) {
