@@ -115,11 +115,12 @@ pub fn read(app: &mut App, deck: &str) -> Vec<String> {
     said
 }
 
-/// The proofs of `p` that are asked again: none where one cannot be by the app alone, or is a number of Ai's code, which only a
-/// new run of an admitted package makes stand.
+/// The proofs of `p` that are asked again: none where one cannot be by the app alone, is a number of Ai's code, which only a
+/// new run of an admitted package makes stand, or was found to be only put into a sum, which asking again does not mend.
 fn asked_again(p: &Proven) -> Option<Vec<&Proof>> {
     let alone = |x: &Proof| x.deck.is_empty() || evidence::RERUNNABLE.contains(&x.tool.as_str());
-    let whole = p.status == Status::Stale && p.proofs.iter().all(|x| alone(x) && x.code.is_empty());
+    let known = p.note == ledger::PUT_INTO_A_SUM;
+    let whole = p.status == Status::Stale && !known && p.proofs.iter().all(|x| alone(x) && x.code.is_empty());
     whole.then(|| p.proofs.iter().filter(|x| !x.deck.is_empty()).collect())
 }
 
@@ -228,8 +229,8 @@ fn judged(p: &Proven, again: &[String], print: &str, now: i64) -> Proven {
     // Kept before a sum's own numbers were told from its answer: it proved what was only put into it.
     let whole: Vec<String> = bare.iter().map(|x| x.excerpt.clone()).collect();
     if numbers::unsourced(&p.entry, &sources, &whole).is_empty() {
-        let note = "the number was put into a sum, which does not work it out".to_string();
-        return Proven { status: Status::Contradicted, checked_at: now, note, ..p.clone() };
+        let note = ledger::PUT_INTO_A_SUM.to_string();
+        return Proven { status: Status::Stale, checked_at: now, note, ..p.clone() };
     }
     let line = |said: &String| {
         let line = said.lines().find(|l| !numbers::values(l, false).is_empty()).unwrap_or_default();

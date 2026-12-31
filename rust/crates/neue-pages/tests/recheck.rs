@@ -197,10 +197,13 @@ fn a_number_put_into_a_sum_loses_its_mark_when_it_is_asked_again() {
     recheck::read(&mut w.hands.app, DECK);
     settled(&mut w);
     let now = of(&w, &entry("one"));
-    assert_eq!(now.status, Status::Contradicted, "{now:?}");
-    assert_eq!(now.note, "the number was put into a sum, which does not work it out");
+    assert_eq!((now.status, &*now.note), (Status::Stale, ledger::PUT_INTO_A_SUM), "nothing says it is wrong: {now:?}");
+    let worn = recheck::read(&mut w.hands.app, DECK);
+    let told = "[stale: the number was only put into a sum, which does not work it out \u{2014} compute it before relying on it]";
+    assert!(worn.iter().any(|e| *e == format!("{} {told}", entry("one"))), "{worn:?}");
+    assert!(!recheck::under_way(&w.hands.app), "what asking again does not mend is not asked at each reading");
     assert_eq!(of(&w, &entry("two")).status, Status::Checked);
-    assert_eq!(of(&w, &entry("three")).status, Status::Contradicted, "a sum cut short holds no answer");
+    assert_eq!(of(&w, &entry("three")).note, ledger::PUT_INTO_A_SUM, "a sum cut short holds no answer");
     assert_eq!(of(&w, "I win 61.7% of games."), all[3], "what is not asked again stands");
 }
 
