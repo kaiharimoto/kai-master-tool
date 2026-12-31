@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 84.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 87.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -110,6 +110,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1491** At the first start *Next* says nothing to somebody who hears the app, at any of its steps
 - **B1492** (Rust alone) In a dialog with a field, Tab on to its buttons is silent
 - **B1493** (Rust alone) A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does
+- **B1494** The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing…
+- **B1495** (Rust alone) Ai World's words draw no small picture of a card before its name, where the old app does
+- **B1496** For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a…
 
 *In tests, CI and tools*
 
@@ -1082,6 +1085,9 @@ These need odd input, or are only words.
 | B1491 | At the first start *Next* says nothing to somebody who hears the app, at any of its steps: what is asked now is not told. | `StartSteps`; `neue-pages/src/start` | Open in both. After the switch (r713) |
 | B1492 | In a dialog with a field, Tab on to its buttons is silent: *Cancel* and *Add* go unheard. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
 | B1493 | A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does. | `neue-pages/src/pages/settings` | Open in Rust; the first half in Kotlin not looked at. After the switch (r713) |
+| B1494 | The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing says so | what a swarm writes, and the list of what waits | Open in both. Being mended for after the switch |
+| B1495 | Ai World's words draw no small picture of a card before its name, where the old app does | Ai World | Open in Rust alone. After the switch |
+| B1496 | For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a new web opens without a word | Format, the settings | Open in both. Mended for after the switch |
 
 ## In tests, CI and tools
 
