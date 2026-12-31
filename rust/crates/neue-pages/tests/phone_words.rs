@@ -98,3 +98,43 @@ fn the_world_s_tables_are_read_on_a_phone() {
     said_whole("world", "library-evidence-phone", &["Checked", "Stale", "Quoted", "Estimate", " 2026"]);
     said_whole("world", "app-matchups-phone", &["Against", "Games", "Rate", "range", "Their card", "Made-up"]);
 }
+
+/// What `page`'s scene shows on a tablet lying down, with letters twice their size.
+fn on_a_tablet(page: &str, name: &str) -> Scene {
+    let shots = shots_of(page);
+    let mut scene = shots.iter().find(|shot| shot.name == name).expect("the shot").scene();
+    let w = &mut scene.framed;
+    (w.size, w.density, w.app.font_scale) = ((1280, 780), 1.0, 2.0);
+    w.app.builder.form = Form::Tablet;
+    w.app.update_settings(|s| s.ai.enabled = true);
+    settle(w);
+    settle(w);
+    scene
+}
+
+/// B1567: the last of what is offered on an empty desktop stood across the taskbar's words on a tablet with large letters.
+#[test]
+fn an_empty_desktop_s_ways_stand_over_the_taskbar() {
+    for name in ["none", "fresh-tablet"] {
+        let placed = on_a_tablet("world", name).framed.lay_out();
+        let bar = placed.whole("world:apps").expect("the taskbar")[1];
+        for i in 0..3 {
+            let way = placed.whole(&format!("world:suggest:{i}")).expect("what is offered");
+            assert!(way[3] <= bar + 0.5, "{name}: way {i} ends at {}, and the taskbar begins at {bar}", way[3]);
+        }
+    }
+}
+
+/// B1567: the last word of the log's head was "C\u{2026}" there.
+#[test]
+fn the_log_s_head_says_its_words_whole_on_a_tablet() {
+    let placed = on_a_tablet("duel", "ai-seat").framed.lay_out();
+    let cut = placed.cut_words();
+    assert!(!cut.iter().any(|one| ["Combos", "Thinking", "Catch up"].contains(&one.as_str())), "{cut:?}");
+    let combos = placed.whole("duel:combos").expect("Combos");
+    assert!(combos[2] <= 1280.0 && combos[2] - combos[0] > 100.0, "{combos:?}");
+    // The way to answer a chain had no room beside the way not to.
+    let placed = on_a_tablet("duel", "ai-foot").framed.lay_out();
+    let respond = placed.whole("duel:log:respond").expect("Respond");
+    assert!(respond[2] <= 1280.0 && respond[2] - respond[0] > 60.0, "{respond:?}");
+}
