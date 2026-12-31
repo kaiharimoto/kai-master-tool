@@ -44,7 +44,7 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
     nothing (a number of eleven digits is no `Int` anyway, and the like). No fault in the code. `compat` is Kotlin's tests alone: in Rust
     it is `neue-store/tests/old_shapes.rs`, with no lines of its own to plant a mistake in.
 - **Android's half is held to the linter** (`b627efc2ea`): clean for arm64, but for `Runs::report`, which r710a-sync has mended on its own tip.
-- **B1580, kai's own: built** (`c7a06236d4`), hunt/pages reads. A card's English picture takes the Japanese one's place under the same address.
+- **B1580, kai's own: built** (`c7a06236d4`, with `50fdf75279` for what hunt/pages found), hunt/pages reads. A card's English picture takes the Japanese one's place under the same address.
   - Their server says when a picture last changed and answers 304 to a question by that word (three requests by hand, 31 December). Its
     copies may be 31 days old (`max-age=2678400`).
   - Which: `art_again::due`, by the card's `tcgDate`, when the file was kept and when it was last asked about. From 28 days before
