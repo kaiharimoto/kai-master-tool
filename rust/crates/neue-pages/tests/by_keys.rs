@@ -8,6 +8,7 @@ use neue_pages_common as common;
 use common::ai;
 use common::decks::shots_of;
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::reader::{Does, Said, What};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -118,6 +119,12 @@ fn a_deck_is_changed() {
             }
             w.key("up");
         }
+        assert_eq!(w.among().as_deref(), Some("Made-up Chisel"));
+        // Nothing of it is told while something is open over it.
+        w.0.hands.app.run(DeskAction::Help);
+        w.0.settled();
+        assert_eq!(w.among(), None);
+        w.key("escape");
         assert_eq!(w.among().as_deref(), Some("Made-up Chisel"));
         let cards = w.cards();
         w.key("enter");
