@@ -60,7 +60,7 @@ fn a_second_plan_is_said_and_counts_nowhere() {
     let (mut w, ids, name) = two_plans();
     let me = w.deck(&ids[0]);
     let c = w.hands.app.with(|webs: &mut Webs, app| webs.coverage(app, &me));
-    assert_eq!(c.second, [name.clone()]);
+    assert_eq!(c.second, std::slice::from_ref(&name));
     let of = |card: CardId| c.cards.iter().find(|s| s.card == card).expect("a side card");
     assert_eq!((of(me.entry.deck.side[0]).needed, &of(me.entry.deck.side[0]).against[..]), (0, &[][..]));
     assert_eq!(of(me.entry.deck.side[1]).against, [name.clone(), "Somebody else".to_string()]);
