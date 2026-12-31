@@ -89,13 +89,18 @@ fn past(w: &[String], at: usize, names: &[String], words: fn(&str) -> Vec<String
     ends.max()
 }
 
-/// Whether what follows a card, from `end` on, tells of a play and moves nothing between games: a graveyard, or what it is done with or before,
-/// which is no game. `plain`: nothing says that a card of the side deck comes in for it.
-fn of_play(w: &[String], end: usize, plain: bool) -> bool {
+/// Whether a card that ends at `end` is moved to or from a graveyard: "from the graveyard", "in your GY".
+fn buried(w: &[String], end: usize) -> bool {
     let is = |i: usize, of: &[&str]| w.get(i).is_some_and(|w| of.contains(&w.as_str()));
-    (end..w.len()).any(|i| is(i, &["graveyard", "graveyards", "gy"]))
-        || plain && is(end, &["with"]) && is(end + 1, &["the"])
-        || plain && is(end, &["before"]) && !is(end + 1, &["game", "games", "duel", "round", "siding"])
+    let at = end + 1 + usize::from(is(end + 1, &["the", "your"]));
+    is(end, &["from", "in"]) && is(at, &["graveyard", "graveyards", "gy"])
+}
+
+/// Whether what follows a card, from `end` on, tells of a play and moves nothing between games: what it is done with or before, which is no game.
+fn of_play(w: &[String], end: usize) -> bool {
+    let is = |i: usize, of: &[&str]| w.get(i).is_some_and(|w| of.contains(&w.as_str()));
+    is(end, &["with"]) && is(end + 1, &["the"])
+        || is(end, &["before"]) && !is(end + 1, &["game", "games", "duel", "round", "siding"])
 }
 
 /// Whether `w` at `i` says what others side, and not what the reader does.
@@ -103,11 +108,11 @@ pub(super) fn of_others(w: &[String], i: usize) -> bool {
     i.checked_sub(1).is_some_and(|i| OTHERS.contains(&w[i].as_str()))
 }
 
-/// Whether a card of the side deck comes in for what goes out, somewhere after `from`: "for 1 Card", "for the Card".
-fn beside(w: &[String], from: usize, side: &[String], words: fn(&str) -> Vec<String>) -> bool {
-    (from..w.len()).filter(|i| w[*i] == "for").any(|i| {
+/// Where the words after a card of the side deck begin that comes in for what goes out, somewhere after `from`: "for 1 Card", "for the Card".
+fn beside(w: &[String], from: usize, side: &[String], words: fn(&str) -> Vec<String>) -> Option<usize> {
+    (from..w.len()).filter(|i| w[*i] == "for").find_map(|i| {
         let at = counted(w, i + 1).unwrap_or(i + 1 + usize::from(w.get(i + 1).is_some_and(|w| w == "a" || w == "the")));
-        card(w, at, side, words)
+        past(w, at, side, words)
     })
 }
 
@@ -132,8 +137,11 @@ pub(super) fn moved(text: &str, of: Moves<'_>, words: fn(&str) -> Vec<String>) -
             let barred = of_others(&w, i) || w[i.saturating_sub(4)..i].iter().any(|b| NEVER.contains(&b.as_str()));
             // "Cut" and "board" are said of a list alone.
             let told = play || w[i] == "bring";
-            let plays = |end: usize| of_play(&w, end, told && !beside(&w, from, of.side, words));
-            let plain = || w[..i].iter().all(|w| PLAIN.contains(&w.as_str())) || beside(&w, from, of.side, words);
+            let other = beside(&w, from, of.side, words);
+            let plays = |end: usize| {
+                told && (buried(&w, end) || other.map_or_else(|| of_play(&w, end), |other| buried(&w, other)))
+            };
+            let plain = || w[..i].iter().all(|w| PLAIN.contains(&w.as_str())) || other.is_some();
             let end = counted(&w, from).and_then(|at| past(&w, at, names, words));
             !barred && end.is_some_and(|end| !plays(end)) && (!play || plain())
         })

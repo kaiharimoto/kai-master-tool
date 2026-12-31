@@ -58,6 +58,11 @@ fn a_plan_in_another_wording_is_not_let_past() {
         "Cut 2 Ferry with the slow build across",
         "Take out 2 Made-up Loom with the slow build across, for 2 Made-up Bell",
         "Swap 2 Ferry for 2 Made-up Bell before the next round",
+        "Cut 2 Ferry since your graveyard is empty",
+        "Cut 2 Ferry in the graveyard mirror",
+        "Take out 2 Made-up Loom because the graveyard is empty",
+        "Board out 3 Ferry, the graveyard is shut off",
+        "Bring in 2 Made-up Bell to shut the graveyard",
     ] {
         let said = why(body);
         assert!(said.as_ref().is_some_and(|w| w.contains("Going first, out: 2 Card Name")), "{body}: {said:?}");
@@ -126,6 +131,8 @@ fn what_is_true_is_not_sent_back() {
         "Take out 1 Made-up Loom with the Ferry",
         "Take out both Made-up Looms before the Battle Phase",
         "Swap 1 Ferry for the Made-up Bell in the graveyard",
+        "Swap 1 Ferry in your graveyard for the Made-up Bell",
+        "Take out 1 Ferry in the GY",
     ] {
         assert_eq!(why(body), None, "{body}");
     }
