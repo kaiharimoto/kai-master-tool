@@ -115,11 +115,21 @@ Kept answers and pictures move with each: after the patch they are written again
   the pages' kept scripts (`*_asked`, `tools`), and every `*_shots` and `frame` (usability/practice writes the pictures under `fixtures/ui`, once).
 - **Never run here**: Windows, the Mac, Android.
 
-**The lanes that move, and why.** New tools and rows: ai-catalogue, ai-tiers, crew-claims, crew-review, operator-tools, operator-inbox, operator-decisions, swarm-campaign,
-settings-catalogue, ai-words. A check's new words: ai-brain, ai-line-check, ai-playbook, ai-sleep. A title on one line: swarm-measure, ai-playbook. The same line twice
-is refused: swarm-keep. IMPROVEMENTS 5: ai-evidence. 13: crew-words. LATER 37: ai-session. The feedback line: ai-predict, operator-digest. Three exchanges that
-moved nothing: operator-channel, operator-lock. 128: swarm-rate. The referee: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-series,
-match-table, search-ladder, search-ratings, search-versions, search-worlds.
+**The lanes that move, and why**: 52 of 407, 2,626 cases of 71,714. Each kind of change was read.
+
+- **New tools and rows** (126 to 133, 27): ai-catalogue, ai-tiers in part, ai-words, crew-claims, crew-review, operator-inbox, operator-tools, swarm-campaign, settings-catalogue,
+  desk-shortcuts and desk-menu-bar (Present's mute, a chord more in each table), guide-writer and lab-book (`restore_chapter`).
+- **What a run proves is a line's steps and its board, never its words**: ai-brain, ai-line-check, ai-playbook, ai-sleep. So a line whose prose alone was changed keeps its check there, and its
+  prose stands under *Told, and not run*.
+- **A chapter that would lose something is written only where that is meant** (IMPROVEMENTS 17): six cases of guide-writer.
+- **The same line twice is refused**: swarm-keep. **A title is one line**: swarm-measure, ai-playbook.
+- **The words of a refused number** (IMPROVEMENTS 5): ai-evidence, guide-writer, lab-book, swarm-keep. **What a question hands on** (13): crew-words. **An answer that broke off** (LATER 37): ai-session.
+- ***The owner* or *the host* for a name, and the places in Settings as they are called now** (107, B950): ai-predict, ai-tiers, crew-schedules, duel-host, harness-lab, lounge-gate,
+  lounge-rules, match-prompt, operator-decisions, operator-digest, operator-door, operator-keep, operator-lock, operator-reach, operator-scripts, site-publish, sync-cloud.
+- **Fewer or other words to Ai**: ai-prompt, ai-skills. **Exchanges that moved nothing are what is counted, not all of them**: operator-channel, operator-lock.
+- **What Heavy Swarm works on** (128): swarm-rate.
+- **The referee**: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-table, search-ladder, search-versions, search-worlds, by the very counts its author
+  wrote down; in match-series and search-ratings the pairing of the games asked with alone.
 
 **The scripts of the pages that move, and why.** What the Rust app answers now is written by it and says so in its first line; it is never the reference's.
 
