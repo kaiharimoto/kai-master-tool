@@ -1543,6 +1543,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "gone_on",
         "taking a lesson's change back asks it, by changes, which book-review asks",
     ),
+    (
+        "ai/report/book/book_writer.rs",
+        "lost",
+        "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
@@ -3898,6 +3903,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    ("ai/report/book/chapter_past.rs", "chapter_past", "../neue-core/tests/guide_rewrite.rs"),
+    ("ai/report/book/chapter_past.rs", "ChapterPast", "../neue-core/tests/guide_rewrite.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

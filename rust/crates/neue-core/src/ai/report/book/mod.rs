@@ -29,6 +29,7 @@ pub mod book_suggestions;
 pub mod book_upgrade;
 pub mod book_visuals;
 pub mod book_writer;
+pub mod chapter_past;
 pub mod engine_layout;
 pub mod glossary_symbols;
 pub mod guide_book;

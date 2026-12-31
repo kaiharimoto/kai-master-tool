@@ -22,7 +22,7 @@ use neue_core::ai::playbook::playbook;
 use neue_core::ai::predict::predictions;
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::remote::remote_devices;
-use neue_core::ai::report::book::{book_notes, book_suggestions, guide_book};
+use neue_core::ai::report::book::{book_notes, book_suggestions, chapter_past, guide_book};
 use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::keep::{draft, keep_journal};
@@ -89,6 +89,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/guides/*.book.json", Whole, |t| guide_book::write(&guide_book::read(Some(t))?).ok()),
     ("ai/guides/*.notes.json", Whole, |t| book_notes::write(&book_notes::read(Some(t))).ok()),
     ("ai/guides/*.suggestions.json", Whole, |t| book_suggestions::write(&book_suggestions::read(Some(t))).ok()),
+    ("ai/chapters/*.json", Whole, |t| chapter_past::write(&chapter_past::read(Some(t))?).ok()),
     ("ai/reports/*.json", Whole, |t| session_report::write(&session_report::read(Some(t))).ok()),
     ("ai/evidence/*.json", Whole, |t| ledger::write(&ledger::read(Some(t))).ok()),
     ("ai/playbooks/*.json", Whole, |t| playbook::write(&playbook::read(Some(t), "")?).ok()),

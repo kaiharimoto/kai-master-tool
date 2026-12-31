@@ -31,6 +31,7 @@ use neue_core::ai::remote::remote_devices::RemoteDevice;
 use neue_core::ai::remote::{remote_feed, remote_messages};
 use neue_core::ai::report::book::book_notes::Mark;
 use neue_core::ai::report::book::book_suggestions::{Pass, Suggestion};
+use neue_core::ai::report::book::chapter_past::ChapterPast;
 use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
 use neue_core::ai::report::book::review_record::ReviewRecord;
@@ -126,6 +127,7 @@ pub const FILES: &[(&str, Make)] = &[
         )
     }),
     ("ai/guides/*.suggestions.json", |m| parts(m, &[("passes", of::<Vec<Pass>>), ("items", of::<Vec<Suggestion>>)])),
+    ("ai/chapters/*.json", of::<ChapterPast>),
     ("ai/reports/*.json", of::<Vec<SessionReport>>),
     ("ai/evidence/*.json", of::<Vec<Proven>>),
     ("ai/playbooks/*.json", of::<Playbook>),
