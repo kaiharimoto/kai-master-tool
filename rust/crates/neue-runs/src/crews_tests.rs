@@ -227,7 +227,7 @@ impl Room {
     }
 
     /// What is called `name` pressed, as the pointer presses it.
-    fn press(&mut self, name: &str) {
+    pub fn press(&mut self, name: &str) {
         let r = self.until(name, |room| room.host.lay_out()?.placed.press_at(name));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));

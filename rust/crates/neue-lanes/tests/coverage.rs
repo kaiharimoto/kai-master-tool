@@ -3708,6 +3708,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
     ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
+    ("ai/agent_loop.rs", "ended_by_hand", "ended_there and unanswered::words ask it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character

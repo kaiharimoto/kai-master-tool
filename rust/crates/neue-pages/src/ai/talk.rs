@@ -42,6 +42,8 @@ pub(super) const OPTION: &str = "ai:option:";
 pub(super) const OWN: &str = "ai:own";
 pub(super) const ANSWER: &str = "ai:answer";
 pub(super) const FIX: &str = "ai:fix";
+/// The question the app ended on asked again, or the answer it ended in gone on with.
+pub(super) const ASK_AGAIN: &str = "ai:ask-again";
 /// What something to ask first begins with, then its place.
 pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
@@ -72,7 +74,7 @@ const FOLDED: usize = 2;
 enum Item<'a> {
     Row(usize, &'a Entry),
     /// What is said under a question the app ended before it was answered.
-    Unanswered(&'static str),
+    Unanswered(&'static str, bool),
     Thinking,
     Plan,
     /// The agents it started.
@@ -269,7 +271,10 @@ impl Talk<'_> {
 
     /// `unanswered(ai)`: what is said under a question the app ended before it was answered (LATER 36): never while Ai works, with a card
     /// of its own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
-    fn unanswered(&self) -> Option<&'static str> {
+    ///
+    /// Beside it stands the press that has the answer after all, where the panel's connection is the one it was asked on: on another, what is
+    /// said begins another conversation, and the words say what to do.
+    fn unanswered(&self) -> Option<(&'static str, bool)> {
         let ai = self.ai;
         let session = ai.session()?;
         if ai.running() || ai.asks.is_some() || ai.problem.is_some() || !ai.queue.is_empty() {
@@ -277,7 +282,7 @@ impl Talk<'_> {
         }
         let words = unanswered::words(&session.turns, &session.mode, ai.opened_at)?;
         let carried = self.crew().is_some_and(|crew| crew.carries_on());
-        (!carried && !self.elsewhere(session)).then_some(words)
+        (!carried && !self.elsewhere(session)).then(|| (words, ai.is_on_its_own(self.app)))
     }
 
     /// Whether another device wrote `session` last, and may still be at work on the answer. The disk is asked once, and again as a sync
@@ -298,7 +303,7 @@ impl Talk<'_> {
     fn items(&self) -> Vec<Item<'_>> {
         let (ai, live) = (self.ai, &self.ai.live);
         let mut out: Vec<Item<'_>> = ai.rows().iter().enumerate().map(|(i, row)| Item::Row(i, row)).collect();
-        out.extend(self.unanswered().map(Item::Unanswered));
+        out.extend(self.unanswered().map(|(words, can)| Item::Unanswered(words, can)));
         if !kotlin::is_blank(&live.reasoning) {
             out.push(Item::Thinking);
         }
@@ -378,7 +383,17 @@ impl Talk<'_> {
         let (kit, ai) = (self.kit(), self.ai);
         match *item {
             Item::Row(i, row) => self.row(i, row),
-            Item::Unanswered(words) => kit.words(words, true, false),
+            Item::Unanswered(words, can) => {
+                let broke = words == unanswered::BROKE_OFF;
+                if !can {
+                    let how =
+                        if broke { "Say \u{201c}go on\u{201d} to have the rest." } else { "Send it again to ask." };
+                    return kit.words(&format!("{words} {how}"), true, false);
+                }
+                let press = if broke { "Go on" } else { "Ask again" };
+                let press = self.action(press, ASK_AGAIN.into(), ActionStyle::default());
+                self.apart(self.unit(2), vec![kit.words(words, true, false), press.outside(vec![kit.flush_start()])])
+            }
             Item::Thinking => self.thought(&ai.live.reasoning, "live", true),
             Item::Plan => self.plan(),
             Item::Crew => self.crew().map_or_else(Node::space, |crew| crew.draw()),
