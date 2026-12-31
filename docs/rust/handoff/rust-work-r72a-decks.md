@@ -15,7 +15,11 @@
    a mouse on a tablet should look at the pointer (`NeueActivity.points`).
 8. **`rust-android.yml` fell on the joined tree at its lint**: `Runs::report` in `neue-runs/src/crews.rs` is called by the desk alone and wants the
    `cfg` its neighbours have. Left to r710a-sync.
-9. Not run: the whole of `parity`, and `neue-pages` beyond `duel_dice`, `duel_shots`, `every_press`, `screen_reader`, `every_picture`, `lab`.
+9. **Every small mistake in neue-core's `deck`, `search` and `library`**: 2,837 planted, the lanes let 293 through, and `neue-core/tests/deck_edges.rs` takes 93 of
+   them (a deck of exactly sixty, one that costs exactly its Genesys cap, a card with no release data, …). The code was right each time. The other 200 I read by their lines:
+   shortcuts for speed, a first or last of a list that holds each thing once, a word a letter short that matches the same, and a few names of no weight.
+   For the pages, `tools/mistakes/pages.py build … --tests a,b` builds only the tests named: the whole crate's filled this disk.
+10. Not run: the whole of `parity`, and `neue-pages` beyond `duel_dice`, `duel_shots`, `every_press`, `screen_reader`, `every_picture`, `lab`.
 
 # R7.9a, the guide's reader (`rust-work/r72a-decks`)
 
