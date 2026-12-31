@@ -20,6 +20,24 @@
     return what(ends.signal).finally(() => clearTimeout(clock));
   };
 
+  // One whose length is its own matter is given up once nothing of it has come for `ms`: over a line that died a browser waits for
+  // minutes, and says nothing. `counts` is told how long each part is.
+  const flows = (ms, path, counts) => {
+    const ends = new AbortController();
+    let clock = 0;
+    // Only while something is waited for: a phone that is slow to take what came is no line that died.
+    const waits = what => { clock = setTimeout(() => ends.abort(), ms); return what.finally(() => clearTimeout(clock)); };
+    return waits(fetch(path, { signal: ends.signal })).then(answer => {
+      if (!answer.ok || !answer.body || typeof ReadableStream !== 'function') return answer;
+      const reads = answer.body.getReader();
+      const body = new ReadableStream({
+        pull: to => waits(reads.read()).then(({ done, value }) => { if (done) to.close(); else { if (counts) counts(value.length); to.enqueue(value); } }),
+        cancel: why => reads.cancel(why),
+      });
+      return new Response(body, { status: answer.status, headers: answer.headers });
+    });
+  };
+
   const stop = why => {
     ended = true; window.stopped = true;
     loading.textContent = why;
@@ -57,7 +75,8 @@
     while (fetching < 6 && pictures.length) {
       const id = pictures.shift(); fetching++;
       // What is had, nothing where there is none, and in how many seconds where it may be had in a while: the door is busy, or did not answer.
-      fetch(`/art/s/${id}.jpg`).then(r => r.ok ? r.arrayBuffer() : r.status >= 500 ? Number(r.headers.get('Retry-After')) || 0 : new ArrayBuffer(0)).catch(() => 0)
+      // Six that never answer are all a browser asks of one door at a time, and nothing else would be asked of it.
+      within(30000, signal => fetch(`/art/s/${id}.jpg`, { signal }).then(r => r.ok ? r.arrayBuffer() : r.status >= 500 ? Number(r.headers.get('Retry-After')) || 0 : new ArrayBuffer(0))).catch(() => 0)
         .then(bytes => { fetching--; if (typeof bytes === 'number') tell({ is: 'later', id, after: bytes }); else gives(id, new Uint8Array(bytes)); next(); });
     }
   };
@@ -82,14 +101,14 @@
     mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
   const does = {
-    me: () => fetch('/api/me').then(r => [r.status, r.headers.get('X-Lounge-Known') === '1']).catch(() => [0, false])
+    me: () => within(20000, signal => fetch('/api/me', { signal }).then(r => [r.status, r.headers.get('X-Lounge-Known') === '1'])).catch(() => [0, false])
       .then(([status, known]) => tell({ is: 'me', status, known })),
     // Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
-    remember: a => { fetch('/api/keep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body }).catch(() => {}); },
+    remember: a => { within(20000, signal => fetch('/api/keep', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })).catch(() => {}); },
     // A line that hangs gives the button back too.
     enter: a => within(20000, signal => fetch('/api/enter', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
       .then(async r => [r.status, await r.text()])).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
-    cards: () => fetch('/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
+    cards: () => flows(30000, '/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
       .then(bytes => gives(0, new Uint8Array(bytes))),
     open,
     send: a => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(a.text); },
@@ -262,19 +281,11 @@
   // How much of the page is here. The door sends it packed, so its whole length is written into the page as it is built.
   const whole = Number(document.body.dataset.long) || 0;
   let here = 0, shown = -1;
+  const TRIES = 5;
   const comes = long => {
     here += long;
     const part = Math.min(100, Math.floor(100 * here / whole));
     if (whole && part !== shown && !ended) { shown = part; loading.textContent = part < 100 ? `The Lounge is loading, ${part} %` : 'The Lounge is starting'; }
-  };
-  const counted = answer => {
-    if (!answer.ok || !answer.body || typeof ReadableStream !== 'function') return answer;
-    const reads = answer.body.getReader();
-    const body = new ReadableStream({
-      pull: to => reads.read().then(({ done, value }) => { if (done) to.close(); else { comes(value.length); to.enqueue(value); } }),
-      cancel: why => reads.cancel(why),
-    });
-    return new Response(body, { status: answer.status, headers: answer.headers });
   };
   window.Module = {
     onAbort: () => { if (!guest) fails(); },
@@ -286,8 +297,17 @@
         ? WebAssembly.instantiateStreaming(answer, imports) : whole(answer);
       // What a phone with too little free says, in every engine's own words.
       const little = e => e instanceof RangeError || /memory/i.test(String(e));
-      // Nor is a browser that cannot read it as it comes: it is asked for once more, uncounted, and read whole.
-      fetch('guest.wasm').then(came).then(counted).then(reads).catch(e => { if (little(e)) throw e; return fetch('guest.wasm').then(came).then(whole); })
+      // Nor is a browser that cannot read it as it comes, or a line that went meanwhile: it is asked for again, a few times, and read whole.
+      const asked = tries => {
+        here = 0;
+        return flows(30000, 'guest.wasm', comes).then(came).then(tries === TRIES ? reads : whole).catch(e => {
+          if (little(e) || tries === 1 || (tries < TRIES && e instanceof WebAssembly.CompileError)) throw e;
+          loading.textContent = 'The line to the host was lost. Asking for the Lounge again';
+          shown = -1;
+          return new Promise(done => setTimeout(done, 3000)).then(() => asked(tries - 1));
+        });
+      };
+      asked(TRIES)
         .then(made => takes(made.instance, made.module)).catch(e => {
           console.error(e);
           if (little(e)) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
