@@ -171,6 +171,8 @@ hunt/platform: B1586 at `49badce110`, with the sync's merge; tests alone `7e2752
 
 **21:36 UTC.** Critic A yes to *Your site*'s question (`99fd244554` with `a6cd01a364`: kai's 30) and to `45bf6ab0a0` (B1633). It reads r68a's mended trial next, then usability's `02ed336058` and `2c3d0bc9fa`.
 
+**21:42 UTC.** usability's branch is whole at `2c3d0bc9fa` (its kept answers and pictures alone and last; the code ends at `c262604576`). Reviewer A reads `c18435f61b` (the cover puts down a held card: 19's mend), `a9a6d81e89`, `50cc0f76a0`, `c262604576`; critic A reads `753208ebcf` (no typed key waits), `7f5b406c8d` (B1591), `73520bc281`, `027c8590b5`, `02ed336058`, `2c3d0bc9fa`. The Lounge's page is 4,560,702 bytes with it. Clippy for Android stops there at `report` in neue-runs, mended on r710a-sync since.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
