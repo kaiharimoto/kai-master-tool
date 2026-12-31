@@ -144,9 +144,11 @@ impl<'p, 'a> Deck<'p, 'a> {
         let last = self.slides.len() - 1;
         self.paint_on(last, d, x, top);
         for (tag, a) in d.tags() {
+            let (page, area) = (self.slides[last].page, (x + a.x, top + a.top, a.w, a.h));
             if let Some(id) = tag.strip_prefix("chapter:") {
-                let area = (x + a.x, top + a.top, a.w, a.h);
-                self.links.push((self.slides[last].page, area, id.to_string()));
+                self.links.push((page, area, id.to_string()));
+            } else if let Some((url, _)) = tag.strip_prefix(book_flow::WEB).and_then(|web| web.split_once(' ')) {
+                self.press.pdf.draw_on(page).web(area, url);
             }
         }
     }
@@ -268,7 +270,7 @@ impl<'p, 'a> Deck<'p, 'a> {
         for item in &laid.items {
             match item.block {
                 None if titled && item.id == s.id => {}
-                Some(Block::Text(b)) if noted(&b.text) => {}
+                Some(Block::Text(b)) if noted(&b.text) && b.links.is_empty() => {}
                 Some(Block::Line(b)) => {
                     if !stripped.contains(&b) {
                         stripped.push(b);
