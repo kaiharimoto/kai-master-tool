@@ -17,6 +17,7 @@ use neue_core::duel::state::PileKind;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::Look;
+use neue_pages::above::{self, Above};
 use neue_pages::builder::Form;
 use neue_pages::chessy::pictures::Pictures;
 use neue_pages::chessy::stage;
@@ -264,8 +265,13 @@ struct Tried {
     kit: Kit,
     placed: Placed,
     ground: WindowGround,
+    above: Option<Above>,
     surface: Surface,
+    /// Where what changed is painted, before it is put in `surface`.
+    sheet: Surface,
     time: i64,
+    /// How many frames were painted in part, of how many.
+    parted: (u32, u32),
 }
 
 impl Tried {
@@ -282,6 +288,7 @@ impl Tried {
             }
             self.placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
             let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
+            self.above = None;
             if !self.framed.shell.settle(&mut self.framed.app, &drawn) {
                 break;
             }
@@ -294,11 +301,32 @@ impl Tried {
     }
 
     fn paints(&mut self) {
-        let app = &self.framed.app;
+        let (app, size) = (&self.framed.app, self.framed.size);
+        let (kit, lights) = (&self.kit, app.faces.lights());
         let material = (app.look().0 == Look::Material).then(|| &app.settings().material);
-        app.faces.lights().paints(self.surface.canvas());
-        self.ground.paint(self.surface.canvas(), &self.kit, material, self.framed.size, &mut self.placed);
-        app.faces.lights().settle();
+        let of = (&self.framed.shell, app);
+        self.parted.1 += 1;
+        // `WHOLE`: as it was before a part of a page could be painted.
+        let boxes = above::changed(&mut self.ground, &mut self.above, (kit, material), of, &self.placed, size)
+            .filter(|_| std::env::var("WHOLE").is_err());
+        if let Some(boxes) = boxes {
+            self.parted.0 += 1;
+            lights.paints_in(&boxes);
+            self.ground.paint_in(self.sheet.canvas(), kit, &mut self.placed, &boxes);
+            lights.painted_in();
+            above::draw(self.sheet.canvas(), kit, of, &self.placed, size);
+            for one in boxes {
+                let info = self.sheet.image_info().with_dimensions(one.size());
+                let mut pixels = vec![0; info.compute_min_byte_size()];
+                self.sheet.read_pixels(&info, &mut pixels, info.min_row_bytes(), (one.left, one.top));
+                let _ = self.surface.canvas().write_pixels(&info, &pixels, info.min_row_bytes(), (one.left, one.top));
+            }
+        } else {
+            lights.paints(self.surface.canvas());
+            self.ground.paint_again(self.surface.canvas(), kit, &mut self.placed);
+            above::draw(self.surface.canvas(), kit, of, &self.placed, size);
+        }
+        lights.settle();
     }
 }
 
@@ -336,7 +364,10 @@ fn what_is_slowest_on_each_page() {
             let begun = Instant::now();
             let placed = framed.shell.lay_out(&kit, &framed.app, size.0, size.1);
             let laid = ms(begun.elapsed());
-            let mut tried = Tried { framed, kit, placed, ground: WindowGround::default(), surface, time: 1_000_000 };
+            let sheet = surfaces::raster_n32_premul(size).expect("a sheet");
+            let ground = WindowGround::default();
+            let (above, parted) = (None, (0, 0));
+            let mut tried = Tried { framed, kit, placed, ground, above, surface, sheet, time: 1_000_000, parted };
             tried.paints();
             let first = ms(begun.elapsed());
             let begun = Instant::now();
@@ -382,11 +413,12 @@ fn what_is_slowest_on_each_page() {
                     }
                 }
             }
+            let parted = format!("{} of {} in part", tried.parted.0, tried.parted.1);
             moves.sort_by(f64::total_cmp);
             let slow = moves.get(moves.len() * 9 / 10).copied().unwrap_or_default();
             let list = lists.into_iter().fold(0.0, f64::max);
             println!(
-                "TRIED {name} first {first:.1} laid {laid:.1} again {again:.1} moves {slow:.1} middle {:.1} lists {list:.1}",
+                "TRIED {name} first {first:.1} laid {laid:.1} again {again:.1} moves {slow:.1} middle {:.1} lists {list:.1} {parted}",
                 middle(moves)
             );
         }
