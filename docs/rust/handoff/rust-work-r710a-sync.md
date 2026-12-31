@@ -1,7 +1,7 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Third version, 31 December, 08:10 UTC.** Every piece that had its reader's yes by 07:54 lies on this branch, in EARLY's order, and the lead's line is in it
-(`8a531d49b4`, the base of the whole runs). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
+**Third version, 31 December, 10:15 UTC.** Every piece that had its reader's yes by 09:41 lies on this branch, in EARLY's order, and the lead's line is in it
+(`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
 ## What lies on it
@@ -43,13 +43,15 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 31 | usability's words of the setup (`055025a56b`, `097e10c7e4`) | 76cddc8186 |
 | 32 | r62-book's `332a98f831` and `b0bd7f3a06`; hunt/platform's tests of the storage | 141eed5b90 |
 | 33 | hunt/duel's `0228a768f6`; r68a's four on its own LATER 55 and 56; hunt/ai's `561cb6c484`, with which B1494 is whole | 1a62c607db |
+| 34 | hunt/duel's `876619ba39` and `7f97334a91`; the lead's line at `fc173d07f9` (`fe96de9932`); r76b's painting in part, points 1 to 6 | f31261c231 |
+| 35 | A report of the night that said *cut off* of a run just ended | the commit after it |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
 **Waits for its reader or for kai**, by hash: B477 (above); hunt/platform's `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`;
-hunt/ai's `ad285024f6`; r76b's point 6 (`97e7f45ae0`, `45325fb61b`).
+hunt/ai's `ad285024f6`; r67c's `0bc77630ed`.
 
 **kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
 a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
