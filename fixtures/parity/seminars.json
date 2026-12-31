@@ -232,5 +232,21 @@
 {"name":"source 230","input":{"op":"source","source":"seminar:s1@-1:02"},"expect":["s1","-58000","seminar:s1@00:00"]},
 {"name":"source 231","input":{"op":"source","source":"seminar:s1@01:02 "},"expect":null},
 {"name":"source 232","input":{"op":"source","source":"seminar:s9@1:01:01"},"expect":["s9","3661000","seminar:s9@1:01:01"]},
-{"name":"constants 233","input":{"op":"constants"},"expect":["page","deck-opened","deck-edit","card-opened","card-selected","groups","duel-new","opening-hand","duel-move","duel-note","replay","mark","pause","resume","where","seminars","seminar-audio",".timeline.json","seminar:","peak","The app closed here","none","partial","done","1","20000","5000","2000","3","40","12000","16000","16000","100","20000","28000","0.004"]}
+{"name":"constants 233","input":{"op":"constants"},"expect":["page","deck-opened","deck-edit","card-opened","card-selected","groups","duel-new","opening-hand","duel-move","duel-note","replay","mark","pause","resume","where","seminars","seminar-audio",".timeline.json","seminar:","peak","The app closed here","none","partial","done","1","20000","5000","2000","3","40","12000","16000","16000","100","20000","28000","0.004"]},
+{"name":"invented 234","input":{"op":"invented","text":"Thanks for watching!"},"expect":true},
+{"name":"invented 235","input":{"op":"invented","text":"Thanks for watching! Thanks for watching! Thanks for"},"expect":true},
+{"name":"invented 236","input":{"op":"invented","text":"a a a a a…"},"expect":true},
+{"name":"invented 237","input":{"op":"invented","text":"aaaa"},"expect":true},
+{"name":"invented 238","input":{"op":"invented","text":"a a"},"expect":false},
+{"name":"invented 239","input":{"op":"invented","text":"A AAA!"},"expect":true},
+{"name":"invented 240","input":{"op":"invented","text":"So, three copies."},"expect":false},
+{"name":"invented 241","input":{"op":"invented","text":"thank you"},"expect":true},
+{"name":"invented 242","input":{"op":"invented","text":"Three lanterns, because they are the engine."},"expect":false},
+{"name":"invented 243","input":{"op":"invented","text":"ありがとう"},"expect":false},
+{"name":"invented 244","input":{"op":"invented","text":"ああああ"},"expect":false},
+{"name":"invented 245","input":{"op":"invented","text":"é"},"expect":false},
+{"name":"invented 246","input":{"op":"invented","text":""},"expect":true},
+{"name":"invented 247","input":{"op":"invented","text":"111 111"},"expect":false},
+{"name":"invented 248","input":{"op":"invented","text":"Three Three Three"},"expect":false},
+{"name":"invented 249","input":{"op":"invented","text":"Subtitles by somebody"},"expect":true}
 ]}
