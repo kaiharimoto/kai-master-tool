@@ -4351,16 +4351,20 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     }
     let (own, port): (Vec<_>, Vec<_>) =
         port.into_iter().partition(|(file, _)| OWN.iter().any(|(named, _, _)| named == file));
+    // All of it at once: one gap hides no other.
+    let mut all = String::new();
     for one in own {
         let named: Vec<(&str, &str)> =
             OWN.iter().filter(|(file, _, _)| *file == one.0).map(|(file, path, _)| (*file, *path)).collect();
         let test = OWN.iter().find(|(file, _, _)| *file == one.0).expect("named").2;
         let asked = fs::read_to_string(here.join(test)).expect("the test of what is Rust's own");
         let wrong = unasked(&[one], &[], &asked, &named, &[]);
-        assert!(wrong.is_empty(), "\nof {test}:\n{}\n", wrong.join("\n"));
+        if !wrong.is_empty() {
+            all += &format!("\nof {test}:\n{}\n", wrong.join("\n"));
+        }
     }
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
-    assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
+    assert!(all.is_empty() && wrong.is_empty(), "{all}\n{}\n", wrong.join("\n"));
 
     // And the scan saw the port: a scan that read nothing would agree with everything.
     let seen: usize = port.iter().map(|(_, text)| offered(&shipped(&tokens(text))).len()).sum();

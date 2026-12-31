@@ -1678,3 +1678,10 @@ fn a_week_without_a_tap_is_said_and_holds_nothing_back() {
         assert!(!said.contains("A14") && !said.contains("hold the loop") && !said.contains("is held to"), "{said}");
     }
 }
+
+/// A press over a kind of thing says how many it shows, by the page's own word for one and for more.
+#[test]
+fn so_many_of_a_thing_is_said_by_its_own_word() {
+    assert_eq!([1, 0, 3].map(|n| telling::some(n, "unit")), ["1 piece of work", "0 pieces of work", "3 pieces of work"]);
+    assert_eq!([1, 2].map(|n| telling::some(n, "a later version's")), ["1 other thing", "2 other things"]);
+}
