@@ -153,6 +153,9 @@ impl WorldDesk {
         self.desk = desk_codec::decode(text.as_deref());
         self.kept =
             text.as_deref().is_none_or(|t| kotlin::is_blank(t) || matches!(json::parse(t), Ok(Element::Object(_))));
+        // One that is there and gives no word at this moment is no empty one: the next save would take its place (B1103).
+        let unread = text.is_none() && !files.is_none(&at);
+        self.kept &= !unread;
         let aside = text.as_deref().filter(|_| self.kept).map_or(Ok(()), |there| {
             let count = |root: &json::Object, key: &str| match root.get(key) {
                 Some(Element::Array(items)) => items.len(),
@@ -172,6 +175,12 @@ impl WorldDesk {
         self.arriving = None;
         self.history = TerminalHistory::new(&[]);
         self.refresh_apps();
+        if unread {
+            return Some(format!(
+                "The desk in {at} could not be read just now: it is left as it is, and this one is not kept. Open the world \
+                 again in a moment."
+            ));
+        }
         if !self.kept {
             return Some(format!(
                 "The desk in {at} cannot be read by this version: it is left as it is, and this one is not kept."
