@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 66.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 68.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -92,6 +92,8 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1465** (Rust alone) On a tablet or a phone a finger held on a control does not show what it is called
 - **B1470** In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off
 - **B1471** (Rust alone) In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight
+- **B1473** (Rust alone) A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode
+- **B1474** Safari, on iPhone and Mac, deletes what the Lounge's page kept once a friend has not come for seven days
 
 *In tests, CI and tools*
 
@@ -1046,6 +1048,8 @@ These need odd input, or are only words.
 | B1465 | On a tablet or a phone a finger held on a control does not show what it is called. In Kotlin its words stand clear of the finger until a second and a half after the lift, which presses nothing. By reading. | `neue-android`, `neue-pages/src/shell/pointer.rs`; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks |
 | B1470 | In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off. | `neue-pages/src/pages/duel/online.rs`; `duel/DuelOnline.kt` | Open in both. Small. After the switch (r712): four pictures of `duel` move with it |
 | B1471 | In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight. | the first setup in `neue-pages/src/start.rs` | Open in Rust alone, by r712's reading. Small. Mended at `cd176a4f35` on rust-work/r712, for after the switch |
+| B1473 | A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode: the page uses a word their browser has not. By reading. | `page.js`, `AbortSignal.timeout`; `index.html` lets Safari 15.2 in | Open in Rust alone. After the switch (r712) |
+| B1474 | Safari, on iPhone and Mac, deletes what the Lounge's page kept once a friend has not come for seven days: they are somebody new, and the decks they left here are out of their reach. By WebKit's own words, not tried. | The page's token, in the browser's own store | Open in both. After the switch (r712), its form first |
 
 ## In tests, CI and tools
 
@@ -1065,6 +1069,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| Where the cards' originals are on the disk, *Export* in Present could give up after ten seconds with "Some slide artwork did not load", and Ai's look at a slide come without its picture (B1472): both waited for a card's small picture as well, which nobody asks for once the original is drawn. And where the small ones were here, what was written out could be drawn from them alone, softer than on screen. Kotlin waits for whichever it draws, the original first. | `neue-pages/src/present/stand.rs`, `faces.rs` (`sharpens`), `pages/present/export.rs`; `present_out.rs`, `an_export_waits_for_no_small_picture_where_the_originals_are_here`, `an_export_is_drawn_from_the_originals` | 31 December, Rust alone |
 | Present kept each slide's picture for as long as its presentation was the same. A card's picture that came, was sharpened or was changed for another artwork since then did not show on it until the presentation was edited, or the app opened again (B1459). `Stands::forget` was to do it, and nothing called it. Kotlin draws the cards anew by itself. | `neue-pages/src/present/stand.rs` (`Worn`), `faces.rs` (`print`); `present_page.rs`, `a_slide_shows_the_picture_its_cards_have_now` | 31 December, Rust alone |
 | When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. (B1458) | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | 31 December, Rust alone |
 | A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place. (B1456) | `neue-ai/src/crews/outside.rs`, `neue-pages/src/sync/` | 31 December, Rust alone |

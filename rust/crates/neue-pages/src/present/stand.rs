@@ -62,6 +62,8 @@ pub struct Cards<'a> {
     pub arts: &'a [(i32, i32)],
     /// Whether anything it asked for is still on its way.
     pub waiting: Cell<bool>,
+    /// Whether a card was drawn from less than it will be: a wider decode of its original is on its way.
+    pub sharpens: Cell<bool>,
     /// The cards drawn since a picture was begun, each with what it was drawn with.
     drew: RefCell<Vec<Drew>>,
     /// The camera's newest picture, and whether it is mirrored, where it stands live in its zone.
@@ -112,7 +114,8 @@ impl<'a> Cards<'a> {
     /// For the slides of `p`, nothing asked for yet.
     pub fn new(kit: &'a Kit, app: &'a App, present: &'a Presentations, place: Place, p: &'a Presentation) -> Self {
         let arts = p.deck.as_ref().map_or(&[][..], |deck| &deck.arts.0);
-        Cards { kit, app, present, place, arts, waiting: Cell::new(false), drew: RefCell::default(), live: None }
+        let (waiting, sharpens) = (Cell::new(false), Cell::new(false));
+        Cards { kit, app, present, place, arts, waiting, sharpens, drew: RefCell::default(), live: None }
     }
 }
 
@@ -156,11 +159,16 @@ impl Shows for Cards<'_> {
         let print = printed(self.arts, id);
         let worn = self.app.faces.worn(print);
         self.drew.borrow_mut().push((print, self.app.faces.print(print)));
-        if !self.app.faces.has(worn) && !self.app.faces.failed(worn) {
+        let faces = &self.app.faces;
+        // Its original, or its small picture: with the one here nobody asks for the other (`ArtWaits.kt`).
+        if !faces.has(worn) && !faces.has_sharp(worn) && !faces.failed(worn) {
             self.waiting.set(true);
         }
         let corner = self.app.builder.listed(card);
-        face(canvas, (self.kit, &self.app.faces), (card, corner), (self.arts, self.place), (width, height));
+        face(canvas, (self.kit, faces), (card, corner), (self.arts, self.place), (width, height));
+        if faces.sharpens(worn) {
+            self.sharpens.set(true);
+        }
     }
 }
 
@@ -341,6 +349,7 @@ fn recorded(
     };
     let mut recorder = PictureRecorder::new();
     cards.waiting.set(false);
+    cards.sharpens.set(false);
     cards.drew.borrow_mut().clear();
     cards.present.stands.paints.set(cards.present.stands.paints.get() + 1);
     paint(recorder.begin_recording(skia_safe::Rect::from_wh(size.0 as f32, size.1 as f32), false), &view);

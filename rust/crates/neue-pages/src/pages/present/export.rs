@@ -230,7 +230,9 @@ impl Dialog for Exporting {
         let mut lines = Vec::new();
         let small = (room, stand::high(room));
         lines.push(marks::edged(kit, stand::shrunk(&picture, export.kind.size(), small), small, false));
-        if export.pressing.is_none() && !cards.waiting.get() {
+        // From its cards' originals, as sharp as it is large; past the wait, from what there is.
+        let whole = !cards.sharpens.get() || app.time - export.since >= PATIENCE;
+        if export.pressing.is_none() && !cards.waiting.get() && whole {
             *export.drawn.borrow_mut() = Some(picture);
         } else {
             export.waited.set(app.time);
