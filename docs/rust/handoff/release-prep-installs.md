@@ -399,3 +399,6 @@ app: it copies first, and says that it is the new Neue. Over a 1.90.n that was o
 - *A Mac*: the bundle is put in place whole. *Linux*: the package of one name. Neither asks what was there.
 - *Android*: 1.5.n, 1.90.n and 2.0.0 have the codes 1105nn, 1190nn and 120000, one key and one id, so each goes over the last, and none back.
 - *Whoever is offered it*: 2.0.0 stands on both of the Kotlin app's tracks, which 1.90.n asks too. 1.90.n itself stands on none, so no app is offered it.
+
+For later, by reviewer C: the person's own download clears every other installer out of `updates/`, the way back that Claude's update keeps among them, also while that is at work. Kotlin downloads the person's to the system's temporary
+folder, so the two never meet there. It takes both at once, and then an update that has to go back.

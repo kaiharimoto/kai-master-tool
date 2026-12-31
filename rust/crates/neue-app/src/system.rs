@@ -293,7 +293,7 @@ impl System for Desk {
 
     fn install(&mut self, file: &Path) -> Result<Installs, String> {
         if launch::a_script_waits() {
-            return Err("an update or a restart is already under way".to_string());
+            return Err(launch::UNDER_WAY.to_string());
         }
         match self.launch.as_ref().map(|launch| launch.update(file)) {
             Some(Ok(())) => {
@@ -301,6 +301,8 @@ impl System for Desk {
                 crashes::event(&format!("closing for the person's own update: {name}"));
                 return Ok(Installs::ByItself);
             }
+            // One begun since the look above.
+            Some(Err(why)) if why == launch::UNDER_WAY => return Err(why),
             // By hand it may go all the same: the folder it is in may be another user's to write to.
             Some(Err(why)) => crashes::event(&format!("the update could not be put over this app by itself: {why}")),
             None => {}
