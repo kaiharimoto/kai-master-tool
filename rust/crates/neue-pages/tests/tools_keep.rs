@@ -13,6 +13,7 @@ use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
 use neue_pages::backups;
 use neue_pages::field;
+use neue_pages::library;
 use neue_pages::shell::PageId;
 use neue_pages::tools::{Caller, Host, apply_proposal};
 use neue_pages::webs::Webs;
@@ -274,4 +275,9 @@ fn a_list_read_from_the_site_says_so_in_a_web_too() {
     let into = |webs: &mut Webs, app: &mut neue_pages::shell::App| webs.add_from_library(app, &web, &own);
     let copied = w.hands.app.with(into).expect("added");
     assert!(w.deck(&copied).entry.notes.starts_with(came), "{:?}", w.deck(&copied).entry.notes);
+    // Each begins with a version of what came, which a later change is counted from.
+    let root = w.hands.app.folder.clone().expect("a folder");
+    for id in [&straight, &own, &last, &copied] {
+        assert_eq!(library::versions(&root, id).len(), 1, "{id}");
+    }
 }

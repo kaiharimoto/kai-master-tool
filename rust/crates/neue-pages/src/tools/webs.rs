@@ -332,6 +332,7 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
     };
     let id = webs(app, |w, app| w.add(app, web_id, &name, &document, &kept))?;
     if let Some(from) = from {
+        crate::library::begins(app, &id);
         let folded = fold_into_web(app, from, &name, &of);
         files::or_say(app, &ai_memory::path(MemoryKind::Web, Some(&of.id)), folded)?;
         files::carry_learning(app, from, &id);

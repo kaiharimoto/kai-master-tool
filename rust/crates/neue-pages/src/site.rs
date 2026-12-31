@@ -958,6 +958,10 @@ impl Dialog for Whole {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         app.with(|site: &mut Site, app| {
             let Some(came) = site.came.take().filter(|_| name == ALL_THE_SAME) else { return };
+            if site.working.is_some() {
+                app.note("Your site is busy just now, so nothing went up. Try again in a moment.");
+                return;
+            }
             let state = SiteState { allowed: came.list, ..site.state.clone() };
             site.save(app, state);
             site.publish(app, &came.deck);
