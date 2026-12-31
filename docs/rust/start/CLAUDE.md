@@ -35,7 +35,7 @@ Everything is in `rust/crates/`. A rule goes as far down this list as it can.
 
 | Area | Its page |
 | --- | --- |
-| Builder, Decks, Siding, Format, Prep, Shootout, Settings; the frame round every page | [builder](areas/builder.md) |
+| Builder, Decks, Siding, Format, Prep, Shootout, Settings; the frame round every page; **a key**, a setting's row and a page, wherever they are | [builder](areas/builder.md) |
 | The look and its controls | [kit](areas/kit.md) |
 | Duel, the effects engine, the search, Gameplay Mapper | [duel](areas/duel.md) |
 | Ai: the panel, tools, memory, providers | [ai](areas/ai.md) |
@@ -75,6 +75,9 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
   writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
   `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
   A test begins `use neue_pages_common as common;`: that folder is built once, as a crate, and a new file in it is a `pub mod` of its `mod.rs`.
+- **Written, tested and called by nothing** is a fault no test here sees: five were found on 31 December 2026, a whole seat of a swarm among them.
+  `tools/release/uncalled.sh` names what no program reaches, and `tools/release/uncalled-android.sh` what the desk reaches and the phone does not, by what the
+  linker keeps, on Linux, in ten minutes each. Ask after a large piece of work. A name that is new there is one to look at.
 - **On Android** `rust/crates/neue-android/README.md` builds the APK and `walk.sh` walks it on an emulator.
 
 ## The kept answers
@@ -110,13 +113,14 @@ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the
 NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test shootout_asked   # only the steps that say or leave something else
 ```
 
-Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`. The steps of
+Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`; a part of
+a page may have a folder of its own (`takes` is Present's). The steps of
 Decks, Format, Prep, Present, Shootout, Siding and World are in the page's `_asked`; the builder's in `cargo test -p neue-pages --lib builder_asked`. A step
 presses by place ("the third there is"), so a new thing to press moves the presses after it, and the script goes another way from there: read whether
 it still does something worth keeping, and where a place is no more, give the step another number in the file by hand.
 
 Run the test again without it: it has to pass. (While a state that was never drawn is written, the test that asks for every state's picture
-may be red once.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
+may be red once. A folder with no such test says nothing of a state nobody drew: see that the picture is there.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
 a line in its `shots.json`, most often with a flag of its own that `neue-pages/tests/common/<page>.rs` reads to bring the page there; and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.

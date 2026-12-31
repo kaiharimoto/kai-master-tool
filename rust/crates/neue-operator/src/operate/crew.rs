@@ -5,6 +5,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use neue_core::ai::crew::crew_form::{self, Fields};
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::swarm::keep::draft::{self, Draft};
@@ -13,10 +14,11 @@ use neue_core::ai::swarm::{campaign, swarm_paths};
 use neue_core::ai::{operator_words, tool_spec, tool_tiers};
 use neue_core::json::Object;
 use neue_core::kotlin;
-use neue_core::operator::{decision_log, operator_codes, operator_keep};
-use neue_pages::ai::AiState;
+use neue_core::operator::{claude_channel, decision_log, operator_codes, operator_keep};
+use neue_pages::ai::{AiState, claude};
 use neue_pages::webs::Webs;
 
+use super::say::SAY_CAP;
 use super::{Operated, shell_refusal, trimmed};
 use crate::center::Center;
 use crate::desk::{CrewRuns, CrewWrites};
@@ -81,6 +83,17 @@ impl Center {
                 }
                 // Its log read back as the app left it, without changing the panel's conversation.
                 crews.restore(c);
+                if !crews.has(c) {
+                    let waiting = self.crews().map_or(0, |writes| writes.of(c).iter().filter(|w| w.pending()).count());
+                    let waits = match waiting {
+                        0 => String::new(),
+                        1 => " One write of its waits for its Keep or Undo.".to_string(),
+                        n => format!(" {n} writes of its wait for their Keep or Undo."),
+                    };
+                    return Ok(format!(
+                        "Crew {c} is over: nothing of it goes on.{waits} desk_runs {c} brief:true shows it."
+                    ));
+                }
                 Ok(format!(
                     "Crew {c} taken up again: tasks the app closed under go on when its profile says so, else wait for resume. \
                      desk_runs {c} brief:true shows them."
@@ -94,6 +107,7 @@ impl Center {
                 crews.resume(c, task)?;
                 Ok(format!("Resumed {task} in {c}."))
             }
+            "say" => self.speaks(input),
             "answer" => {
                 let id = needs(input, "row", "answer needs a row.")?;
                 let yes = tool_spec::bool(input, "yes").ok_or("answer needs yes (true or false).")?;
@@ -103,6 +117,42 @@ impl Center {
             "keep" | "undo" | "hold" => self.decide(op, input),
             _ => Err(format!("No op {op}.")),
         }
+    }
+
+    /// Claude's words to a crew while it works: a note, read at its next step, which gives nobody leave to do more than they were
+    /// started with. A root that does not answer now is spoken to with `desk_ai_say`, whose answer comes back.
+    fn speaks(&self, input: &Object) -> Operated {
+        let c = needs(input, "conversation", "say needs a conversation.")?.to_string();
+        let words = trimmed(input, "words").ok_or("say needs words.")?;
+        if kotlin::length(words) > SAY_CAP {
+            return Err(format!("At most {SAY_CAP} characters a note."));
+        }
+        let task = trimmed(input, "task").unwrap_or(crew_log::ROOT);
+        let crews = runs(self)?;
+        if !crews.has(&c) {
+            return Err(format!("No crew {c} is open in the app: nobody would read it."));
+        }
+        if task == crew_log::ROOT {
+            let of = c.clone();
+            let answers = self.window().does(move |host| {
+                let open = claude::open(&host.app);
+                open.running && open.conversation.is_some_and(|(id, _)| id == of)
+            });
+            if !answers.map_err(super::late)? {
+                return Err(format!(
+                    "The root of {c} does not answer now, so it would not read a note: speak with desk_ai_say, or name a task."
+                ));
+            }
+        }
+        let (said, moved) = crews.moves(&c);
+        if let Some(why) = claude_channel::may_note(&said, &moved) {
+            return Err(why);
+        }
+        crews.say(&c, task, words)?;
+        Ok(format!(
+            "Said to {task} in {c}. It is told of it with its next tool's answer, and reads it as a note: what it may do stays as \
+             it was started. desk_runs {c} shows what follows."
+        ))
     }
 
     /// A crew begun in the person's name, its profile read as their own Start reads its dialog: Study's scope is the deck open in

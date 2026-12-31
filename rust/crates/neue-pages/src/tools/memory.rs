@@ -2,14 +2,17 @@
 //! `AiMemoryRoom`). A course study keeps to its own deck's guide; an agent writes where its claim was judged.
 
 use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::brain::brain_checks;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Role, SESSION_JSON};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, MODE_AGENT, Role, SESSION_JSON};
+use neue_core::ai::check::disputed;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::context_windows;
 use neue_core::ai::crew::claim_scope;
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
 use neue_core::ai::evidence::ledger::{self, Proven};
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::lint::claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind, MemoryWrite};
 use neue_core::ai::memory::{guide_work, memory_budget, memory_query, memory_review};
 use neue_core::ai::providers::providers::{self, ConnectKind, Wire};
@@ -18,22 +21,26 @@ use neue_core::ai::skills::built_in_skills;
 use neue_core::ai::skills::skills::{self, Skill};
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::vision::read_cards;
+use neue_core::ai::web::one_line;
 use neue_core::duel::coach::review;
 use neue_core::duel::record::duel_results;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::DeckWeb;
 
 use super::decks::{DECK_IS_GONE, is_gone, print, stored};
 use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
+use crate::ai::skill_files;
 use crate::library::{day, fixed, now};
+use crate::lint;
 use crate::prep;
 use crate::shell::App;
 use crate::webs::Webs;
 
 /// The tools of Ai's memory.
-pub(super) struct Memory;
+pub(crate) struct Memory;
 
 type Told = Result<Answer, String>;
 
@@ -82,11 +89,14 @@ impl Group for Memory {
 /// The deck a guide, report or book write is about: a Fine Tuning run's own to its end, whatever the builder shows meanwhile;
 /// else the builder's.
 pub(super) fn about(desk: &Desk<'_>) -> (Option<String>, String) {
+    if let Some((deck, name)) = &desk.caller.about {
+        return (Some(deck.clone()), name.clone());
+    }
     let pinned = desk.talk.session.as_ref().filter(|s| s.pins_guide());
     let builder = &desk.app.builder;
     (
         pinned.and_then(|s| s.deck_id.clone()).or_else(|| builder.deck_id.clone()),
-        pinned.and_then(|s| s.deck_name.clone()).unwrap_or_else(|| builder.name.clone()),
+        pinned.and_then(|s| s.deck_name.as_deref().map(one_line::joined)).unwrap_or_else(|| builder.named()),
     )
 }
 
@@ -94,7 +104,7 @@ pub(super) fn about(desk: &Desk<'_>) -> (Option<String>, String) {
 type Target = (MemoryKind, Option<String>, String);
 
 fn web_named(app: &mut App, id: &str) -> Option<String> {
-    app.with(|webs: &mut Webs, _| webs.library().by_id(Some(id)).map(|w| w.name.clone()))
+    app.with(|webs: &mut Webs, _| webs.library().by_id(Some(id)).map(DeckWeb::named))
 }
 
 fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> {
@@ -104,7 +114,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
         // How the deck plays: a course study writes the guide of the deck it was started for, whatever the builder shows.
         "guide" => {
             if let Some(study) = &desk.caller.study {
-                return Some((MemoryKind::Guide, Some(study.deck.clone()), study.deck_name.clone()));
+                return Some((MemoryKind::Guide, Some(study.deck.clone()), one_line::joined(&study.deck_name)));
             }
             let (about, name) = about(desk);
             let of = id.map(String::from).or_else(|| about.clone())?;
@@ -118,16 +128,16 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
             {
                 return Some((MemoryKind::Web, Some(id.into()), name));
             }
-            let here = policy::scope(app).filter(|s| s.kind == MemoryKind::Web)?;
+            let here = policy::scope_on(app, desk.caller.about.as_ref()).filter(|s| s.kind == MemoryKind::Web)?;
             let name = web_named(app, &here.id)?;
             Some((MemoryKind::Web, Some(here.id), name))
         }
         "deck" => {
             if let Some(id) = id {
-                return Some((MemoryKind::Deck, Some(id.into()), desk.app.builder.name.clone()));
+                return Some((MemoryKind::Deck, Some(id.into()), desk.app.builder.named()));
             }
             // A deck in a web keeps its notes in the web's file.
-            let here = policy::scope(desk.app)?;
+            let here = policy::scope_on(desk.app, desk.caller.about.as_ref())?;
             let kind = if here.kind == MemoryKind::Web { MemoryKind::Web } else { MemoryKind::Deck };
             Some((kind, Some(here.id), here.name))
         }
@@ -139,7 +149,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
 /// message, never what is open by now, and none where that is not known or gone since. A deck put in a web since has its notes
 /// there.
 fn target_now(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> {
-    let Some(ReadBack(stood)) = desk.caller.read_back.clone() else { return target(desk, scope, id) };
+    let Some(ReadBack { about: stood, .. }) = desk.caller.read_back.clone() else { return target(desk, scope, id) };
     if id.is_some() || matches!(scope, "user" | "agent") {
         return target(desk, scope, id);
     }
@@ -153,7 +163,7 @@ fn target_now(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Targ
     let web = desk.app.with(|webs: &mut Webs, _| {
         let (webs, id) = (webs.library(), Some(at.id.as_str()));
         let web = if at.kind == MemoryKind::Web { webs.by_id(id) } else { webs.web_of(id) };
-        web.map(|web| (web.id.clone(), web.name.clone()))
+        web.map(|web| (web.id.clone(), web.named()))
     });
     match web {
         Some((id, name)) => Some((MemoryKind::Web, Some(id), name)),
@@ -182,7 +192,7 @@ fn pinned_target(app: &mut App, on: &str) -> Option<Target> {
         return None;
     }
     let builder = &app.builder;
-    let deck = if builder.deck_id.as_deref() == Some(id) { builder.name.clone() } else { "this deck".into() };
+    let deck = if builder.deck_id.as_deref() == Some(id) { builder.named() } else { "this deck".into() };
     let of = |kind, name| Some((kind, Some(id.to_string()), name));
     match kind {
         "guide" => of(MemoryKind::Guide, deck),
@@ -215,6 +225,20 @@ pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     code_tools::hash(&text).get(..12) == Some(hash) && code_tools::vouches_here(&records, &text)
 }
 
+/// The deck's own print, on the builder or not: a proof made off another deck must still go stale when it changes.
+fn printed(app: &App, of: &str) -> Result<String, String> {
+    if app.builder.deck_id.as_deref() == Some(of) {
+        return Ok(print(&app.builder.cards, &app.builder.deck));
+    }
+    Ok(stored(app, of)?.map(|d| print(&app.builder.cards, &d.entry.deck)).unwrap_or_default())
+}
+
+/// The rates the app measured of a deck's lines, on the deck as it is.
+pub(super) fn measured(app: &App, of: &str) -> Result<Vec<Source>, String> {
+    let checks = brain_checks::read(files::read(app, &brain_checks::path(of)).as_deref());
+    Ok(brain_checks::sources(&checks, &printed(app, of)?))
+}
+
 /// The guide's ledger after a write: each new entry judged against what the conversation computed and what the person said; an
 /// entry that kept a number from the one it replaces, or from the guide as it was, keeps that number's proof. What is wrong is
 /// the refusal, in words for Ai.
@@ -226,16 +250,10 @@ fn prove(
 ) -> Result<Vec<Proven>, String> {
     let app = &*desk.app;
     let was = files::known_as(app, &ledger::path(of), ledger::read_or_none)?;
-    // The guide's own deck's print, on the builder or not: a proof made off another deck must still go stale when it changes.
-    let printed = if app.builder.deck_id.as_deref() == Some(of) {
-        print(&app.builder.cards, &app.builder.deck)
-    } else {
-        stored(app, of)?.map(|d| print(&app.builder.cards, &d.entry.deck)).unwrap_or_default()
-    };
+    let printed = printed(app, of)?;
     // What the guide already held is a source for the numbers it keeps, and so are the rates measured on this deck as it is.
     let mut sources = evidence::sources(desk.proof());
-    let checks = brain_checks::read(files::read(app, &brain_checks::path(of)).as_deref());
-    sources.extend(brain_checks::sources(&checks, &printed));
+    sources.extend(measured(app, of)?);
     sources.push(Source::new(evidence::CARRIED, "", &before.join("\n")));
     let held: std::collections::HashSet<&String> = before.iter().collect();
     // A number kept from the guide lends the proof and status its own record had, never more.
@@ -245,6 +263,9 @@ fn prove(
     let admitted = |s: &Source| code && admitted_source(app, of, &s.content);
     let mut next = ledger::prune(&was, after);
     for entry in after.iter().filter(|e| !held.contains(e)) {
+        if let Some(why) = disputed::refusal(entry, desk.proof()) {
+            return Err(why);
+        }
         match evidence::judge(entry, &sources, &printed, now(), &records, &admitted) {
             Verdict::Words => {}
             Verdict::Refused(why) => return Err(why),
@@ -253,6 +274,36 @@ fn prove(
     }
     // The person turned Ai's code off as a proof: nothing it vouched for stands checked.
     Ok(if code { next } else { evidence::code_off(&next) })
+}
+
+/// The rules made of Ai's mistakes, asked of what is new of a deck's guide or of its notes.
+fn by_the_rules(
+    desk: &mut Desk<'_>,
+    of: &str,
+    (before, after): (&MemoryDoc, &MemoryDoc),
+    i: &Object,
+) -> Result<(), String> {
+    let mut rules = lint::of(desk.app, of)?;
+    let heard = lint::said_in(desk.proof());
+    rules.hears(desk.app, &heard);
+    let fresh: Vec<String> = after.entries.iter().filter(|e| !before.entries.contains(e)).cloned().collect();
+    let broken = rules.asks(desk.app, &claim::of_words(fresh, Vec::new()));
+    let scope = tool_spec::string(i, "scope").unwrap_or("guide");
+    rules.keep(desk.app, &format!("memory:{scope}"), &lint::call(desk.caller, of, "memory", i))?;
+    if broken.is_empty() { Ok(()) } else { Err(format!("Not saved: {}", broken.join(" "))) }
+}
+
+/// The deck whose rules are asked of what is written to `on`. A deck in a web has its notes in the web's file, and its rules are its own
+/// there too.
+fn whose_rules(desk: &Desk<'_>, on: &Target, in_web: bool) -> Option<String> {
+    match on.0 {
+        MemoryKind::Guide | MemoryKind::Deck => on.1.clone(),
+        MemoryKind::Web if in_web => match &desk.caller.read_back {
+            Some(back) => back.about.as_ref().and_then(|stood| stood.deck.clone()),
+            None => desk.app.builder.deck_id.clone(),
+        },
+        _ => None,
+    }
 }
 
 fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
@@ -287,8 +338,8 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     };
     let in_web = scope == "deck" && kind == MemoryKind::Web;
     let entry = text.map(|t| {
-        let stood = desk.caller.read_back.as_ref().and_then(|back| back.0.as_ref());
-        let name = stood.map_or(&desk.app.builder.name, |stood| &stood.deck_name);
+        let stood = desk.caller.read_back.as_ref().and_then(|back| back.about.as_ref());
+        let name = stood.map_or_else(|| desk.app.builder.named(), |stood| stood.deck_name.clone());
         if in_web && !t.starts_with('[') { format!("[{name}] {t}") } else { t.to_string() }
     });
     let write = match (action, &entry, old) {
@@ -326,7 +377,9 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
         None => None,
     };
     if guide.is_some() && action != "rewrite" {
-        let room = desk.caller.study.as_ref().map_or_else(|| desk.talk.room(), |study| study.room.clone());
+        // A chat read back is no run of the one on the panel, whose room is its own.
+        let run = || desk.talk.room().filter(|_| desk.caller.read_back.is_none());
+        let room = desk.caller.study.as_ref().map_or_else(run, |study| study.room.clone());
         if let Some((start, budget, label)) = room
             && let Some(why) = guide_work::refusal(start, next.used(), budget, &label)
         {
@@ -338,6 +391,11 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
             }
             return no(&why);
         }
+    }
+    if let Some(id) = whose_rules(desk, &on, in_web)
+        && let Err(why) = by_the_rules(desk, &id, (&doc, &next), i)
+    {
+        return no(&why);
     }
     let app = &*desk.app;
     let path = ai_memory::path(kind, on.1.as_deref());
@@ -540,20 +598,41 @@ fn skill_manage(desk: &mut Desk<'_>, i: &Object) -> Reply {
         let input = i.clone();
         let then = move |desk: &mut Desk<'_>, said: Said| {
             if said == Said::Confirmed(true) {
-                return manage(desk.app, &name, &input).into();
+                return manage(desk, &name, &input).into();
             }
             Answer::fail(format!("The person said no: {name} stays the app's. Don't change it unless they ask.")).into()
         };
         return Reply::Asks(asked, Box::new(then));
     }
-    manage(desk.app, &name, i).into()
+    manage(desk, &name, i).into()
 }
 
-fn manage(app: &App, name: &str, i: &Object) -> Told {
+/// In whose name a skill is changed, the kind of conversation it is in and which one.
+fn whose(desk: &Desk<'_>) -> (&'static str, String, String) {
+    if desk.caller.operator.is_some() {
+        return (skill_versions::CLAUDE, String::new(), String::new());
+    }
+    if let Some(agent) = &desk.caller.agent {
+        return (skill_versions::CREW, MODE_AGENT.to_string(), agent.crew.clone());
+    }
+    let session = desk.talk.session.as_ref().map(|s| (s.mode.clone(), s.id.clone()));
+    let (mode, id) = session.unwrap_or_default();
+    (skill_versions::AI, mode, id)
+}
+
+fn manage(desk: &Desk<'_>, name: &str, i: &Object) -> Told {
+    let app = &*desk.app;
+    let (by, mode, session) = whose(desk);
     let no = |why: &str| Ok(Answer::fail(why));
     let string = |key: &str| tool_spec::string(i, key);
     let own = own_skills(app).into_iter().find(|s| s.name == name);
-    let save = |skill: &Skill| files::write(app, &skills::path(&skill.name), &skill.render());
+    let why = string("why").unwrap_or_default();
+    let change = |how: &str, text: Option<&str>| {
+        let root = app.folder.as_ref().ok_or("there is no folder to keep it in")?;
+        let of = Change { at: now(), by, how, why, mode: &mode, session: &session, text };
+        skill_files::change(root, name, &of)
+    };
+    let save = |skill: &Skill| change(skill_versions::WROTE, Some(&skill.render()));
     match string("action") {
         Some("create") => {
             let Some(body) = string("body") else { return no("create needs body.") };
@@ -579,6 +658,7 @@ fn manage(app: &App, name: &str, i: &Object) -> Told {
             if own.is_none() {
                 return no(&format!("Only your own skills can be deleted; {name} is the app's."));
             }
+            change(skill_versions::DELETED, None)?;
             for file in files::names(app, &format!("skills/{name}")) {
                 files::delete(app, &format!("skills/{name}/{file}"));
             }
@@ -626,7 +706,8 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
     let folder = |dir: &str| prep::files(app, &format!("duel/{dir}")).into_iter().map(|(_, text)| text);
     let results: Vec<_> = folder(duel_results::FOLDER).filter_map(|text| duel_results::decode(&text)).collect();
     let reviews: Vec<_> = folder(review::FOLDER).filter_map(|text| review::decode(&text)).collect();
-    let against = s.against_id.as_deref().map(|id| (id, s.against_name.as_deref()));
+    let foe = s.against_name.as_deref().map(one_line::joined);
+    let against = s.against_id.as_deref().map(|id| (id, foe.as_deref()));
     let measured = report_measures::of(&about, &exams, &results, against, &reviews);
     let beside = if measured.is_empty() {
         " Nothing has measured how you play the deck yet, and the report says so beside your scores.".to_string()
@@ -652,7 +733,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
         started_at: s.created_at,
         deck_print: here.then(|| print(&builder.cards, &builder.deck)),
         measured,
-        against: s.against_name.clone().unwrap_or_default(),
+        against: s.against_name.as_deref().map(one_line::joined).unwrap_or_default(),
     };
     let path = session_report::path(&about);
     let kept = files::known_as(app, &path, session_report::read_or_none)?;
@@ -705,7 +786,7 @@ fn reach(desk: &Desk<'_>, label: &str, kind: MemoryKind, id: Option<&str>, scope
 
 /// `memoryReport()`: what memory is in reach.
 fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
-    let here = policy::scope(desk.app);
+    let here = policy::scope_on(desk.app, desk.caller.about.as_ref());
     let mut lines = vec![
         reach(desk, "Your profile (user)", MemoryKind::User, None, "user"),
         reach(desk, "Your notes (agent)", MemoryKind::Agent, None, "agent"),
@@ -717,7 +798,7 @@ fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
     let session = desk.talk.session.as_ref();
     let builder = &desk.app.builder;
     let of = session.and_then(|s| s.deck_id.clone()).or_else(|| builder.deck_id.clone());
-    let name = session.and_then(|s| s.deck_name.clone()).unwrap_or_else(|| builder.name.clone());
+    let name = session.and_then(|s| s.deck_name.as_deref().map(one_line::joined)).unwrap_or_else(|| builder.named());
     if let Some(of) = of {
         lines.push(reach(desk, &format!("The guide to {name} (guide)"), MemoryKind::Guide, Some(&of), "guide"));
     }

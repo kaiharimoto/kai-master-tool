@@ -96,8 +96,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-lock",
         file: LOCK,
-        from: "Some(\"keep\" | \"answer\" | \"resume\" | \"open\") => Reach::Targeted",
-        to: "Some(\"keep\" | \"answer\" | \"resume\") => Reach::Targeted",
+        from: "Some(\"keep\" | \"answer\" | \"resume\" | \"open\" | \"say\") => Reach::Targeted",
+        to: "Some(\"keep\" | \"answer\" | \"resume\" | \"say\") => Reach::Targeted",
         what: "a crew opened under the lock",
     },
     Mutant {
@@ -502,23 +502,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-channel",
         file: CHANNEL,
-        from: "if hop > HOPS {",
-        to: "if hop >= HOPS {",
-        what: "a thread closed a hop early",
+        from: "still >= NO_CHANGE &&",
+        to: "still + 1 >= NO_CHANGE &&",
+        what: "a thread stopped a step early",
     },
     Mutant {
         lane: "operator-channel",
         file: CHANNEL,
-        from: "ask.changes <= m.changes",
-        to: "ask.changes < m.changes",
+        from: "ask.changes <= most",
+        to: "ask.changes < most",
         what: "a thread that goes on with nothing kept",
     },
     Mutant {
         lane: "operator-channel",
         file: CHANNEL,
-        from: ".map(|i| thread[i]);",
-        to: ".map(|_| thread[0]);",
-        what: "the thread's first message, not the third from its last",
+        from: "most = most.max(m.changes);",
+        to: "most = m.changes;",
+        what: "a write kept, undone and kept again taken for three",
     },
     Mutant {
         lane: "operator-channel",
@@ -1120,7 +1120,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-decisions",
         file: DECIDE,
-        from: "let source = one_line::of(source, one_line::MAX, false);",
+        from: "let source = one_line::called(source, one_line::MAX);",
         to: "",
         what: "a file's name that starts a line of its own",
     },

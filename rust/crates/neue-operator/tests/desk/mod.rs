@@ -197,6 +197,9 @@ impl Desk for FakeDesk {
             panel's\n"
             .to_string())
     }
+    fn report(&self, back: usize) -> Result<String, String> {
+        if back == 0 { Ok(format!("Changed: 2 lines. {SECRET}")) } else { Err("There is no page so far back.".into()) }
+    }
     fn live_crews(&self) -> Vec<String> {
         self.live.lock().expect("the crews").clone()
     }

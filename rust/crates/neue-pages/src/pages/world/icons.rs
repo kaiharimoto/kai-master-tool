@@ -73,7 +73,7 @@ fn square(size: i32, said: &str, draw: impl Fn(&Canvas, Rect) + 'static) -> Node
         Modifier::Describes(said.to_string()),
         Modifier::Width(size),
         Modifier::Height(size),
-        Modifier::Draw(Painter(Rc::new(draw))),
+        Modifier::Draw(Painter::still(Rc::new(draw))),
     ])
 }
 

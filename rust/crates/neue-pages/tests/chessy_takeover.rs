@@ -57,7 +57,7 @@ fn boxes() -> Node {
             canvas.draw_rect(skia_safe::Rect::from_xywh(at(137, r.width), at(61, r.height), size.0, size.1), &paint);
         }
     };
-    Node::space().outside(vec![Modifier::Draw(Painter(Rc::new(draws))), Modifier::FillMaxSize])
+    Node::space().outside(vec![Modifier::Draw(Painter::unknown(Rc::new(draws))), Modifier::FillMaxSize])
 }
 
 /// The takeover at `t` over them, her moods come and gone.

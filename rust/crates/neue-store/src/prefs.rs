@@ -148,7 +148,14 @@ const PREFERENCES: Config = Config { ignore_unknown_keys: true, encode_defaults:
 ///
 /// SQLite fails.
 pub fn neue_ui(connection: &Connection) -> rusqlite::Result<Read<NeuePreferences>> {
-    Ok(documents::neue_ui(get(connection, documents::NEUE_UI)?.as_deref()))
+    let stored = get(connection, documents::NEUE_UI)?;
+    let mut read = documents::neue_ui(stored.as_deref());
+    // The name a document leaves out is the one of whoever the app was first made for, and goes on being theirs. A home with no
+    // document yet is somebody's who has not said what friends at the Lounge call them.
+    if stored.is_none() {
+        read.value.lounge.nick = String::new();
+    }
+    Ok(read)
 }
 
 /// `saveNeue`, over settings read whole only.

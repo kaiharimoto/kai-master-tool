@@ -5,10 +5,12 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use neue_core::ai::agent_loop::{AgentEvent, BackendEvent};
+use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend};
 use neue_core::ai::trace::run_trace::{self, RunTrace, RunTracer};
 use neue_core::stored::generated::AiConnection;
 use neue_profile::DataRoot;
+
+use crate::counted::{Calls, Counted, Left};
 
 /// Where they are, in the data folder.
 const FOLDER: &str = "ai/traces";
@@ -68,6 +70,7 @@ impl std::fmt::Debug for Traces {
 pub struct Tracing {
     book: Traces,
     id: Option<u64>,
+    calls: Calls,
 }
 
 impl Traces {
@@ -97,7 +100,10 @@ impl Traces {
         held.begun += 1;
         let id = held.begun;
         held.live.push((id, tracer));
-        Tracing { book: self.clone(), id: Some(id) }
+        drop(held);
+        let calls = Calls::default();
+        calls.traced_in(self, id);
+        Tracing { book: self.clone(), id: Some(id), calls }
     }
 
     /// This launch's runs, the newest last.
@@ -152,6 +158,14 @@ impl Traces {
         Ok(all)
     }
 
+    /// What a call of the run `id` used that nobody took: a round of its, while it is under way.
+    pub(crate) fn cut(&self, id: u64, left: Left) {
+        if let Some((_, tracer)) = self.held().live.iter_mut().find(|(live, _)| *live == id) {
+            let costed = tracer.live().usage.cost_usd.is_some();
+            tracer.round(&left.beside(costed));
+        }
+    }
+
     fn keep(&self, trace: RunTrace) {
         let today = self.0.clock.today();
         let mut held = self.held();
@@ -176,6 +190,34 @@ impl Traces {
 }
 
 impl Tracing {
+    /// Its calls are counted among `calls`, which outlive it.
+    #[must_use]
+    pub fn of(mut self, calls: &Calls) -> Self {
+        if let Some(id) = self.id {
+            calls.traced_in(&self.book, id);
+        }
+        self.calls = calls.clone();
+        self
+    }
+
+    /// `model` of `on`, its calls counted here though it is stopped under them.
+    pub(crate) fn counted<'a, M: ModelBackend>(&self, model: M, on: &AiConnection) -> Counted<'a, M> {
+        Counted::new(model, on, self.book.clock(), self.calls.clone())
+    }
+
+    /// The same, for whoever keeps it.
+    #[must_use]
+    pub fn counts(&self, model: Box<dyn ModelBackend>, on: &AiConnection) -> Box<dyn ModelBackend> {
+        self.calls.counts(model, on, self.book.clock())
+    }
+
+    /// What a call used that nobody took, put in here by whoever counts it elsewhere too.
+    pub(crate) fn cut(&self, left: Left) {
+        if let Some(id) = self.id {
+            self.book.cut(id, left);
+        }
+    }
+
     fn with(&self, what: impl FnOnce(&mut RunTracer, i64)) {
         let now = self.book.0.clock.now();
         let mut held = self.book.held();
@@ -187,6 +229,9 @@ impl Tracing {
     /// The loop's event, its words passed over.
     pub fn event(&self, event: &AgentEvent) {
         self.with(|tracer, now| run_trace::feed(tracer, event, now));
+        if matches!(event, AgentEvent::Round { .. }) {
+            self.calls.taken();
+        }
     }
 
     /// A backend's event, of a turn asked of it alone.
@@ -202,6 +247,12 @@ impl Tracing {
             BackendEvent::Failed { message, .. } => tracer.failed(message),
             _ => {}
         });
+        if matches!(
+            event,
+            BackendEvent::Finished { .. } | BackendEvent::Spent(_) | BackendEvent::Lost { usage: Some(_), .. }
+        ) {
+            self.calls.taken();
+        }
     }
 
     /// It is over, by itself or stopped.

@@ -117,7 +117,7 @@ pub fn has_pack(home: &GuideHome) -> bool {
 
 /// `image` whole inside `size` pixels, in the middle (`ContentScale.Fit`), called `said` to a screen reader.
 pub fn picture(image: Image, size: (i32, i32), said: Option<&str>) -> Node {
-    let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let (wide, tall) = (bounds.width as f32, bounds.height as f32);
         let scale = (wide / image.width() as f32).min(tall / image.height() as f32);
         let [w, h] = [image.width(), image.height()].map(|side| (side as f32 * scale).round() as i32);

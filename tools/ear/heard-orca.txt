@@ -1,0 +1,270 @@
+What Orca 46.1 says of the walk in tools/ear/walk.py, 31 December, everything made up.
+
+# A made-up home
+
+(as it opens) Builder frame.
+
+## A deck changed
+Tab            Builder: Open the index push button.
+Tab            Deck name entry deck.
+Tab            Legal in TCG push button.
+slash          Search 14,000 cards entry. | Card pool List with 30 items | Made-up Abacus, 1 in the deck.
+=made-up r     Made-up Rafter, 2 in the deck
+Down           Made-up Rudder, 1 in the deck.
+Return         That section is full.
+Escape         Builder frame.
+Right          Main deck, 40 cards List with 40 items | Made-up Lantern.
+Right          Made-up Heron.
+Delete         Undo | Removed Made-up Heron. | Made-up Kettle
+ctrl+z         Added Made-up Heron. 70 cards | Made-up Heron | Made-up Kettle.
+ctrl+s         Saved "deck".
+
+## A menu
+to:format      format, TCG push button. | Choose the format.
+Return         Menu menu.
+Down           TCG checked.
+Down           OCG.
+Up             TCG checked.
+Escape         Builder frame.
+
+## The pages
+ctrl+2         Decks
+Tab            Decks: Open the index push button.
+Tab            New deck push button.
+Tab            Import push button.
+Tab            Card art, 0% push button. | Settings →
+Tab            Ai, idle push button. | Open.
+Tab            Full screen push button.
+ctrl+4         Format | Format frame.
+Tab            Format: Open the index push button.
+Tab            New web push button.
+Tab            Open a .ydkw push button.
+Tab            Card art, 0% push button. | Settings →
+Tab            Ai, idle push button. | Open.
+Tab            Full screen push button.
+
+## Siding
+ctrl+3         Siding | Siding frame.
+to:New opponent New opponent push button.
+Return         Siding | New opponent dialog A name, and three cards to know the deck by: the name suggests them. Link its decklist later, if you get one. Its cards, 0 of 3 | Name entry.
+=Marsh         (nothing)
+Tab            Or search the pool entry.
+Tab            Cancel push button.
+Tab            Add the opponent push button.
+Return         New opponent push button.
+Tab            Name and cards push button.
+Tab            Link a decklist push button.
+Tab            Remove push button.
+to:Made-up     Made-up Lantern push button. | Side out.
+Return         Made-up Lantern Out | Take back
+Tab            Made-up Heron push button. | Side out.
+Return         Made-up Heron Out | Take back
+ctrl+z         (nothing)
+
+## A game logged
+ctrl+5         Prep | Prep frame.
+to:New event   New event push button.
+Return         A new event, a fortnight out
+Tab            Card art, 0% push button. | Settings →
+to:Practice    Practice. | not selected radio button
+Return         (nothing)
+Tab            Drills. | not selected radio button
+Tab            Decklist. | not selected radio button
+Tab            The day. | not selected radio button
+Tab            Marsh toggle button not pressed. | Against.
+Tab            Or another deck, by name entry.
+Tab            Going first. | selected radio button
+to:Marsh       Marsh toggle button not pressed. | Against.
+Return         pressed
+to:Going second Going second. | not selected radio button
+Return         (nothing)
+to:Won         Won push button.
+Return         Logged: won against Marsh, going second | Undo
+Tab            Lost push button.
+
+## A turn played
+ctrl+7         Duel | Duel frame.
+to:Test hand   Test hand push button.
+Return         Turn 1 | Duel frame.
+d              Player 1 draws Made-up Ledger
+n              Standby Phase
+ctrl+z         Taken back: Standby Phase
+Down           Made-up Bellows, in hand, 1 of 6.
+Right          Made-up Windmill, in hand, 2 of 6.
+Return         Activate push button.
+Down           Set push button.
+Return         Player 1 sets Made-up Windmill in S/T 3 | Made-up Windmill, Set, Spell and Trap Zone 3.
+slash          Type a move, or ask entry.
+=life          (nothing)
+Return         Player 1: 8000 LP.
+Escape         Made-up Windmill, Set, Spell and Trap Zone 3.
+Escape         (nothing)
+shift+n        Turn 2 · Player 1. Player 1 draws Made-up Rafter
+
+## Ai asked
+ctrl+1         Builder
+ctrl+i         Ask Ai entry.
+=What do I cut? (nothing)
+Return         Ai is working. | Ask Ai | Ai: Play two more copies of Made-up Rafter. It is what the deck opens with. Cut one Made-up Abacus. Keep the Side Deck as it is.
+.4             (nothing)
+Tab            Picture push button.
+Tab            Speak push button. | Speak to Ai · Ctrl Shift Space.
+Tab            Talk push button. | Talk mode: a conversation out loud — speak, hear the answer, speak again.
+ctrl+i         Ai closed. | Builder frame. | Ask Ai entry.
+
+## A card read
+Right          Main deck, 40 cards List with 40 items | Made-up Lantern.
+Return         Card pool List with 30 items | Made-up Rudder, 1 in the deck.
+.1             (nothing)
+Tab            Filters toggle button not pressed. | Every filter, under the search.
+Tab            Advanced push button.
+Tab            Hide push button. | Hide the pool.
+Escape         Made-up Lantern.
+space          Builder | Made-up Lantern dialog Unlimited · TCG A made-up card for the builder's scene, number 1. It does nothing. 3 of 3 Copies in the deck Opening hand in 40 cards · 34% going first · 39% going second.
+Escape         Made-up Lantern.
+
+## The settings
+ctrl+comma     Settings
+Tab            Settings: Open the index push button.
+Tab            Card art, 0% push button. | Settings →
+Tab            Ai, idle push button. | Close.
+Tab            Full screen push button.
+Tab            Find a setting entry.
+Tab            Topics push button.
+Down           (nothing)
+Tab            Look panel. | Look. | Light. | selected radio button
+Escape         (nothing)
+
+## The palette and the help
+ctrl+k         Settings | Commands dialog | List with 20 items | Builder, Go. | Run.
+=side          Decks, Go | Siding, Go | Hide the side deck, Deck
+Down           (nothing)
+Down           (nothing)
+Escape         Look. | Light. | selected radio button
+F1             Settings | Keyboard and mouse dialog Every shortcut in Neue Master Tool, and what the mouse does to a card. The palette, Ctrl K, reaches every shortcut by name. Close whatever is on top A step back Esc ← Command palette A step on Ctrl K → Suggest on the player's guide (Editor Suggestions) A phase back Ctrl Shift E Shift ← A phase on Shift → A turn back Ctrl ← Builder Ctrl 1 A turn on Ctrl → Decks Ctrl 2 The start Home Siding Ctrl 3 The end End Format: webs of decks Ctrl 4 Play or pause Space Prep: an event and its practice Ctrl 5 Take out the step just played Del Present: deck profiles as slides Ctrl 6 What if: play on from here Enter Duel: the duel simulator Ctrl 7 Solve from here: the best turn for the seat whose turn it is at this step Alt S Ai World: Ai's own computer, watched Ctrl 8 Shootout: hands judged, cards rated Ctrl 9 A step back Ctrl Z Gameplay Mapper: the end boards a deck can make Ctrl Shift M A step on Ctrl Shift Z Settings Ctrl , Keyboard shortcuts Confirm: the cards picked, the zone focused, the row chosen, or Yes Alt S.
+Tab            (nothing)
+Escape         Look. | Light. | selected radio button
+
+## The guide
+ctrl+1         Builder frame.
+to:Guide       Guide push button. | Open the player’s guide for deck.
+Return         Builder | Player's guide dialog deck On this device. Connect both devices in Settings › Data & offline › Device sync. Ai writes a book about this deck for you to read: what to remember, every line with the board after each play, where it breaks, each matchup and hands to solve — a chapter at a time, from what it knows of the deck.
+.2             (nothing)
+Tab            Close push button.
+Tab            More push button.
+Tab            Write the player's guide push button.
+Tab            Close push button.
+Tab            More push button.
+Tab            Write the player's guide push button.
+Escape         Guide push button. | Open the player’s guide for deck.
+
+# The first start of somebody new
+
+(as it opens) Builder | Setup dialog Welcome to Neue Master Tool 1 of 11 Paper or ink What you play A few choices before you start. Each one can be changed later in Settings. Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room. Keys and voice The foil is the light on a card's face; it follows the pointer, or the tilt of a phone.
+
+## The first start
+.2             (nothing)
+Tab            Later push button.
+Tab            Paper. | selected radio button
+to:Next        Next push button.
+Return         What do you play? The deck is checked against it as you build: which cards are out, and how many of each you may play. Play. The TCG's Forbidden & Limited List, and the cards released in the TCG. Any day's list since 2002 is in Legality: “Legal in …” beside the deck's name, or I. It opens when you finish here.
+Tab            Later push button.
+to:Next        Next push button.
+Return         Bring your decks. Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck. Coming from another device? Set up sync next, and your decks arrive by themselves.
+Tab            Later push button.
+to:Next        Next push button.
+Return         Your decks on every device. Sync. Decks, webs, Prep, settings, Ai's notes and your own pictures on every device, through a place you already have.
+Tab            Later push button.
+to:Later       Later push button.
+Return         Builder frame.
+.2             (nothing)
+Tab            Builder: Open the index push button.
+Tab            Deck name entry Untitled Deck.
+Tab            1 issue push button. | Legality.
+
+## An empty builder
+Right          (nothing)
+slash          Search cards entry.
+=dragon        No matches.
+Return         (nothing)
+Escape         Builder frame.
+
+# Before a tournament
+
+(as it opens) Builder frame.
+
+## The day
+ctrl+5         Prep
+to:New event   New event push button.
+Return         A new event, a fortnight out
+to:The day     The day. | not selected radio button
+Return         (nothing)
+to:On.         Photo ID and your CARD GAME ID panel. | Photo ID and your CARD GAME ID. | On. | not selected radio button | Turn on.
+space          selected
+Tab            Photo ID and your CARD GAME ID. | Off. | not selected radio button
+Tab            The deck, matching the registered list panel. | The deck, matching the registered list. | On. | not selected radio button | Turn on.
+to:Their deck  Their deck entry.
+=Marsh         (nothing)
+Tab            2–0 push button.
+Tab            2–1 push button.
+Tab            1–2 push button.
+shift+Tab      2–1 push button.
+Return         Round 1: 2–1. Restore the deck to its registered list before the next.
+Tab            1–2 push button.
+
+## The plan
+to:Plan        Plan. | not selected radio button
+Return         (nothing)
+to:Event       Event entry New event.
+Tab            Date entry 2027-01-14.
+Tab            1 · Locals. | selected radio button
+Down           (nothing)
+Tab            2 · Regional. | not selected radio button
+to:Choose      field, None push button. | Choose the field.
+to:The rest    The rest of the room, percent entry.
+Tab            Match win against the rest, percent entry 50.
+Tab            Leave the clock out. | selected radio button
+
+## A web
+ctrl+4         Format | Format frame.
+to:New web     New web push button.
+Return         New web, opened.
+Tab            Open a .ydkw push button.
+to:Add from library Add from library push button.
+Return         Menu menu.
+Tab            deck 40.
+Return         Copied “deck” into New web | Add from library push button.
+Escape         (nothing)
+to:The event   The event. | not selected radio button
+Return         (nothing)
+Tab            Matchups. | not selected radio button
+Tab            Format: Open the index push button.
+to:Matchups    Matchups. | not selected radio button
+Return         (nothing)
+Tab            Format: Open the index push button.
+Tab            New web push button.
+
+## The settings, a row at a time
+ctrl+comma     Settings | Settings frame.
+to:Light       Look panel. | Look. | Light. | selected radio button
+Tab            Look. | Dark. | not selected radio button
+Tab            Look. | Material. | not selected radio button
+Tab            Contrast panel. | Contrast. | Standard. | selected radio button
+Tab            Contrast. | High. | not selected radio button
+Tab            Interface scale panel. | interface scale, 100% push button.
+Tab            Text size panel. | Text size. | 100% | selected radio button
+Return         (nothing)
+to:Data        Data & offline toggle button not pressed.
+Return         pressed
+Tab            Device sync toggle button not pressed.
+Tab            Backups & restore toggle button not pressed.
+Tab            Offline cards & art toggle button not pressed.
+Tab            Sharing & integrations toggle button not pressed.
+Tab            App & support toggle button not pressed.
+Tab            Look panel. | Look. | Light. | selected radio button
+to:Find        Find a setting entry.
+=foil          23 matching settings | 11 matching settings | 2 matching settings
+Down           Foil Appearance & input · Card treatment push button. | Open Foil.
+Tab            Card names Appearance & input · Card treatment push button. | Open Card names.
+Return         Card treatment. Card names | Settings frame.
+Tab            Appearance & input toggle button pressed.

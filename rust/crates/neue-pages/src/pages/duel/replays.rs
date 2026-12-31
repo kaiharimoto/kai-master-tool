@@ -340,9 +340,22 @@ impl Duels {
     /// `keepLeft()`: the duel in play kept as a replay as another takes its place. One nobody played, and one that is a replay
     /// already, is left.
     pub(super) fn keep_left(&mut self, app: &App) {
-        let origin = self.origin.as_ref();
-        let from = origin.map_or(0, |(_, at)| usize::try_from(*at).unwrap_or(0));
-        let Some(g) = self.game.as_ref().filter(|g| net_replay::keeps_left(g, from)) else { return };
+        // A game of a match that is not over waits for its end, and so does the last of one that is, to be kept with them.
+        if self.deals_the_next() {
+            return;
+        }
+        let from = self.origin.as_ref().map_or(0, |(_, at)| usize::try_from(*at).unwrap_or(0));
+        if let Some(game) = self.game.clone() {
+            self.keep_one_left(app, &game, from);
+        }
+    }
+
+    /// `game`, played from entry `from` on, kept as a replay, unless nobody played it or it is one already.
+    pub(super) fn keep_one_left(&mut self, app: &App, g: &DuelGame, from: usize) {
+        if !net_replay::keeps_left(g, from) {
+            return;
+        }
+        let origin = self.origin.as_ref().filter(|_| from > 0);
         let now = self.now();
         let name = format!("Duel of {}", stamp(app, now));
         let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
@@ -648,11 +661,21 @@ impl Duels {
 
     pub(super) fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
         let text = DuelCodec::encode(record).map_err(|_| "its log does not write".to_string());
-        let written = text.and_then(|text| self.store.write(&format!("{FOLDER}/{id}{ENDS}"), &text));
+        let written = text.and_then(|text| self.writes_the_replay(id, &text));
         if let Err(why) = &written {
             self.unsaid.push(format!("The replay could not be kept: {why}"));
         }
         written.is_ok()
+    }
+
+    /// The replay `id` written as it is, and nobody told where it was not.
+    pub(super) fn writes_the_replay(&self, id: &str, text: &str) -> Result<(), String> {
+        self.store.write(&format!("{FOLDER}/{id}{ENDS}"), text)
+    }
+
+    /// The replay `id` as its file has it.
+    pub(super) fn replay_s_text(&self, id: &str) -> Kept<String> {
+        self.store.read(&format!("{FOLDER}/{id}{ENDS}"), |text| Some(text.to_string()))
     }
 }
 

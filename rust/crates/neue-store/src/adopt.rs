@@ -12,9 +12,10 @@
 //! original.
 
 use std::fs;
-use std::io;
+use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::swarm::campaign_log;
@@ -67,7 +68,8 @@ const AGREED: [&str; 7] = [
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
 /// script reads `alive.json`, a second start `neue.open`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago
 /// with them. What says whom this device lets in stays as it stands: the phones it trusts and the last letter from each (`ai/remote`),
-/// what it said yes to (`ai/run`), the Lounge's members. An older one put back would let in again whom the person let go of since.
+/// what it said yes to (`ai/run`), the Lounge's members. An older one put back would let in again whom the person let go of since. The
+/// Lounge's rooms are left out too: a duel that was on then is over, and both hands are in it.
 /// A `*` is any one name.
 const LEFT: &[&str] = &[
     "ai/cache",
@@ -83,6 +85,7 @@ const LEFT: &[&str] = &[
     "lounge/.members.json.tmp",
     "lounge/members.json",
     "lounge/members.json.tmp",
+    "lounge/rooms",
     "neue.open",
     "operator/alive.json",
     "operator/quit",
@@ -345,6 +348,7 @@ fn settled(within: &Path, files: &[&Path]) -> io::Result<()> {
 /// [`settled`], which waits for no more files once it is `until`, nor for anything more once `watch` is told to stop: what it was asked
 /// of is then thrown away. Whether every one was waited for.
 fn settled_by(within: &Path, files: &[&Path], until: Instant, watch: &Watch) -> io::Result<bool> {
+    written_together(within, until, watch);
     let left = AtomicBool::new(false);
     files_settled(files, || {
         let late = watch.stopping() || Instant::now() >= until;
@@ -356,6 +360,33 @@ fn settled_by(within: &Path, files: &[&Path], until: Instant, watch: &Watch) -> 
     }
     Ok(!left.into_inner())
 }
+
+/// The system told to write everything it holds for the disk `within` lies on, which it does in a tenth of the writes that asking file by
+/// file takes. It promises nothing by itself, so each file is waited for after it all the same. Other programs' writes are among
+/// them, so it has half the time there is `until` then, and the files the rest. Linux alone has it (`syncfs`): Windows and the Mac
+/// have no such call for a program, and an older Android ends an app that makes one it does not know.
+#[cfg(target_os = "linux")]
+fn written_together(within: &Path, until: Instant, watch: &Watch) {
+    let begun = Instant::now();
+    let until = begun + until.saturating_duration_since(begun) / 2;
+    let Ok(folder) = fs::File::open(within) else { return };
+    let (tell, done) = std::sync::mpsc::channel();
+    let run = move || {
+        let _ = rustix::fs::syncfs(&folder);
+        let _ = tell.send(());
+    };
+    if std::thread::Builder::new().name("written together".into()).spawn(run).is_err() {
+        return;
+    }
+    while !watch.stopping() && Instant::now() < until {
+        if !matches!(done.recv_timeout(Duration::from_millis(50)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)) {
+            return;
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn written_together(_: &Path, _: Instant, _: &Watch) {}
 
 /// Each of `files` waited for, but those it is too `late` for.
 fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<()> {
@@ -395,9 +426,26 @@ fn names_on_the_way(within: &Path, files: &[&Path]) -> io::Result<()> {
     Ok(())
 }
 
-/// Whether two files hold the same.
+/// Whether two files hold the same, read a piece at a time: several are looked at at once, and the largest may be the size of the memory.
 fn same(one: &Path, other: &Path) -> io::Result<bool> {
-    Ok(fs::metadata(one)?.len() == fs::metadata(other)?.len() && fs::read(one)? == fs::read(other)?)
+    const PIECE: usize = 1 << 16;
+    if fs::metadata(one)?.len() != fs::metadata(other)?.len() {
+        return Ok(false);
+    }
+    let open = |path: &Path| fs::File::open(path).map(|file| io::BufReader::with_capacity(PIECE, file));
+    let (mut one, mut other) = (open(one)?, open(other)?);
+    loop {
+        let (a, b) = (one.fill_buf()?, other.fill_buf()?);
+        let read = a.len().min(b.len());
+        if read == 0 {
+            return Ok(a.len() == b.len());
+        }
+        if a[..read] != b[..read] {
+            return Ok(false);
+        }
+        one.consume(read);
+        other.consume(read);
+    }
 }
 
 /// Whether `path`, inside the data folder, is one of [`LEFT`].
@@ -617,14 +665,14 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
         watch.goes_on()?;
         if !settled {
             // Before the copy has its name: a list that names one that never came is passed over.
-            let mut places = unsettled(folder);
-            places.retain(|(one, _)| *one != place);
-            places.push((place.clone(), 0));
-            list_unsettled(folder, &places)?;
+            relist(folder, &place, Some(0))?;
         }
         fs::rename(&part, folder.join(&place)).map_err(said)?;
         names_settled(&part).map_err(said)?;
         moment();
+        if !settled {
+            settled_later(folder, &place);
+        }
         Ok(Copied { place, version, held: everything, files, links, recovered: 0, unrecovered: 0 })
     });
     let made = made.inspect_err(|_| {
@@ -674,6 +722,17 @@ fn unsettled(folder: &Path) -> Vec<(String, usize)> {
         .collect()
 }
 
+/// [`UNSETTLED`] with the copy at `place` in it, `done` files of it done with, or without it. One after another: a thread takes a line out
+/// ([`settled_later`]) while the app may be keeping another copy.
+fn relist(folder: &Path, place: &str, done: Option<usize>) -> Result<(), Stops> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut places = unsettled(folder);
+    places.retain(|(one, _)| one != place);
+    places.extend(done.map(|done| (place.to_string(), done)));
+    list_unsettled(folder, &places)
+}
+
 /// [`UNSETTLED`] naming `places`, on the disk; gone where there are none. It is written beside its place first, as anything is.
 fn list_unsettled(folder: &Path, places: &[(String, usize)]) -> Result<(), Stops> {
     let list = folder.join(UNSETTLED);
@@ -689,6 +748,33 @@ fn list_unsettled(folder: &Path, places: &[(String, usize)]) -> Result<(), Stops
     fs::write(&new, lines.join("\n")).map_err(said)?;
     moment();
     settled(folder, &[&new]).and_then(|()| put_over(&new, &list)).map_err(said)
+}
+
+/// The rest of the copy at `place`, made a moment ago, waited for while the app is open already, so that it need not be looked at again
+/// at the next start. A thread that ends with the app, or a disk that refuses, leaves the list as it is, and the next start does it.
+fn settled_later(folder: &Path, place: &str) {
+    let (folder, place) = (folder.to_path_buf(), place.to_string());
+    let run = move || {
+        if let Err(why) = rest_settled(&folder, &place) {
+            eprintln!("a kept copy was not waited for to its end: {why}");
+        }
+    };
+    // A test's folder is gone before a thread is done with it: it asks for the thread's work itself.
+    if cfg!(not(test)) {
+        let _ = std::thread::Builder::new().name("the kept copy".into()).spawn(run);
+    }
+}
+
+/// Every file of the copy at `place` waited for, one after another beside whatever the person does by now, and its line in [`UNSETTLED`]
+/// taken out. Only for the process that made the copy: after another start its files would have to be looked at first ([`mend`]).
+fn rest_settled(folder: &Path, place: &str) -> Result<(), Stops> {
+    let files = folder.join(place).join(FILES);
+    for file in files_in(&files)? {
+        let path = files.join(file);
+        let open = fs::File::options().write(true).open(&path);
+        open.and_then(|file| file.sync_all()).map_err(|error| refused(folder, &path, &error))?;
+    }
+    relist(folder, place, None)
 }
 
 /// The copies the start before this one named before all of their files were waited for: a power cut since may have left one of those
@@ -830,11 +916,35 @@ pub(crate) fn make(home: Home<'_>, into: &Path, watch: &Watch) -> Result<(usize,
     Ok((files.len(), links))
 }
 
-/// Each of `sources`, of the data folder `within`, copied to its place and read back.
+/// How many files are copied at once. A disk that answers many together is asked for them so, and one that answers one after another
+/// takes no longer than it did.
+const COPIED_AT_ONCE: usize = 8;
+
+/// A file from which on it is copied with no other beside it: a disk that turns would go back and forth between two long ones.
+const LONG: u64 = 1 << 20;
+
+/// About where on the disk a file lies, as near as the system tells it: a disk that turns reads its files in that order in a part of the
+/// time that the order of their names takes. Windows says nothing of it, and keeps the order they came in.
+#[cfg(unix)]
+fn lies(meta: &fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::ino(meta)
+}
+
+#[cfg(not(unix))]
+fn lies(_: &fs::Metadata) -> u64 {
+    0
+}
+
+/// Each of `sources`, of the data folder `within`, copied to its place and read back: the short ones [`COPIED_AT_ONCE`], then the long
+/// ones one after another. At the first that cannot be, or once `watch` is told to stop, no other is begun, and all that were are done
+/// with before this returns.
 fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(), Stops> {
-    let needs = sources.iter().filter_map(|(source, _)| fs::metadata(source).ok()).map(|meta| meta.len()).sum();
+    let about = |source: &Path| fs::metadata(source).map_or((0, 0), |meta| (lies(&meta), meta.len()));
+    let mut sized: Vec<_> = sources.iter().map(|(source, to)| (about(source), source, to)).collect();
+    sized.sort_by_key(|((lies, _), ..)| *lies);
+    let needs = sized.iter().map(|((_, long), ..)| long).sum();
     watch.counted(sources.len());
-    for (source, to) in sources {
+    let one = |source: &Path, to: &Path| {
         watch.goes_on()?;
         let said = |error: io::Error| if full(&error) { Stops::NoRoom(needs) } else { refused(within, source, &error) };
         copy(source, to).map_err(said)?;
@@ -842,8 +952,29 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
             return Err(refused(within, source, &io::Error::other("its copy did not read back as it was written")));
         }
         watch.copied();
+        Ok(())
+    };
+    let (long, short): (Vec<_>, Vec<_>) = sized.into_iter().partition(|((_, long), ..)| *long >= LONG);
+    let (next, stopped) = (AtomicUsize::new(0), Mutex::new(None));
+    let some = || {
+        while let Some((_, source, to)) = short.get(next.fetch_add(1, Ordering::Relaxed)) {
+            if let Err(why) = one(source, to) {
+                next.store(short.len(), Ordering::Relaxed);
+                stopped.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(why);
+            }
+        }
+    };
+    let fell = std::thread::scope(|scope| {
+        let all: Vec<_> = (0..COPIED_AT_ONCE.min(short.len())).map(|_| scope.spawn(some)).collect();
+        all.into_iter().filter_map(|one| one.join().err()).count()
+    });
+    if let Some(why) = stopped.into_inner().unwrap_or_else(PoisonError::into_inner) {
+        return Err(why);
     }
-    Ok(())
+    if fell > 0 {
+        return Err(refused(within, within, &io::Error::other("a file was not copied")));
+    }
+    long.into_iter().try_for_each(|(_, source, to)| one(source, to))
 }
 
 /// What [`put_back`] did.
