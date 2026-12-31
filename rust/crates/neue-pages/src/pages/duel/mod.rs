@@ -793,7 +793,7 @@ impl Duel {
                     ));
                 }
             }
-            bar::SEAT => duels.swap(app),
+            bar::SEAT | around::ACROSS => duels.swap(app),
             bar::UNDO => duels.undo(app),
             bar::REDO => duels.redo(app),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
