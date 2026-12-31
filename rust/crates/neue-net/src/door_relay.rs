@@ -24,7 +24,7 @@ use rustls_platform_verifier::BuilderVerifierExt;
 
 use crate::ends::{Carries, Ends};
 use crate::identity;
-use crate::line::{Until, shake};
+use crate::line::{Until, WRITE, late, shake};
 
 /// The most of the door's answer that is read before its frames begin.
 const HEAD: usize = 16 * 1024;
@@ -32,9 +32,6 @@ const HEAD: usize = 16 * 1024;
 const CHUNK: usize = 16 * 1024;
 /// The longest frame heard: the desk's side writes no longer ones.
 const LONGEST: u64 = 1024 * 1024;
-
-/// How long an answer to a ping is waited to be taken.
-const ANSWERED: Duration = Duration::from_secs(5);
 
 const CONTINUED: u8 = 0;
 const BINARY: u8 = 2;
@@ -231,7 +228,7 @@ impl Frames {
     }
 
     /// Every whole frame of what came, out of it; what each asks for is answered.
-    fn open(&self, came: &mut Came, within: Duration) -> io::Result<()> {
+    fn open(&self, came: &mut Came) -> io::Result<()> {
         // What comes from a phone is masked, and what comes from the door is not.
         while let Some((kind, at, end)) = first(!self.phone, &came.raw)? {
             let mask = if self.phone { [0; 4] } else { [1, 2, 3, 4].map(|n| came.raw[at + n - 5]) };
@@ -240,8 +237,12 @@ impl Frames {
             match kind {
                 // A message in several frames is the same bytes one after another.
                 BINARY | CONTINUED => came.bytes.extend(body),
-                // One who asks and never listens is not waited for.
-                PING => self.put(PONG, &body, within.min(ANSWERED))?,
+                // Given the time every other write has, however little the reader has left (B1630): one cut off in its middle
+                // would leave the next frame unread. One who asks and does not listen for so long is gone, and that is no
+                // reading that ran out of time, which is only begun again.
+                PING => self
+                    .put(PONG, &body, WRITE)
+                    .map_err(|why| if late(&why) { io::ErrorKind::BrokenPipe.into() } else { why })?,
                 PONG => {}
                 CLOSE => {
                     // Whatever is said after a goodbye is not looked at.
@@ -262,7 +263,7 @@ impl Carries for Frames {
         // One thread reads: nobody waits for this while it is held.
         let mut came = held(&self.came);
         loop {
-            self.open(&mut came, within)?;
+            self.open(&mut came)?;
             if !came.bytes.is_empty() {
                 let n = into.len().min(came.bytes.len());
                 into[..n].copy_from_slice(&came.bytes[..n]);
@@ -365,7 +366,7 @@ pub fn carry(phone: TcpStream, begun: Vec<u8>, port: u16, shut: &Arc<AtomicBool>
 fn copy(from: &dyn Carries, to: &dyn Carries) {
     let mut chunk = [0; CHUNK];
     while let Ok(n @ 1..) = from.read(&mut chunk, IDLE) {
-        if Until(to, Instant::now() + Duration::from_secs(10)).write_all(&chunk[..n]).is_err() {
+        if Until(to, Instant::now() + WRITE).write_all(&chunk[..n]).is_err() {
             return;
         }
     }
@@ -544,6 +545,38 @@ mod tests {
         assert_eq!(all(&door).expect("read"), [9]);
         door.shut();
         assert_eq!(*held(&wrote), [0x88, 2, 0x03, 0xe8]);
+    }
+
+    /// A way back that is full for so long: who gives it less time is late.
+    struct Full(Wire, Duration);
+
+    impl Carries for Full {
+        fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
+            self.0.read(into, within)
+        }
+
+        fn write(&self, from: &[u8], within: Duration) -> io::Result<usize> {
+            if within < self.1 { Err(io::ErrorKind::TimedOut.into()) } else { self.0.write(from, within) }
+        }
+
+        fn shut(&self) {}
+    }
+
+    /// A ping that comes while the way back is full (B1630): waited for as anything else said on that line, though the one who reads has
+    /// a second left; and one that is never taken ends the line, and is not taken for a quiet one.
+    #[test]
+    fn a_ping_is_answered_though_the_way_back_is_full_for_a_while() {
+        let asked = |full| {
+            let wire = Wire(Mutex::new(vec![vec![0x89, 0, 0x82, 1, 7]]), Arc::default());
+            let wrote = Arc::clone(&wire.1);
+            let under = Box::new(Full(wire, Duration::from_secs(full)));
+            (Frames { phone: true, under, came: Mutex::default(), writes: Mutex::new(()) }, wrote)
+        };
+        let (line, wrote) = asked(7);
+        assert_eq!(all(&line).expect("goes on"), [7]);
+        assert_eq!(held(&wrote)[..2], [0x8a, 0x80]);
+        let (line, _) = asked(11);
+        assert!(!late(&all(&line).expect_err("nobody listens")));
     }
 
     #[test]

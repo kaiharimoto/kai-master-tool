@@ -12,8 +12,8 @@ use rustls::{Connection, ConnectionCommon, SideData};
 
 use crate::ends::Carries;
 
-/// How long the other end may take to let something be written.
-const WRITE: Duration = Duration::from_secs(10);
+/// How long the other end may take to let something be written, whatever it is.
+pub(crate) const WRITE: Duration = Duration::from_secs(10);
 
 /// A carrier read or written until a moment, as rustls reads and writes.
 pub(crate) struct Until<'a>(pub(crate) &'a dyn Carries, pub(crate) Instant);
