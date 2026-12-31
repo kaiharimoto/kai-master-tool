@@ -811,4 +811,9 @@ LATER 55 is left for after 123, rightly.
 chapter once seven scattered words of 142 are changed (a changed word breaks three runs), and the first night of `b4e6511710` is not whole
 in order 11 (`NEUE_NIGHT_ORDER=11`). Orders 0 to 3 pass at the builder's, 5 here. B1448 `d1f0ca6dd7`: yes.
 
+**r68a's mends, `bb91e984c5`:** yes. IMPROVEMENTS 108 is whole. B477 is right as built and waits for kai's own yes alone. `5ecd12d4a3`: yes.
+
+**improve/a, read at 674ef3df77.** LATER 40: yes to `415d0f50d3`, `dd82013695` and `cd2fc747ad`; not yet `9748402719`: a mark that was put back
+stays, and says of what the person deletes later that Ai took it out. LATER 56 `674ef3df77` and `d393f2c850`: yes. Still open: `1c6f764b01`.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
