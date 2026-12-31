@@ -1597,6 +1597,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     ("duel/ai/secrets.rs", "seen", "`secrets::names` and `secrets::redactor` read it, which duel-secrets asks"),
+    ("backup/paths.rs", "of_a_table", "route turns the seats at a table away by it, which backup-paths asks"),
+    ("duel/net/net_replay.rs", "named", "networked reads a duel's name by it, which duel-host asks"),
     ("duel/net/duel_host.rs", "MAX_ACTIONS", "resolve refuses more moves by it, which duel-host asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),

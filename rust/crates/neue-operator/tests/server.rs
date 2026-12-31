@@ -684,6 +684,13 @@ fn a_table_of_two_devices_is_read_through_its_players_own_view() {
     {
         shut(path);
     }
+    // Nor in any spelling a disk may take for the same, nor half written.
+    for path in ["DUEL/Net/current.json", "duel/net./seat-7.txt", "duel/net /seat-7.txt", "duel/Current.JSON"] {
+        shut(path);
+    }
+    for path in ["duel/.current.json.tmp", "duel/current.json.writing-1-2.tmp", "duel/net/.current.json.tmp"] {
+        shut(path);
+    }
     let listed = text(&open.call(names::FILES, r#"{"path":"duel","depth":3}"#));
     assert!(
         listed.contains("net/  [refused") && listed.contains("current.json  [refused") && !listed.contains("seat-7"),

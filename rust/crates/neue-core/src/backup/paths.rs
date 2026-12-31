@@ -271,11 +271,41 @@ impl Route {
     }
 }
 
+/// What of a duel between two devices a file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfTable {
+    /// In the folder of tables and the seats at them, which is this device's alone.
+    Seats,
+    /// The duel in play, one half written or a copy beside it.
+    Duel,
+}
+
+/// What of a table the file `name` of the data folder is, however a disk of any kind lets it be spelt: in capitals or not, with signs that
+/// are not shown, with spaces or full stops after it.
+#[must_use]
+pub fn of_a_table(name: &str) -> Option<OfTable> {
+    let plain = |part: &str| {
+        let part: String = kotlin::lowercase(&kotlin::uppercase(part)).chars().filter(char::is_ascii).collect();
+        part.trim_end_matches([' ', '.']).to_string()
+    };
+    let mut parts = name.split(['/', '\\']).map(plain).filter(|part| !part.is_empty());
+    let (folder, inside) = (parts.next()?, parts.next()?);
+    if folder != "duel" {
+        None
+    } else if inside == "net" {
+        Some(OfTable::Seats)
+    } else {
+        (inside.contains("current.json") && parts.next().is_none()).then_some(OfTable::Duel)
+    }
+}
+
 /// `BackupCenter.restore`'s branches, in their order (`rust/crates/neue-store/tests/backup_pins.rs` pins the Kotlin).
 #[must_use]
 pub fn route(name: &str) -> Route {
     let is_safe = safe(name).is_some();
-    if name.starts_with("deckversions/") && is_safe {
+    if of_a_table(name) == Some(OfTable::Seats) {
+        Route::None
+    } else if name.starts_with("deckversions/") && is_safe {
         Route::File
     } else if name.starts_with("decks/") {
         Route::Deck

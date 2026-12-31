@@ -12,6 +12,7 @@ use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use neue_core::backup::paths::{self, OfTable};
 use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::net::net_replay;
 use neue_core::duel::record::duel_results;
@@ -82,13 +83,6 @@ fn slashed(path: &Path) -> Option<String> {
     Some(path.iter().map(|part| part.to_str()).collect::<Option<Vec<_>>>()?.join("/"))
 }
 
-/// Whether `rel` is the duel in play, one half written or a copy beside it.
-fn of_the_duel(rel: &str) -> bool {
-    kotlin::lowercase(rel)
-        .strip_prefix("duel/")
-        .is_some_and(|name| !name.contains('/') && name.contains("current.json"))
-}
-
 impl Files {
     /// The folder of `root`, its words with none of `keys`.
     ///
@@ -107,8 +101,8 @@ impl Files {
     fn refusal(&self, rel: &str) -> Option<String> {
         operator_files::refusal(rel).or_else(|| {
             // A copy beside it may be of another duel than the one in play, so none is read.
-            let copy = !kotlin::equals_ignore_case(rel, "duel/current.json");
-            let shut = of_the_duel(rel) && (copy || self.of_two_devices());
+            let copy = rel != "duel/current.json";
+            let shut = (paths::of_a_table(rel) == Some(OfTable::Duel)) && (copy || self.of_two_devices());
             shut.then(|| format!("{rel} is two people's until the duel is over. Ask duel_state how the table stands"))
         })
     }
