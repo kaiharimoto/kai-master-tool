@@ -195,8 +195,9 @@ Check $old $true 'Both checks from the program taken out of the installer, nothi
 # back. Nothing of the person's is touched, not even kept: no app was opened.
 if ($Next) {
   $Next = Resolve-Path $Next; $later = Version-Of $Next
+  $n = 0
   foreach ($step in @(@($Rust, $new, 'over the Kotlin app'), @($Next, $later, 'over that one'), @($Rust, $new, 'back over the later one'), @($Next, $later, 'and once more'))) {
-    $ended = Install $step[0] '/passive' "unopened-$($step[1])"
+    $ended = Install $step[0] '/passive' "unopened-$((++$n))-$($step[1])"
     if ($ended -ne 0) { Fail "the installer of $($step[1]), $($step[2]), ended with $ended" }
     Check $step[1] $false "$($step[1]) $($step[2]), never opened"
     foreach ($part in 'licenses\LICENSE.txt', 'ffmpeg\ffmpeg.exe') {
