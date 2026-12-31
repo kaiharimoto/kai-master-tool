@@ -134,6 +134,13 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
     if let Some(more) = &said.more {
         node.set_description(more.as_str());
     }
+    if said.what == What::Dialog && said.more.is_none() {
+        // Its own words: a reader would put them together of whatever stands in it, its title again among them (B1515).
+        let words = said.words();
+        if !words.is_empty() {
+            node.set_description(words);
+        }
+    }
     match (said.what, said.on) {
         (What::Item, Some(true)) => node.set_selected(true),
         // One that is not says nothing of it: NVDA would say "not selected" of each card of a hand (B1512).
