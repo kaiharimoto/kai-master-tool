@@ -242,7 +242,8 @@ impl Shell {
     ///
     /// One with Ctrl or Alt is another thing's key: Alt and an arrow is the web's next deck, and moves nothing that is stood on.
     pub(super) fn arrowed(&mut self, app: &App, key: &str, handled: bool) {
-        let arrow = ["up", "down", "left", "right"].contains(&key) && handled;
+        // The brackets walk what stands on a slide as the arrows walk the cards (B1614).
+        let arrow = ["up", "down", "left", "right", "bracketleft", "bracketright"].contains(&key) && handled;
         if arrow && !app.covered() && self.field(app).is_none() && self.shown().stands(app).is_some() {
             self.focus.aside = true;
         }

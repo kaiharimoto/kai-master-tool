@@ -1,6 +1,7 @@
 # Three proposals for the keyboard: groups, slides, the World
 
-For the lead, 31 December. All after the switch. None takes a key the tables have already (`DeskShortcuts.kt`, read today). What Orca was heard say is of 2797dc5bd7.
+For the lead, 31 December. **All three are done, on their yes of 20:53 UTC**: B1611 in 861a60a2ec, B1616 in 35345676c2, B1614 in the commit after this line. The keys are in
+`desk_shortcuts::OURS`, a table beside `ALL` for what Kotlin's app has not: F1 draws it, no action and no row of `ALL` is another for it, so the lanes answer as they did. All after the switch. None takes a key the tables have already (`DeskShortcuts.kt`, read today). What Orca was heard say is of 2797dc5bd7.
 
 ## B1611: a group drawn up by the keys
 

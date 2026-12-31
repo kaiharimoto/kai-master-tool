@@ -405,6 +405,12 @@ impl Page for Present {
         !self.fills(app) && parts::edits(&mut self.writing, change)
     }
 
+    fn stands(&self, app: &App) -> Option<String> {
+        let present = app.held::<Presentations>().filter(|present| present.writing.is_none())?;
+        let [one] = &present.selection[..] else { return None };
+        (editing(app) && self.writing.is_none()).then(|| format!("{}{one}", canvas::ITEM))
+    }
+
     fn typing(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
