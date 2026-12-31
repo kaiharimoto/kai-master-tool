@@ -335,6 +335,9 @@ impl Shot {
             "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
+            // Whose the words and pictures of others are: this app names two more and opens every licence, which the studio's does not
+            // (B1560). Its words are held in `settings.rs`. To go once the studio's pictures are this app's own.
+            "licences" => vec![[1056, 132, 1896, 262]],
             // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
             "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
             // With Ai on, its cell stands after the clock; and the cards of a hand are as tall as their pictures were decoded.
@@ -429,7 +432,7 @@ impl Shot {
             || self.page == "world"
             || self.page == "effects"
             || self.name.starts_with("drills")
-            || ["event-unplayed", "cards", "start-art"].contains(&self.name.as_str())
+            || ["event-unplayed", "cards", "start-art", "licences"].contains(&self.name.as_str())
     }
 
     /// Where Ai's face stands alive, as it moves by itself: the studio's was at another moment. Its marks beside its name are
