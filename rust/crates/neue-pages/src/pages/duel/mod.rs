@@ -27,6 +27,7 @@ use crate::builder::Form;
 use crate::cursor;
 use crate::desk::{self, Button, Holding, Input, Outcome};
 use crate::fingers::{Finger, FingerPhase};
+use crate::first_look;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Command, Drawn, Field, Hold, Menu, Page, PageId, Room};
@@ -96,6 +97,7 @@ pub use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
 use scene::{Hit, Scene};
+use store::Files;
 use table::{Layers, View};
 
 /// The table's own box, in which every press on it is the arbiter's.
@@ -103,6 +105,9 @@ const TABLE: &str = "duel:table";
 /// A window narrower than this says less in its bar, dp (`narrow`).
 const NARROW: f32 = 1500.0;
 /// What the page may be asked to open with.
+/// What stands on the page while the duel left in play is read from a slow disk.
+const READING: &str = "Reading the duel you left\u{2026}";
+
 const ASK_NEW: &str = "new";
 const ASK_TEST: &str = "test";
 const ASK_REPLAYS: &str = "replays";
@@ -144,6 +149,8 @@ pub(crate) struct Duel {
     made_good: Option<(u64, (f32, f32, bool))>,
     /// It is the page on show.
     on: bool,
+    /// The duel left is still read, and what the page is asked to open with once it is; empty for nothing.
+    waits: Option<String>,
 }
 
 impl Duel {
@@ -883,6 +890,10 @@ impl Page for Duel {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let duels = app.held::<Duels>();
+        if self.waits.is_some() && duels.is_none() {
+            let words = kit.label(READING, true);
+            return Node::stack((Bias::CENTER, Bias::CENTER), vec![words]).with(Modifier::FillMaxSize);
+        }
         let mut rows = Vec::new();
         let mut used = 0;
         let beside = !answering(app) && duels.is_some_and(|d| self.beside(kit, app, d, room));
@@ -937,6 +948,9 @@ impl Page for Duel {
         if asks::chose(app, name) {
             return Outcome::done();
         }
+        if self.waits.is_some() {
+            return Outcome::default();
+        }
         let known = self.on_table(app, |page, app, duels| {
             if name == chrome::PHASE_NOW {
                 if let Some(s) = duels.state() {
@@ -952,6 +966,11 @@ impl Page for Duel {
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        if self.waits.is_some() && first_look::ready::<Files>(app) {
+            let about = self.waits.take().filter(|about| !about.is_empty());
+            self.open(app, about.as_deref());
+            return Outcome::done();
+        }
         if !self.on || app.held::<Duels>().is_none() {
             return Outcome::default();
         }
@@ -1096,6 +1115,9 @@ impl Page for Duel {
     }
 
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, ask: desk::Ask) -> Option<Outcome> {
+        if self.waits.is_some() {
+            return None;
+        }
         let done = self.on_table(app, |page, app, duels| {
             let scene = page.scene(app, duels, drawn)?;
             let (slot, hit) = if let Some(uid) = name.strip_prefix(table::CARD) {
@@ -1150,6 +1172,9 @@ impl Page for Duel {
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
+        if self.waits.is_some() {
+            return;
+        }
         match what {
             Unwind::Focus => self.writing = None,
             _ => {
@@ -1179,6 +1204,11 @@ impl Page for Duel {
     }
 
     fn open(&mut self, app: &mut App, about: Option<&str>) {
+        if !first_look::ready::<Files>(app) {
+            // Nothing is on the table yet, and nothing of the page is asked of it.
+            self.waits = Some(about.unwrap_or_default().to_string());
+            return;
+        }
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
@@ -1197,6 +1227,9 @@ impl Page for Duel {
     }
 
     fn close(&mut self, app: &mut App) {
+        if self.waits.take().is_some() {
+            return;
+        }
         self.on = false;
         self.at = None;
         self.writing = None;
