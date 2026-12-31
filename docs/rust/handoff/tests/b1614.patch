@@ -1,0 +1,191 @@
+diff --git a/rust/crates/neue-pages/src/pages/present/editor.rs b/rust/crates/neue-pages/src/pages/present/editor.rs
+index f136f1df83..6d3b60c1f4 100644
+--- a/rust/crates/neue-pages/src/pages/present/editor.rs
++++ b/rust/crates/neue-pages/src/pages/present/editor.rs
+@@ -255,14 +255,14 @@ impl Editor {
+             }
+         }
+         app.with(|present: &mut Presentations, app| {
+-            let done = Self::steps(app, present, &input) || self.hands(app, present, drawn, input, time);
++            let done = self.hands(app, present, drawn, input, time);
+             self.follow(present);
+             done
+         })
+     }
+ 
+     /// The keys for what stands on the slide ([`desk_shortcuts::OURS`]), while nothing is written.
+-    fn steps(app: &App, present: &mut Presentations, input: &Input<'_>) -> bool {
++    pub(super) fn steps(app: &App, present: &mut Presentations, input: &Input<'_>) -> bool {
+         let (Input::Key(key, false, false, false) | Input::Again(key, false, false, false)) = input else {
+             return false;
+         };
+diff --git a/rust/crates/neue-pages/src/pages/present/mod.rs b/rust/crates/neue-pages/src/pages/present/mod.rs
+index c758f16ca4..037aad5517 100644
+--- a/rust/crates/neue-pages/src/pages/present/mod.rs
++++ b/rust/crates/neue-pages/src/pages/present/mod.rs
+@@ -496,7 +496,11 @@ impl Page for Present {
+         let down = matches!(input, Input::Pressed(..))
+             || matches!(input, Input::Finger(finger) if finger.phase == FingerPhase::Down);
+         let let_go = down && self.let_go(app);
+-        if self.takes(app, &input) || editing(app) && self.editor.input(app, drawn, input, time) {
++        // In a field a bracket is a letter, which the window types once nobody has taken its key.
++        let steps = |app: &mut App| app.with(|present: &mut Presentations, app| Editor::steps(app, present, &input));
++        if self.takes(app, &input)
++            || editing(app) && (self.writing.is_none() && steps(app) || self.editor.input(app, drawn, input, time))
++        {
+             return Outcome::done();
+         }
+         Outcome { redraw: let_go, ..Outcome::default() }
+diff --git a/rust/crates/neue-pages/src/shell/focus.rs b/rust/crates/neue-pages/src/shell/focus.rs
+index cfd0282eb1..4bb800a7a7 100644
+--- a/rust/crates/neue-pages/src/shell/focus.rs
++++ b/rust/crates/neue-pages/src/shell/focus.rs
+@@ -227,7 +227,9 @@ impl Shell {
+     /// After every input: what the page's own keys stood on let go of, the control Tab was at has the keys again, as a reader is told;
+     /// and a list whose field says something else now is walked no more.
+     pub(super) fn stands_still(&mut self, app: &App) {
+-        if self.focus.aside && !app.overlaid() && self.shown().stands(app).is_none() {
++        // While its words are written in it is there still.
++        let gone = self.shown().stands(app).is_none() && self.shown().raised_for(app).is_none();
++        if self.focus.aside && !app.overlaid() && gone {
+             self.focus.aside = false;
+         }
+         // Under something opened over it, it is as it was.
+diff --git a/rust/crates/neue-pages/src/shell/pointer.rs b/rust/crates/neue-pages/src/shell/pointer.rs
+index f99a36a6dc..315d0fcebf 100644
+--- a/rust/crates/neue-pages/src/shell/pointer.rs
++++ b/rust/crates/neue-pages/src/shell/pointer.rs
+@@ -230,9 +230,10 @@ impl Shell {
+     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
+     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
+         let named = self.hands.named.as_ref().map(|(caption, _)| caption);
+-        // The cards' own is of the pointer's last move over them: what a key has opened over them since, or the page it turned to, is what
+-        // the pointer is on now (B1636).
+-        let cards = app.desk.caption.as_ref().filter(|_| self.on == PageId::Builder && !app.covered());
++        // The cards' own, of the builder and of the duel's table, is of the pointer's last move over them: what a key has opened over them
++        // since, or the page it turned to, is what the pointer is on now (B1636). Chessy's room, over any page, says its things by it too.
++        let cards = [PageId::Builder, PageId::Duel].contains(&self.on) && !app.covered();
++        let cards = app.desk.caption.as_ref().filter(|_| cards || stage::covers(app));
+         named.or(self.hands.caption.as_ref()).or(cards)
+     }
+ 
+diff --git a/rust/crates/neue-pages/tests/chessy_room.rs b/rust/crates/neue-pages/tests/chessy_room.rs
+index d1f7fc65a9..7ba9ae6a5a 100644
+--- a/rust/crates/neue-pages/tests/chessy_room.rs
++++ b/rust/crates/neue-pages/tests/chessy_room.rs
+@@ -656,3 +656,15 @@ fn her_room_is_drawn_for_whoever_asks() {
+     window.hands.finger(0, FingerPhase::Moved, (at.0 + 100.0, at.1));
+     save(&mut window, "room-phone");
+ }
++
++/// The pointer says what a hand on her does. (Over the builder and the duel, the page under her writes its own over it.)
++#[test]
++fn a_hand_on_her_is_told_what_it_does() {
++    for page in [PageId::Decks, PageId::Prep] {
++        let mut window = out(Window::desk(page));
++        let at = head(&window);
++        window.point(at);
++        let hands = &window.hands;
++        assert_eq!(hands.shell.caption(&hands.app).map(|c| c.words.as_str()), Some("Pet"), "{page:?}");
++    }
++}
+diff --git a/rust/crates/neue-pages/tests/common/table.rs b/rust/crates/neue-pages/tests/common/table.rs
+index 7735ef1185..0ae3be8009 100644
+--- a/rust/crates/neue-pages/tests/common/table.rs
++++ b/rust/crates/neue-pages/tests/common/table.rs
+@@ -325,7 +325,9 @@ impl Table {
+ 
+     /// The caption beside the pointer.
+     pub fn caption(&self) -> String {
+-        self.window.hands.app.desk.caption.as_ref().map(|c| c.words.clone()).unwrap_or_default()
++        // As the window shows it, and not only as the table has it ready.
++        let hands = &self.window.hands;
++        hands.shell.caption(&hands.app).map(|c| c.words.clone()).unwrap_or_default()
+     }
+ 
+     /// The cards come to rest and the page as it then stands.
+diff --git a/rust/crates/neue-pages/tests/keyboard.rs b/rust/crates/neue-pages/tests/keyboard.rs
+index 0ccec1ffea..9a9318fcb5 100644
+--- a/rust/crates/neue-pages/tests/keyboard.rs
++++ b/rust/crates/neue-pages/tests/keyboard.rs
+@@ -99,8 +99,10 @@ fn a_cards_caption_is_not_said_over_what_a_key_opens() {
+         w.settled();
+         assert_eq!(said(&w), Some("Select"), "{key} closed again");
+     }
+-    let mut w = over();
+-    w.hands.dispatch(Input::Key("2", true, false, false));
+-    w.settled();
+-    assert_ne!(said(&w), Some("Select"), "another page");
++    for page in ["2", "7"] {
++        let mut w = over();
++        w.hands.dispatch(Input::Key(page, true, false, false));
++        w.settled();
++        assert_ne!(said(&w), Some("Select"), "page {page}");
++    }
+ }
+diff --git a/rust/crates/neue-pages/tests/present_page.rs b/rust/crates/neue-pages/tests/present_page.rs
+index 9ed70046d2..bf8e13ad41 100644
+--- a/rust/crates/neue-pages/tests/present_page.rs
++++ b/rust/crates/neue-pages/tests/present_page.rs
+@@ -1355,3 +1355,61 @@ fn every_key_of_our_own_does_what_the_help_says() {
+         }
+     }
+ }
++
++/// In a field of the page the keys that step from thing to thing are letters, on a German keyboard an \u{fc} and a plus: nobody takes them, so
++/// the window types them, and nothing on the slide is selected.
++#[test]
++fn the_brackets_are_letters_in_a_field() {
++    let mut w = desk();
++    w.click("present:new");
++    w.click("presentnew:make");
++    waited(&mut w);
++    w.settled();
++    let presses = w.hands.page.presses();
++    let fields: Vec<String> = presses.iter().filter(|(p, _)| p.text).map(|(p, _)| p.name.clone()).collect();
++    assert!(fields.len() > 2, "{fields:?}");
++    for name in fields {
++        w.click(&name);
++        w.settled();
++        let was = w.hands.shell.field(&w.hands.app).expect("it has the keys").to_string();
++        for (key, letter) in [("bracketleft", "\u{fc}"), ("bracketright", "+")] {
++            assert!(!w.hands.dispatch(Input::Key(key, false, false, false)).handled, "{name}: {key}");
++            w.typed(letter);
++        }
++        assert_eq!(w.hands.shell.field(&w.hands.app), Some(&*format!("{was}\u{fc}+")), "{name}");
++        assert!(present(&w).selection.is_empty(), "{name}");
++        w.key("escape");
++        w.settled();
++    }
++}
++
++/// Enter writes in the words a bracket came to though Tab had been on a button, once more after they are let go of too; Tab goes on from
++/// the button, and there Enter is its press.
++#[test]
++fn enter_is_the_words_after_a_bracket_and_the_buttons_after_tab() {
++    let mut w = desk();
++    w.click("present:new");
++    w.click("presentnew:make");
++    waited(&mut w);
++    w.settled();
++    w.key("tab");
++    w.key("tab");
++    let elements = present(&w).slide().expect("a slide").elements.clone();
++    let words = elements.iter().find(|e| e.kind == Element::TEXT).expect("words").id.clone();
++    while present(&w).selection != [words.clone()] {
++        w.key("bracketright");
++        w.settled();
++    }
++    for _ in 0..2 {
++        w.key("enter");
++        w.settled();
++        assert_eq!(present(&w).writing.as_ref(), Some(&words));
++        w.key("escape");
++        w.settled();
++        assert!(present(&w).writing.is_none());
++    }
++    w.key("tab");
++    w.key("enter");
++    w.settled();
++    assert!(present(&w).writing.is_none());
++}

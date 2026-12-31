@@ -503,3 +503,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     and a Deck shuffled though every card's place is known (`duel_host.rs` 282). Told to its builder.
 45. `r713` `35345676c` (B1616: a window of the World opened by a key has the keys, and gives them back as it goes): yes. Nothing Ai brings can take the keys: only a change made
     inside a key's own press counts. Run here: `world_page`, `world_app_window`, `by_keys`, `tabbing`, `every_press`, `every_action`, `panes`.
+46. `r712` `c1c43742d`: the six of 44 are held, yes by reading. `r713` `35345676c` stands as said; `b800f6e7e` yes.
+47. **`r713` past `35345676c` joins only with `tests/b1614.patch`** (made on `ebe7296c3`). B1614: in a presentation's title, its notes and every field of the panel the two bracket
+    keys (on a German keyboard the ü and the plus) typed nothing and selected a thing on the slide; and after Escape a second Enter pressed the button Tab had been at. B1636:
+    the pointer said nothing any more over the duel's table and in Chessy's room, whose words go the same way as the builder's cards'. The duel's tests ask
+    the window now for what it shows. With the patch: every `duel*`, `chessy*`, `present*` and `zen*` test of `neue-pages` but `chessy_speed`, and the keyboard's, pass; clippy too.
+48. Found beside it, older, not mended: in Chessy's room over the builder or the duel's table the page under her writes its own caption over hers, so "Pet", "Throw" and
+    "Wind up" are not said there. Over Decks and Prep they are.
+49. `usability/practice` `a9a6d81e8`, `50cc0f76a`, `c26260457`: yes, run at `2c3d0bc9f`. `hunt/duel` `d89d466bd`, `2bb2338d4`, `006197aa5`, `01d15dff6`, `76854f276`, `dd482de58`: yes by reading.
