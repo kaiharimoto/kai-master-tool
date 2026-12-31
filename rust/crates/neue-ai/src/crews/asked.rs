@@ -29,7 +29,7 @@ use super::agent::{CrewRun, Holding};
 use super::hosted::{Crew, Stopped, Task};
 use super::running::{
     API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, Panel, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS,
-    STUDIES, TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
+    STUDIES, STUDY_CREW, TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
 };
 use crate::remote::kept;
 
@@ -525,11 +525,17 @@ impl Crews {
     }
 
     /// The run of `conversation` was begun, and the app closed before anything was said in it: there is nothing it could go on with, and its
-    /// clock would run for nobody. It ends, and the person, who pressed Start, is told.
+    /// clock would run for nobody. It ends, and the person, who pressed Start, is told; not of what the app began, which it begins again.
+    /// One that was begun since the app opened is no such, however far it is.
     fn ends_unsaid(&self, conversation: &str) {
-        let _ = self.of(conversation);
+        if self.left_closed(conversation).is_none() {
+            return;
+        }
         self.root_done(conversation, Some(UNSAID));
         self.0.app.event(&format!("crew {conversation} ended at launch: {UNSAID}"));
+        if [crate::swarm::PREFIX, STUDY_CREW].iter().any(|own| conversation.starts_with(own)) {
+            return;
+        }
         let words = format!("swarm {conversation} was not begun: {UNSAID}");
         self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
         self.0.app.note(
