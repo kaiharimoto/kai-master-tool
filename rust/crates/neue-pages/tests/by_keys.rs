@@ -391,3 +391,16 @@ fn a_menu_goes_by_the_arrows() {
     assert!(w.0.hands.app.menu.is_none());
     assert_eq!(w.stands_on(), "format, OCG");
 }
+
+/// How many settings are found is said while the search has the keys, as Kotlin says it.
+#[test]
+fn what_the_settings_search_finds_is_said() {
+    let mut w = Walker::over(PageId::Settings, FORMS[0]);
+    w.to("Find a setting");
+    let notes =
+        |w: &Walker| -> Vec<String> { w.told().into_iter().filter(|s| s.what == What::Note).map(|s| s.name).collect() };
+    w.typed("foil");
+    assert!(notes(&w).iter().any(|note| note.contains(" matching setting")), "{:?}", notes(&w));
+    w.typed("zzz");
+    assert!(notes(&w).iter().any(|note| note.starts_with("No settings match")), "{:?}", notes(&w));
+}
