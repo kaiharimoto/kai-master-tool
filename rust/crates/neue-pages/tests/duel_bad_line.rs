@@ -74,6 +74,8 @@ struct Way {
 #[derive(Default)]
 struct Line {
     ways: [Way; 2],
+    /// The guest came with the token of its seat.
+    by_token: bool,
 }
 
 struct World {
@@ -92,7 +94,7 @@ struct Told {
     said: u64,
     lost: u64,
     ends: u64,
-    /// The host turned a device away from the duel: there is none here but the guest's own.
+    /// The host turned the guest away, though it held its seat's token.
     kept_out: bool,
 }
 
@@ -117,7 +119,10 @@ impl End {
                 return;
             }
             let closes = text.is_none();
-            w.told.kept_out |= text.as_deref().is_some_and(|text| text.contains("A duel is in play"));
+            let has = |words: &str| text.as_deref().is_some_and(|text| text.contains(words));
+            // One whose welcome never came has no token, and waits until its old link has ended.
+            w.lines[self.line].by_token |= self.me == 0 && has("\"token\":\"");
+            w.told.kept_out |= w.lines[self.line].by_token && has("A duel is in play");
             w.put(self.line, 1 - self.me, text.ok_or_else(|| "closed".to_string()));
             if closes {
                 // Whoever closes it hears nothing more.
