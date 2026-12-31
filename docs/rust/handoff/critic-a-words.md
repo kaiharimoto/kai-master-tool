@@ -3,8 +3,8 @@
 Read on the joined tree, `3903b9609f`, from the code (`critic-a-pictures/words.py <area>` lists an area's sentences with their lines). Paths are under
 `rust/crates/neue-pages/src/` unless they begin otherwise. Nothing is changed here: each row is for whoever has the words, and what kai would see anew is shown
 to kai first. **Read so far**: the setup, the window and its menus, the builder, the library, imports, legality, Settings, most of Ai's panel (the rest
-of `ai/` past its settings, tuning and course lists was read in part), the Duel page but for its replay bar. **Next**: Present, Shootout, Mapper, Siding,
-Format, Prep, the reader, the World, the Lounge, the tray.
+of `ai/` past its settings, tuning and course lists was read in part), the Duel page but for its replay bar; and in the second part Present, Shootout, the Mapper, Siding,
+Format, Prep, the reader, most of the World, the Lounge, the tray, backups. **Left**: the World's library and studies, Effects, sync, the lab, seminars, the study's own window.
 
 ## First: what will be untrue or cannot be followed
 
@@ -60,6 +60,48 @@ Format, Prep, the reader, the World, the Lounge, the tray.
 - `pages/duel/matches.rs:736`, `:737`, `combos.rs:280`: "Stopped by the person" stands where the person reads it. "Stopped by you" there; Ai's copy may keep the other.
 - `library.rs:518`, `:857`: "the save broke down", "it broke down" after "The deck was not saved:". Nothing a person can do with it. "…: something went wrong in the app. Try again."
 - `imports.rs:131`, `:133`: "and the person is asked" is said of whoever reads it.
+
+## The second part: the other pages
+
+**For who knows statistics.** Shootout, the Mapper and Prep say what a number means well, and then add a word that only a statistician has:
+
+- `pages/mapper/ratios.rs:298` "Each is called once all are: Holm reads the family." → "No swap is called before all are counted."
+- `:321` "with the 95 % range and the exact McNemar p. A range across zero is not a verdict." → leave the test's name to a tip: "with its 95 % range. If the range goes across zero, the hands
+  do not say which is better."
+- `:238` "Long: it runs off the frame thread, and Stop keeps what was compared." → "This takes long. You can go on using the app, and Stop keeps what was compared."
+- `pages/prep/day.rs:268`, `:286` *Brier*, *Calibration*: say "Score" and "When it said 60 %, how often was it so", with the names in a tip.
+- `pages/mapper/starters.rs:290` "Mapped beside {cards that do nothing}", `pages/effects` "played as inert": one word for it, and *blank* (`pages/mapper/compare.rs:734` has it) is the
+  players' own.
+- `pages/mapper/training.rs:268` "Not probed yet." → "Not looked for yet." stands eight lines above it, for the same.
+
+**Two names for one thing**
+
+| What | How it is called now | Say |
+| --- | --- | --- |
+| A card's picture in Present | *print* (`present/archive.rs:104`, `pages/present/mod.rs:218`) · *card picture* (`present/service.rs`) · *artwork* | card picture |
+| What Present begins from | *assistant outline* · *starting outline* · *profile outline* · *assistant brief* (`present/archive.rs:188-216`, `pages/present/library.rs:88`) | outline |
+| The tenth page | *Gameplay Mapper* (More) · *Mapper* (the rail) · *the board library* (help) | Mapper |
+| Games kept in the reader's check | *finding* · *decision* · *question* · *release check* (`reader/reviews.rs`) | one word for what is open, and one for what was decided |
+
+**Clumsy, or read twice**
+
+- `tray/dialog.rs:526` "What is asked beneath waits still." → "The question below still waits."
+- `tray/dialog.rs:226`, `ai/talk.rs:694` "How this is another, says Ai" → "How this one is different, by Ai".
+- `tray/dialog.rs:190` "What is new came from another device, and was there before your yes was heard of." → "This was changed on another device before it had your yes."
+- `nights/dialog.rs:185` "The app then set 3 goals more by itself" → "The app then set 3 more goals by itself".
+- `lounge/host/guests.rs:86` "Robin let you go: your name and decks here are gone" reads as a kindness. → "Robin removed you from this Lounge. Your name and decks here are deleted."
+- `lounge/host.rs:550` "You joined again elsewhere" → "You joined from another window, so this one was closed."
+- `pages/prep/plan.rs:246-248` "10 % of the room, at 45 % match win" is one sentence round two boxes. On a phone it breaks before its last three words (`prep/plan-phone`), and "% match win" stands
+  alone. Two labelled boxes: *Share of the room*, *Your match win against it*.
+- `pages/shootout/teach.rs:293`: *exam*, *calibration set*, *apprentice*, *audit*, *trust*: five words for "Ai learns to judge as you do and is tested". The four steps at the top (`:107`) should
+  name each once and say what the person does in it.
+- `reader/editors.rs:246`, `:754`, `reader/reviews.rs:618`: the reader's making side (JSON, triage, disclosure, release checks) stands in the same menu as reading. A stranger who opens a guide
+  to read it should not meet it before they choose *Edit*. For usability: is it so?
+
+**Two voices.** The reader's editing and Present speak in short orders ("Choose a file with profile.json", "Undo restyle", "Could not read {name}.") and the rest of the app tells what happened and what
+stands ("… could not be read just now, so nothing is written over it"). The second is kai's. `present/archive.rs` and `reader/editors.rs` are where it is felt: they say what failed and not what is safe.
+
+**Good**: Siding, Format's event reading, Shootout's first page and card against card, the Lounge's room, a take's bar, and every sentence of `backups.rs`.
 
 ## Good, and to be kept as it is
 

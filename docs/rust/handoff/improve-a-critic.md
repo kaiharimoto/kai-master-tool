@@ -913,8 +913,8 @@ night's files are then `b46cc7f579`'s and that one check, compared file by file;
 **The joined tree's pictures** (`3903b9609f`), asked by the lead: read, 14 kinds, each from a joined piece. What is wrong, with its file, is in
 [critic-a-pictures](critic-a-pictures/README.md), with the scripts.
 
-**The words a person reads**, asked by the lead (`docs/harness/NEXT.md`): [critic-a-words.md](critic-a-words.md), the first part. The setup, the
-window, the builder, Settings, most of Ai's panel and the Duel page are read; the other pages are next.
+**The words a person reads**, asked by the lead (`docs/harness/NEXT.md`): [critic-a-words.md](critic-a-words.md), all the pages but the few
+it names as left.
 
 Expected: nothing by name. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
