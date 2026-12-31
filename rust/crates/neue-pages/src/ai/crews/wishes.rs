@@ -60,6 +60,8 @@ pub enum Wish {
         words: String,
         /// Who says it; empty for the person's own.
         by: String,
+        /// The connection its swarm began on, by its id: answered on another it is not said. Empty where none is known.
+        on: String,
         /// The plan its root begins with.
         plan: Option<Vec<String>>,
         /// Told whether it was said.

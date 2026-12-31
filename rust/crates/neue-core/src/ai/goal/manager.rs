@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 pub use super::judge::Fact;
+use super::judge::Held;
 use super::judge::{self, Next, Offered, Step};
 use super::record::{self, APP, Goal, GoalBook, OPEN, Piece};
 use crate::ai::chat::{ChatTurn, Role};
@@ -48,6 +49,10 @@ kotlinx_class! {
         "pieces" => pub pieces: i32 = 0,
         /// The chapters that said again what others do, by their keys: it was told of each once.
         "again" => pub again: Vec<String> = Vec::new(),
+        /// The goals in somebody's words that are worked on here, as this device left them, by their ids.
+        "held" => pub held: BTreeMap<String, Held> = BTreeMap::new(),
+        /// The connection the swarm began on, by its id: nothing carries it on by itself on another.
+        "on" => pub on: String = String::new(),
     }
 }
 
@@ -69,6 +74,34 @@ impl GoalRun {
             }
         }
         Self { known, ..self.clone() }
+    }
+
+    /// The run once what proves the goal it works on was said, and that is `goal` now: what is proven by then counts for nothing, and the measure
+    /// is this device's to keep.
+    #[must_use]
+    pub fn measured(&self, goal: &Goal, facts: &[Fact], now: i64) -> Self {
+        let mut run = self.from_here(facts);
+        if goal.by != APP {
+            run.held.insert(self.goal.clone(), Held::of(goal, now));
+        }
+        run
+    }
+
+    /// The run once the goal `id` was said anew at this desk, `was` before and `goal` now: it is held in those words, and by that measure where
+    /// the measure is what was said. What a file from elsewhere made of the measure meanwhile is not taken over with the words.
+    #[must_use]
+    pub fn said_here(&self, id: &str, was: &Goal, goal: &Goal, now: i64) -> Self {
+        let mut run = self.clone();
+        if let Some(own) = run.held.get_mut(id).filter(|own| own.words == was.words) {
+            own.words.clone_from(&goal.words);
+            if goal.measured != was.measured {
+                own.proves.clone_from(&goal.proves);
+                own.measure_by.clone_from(&goal.measure_by);
+                own.measured = goal.measured;
+            }
+            own.at = now;
+        }
+        run
     }
 
     /// The next piece of work, on `goal`.
@@ -115,6 +148,8 @@ pub struct Look {
     pub print: String,
     /// The goals that were asked for on this device, by their ids, each in the words of then.
     pub asked: BTreeMap<String, String>,
+    /// And as this device last left each of them.
+    pub held: BTreeMap<String, Held>,
     /// The guide's chapters that say again what others before them do, by their keys, with their titles: none of them is proven work.
     pub again: Vec<(String, String)>,
 }
@@ -180,7 +215,15 @@ pub fn answers(turns: &[ChatTurn], from: i32) -> bool {
 /// looked at by that.
 #[must_use]
 pub fn here(book: &GoalBook, look: &Look, now: i64) -> GoalBook {
-    judge::looked_at(&judge::as_offered(book, &look.offers, now), &look.facts, &look.print, now)
+    let book = judge::as_held(&judge::as_offered(book, &look.offers, now), &look.held);
+    judge::looked_at(&book, &look.facts, &look.print, now)
+}
+
+/// The run with what it works on in somebody's words held as `book` has it, which this device just worked out.
+fn holding(run: GoalRun, book: &GoalBook, look: &Look, now: i64) -> GoalRun {
+    let asked = asked(&run, look);
+    let ours = book.goals.iter().filter(|(id, g)| g.by != APP && asked.get(*id) == Some(&g.words));
+    GoalRun { held: ours.map(|(id, g)| (id.clone(), Held::of(g, now))).collect(), ..run }
 }
 
 /// The goals of `book` that `run` may be told of: what it was begun with, what was asked for on this device, and what this app finds the deck
@@ -217,6 +260,7 @@ pub fn begun(book: &GoalBook, id: &str, (by, words): (&str, &str), look: &Look, 
     let run = GoalRun { works: true, first: id.clone(), asked: goal.words.clone(), ..GoalRun::about(&book.deck_id) };
     let run = GoalRun { pieces: 0, ..run.on(&id, look, 0) };
     book.goals.insert(id, goal);
+    let run = holding(run, &book, look, now);
     (book, run)
 }
 
@@ -228,11 +272,25 @@ pub fn after(
     run: &GoalRun,
     piece: &Piece,
     look: &Look,
+    turns: (i32, bool),
+) -> (GoalBook, GoalRun, Turn) {
+    let (book, next, turn) = judged(book, run, piece, look, turns);
+    let next = holding(next, &book, look, piece.at);
+    (book, next, turn)
+}
+
+fn judged(
+    book: &GoalBook,
+    run: &GoalRun,
+    piece: &Piece,
+    look: &Look,
     (turns, answers): (i32, bool),
 ) -> (GoalBook, GoalRun, Turn) {
     let now = piece.at;
-    // A goal under way is judged by what this app measures it by, though a sync wrote over the file meanwhile.
-    let mut book = judge::as_offered(book, &look.offers, now);
+    // A goal under way is judged by what this device measures it by, though a sync wrote over the file meanwhile.
+    let mut held = look.held.clone();
+    held.extend(run.held.clone());
+    let mut book = judge::as_held(&judge::as_offered(book, &look.offers, now), &held);
     let asked = asked(run, look);
     let mut told = String::new();
     let last = run.pieces.saturating_add(1) >= PIECES;
@@ -251,7 +309,12 @@ pub fn after(
         let worked = judge::worked(goal, &id, piece, (&run.known, &look.facts));
         // One written down as the app closed is not judged again, and an answer to somebody else's words is no work that came to nothing.
         let moved = worked.tried.get(&id).is_some_and(|p| !p.found.is_empty());
-        let counts = !goal.tried.contains_key(&id) && turns != run.turns && (moved || !answers);
+        // One in somebody's words has lost what that piece found, for this device had not yet written down that it did.
+        let counts = if goal.tried.contains_key(&id) {
+            moved && goal.by != APP
+        } else {
+            turns != run.turns && (moved || !answers)
+        };
         let goal = if counts { worked } else { goal.clone() };
         let step = judge::step(&goal);
         let settled = judge::settled(&goal, &step, &look.print, now);

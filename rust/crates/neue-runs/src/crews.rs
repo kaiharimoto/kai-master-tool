@@ -242,10 +242,10 @@ impl App for Window {
         self.wishes.does(move |app| apart::takes_up(app, &id)).unwrap_or(false)
     }
 
-    fn cue(&self, conversation: &str, words: &str) -> bool {
-        let (conversation, words) = (conversation.to_string(), words.to_string());
+    fn cue(&self, conversation: &str, words: &str, on: &str) -> bool {
+        let (conversation, words, on) = (conversation.to_string(), words.to_string(), on.to_string());
         let by = crew_carry_on::BY.to_string();
-        self.asks(|to| Wish::Say { conversation, words, by, plan: None, to }).unwrap_or(false)
+        self.asks(|to| Wish::Say { conversation, words, by, on, plan: None, to }).unwrap_or(false)
     }
 
     fn models(&self, connection: &AiConnection) -> Option<Vec<String>> {
@@ -355,6 +355,13 @@ impl Window {
         let id = self.asks(Wish::Fresh).ok_or(CLOSED)??;
         crews.reviews().outside().mark_here(&id);
         crews.begin(&id, profile)?;
+        // The connection the person chose is the run's to its end, whatever becomes of the conversation's file.
+        let on = App::chosen(self).map(|connection| connection.id).unwrap_or_default();
+        if on.is_empty() || !crews.begins_on(&id, &on) {
+            crews.stop(&id);
+            crews.forget_crew(&id);
+            return Err("What the swarm runs on could not be kept on this computer, so it was not begun.".to_string());
+        }
         // The phone's next default for this profile: the minutes the person just chose.
         desk::remember(&*self.files, profile);
         let open = self.wishes.seen().deck;
@@ -372,7 +379,7 @@ impl Window {
         let parts = profile.sanitised().parts;
         let plan = (!parts.is_empty()).then(|| crew_carry_on::seed(&parts));
         let (conversation, by) = (id.clone(), by.unwrap_or_default().to_string());
-        let said = self.asks(|to| Wish::Say { conversation, words, by, plan, to });
+        let said = self.asks(|to| Wish::Say { conversation, words, by, on, plan, to });
         if said == Some(true) {
             return Ok(id);
         }
