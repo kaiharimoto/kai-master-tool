@@ -1415,15 +1415,22 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
     }
 }
 
-/// A film with no sound, or whose site keeps its sound to itself, is played for its pictures.
+/// A film with no sound, or whose site keeps its sound to itself, is played for its pictures; and one of which nobody knows how long it is
+/// is not passed off as whole.
 #[test]
-fn a_film_that_cannot_be_heard_is_watched_for_its_pictures() {
+fn a_film_that_cannot_be_heard_or_never_ends_is_watched_and_said_to_be_so() {
     let (cards, scenes) = scenes();
     let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
     let (none, kept_back) = ("No speech was heard in the video", "keeps its sound to itself");
     for (more, holds, lacks, noted) in [
         (json!({ "listens": "silent" }), none, "Only the first", ""),
         (json!({ "listens": "unheard: SecurityError" }), kept_back, none, kept_back),
+        (
+            json!({ "duration": 0.0, "stalls": 90.0 }),
+            "Only the first 1:30 was played: its player does not say",
+            none,
+            "",
+        ),
     ] {
         let mut given = given.clone();
         given["hears"] = heard_words(0, 200, "spoken").into();
