@@ -118,6 +118,8 @@ pub(crate) struct Duel {
     ahead: Option<i64>,
     /// How many lines the log had when it was last laid out.
     read: Option<(i32, usize)>,
+    /// How far whoever listens was told of the table; none while nobody does.
+    heard: Option<log::Heard>,
     /// The Shortcut window's field the keys were last given to, and how many answers stood then.
     fielded: Option<(&'static str, usize)>,
     /// The seat whose life points' pad was open last.
@@ -957,6 +959,14 @@ impl Page for Duel {
                 let was = (duels.focus(), duels.picked);
                 duels.refocus(app);
                 moved = was != (duels.focus(), duels.picked);
+            }
+            if app.listened {
+                let scene = page.scene(app, duels, drawn);
+                let viewer =
+                    scene.as_ref().and_then(|scene| if let [one] = scene.viewers[..] { Some(one) } else { None });
+                log::heard(app, duels, (&page.log, &page.dice), viewer, &mut page.heard);
+            } else {
+                page.heard = None;
             }
             // What is under a pointer that did not move is another card once the table is.
             if let Some(at) = page.at.filter(|_| !page.hands.busy() && !app.builder.form.touch())

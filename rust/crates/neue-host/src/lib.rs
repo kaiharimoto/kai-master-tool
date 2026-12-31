@@ -902,7 +902,12 @@ impl Host {
     /// The page as it is laid out, in the kit's words for a reader.
     fn said(&self) -> neue_kit::reader::Said {
         let Some(laid) = &self.laid else { return reader::nothing() };
-        if self.companion.is_some() { laid.placed.said_of(neue_pages::companion::TAP) } else { laid.placed.said() }
+        if self.companion.is_some() {
+            return laid.placed.said_of(neue_pages::companion::TAP);
+        }
+        let mut page = laid.placed.said();
+        page.inside.extend(self.app.aloud.said());
+        page
     }
 
     /// Something a screen reader asked of the page: done as the hand it stands for would do it.

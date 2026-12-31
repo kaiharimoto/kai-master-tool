@@ -23,6 +23,7 @@ use neue_store::shelf::Shelf;
 use crate::brought::Waits;
 use crate::library::{Every, Saving};
 
+use super::aloud::Aloud;
 use super::ambient::Ambient;
 use super::choosing;
 use super::dialog::{self, After, Dialog, Stands};
@@ -177,6 +178,8 @@ pub struct App {
     pub ambient: Ambient,
     /// Whether a screen reader listens to the window.
     pub listened: bool,
+    /// What it is told of that the keys are not on.
+    pub aloud: Aloud,
     /// Zen's clock and its hands.
     pub zen: Zen,
     /// The phone's preview, while it is open (`NeueState.preview`).
@@ -302,6 +305,7 @@ impl App {
         builder.lists = Lists::of(&settings);
         App {
             listened: false,
+            aloud: Aloud::default(),
             zen: Zen::on(builder.zen.clone()),
             builder,
             desk: Desk::new(),

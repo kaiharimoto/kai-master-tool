@@ -397,6 +397,19 @@ impl BuilderState {
         self.apply(deck_editor::move_at(&self.deck, card, from, from_index, to, insert_before))
     }
 
+    /// The step from `before` to the deck as it is, in words, and how many cards it holds now.
+    pub(crate) fn changed_from(&self, before: &Deck, groups: bool) -> String {
+        let name = |id: CardId| self.cards.by_id(id).map(|card| card.name.clone());
+        let step = deck_history::describe(before, &self.deck, groups, false, false, name);
+        // Its signs are read as signs, or not at all.
+        let step = match (step.strip_prefix("+ "), step.strip_prefix("\u{2212} ")) {
+            (Some(gained), _) => format!("Added {gained}"),
+            (_, Some(lost)) => format!("Removed {lost}"),
+            _ => step,
+        };
+        format!("{step}. {} cards", self.deck.total_cards())
+    }
+
     /// `removeAt`: the copy at `index` of `section` out of the deck, said in a note.
     pub fn remove_at(&mut self, card: &Card, section: DeckSection, index: i32) -> bool {
         match deck_editor::remove_at(&self.deck, section, index) {

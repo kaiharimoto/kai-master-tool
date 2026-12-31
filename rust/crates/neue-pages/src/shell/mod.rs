@@ -5,6 +5,7 @@
 //! What a hand does to the window is in `pointer`, what a key does in `keys`, and everything the window can be told by name
 //! in `commands`. What is open over the page is [`App`]'s, so any page opens a menu, a dialog or a note from its own file.
 
+mod aloud;
 mod ambient;
 mod app;
 mod asked;
@@ -247,6 +248,10 @@ impl Shell {
         }
         if from != to && page == PageId::Builder {
             app.desk.point(self.hands.pointer);
+        }
+        // A reader says the page the keys come to, and they stay in Ai's box.
+        if from != to && self.field(app).is_some() {
+            app.says(page.title());
         }
     }
 
@@ -565,6 +570,7 @@ impl Shell {
         );
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
+        let noted = app.builder.toast.clone();
         let mut outcome = match self.rests(app, drawn, input, time) {
             Some(outcome) => outcome,
             None => self.hears(app, drawn, input, time),
@@ -582,14 +588,18 @@ impl Shell {
         let lights = app.faces.lights();
         lights.held_at(lit);
         lights.point(lit.filter(|_| !app.covered() || app.top_dialog().is_some_and(Dialog::shows_cards)));
-        outcome.redraw |= notes::tick(app, time) | searched;
+        outcome.redraw |= notes::tick(app, time) | app.aloud.tick(time) | searched;
         // What a dialog turns by itself holds still under the pointer.
         let pointer = self.pointer().filter(|_| !app.builder.form.touch());
         let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
         let rested = on.is_some_and(|(press, _)| press.name != VEIL);
         outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
         outcome.redraw |= operator::tick(app, time);
-        if before.is_some_and(|before| before != deck(app)) {
+        if let Some(before) = before.filter(|before| *before != deck(app)) {
+            // Said by the note there is of it, or else to whoever listens alone.
+            if app.listened && app.builder.toast == noted {
+                app.says(&app.builder.changed_from(&before.0, before.1 != app.builder.groups));
+            }
             outcome.edited = true;
             outcome.redraw = true;
         }
@@ -866,6 +876,7 @@ impl Shell {
         let light = app.faces.lights().moving().then_some(i64::MIN);
         [
             app.notes.next(app.builder.toast.as_ref()),
+            app.aloud.next(),
             page.wakes(app),
             crate::ai::hands::wakes(app),
             ambient,
