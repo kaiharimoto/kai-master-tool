@@ -187,6 +187,25 @@ const walks = {
     holds(!(failed instanceof Error), `loads: "${says}", and it is open ${Date.now() - at} ms after the line is back`);
     await ida.leaves();
   },
+  /** What is no line's fault is not said to be: a browser that cannot read the page as it comes, and a door that has none to give. */
+  async faults(browser) {
+    for (const [nick, what] of [['Gus', 'a browser that cannot read it as it comes'], ['Hal', 'a door that has none']]) {
+      const gus = await Friend.comes(browser, nick), says = [];
+      await gus.page.exposeFunction('says', words => says.push(words));
+      await gus.page.addInitScript(() => addEventListener('DOMContentLoaded', () => new MutationObserver(() => window.says(document.getElementById('loading').textContent))
+        .observe(document.getElementById('loading'), { childList: true, characterData: true, subtree: true })));
+      if (nick === 'Gus') await gus.page.addInitScript(() => { WebAssembly.instantiateStreaming = () => Promise.reject(new TypeError('no such answer')); });
+      let asked = 0;
+      await gus.page.route('**/guest.wasm', route => { asked++; return nick === 'Hal' ? route.fulfill({ status: 503 }) : route.continue(); });
+      const at = Date.now();
+      await gus.page.goto(gus.url);
+      if (nick === 'Gus') await gus.page.waitForFunction(() => window.opened, null, { timeout: 60000 });
+      else await gus.page.waitForFunction(() => window.stopped, null, { timeout: 60000 });
+      await wait(200);
+      holds(asked === 2 && !says.some(words => /was lost/.test(words)), `faults: ${what}: asked for ${asked} times in ${Date.now() - at} ms, and last said "${says.pop()}"`);
+      await gus.leaves();
+    }
+  },
   /** Two tabs of one browser: the older one still tries as the line comes back, and leaves the Lounge to the newer. */
   async tabs(browser) {
     const uma = await Friend.comes(browser, 'Uma');
