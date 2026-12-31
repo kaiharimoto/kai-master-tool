@@ -96,7 +96,10 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     room.push(Modifier::Padding(before, 0, after, 0));
     let label = (!duels.net.gone).then(|| kit.label("Online", waiting != Some(me)));
     let status = duels.net.status.as_deref().unwrap_or_default();
-    let status = line_of(kit, status, false, false, 1);
+    // Of a match under way, how it stands says more than that it is played.
+    let stands = duels.match_words().filter(|_| !duels.net.gone && status.starts_with("Playing "));
+    let stands = stands.map(|words| format!("{them} \u{b7} {words}"));
+    let status = line_of(kit, stands.as_deref().unwrap_or(status), false, false, 1);
     Some(line_or_two(kit, across - before - after, label, status, said, answers).outside(room))
 }
 

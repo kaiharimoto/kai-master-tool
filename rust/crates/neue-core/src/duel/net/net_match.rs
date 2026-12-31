@@ -15,6 +15,7 @@ use crate::duel::lounge::lounge_match::{self, MatchScore};
 use crate::duel::rules::DuelRandom;
 use crate::model::card::CardId;
 use crate::model::deck::Deck;
+use crate::stored::generated::TestGame;
 
 use super::duel_host;
 use super::duel_wire::{Next, Played};
@@ -235,6 +236,25 @@ pub fn believed(said: &MatchScore) -> Option<MatchScore> {
         && said.sided.len() == 2
         && said.chooser.is_none_or(|c| place(c).is_some());
     sound.then(|| MatchScore { first: None, ..said.clone() })
+}
+
+/// How a game of a table of two devices is named among those of practice, before what tells it from the others.
+const LOGGED: &str = "g-net-";
+
+/// The name a game dealt here has on Prep.
+#[must_use]
+pub fn logged(now: i64, deal: u32) -> String {
+    format!("{LOGGED}{now}-{deal}")
+}
+
+/// Games of practice as Ai and its scripts may read them: whom one was against, or what they played, is the other player's own word
+/// where the game came over the network. It stands in quotation marks there, one line, as any words from outside.
+#[must_use]
+pub fn as_told(mut games: Vec<TestGame>) -> Vec<TestGame> {
+    for g in games.iter_mut().filter(|g| g.id.starts_with(LOGGED)) {
+        g.opponent_name = one_line::quoted(&g.opponent_name, duel_host::MAX_NAME);
+    }
+    games
 }
 
 /// The deck the other player says they played, as one plain line; none for a name with nothing in it.
