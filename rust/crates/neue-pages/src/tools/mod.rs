@@ -254,9 +254,21 @@ pub struct Stood {
 }
 
 /// `ReadBack`: a conversation being read back, whose notes go to the deck and web it was about, whatever is open by then
-/// (B1156). None known: the person's notes and Ai's own alone.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ReadBack(pub Option<Stood>);
+/// (B1156), and which is judged by that conversation and never by the one on the panel by then.
+#[derive(Debug, Clone)]
+pub struct ReadBack {
+    /// What it was about. None known: the person's notes and Ai's own alone.
+    pub about: Option<Stood>,
+    /// The conversation, as it was left.
+    pub session: Arc<AiSession>,
+}
+
+impl Caller {
+    /// The conversation a call is made in, where it is no agent's, study's or Claude's: the one read back, else the panel's.
+    pub(crate) fn speaks_in<'a>(&'a self, talk: &'a Talk) -> Option<&'a AiSession> {
+        self.read_back.as_ref().map(|back| &*back.session).or(talk.session.as_ref())
+    }
+}
 
 /// What a call that was let through is held to as it runs (`KeptLists`, `ReadOutside`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -369,9 +381,9 @@ impl Desk<'_> {
         name(self.app)
     }
 
-    /// The mode of the conversation, when there is one.
+    /// The mode of the conversation, when there is one: of one read back, its own.
     pub fn mode(&self) -> Option<&str> {
-        self.talk.session.as_ref().map(|s| s.mode.as_str())
+        self.caller.speaks_in(self.talk).map(|s| s.mode.as_str())
     }
 
     /// The turns that prove a number in what is written now: a study's step's, else an agent's, else those Claude at the desk
@@ -393,7 +405,7 @@ impl Desk<'_> {
         if let Some(operator) = &caller.operator {
             return &operator.turns;
         }
-        self.talk.session.as_ref().map_or(&[], |s| &s.turns)
+        self.caller.speaks_in(self.talk).map_or(&[], |s| &s.turns)
     }
 
     /// `OperatorDeckLaw.operating()`: what Claude at the desk is held to, when it is Claude who asks.

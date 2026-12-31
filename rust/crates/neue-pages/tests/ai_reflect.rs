@@ -12,7 +12,8 @@ use common::ai::{DESK, window};
 use common::crews::until;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
-use neue_core::ai::chat::{AiSession, ChatTurn, Role, SESSION_JSON, ToolResult, ToolUse};
+use neue_core::ai::asked::Asked;
+use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Role, SESSION_JSON, ToolResult, ToolUse};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
@@ -22,6 +23,7 @@ use neue_core::model::deck::Deck;
 use neue_core::stored::generated::{AiConnection, WebEntry};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
+use neue_pages::tools::Host;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 use neue_store::decks;
@@ -235,6 +237,72 @@ fn what_a_conversation_taught_is_kept_with_the_deck_it_was_about() {
     talks(&mut w, "four", 5);
     assert_eq!(refused(&mut w, &models), [true, true, true, false]);
     assert!(!holds(&w, "decks/reeds.md", "") && !holds(&w, "guides/reeds.md", ""));
+}
+
+/// It is judged as the chat it is, whatever the panel is on by then: a number of the chat's own is proved by the chat, one of the
+/// panel's is not, no mode of the panel's bars it, and the panel shows nothing of it.
+#[test]
+fn it_is_judged_by_its_own_chat_and_not_by_the_one_on_the_panel() {
+    let (mut w, models) = desk();
+    models.waits.store(true, Ordering::SeqCst);
+    *models.notes.lock().unwrap() =
+        vec![("guide", "Going first wins 63% of games."), ("guide", "Going second wins 41% of games.")];
+    opens(&mut w, "lamps");
+    talks(&mut w, "one", 4);
+    hands::say(&mut w.hands.app, "Going first I win 63% of games.");
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    let mut duel = AiSession::new("two");
+    duel.mode = MODE_DUEL.into();
+    duel.turns.push(ChatTurn::user("Going second I win 41% of games.", None, 0, Vec::new()));
+    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(duel)));
+    w.settled();
+    w.hands.app.with(|host: &mut Host, _| host.talk.worked.clear());
+    models.waits.store(false, Ordering::SeqCst);
+    until(&mut w, "both notes", |_| models.told.lock().unwrap().len() == 2);
+    let told: Vec<(bool, String)> =
+        std::mem::take(&mut *models.told.lock().unwrap()).into_iter().map(|r| (r.is_error, r.content)).collect();
+    assert!(!told[0].0, "its own number: {told:?}");
+    assert!(told[1].0 && told[1].1.contains("41%"), "the panel's: {told:?}");
+    let shown = w.hands.app.with(|host: &mut Host, _| (host.talk.worked.len(), host.talk.working.clone()));
+    assert_eq!(shown, (0, None), "the panel is not at that work");
+}
+
+/// Where the person is asked first, the card says what chat it comes of and what would be written, whichever is on the panel.
+#[test]
+fn its_card_says_which_chat_it_comes_of() {
+    let (mut w, models) = desk();
+    w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+    talks(&mut w, "one", 4);
+    w.hands.app.with(|ai: &mut AiState, _| {
+        let session = ai.session().cloned().expect("on screen");
+        ai.show(Some(AiSession { title: "Lamps\non Fridays".into(), ..session }));
+    });
+    hands::new_chat(&mut w.hands.app);
+    let asked = |w: &Window| match w.hands.app.held::<AiState>().and_then(|ai| ai.asked().cloned()) {
+        Some(Asked::Confirm { detail, .. }) => Some(detail),
+        _ => None,
+    };
+    until(&mut w, "its card", |w| asked(w).is_some());
+    let said = asked(&w).expect("asked");
+    let begins = "This comes of the chat you left, \u{201c}Lamps on Fridays\u{201d}, read back once it was over. It would write: \u{201c}Plays the lamp deck on Fridays.\u{201d}. ";
+    assert!(said.starts_with(begins), "{said}");
+    assert!(models.asked.lock().unwrap().len() == 1 && user(&w).is_empty(), "nothing is written before the yes");
+}
+
+/// Four messages, one of them Claude's: three are the person's, and it is let be.
+#[test]
+fn what_claude_wrote_there_is_no_message_of_the_persons() {
+    let (mut w, models) = desk();
+    talks(&mut w, "one", 4);
+    w.hands.app.with(|ai: &mut AiState, _| {
+        let mut session = ai.session().cloned().expect("on screen");
+        session.turns[2].by = "claude".into();
+        ai.show(Some(session));
+    });
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    assert_eq!(models.asked.lock().unwrap().len(), 0);
 }
 
 /// What a chat taught is no part of a lesson begun from it: the lesson is put before the person as what it learned itself.

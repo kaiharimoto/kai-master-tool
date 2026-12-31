@@ -18,10 +18,17 @@ pub const TOOLS: [&str; 2] = ["memory", "memory_read"];
 const MESSAGE: usize = 1_208;
 const CONVERSATION: usize = 16_000;
 
-/// `unreflected`: the person's messages since it was last read back.
+/// Whether the person said something in `turn`, or put a picture in it: never where another spoke, nor where the app alone did.
+fn persons(turn: &ChatTurn) -> bool {
+    let pictured = !turn.is_tool_results() && turn.parts.iter().any(|p| matches!(p, Part::Image(_)));
+    turn.role == Role::User && turn.by.is_empty() && (pictured || !turn.person_words().is_empty())
+}
+
+/// `unreflected`: the person's own messages since it was last read back. What Claude at the desk, a schedule or the app itself wrote
+/// there is none of theirs.
 #[must_use]
 pub fn unread(session: &AiSession) -> usize {
-    fresh(session).filter(|t| t.role == Role::User && !t.is_tool_results()).count()
+    fresh(session).filter(|t| persons(t)).count()
 }
 
 /// Whether `session` is a conversation long enough to teach something.
@@ -55,7 +62,7 @@ fn fresh(session: &AiSession) -> impl Iterator<Item = &ChatTurn> {
 #[must_use]
 pub fn ask(session: &AiSession, name: &str) -> String {
     let said: Vec<String> = fresh(session)
-        .filter(|t| (!t.is_tool_results() || t.has_queued()) && t.by.is_empty())
+        .filter(|t| t.by.is_empty() && (t.role != Role::User || persons(t)))
         .map(|t| {
             let line = if t.role == Role::User {
                 format!("Person: {}", t.person_text())
@@ -83,6 +90,7 @@ pub fn refusal(tool: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::chat::Context;
 
     fn talk(messages: usize) -> AiSession {
         let mut session = AiSession::new("a");
@@ -99,6 +107,20 @@ mod tests {
         assert!(!due(&AiSession { mode: "duel".into(), ..talk(9) }));
         assert!(!due(&AiSession { reflected: 6, ..talk(9) }));
         assert!(due(&AiSession { reflected: 5, ..talk(9) }));
+    }
+
+    #[test]
+    fn only_the_persons_own_messages_are_counted() {
+        let mut session = talk(4);
+        session.turns[1].by = "claude".into();
+        assert_eq!((unread(&session), due(&session)), (3, false), "one of Claude's");
+        let context = |text: &str| Part::Context(Context { text: text.into() });
+        session.turns[1] =
+            ChatTurn { parts: vec![context("What was wrong in the answer.")], ..talk(1).turns.remove(0) };
+        assert_eq!(unread(&session), 3, "one of the app's");
+        assert!(!ask(&session, "Ai").contains("Person: \n"));
+        session.turns.push(ChatTurn::user("Message 4.", None, 0, Vec::new()));
+        assert!(due(&session));
     }
 
     #[test]

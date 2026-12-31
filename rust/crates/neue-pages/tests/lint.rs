@@ -788,7 +788,9 @@ fn only_the_persons_conversation_drafts() {
     let deck = r.deck.clone();
     let study = move || Caller { study: Some(Study { deck: deck.clone(), ..Study::default() }), ..Caller::default() };
     assert!(r.asked_by(study, "rule_draft", &draft("used twice")).is_error);
-    let reads = || Caller { read_back: Some(ReadBack::default()), ..Caller::default() };
+    let left = Arc::new(AiSession::new("left"));
+    let reads =
+        move || Caller { read_back: Some(ReadBack { about: None, session: Arc::clone(&left) }), ..Caller::default() };
     assert!(r.asked_by(reads, "rule_draft", &draft("used twice")).is_error);
     let lab = || Caller { lab: true, ..Caller::default() };
     assert!(r.asked_by(lab, "rule_draft", &draft("used twice")).is_error);
