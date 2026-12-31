@@ -581,7 +581,7 @@ mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop min
    **Open**: the lead's sweep saw `shootout` never end, once; not seen here in 75 whole runs, 74 of them with a midnight in them. The lead runs it on the computer that met it.
 7. **After the join**: a night on goals (127) is not read back as 8 asks yet: one line in `Crews`, once both are in.
 8. **Only kai can settle**: nothing found.
-9. **Could hurt the switch**: nothing found in this work. It adds one file a deck, `ai/chapters/<deck>.json`, which the Kotlin app does not know and leaves alone.
+9. **Could hurt the switch**: nothing found in this work. It adds one file a deck, `ai/brain/<deck>/chapters.json`, which the Kotlin app does not know and leaves alone.
 10. **To join**: the commits in their order, d0e8ac7123 left out and made anew on the joined tree.
 
 # rust-work/r62-book: IMPROVEMENTS 17, 23, 8, 22 and 19 in the Rust app (31 December)
@@ -591,7 +591,7 @@ Laid on the line of 31 December (`a8a117d94b`). Each still held in the Rust app,
 - **17, a chapter written again.** *Held already*: a chapter is read in whole blocks with paging, a rewrite names the base its last page gave, one block is replaced and a section added
   alone. *Did not*: the base can come at the end of a read cut in its middle, or be kept while the first pages were cleared from the context. Now what a rewrite would
   take out is asked of what is written (`book_writer::left_out`): each block that is gone is named, and goes only where `drops` names it. And there is a way back: `chapter_past.rs` keeps
-  five versions of a chapter Ai wrote over, `ai/chapters/<deck>.json`, and `restore_chapter` lists them and puts one back.
+  five versions of a chapter Ai wrote over, `ai/brain/<deck>/chapters.json`, and `restore_chapter` lists them and puts one back.
 - **23, a refused number.** *Held already*: what the chapter had passes, and an operator's write is judged by its own calls. *Now*: the refusal says where each number was looked for and
   what was found there (`looked_for`), and `facts` lists the web's shares. A share stands behind a line that names its deck, and behind nothing else.
 - **8, chapters read back.** `read_back.rs`, by code alone: a sentence or a chapter said before, the same table in two chapters, a chapter of the outline with nothing in it. A swarm that wrote chapters

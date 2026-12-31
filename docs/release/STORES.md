@@ -48,7 +48,7 @@ another thing's own id.
 | `ai/images/` | Pictures shown to Ai in a conversation | `neue-ai/src/talks.rs` |
 | `ai/skills/*/SKILL.md` | Skills written for Ai | `neue-pages/src/tools/memory.rs` |
 | `ai/better/skills/*/*.json` | Every text a skill of Ai's has had | `neue-pages/src/ai/skill_files.rs` |
-| `ai/chapters/*.json` | A guide's chapters as they were before Ai wrote over them | `neue-pages/src/tools/guide.rs` |
+| `ai/brain/*/chapters.json` | A guide's chapters as they were before Ai wrote over them | `neue-pages/src/tools/guide.rs` |
 | `ai/reports/*.json` | Fine Tuning's reports | `neue-pages/src/tools/memory.rs` |
 | `ai/evidence/*.json` | The proof behind each number in a guide | `neue-pages/src/tools/memory.rs` |
 | `ai/evals/*.json` | Test scores | `neue-pages/src/ai/exams.rs` |
@@ -77,7 +77,7 @@ another thing's own id.
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, which versions of the skills it wrote, and whether what is weak is shown | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/logged.txt` | The practice game last logged from the duel in play | `neue-pages/src/pages/duel/records.rs` |

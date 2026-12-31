@@ -258,7 +258,7 @@ fn a_chapter_written_over_can_be_put_back() {
     let id = w.kept()[0].entry.id.clone();
     assert!(!asked(&mut w, "open_deck", &format!(r#"{{"deck_id":"{id}"}}"#)).0);
     let text = |w: &Window, path: &str| fs::read_to_string(data(w, path)).unwrap_or_default();
-    let (book, past) = (format!("ai/guides/{id}.book.json"), format!("ai/chapters/{id}.json"));
+    let (book, past) = (format!("ai/guides/{id}.book.json"), format!("ai/brain/{id}/chapters.json"));
     let words =
         |first: &str| format!(r#"{{"type":"text","text":"{first}, then lead with whatever they have not seen yet."}}"#);
     let chapter =
