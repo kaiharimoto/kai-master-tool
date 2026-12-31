@@ -859,7 +859,7 @@ fn places_as_kotlin_names_them(ours: &mut Value) -> bool {
     for ask in ours["asks"].as_array_mut().into_iter().flatten() {
         for words in ask.as_array_mut().into_iter().flatten() {
             let Some(said) = words.as_str() else { continue };
-            let kotlins = said.replace("Settings \u{203a} Assistant \u{203a} Permissions.", "Settings \u{203a} Ai.");
+            let kotlins = said.replace("Assistant \u{203a} Permissions.", "Ai.");
             if kotlins != said {
                 met = true;
                 *words = json!(kotlins);
