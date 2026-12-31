@@ -193,7 +193,8 @@ ports of `store-rows`. What came after is being checked whole.
 5. **Found, and mended by the lead for 1.90.3**: from 2.0.0 on the switch trial would have taken our own release for the Kotlin app.
 6. **Found, and moved in the joined tree** (r62-book): two private files the old Neue would have sent to the person's own cloud. No key.
 7. **1.3.9 and the joined tree, there and back**: tried here on made-up data, every store the old app has: written by 1.3.9, changed by the joined tree, read back whole by 1.3.9.
-8. **Reviewer C reads**: the two pages, the patch, and `b94f936441` (the quicker copy's lock), which the joined tree lacks and takes cleanly.
+8. **Reviewer C has read all of it: yes.** For the switched joined tree (`7a9864973a`): [one patch of three commits](release-prep-installs/first-copy-on-the-switched-tree.patch), `git am`. The copy's lock, two tests
+   more, and **four tests of the copy that `26fc2baa45` dropped as the pieces were joined**. `neue-store` and `neue-profile` are green there. Then `rust-soak.yml` with `first_start`.
 9. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; `rust-release.yml`'s Start jobs, which begin though `version` refused.
 10. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
 
