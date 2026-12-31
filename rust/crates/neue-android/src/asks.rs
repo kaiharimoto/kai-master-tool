@@ -108,6 +108,9 @@ pub mod what {
     pub const PLAY: i32 = 41;
     /// Not asked: a picture another app beside this one let go of over the page, read as the clipboard's is.
     pub const DROPPED: i32 = 42;
+    /// A mouse's pointer over the page: `arrow`, the system's own, or `none`; the app's triangle goes by `NeueActivity.give`, its side and its
+    /// tip in place of a file's name. Nothing answers.
+    pub const POINTER: i32 = 43;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
