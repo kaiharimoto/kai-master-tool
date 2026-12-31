@@ -484,7 +484,11 @@ fn a_yes_to_all_is_to_what_was_listed_and_to_nothing_else() {
     assert_eq!(yes(names(&mut room)), first, "the list stays as it is under their hand");
     assert!(!on_show(&mut room).join("\n").contains("Written since"));
     Engine::undo(&*room.runs, "s", 1).expect("taken out in the review");
-    room.until("not asked", |room| (trays(room).open().len() == 3).then_some(()));
+    // Looked at as the window is laid out, which the person's own press in the review has it do.
+    room.until("not asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == 3).then_some(())
+    });
     let all = on_show(&mut room).join("\n");
     assert!(
         all.contains("What falls") && !all.contains("Always side") && !all.contains("decided in the swarm"),
