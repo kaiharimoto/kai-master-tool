@@ -232,6 +232,31 @@ fn the_first_to_end_is_the_first_since_it_was_last_asked() {
     assert_eq!(room.tool("s", "agent_wait", "{}").summary, "No new reports");
 }
 
+/// Once a swarm's run is over, agents are a new run, which the person starts: none is begun without a budget, before the app is opened again
+/// and after (B1628). A helper for one reading is had there as in any conversation, and an agent in one that never had a swarm.
+#[test]
+fn no_agent_is_begun_after_its_run_is_over() {
+    let mut room = Room::new();
+    room.mind(|_, _, _| vec![answers("Report")]);
+    room.crews.begin("s", &preset(run_profile::LOOK_ONLY)).expect("begun");
+    spawned(&room, "s", r#"{"role":"scout","brief":"one"}"#);
+    ended(&room, "s");
+    room.crews.root_busy("s");
+    spawned(&room, "s", r#"{"role":"scout","brief":"two"}"#);
+    ended(&room, "s");
+    room.crews.root_done("s", Some("its work is done"));
+    assert!(room.crews.budgeted("s").is_none(), "over");
+    let asks = |room: &Room| room.tool("s", "agent_spawn", r#"{"role":"scout","brief":"three"}"#);
+    let refused = asks(&room);
+    assert!(refused.is_error && refused.content.contains("profile_propose"), "{}", refused.content);
+    assert_eq!(room.crews.of("s").snapshot().tasks.len(), 2);
+    assert_eq!(room.crews.delegate("s", "Read it", 4, &Stop::new()), Some(Ok("Report".into())));
+    room.crews.settle();
+    room.again();
+    assert!(asks(&room).is_error, "the log says it");
+    spawned(&room, "another", r#"{"role":"scout","brief":"one"}"#);
+}
+
 /// Messages too long for one answer come in their order, the rest with the next.
 #[test]
 fn messages_past_one_answer_come_with_the_next() {

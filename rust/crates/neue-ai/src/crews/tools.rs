@@ -18,6 +18,11 @@ use super::running::Crews;
 /// `AgentRecipe.PREFIX`: a role that is an agent of the open deck's code library.
 const RECIPE: &str = "agent:";
 
+/// Why no agent is started in the conversation of a swarm that is over: the budget the person gave it is over too, and an agent begun there
+/// would have none (B1628).
+const RUN_OVER: &str = "This conversation's swarm is over, and the budget the person gave it with it. More agents are a new swarm: \
+                        profile_propose shows the person one, which they start. Or do it here yourself, with delegate for a long reading.";
+
 /// A tool's answer (`MetaAnswer`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
@@ -169,6 +174,9 @@ impl Crews {
         asks: &dyn Asks,
         input: &Object,
     ) -> Result<Answer, String> {
+        if self.run_is_over(conversation) {
+            return Err(RUN_OVER.to_string());
+        }
         let asked = kotlin::trim(tool_spec::string(input, "role").unwrap_or_default());
         // An agent Ai wrote for the deck: its recipe, admitted on this device, is the role.
         let role = if asked.starts_with(RECIPE) { Some(asks.recipe(asked)?) } else { agent_role::named(Some(asked)) };
