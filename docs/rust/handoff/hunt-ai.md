@@ -422,3 +422,13 @@ Ai is told of it once, by its title.
 - `runs` is a new field of a goal's proof and of what a run knows (`ai/goals/<deck>.json`, `goal.json` beside the crew's log), no longer than the chapter's words; files without it read as before, by the title.
 - A swarm that works on no goal still goes on by the writes it makes, copies among them, as Kotlin's does.
 - 129's `neue-core/tests/nights.rs` makes a proof by hand and has the new field in it here.
+
+# What a swarm goes on by after a restart or a sync (127), 31 December
+
+- **Its connection** is kept with the run on this device (`goal.json` beside its log, `on`; `begins_on`). The supervisor carries it on there and nowhere else: a conversation that is on another by then ends its run with
+  that reason, in the log and to Claude, and the person goes on with it by a word of theirs. The window asks the same once more as the cue is said.
+- **What another device made of its conversation waits** until the run is over, in the moment between two answers too; sync keeps it beside this device's then, as it does wherever both went on.
+- **A goal in somebody's words is measured as this device left it** (`held`): what proves it, who said so and which proofs were found. The run writes it down with each piece of work.
+  Where the app closed between the goals' file and that, the last piece is worked out again and is one piece still.
+- **An older night opened to be read** (begun more than 24 hours ago, `REOPEN_WINDOW_MS`, as at launch) waits for the person and is not cued. Once they say something in it, it goes on.
+- Seven planted mistakes, each seen caught: `beside_tests.rs`, `crew_rest.rs`, `ai_crews.rs`, `goal.rs`.
