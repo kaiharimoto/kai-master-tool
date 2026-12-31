@@ -41,7 +41,6 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     attribute(e, 'aria-description', node.more);
     attribute(e, 'aria-level', node.is === 'heading' ? node.level || 2 : null);
     attribute(e, 'aria-haspopup', node.is === 'opens' ? 'menu' : null);
-    attribute(e, 'aria-modal', node.is === 'dialog' ? true : null);
     attribute(e, 'aria-disabled', node.off);
     attribute(e, 'aria-pressed', node.is === 'button' || node.is === 'opens' ? node.on : null);
     attribute(e, 'aria-checked', ['switch', 'choice', 'line'].includes(node.is) ? node.on : null);
