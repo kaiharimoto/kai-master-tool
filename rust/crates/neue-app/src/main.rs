@@ -1088,6 +1088,7 @@ fn sounding(app: &mut neue_pages::shell::App) {
             other => Unfetched::Failed(neue_net::speech::said(&other, url)),
         })
     };
+    neue_devices::sound::logged_by(crashes::event);
     let microphones = Box::new(SystemMicrophones);
     let voice = DeskVoice::new(Models::new(data, fetch), microphones, Arc::new(Whisper::default()), Aloud::here());
     neue_pages::sound::sound_over(app, Arc::new(voice), Arc::new(SystemSpeaker));
