@@ -788,4 +788,6 @@ The musts are with its builder, what it shows of the app is with the lead.
 
 **B1448 (`d1f0ca6dd7`): yes**, with `bb952116be` of the night.
 
-Expected: the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
+**r68a's IMPROVEMENTS 108 (`0ba24b1118`) and B477 (`7b42804d28`, `f02eaf5d8b`): one small must each, then yes.**
+
+Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
