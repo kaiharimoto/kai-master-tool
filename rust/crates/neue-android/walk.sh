@@ -991,6 +991,14 @@ taken() { adb shell run-as "$pkg" stat -c %s "$(take_folder)/$1" 2>/dev/null | t
 
 adb shell pm revoke "$pkg" android.permission.CAMERA > /dev/null 2>&1
 adb shell pm revoke "$pkg" android.permission.RECORD_AUDIO > /dev/null 2>&1
+# Android's questions are a process of its own, frozen while nothing is asked. It saw the camera allowed for the scanner, and as it wakes
+# it can believe that still: it then closes its question before anybody can answer it, and the answer is no, for the right is gone (once,
+# on 31 December). Only this shell takes a right away behind its back, so its process is ended here and reads what is allowed afresh.
+for asker in $(adb shell pm list packages | tr -d '\r' | sed -n 's/^package:\(.*\.permissioncontroller\)$/\1/p'); do
+  was=$(adb shell pidof "$asker" | tr -d '\r')
+  adb shell am kill "$asker"
+  note "- Android's questions, $asker: process ${was:-none} before, $(adb shell pidof "$asker" | tr -d '\r' | grep . || echo none) after"
+done
 adb shell am force-stop "$pkg"
 sleep 1
 fresh before-take
