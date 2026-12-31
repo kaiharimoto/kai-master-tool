@@ -1267,7 +1267,7 @@ fn what_is_said_once_is_not_covered_by_what_else_a_start_says() {
     app.library.as_ref().expect("a library").execute(sql, []).expect("written");
     neue_pages::library::set_aside(app);
     backups::began(app, &start::Began::Gone);
-    app.notes.beside(Note::new("It closed after an error.").with("Copy report", |_| ()).lasting(20_000));
+    app.notes.beside(Note::new("It closed after an error.").with("Copy report", |_| ()).lasting(20_000).staying());
     let said = app.notes.said().expect("said");
     let words = said.words();
     assert!(words.starts_with("The groups and siding of \u{201c}Lantern Parade\u{201d} could not be read."), "{words}");

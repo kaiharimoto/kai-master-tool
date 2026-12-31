@@ -776,7 +776,8 @@ pub fn began(app: &mut App, began: &Began) {
         ),
         Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
     };
-    app.notes.beside(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN));
+    // Said this once: a note that passes, or what else the start says, does not take its place (B1525).
+    app.notes.beside(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN).staying());
 }
 
 /// Said as the app opens where it ended while a backup was being put back (LATER 53): some of it is here and the rest is not. It is said
