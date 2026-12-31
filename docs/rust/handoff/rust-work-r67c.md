@@ -19,9 +19,12 @@
     **For kai before it joins**: where the keys go on, and the row "60 older, of 340". Waits for reviewer B.
     On a phone's own screen, upright, small and lying down, with letters twice as large: two taps a question, and nothing to press out of sight; held, nothing to mend.
     **LATER 43 and 63 are done already**: 47d23e8b7c; e3185d3d87 with 817a1eb0c0.
-13. **A card of Ask me first names what it asks for**: de37fc98f2 and ee2572b869, its kept answers alone in d95c29ffe9. Waits for reviewer B, then release-prep/security. For kai: the fuller card.
+13. **A card of Ask me first names what it asks for**: de37fc98f2 and ee2572b869, its kept answers alone in d95c29ffe9; what reviewer B found, add28074b6. Waits for reviewer B again, then release-prep/security. For kai: the fuller card.
 14. **The list of what a swarm wrote**, usability's five notes: 85a6a14ea3. Waits for reviewer B. For kai: the list's new look.
-15. Next: whole runs of pages, runs and ai since the joined tree; what kai says yes to among the questions about the night and the tray; what reviewer B finds.
+15. **kai's pick 7**: over the question stands how much the app proved, which is in, with an Undo (`tray:out:`), and why more than twenty a run wait. It stands too where nothing
+    waits, the five newest runs. Undo takes out those entries alone, and names what somebody changed since, which stays. On a phone the head says that Undo is on the desk. Proved is
+    `proven_alone::guide`, unchanged but for a count. Waits for reviewer B. For kai: the head in its three states.
+16. Next: whole runs of pages, runs and ai since the joined tree; what kai says yes to among the questions about the night and the tray; what reviewer B finds.
 
 # R6.7c, every tool Ai has, answered
 
