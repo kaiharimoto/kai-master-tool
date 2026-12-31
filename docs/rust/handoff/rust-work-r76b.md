@@ -12,7 +12,7 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
   No stale point. The kit's, host's and app's tests and the picture tests are green with it; the whole workspace has not been run.
 - **Measured** at 3840 by 2160, the middle move, before and now: builder 16 to 19 and 0.6 ms, in Material 31 and 0.6, siding 14.7 and 0.7, reader 18 and 2.1.
 - **Whose yes**: `hunt/pages` to the code of points 1 to 5, which can join. Point 6 is with them to read; there is no yes to it yet.
-- **In hand**: a real window (X11, under Xvfb) with point 6 in it; points 1 to 5 were tried there, 60 turns and none another.
+- **A real window** (X11, under Xvfb, `tools/perf/window_parts.py`) with point 6 in it: 100 turns, none another; only Ai's face is not judged there.
 - **Next**: what the table names: lists that scroll, the foil shown full screen, zen, a page's first frame, a duel's moves.
 - **Not tried**: a real window on Windows, a Mac or Wayland. A Mac, Android and the Lounge's page are painted whole, as before.
 - `81cccee7f2` does not build one test file by itself (`present_looks`); the commit after it does. They join together.

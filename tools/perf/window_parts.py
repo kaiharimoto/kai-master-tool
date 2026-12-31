@@ -49,6 +49,7 @@ def picture(name):
 
 
 faults = moved = 0
+lived = []
 try:
     time.sleep(12)
     x, y = wide // 3, tall // 2
@@ -80,6 +81,7 @@ try:
         if aside:
             differs.paste(0, aside)
         moved += lives.getbbox() is not None
+        lived += [lives.getbbox()] if lives.getbbox() else []
         box = ImageChops.subtract(differs, lives).getbbox()
         if box:
             faults += 1
@@ -93,4 +95,7 @@ finally:
     window.terminate()
     screen.terminate()
 print(f"{turns} turns, {faults} differ, {moved} where something moved by itself; {out}")
+if lived:
+    # What was not judged is no larger than this, so a wide one says that little was held to anything.
+    print("what moved by itself lay within", (min(b[0] for b in lived), min(b[1] for b in lived), max(b[2] for b in lived), max(b[3] for b in lived)))
 sys.exit(faults > 0)
