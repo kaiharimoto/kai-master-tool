@@ -432,3 +432,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 18. Yes to `hunt/duel` up to `5296ceb16` (`0228a768f`, no backup takes what a two-device table keeps); its pictures not looked at.
 19. Yes to `hunt/duel` `876619ba3` and `7f97334a9` (what a two-device table keeps does not sync; a setting said again writes nothing). Tried: the
     first device brought up to date has the old copies of such seats deleted once on one that still runs the app before.
+20. Yes to the evening and the walk as mended (`r712` `84904d566`), by reading, not run again. Two smaller gaps told to its builder: Ai's hand at the
+    Quarry is of Tam's own deck, and a deck dealt while the pages are looked into before another deal may count as at rest.
