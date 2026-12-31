@@ -26,6 +26,7 @@ const WORKER: Writer<'static> = Writer { crew: "s", task: "t1", role: "worker" }
 /// Three Harbours in forty.
 const OWN: &str = "Opening hand, going first: at least 1 of \u{201c}Made-up Harbour\u{201d}, 33.8% of the time.";
 const QUOTE: &str = "Made-up Harbour: \u{201c}Draw 1 card.\u{201d}";
+const QUOTE_OF_THE_MOTH: &str = "Made-up Moth: \u{201c}Banish 1 card.\u{201d}";
 const WORDS: &str = "Always side the Harbour out, 33.8% or not.";
 
 fn card(id: i32, name: &str, text: &str) -> Card {
@@ -803,11 +804,24 @@ fn what_a_run_has_no_room_for_waits_and_the_head_says_why() {
     let mut room = room();
     let long: Vec<String> = (0..26).map(|n| format!("Line {n} of it.")).collect();
     let cards = vec![card(1, "Made-up Harbour", &long.join("\n")), card(2, "Made-up Moth", "Banish 1 card.")];
-    room.host.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let cards = Arc::new(CardIndex::build(cards));
+    room.host.app.builder.cards = cards.clone();
     let lines: Vec<String> = long.iter().map(|line| format!("Made-up Harbour: \u{201c}{line}\u{201d}")).collect();
     writes(&room, "s", &lines.iter().map(String::as_str).collect::<Vec<_>>());
     asked(&mut room);
     press(&mut room, "ai:tray");
     let head = "20 were proved and are in. 6 more were proved and wait, for a run puts in 20 at most. 1 is for you.";
     shows(&mut room, head);
+    // Taken out, they make no room for the others: not when the app begins again, nor for what the same swarm writes later.
+    press(&mut room, "tray:out:");
+    shows(&mut room, "20 taken out again.");
+    let mut room = room.cut();
+    opens(&mut room, 3);
+    room.host.app.builder.cards = cards;
+    room.runs.crews().reviews().outside().mark_here("s");
+    writes(&room, "s", &[QUOTE_OF_THE_MOTH]);
+    room.until("both are asked", |room| (trays(room).open().len() == 2).then_some(()));
+    room.ticks(20);
+    assert!(!review(&room).iter().any(|w| w.state == KEPT), "{:?}", review(&room));
+    assert_eq!(review(&room).iter().filter(|w| w.pending()).map(|w| w.added.len()).collect::<Vec<_>>(), [6, 1]);
 }

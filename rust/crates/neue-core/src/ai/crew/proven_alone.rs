@@ -7,7 +7,7 @@
 //!
 //! Nothing is taken from a file on its word. The evidence ledger comes by sync, so it only says what was asked; the answer is worked out here again.
 
-use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange, KEPT};
+use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange, KEPT, UNDONE};
 use crate::ai::distinct;
 use crate::ai::evidence::ledger::Proof;
 use crate::ai::questions::tray;
@@ -192,6 +192,16 @@ pub const PROVED: &str = "The app proved it: ";
 #[must_use]
 pub fn proved(w: &CrewWrite) -> bool {
     w.state == KEPT && w.why.starts_with(PROVED)
+}
+
+/// Why a write that the app had kept by itself is out again: the person took it back.
+pub const TAKEN: &str = "The app had proved it, and it was taken back.";
+
+/// Whether the app kept `w` by itself and the person took it back. Nothing more of its run and deck goes in by itself then: they have said what they
+/// think of that.
+#[must_use]
+pub fn taken_back(w: &CrewWrite) -> bool {
+    w.state == UNDONE && w.why == TAKEN
 }
 
 /// Whether the person can still take `w` back: it waits, or the app kept it by itself.
