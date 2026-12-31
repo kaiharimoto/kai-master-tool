@@ -152,7 +152,15 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
         What::Opens => node.set_has_popup(HasPopup::Menu),
         What::Field => node.set_value(said.value.as_deref().unwrap_or_default()),
         What::Dialog | What::Menu => node.set_modal(),
-        What::Note => node.set_live(Live::Polite),
+        What::Note => {
+            // Said whole, its action after its words: what is new in a tree is told in no order (B1513).
+            let words = std::iter::once(said.name.as_str()).chain(said.inside.iter().map(|own| own.name.as_str()));
+            let words: Vec<&str> = words.map(|words| words.trim_end_matches('.')).collect();
+            if words.len() > 1 {
+                node.set_label(words.join(". "));
+            }
+            node.set_live(Live::Polite);
+        }
         _ => {}
     }
     if let Some(level) = said.level {
@@ -205,7 +213,13 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
     nodes.push((NodeId(said.id), node));
     nodes.extend(runs);
     for inner in &said.inside {
+        let at = nodes.len();
         told(inner, title, written, nodes);
+        if said.what == What::Note
+            && let Some((_, own)) = nodes.get_mut(at)
+        {
+            own.set_live(Live::Off);
+        }
     }
 }
 

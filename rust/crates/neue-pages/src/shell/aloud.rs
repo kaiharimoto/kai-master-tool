@@ -41,9 +41,14 @@ impl App {
             return;
         }
         let aloud = &self.aloud;
+        aloud.changed.set(true);
+        // All that is said in one go is one thing: a reader is told of several in no order (B1513).
+        if let Some(last) = aloud.told.borrow_mut().last_mut().filter(|told| told.until.is_none()) {
+            last.words = format!("{} {words}", last.words);
+            return;
+        }
         aloud.count.set(aloud.count.get() + 1);
         aloud.told.borrow_mut().push(Told { id: FIRST + aloud.count.get(), words: words.to_string(), until: None });
-        aloud.changed.set(true);
     }
 }
 

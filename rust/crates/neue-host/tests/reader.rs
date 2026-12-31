@@ -360,3 +360,26 @@ fn a_dialog_describes_itself_without_its_title() {
     let says = dialog.description().expect("its words");
     assert!(says.starts_with("Every shortcut in Neue Master Tool") && !says.contains("Keyboard and mouse"), "{says}");
 }
+
+/// A note is said whole, its words first (B1513): the action in it was live words of its own, and which of the two came first was
+/// chance, for what is new in a tree is told in no order.
+#[test]
+fn a_note_is_said_whole_and_its_words_first() {
+    let mut host = scene();
+    host.listens(true);
+    host.app.notes.say(neue_pages::shell::Note::new("A game was logged").with("Undo", |_| {}));
+    host.dispatch(Input::Tick);
+    let page = host.telling().expect("the note");
+    let (_, note) = found(&page, Role::Status, "A game was logged");
+    assert_eq!((note.label(), note.live()), (Some("A game was logged. Undo"), Some(Live::Polite)));
+    let undo = note.children().first().expect("its action");
+    let action = &page.nodes.iter().find(|(own, _)| own == undo).expect("told too").1;
+    assert_eq!((action.label(), action.role()), (Some("Undo"), Role::Button));
+    assert_eq!(action.live(), Some(Live::Off), "it can be pressed, and says nothing by itself");
+    // What is said in one go is one thing, in its order.
+    host.app.says("One.");
+    host.app.says("Two.");
+    host.dispatch(Input::Tick);
+    let page = host.telling().expect("told");
+    assert_eq!(found(&page, Role::Status, "One.").1.label(), Some("One. Two."));
+}
