@@ -522,3 +522,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     **wheel turns nothing there**, where it turned the cards before; a list the shell moves is not touched by it. The test
     (30 dp in passes, 3 dp in falls) and a mend are `tests/b1556_wheel.patch`, laid on 74b0e27aef: with it the file's four
     pass. Clippy and the other files were not run with the mend.
+52. `r713` `8a39e4701`, which mends the older slip of 50: yes. Run here: `chessy_room`, `keyboard`, `zen` and `duel_hands`, all pass; with the mend out its test falls.
+    The duel goes the same way by reading alone; no test holds it there.
