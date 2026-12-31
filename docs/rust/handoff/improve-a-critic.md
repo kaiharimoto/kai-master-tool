@@ -816,4 +816,7 @@ in order 11 (`NEUE_NIGHT_ORDER=11`). Orders 0 to 3 pass at the builder's, 5 here
 **improve/a, read at 674ef3df77.** LATER 40: yes to `415d0f50d3`, `dd82013695` and `cd2fc747ad`; not yet `9748402719`: a mark that was put back
 stays, and says of what the person deletes later that Ai took it out. LATER 56 `674ef3df77` and `d393f2c850`: yes. Still open: `1c6f764b01`.
 
+**r710a-sync, 133 on the joined tree, read at f25aa1637c:** yes to `67a5fc8c32`, `f25aa1637c` and `f0055e5a1d`; the law of what lanes ask wants a
+row for `LONGEST` and `MOST` before it joins. r68a's `05225b46dd`: yes.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
