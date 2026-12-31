@@ -517,7 +517,7 @@ What is done twice, lost, or never told, on made-up cards and with a scripted mo
   the account runs empty as another maker says it; all goes well. Nothing was there twice and nothing was lost, the hours slept were not counted, and the page tells of every change once.
 - **A restart in every state** (`a_restart_in_any_state`): `tools/rewrite/walk_clock.c` counts each file the app puts in its place and each line it adds to a log, and ends the app at the one that is named. `NEUE_ENDS="17b 17a w9t 17b,3a"`: before the
   seventeenth file, right after it, in the middle of the ninth line, and a second time as it was opened again. A small night has some 145 files and 61 lines. `NEUE_NIGHT_TELLS=1` prints all there is. Three are played each time.
-  **All were played on 31 December**: each file on both sides, each line of a log before, in and after it, and 48 with a second end soon after the app was opened again. None is done twice, lost or left untold with the mends in.
+  **All were played on 31 December**: each file on both sides, each line of a log in its middle and some before it (375 in all), and 48 with a second end soon after the app was opened again. None is done twice, lost or left untold with the mends in.
 - **The same under a campaign** (`a_campaign_ended_in_any_state_goes_on_to_a_keep`, `NEUE_CAMPAIGN_ENDS`): what the journal says is kept is in the playbook, once. All 440 places of its first minute were played, a file or a line each, and each went on to a Keep. With the app made to forget a Keep it was ended in the middle of, four of the forty places tried again fell, each between the two lines of the journal.
 
 | Found | Was | Is |
