@@ -381,6 +381,7 @@ fn a_python(folder: &std::path::Path, version: &str) -> String {
 }
 
 /// Settled until `words` are on the page: what looks for a Python is another program.
+#[cfg(unix)]
 fn says_in_time(window: &mut Window, words: &str) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while !window.mentions(words) {
