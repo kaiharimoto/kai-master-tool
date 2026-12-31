@@ -526,7 +526,9 @@ fn takes_crashes(text: &str, body: &str) -> bool {
         })
     };
     knows
-        && (["Vec<CrashEntry>", "[CrashEntry]", "crash_journal::decode("].iter().any(|w| body.contains(w))
+        && (["Vec<CrashEntry>", "[CrashEntry]", "[&CrashEntry]", "crash_journal::decode("]
+            .iter()
+            .any(|w| body.contains(w))
             || asks("crashes(")
             || asks("entries("))
 }
