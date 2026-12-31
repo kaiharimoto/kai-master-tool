@@ -44,6 +44,10 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 39 | "At the event I brushed the ×, and round 3 was gone." Log it again: it gets the next number | B1486 | Read: `prep/practice.rs` | The same |
 | 40 | "My screen reader says nothing when Ai answers, or when I draw a card." A person who hears the app and does not see it | B1478 to B1485 | Heard with a real screen reader on Linux, 31 December | Not tried |
 | 41 | "The computer went off in the middle of the night, and one thing the swarm had just written stands there with no *Keep* and no *Undo*." Only if it ends in that very moment, some thousandths of a second. Delete it by hand | B1494 | By reading, both apps (hunt/ai). Mended for after the switch | The same |
+| 42 | "I asked ten agents for a report, and it answers from eight." Keep a swarm to eight agents or fewer | B1627 | Tried by reviewer B, 31 December | The same |
+| 43 | "On my ChatGPT plan Ai says what it would change, and changes nothing." With the newest Codex alone; another connection does it | B1624 | Tried with the real program, 31 December | The same |
+| 44 | "My swarm cost a little more than its budget." The fact-checks of its answers are not in it, with an API key. Turn them off under *Chat settings* in Settings, or leave some room | B1631, B1632 | Counted by reviewer B, 31 December | The same |
+| 45 | "I wrote on in a swarm's conversation after it was over, and it began new agents without a budget." Start a new swarm for it | B1628 | Counted by reviewer B, 31 December | The same |
 
 If you can only mend one more: **30**, which needs no choice. 4, 8, 9, 20 and 26 each wait for one.
 
