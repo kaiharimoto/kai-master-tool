@@ -238,7 +238,7 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
-         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh", "power-cut-batch.sh", "power_cut_batch.py",
+         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "walk_press.py", "pack-preview.sh", "power-cut.sh", "power-cut-batch.sh", "power_cut_batch.py",
          "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
 # What makes a year's library of the one folder that is kept, for a night of the app on it.
 LIBRARY = {"year.py", "two_years.py", "fortnight.py"}
