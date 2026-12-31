@@ -163,7 +163,7 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 12:25 UTC
+## Where this stands, 31 December, 12:45 UTC
 
 **Yes**, each told to its builder and the lead:
 
@@ -173,11 +173,11 @@ the deck changed while a lesson is kept.
   reviewer C's.
 - hunt/pages to 9657302655, but `7ad73a1464`. r72a-decks: 9a7809d7ff, 6712a28ed5, d585e54068 with 43035c87ba (B1462), 5500022a03.
 - **r62-book, all of it to 612670db45**, its midnight tests among it: 35d8c651f0 and 16d518f0d6 mend what 9ba75f5836 and 56d2c2fd76 waited for, and each goes with its own.
-- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e, f25aa1637c..f6ab07d837 and e2f034f426..dac002a1e4: every clash, and its own commits. 133 has rel-security's yes. B477 and
+- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e, f25aa1637c..f6ab07d837 and e2f034f426..e4f7477cfc: every clash, and its own commits. 133 has rel-security's yes. B477 and
   `carries_a_report` must come in one commit; 46c7f88325 (the night's report) yes, with three small things asked for after it. Run by me: at 4947e8ab3e neue-core,
   neue-ai, neue-store, neue-net; at f6ab07d837 neue-operator, neue-app and neue-pages' `ai_` files without the pictures. At 1ab7236e2a neue-ai whole, `crews_law` and `answers`.
   All green but `ai_skills`, which falls once in ten: its `read` waits for the skill's text and not for its versions.
-  What fell at 1ab7236e2a, two tests, is mended by dac002a1e4, which I read and did not run.
+  What fell at 1ab7236e2a, two tests, is mended, and passes at e4f7477cfc.
 
 - **hunt/platform's merge of a sync: yes to join, last, once no Kotlin app syncs**: 303348e1b2, 8466ba9642, 2631037241, 94851d6786, 140b4104af, 3e8019f9f6. It begins only when every device's newest
   list says it knows it; until then all is as today. Seven mistakes planted in it, all caught; neue-pages' 144 sync tests green. Kotlin's own engine was never a device of a mixed play.
