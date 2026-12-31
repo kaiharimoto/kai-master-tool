@@ -163,6 +163,8 @@ hunt/platform: B1586 at `49badce110`, with the sync's merge; tests alone `7e2752
 
 **21:27 UTC.** Critic A yes to `459273b715` and `fcb8bf608a`; not yet to the trial on a share (`5fa3be33c2`: six musts with r68a). It is not started.
 
+**21:27 UTC.** Pick 12 is built (r72a-decks): `7d64fd8bf6` (a selected card stands up over 180 ms) and `08591ba1b4` (the groups' gaps glide over 320 ms), Kotlin's own times; at rest the same pixels and no frame asked for; less motion has both at once. hunt/pages reads; its pictures go to kai first. `8ba9e4b4ea` (B1490) does not build for Android alone: it joins with `8413a0a895` and `8dde354278`. neue-host's `as_left` is red on that branch (an idle window asks for one frame in two seconds), without pick 12 too: r72a-decks finds which commit brings it.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
