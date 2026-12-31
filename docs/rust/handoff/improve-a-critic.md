@@ -890,5 +890,10 @@ notes after a crash's: one note of thirteen sentences). neue-runs' `proving_test
 Round two: **a yes** to `fb4f0b1b60`, and with it to `6fe52b097d` and `79f0a7d087`, which join only together. The note that stays keeps its
 words, press and time, and the newest passing one stands by it for its own. The notes' own tests 6, `one_evening` 7, `operate` 63, green.
 
-Expected: `hunt/ai`'s small commit on B1494. Nothing else waits.
+**B1494 is whole**: `561cb6c484` (`hunt/ai`) has a yes. A write its review does not have is put there before its task writes again, and a call that
+failed is compared like one cut off. neue-ai `crews` 38, `crew_disk` 13, `tools_crews` 56, `operate` 53, green. Before a real night on the joined
+tree, by hunt/ai's word: its scripted night has to be compiled there and played in every order, and after a page read outside the app's own
+questions fill the thirty places, so Ai's are refused (with r67c).
+
+Expected: word of the night's orders on the joined tree, and r67c's mend of the thirty places. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
