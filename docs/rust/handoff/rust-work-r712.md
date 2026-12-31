@@ -680,7 +680,7 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **Found on the way**: a step of the setup was met as far down as the one before it was scrolled.
 - **The evening** (`tools/lounge/evening.py`) asks for both tables back after a forced end, with the same players, to the last move.
 
-# Where this stands (31 December, 12:30 UTC)
+# Where this stands (31 December, 11:45 UTC)
 
 - **Done**: LATER 60, 65, 38 and 44, IMPROVEMENTS 121 and 120, and a step of the setup met from its top. Rust alone; nothing in `app/`.
 - **Whose yes**: reviewer C's to everything from f2649309d2 up to and with a62c6c771a. And to the choices wrapping in the room alone, and to
