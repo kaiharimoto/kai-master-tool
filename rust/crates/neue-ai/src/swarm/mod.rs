@@ -8,6 +8,7 @@
 //! Swarm asks of the app beside what its crews do goes through [`Home`].
 
 pub mod campaigns;
+mod day;
 pub mod feed;
 pub mod files;
 pub mod judge;

@@ -54,6 +54,11 @@ impl Swarms {
         c.quiet.is_some_and(|q| q.quiet(self.0.home.local(self.now()).hour))
     }
 
+    /// Whether no model is asked for it now: its quiet hours, or its amount for the day is spent.
+    fn asks_nobody(&self, c: &Campaign) -> bool {
+        self.quiet(c) || self.day_is_over(c)
+    }
+
     /// `reviewTurn(c)`: enough drafts wait for the person to say so, or no longer ([`for_review`]): a line of its log, and one quiet
     /// note as it begins; it goes on all the same. The line is written first: with none of it kept the note would come again at every step.
     fn review_turn(&self, c: &Campaign) -> Result<(), String> {
@@ -75,7 +80,8 @@ impl Swarms {
     pub(super) fn tick<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), Cut> {
         // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
         // rating stay low after, and what was written wait all the same.
-        if self.quiet(c) || self.no_cards() {
+        // First of all, for units work on in quiet hours too.
+        if self.day_ends(c)? || self.quiet(c) || self.no_cards() {
             return Ok(());
         }
         self.review_turn(c)?;
@@ -109,7 +115,7 @@ impl Swarms {
 
     fn may_step(&self, c: &Campaign) -> bool {
         let prefs = self.0.app.prefs();
-        decisions::may_step(self.view(&c.id).state, prefs.heavy_swarm, prefs.enabled)
+        decisions::may_step(self.view(&c.id).state, prefs.heavy_swarm, prefs.enabled) && !self.day_is_over(c)
     }
 
     /// The free lanes filled. Lanes are the desk's, shared by every campaign on it.
@@ -409,7 +415,7 @@ impl Swarms {
         if let Some(stored) = carried.as_ref().filter(|d| d.state != OPEN) {
             // Queued again after a restart that fell between its draft's save and its end: it ends here, its settled draft as it
             // is; one that waits is judged where it waits. Its work was counted when it first ended.
-            if stored.state == WAITING && !self.quiet(c) {
+            if stored.state == WAITING && !self.asks_nobody(c) {
                 self.judge(&c.id, &stored.id, stop)?;
             }
             self.append(
@@ -583,8 +589,8 @@ impl Swarms {
             let state = if drafted { WAITING } else { UNDONE }.to_string();
             let id = d.id.clone();
             self.save_draft(&Draft { state, ..d })?;
-            // In quiet hours it waits, unjudged: the next step after them judges it.
-            if drafted && !self.quiet(c) {
+            // In quiet hours, and once the day's amount is spent, it waits, unjudged: the next step after them judges it.
+            if drafted && !self.asks_nobody(c) {
                 self.judge(&c.id, &id, stop)?;
             }
         }
