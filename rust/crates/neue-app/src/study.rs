@@ -64,7 +64,7 @@ impl Ears {
         if self.ffmpeg.is_none() {
             return Some(NO_FFMPEG.into());
         }
-        self.models.needs(model).then(|| no_model())
+        self.models.needs(model).then(no_model)
     }
 
     /// What is said in the recording, and why that is not all of it, where it is not: an hour's words are not thrown away for its last minute.
