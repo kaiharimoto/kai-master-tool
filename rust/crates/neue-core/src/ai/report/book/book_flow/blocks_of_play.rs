@@ -330,7 +330,7 @@ impl<'a> BookFlow<'a> {
                 if k == 1 {
                     y += l;
                 }
-                p.label(name, self.c(1), y, zone);
+                p.set(name, self.c(1), y, zone, self.zone_type());
                 y += float(self.zones(p, cards, new, y, k == 1)) * l;
             }
             if !kotlin::is_blank(caption) {

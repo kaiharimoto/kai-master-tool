@@ -431,6 +431,11 @@ impl<'a> BookFlow<'a> {
         self.grid.scale.label
     }
 
+    /// The name of a zone of a board: a label whose words are the app's own, and stand whole in the narrowest column.
+    fn zone_type(&self) -> Setting {
+        Setting::from(self.label_type()).uncut()
+    }
+
     fn body_type(&self) -> Type {
         self.grid.scale.body
     }
