@@ -6,6 +6,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::versions;
+use neue_operator::desk::kept_name;
 
 /// What was run, and what the programs named in `refuse` answer.
 #[derive(Clone, Default)]
@@ -38,7 +39,9 @@ impl Place {
             asked.ran.lock().expect("the record").push(line);
             if refused { Err(format!("{program} said: no")) } else { Ok(" 501\n".to_string()) }
         };
-        let root = DataRoot::open_at(&self.dir.path().join("data")).expect("the data folder");
+        // The preview's folder takes no installer by the app's own name.
+        let opens = if edition::SWITCHED { DataRoot::open_taken_at } else { DataRoot::open_at };
+        let root = opens(&self.dir.path().join("data")).expect("the data folder");
         let config = Some(home.join(".config"));
         let begun = Arc::clone(&self.asked.ran);
         let begins = move |script: &Path| {
@@ -374,7 +377,9 @@ fn a_version_that_crashed_three_times_within_the_hour_of_its_update_is_put_out_a
         root.create_dir("operator").expect("a folder");
         root.create_dir("updates").expect("a folder");
         for of in installers {
-            root.write(&format!("updates/neue-rs-{of}.msi"), b"made up").expect("written");
+            // The one before kept by the preview's name, as the app's first version did, and this one by its own.
+            let name = if *of == "1.2.3" { format!("neue-rs-{of}.msi") } else { kept_name(of, "msi") };
+            root.write(&format!("updates/{name}"), b"made up").expect("written");
         }
         root.write("operator/update.log", b"Thu 24/12/2026 13:00 installing 1.2.4 over 1.2.3\n").expect("written");
         assert!(!versions::new_here(root, version));

@@ -331,9 +331,10 @@ impl Tools {
         let tail = tool_spec::int(input, "tail").unwrap_or(200);
         let whole = files.long_text(&found, true)?;
         // Its first lines are the run's that went on from the older file, where that one says which it was.
-        let before = if older { None } else { files.text("logs/neue.1.log").and_then(|text| log::last_version(&text)) };
+        let before = if older { None } else { files.text("logs/neue.1.log") };
+        let before = before.as_deref().and_then(log::last_start);
         // One time throughout, and desk_status's: the file itself holds both ([`log::Stamps`]).
-        let whole = log::all_here(&whole, before.as_deref(), self.desk.zone());
+        let whole = log::all_here(&whole, before, self.desk.zone());
         let text = Self::of_lines(&whole, Some(tail), said(input, "grep"))?;
         Ok(untrusted::wrap(
             &format!("the app's log logs/{name}"),

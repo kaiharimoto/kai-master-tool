@@ -168,7 +168,7 @@ pub fn at_launch(root: &DataRoot, last: Option<&crash_journal::LastRun>, here: H
                 session: last.session.clone(),
                 headline: format!(
                     "The launch of {} ended without \"closed\": the system ended it, or it crashed in native code.",
-                    Stamps::of(&version, here.zone).here(&last.session)
+                    Stamps::of_run(last.lines.first().map_or("", String::as_str), here.zone).here(&last.session)
                 ),
                 fingerprint: print.key,
                 id: print.id,
@@ -315,7 +315,7 @@ pub fn entries(root: &DataRoot) -> Vec<CrashEntry> {
 /// The moment `stamp` was, which `entry` holds: its session, or what one of its log's lines begins with.
 #[must_use]
 pub fn began(entry: &CrashEntry, stamp: &str, zone: Zone) -> Option<i64> {
-    Stamps::of(&entry.version, zone).moment(stamp, entry.at)
+    Stamps::of_entry(entry, zone).moment(stamp, entry.at)
 }
 
 /// `write(data, e)`: an entry kept under a name of its own, and the journal cut to its newest. `zone` is the person's.

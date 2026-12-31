@@ -6,7 +6,7 @@
 //! a key or a login is left out of a line as it is written ([`key_scrub`]).
 //!
 //! A stamp is the person's own time, as Kotlin's is. For some months this app wrote UTC's, and those lines are still in the
-//! files: which of the two a stamp is, is told by the version that wrote it ([`Stamps`]), never by its look.
+//! files: which of the two a stamp is, is told by the version that wrote it and whose it was ([`Stamps`]), never by its look.
 //!
 //! Where it is not Kotlin's: this computer's folders are taken out of a line as it is written, where Kotlin takes them out only
 //! of the file that is sent. So is whatever stands in quotes ([`unquoted`]). And the last run's lines begin with the one that
@@ -15,6 +15,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::crash_journal::{self, LastRun};
 use neue_core::files::key_scrub;
 use neue_core::files::path_scrub::PathScrub;
@@ -125,11 +126,26 @@ pub struct Stamps {
     zone: Zone,
 }
 
+/// What Kotlin's app says of its memory in a run's first line and in every minute's; this one has no heap to speak of. The way back
+/// from the first version of this app is Kotlin's app under a number among this one's.
+const KOTLINS: &str = "memory heap ";
+
 impl Stamps {
-    /// As `version` wrote them.
+    fn of(version: &str, kotlins: bool, zone: Zone) -> Self {
+        Self { utc: in_utc(version) && !kotlins, zone }
+    }
+
+    /// As the run wrote them that began with `start`.
     #[must_use]
-    pub fn of(version: &str, zone: Zone) -> Self {
-        Self { utc: in_utc(version), zone }
+    pub fn of_run(start: &str, zone: Zone) -> Self {
+        Self::of(&crash::version_named(start).unwrap_or_default(), start.contains(KOTLINS), zone)
+    }
+
+    /// As the run wrote them that `entry` is of.
+    #[must_use]
+    pub fn of_entry(entry: &CrashEntry, zone: Zone) -> Self {
+        let kotlins = entry.system.contains("\u{b7} Java ") || entry.log.iter().any(|line| line.contains(KOTLINS));
+        Self::of(&entry.version, kotlins, zone)
     }
 
     /// The moment `stamp` was; none for words that are no stamp. An hour that a clock went through twice is the later one of the
@@ -163,22 +179,21 @@ fn starts(line: &str) -> bool {
     line.get(19..).is_some_and(|said| kotlin::trim(said).starts_with("started \u{b7}"))
 }
 
-/// The version of the last run that `text` has the start of; an empty one where its line names none.
+/// The first line of the last run that `text` has the start of.
 #[must_use]
-pub fn last_version(text: &str) -> Option<String> {
-    let start = kotlin::lines(text).into_iter().rfind(|line| starts(line))?;
-    Some(crash::version_named(start).unwrap_or_default())
+pub fn last_start(text: &str) -> Option<&str> {
+    kotlin::lines(text).into_iter().rfind(|line| starts(line))
 }
 
-/// `text` of a log with every stamp in the person's time. `before` is the version whose lines stand above its first start; where
-/// that is not known they stay as they are.
+/// `text` of a log with every stamp in the person's time. `before` is the first line of the run whose lines stand above its first
+/// start; where that is not known they stay as they are.
 #[must_use]
 pub fn all_here(text: &str, before: Option<&str>, zone: Zone) -> String {
-    let mut stamps = before.map(|version| Stamps::of(version, zone));
+    let mut stamps = before.map(|start| Stamps::of_run(start, zone));
     let mut out = Vec::new();
     for line in kotlin::lines(text) {
         if starts(line) {
-            stamps = Some(Stamps::of(&crash::version_named(line).unwrap_or_default(), zone));
+            stamps = Some(Stamps::of_run(line, zone));
         }
         out.push(stamps.map_or_else(|| line.to_string(), |stamps| stamps.here(line)));
     }
@@ -211,7 +226,7 @@ impl Log {
         let at = now();
         let scrub = Arc::new(neue_store::diagnostics::scrub(&root));
         // By its own version, whatever that is: a line is read as it was written.
-        let stamps = Stamps::of(&crash::version_named(about).unwrap_or_default(), zone);
+        let stamps = Stamps::of_run(about, zone);
         let log = Log { root, session: stamps.write(at), previous, scrub, stamps, writing: Arc::default() };
         log.write(at, &format!("started \u{b7} {about}"));
         log
@@ -260,7 +275,7 @@ impl Log {
 /// version it was.
 fn last_run(text: &str) -> Option<LastRun> {
     let mut run = crash_journal::last_run(text)?;
-    let start = kotlin::lines(text).into_iter().rfind(|line| starts(line))?;
+    let start = last_start(text)?;
     if let Some(first) = run.lines.first_mut().filter(|first| *first != start) {
         *first = start.to_string();
     }
@@ -427,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_stamp_is_the_moment_it_was_in_summer_and_in_winter_and_over_the_change() {
-        let new = Stamps::of("2.1.0", PLACE);
+        let new = Stamps::of("2.1.0", false, PLACE);
         let read = |stamp: &str, by: i64| new.moment(stamp, by).map(super::stamp);
         assert_eq!(read("2026-01-10 08:00:00", i64::MAX).as_deref(), Some("2026-01-10 13:00:00"));
         assert_eq!(read("2026-07-10 08:00:00", i64::MAX).as_deref(), Some("2026-07-10 12:00:00"));
@@ -438,7 +453,7 @@ mod tests {
             assert_eq!(new.moment(&new.write(at), at), Some(at), "{at}");
         }
         assert_eq!(new.moment("no stamp", 0), None);
-        assert_eq!(Stamps::of("1.90.3", PLACE).moment("1970-01-01 00:00:01", 0), Some(1_000), "as it stands");
+        assert_eq!(Stamps::of("1.90.3", false, PLACE).moment("1970-01-01 00:00:01", 0), Some(1_000), "as it stands");
     }
 
     #[test]
@@ -472,9 +487,34 @@ mod tests {
         let rest = ["20 12:00", "20 12:01", "20 21:00", "20 21:01", "-", "20 22:00", "20 23:00"];
         assert_eq!(times(None)[1..], rest);
         assert_eq!(times(None)[0], "20 11:59", "not known: as it is");
-        assert_eq!(times(Some("1.90.3"))[0], "20 06:59");
-        assert_eq!(last_version(text).as_deref(), Some("2.1.0"));
-        assert_eq!(last_version("2026-12-20 12:00:00  said"), None);
+        assert_eq!(
+            times(Some("2026-12-19 12:00:00  started \u{b7} Neue (Rust preview) 1.90.3 \u{b7} here"))[0],
+            "20 06:59"
+        );
+        assert_eq!(last_start(text).and_then(crash::version_named).as_deref(), Some("2.1.0"));
+        assert_eq!(last_start("2026-12-20 12:00:00  said"), None);
+    }
+
+    /// Kotlin's app put out again under a number among this one's.
+    #[test]
+    fn the_way_backs_lines_are_kotlins_whatever_its_number_is() {
+        let of = |memory: &str| {
+            format!("2026-12-20 12:00:00  started \u{b7} Neue Master Tool 2.0.1 \u{b7} here \u{b7} memory {memory}")
+        };
+        let (kotlins, ours) =
+            (of("heap 90 of 4096 MB"), of(&crate::health::Memory::default().words(crate::health::HERE)));
+        assert!(!ours.contains(KOTLINS), "{ours}");
+        assert_eq!(all_here(&kotlins, None, PLACE), kotlins);
+        assert_eq!(all_here(&ours, None, PLACE)[..19], *"2026-12-20 07:00:00");
+        let entry = |system: &str, line: &str| CrashEntry {
+            version: "2.0.1".into(),
+            system: system.into(),
+            log: vec![line.to_string()],
+            ..CrashEntry::default()
+        };
+        assert!(Stamps::of_entry(&entry("Neue Master Tool 2.0.1 \u{b7} here", &ours), PLACE).utc);
+        assert!(!Stamps::of_entry(&entry("Neue Master Tool 2.0.1 \u{b7} here \u{b7} Java 21.0.5", "said"), PLACE).utc);
+        assert!(!Stamps::of_entry(&entry("Neue Master Tool 2.0.1 \u{b7} Android 15", &kotlins), PLACE).utc);
     }
 
     /// A line is written every minute, so what a run was is hours back before long.
