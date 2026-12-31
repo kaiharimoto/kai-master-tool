@@ -54,7 +54,17 @@ below.
   - *hunt/ai (127)*: `crews/carry_on.rs` asks of a run on a goal only what its root *read* from outside, not whether this desk knows
     the conversation. So one that came by a sync or a backup counts there as having read nothing, and the titles of what it wrote
     are told on. Once r67c is joined it wants `|| !self.reviews().is_known(conversation)` in that one line. For whoever joins.
-- **Next.** Reviewer B's word on the commits after `62a302afaf`. Nothing else is in hand.
+- **LATER 77**, a setting changed by an action of Claude's at the desk: held by the 30-day law now, its form critic A's yes with three
+  changes, all built. Whatever an action does goes through one function (`tools::under_law`, round the whole of the operator's
+  `run_action`): what moved of the settings is put to the law, and goes back whole where one of them is the person's. What stands is
+  written down as Claude's before it is said to be done, or goes back too. No list of actions; two *places* are named that are no decision
+  (`tools::PLACES`: Ai's panel, the World that is open). Ai's own `run_action` by Claude's hand points at desk_action for all but a look.
+  - *What Claude will notice*: a pane, the zoom or the theme the person moved after Claude is theirs for thirty days.
+  - *A list of cards is one setting*, as in desk_set_prefs: Claude adds a card, the person adds another, Claude's next is refused.
+  - *With r68a's palette rows* (`04d84391fb`, `9fe9dbae21`): `run_command` is called inside `acted`, so the law stands round it. If git
+    asks, their new lines go into `acted`, not into `run_action`. `whatever_claude_does_is_held_by_what_it_moves` holds a deed as such a row.
+  - *Outside it*: other tools of Ai's change a setting on the way and ask no law, `present_edit` one of Present's.
+- **Next.** Reviewer B's word on the commits after `62a302afaf`, critic A's on LATER 77 as built. Nothing else is in hand.
 
 # R6.7b, the command-line apps and the app's own MCP server
 
