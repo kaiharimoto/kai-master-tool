@@ -27,9 +27,11 @@ forget() {
 }
 echo "Made in \`$(native "$at")\`"
 echo
-echo "| System | Files | A small file read, ms | To the first copied, s | To the last copied, s | The library read, sums, waited for, s | The sums by themselves, s | The library opened, s | In all, s |"
-echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
-for files in "$@"; do
+echo "| System | Files | Copied at once | A small file read, ms | To the first copied, s | To the last copied, s | The library read, sums, waited for, s | The sums by themselves, s | The library opened, s | In all, s |"
+echo "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+timed() {
+    export NEUE_FIRST_AT_ONCE="$2"
+    local files=$1 said
     NEUE_FIRST_START="$(native "$at/$files")"
     export NEUE_FIRST_FILES="$files" NEUE_FIRST_START
     said="$("$bin" --exact a_folder_is_made --ignored --nocapture)" || { echo "$said" >&2; exit 1; }
@@ -38,4 +40,13 @@ for files in "$@"; do
     said="$("$bin" --exact the_first_start_is_timed --ignored --nocapture)" || { echo "$said" >&2; exit 1; }
     echo "$said" | grep -oE '\| [a-z]+ \| [0-9]+ \|.*'
     rm -rf "${at:?}/${files:?}" "${at:?}/${files:?}.look"
+}
+for files in "$@"; do
+    # As the app does it, and then so many files at once, one kind after another on the same machine and back again: two machines of one
+    # name differ by more than the kinds do, and a machine grows slower or quicker as it goes on.
+    timed "$files" ''
+    case "$files" in
+        6000) for at_once in 1 2 4 8 8 4 2 1; do timed "$files" "$at_once"; done ;;
+        20000) for at_once in 1 8 8 1; do timed "$files" "$at_once"; done ;;
+    esac
 done

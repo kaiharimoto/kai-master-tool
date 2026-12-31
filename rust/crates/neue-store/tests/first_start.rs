@@ -116,7 +116,8 @@ fn the_first_start_is_timed() {
 
     let root = DataRoot::open_taken_at(&folder).expect("the folder");
     let _held = root.hold(Duration::from_secs(5)).expect("a lock").expect("nobody else has it");
-    let watch = Watch::default();
+    let at_once = std::env::var("NEUE_FIRST_AT_ONCE").ok().filter(|n| !n.is_empty());
+    let watch = at_once.as_ref().map_or_else(Watch::default, |n| Watch::at_once(n.parse().expect("how many at once")));
     let begun = Instant::now();
     start::opens(&root).expect("it opens");
     let [first, last, all] = std::thread::scope(|scope| {
@@ -148,8 +149,9 @@ fn the_first_start_is_timed() {
     }
     let sums = again.elapsed().as_secs_f64();
     println!(
-        "| {} | {files} | {look:.2} | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} |",
+        "| {} | {files} | {} | {look:.2} | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} |",
         std::env::consts::OS,
+        at_once.as_deref().unwrap_or("the app's"),
         first,
         last - first,
         all - last,

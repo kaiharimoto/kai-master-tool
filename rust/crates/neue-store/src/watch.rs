@@ -14,6 +14,8 @@ struct Inner {
     back: AtomicBool,
     again: AtomicBool,
     stop: AtomicBool,
+    /// How many files a copy takes at once, where a measure asks for another number than the app's; none for the app's.
+    at_once: Option<usize>,
     /// How many more times it is asked before a test's person closes the window; none for never.
     #[cfg(test)]
     asks: std::sync::Mutex<Option<usize>>,
@@ -55,6 +57,18 @@ impl Watch {
     /// past its last file, or is putting files in their places by now, goes on to its end.
     pub fn stop(&self) {
         self.0.stop.store(true, Ordering::Relaxed);
+    }
+
+    /// A copy of `files` at once, to be timed beside the app's own number (`tests/first_start.rs`). The app asks for none.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn at_once(files: usize) -> Self {
+        Watch(Arc::new(Inner { at_once: Some(files.max(1)), ..Inner::default() }))
+    }
+
+    /// How many files are copied at once, where the app takes `most`.
+    pub(crate) fn takes(&self, most: usize) -> usize {
+        self.0.at_once.unwrap_or(most)
     }
 
     /// Whether it was told to.

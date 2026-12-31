@@ -955,7 +955,7 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
         }
     };
     let fell = std::thread::scope(|scope| {
-        let all: Vec<_> = (0..COPIED_AT_ONCE.min(short.len())).map(|_| scope.spawn(some)).collect();
+        let all: Vec<_> = (0..watch.takes(COPIED_AT_ONCE).min(short.len())).map(|_| scope.spawn(some)).collect();
         all.into_iter().filter_map(|one| one.join().err()).count()
     });
     if let Some(why) = stopped.into_inner().unwrap_or_else(PoisonError::into_inner) {
