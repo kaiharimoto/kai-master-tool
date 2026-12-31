@@ -190,8 +190,7 @@ pub fn stops(app: &mut App) {
 
 /// [`stops`], where `conversation` is the one that is answered: a Stop from the phone or of Claude's is no other's.
 pub fn stops_on(app: &mut App, conversation: &str) {
-    let on = |ai: &AiState| ai.running() && ai.session().is_some_and(|s| s.id == conversation);
-    if app.held::<AiState>().is_some_and(on) {
+    if app.held::<AiState>().is_some_and(|ai| ai.answers_in(conversation)) {
         stops(app);
     }
     apart::within(app, conversation, stops);
