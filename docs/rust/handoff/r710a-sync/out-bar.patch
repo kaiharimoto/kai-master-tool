@@ -60,7 +60,7 @@ index 457924d3d8..6db5602b89 100644
          if hands::enabled(app) && (page.id() != PageId::World || world::face_home(app)) {
              after.push(badge(kit, app, BADGE_PHONE));
 diff --git a/rust/crates/neue-pages/tests/nights.rs b/rust/crates/neue-pages/tests/nights.rs
-index 1ea3889289..d875db8113 100644
+index 5390873d07..d9627b0acf 100644
 --- a/rust/crates/neue-pages/tests/nights.rs
 +++ b/rust/crates/neue-pages/tests/nights.rs
 @@ -168,36 +168,6 @@ fn a_night_is_read_once_and_says_what_it_came_to() {
