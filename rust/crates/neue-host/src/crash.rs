@@ -255,7 +255,7 @@ pub fn leave(root: &DataRoot, system: &str, trace: &str) {
 pub fn again(root: &DataRoot, last: &crash_journal::LastRun, zone: fn(i64) -> i64) -> Option<String> {
     let of = crash_again::again(&entries(root), &last.session)?;
     Some(format!(
-        "Neue has closed by itself {} times since {}, the same way each time. Settings, Diagnostics saves a file that can be sent.",
+        "Neue has closed by itself {} times since {}, the same way each time. Settings \u{203a} App & support \u{203a} Diagnostics & performance saves a file that can be sent.",
         of.times,
         // To the minute.
         log::stamp(of.since + zone(of.since)).get(..16).unwrap_or_default()
