@@ -33,6 +33,7 @@ use neue_core::duel::net::{net_match, net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
+use neue_core::duel::view::DuelView;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan};
 use neue_core::world::world::YOU;
@@ -1265,16 +1266,25 @@ fn a_guest_moves_only_what_is_its_own() {
     let to_gy = Move { uid: hosts, to: onto(0, PileKind::Gy), pos: None, how: None, over: false };
     let nowhere = Place::zone(9, ZoneKind::Monster, -4);
     let nothing = Move { uid: i32::MIN, to: nowhere, pos: None, how: None, over: false };
+    // Two moves in one, of which the second would be refused after the first: a card of the host's with one of its own on it.
+    let at = Place::zone(0, ZoneKind::Monster, 1);
+    let duel = host.duel().shown().expect("a duel").clone();
+    let epoch = duel.state.epoch.0.iter().find(|(of, _)| *of == hosts).map_or(0, |(_, epoch)| *epoch);
+    let veiled = DuelView::veil(duel.header.seed, hosts, epoch);
+    let (down, up) = (Some(CardPosition::FaceDownDef), Some(CardPosition::FaceUpAtk));
+    let first = Move { uid: veiled, to: at, pos: down, how: None, over: false };
+    let then = Move { uid: host.hand(1)[0], to: at, pos: up, how: None, over: true };
     let asked = [
-        DuelAction::Move(to_gy),
-        DuelAction::Move(nothing),
-        DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(0) }),
-        DuelAction::EndTurn,
-        DuelAction::Draw(action::Draw { seat: 1, n: 1_000_000 }),
+        vec![DuelAction::Move(to_gy)],
+        vec![DuelAction::Move(nothing)],
+        vec![DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(0) })],
+        vec![DuelAction::EndTurn],
+        vec![DuelAction::Draw(action::Draw { seat: 1, n: 1_000_000 })],
+        vec![DuelAction::Move(first), DuelAction::Move(then)],
     ];
     let count = asked.len();
-    for (seq, action) in (1..).zip(asked) {
-        guest.says(&Wire::Intent(Intent::new(seq, vec![action], true)));
+    for (seq, moves) in (1..).zip(asked) {
+        guest.says(&Wire::Intent(Intent::new(seq, moves, true)));
     }
     // Lines that are no message are no message.
     for text in ["{}", "[1, 2", "{\"t\": \"nothing\"}", "\u{0}"] {
@@ -1296,7 +1306,7 @@ fn a_guest_moves_only_what_is_its_own() {
             refused.push(no.seq);
         }
     }
-    assert_eq!(refused, [1, 2, 3, 4, 5]);
+    assert_eq!(refused, [1, 2, 3, 4, 5, 6]);
     assert_eq!(host.log(), was, "nothing of it was done");
     // What it asks for the host's seat is done at its own.
     let concedes = DuelAction::Concede(action::Concede { seat: 0 });

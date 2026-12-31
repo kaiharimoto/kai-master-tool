@@ -140,6 +140,9 @@ impl RoomTable {
         if let Some(why) = r.problem {
             return Ok(self.refused(why));
         }
+        if let Some(why) = duel_host::one_after_the_other(&self.game, &r.game, seat)? {
+            return Ok(self.refused(why));
+        }
         // A move made after asking to take one back: the ask is over.
         let over = moves.iter().any(|a| !a.social());
         let asked = self.take_back_from.filter(|asker| !(*asker == seat && over));
