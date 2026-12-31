@@ -230,6 +230,8 @@ fn a_note_said_out_of_sight_has_its_time_once_somebody_is_back() {
     host.app.notes.say(Note::new("Said to nobody.").lasting(0));
     host.app.builder.say("And the builder's.");
     for _ in 0..3 {
+        // As a thread that ends does: then the clock is looked at, whether or not a note asks for it.
+        host.app.waker.wake();
         let next = host.tick();
         assert!(next.is_none_or(|at| at > Instant::now()), "nothing is woken for what nobody sees");
         assert!(host.app.builder.toast.is_some());
