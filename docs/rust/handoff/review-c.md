@@ -415,3 +415,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     Enter was its *Done*; and `table_by_ear.rs`, `a_dialog_takes_the_reader_in_and_gives_them_back`, fell. The patch keeps what the keys were on
     with its mark and its caret, and has the reader told of a dialog before its field, as before. Two tests, both falling without it. Run with it:
     eighteen test programs of `neue-pages`, formatting and clippy. `every_press` ran before the last change, not after; the rest of the suite not at all.
+    The line took that patch with a case of its own beside it (`491c61376`), and that was not yet right: a dialog without a field over Ai's box,
+    one Tab in it and Escape, and the space of a message pressed the button again. `tests/b1477.patch` is now what goes on `491c61376`: what is
+    under is a short list, the newest there first. Its test falls without it; seventeen programs of `neue-pages` pass with it, `every_press` among them.
