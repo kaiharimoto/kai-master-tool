@@ -684,7 +684,7 @@ Each point, read in the Rust code. fixtures/parity is Kotlin's still: where ours
 - **Seen and not touched (for B1469, if it is wanted)**: "If this card is Normal or Special Summoned: …" counts as Special Summoning, in both apps. That is
   many more cards than the locks, and it changes what the filter finds enough for kai to be asked.
 
-**The second part (IMPROVEMENTS 28, 24, 27 and 14), 05:45 UTC**:
+**The second part (IMPROVEMENTS 28, 24, 27 and 14), 05:15 UTC**:
 
 - **28**, 04d84391fb: `desk_action` runs a palette command that is no action by its words, and names the nearest where it has none. One that is an action is
   sent to its name, where the lock and the law know it; one that may ask a model is refused while Codex is connected.
@@ -700,10 +700,14 @@ Each point, read in the Rust code. fixtures/parity is Kotlin's still: where ours
 Where Kotlin answers otherwise, the lane says so by a function of its own (`operator-tools`, `operator-digest`).
 **Whole parity**: 0 of 71,714 differ at 3f95212111, the first part; for the second, those two lanes alone.
 
-**05:55 UTC**: critic A's yes to 3175e1ae7f, 680b782747, 206a9a8b37 and d63f1d828a, read at 04d84391fb. Its must on 28 (a palette row that changes a setting passed
+**05:28 UTC**: critic A's yes to 3175e1ae7f, 680b782747, 206a9a8b37 and d63f1d828a, read at 04d84391fb. Its must on 28 (a palette row that changes a setting passed
 round the 30-day law) is mended in the commit before this one: such a row says so (`Command::kais`) and is refused, and `palette_rows` runs every row that says
 nothing and finds no setting moved. Waiting for critic A: 28 with that commit, 24 (4764adf0db), 27 (17b05e7a85).
 
-**06:35 UTC**: whole parity at 1267e056a3, both parts: 0 of 71,714 differ. The wrong ports of `effect-kinds`, `card-likeness`, `deck-history` and `operator-digest`:
+**05:58 UTC**: whole parity at 1267e056a3, both parts: 0 of 71,714 differ. The wrong ports of `effect-kinds`, `card-likeness`, `deck-history` and `operator-digest`:
 58 of 59 caught; the one that slipped through came of 3175e1ae7f, whose new rule did an old one's work as well. Mended in the commit before this
-one: 6 of 6 in that lane. In hand: nothing; waiting for critic A on 28, 24 and 27.
+one: 6 of 6 in that lane. In hand: nothing.
+
+**06:00 UTC**: critic A's yes to 28 (04d84391fb with 9fe9dbae21), 24 (4764adf0db) and 27 (17b05e7a85). After its reading came 9685c49fe9, above, and the note's way
+to the diagnostics in Settings' own words. **For the lead**: B1466 to B1468 are used, B1469 is free or kai's question on "If this card is Special Summoned";
+and actions that change a setting (`TOGGLE_THEME`, for one) pass by the 30-day law in both apps, as they did before: a row for LATER.
