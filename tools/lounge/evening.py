@@ -371,6 +371,32 @@ class Evening:
                 self.does(who, line, lambda left=left: self.table(who)["hands"][at] == left, f"saw {who}'s “{line}” done")
             self.does(who, "end", lambda: self.table(two[0])["turn"] > turn, f"saw {who}'s turn end")
 
+    def fights(self, two):
+        """One monster attacks another as strong: both are destroyed, and each player settles their own by the box's first line."""
+        table = self.table(two[0])
+        at, turn = table["active"], table["turn"]
+        who, zones = two[at], [next((i for i, up in enumerate(row) if up), None) for row in table["monsters"]]
+        if self.given.kotlin or None in zones:
+            return
+        had = table["gys"]
+        self.does(who, "bp", lambda: "BATTLE" in self.table(who)["phase"].upper(), f"saw {who} go to battle")
+        line = f"a m{zones[at] + 1} om{zones[1 - at] + 1}"
+        self.does(who, line, lambda: self.table(who)["attacks"], f"heard {who}'s “{line}”")
+        # Whoever is attacked first: neither press does the other's part, nor does one done twice.
+        for seat in (1 - at, at):
+            def gone(seat=seat):
+                now = self.table(two[seat])["gys"]
+                if now[seat] == had[seat]:
+                    self.friends("takes", two[seat])
+                    time.sleep(0.5)
+                return self.table(two[seat])["gys"][seat] > had[seat]
+
+            self.until(gone, f"let {two[seat]} settle their part of the battle", 30)
+        now = self.table(two[0])
+        if [b - a for a, b in zip(had, now["gys"])] != [1, 1] or now["turn"] != turn or now["lp"] != table["lp"]:
+            self.wrong(f"a battle of two as strong left {now['gys']} in the Graveyards, of {had} before, and {now['lp']} life points")
+        self.saw.add("a battle was settled, each side's part by its own player")
+
     def ends(self, name, two, waits):
         """Conceded, and the table put away: at once, or once the end was written down by itself."""
         self.stands()
@@ -655,6 +681,7 @@ def lanterns(of, n):
     for who in ("Kim", "Lee"):
         of.goes_in(who, "Lanterns")
     of.turns(two, 4)
+    of.fights(two)
     of.looks_in("Rin", "Ash", "Kim", "Lee", tell=n in (0, of.given.duels - 1))
     of.ends("Lanterns", two, n % 2)
 
@@ -709,6 +736,7 @@ def harbour(of, n):
             of.sits("Noa", 1, False)
             of.saw.add(f"a phone locked for {minutes} minutes sat down again by hand")
         of.turns(two, 2)
+    of.fights(two)
     of.looks_in("Mira", "Noa", "Ivo", tell=n == 0)
     of.ends("Harbour", two, 1)
 

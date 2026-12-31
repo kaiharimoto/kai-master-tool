@@ -37,6 +37,8 @@ const PLACES = [
   ["lounge:go:0", 393, -50, 190], ["lounge:go:0", 412, -50, 190], ["lounge:go:0", 375, -56, 190],
   ["lounge:sit:1", 393, -48, 360], ["lounge:sit:1", 412, -48, 360], ["lounge:sit:1", 375, -48, 358],
   ["lounge:ready:0", 393, -48, 446], ["lounge:ready:0", 412, -48, 446], ["lounge:ready:0", 375, -48, 444],
+  // How much of the other player's moves waits for them: the last of four, on a line of its own.
+  ["lounge:waits:3", 393, 294, 574], ["lounge:waits:3", 412, 294, 574], ["lounge:waits:3", 375, 80, 620],
   // The dice, on the row of the Decks.
   ["duel:dice:1", 393, 168, 503], ["duel:dice:1", 412, 176, 580], ["duel:dice:1", 375, 159, 502],
   // The log. It stands beside the screens where all of it fits, and else in a second row, which puts the table lower.
@@ -138,9 +140,11 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   await tap('lounge:go:0');
   await tap('lounge:sit:1');
   await shot('1-seated');
+  await tap('lounge:waits:3');
   await tap('lounge:ready:0');
   await wait(4000);
   await shot('2-table');
+  holds(said.some(([, text]) => text.includes('"windows":"always"')), 'and every move of the other player waits for them, as they chose');
   const before = said.length;
   // A tap throws the dice. walk-phones.sh asks the host whether it saw them.
   await tap('duel:dice:1');
