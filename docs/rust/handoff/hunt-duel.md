@@ -329,7 +329,8 @@ one by one. Nothing of it joins before kai's week has ended well, and kai sees i
 
 ## IMPROVEMENTS 105: a match at one table
 
-**Where it stands (31 December 2026).** Built and pushed, three commits after f36e89f41b; Reviewer C has not read it yet.
+**Where it stands (31 December 2026).** Built and pushed; Reviewer C has read it ("near its yes") and asked for one mend, which is in: a plan
+laid out goes with the turn it is for. The mend is to be read.
 
 1. **What it is**: where a duel of two decks ends on this screen, the next game, by the rules of B176 (`NetMatch`), both seats readied by one hand:
    `neue-pages/src/pages/duel/own_match.rs`. Who lost says who goes first; the board lays out the plan its Siding holds for that matchup and turn.
@@ -338,4 +339,16 @@ one by one. Nothing of it joins before kai's week has ended well, and kai sees i
 3. **Prep** has each game as before, now with its number in the match; "the match as one" would have needed a field, so it is not there.
 4. **Ai across the table** plays the next game as it plays a new duel; the person sides its deck, or leaves it.
 5. **Tests**: `neue-pages/tests/duel_own_match.rs`; sixteen mistakes planted, each falls. Pictures: `NEUE_SHOTS_OUT=<folder>` with its last test.
-6. **Next**: B1341, then B1453.
+
+## B1341: the host's app ended in the middle of a duel
+
+**Where it stands (31 December 2026).** Built and pushed, one commit; not read yet.
+
+1. **What it is**: `neue-pages/src/pages/duel/net_again.rs`, with `OpenTable` in `neue-core/src/duel/net/net_match.rs`. The table is written as the guest sits
+   down, at each deal and as their setting for waiting changes, and goes when the table is left or another duel is dealt.
+2. **The file** is `duel/net/current.json`: the port, the secret, the guest's token, both decks as brought and the score. Sync passes every
+   `current.json` by already, in both apps; a backup takes it, as it takes the duel in play.
+3. **Not by itself**: nothing is opened to the network until the person presses *Open the table again*.
+4. **Lost all the same**: who was ready between two games, and the replays of a match's earlier games, which only memory held.
+5. **Tests**: four in `duel_net.rs`, and `pair-duel.py`'s scripted duel ends the host's app, a Kotlin guest coming back among them.
+6. **Next**: B1453, a room's deck that is dealt and never sided.
