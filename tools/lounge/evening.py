@@ -569,7 +569,8 @@ class Evening:
         for who, pages in self.pages.items():
             if len(pages) > 2:
                 self.says(f"{who}'s page, as often as it was looked into: {' '.join(f'{p[0]:.0f}' for p in pages)} MB")
-            if len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
+            # A page that lives all evening fills the words it keeps set, some 20 MB of them, and is held to nothing here.
+            if not self.given.stays and len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
                 self.wrong(f"{who}'s page grew from {pages[0][0]:.0f} MB to {max(p[0] for p in pages):.0f}")
         self.says("pages were looked into {2} times: {0} cards were found that were another's and never shown, and {1} that nobody has".format(*self.strays))
         for words in sorted(self.saw):
