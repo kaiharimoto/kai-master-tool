@@ -375,10 +375,8 @@ leave it out where those come to the line by themselves.
 
 **What does not hold yet** stands in `WAITS_FOR`, each with whose it is. A case that holds one day turns the test red until it is taken out of there and asked for like the rest.
 
-- `proven` (129): a check the orchestrator ran leaves no record of its own, so the page does not say that the line is proven.
-- `why` (129, 127): the page does not say that nothing worthwhile was left.
 - `no` (126): after a no, the same in quite other words is held again, and `deck_propose` makes a card of the very change.
-- `gone` (129): an entry of the evening's removed after a page was read is told without its name.
+- `a line` (the playbook's tools): an entry's title with a line break in it goes on as it is, and in `playbook_write`'s answer its second line can read as the app's own.
 - `same line`, `false why` (132): one line under two titles stands twice, though it counts once; a false sentence stands on a line that is called proven.
 
 **Seen on the way, and left**: a budget that runs out while the orchestrator waits for its provider ends the run at the end of that wait and not before. Nothing is asked for or
@@ -388,11 +386,15 @@ paid for in between; the run is said to go on for up to that long.
 there is no Undo; a kill between a Keep and its line in the journal, which only Heavy Swarm has (`a_campaign_the_app_was_ended_under_goes_on_to_a_keep`).
 
 **Mistakes planted in the app, each seen caught**: a goal dropped after three idle pieces; a siding plan let in unjudged; the person's words by Ai's saying so; words with a line of the
-app's in them; what was read outside forgotten; the budget's end not kept; a removal told as a change; one line counted twice; a night not taken up again; a report that was cut off forgotten.
-One was not caught, because two other checks stop it: the exact words of a no have the no's own id.
+app's in them; what was read outside forgotten; the budget's end not kept; a removal told as a change; one line counted twice; a night not taken up again; a report that was cut off forgotten;
+a chapter's copy counted; a schedule set without the person's yes (once the swarm's scope let it by too); a cost on the page that is not the log's. One was not caught, because two other checks stop it: the exact words of a no have the no's own id.
 
-**Red in what is laid under it, and not from here** (told to their builders): `whole_crews_run_as_kotlin_ran_them` (the report's new files, and three names left out that are not there), and in `neue-lanes`' `hurt`
-the readers of `questions/tray.rs`, `questions/doing.rs`, `report/night/own.rs` and `report/night/report.rs`. 127's own three were missing there too and are in now.
+**After critic A's reading** the first night says that all of the list was played, whatever the order (its model is quick now), and that nothing worthwhile was left; every request Ai was sent
+is read for a line that begins as the app's; the page's cost is the crew log's, to the cent; no run is set for later; the write of the agent who had read nothing is there to be judged; the limit
+was met and is no piece of work; Claude's goal is not done by Ai's own measure; and a goal that is over is not worked on again. The honest chapters each say something of their own.
+
+**Laid under it a second time**: 5379a944e3, 09f410c61f and 8941f12cd3 of 129's branch, as its builder asked; not to be taken from here either. 126's 82dff89575, which measures a no anew, was not read
+yet as this was written, so `no` still asks what it asked before.
 
 # B1448, an entry proven after it was written can be undone
 
@@ -405,3 +407,18 @@ In `crew_undo.rs`, `crew_review.rs` and `reviews.rs`; Kotlin's half is left. It 
 - What the person or another device made of the entry since is refused as before, and so is a check that is no longer the one that was set.
 - Heavy Swarm's Undo of a Keep asks the same function. It took a check back with its entry already.
 - No kept answer moved. Eight planted mistakes were each caught (`a_proven_entry_is_undone_with_its_check`), and the scripted night asks that all it wrote can be undone.
+
+# A chapter said again (127)
+
+A chapter of the guide moved a goal by being a new one, whatever it said. Now it counts by its words (`goal/chapters.rs`), and never by its title, its number or its id. Nothing is refused: a copy is only not counted, and
+Ai is told of it once, by its title.
+
+- **The rule**: a chapter's text is its runs of three words, small letters, any figure one figure. It is new where 20 of its runs (a short paragraph) stand in no chapter before it; one shorter than two of those, where half of its runs do.
+  All chapters before it are asked together, so one put together out of two others is nothing new.
+- **Before it** means those that stand earlier in the guide, those that stood when the piece of work began, and those of this night and of the goal that were taken out since.
+- **Tried on both sides** (`a_chapter_said_again_counts_for_nothing_by_any_name`): another title, the paragraphs turned round, one left out, two words others throughout, a sentence more, another number: copies. A paragraph more,
+  another part of the same subject, a short one of its own: new.
+- **What it cannot tell** is the same thought in quite other words. A rewrite under the chapter's own id counts no second time, as before.
+- `runs` is a new field of a goal's proof and of what a run knows (`ai/goals/<deck>.json`, `goal.json` beside the crew's log), no longer than the chapter's words; files without it read as before, by the title.
+- A swarm that works on no goal still goes on by the writes it makes, copies among them, as Kotlin's does.
+- 129's `neue-core/tests/nights.rs` makes a proof by hand and has the new field in it here.
