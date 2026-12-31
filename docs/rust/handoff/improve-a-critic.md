@@ -784,4 +784,6 @@ The musts are with its builder, what it shows of the app is with the lead.
 
 **129, what the scripted night showed of it (`5379a944e3`): yes.**
 
+**What the scripted night showed of 132 (`272c61b8d3`) and B1449's first part (`40bd5f49ee`): yes**, with one old test in `mapper_runs` to be mended.
+
 Expected: the night's five musts and the repeated chapter (`hunt/ai`), B1448 (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
