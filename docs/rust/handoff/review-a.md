@@ -193,7 +193,7 @@ the deck changed while a lesson is kept.
    Both go to hunt/ai for after the switch (the lead, 31 December); I read them then.
    **usability's ten, with mistakes planted** (at 9d5a3eabd8): three of seven caught. Not caught, told to usability: a hand heard under the cover, undo from under it, a deck whose cards were all taken
    out, a pasted list with too many cards. `a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it` falls there with nothing planted: it still asks for "Brier".
-   **neue-store and neue-profile read as a stranger reads them**, but for `check.rs`, `ends.rs`, `lexical.rs` and `names.rs`: one fault, mended in `5ee2b3a50c` on `review/a-tests` (from the
+   **neue-store and neue-profile read as a stranger reads them**, but for `check.rs`, `ends.rs`, `lexical.rs`, `names.rs` and parts of `folder_place.rs` and `halves.rs`: one fault, mended in `5ee2b3a50c` on `review/a-tests` (from the
    line's 3ac652dd9b, no number yet). Classic settings that do not read went into a backup as the defaults, and a restore put those over good ones; Kotlin's go in as stored (B514).
    Its test falls without the mend; neue-store whole, neue-pages' `backups` and clippy of neue-store green. Rare, and only the format and the effect search are at stake: it can wait.
    **Next**: usability's mended cover, by its hash.
