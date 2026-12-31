@@ -10,10 +10,11 @@ use neue_core::ydk::deck_file;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
+use neue_kit::reader::Said;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::cursor;
-use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
+use neue_pages::desk::{Ask, Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::faces;
 use neue_pages::fingers::{Finger, FingerPhase, SLOP_DP};
 use neue_pages::ground::WindowGround;
@@ -22,6 +23,7 @@ use neue_pages::shell::{App, Drawn, Shell};
 use serde_json::{Value, json};
 use skia_safe::{AlphaType, ColorType, ImageInfo, Surface, surfaces};
 
+use crate::ear::{self, Asked};
 use crate::keys;
 
 /// The largest window drawn, in pixels either way: a size past it is a mistake.
@@ -68,6 +70,8 @@ pub struct View {
     /// Whether that was the passcode.
     hides: bool,
     now: i64,
+    /// What a screen reader was last told of the page.
+    heard: String,
 }
 
 /// When a frame is wanted, as the script is told: less than none for never, and at once for what is moving, whose moment is the
@@ -123,7 +127,10 @@ impl View {
             tapped: false,
             hides: false,
             now: 0,
+            heard: String::new(),
         };
+        // A browser tells no page whether somebody listens to it.
+        view.app.listened = true;
         view.sized(message);
         Some(view)
     }
@@ -184,6 +191,7 @@ impl View {
             "closed" if whole(v, "code") == i64::from(NOT_LET_IN) => self.answered(Answer::NotLetIn),
             "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),
             "later" => self.comes_later(whole(v, "id") as i32, whole(v, "after")),
+            "asked" => self.asked(v),
             // Its bytes are given next.
             "file" => self.chosen = word(v, "name").to_string(),
             "elsewhere" => self.answered(Answer::Elsewhere),
@@ -234,6 +242,47 @@ impl View {
             }
             _ => {}
         }
+    }
+
+    /// Something a screen reader asked of the page.
+    fn asked(&mut self, v: &Value) {
+        match ear::asked(&self.told_of(), word(v, "id"), word(v, "ask"), word(v, "text")) {
+            Some(Asked::Of(does, ask)) => self.does(Input::Asked(&does, ask)),
+            Some(Asked::Write(does, words)) => {
+                self.does(Input::Asked(&does, Ask::Focus));
+                self.does(Input::Query(&words));
+            }
+            None => {}
+        }
+    }
+
+    /// The page as it stands, in the kit's words for a reader.
+    fn told_of(&mut self) -> Said {
+        self.lay_out();
+        let Some((placed, _)) = &self.laid else { return Said::default() };
+        let mut page = placed.said();
+        page.inside.extend(self.app.aloud.said());
+        page
+    }
+
+    /// The page for a screen reader, where it is another than was last told.
+    pub fn said(&mut self) -> Option<String> {
+        let mut page = self.told_of();
+        if let Some(words) = self.app.aloud.reads_step(&page) {
+            let had = self.app.aloud.said().len();
+            self.app.says(&words);
+            page.inside.extend(self.app.aloud.said().into_iter().skip(had));
+        }
+        let (placed, _) = self.laid.as_ref()?;
+        // As the app's own windows tell it (`Host::tell`).
+        let on = self.shell.reads_on(&self.app, placed);
+        let on = ear::focused(&page, on.as_deref().or(placed.caret_name().as_deref()));
+        let among = self.shell.reads_among(&self.app).and_then(|name| ear::focused(&page, Some(&name)));
+        let said = ear::written(&page, on, among.filter(|row| Some(*row) != on), guest::at_table(&self.app));
+        (said != self.heard).then(|| {
+            self.heard.clone_from(&said);
+            said
+        })
     }
 
     /// The name of the field at a point of the page.
@@ -447,6 +496,59 @@ mod tests {
     fn does(asks: &str) -> Vec<String> {
         let all: Vec<Value> = serde_json::from_str(asks).expect("a list");
         all.iter().map(|ask| ask["do"].as_str().expect("what").to_string()).collect()
+    }
+
+    /// What a reader is told, laid flat, or nothing where it was told already.
+    fn told(view: &mut View) -> Vec<Value> {
+        fn flat(v: &Value, out: &mut Vec<Value>) {
+            for one in v["in"].as_array().into_iter().flatten() {
+                out.push(one.clone());
+                flat(one, out);
+            }
+        }
+        let mut out = Vec::new();
+        if let Some(said) = view.said() {
+            flat(&serde_json::from_str(&said).expect("a page"), &mut out);
+        }
+        out
+    }
+
+    fn named<'a>(all: &'a [Value], name: &str) -> &'a Value {
+        all.iter().find(|said| said["name"] == name).unwrap_or_else(|| panic!("no {name}: {all:?}"))
+    }
+
+    #[test]
+    fn a_reader_is_told_the_page_and_comes_in_by_it_alone() {
+        let mut view = opened(&json!({}));
+        view.asks();
+        view.told(&json!({ "is": "me", "status": 401, "at": 3 }));
+        let all = told(&mut view);
+        assert!(told(&mut view).is_empty(), "told once");
+        let (field, enter) =
+            (all.iter().find(|said| said["what"] == "field").expect("a field"), named(&all, "Come in"));
+        assert_eq!((&enter["what"], &enter["press"]), (&json!("button"), &Value::Null), "nothing is written yet");
+        let at: Vec<i64> = field["at"].as_array().expect("a box").iter().map(|n| n.as_i64().expect("pixels")).collect();
+        assert!(at[0] < at[2] && at[1] < at[3], "it stands where it is drawn: {at:?}");
+        // One that cannot be pressed is not, whoever asks.
+        view.told(&json!({ "is": "asked", "id": enter["id"], "ask": "press" }));
+        assert!(!view.asks().contains("enter"));
+        view.told(&json!({ "is": "asked", "id": field["id"], "ask": "write", "text": "made up" }));
+        let after = view.said().expect("another page");
+        assert!(!after.contains("made up"), "a passcode is not told");
+        let whole: Value = serde_json::from_str(&after).expect("a page");
+        assert_eq!((&whole["on"], &whole["held"]), (&field["id"], &json!(false)), "the keys are in the field");
+        assert!(after.contains(r#""name":"Come in","press":true"#), "{after}");
+        view.asks();
+        view.told(&json!({ "is": "asked", "id": enter["id"], "ask": "press" }));
+        assert!(view.asks().contains(r#"{\"passcode\":\"made up\"}"#));
+        // What went wrong is said by itself, and only once.
+        view.told(&json!({ "is": "entered", "status": 403, "words": "That is not the passcode" }));
+        let notes = |all: &[Value]| all.iter().filter(|said| said["what"] == "note").count();
+        assert_eq!(notes(&told(&mut view)), 1);
+        view.told(&json!({ "is": "asked", "id": "1", "ask": "press" }));
+        view.told(&json!({ "is": "asked", "id": "no number", "ask": "press" }));
+        view.told(&json!({ "is": "asked", "id": enter["id"], "ask": "something" }));
+        assert_eq!(notes(&told(&mut view)), 0, "told already");
     }
 
     #[test]
