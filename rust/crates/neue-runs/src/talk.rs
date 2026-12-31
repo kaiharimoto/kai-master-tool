@@ -6,7 +6,7 @@
 //! - **A conversation may have a crew** ([`super::crews`]): the run is its root, and what it spends and reads is its crew's.
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -84,6 +84,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
     let runs = crews::runs(app, &root, (&talks, &traces), &models, (place, coded));
     let mut talker = Talker::new(talks, traces.clone());
     if desk {
+        let _ = reaching.crews.set(runs.crews().clone());
         app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
         talker = talker.with_crews(runs.crews().clone());
     } else {
@@ -124,6 +125,7 @@ fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
         traces: Arc::new(traces.clone()),
         places: Places::default(),
         picked: Mutex::default(),
+        crews: OnceLock::new(),
     });
     app.with(|host: &mut Host, _| {
         let calls = host.calls();
