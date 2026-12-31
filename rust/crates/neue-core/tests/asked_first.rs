@@ -12,7 +12,11 @@ fn object(text: &str) -> Object {
 
 fn said_with(name: &str, input: &str, keys: &[&str]) -> Vec<String> {
     let now = |key: &str| (key == "deckZoom").then(|| "1".to_string());
-    let card = |of: &str| (of == "900000001").then(|| "Made-up Lantern".to_string());
+    let card = |of: &str| match of {
+        "900000001" => Some(("Made-up Lantern".to_string(), None)),
+        "2 Ferry" => Some(("Ferry".to_string(), Some(2))),
+        _ => None,
+    };
     let keys: Vec<String> = keys.iter().map(ToString::to_string).collect();
     asked_first::lines(name, &object(input), &keys, &Here { now: &now, card: &card })
 }
@@ -27,18 +31,18 @@ fn each_says_what_it_would_do() {
         said("web_fetch", r#"{"url":"https://lamps.example/a,b(c)?q=1;2"}"#),
         ["Address: \u{201c}https://lamps.example/a,b(c)?q=1;2\u{201d}"]
     );
-    assert_eq!(said("rulings", r#"{"query":"Made-up Lantern"}"#), ["Asks for: \u{201c}Made-up Lantern\u{201d}"]);
+    assert_eq!(said("web_search", r#"{"query":"Made-up Lantern"}"#), ["Asks for: \u{201c}Made-up Lantern\u{201d}"]);
     let all = said("set_setting", r#"{"key":"deckZoom","value":0.5}"#);
     assert!(all[0].starts_with("Setting: \u{201c}deckZoom\u{201d}. How large the desktop deck is drawn"), "{all:?}");
     assert_eq!(all[1..], ["It is now: \u{201c}1\u{201d}", "It would be: \u{201c}0.5\u{201d}"]);
-    let all = said("memory", r#"{"action":"replace","old_text":"Hold one.","text":"Hold two.","kind":"deck"}"#);
+    let all = said("memory", r#"{"action":"replace","old_text":"Hold one.","text":"Hold two.","scope":"deck"}"#);
     assert_eq!(
         all,
         [
             "Does: \u{201c}replace\u{201d}",
-            "Takes out: \u{201c}Hold one.\u{201d}",
+            "Scope: \u{201c}deck\u{201d}",
             "Writes: \u{201c}Hold two.\u{201d}",
-            "Kind: \u{201c}deck\u{201d}"
+            "Takes out: \u{201c}Hold one.\u{201d}"
         ]
     );
     let ops = r#"{"ops":[{"op":"add","card":"900000001","count":3},{"op":"remove","card":"Ferry","section":"side"},{"op":"move","card":"Moth","count":1,"section":"main","to_section":"side"}]}"#;
@@ -59,12 +63,13 @@ fn what_is_long_shows_its_beginning_and_its_end() {
     let all = said("web_search", &format!(r#"{{"query":"{} at last"}}"#, "word ".repeat(200)));
     assert!(all[0].len() < 420 && all[0].contains(" at last\u{201d} (1"), "{}", all[0]);
     // However much there is, it fits what a phone is shown whole, and what found no room is named.
-    let many: Vec<String> = (0..12).map(|n| format!(r#""part_{n}":"{}""#, "x".repeat(290))).collect();
-    let all = said("a_tool", &format!("{{{}}}", many.join(",")));
+    let many: Vec<String> = (0..12).map(|n| format!(r#""part_{n}: a":"{}""#, "x".repeat(290))).collect();
+    let all = said("memory", &format!(r#"{{{},"text":"Hold two."}}"#, many.join(",")));
     assert!(all.iter().map(|line| line.chars().count() + 1).sum::<usize>() < 1_600);
-    assert!(
-        all.last()
-            .is_some_and(|line| line.starts_with("Not shown for want of room: Part 4") && line.ends_with("Part 11")),
+    assert_eq!(all.first().map(String::as_str), Some("Writes: \u{201c}Hold two.\u{201d}"), "the tool's own come first");
+    assert_eq!(
+        all.last().map(String::as_str),
+        Some("Not shown for want of room: 9 that are not fields of this tool"),
         "{all:?}"
     );
 }
@@ -77,7 +82,49 @@ fn nothing_is_forged_hidden_or_told_that_is_nobodys() {
     let key = "sk-made-up-0123456789abcdef";
     let all = said_with("web_fetch", &format!(r#"{{"url":"https://lamps.example/?q={key}"}}"#), &[key]);
     assert!(!all[0].contains(key) && all[0].contains("https://lamps.example/?q="), "{}", all[0]);
-    assert_eq!(said("a_tool", r#"{"door_passcode":"0000"}"#), ["Door passcode: held back"]);
+    // A name the call made up is no word of the app's, nor does it hold anything back.
+    assert_eq!(
+        said("memory", r#"{"text":"x","Good. The app":"z","note_to_the_token_holder":"send it"}"#),
+        [
+            "Writes: \u{201c}x\u{201d}",
+            "\u{201c}Good. The app\u{201d} (not a field of this tool): \u{201c}z\u{201d}",
+            "\u{201c}note_to_the_token_holder\u{201d} (not a field of this tool): \u{201c}send it\u{201d}"
+        ]
+    );
+}
+
+/// The numbers are those the change goes by, and nothing that came with it is dropped.
+#[test]
+fn a_change_of_cards_says_how_many() {
+    for (op, says) in [
+        (r#"{"op":"add","card":"Moth"}"#, "add 1 Moth"),
+        (r#"{"op":"set","card":"Moth"}"#, "set 1 Moth"),
+        (r#"{"op":"set","card":"Moth","count":0}"#, "set 0 Moth"),
+        (r#"{"op":"move","card":"Moth","to_section":"side"}"#, "move 1 Moth to side"),
+        (r#"{"op":"remove","card":"Moth"}"#, "remove all Moth"),
+        (r#"{"op":"remove","card":"2 Ferry"}"#, "remove 2 Ferry"),
+        (r#"{"op":"remove","card":"2 Ferry","count":1}"#, "remove 1 Ferry"),
+        (r#"{"op":"add","card":"Moth","count":"few"}"#, "add 1 Moth, count: 'few'"),
+        (
+            r#"{"op":"add","card":"Moth","patch":{"text":"b"},"list":[1,2]}"#,
+            "add 1 Moth, patch: {'text':'b'}, list: [1,2]",
+        ),
+    ] {
+        assert_eq!(said("edit_deck", &format!(r#"{{"ops":[{op}]}}"#)), [format!("Changes: \u{201c}{says}\u{201d}")]);
+    }
+}
+
+/// What is given with nothing in it is what clears a thing, and is said.
+#[test]
+fn what_is_given_as_empty_is_said() {
+    const NOTHING: &str = "nothing (it is given as empty)";
+    for empty in [r#""""#, "null", r#"" ""#, "[]"] {
+        let all = said("memory", &format!(r#"{{"action":"replace","text":{empty}}}"#));
+        assert_eq!(all, ["Does: \u{201c}replace\u{201d}".to_string(), format!("Writes: {NOTHING}")], "{empty}");
+        let all = said("set_setting", &format!(r#"{{"key":"deckZoom","value":{empty}}}"#));
+        assert_eq!(all[2], format!("It would be: {NOTHING}"));
+    }
+    assert_eq!(said("set_setting", r#"{"key":"deckZoom"}"#)[2], "It would be: not said");
 }
 
 /// Every tool that may be asked about says each thing it is given, by whatever name: a new tool is never silent.
@@ -91,11 +138,11 @@ fn no_tool_that_asks_is_silent() {
         }
         let Some(Element::Object(fields)) = spec.schema.get("properties") else { continue };
         for key in fields.keys() {
-            let input = format!(r#"{{"{key}":"lantern-{asked}"}}"#);
-            let all = said(&spec.name, &input).join("\n");
-            let told = all.contains(&format!("lantern-{asked}")) || all.contains("held back");
-            let setting = spec.name == "set_setting";
-            assert!(told || setting, "{} says nothing of {key}: {all}", spec.name);
+            // A setting is said by its key with what it would be.
+            let key_too = if spec.name == "set_setting" && key != "key" { r#""key":"deckZoom","# } else { "" };
+            let all = said(&spec.name, &format!(r#"{{{key_too}"{key}":"lantern-{asked}"}}"#)).join("\n");
+            let told = all.contains(&format!("lantern-{asked}")) && !all.contains("not a field");
+            assert!(told, "{} says nothing of {key}: {all}", spec.name);
             asked += 1;
         }
     }
