@@ -329,8 +329,7 @@ one by one. Nothing of it joins before kai's week has ended well, and kai sees i
 
 ## IMPROVEMENTS 105: a match at one table
 
-**Where it stands (31 December 2026).** Built and pushed; Reviewer C has read it ("near its yes") and asked for one mend, which is in: a plan
-laid out goes with the turn it is for. The mend is to be read.
+**Where it stands (31 December 2026).** Done: Reviewer C's yes up to 7a063999ec. Its commits: 3e9bac1d4f, ade77fd3db, df500a3648, 883d14de31.
 
 1. **What it is**: where a duel of two decks ends on this screen, the next game, by the rules of B176 (`NetMatch`), both seats readied by one hand:
    `neue-pages/src/pages/duel/own_match.rs`. Who lost says who goes first; the board lays out the plan its Siding holds for that matchup and turn.
@@ -342,18 +341,34 @@ laid out goes with the turn it is for. The mend is to be read.
 
 ## B1341: the host's app ended in the middle of a duel
 
-**Where it stands (31 December 2026).** Built and pushed, one commit; not read yet.
+**Where it stands (31 December 2026).** Done: Reviewer C's yes to dae930b52c "with two small mends", and to the mends, 31e8c2b876,
+bb9ea7c94c and 0228a768f6.
 
 1. **What it is**: `neue-pages/src/pages/duel/net_again.rs`, with `OpenTable` in `neue-core/src/duel/net/net_match.rs`. The table is written as the guest sits
    down, at each deal and as their setting for waiting changes, and goes when the table is left or another duel is dealt.
-2. **The file** is `duel/net/current.json`: the port, the secret, the guest's token, both decks as brought and the score. Sync passes every
-   `current.json` by already, in both apps; a backup takes it, as it takes the duel in play.
+2. **The file** is `duel/net/current.json`, on this device alone: no sync takes it along and no backup carries it, either way.
+   A duel of two devices that is over and still on the table is in no backup either: until it is kept in Replays, this device alone has it.
 3. **Not by itself**: nothing is opened to the network until the person presses *Open the table again*.
 4. **Lost all the same**: who was ready between two games, and the replays of a match's earlier games, which only memory held.
 5. **Tests**: four in `duel_net.rs`, and `pair-duel.py`'s scripted duel ends the host's app, a Kotlin guest coming back among them.
 
 ## B1453: a room's deck that is dealt and never sided
 
-Mended in Rust (31 December 2026), one commit, not read yet: a room judges a siding by `net_match::check`, as a table of two devices does, so what
+Mended in Rust (31 December 2026), one commit, 8ae983280d, Reviewer C's yes: a room judges a siding by `net_match::check`, as a table of two devices does, so what
 was brought always passes. `lounge_match::check` and its lane are as they were. Test: `a_deck_as_it_was_brought_is_played_on_with`
 (`lounge_host.rs`). Its row in `BUGS.md` is on the lead's line and not on this branch: Kotlin's half is open.
+
+## The jobs of NEXT.md, the row of this branch
+
+**Where it stands (31 December 2026).**
+
+1. **Tables of mixed versions**: `pair-duel.py --before <an older commit's folder>` and `--host other|rust|both`. The joined tree with the week's commit and
+   with Kotlin's 1.3.9, each as host and as guest: 54 duels and 54, 7,442 steps each, 0 at fault.
+2. **A bad line**: `neue-pages/tests/duel_bad_line.rs` plays whole duels at two devices over a line that loses, holds and breaks off; one is kept in CI,
+   `NEUE_EVENING=<folder>` plays a folder of them. It found B1553 (the lost welcome), whose mend is 73942e70f6 and cc40ae211a.
+3. **B1571** (cbc590631f) and **B1572** (7a32d4370e): on the line for the week. **B1548** (0e992d27a2): reviewer B's yes; a word they asked for, that
+   a night ends the game it is at, came after it.
+4. **B1573** (85ee7a8373, 3b46e4c2ba): built. The log, the crashes' names and what the desk says of both are in the person's time; `log::Stamps` alone knows
+   which versions wrote UTC. **At the first release with it, `LOCAL_SINCE` in `neue-host/src/log.rs` is that release's number.**
+5. **Readers**: reviewer C has said yes to 73942e70f6, cc40ae211a, `duel_bad_line.rs` and `pair-duel.py`'s `--before`. Not read yet: B1573 and that word.
+6. **In hand**: the thousand random duels over the bad line, held to the referee. Next: what it finds, and the planted mistakes it has to fall over.
