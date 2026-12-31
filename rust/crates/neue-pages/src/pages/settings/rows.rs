@@ -688,7 +688,7 @@ impl Sheet<'_> {
 
     fn licences(&mut self) {
         let words = "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from \
-                     YGOPRODeck. Banlists, rulings and guides to archetypes from Yugipedia, CC BY-SA 4.0. Neue Master Tool is not affiliated with Konami.";
+                     YGOPRODeck. Rulings from YGOrganization and Yugipedia. Banlists and guides to archetypes from Yugipedia, CC BY-SA 4.0. Neue Master Tool is not affiliated with Konami.";
         self.labels.push("Licences".to_string());
         self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
         let open = self.action(NOTICES, "Open", ActionStyle::default(), None);

@@ -259,7 +259,7 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
 fn all_licences_are_opened_from_their_row() {
     let mut window = desk();
     turn(&mut window, SettingsTopic::Licences);
-    assert!(window.mentions("Yugipedia, CC BY-SA 4.0"));
+    assert!(window.mentions("YGOrganization") && window.mentions("Yugipedia, CC BY-SA 4.0"));
     window.click("settings:notices");
     assert_eq!(window.hands.app.asked, [Ask::Notices]);
 }
