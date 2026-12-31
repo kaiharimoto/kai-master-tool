@@ -3,7 +3,9 @@
 
 use neue_pages_common as common;
 
+use common::ai;
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::stored::generated::NeuePreferences;
 use neue_kit::reader::Does;
 use neue_pages::builder::{self, Form, SEARCH};
@@ -186,4 +188,61 @@ fn a_card_read_large_and_one_shown_full_screen_keep_the_keys_and_the_reader() {
             assert!(on(&w).is_some_and(|name| page(&name)), "the page has them again");
         }
     }
+}
+
+/// What Tab was at before a field took the keys is pressed no more: Enter and the space are the field's (B1477).
+#[test]
+fn a_field_that_took_the_keys_has_enter_and_the_space() {
+    let mut w = desk();
+    reach(&mut w, builder::GROUPS);
+    let (groups, had) = (w.hands.app.builder.groups_on, w.hands.total());
+    w.key("slash");
+    assert!(w.hands.app.builder.search_focused);
+    w.typed("made-up");
+    w.key("space");
+    w.key("enter");
+    w.settled();
+    assert_eq!(w.hands.app.builder.groups_on, groups, "the button it was at is not pressed");
+    assert_eq!(w.hands.total(), had + 1, "Enter is the search's own");
+
+    // Left by Tab and come back to, it takes them again.
+    reach(&mut w, builder::GROUPS);
+    assert!(!w.hands.app.builder.search_focused);
+    w.key("slash");
+    w.key("space");
+    assert_eq!(w.hands.app.builder.groups_on, groups);
+
+    let (mut w, _made) = ai::window((Form::Desk, (1920, 1080), 1.0));
+    reach(&mut w, builder::GROUPS);
+    let groups = w.hands.app.builder.groups_on;
+    w.hands.dispatch(Input::Key("i", true, false, false));
+    w.settled();
+    for word in ["how", "many"] {
+        w.typed(word);
+        w.key("space");
+        w.typed(" ");
+    }
+    assert_eq!(w.hands.app.builder.groups_on, groups, "a space in a message is a space");
+    assert_eq!(ai::draft(&w), "how many ");
+}
+
+/// A dialog's field has the caret as it opens, and Tab goes on from it to every one of its actions and round, whatever the field
+/// goes on showing; Enter presses the one it is at.
+#[test]
+fn the_keys_go_on_from_a_dialogs_field_to_its_actions() {
+    let mut w = desk();
+    w.hands.dispatch(Input::Chosen(DeskAction::Palette));
+    w.settled();
+    w.typed("Rename this set of groups");
+    w.key("enter");
+    w.settled();
+    assert!(w.hands.app.dialog_open());
+    let field = w.hands.page.caret_name().expect("its field has the caret");
+    let all = round(&mut w, "a dialog with a field");
+    assert!(all.len() >= 3 && all.contains(&field), "{all:?}");
+    let last = w.hands.page.presses().into_iter().filter(|(p, _)| all.contains(&p.name)).map(|(p, _)| p.name.clone());
+    let cancel = last.into_iter().find(|name| name.ends_with("cancel")).unwrap_or_else(|| panic!("{all:?}"));
+    reach(&mut w, &cancel);
+    w.key("enter");
+    assert!(!w.hands.app.dialog_open(), "Enter presses what the keys are at");
 }

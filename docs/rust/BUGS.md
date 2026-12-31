@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 67.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 77.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -93,6 +93,16 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1471** (Rust alone) In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight
 - **B1473** (Rust alone) A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode
 - **B1474** Safari, on iPhone and Mac, deletes what the Lounge's page kept once a friend has not come for seven days
+- **B1475** A store that goes away (a place over a network) just as a sync asks for what two edits began from is taken for one that no longer has it
+- **B1476** (Rust alone) A way back cut in its middle and not undone is tried again at the next start; if the disk refuses the second try before its first file, the start says that nothing was…
+- **B1478** (Rust alone) To somebody who hears the app, Ai's answer and its end are never said
+- **B1479** (Rust alone) The same in a duel: a draw, the next phase, the end of a turn, an undo and what a typed line did are silent
+- **B1480** (Rust alone) A menu is gone through by Tab alone and not by the arrows, and each is said to be "Menu menu"
+- **B1481** (Rust alone) A card added from the search is not said to somebody who hears the app
+- **B1482** (Rust alone) In a narrow window "Ex" and "Si" are read out for the Extra and Side Deck
+- **B1483** (Rust alone) The field of the life points is read out by its example, "-1000"
+- **B1484** (Rust alone) A dialog's description is read out with its words run together, the setups' worst; F1's two columns are read across
+- **B1485** (Rust alone) Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app
 
 *In tests, CI and tools*
 
@@ -1048,6 +1058,16 @@ These need odd input, or are only words.
 | B1471 | In the first setup, a step stands scrolled as far down as the one before it was left, so its beginning may be out of sight. | the first setup in `neue-pages/src/start.rs` | Open in Rust alone, by r712's reading. Small. Mended at `cd176a4f35` on rust-work/r712, for after the switch |
 | B1473 | A friend whose iPhone has iOS 15 (a 6s, a 7, the first SE), or whose Chrome is of 95 to 102, does not come past the Lounge's passcode: the page uses a word their browser has not. By reading. | `page.js`, `AbortSignal.timeout`; `index.html` lets Safari 15.2 in | Open in Rust alone. After the switch (r712) |
 | B1474 | Safari, on iPhone and Mac, deletes what the Lounge's page kept once a friend has not come for seven days: they are somebody new, and the decks they left here are out of their reach. By WebKit's own words, not tried. | The page's token, in the browser's own store | Open in both. After the switch (r712), its form first |
+| B1475 | A store that goes away (a place over a network) just as a sync asks for what two edits began from is taken for one that no longer has it: what one device took out of a memory file or the settings comes back everywhere. | `sync/SyncEngine.kt`; `neue-core/src/sync` | Open in both. After the switch: mended in Rust at `2137ec4a98` on hunt/platform |
+| B1476 | A way back cut in its middle and not undone is tried again at the next start; if the disk refuses the second try before its first file, the start says that nothing was changed and lets go of it, with half of the old files in place. What stood there is in `backups/replaced`. By reading. | `neue-store`, `Midway` | Open in Rust alone. Very rare. After the switch (hunt/platform) |
+| B1478 | To somebody who hears the app, Ai's answer and its end are never said. | `neue-pages/src/ai` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1479 | The same in a duel: a draw, the next phase, the end of a turn, an undo and what a typed line did are silent. | `neue-pages/src/pages/duel` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1480 | A menu is gone through by Tab alone and not by the arrows, and each is said to be "Menu menu". | `neue-pages/src/menus.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1481 | A card added from the search is not said to somebody who hears the app. | `neue-pages/src/builder.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1482 | In a narrow window "Ex" and "Si" are read out for the Extra and Side Deck. | `neue-pages/src/builder.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1483 | The field of the life points is read out by its example, "-1000". | `neue-pages/src/pages/duel` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1484 | A dialog's description is read out with its words run together, the setups' worst; F1's two columns are read across. | `neue-kit/src/reader.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1485 | Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
 
 ## In tests, CI and tools
 
@@ -1067,6 +1087,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| After Tab had led to a button, a field that took the keys by a key of its own (the search by `/`, Ai's box by Ctrl I) left Enter and the space with that button: the first space of a message to Ai pressed it (B1477). A field has them now from when the caret comes to it; a dialog's field, which goes on showing its caret, lets Tab go on from it as before. | `neue-pages/src/shell/focus.rs` (`follows`); `tabbing.rs`, `a_field_that_took_the_keys_has_enter_and_the_space`, `the_keys_go_on_from_a_dialogs_field_to_its_actions` | 31 December, Rust alone |
 | The wheel over the deck gave its cards their new size in one jump, where Kotlin's close on it in about a fifth of a second (B1460). `deck_zoom::approach` was held to Kotlin's by a lane, and nothing called it. | `neue-pages/src/sizing.rs`; `sizing.rs`, three tests | 31 December, Rust alone |
 | Where the cards' originals are on the disk, *Export* in Present could give up after ten seconds with "Some slide artwork did not load", and Ai's look at a slide come without its picture (B1472): both waited for a card's small picture as well, which nobody asks for once the original is drawn. And where the small ones were here, what was written out could be drawn from them alone, softer than on screen. Kotlin waits for whichever it draws, the original first. | `neue-pages/src/present/stand.rs`, `faces.rs` (`sharpens`), `pages/present/export.rs`; `present_out.rs`, `an_export_waits_for_no_small_picture_where_the_originals_are_here`, `an_export_is_drawn_from_the_originals` | 31 December, Rust alone |
 | Present kept each slide's picture for as long as its presentation was the same. A card's picture that came, was sharpened or was changed for another artwork since then did not show on it until the presentation was edited, or the app opened again (B1459). `Stands::forget` was to do it, and nothing called it. Kotlin draws the cards anew by itself. | `neue-pages/src/present/stand.rs` (`Worn`), `faces.rs` (`print`); `present_page.rs`, `a_slide_shows_the_picture_its_cards_have_now` | 31 December, Rust alone |
