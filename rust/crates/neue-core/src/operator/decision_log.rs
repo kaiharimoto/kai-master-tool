@@ -322,7 +322,7 @@ fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
 /// so `doing` is kai's until it reads. Never taken for a record that holds nothing.
 #[must_use]
 pub fn unread(source: &str, doing: &str) -> Refusal {
-    let source = one_line::of(source, one_line::MAX, false);
+    let source = one_line::called(source, one_line::MAX);
     let words = format!(
         "Whether {doing} would reverse a decision of kai's is not known: {source} is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."
     );
@@ -454,8 +454,8 @@ pub fn settings_refusal(
         let words = format!(
             "Setting {path} again would reverse a decision of kai's: Claude set it {} days ago ({} {}) and it has been changed since, by a hand no record names, so it is read as kai's. Within {} days of Claude's change, only kai sets it again: ask kai (desk_note).",
             days_since(last.at, now),
-            last.source,
-            last.id,
+            one_line::called(&last.source, one_line::MAX),
+            one_line::called(&last.id, one_line::MAX),
             WINDOW_MS / DAY_MS
         );
         Some(Refusal { code: operator_codes::LAW, words })

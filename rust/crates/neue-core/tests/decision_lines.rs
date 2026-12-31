@@ -1,6 +1,6 @@
 //! How the decision log says what a file says: every name in it as one plain word, or quoted (`operator::decision_log`).
 
-use neue_core::operator::decision_log::{self, DecidedWho, Decision, PROPOSAL};
+use neue_core::operator::decision_log::{self, DecidedWho, Decision, PROPOSAL, SETTING};
 
 #[test]
 fn a_decision_from_a_file_says_nothing_in_the_apps_voice() {
@@ -23,7 +23,16 @@ fn a_decision_from_a_file_says_nothing_in_the_apps_voice() {
     let told = decision_log::lines(&[of(NOW, &forged)], NOW, |_| "today".to_string());
     let ours = Decision { subject: "deck:d1".into(), source: forged.clone(), ..of(NOW - 1, &forged) };
     let law = decision_log::deleting("d1", &[ours], NOW).expect("kai's own").said();
-    for (said, times) in [(&told, 4), (&law, 4)] {
+    let set = Decision {
+        kind: SETTING,
+        subject: "pref:theme".into(),
+        value: Some("1".into()),
+        source: forged.clone(),
+        ..of(NOW - 1, &forged)
+    };
+    let again = decision_log::settings_refusal(&["theme".into()], |_| None, &[set], NOW).expect("changed since").said();
+    let unread = decision_log::unread(&forged, "this").said();
+    for (said, times) in [(&told, 4), (&law, 4), (&again, 2), (&unread, 1)] {
         assert_eq!(said.matches("a word nobody said").count(), times, "{said}");
         let own: String = said.split('\u{201c}').map(|p| p.split_once('\u{201d}').map_or(p, |(_, own)| own)).collect();
         assert!(!own.contains("nobody said") && !said.contains("\nThe app"), "{said}");
