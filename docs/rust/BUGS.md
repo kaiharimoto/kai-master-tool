@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 65.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 66.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -91,6 +91,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1453** In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at…
 - **B1454** (Rust alone) In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page
 - **B1462** (Rust alone) A seat of Ai against Ai is no task of a swarm
+- **B1465** (Rust alone) On a phone or a tablet a finger held on a control does not say what the control is
 
 *In tests, CI and tools*
 
@@ -1047,6 +1048,7 @@ These need odd input, or are only words.
 | B1454 | In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page. The Mapper's two rows of the phone were named the same way, as if they ran down. | The setup's dialog and the phone's Mapper | Open in Rust alone. Mended on rust-work/r67b-apps, for after the switch |
 | B1460 | The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there. | `neue-pages/src/`, `deck_zoom::approach`, which nothing called | Rust alone. Mended: `neue-pages/src/sizing.rs`. Test: `the_deck_glides_to_the_size_the_wheel_gave_it_and_rests` |
 | B1462 | A seat of Ai against Ai is no task of a swarm: it does not stand in the swarm's log nor in what `desk_runs` lists, takes no place in the lanes, and a swarm's *Stop* does not end it; the match's own does. The match is played the same, and a restart waits for it. | `neue-ai/src/crews/seat.rs`, `CrewSeat`, which nothing builds; `neue-pages/src/pages/duel/matches.rs` | Open in Rust alone. For after the switch, by r72a-decks |
+| B1465 | On a phone or a tablet a finger held on a control does not say what the control is. Kotlin shows its words clear of the finger, for a second and a half after the lift, and the lift then clicks nothing. By reading: no device here. | `neue-pages/src/fingers.rs`; `desk_touch::LABEL_LINGER_MS`, which nothing reads; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks ([its form](handoff/uncalled.md)) |
 
 ## In tests, CI and tools
 

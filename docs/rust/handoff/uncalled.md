@@ -4,6 +4,9 @@
 inlining, as the preview and as the app itself, and the Lounge's page, and every function of our crates that the linker left out of all three. It
 found the two already known by itself.
 
+**What it cannot see.** Android's 210 are held by the text alone: its library cannot be built here. Some 400 of `neue-core`'s were judged by their names and
+words, and not one by one. A function that is called, and called at the wrong moment, is not here either.
+
 **1,118 are named**, and by a reading of the text some 76 more, generic ones no crate has made one of. The page in the browser has none of its own: all of
 `lounge/guest.rs` and `guest_decks.rs` is reached there. `neue-pages/tests/seams.rs` already holds the seams a window has to fill, on both
 systems; it cannot see what is not a seam, which each of these was.
@@ -20,7 +23,43 @@ systems; it cannot see what is not a seam, which each of these was.
 | `neue-ai/src/crews/seat.rs` `CrewSeat` | `DuelMatches.kt`, `players` | A seat of Ai vs Ai is no task of a crew: not in the crew's log nor `desk_runs`, in no lane. The match plays the same | Gap 4 |
 | `neue-core/src/input/desk_touch.rs` `LABEL_LINGER_MS` | `Overlays.android.kt`, `PlatformTip` | On a phone or a tablet a finger held on a control names it no more: Kotlin shows the control's tip clear of the finger, the lift then clicks nothing, and the words stay a second and a half. `start/unnamed.txt:601` says Rust's half is in `neue-android`; there is none | Gap 5, by reading: no device here |
 
-Nothing here is mended: who does each is the lead's to say.
+Gaps 1 to 3 are mended, each in a commit of its own. **Gap 4** is B1462 and **gap 5** B1465, both for after the switch:
+
+- **Gap 4's form.** `matches.rs` `played` makes each model's seat. Wrapped in `CrewSeat::new(seat, crews, match's id, 0 or 1, ends)`, its cue is a `match-seat`
+  task; `ends` is what the match's own Stop does to a cue. The crews come through the seam the tools have (`tools/crews.rs`), so a scene and a phone, which have none,
+  leave the seat bare. A seat the app's search plays stays bare too. Kotlin's `CrewSeatTest` says what holds it; to add: a seat's words reach no
+  log but its own conversation, and the crew's Stop ends the cue and not the match.
+- **Gap 5's form.** Kotlin's `PlatformTip`: a finger or a pen held on what has a tip, for the platform's long press and with nothing moved past the slop, shows
+  the tip over the control, 12 dp clear, or under it where there is no room. From then the press is the tip's: the lift clicks nothing, and the words stay
+  `LABEL_LINGER_MS`. A pen that hovers shows it after 300 ms. The place for it is `fingers.rs` `tick`, beside the hold, with the caption the cursor
+  draws. What has a hold of its own (a card, a row, a menu) keeps it. To be tried on a device by `rust-android`'s walks.
+
+### What moves in Kotlin and jumps here
+
+Every `animate…`, `Animatable`, `Crossfade` and `withFrame…` of `neue` and `table` was read and looked for. Nothing is lost by any of these, and the look at rest is the
+same. NEUE-UI §5 asks chrome to change at once and leaves the page's crossfade to kai (`Nu.kt`), so the fades of the chrome are a question of kai's and no fault.
+
+| Kotlin | What moves there | Here |
+| --- | --- | --- |
+| `DeckColumn.kt` `crack` | The groups' gaps open and close over 320 ms | At once |
+| `NeueCard.kt` `raise` | A selected card stands up over 180 ms | At once |
+| `CardViewer.kt` `shown` | The veil of a card opened large, 120 ms | At once, with Kotlin's line pinned |
+| `NeueApp.kt` `page` | A page fades into the next, 100 ms | At once |
+| `NeueApp.kt` `top`, `left` | The bar and the index come out over the page, 180 ms | At once |
+| `WindowFrame.kt` | A window of the World appears and fades back | At once ([known](rust-work-r76b.md)) |
+| `DeskAvatar.kt` `fade` | The plate beside Ai's figure | At once |
+| `Overlays.kt` | A note's and a hint's fade, 120 ms | At once |
+| `Palette.kt`, `CourseMonitor.kt` | The list glides to its row | It is there at once, with the palette's line pinned |
+| Compose's own wheel | A notch scrolls a list over about a tenth of a second | At once |
+
+There, and as in Kotlin: the deck's lean and lift, the press that rises, the card in the air, the light, a phone's dock, the wheel's size, all of zen, the
+card shown whole, the duel's cards, the reader's lines, dice, faces. **There is no glide for a card moved in the deck**: R3.md names one, and Kotlin has none now.
+
+### A pin of Kotlin's with nothing of ours behind it
+
+`world_pins.rs:105` held Kotlin's `LaunchedEffect(asking)` while ours did nothing. The 80 pinned lines of the kind (an effect, an animation, a flow watched) were
+each looked for in Rust. **Two more** are like it, both in the table above: `builder_pins.rs:185` and `:186`, the viewer's veil, and `frame_pins.rs:227`, the palette's
+list, whose place is ours and whose glide is not. The other 14,700 pinned lines were not asked.
 
 ## 2. Nothing lost
 
@@ -73,7 +112,7 @@ ours does. Looked for and found:
 - **The Builder and the rest**: the groups shown over the chat as one is drawn up, the dock after typing, the first words to a finger, the reader's look at sync.
 - **After a sync and a restore**: `SyncCenter.reload` against `centre.rs` `reload`, and `BackupCenter.restore` against `backups.rs` `read_back`, folder by folder.
 
-Missing: gap 1, and two lines of the log that a person never sees: which faces are live, in the minute's line, and *the pool on screen*, with how long opening took.
+Missing: gap 1 (mended since), and two lines of the log that a person never sees: which faces are live, in the minute's line, and *the pool on screen*, with how long opening took.
 
 **Constants** say what the linker cannot. 59 of ours are named by nothing but a lane. Most are a table's half or a number written again where it is used. `LABEL_LINGER_MS` was gap 5.
 `PRESS_ECHO_MS` is a row's pressed look, held a moment after a quick tap (Decks, Format, Siding, the reader's margin): whether ours shows a press there
