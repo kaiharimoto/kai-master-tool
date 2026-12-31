@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
@@ -685,4 +685,45 @@ fn only_what_is_wrong_with_the_file_is_damage() {
     let long = |path: &Path| fs::metadata(path).expect("there").len();
     let files = long(&folder.join("ai/decks/d1.md")) + long(&folder.join("present/p1/show.json"));
     assert_eq!(super::takes(super::Home { folder, library: &library }), 2 * long(&library) + files);
+}
+
+/// A disk that never answers holds the first start no longer than it was given, or an update would take the app for one that does not open.
+#[test]
+fn a_disk_that_never_answers_is_not_waited_for() {
+    let (over, never) = std::sync::mpsc::channel::<()>();
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_millis(200);
+        super::asked_by(until, &Watch::default(), move || {
+            let _ = never.recv();
+        });
+        let _ = tell.send(Instant::now() >= until);
+    });
+    assert_eq!(told.recv_timeout(Duration::from_secs(30)), Ok(true), "it waits on, or it did not wait at all");
+    drop(over);
+}
+
+/// Several copies put on the list and taken from it at once: each line is there, or gone, whoever wrote last.
+#[test]
+fn the_list_of_copies_is_written_by_one_at_a_time() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = dir.path();
+    fs::create_dir_all(folder.join("backups")).expect("made");
+    let places: Vec<String> = (0..8).map(|n| format!("{}1.0.{n}", super::KEPT)).collect();
+    let all = |done: Option<usize>| {
+        let together = std::sync::Barrier::new(places.len());
+        std::thread::scope(|threads| {
+            for place in &places {
+                threads.spawn(|| {
+                    together.wait();
+                    super::relist(folder, place, done).expect("written");
+                });
+            }
+        });
+        super::unsettled(folder).len()
+    };
+    for _ in 0..5 {
+        assert_eq!(all(Some(3)), places.len());
+        assert_eq!(all(None), 0);
+    }
 }
