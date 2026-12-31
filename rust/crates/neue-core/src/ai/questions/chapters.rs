@@ -70,6 +70,11 @@ fn lines(c: &Chapter) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// How each block of it is shown.
+fn kinds(c: &Chapter) -> Vec<String> {
+    c.blocks().map(guide_book::Block::kind).collect()
+}
+
 /// `of` without those of `other`, each as often as it stands there.
 fn without(of: &[String], other: &[String]) -> Vec<String> {
     let mut other: Vec<&String> = other.iter().collect();
@@ -120,7 +125,10 @@ fn changed(c: &EntryChange, place: Option<(usize, usize)>) -> Vec<Reading> {
             out.extend(without(&was, &is).iter().map(|line| Reading::says("Taken out: ").quotes(line)));
             out.extend(without(&is, &was).iter().map(|line| Reading::says("Added: ").quotes(line)));
             if out.len() == 1 {
-                out.push(if was == is {
+                let kinds = |text: Option<&String>| text.and_then(|text| chapter(text)).map(|c| kinds(&c));
+                out.push(if kinds(c.before.as_ref()) != kinds(c.after.as_ref()) && was == is {
+                    Reading::says("The same words, shown another way.")
+                } else if was == is {
                     Reading::says("Nothing that a reader sees.")
                 } else {
                     Reading::says("The same words in another order.")

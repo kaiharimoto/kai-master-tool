@@ -48,6 +48,10 @@ const START: &str = "desk:start";
 /// The person's own words with an answer to a question of the tray, and the next one of them.
 const WHY: &str = "desk:why";
 const NEXT: &str = "desk:ask-next";
+const OPENS: &str = "desk:ask-open:";
+const SINGLY: &str = "desk:ask-singly";
+const YES_ALL: &str = "You said yes to all of it.";
+const NO_ALL: &str = "You said no to all of it.";
 /// Said on an item too long to show whole on the phone: it is never signed from here.
 const TOO_LONG: &str = "Too long for the phone: open it on the desk.";
 
@@ -86,6 +90,9 @@ pub(crate) struct YourDesk {
     why: String,
     /// The tray's question on show, by its deck and id, once one was drawn: it stays until the person asks for the next, whatever comes meanwhile.
     asked: RefCell<Option<(String, String)>>,
+    /// Whether they want those singly that their desk asks at once, and which of a list they opened.
+    singly: bool,
+    opened: Vec<String>,
     /// It as it was last drawn while it waited: it stands so after the answer too.
     drawn: RefCell<Option<(String, Ask)>>,
     /// What they said to it, once it was sent.
@@ -120,6 +127,8 @@ pub fn open(app: &mut App) {
         inside_only: false,
         why: String::new(),
         asked: RefCell::default(),
+        singly: false,
+        opened: Vec::new(),
         drawn: RefCell::default(),
         told: None,
         sent: Vec::new(),
@@ -270,13 +279,24 @@ impl YourDesk {
             Some((RemoteMessage::Schedule(Schedule { id, op, print, approval: None }), asked))
         };
         let decide = |yes: bool| {
-            let a = feed.asks.iter().find(|a| telling::print_ask(a).as_deref() == Some(at))?;
+            let all = asked_of(feed, self.singly);
+            let a = all.into_iter().find(|a| telling::print_ask(a).as_deref() == Some(at))?;
+            if let Some(list) = telling::listed(a) {
+                let names = a.parts.iter().map(|a| a.title.as_str());
+                let asked: Vec<&str> = [a.title.as_str(), &a.change].into_iter().chain(names).collect();
+                let (deck, id, why) =
+                    (a.deck.clone(), telling::SEVERAL.to_string(), kotlin::trim(&self.why).to_string());
+                let parts = list.iter().map(|(id, print)| format!("{id}/{print}")).collect();
+                let decide = Decide { deck, id, yes, why, print: at.into(), approval: None, parts };
+                return Some((RemoteMessage::Decide(decide), asked.join("\n")));
+            }
             let q = a.question.as_ref()?;
             let (deck, id, why) = (a.deck.clone(), q.id.clone(), kotlin::trim(&self.why).to_string());
             // The owner reads what they sign once more, the change as their desk reads it with it.
             let asked = [q.claim.as_str(), &q.changes, &a.change].map(kotlin::trim).into_iter();
             let asked = asked.filter(|words| !words.is_empty()).collect::<Vec<_>>().join("\n");
-            Some((RemoteMessage::Decide(Decide { deck, id, yes, why, print: at.into(), approval: None }), asked))
+            let parts = Vec::new();
+            Some((RemoteMessage::Decide(Decide { deck, id, yes, why, print: at.into(), approval: None, parts }), asked))
         };
         match what {
             "ask-yes" => decide(true),
@@ -418,9 +438,18 @@ impl Pen<'_> {
     }
 }
 
+/// What the desk asks: each list of several as one, or its parts `singly`.
+fn asked_of(feed: &RemoteFeed, singly: bool) -> Vec<&Ask> {
+    let one = |a: &'_ Ask| singly && !a.parts.is_empty();
+    feed.asks.iter().flat_map(|a| if one(a) { a.parts.iter().collect() } else { vec![a] }).collect()
+}
+
 /// Which question it is, whatever has come to it.
 fn key(a: &Ask) -> (String, String) {
-    (a.deck.clone(), a.question.as_ref().map_or(&a.title, |q| &q.id).clone())
+    // A list by the first in it: the others may be answered at the desk meanwhile.
+    let first = a.parts.first().unwrap_or(a).question.as_ref();
+    let id = first.map_or(&a.title, |q| &q.id);
+    (a.deck.clone(), if a.parts.is_empty() { id.clone() } else { format!("{}{id}", telling::SEVERAL) })
 }
 
 fn questions(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
@@ -556,7 +585,7 @@ impl YourDesk {
     /// The tray's questions that wait for the person: not those that a letter of theirs is on its way to.
     fn asked<'a>(&self, feed: &'a RemoteFeed) -> Vec<&'a Ask> {
         let sent = |a: &Ask| telling::print_ask(a).is_some_and(|print| self.sent.contains(&print));
-        feed.asks.iter().filter(|a| !sent(a)).collect()
+        asked_of(feed, self.singly).into_iter().filter(|a| !sent(a)).collect()
     }
 
     /// The tray, one question at a time: the run goes on meanwhile, so nothing here is in a hurry.
@@ -601,16 +630,24 @@ impl YourDesk {
         // Worked out here from what is shown: never the desk's word for it.
         let print = telling::print_ask(a).filter(|_| !a.too_long)?;
         let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
-        let all = Node::column(gap, Bias::START, dialog::question(pen.kit, name, a));
         let waits = self.told.is_none();
+        let shown = if a.parts.is_empty() {
+            dialog::question(pen.kit, name, a)
+        } else {
+            let mut shown = dialog::several(pen.kit, a, &self.opened, OPENS);
+            shown.extend(waits.then(|| pen.does(SINGLY, "One by one")));
+            shown
+        };
+        let all = Node::column(gap, Bias::START, shown);
         let said = a.question.as_ref().map(|q| {
             let yes = dialog::yes(name, q);
             dialog::roomy(pen.kit, name, q, if self.told == Some(true) { &yes } else { "You said no." })
         });
+        let several = a.question.is_none().then(|| pen.words(if self.told == Some(true) { YES_ALL } else { NO_ALL }));
         let over = Node::column(
             0,
             Bias::START,
-            said.into_iter().chain([pen.quiet("What came of it is said at the top.")]).collect(),
+            said.into_iter().chain(several).chain([pen.quiet("What came of it is said at the top.")]).collect(),
         );
         let field = pen.field(WHY, dialog::REASON, &self.why, "In your own words");
         let field =
@@ -774,6 +811,17 @@ impl Dialog for YourDesk {
             MINUTES => self.writing = Some(Writing::new(MINUTES, &self.minutes(), false)),
             WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
             NEXT => self.next_asked(),
+            SINGLY => {
+                self.singly = true;
+                self.asked = RefCell::default();
+            }
+            _ if name.starts_with(OPENS) => {
+                let id = name[OPENS.len()..].to_string();
+                match self.opened.iter().position(|had| *had == id) {
+                    Some(at) => drop(self.opened.remove(at)),
+                    None => self.opened.push(id),
+                }
+            }
             INSIDE => self.inside_only = !self.inside_only,
             START => self.start(),
             _ => {
