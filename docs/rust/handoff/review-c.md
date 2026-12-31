@@ -369,3 +369,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   told there; the optimised one still tells it.
 - `8245eff07` (B1447, a finger on Ai's field brings its keyboard back): agreed to. The same press by a screen reader or a mouse asks for no
   keyboard, before it and after: `tests/pressed_by_all.patch` has them go by the finger's way. Compiled and linted, not tried on Android.
+
+## 31 December: where this reader stands (brought up to date before 2 January, 00:00 UTC)
+
+1. Done: everything the lead sent up to `237e67251`, each with its yes above. Nothing waits to be read.
+2. Done: `docs/rust/start/areas/` for the duel, the Lounge, storage and Android (and the release's page) held to the code at `b3b2d4d0e`: every
+   file, test and name they give is there, but `fixtures/whole/` and `neue-store/tests/stores.txt`, which the switch makes.
+3. `tests/areas.patch` mends what they left out. The one that counts: a new verb of the duel was said to reach Ai by itself. Four lists of verbs
+   stand elsewhere and pass it by, and one of them, what a card nobody was shown may take, is a matter of what is hidden.
+4. In hand: nothing. Next to read, as they come: `hunt/duel` (B176, then IMPROVEMENTS 105 and B1341), `r712` (LATER 60, 65, 38, 44, IMPROVEMENTS 120
+   and 121), `release-prep/installs` (LATER 27, B608, 13).
+5. For B176 the reading goes by the sixteen promises at the end of `two-device-match.md`; the eighth first.

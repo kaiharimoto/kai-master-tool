@@ -1,0 +1,90 @@
+diff --git a/docs/rust/start/areas/android.md b/docs/rust/start/areas/android.md
+index 8e3989451d..58246d7174 100644
+--- a/docs/rust/start/areas/android.md
++++ b/docs/rust/start/areas/android.md
+@@ -10,6 +10,8 @@ only what Android gives to nobody else: the pickers, the camera, the share sheet
+ | File | What |
+ | --- | --- |
+ | `neue-android/src/shell.rs` | The activity's events run into the host |
++| `neue-android/src/keys.rs`, `typing.rs` | A plugged-in keyboard's keys; the soft one's words, told apart by the number of the telling they were made from |
++| `neue-android/src/stops.rs` | Android kept waiting, as the app goes out of sight, until all is kept |
+ | `neue-android/src/platform.rs` | Every call between Rust and Java, in one file, with the only `unsafe` code beside the browser page's |
+ | `neue-android/src/asks.rs` | What the app asks of Java, by number, and what comes back |
+ | `neue-android/apk/src/main/java/rs/neue/preview/` | The Java. `NeueActivity.ask` answers a number |
+@@ -35,6 +37,10 @@ dialog does so by itself; what is a page's own it says in `unwinds` and puts awa
+ 
+ - **The app gone at any moment.** Android ends it without a word once it is out of sight. What must not be lost is written as it changes, or as
+   the activity stops.
++- **A letter lost, or twice.** What a field holds is told to the input method by `NeueActivity.tells` and comes back by `Rust.wrote`, each with its
++  number, and never by the library's own way, which gives none. A keyboard's own keys go past the input method where a letter is a key
++  (`goesStraight`). `typing/tests.rs` plays both sides: put a new case there first.
++- **Android's thread waited for** in what is done as the activity stops: it is waiting for that itself, and both stand still for five seconds.
+ - **Work out of sight** without the service and its notification (`neue-android/src/work.rs`): it is soon frozen.
+ - **The launcher's name changed**: `com.kaiharimoto.mastertool.MainActivity` is what an icon on a home screen points at.
+ - **The two builds mixed up.** `-PneueTakesOver=<version>` makes the APK that replaces the app, with its id and its key. Without it the build is
+diff --git a/docs/rust/start/areas/duel.md b/docs/rust/start/areas/duel.md
+index 876c0c63f5..30e7af753c 100644
+--- a/docs/rust/start/areas/duel.md
++++ b/docs/rust/start/areas/duel.md
+@@ -21,18 +21,23 @@ what a deck can end on.
+ | `neue-pages/src/pages/duel/mod.rs`, `around.rs`, `bar.rs` | The page; what stands round the table; the row over it with its menus |
+ | `neue-pages/src/pages/duel/hands.rs`, `table.rs`, `wiring.rs` | The one place the table hears a press; the table drawn; its keys |
+ 
+-**Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`, and at a table of
+-two devices always one's own. `Duels::swap` sits the person at the other seat.
++**Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`; at a table of
++two devices always one's own; for whoever watches Ai against Ai both, and in a room of the Lounge what they chose to see of what they were sent.
++`Duels::swap` sits the person at the other seat, but not at a table of two devices, nor where Ai plays that seat.
+ 
+ ## Add something a player does to a card
+ 
+ 1. `neue-core/src/duel/verbs.rs`: the verb in `DuelVerb`, its words, where it is offered (`offered`), and the ordinary `DuelAction`s it makes.
+    If those cannot say it, a new action in `action.rs` and what it does in `rules.rs`.
+-2. Its letter in `text/letters.rs`: that is both its key and its typed form. Its reading in `text/reader.rs`.
++2. Its letter in `text/letters.rs`: that is both its key and its typed form. Its words in `VERBS`, `text/command.rs`; what else it takes on the
++   line in `text/reader.rs`.
+ 3. Its key's row in `neue-core/src/input/desk_shortcuts.rs` and what the row does in `pages/duel/wiring.rs`.
+ 4. `text/coverage.rs`: everything a mouse does at the table has words that do it. The lane `duel-vocabulary` holds the letters, the keys and
+    the typed forms together.
+-5. The right-click, the inspector and Ai's `duel_act` take it from the list by themselves.
++5. The right-click and the inspector take it from `offered` by themselves, and Ai's `duel_act` takes the typed line. **These have lists of their
++   own, and pass a new verb by without a word**: a card nobody was shown (`BLIND` in `text/reader.rs`, `blind_verbs` in `selection.rs`: only a verb
++   that need not know what the card is, or its refusal tells it), several cards at once (`SEVERAL` and `MANY`, in the same two), and what Ai is
++   told it may do now (`HAND`, `FIELD`, `PILE`, `EXTRA` and `THEIRS` in `duel/ai/duel_moves.rs`).
+ 
+ ## Add to what an effect can do
+ 
+diff --git a/docs/rust/start/areas/lounge.md b/docs/rust/start/areas/lounge.md
+index dfa2fa90ee..8759416870 100644
+--- a/docs/rust/start/areas/lounge.md
++++ b/docs/rust/start/areas/lounge.md
+@@ -14,6 +14,8 @@ their browser, at the app's own table. Two devices on one network can also duel
+ | `neue-net/src/lounge_door.rs`, `ws.rs`, `tunnel.rs`, `table.rs` | The sockets |
+ | `neue-pages/src/lounge/host.rs`, `center.rs` | The Lounge on the person's computer, and its door opened and shut |
+ | `neue-pages/src/lounge/client.rs`, `lobby.rs`, `guest.rs` | A member's side, the same in a browser and in the app |
++| `neue-pages/src/lounge/host/ai.rs`, `desk.rs` | Ai at a room's seat or in its talk: a session each, with nothing of another's |
++| `neue-pages/src/pages/duel/net.rs` | Two devices, as the app holds them: the host's side and the guest's |
+ | `neue-guest/` | The page's window in a browser, and its little script |
+ 
+ The page is the app: `neue-pages` built for WebAssembly. What a friend never comes to is left out by `crate::GUESTS_ALONE`, which is true there
+@@ -39,4 +41,4 @@ alone.
+ - **The person's own things in the page**: the name of a file, a deck nobody brought, what Ai knows.
+ 
+ Its tests: in `neue-pages/tests/` `lounge_*`, `duel_net`, `duel_link`; in `neue-net/tests/` `lounge_door`, `table`, `tunnel`; the lanes that
+-start `lounge-`.
++start `lounge-`; `neue-lanes --test guest_law`, for what is in the page at all.
+diff --git a/docs/rust/start/areas/storage.md b/docs/rust/start/areas/storage.md
+index ade729ec8a..9ea1a34809 100644
+--- a/docs/rust/start/areas/storage.md
++++ b/docs/rust/start/areas/storage.md
+@@ -50,7 +50,9 @@ choose, each device writing only its own list.
+ 2. Reached through `DataRoot` (`app.folder`), written whole. **Before writing, read what is there: when it does not read, say so and leave
+    it.** `neue-pages/src/ai/stored.rs` has that step for Ai's files, `pages/duel/store.rs` for the duel's.
+ 3. Where it lives decides where it goes. Inside `ai`, `custom-art`, `present`, `duel`, `world`, `shootout`, `deckversions` or `effects` it is
+-   synced and backed up. If it is this device's alone, say so in `backup/paths.rs`. A new folder joins `FOLDERS` in
++   synced and backed up. If it is this device's alone, say so in `backup/paths.rs`, and see that both ask it: `travels` in
++   `neue-pages/src/sync/items.rs` and `travels` in `neue-store/src/backup.rs`. They differ on purpose: the duel in play, a course and a
++   campaign's record are backed up and never synced. A new folder joins `FOLDERS` in
+    `neue-pages/src/sync/items.rs` and in `neue-store/src/backup.rs`, or `DEVICE_FOLDERS`.
+ 4. Two devices may change it at once. The newer file wins, unless `rule` in `sync/sync.rs` names a merge. A file that collects things over
+    several days needs one, entry by entry, in `sync_merges.rs`. An older build joins it too, an object key by key and a list whole: so give a new
