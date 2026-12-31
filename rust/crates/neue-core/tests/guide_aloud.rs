@@ -5,8 +5,9 @@ use neue_core::ai::report::book::book_marks::BookMarks;
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::book_refs::BookRefs;
 use neue_core::ai::report::book::guide_aloud::{Aloud, Heard, Kind};
-use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
+use neue_core::ai::report::book::guide_book::{self, Block, Checklist, GuideBook, Table};
 use neue_core::ai::report::book::guide_reading_html::Reading;
+use neue_core::kotlinx;
 
 fn made_up() -> GuideBook {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/ui/reader/guide.json");
@@ -106,4 +107,36 @@ fn a_board_says_what_stands_on_it_after_a_step() {
     let said = Aloud::board(line, last, &kind).expect("a board").words;
     assert!(said.starts_with(&format!("The board after step {0} of {0}: face up: ", last + 1)), "{said}");
     assert_eq!(Aloud::board(line, last + 1, &kind), None);
+}
+
+#[test]
+fn words_that_begin_with_a_new_line_are_not_lost() {
+    let row = |text: &str| vec![text.to_string(), "\nafter **it** too".to_string()];
+    let table = Table {
+        header: row("\nHead"),
+        rows: vec![row("\nfoo **bar** baz")],
+        ..kotlinx::constant(r#"{"header":[],"rows":[]}"#)
+    };
+    let list: Checklist = kotlinx::constant(r#"{"items":["\nfirst **thing**"],"title":"\nThe **title**"}"#);
+    let (book, notes) = (made_up(), BookNotes::default());
+    with(&book, &notes, |aloud| {
+        let all = aloud.block(&Block::Table(table.clone()), true);
+        assert_eq!(all[0].kind, Kind::Table(vec!["Head: foo bar baz; after it too: after it too".into()]));
+        assert_eq!(words(&aloud.block(&Block::Checklist(list.clone()), true)), ["The title", "first thing"]);
+    });
+}
+
+#[test]
+fn what_is_heard_is_as_long_as_its_words_and_its_rows() {
+    assert_eq!(Heard::plain("four").long(), 4);
+    let table = Heard { kind: Kind::Table(vec!["ab".into(), "cde".into()]), ..Heard::plain("x") };
+    assert_eq!(table.long(), 6);
+}
+
+#[test]
+fn a_title_is_read_with_its_names_and_none_of_its_marks() {
+    let (book, notes) = (made_up(), BookNotes::default());
+    with(&book, &notes, |aloud| {
+        assert_eq!(aloud.words("**One** card: [[Made-up Lantern]] & more"), "One card: Made-up Lantern & more");
+    });
 }
