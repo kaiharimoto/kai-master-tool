@@ -10,6 +10,7 @@ use neue_core::ydk::deck_file;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
+use neue_kit::reader::Said;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::cursor;
@@ -22,7 +23,7 @@ use neue_pages::shell::{App, Drawn, Shell};
 use serde_json::{Value, json};
 use skia_safe::{AlphaType, ColorType, ImageInfo, Surface, surfaces};
 
-use crate::keys;
+use crate::{heard, keys};
 
 /// The largest window drawn, in pixels either way: a size past it is a mistake.
 const MOST: i64 = 8_192;
@@ -67,6 +68,10 @@ pub struct View {
     tapped: bool,
     /// Whether that was the passcode.
     hides: bool,
+    /// Whether the page changed since a screen reader was told of it, and what it was told.
+    untold: bool,
+    heard: String,
+    numbers: heard::Numbers,
     now: i64,
 }
 
@@ -122,6 +127,9 @@ impl View {
             chosen: String::new(),
             tapped: false,
             hides: false,
+            untold: false,
+            heard: String::new(),
+            numbers: heard::Numbers::default(),
             now: 0,
         };
         view.sized(message);
@@ -148,7 +156,7 @@ impl View {
     }
 
     fn changed(&mut self) {
-        (self.laid, self.stale) = (None, true);
+        (self.laid, self.stale, self.untold) = (None, true, true);
     }
 
     /// Something the script says: `is` says what.
@@ -168,6 +176,12 @@ impl View {
                 // The field that has the keys is brought out from under the keyboard.
                 self.settles();
             }
+            "listens" => {
+                self.app.listened = is(v, "on");
+                self.heard.clear();
+                self.changed();
+            }
+            "asked" => self.asked(v),
             "me" => {
                 self.answered(Answer::Known(is(v, "known")));
                 self.answered(Answer::Me(whole(v, "status") as u16));
@@ -232,6 +246,55 @@ impl View {
                 self.does(Input::Query(word(v, "text")));
             }
             _ => {}
+        }
+    }
+
+    /// The page as it stands, for a screen reader.
+    fn said(&mut self) -> Said {
+        self.lay_out();
+        let mut page = self.laid.as_ref().map(|(placed, _)| placed.said()).unwrap_or_default();
+        page.inside.extend(self.app.aloud.said());
+        page
+    }
+
+    /// Something a screen reader asked of the page: done as the hand it stands for would do it.
+    fn asked(&mut self, v: &Value) {
+        let Some((does, ask)) = heard::asked(&self.said(), &self.numbers, whole(v, "id") as u32, word(v, "ask")) else {
+            return;
+        };
+        self.does(Input::Asked(&does, ask));
+        if let Some(words) = v.get("says").and_then(Value::as_str) {
+            self.does(Input::Query(words));
+        }
+    }
+
+    /// What a screen reader is told, where the page is not what it was told last.
+    fn tells(&mut self) {
+        if !self.app.listened || !std::mem::take(&mut self.untold) {
+            return;
+        }
+        let mut page = self.said();
+        if let Some(words) = self.app.aloud.reads_step(&page) {
+            let had = self.app.aloud.said().len();
+            self.app.says(&words);
+            page.inside.extend(self.app.aloud.said().into_iter().skip(had));
+        }
+        let written = self.shell.written(&mut self.app);
+        let Some((placed, _)) = &self.laid else { return };
+        // A dialog's field goes on showing its caret as the keys go on to its buttons, so it has them only where nothing else does.
+        let on = self.shell.reads_on(&self.app, placed).or_else(|| placed.caret_name());
+        let on = page.focused(on.as_deref());
+        let among = self.shell.reads_among(&self.app).and_then(|name| page.focused(Some(&name)));
+        let hides = guest::hides(&self.app);
+        let written = on.map(|id| {
+            let (text, chosen) = written.map(|(text, caret)| (text, (caret.from, caret.at))).unwrap_or_default();
+            heard::Written { id, text, chosen, hides }
+        });
+        let told = heard::page(&page, (on, among), written.as_ref(), self.density, &mut self.numbers);
+        let words = told.to_string();
+        if words != self.heard {
+            self.heard = words;
+            self.wants.push(told);
         }
     }
 
@@ -386,6 +449,7 @@ impl View {
             self.hides = hides;
             self.wants.push(json!({ "do": "field", "says": self.field, "hides": hides }));
         }
+        self.tells();
         Value::Array(std::mem::take(&mut self.wants)).to_string()
     }
 

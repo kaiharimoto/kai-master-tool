@@ -227,6 +227,17 @@ impl Said {
         out
     }
 
+    /// The number of what the keys are on in it, by the name of its press or what the page's own hands know it by; else the newest thing
+    /// open over the page, which is where the reader is until the keys stand somewhere in it.
+    pub fn focused(&self, name: Option<&str>) -> Option<u64> {
+        let all = self.all();
+        let on = name.and_then(|name| {
+            all.iter().find(|said| matches!(&said.does, Does::Press(own) | Does::Hands(own) if own == name))
+        });
+        let open = || all.iter().rfind(|said| matches!(said.what, What::Dialog | What::Menu));
+        on.or_else(open).map(|said| said.id)
+    }
+
     /// The thing numbered `id`, in it.
     pub fn find(&self, id: u64) -> Option<&Said> {
         if self.id == id { Some(self) } else { self.inside.iter().find_map(|inner| inner.find(id)) }

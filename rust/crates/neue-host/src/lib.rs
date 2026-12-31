@@ -981,11 +981,11 @@ impl Host {
         // A dialog's field goes on showing its caret as the keys go on to its buttons, so it has them only where nothing else does.
         let field = self.laid.as_ref().and_then(|laid| laid.placed.caret_name());
         let on = on.as_deref().or(field.as_deref());
-        let on = if on.is_none() && self.settling.is_some() { None } else { reader::focused(&page, on) };
+        let on = if on.is_none() && self.settling.is_some() { None } else { page.focused(on) };
         let written = on.zip(self.written.clone()).map(|(id, (text, chosen))| reader::Written { id, text, chosen });
         let mut tree = reader::tree(&page, on, self.shell.on().title(), written.as_ref());
         // The field keeps the keys, and a listener follows the row the arrows are at.
-        let among = self.shell.reads_among(&self.app).and_then(|name| reader::focused(&page, Some(&name)));
+        let among = self.shell.reads_among(&self.app).and_then(|name| page.focused(Some(&name)));
         if let (Some(field), Some(row)) = (on, among.filter(|row| Some(*row) != on)) {
             reader::follows(&mut tree, field, row);
         }
