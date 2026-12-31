@@ -200,6 +200,8 @@ fn a_conversation_that_a_sync_brings_back_is_no_longer_wholly_known() {
         there(room, "lantern 3.")
     });
     assert_eq!(outside(&desk), []);
+    let alone = |room: &Room| room.runs.crews().reviews().is_known("lantern");
+    assert!(alone(&desk), "what is proven in it goes in by itself");
     let words = Part::Activity(Activity { name: "web_fetch".into(), summary: "gone on".into(), is_error: false });
     kept(&other, &talk("lantern", vec![words]));
     desk.until("it came back", |room| {
@@ -208,4 +210,5 @@ fn a_conversation_that_a_sync_brings_back_is_no_longer_wholly_known() {
         there(room, "gone on")
     });
     assert_eq!(outside(&desk), [Unwatched::Arrived]);
+    assert!(!alone(&desk), "and from now on the person is asked");
 }

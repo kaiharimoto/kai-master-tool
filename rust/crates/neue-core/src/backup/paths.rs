@@ -50,7 +50,7 @@ fn plain(folder: &str) -> bool {
 
 /// Ai's folders that are a device's own, or in part: a file by the name of one would stand in its place, and the app could write nothing
 /// there.
-const AI_FOLDERS: [&str; 8] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses"];
+const AI_FOLDERS: [&str; 9] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better"];
 
 /// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone, however it is spelt.
 #[must_use]
@@ -369,6 +369,13 @@ mod tests {
         for folder in spellings("brain") {
             refused(&format!("ai/{folder}/deck/admitted.json"));
         }
+        for folder in spellings("better") {
+            refused(&format!("ai/{folder}/device.json"));
+        }
+        for name in spellings("device.json") {
+            refused(&format!("ai/better/{name}"));
+        }
+        refused("ai/better/device.json");
         for own in super::AI_FOLDERS {
             refused(&format!("ai/{own}"));
             for name in spellings(own).into_iter().filter(|name| !name.ends_with(' ')) {
@@ -405,6 +412,11 @@ mod tests {
             "ai/brain/My_Deck/items.json",
             "ai/sessions/Seats.json",
             "ai/skills/Opening Hands/SKILL.md",
+            "ai/better/skills/opening-hands/5-a1b2c3d4e5f6.json",
+            "ai/questions/My_Deck.json",
+            "ai/rules/My_Deck.json",
+            "ai/goals/My_Deck.json",
+            "ai/remembered/decks/My_Deck.json",
             "duel/replays/Current one.json",
             "present/Takes/slides.json",
         ] {
