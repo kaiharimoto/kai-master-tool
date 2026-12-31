@@ -108,9 +108,13 @@ impl Marks {
         self.bounded()
     }
 
-    /// Those of which nothing stands among `entries` are over: an entry of the same words one day is somebody else's.
-    pub fn settle(&mut self, entries: &[String]) {
-        self.marks.iter_mut().filter(|m| !m.over && m.stands("", entries).is_none()).for_each(Mark::end);
+    /// Those of which nothing stands among `entries` are over: an entry of the same words one day is somebody else's. Not those made since the
+    /// file was `written`: a sync may bring the marks before the memory they are of.
+    pub fn settle(&mut self, entries: &[String], written: i64) {
+        self.marks
+            .iter_mut()
+            .filter(|m| !m.over && m.at <= written && m.stands("", entries).is_none())
+            .for_each(Mark::end);
     }
 
     /// Each once, one that is over anywhere being over; oldest first, and only so many.
