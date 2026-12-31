@@ -5,6 +5,7 @@ use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::data::pool_sync::{PoolCheck, PoolProgress};
+use neue_core::edition;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
@@ -262,8 +263,8 @@ fn pressable(window: &Window) -> Vec<String> {
 #[test]
 fn no_setting_says_that_its_part_is_not_here() {
     let mut window = desk();
-    let absent = "Not in this version yet. The app you have now has it.";
-    let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
+    let absent = edition::THIS.says("Not in this version yet.", "The app you have now has it.");
+    let said = |window: &Window| window.said().iter().filter(|said| **said == absent).count();
     // The door to Claude is the app's own window's alone.
     turn(&mut window, SettingsTopic::Operator);
     assert_eq!((said(&window), pressable(&window)), (0, Vec::new()));
