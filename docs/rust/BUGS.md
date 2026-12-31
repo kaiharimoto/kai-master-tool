@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 78.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 80.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -104,6 +104,8 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1485** (Rust alone) Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app
 - **B1489** (Rust alone) With a mouse on a tablet the pointer is Android's own arrow
 - **B1490** (Rust alone) In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it
+- **B1486** At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good
+- **B1487** The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change
 
 *In tests, CI and tools*
 
@@ -1071,6 +1073,8 @@ These need odd input, or are only words.
 | B1485 | Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
 | B1489 | With a mouse on a tablet the pointer is Android's own arrow. Kotlin shows the triangle there, as on the desk. | `neue-android`; `neue_pages::cursor::triangle_image`, which only the desk calls; Kotlin's `NeueCursor.android.kt` | Open in Rust alone. For after the switch, by r72a-decks |
 | B1490 | In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it: it costs battery alone. | `neue-android`, `NeueActivity.java`; Kotlin's `MainActivity.kt`, `calm` | Open in Rust alone. For after the switch, by r72a-decks |
+| B1486 | At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good: no question and no Undo. A round's result has no Undo either, and a round taken out in the middle cannot be put back in its place. On a phone the × stands where a right thumb scrolls. | `PrepPage.kt:721`, `:1030`; `neue-pages/src/pages/prep/practice.rs`, `UNLOG` | Open in both. After the switch (r78a): an Undo in the note, as the log of a duel has it |
+| B1487 | The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change. | `PrepPage.kt`; `neue-pages/src/pages/prep` | Open in both, by reading. After the switch (r78a); over an app the system ended it wants a stored field, so not while the way back is open |
 
 ## In tests, CI and tools
 
@@ -1090,7 +1094,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
-| After Tab had led to a button, a field that took the keys by a key of its own (the search by `/`, Ai's box by Ctrl I) left Enter and the space with that button: the first space of a message to Ai pressed it (B1477). A field has them now from when the caret comes to it; a dialog's field, which goes on showing its caret, lets Tab go on from it as before. | `neue-pages/src/shell/focus.rs` (`follows`); `tabbing.rs`, `a_field_that_took_the_keys_has_enter_and_the_space`, `the_keys_go_on_from_a_dialogs_field_to_its_actions` | 31 December, Rust alone |
+| After Tab had led to a button, a field that took the keys by a key of its own (the search by `/`, Ai's box by Ctrl I) left Enter and the space with that button: the first space of a message to Ai pressed it (B1477). A field has them now from when the caret comes to it; a dialog's field, which goes on showing its caret, lets Tab go on from it as before. What the keys were on has them again, marked, once that field is gone. | `neue-pages/src/shell/focus.rs` (`follows`); `tabbing.rs`, `a_field_that_took_the_keys_has_enter_and_the_space`, `the_keys_go_on_from_a_dialogs_field_to_its_actions`, `the_keys_are_back_on_the_button_once_a_field_over_it_has_closed`, `the_keys_are_back_in_the_dialog_under_one_that_has_closed` | 31 December, Rust alone |
 | The wheel over the deck gave its cards their new size in one jump, where Kotlin's close on it in about a fifth of a second (B1460). `deck_zoom::approach` was held to Kotlin's by a lane, and nothing called it. | `neue-pages/src/sizing.rs`; `sizing.rs`, three tests | 31 December, Rust alone |
 | A seat of Ai against Ai ran outside the swarms: in no log of theirs, not in what `desk_runs` lists, in no lane, and a swarm's *Stop* could not end its cue (B1462). `CrewSeat` was written and tested, and nothing built one. | `neue-pages/src/pages/duel/matches.rs` (`tasked`), the crews' seam `Engine::seat`, `neue-runs/src/crews.rs`; `duel_match.rs`, two tests, and `crews_tests.rs` | 31 December, Rust alone |
 | Where the cards' originals are on the disk, *Export* in Present could give up after ten seconds with "Some slide artwork did not load", and Ai's look at a slide come without its picture (B1472): both waited for a card's small picture as well, which nobody asks for once the original is drawn. And where the small ones were here, what was written out could be drawn from them alone, softer than on screen. Kotlin waits for whichever it draws, the original first. | `neue-pages/src/present/stand.rs`, `faces.rs` (`sharpens`), `pages/present/export.rs`; `present_out.rs`, `an_export_waits_for_no_small_picture_where_the_originals_are_here`, `an_export_is_drawn_from_the_originals` | 31 December, Rust alone |

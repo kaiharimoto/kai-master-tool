@@ -22,9 +22,24 @@ pub(super) struct Focus {
     /// Whether the keys led last: the mark is shown while they did.
     led: bool,
     /// What they were on when something opened over it, which they are on again once that is closed.
-    under: Option<String>,
+    under: Vec<Under>,
     /// The field that had the caret when the keys were last put somewhere, or an input came. A dialog's goes on showing its own
     /// as they go on from it, so only one that has come since has taken them.
+    caret: Option<String>,
+    /// Whether they are on a field that took them by itself: nobody walked to it or pressed it.
+    came: bool,
+}
+
+/// The most that is remembered under what is open: more than ever stands one over another.
+const DEEP: usize = 8;
+
+/// What the keys were on when something opened over it.
+#[derive(Debug)]
+struct Under {
+    name: String,
+    /// Whether they led there: they do again, as what is over it closes.
+    led: bool,
+    /// The field that had the caret then. One that has it as they come back has not taken them.
     caret: Option<String>,
 }
 
@@ -39,13 +54,30 @@ impl Focus {
     fn put(&mut self, placed: &Placed, name: &str, led: bool) {
         let stops = stops(placed);
         let there = |name: &str| stops.iter().any(|press| press.name == name);
-        let under = [self.under.take(), self.on.take()].into_iter().flatten().find(|name| !there(name));
-        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name() };
+        let (led_there, caret) = (self.led, self.caret.take());
+        let on = self.on.take().map(|name| Under { name, led: led_there, caret });
+        let mut under = std::mem::take(&mut self.under);
+        under.extend(on);
+        under.retain(|under| !there(&under.name));
+        under.drain(..under.len().saturating_sub(DEEP));
+        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false };
     }
 
     /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
     pub(super) fn asked(&mut self, placed: &Placed, name: &str) {
         self.put(placed, name, false);
+    }
+
+    /// What was under something that has closed: there again, with the caret where it was, so that nothing has taken the keys.
+    fn back(&self, placed: &Placed) -> Option<&Under> {
+        let closed = self.on.as_ref().is_some_and(|name| !stops(placed).iter().any(|press| press.name == *name));
+        self.newest(placed).map(|at| &self.under[at]).filter(|under| closed && under.caret == placed.caret_name())
+    }
+
+    /// Which of what is under is there, the newest of them.
+    fn newest(&self, placed: &Placed) -> Option<usize> {
+        let stops = stops(placed);
+        self.under.iter().rposition(|under| stops.iter().any(|press| press.name == under.name))
     }
 
     /// The field the caret has come to since, by a key of its own or as something opened: the keys are its.
@@ -57,19 +89,41 @@ impl Focus {
     /// An input has come: a field that has taken the keys since the last one has Enter and the space too, and what they were
     /// walked to before it is pressed no more (B1477).
     pub(super) fn follows(&mut self, placed: &Placed) {
+        if self.back(placed).is_some()
+            && let Some(at) = self.newest(placed)
+        {
+            let mut under = std::mem::take(&mut self.under);
+            under.truncate(at + 1);
+            if let Some(Under { name, led, caret }) = under.pop() {
+                *self = Focus { on: Some(name), led, under, caret, came: false };
+            }
+            return;
+        }
         match self.taken(placed).filter(|field| self.on.as_ref() != Some(field)) {
-            Some(field) => self.put(placed, &field, false),
+            Some(field) => {
+                // One beside what they were on, not over it, gives them back too as it goes: Ai's box, its panel closed.
+                let beside = self.on.clone().filter(|name| stops(placed).iter().any(|press| press.name == *name));
+                let beside = beside.map(|name| Under { name, led: self.led, caret: self.caret.clone() });
+                self.put(placed, &field, false);
+                self.came = true;
+                self.under.extend(beside);
+            }
             None => self.caret = placed.caret_name(),
         }
+    }
+
+    /// Whether what they are on is a field that took them by itself.
+    fn came(&self, placed: &Placed) -> bool {
+        let taken = self.taken(placed).is_some_and(|field| self.on.as_ref() != Some(&field));
+        self.back(placed).is_none() && (taken || self.came)
     }
 
     /// What of the page the keys are on: a field that has just taken them, what they were put on, or what they were on before
     /// something opened, once that is closed.
     fn stands(&self, placed: &Placed) -> Option<String> {
-        self.taken(placed).or_else(|| {
-            let stops = stops(placed);
-            let mut both = [&self.on, &self.under].into_iter().flatten();
-            both.find(|name| stops.iter().any(|press| press.name == **name)).cloned()
+        self.back(placed).map(|under| under.name.clone()).or_else(|| self.taken(placed)).or_else(|| {
+            let on = self.on.as_ref().filter(|name| stops(placed).iter().any(|press| press.name == **name));
+            on.or_else(|| self.newest(placed).map(|at| &self.under[at].name)).cloned()
         })
     }
 
@@ -106,7 +160,8 @@ pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
 impl Shell {
     /// Where the control the keys are on is drawn, while they led last: never a field, whose own mark is its caret.
     pub fn focus_mark(&self, placed: &Placed) -> Option<[f32; 4]> {
-        let name = self.focus.stands(placed).filter(|_| self.focus.led)?;
+        let led = self.focus.back(placed).map_or(self.focus.led, |under| under.led);
+        let name = self.focus.stands(placed).filter(|_| led)?;
         stops(placed).into_iter().find(|press| press.name == *name && !press.text)?;
         placed.press_at(&name).filter(|r| r[2] > r[0])
     }
@@ -117,9 +172,11 @@ impl Shell {
     }
 
     /// What a screen reader is told the keys are on: the control, the builder's search, or what the page's own keys stand on.
+    /// Nothing as a dialog opens, though its field has them already: the dialog itself is told of first.
     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
         let search = app.builder.search_focused.then_some(SEARCH);
-        let on = self.focus.stands(placed).or_else(|| search.map(str::to_string));
+        let opened = app.overlaid() && self.focus.came(placed);
+        let on = self.focus.stands(placed).filter(|_| !opened).or_else(|| search.map(str::to_string));
         on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
     }
 
