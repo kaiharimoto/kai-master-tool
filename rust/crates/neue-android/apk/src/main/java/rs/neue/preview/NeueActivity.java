@@ -244,6 +244,8 @@ public final class NeueActivity extends GameActivity {
     private String exportTarget;
     /** A debug build's picture: handed in when Rust asks for one, as the picker's answer would be. */
     private String pictureTarget;
+    /** A debug build's picture for the next time the picker is asked for one: what a person would have chosen there. */
+    private String pickedTarget;
     /** The phone's sensors, for the card shown alone. */
     private Tilt tilt;
     /** The phone's recogniser and its voice. */
@@ -697,6 +699,9 @@ public final class NeueActivity extends GameActivity {
             pictureTarget = null;
             off(() -> picture(uri));
         }
+        if (intent.hasExtra("neue.picked")) {
+            pickedTarget = intent.getStringExtra("neue.picked");
+        }
         exportTarget = intent.getStringExtra("neue.export");
         if (exportTarget != null) {
             Rust.provoke(EXPORT);
@@ -734,7 +739,14 @@ public final class NeueActivity extends GameActivity {
                         scanCode.launch(new Intent(this, ScanActivity.class));
                         break;
                     case SCAN_PICTURE:
-                        openPicture.launch(new String[] {"image/png", "image/jpeg", "image/webp"});
+                        if (pickedTarget != null) {
+                            Uri uri = Uri.fromFile(new File(getFilesDir(), pickedTarget));
+                            pickedTarget = null;
+                            Say.line(ASK, "picture: the walk's, as the picker answers: " + uri.getLastPathSegment());
+                            off(() -> picture(uri));
+                        } else {
+                            openPicture.launch(new String[] {"image/png", "image/jpeg", "image/webp"});
+                        }
                         break;
                     case CREATE_DOCUMENT:
                         exportContent = second;
