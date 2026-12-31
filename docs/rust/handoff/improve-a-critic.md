@@ -954,5 +954,10 @@ device the devices can end holding different decks. The probes are in `critic-a-
 
 - Yes: r68a's `df1f0a32ac` with `4560e231d9`.
 
-Expected: usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
+**After 21:10 UTC.** YES: `459273b715` (where a deck came from is kept in a web), `fcb8bf608a` (the words for a network drive).
+NO yet: `5fa3be33c2`, the trial of a data folder on a share (B1601). It can take down a drive it did not make and leave its own share
+standing; a rename in two steps and a folder held twice by two ways both pass. Six musts, with r68a. "Only with the lock held" is not
+enough for two computers: it holds at opening only, and Offline Files gives each a lock of its own.
+
+Expected: B1601's trial mended; usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
 B477 is right as built and waits for kai's own yes.
