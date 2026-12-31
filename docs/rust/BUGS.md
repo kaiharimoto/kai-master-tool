@@ -1088,6 +1088,9 @@ These need odd input, or are only words.
 | B1494 | The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing says so | what a swarm writes, and the list of what waits | Open in both. Being mended for after the switch |
 | B1495 | Ai World's words draw no small picture of a card before its name, where the old app does | Ai World | Open in Rust alone. After the switch |
 | B1496 | For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a new web opens without a word | Format, the settings | Open in both. Mended for after the switch |
+| B1497 | The note that says Neue closed by itself, with *Copy report*, is put away at once by the next note of a swarm that goes on or has ended | the notes (`neue-runs`, `app.note` where `notes.beside` would keep it) | Seen on the joined tree of early builds; whether the line has it is asked. Being mended (r68a) |
+| B1498 | Why a swarm beside the panel stopped is on the screen for under three seconds: the note that it has ended takes its place | the same | As B1497 |
+| B1499 | A swarm that is not the one on show asks the person something: one note for six seconds, and then nothing on the panel or its face says that a question waits | the same, `tools/mod.rs` | As B1497 |
 
 ## In tests, CI and tools
 
