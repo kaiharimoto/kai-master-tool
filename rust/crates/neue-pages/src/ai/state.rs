@@ -59,9 +59,9 @@ use crate::library::now;
 use crate::shell::{App, Field, Held, UNREACHED, Waker};
 use crate::tools::{Calls, Host, Stood, helpers, told};
 
-/// The cards whose effects the person has asked for (`Effects.asked`).
 /// Said where the person speaks in a scheduled run's conversation before its report is there.
 const NO_REPORT_YET: &str = "The scheduled run has not reported yet, so this is a conversation of its own.";
+/// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
 
 /// Where the conversation is scrolled to: the row at the top of its box and how far into it, or its end.

@@ -752,6 +752,9 @@ fn a_scheduled_report_is_answered_in_its_own_conversation() {
         }
         // Whatever was said last is answered by a write, and the write by a word.
         let last = &body[body.rfind("\"role\":\"").unwrap_or(0)..];
+        if last.contains("Show the marks") {
+            return Says::Calls("set_setting", r#"{"key":"limitMarks","value":true}"#);
+        }
         match (last.contains("Write that down"), last.contains("And the bells")) {
             (true, _) => {
                 Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"There are three lanterns."}"#)
@@ -793,6 +796,16 @@ fn a_scheduled_report_is_answered_in_its_own_conversation() {
     assert_eq!(on.id, run);
     let wrote = room.runs.crews().reviews().of(&run);
     assert!(wrote.len() == 1 && wrote[0].pending() && wrote[0].tainted(), "{wrote:?}");
+    let bodies = asked.lock().expect("held").clone();
+    let last = bodies.iter().rfind(|body| body.contains("Write that down")).expect("it was asked");
+    assert_eq!(last.matches("not words of yours").count(), 1, "said once, as it was first gone on with");
+    // And what can neither wait nor be taken back is not done at all.
+    assert!(!room.host.app.settings().limit_marks);
+    room.says("Show the marks");
+    let on = room.answered();
+    assert!(!room.host.app.settings().limit_marks, "changed after a report: {:?}", on.turns);
+    let bodies = asked.lock().expect("held").clone();
+    assert!(bodies.iter().any(|body| body.contains("can neither wait for the person's Keep nor be taken back")));
     // The app opened again: the run's profile is long over, and what was read there is not.
     talks.settle();
     let mut room = room.cut();
@@ -832,7 +845,7 @@ fn a_scheduled_report_carried_from_a_synced_conversation_has_its_writes_wait() {
         let text = kotlinx::encode(one, &SESSION_JSON).expect("written");
         room.root.write(&format!("ai/sessions/{}.json", one.id), text.as_bytes()).expect("written");
     }
-    for (from, waits) in [("plain", false), ("run", true), ("next", true)] {
+    for (from, waits) in [("plain", false), ("next", true), ("run", true)] {
         let id = format!("on-{from}");
         let it = AiSession {
             carried_from: Some(from.into()),
