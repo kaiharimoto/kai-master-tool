@@ -1570,6 +1570,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("prep/drill.rs", "is_due", "due_words says it, which the prep lane asks"),
     ("prep/prep_plan.rs", "counts", "AiSpend.on goes by it, which lounge-gate asks"),
     ("ai/web/one_line.rs", "joined", "every name told by named() goes through it, which names_told asks"),
+    (
+        "ai/providers/prices.rs",
+        "beside",
+        "what a summary and a chat read back spent is added by it, which talk and ai_reflect ask",
+    ),
     ("ai/check/fact_check.rs", "NOT_RUN", "fact_check::summary says it, which fact-check asks"),
     ("ai/playbook/playbook_edits.rs", "ACCOUNT", "playbook_edits::from_person says it, which ai-playbook asks"),
     ("ai/playbook/playbook_edits.rs", "same_line", "adding an entry asks it, which tools_learn asks"),

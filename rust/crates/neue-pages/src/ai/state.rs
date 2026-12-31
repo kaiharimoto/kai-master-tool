@@ -622,6 +622,11 @@ impl AiState {
         self.reflections.end();
     }
 
+    /// Whether an answer or a check is under way in the conversation called `id`, which holds it as it was when it began.
+    pub(super) fn works_in(&self, id: &str) -> bool {
+        self.answering.as_deref() == Some(id) || self.checking && self.session().is_some_and(|on| on.id == id)
+    }
+
     /// Whether a connection's model runs its own loop.
     pub(super) fn own_loop(&self, connection: &AiConnection) -> bool {
         self.run.as_ref().is_some_and(|run| run.own_loop(connection))

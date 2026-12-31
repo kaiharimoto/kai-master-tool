@@ -168,6 +168,8 @@ impl Helper<'_> {
                     }
                 }
                 AgentEvent::Failed { message, .. } => ran.failed = Some(message),
+                // One that fails is paid for as far as it came.
+                AgentEvent::Round { usage, .. } => ran.spent = ran.spent.plus(&usage),
                 AgentEvent::Done { usage, out_of_steps, .. } => (ran.spent, ran.out_of_steps) = (usage, out_of_steps),
                 AgentEvent::ToolDone(..) => had = enough(),
                 _ => {}
@@ -292,17 +294,14 @@ impl Helper<'_> {
         Some(ran.failed.map_or(Ok(()), Err))
     }
 
-    /// A conversation read back once it is over (`reflect`), with the memory tools alone.
-    ///
-    /// # Errors
-    ///
-    /// It failed, in words.
-    pub fn reflect(&mut self, (system, ask): (&str, &str)) -> Option<Result<(), String>> {
+    /// A conversation read back once it is over (`reflect`), with the memory tools alone: what it spent, also where it failed, and why
+    /// it did, in words.
+    pub fn reflect(&mut self, (system, ask): (&str, &str)) -> Option<(Usage, Result<(), String>)> {
         let tools = self.open(&reflection::TOOLS.map(String::from));
         let request = self.request(system, ask, tools, "low");
         let of = ("reflect", reflection::STEPS);
         let ran = self.run(of, &request, &reflection::refusal, &mut |_, _| {}, &|| false)?;
-        Some(ran.failed.map_or(Ok(()), Err))
+        Some((ran.spent, ran.failed.map_or(Ok(()), Err)))
     }
 
     /// `runChecker(model, connection, reply, table)`: the checker run on `reply`, its \u{201c}ok\u{201d}s held to what it

@@ -178,7 +178,7 @@ fn a_conversation_is_read_back_with_the_memory_tools_alone() {
         .to_vec();
     let back = |h: &mut Helper<'_>| h.reflect(("Its own system.", "Read it back.")).expect("not stopped");
     let rounds = vec![uses("mcp__neue__memory"), uses("edit_deck"), answer("done")];
-    assert_eq!(room.with(rounds, back), Ok(()));
+    assert_eq!(room.with(rounds, back).1, Ok(()));
     let asked = room.asked();
     assert_eq!(offered(&asked[0]), ["memory", "memory_read"]);
     assert_eq!(
