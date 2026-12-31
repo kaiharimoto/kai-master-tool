@@ -1,16 +1,16 @@
 # improve/a: the builder of improvement pair A
 
-**Where it stands** (31 December, 17:15 UTC; ten lines, kept as it goes on). The branch is laid on the joined tree at `3903b9609f`; all before it is in that tree.
-1. **Kai's yes to 4, 5 and 6** (the brain's lines, the line over a duel's talk, siding rules): each looked at in the joined tree, on a desk and a phone, and as shown. Nothing to build.
-2. **What Ai is told of siding and plays**, held to the code: `6a2d56e287`, reviewer B's yes. `tests/told_of_siding.rs` runs each example plan through the reader that judges it.
-3. **B1547**: `40dc17ece5`. By a test it was no fault; both places ask one function now. Reviewer B reads.
-4. **LATER 79**: `709d1130f2`. A play is no siding, a card's name makes nothing the person's word, what was theirs before a yes stays theirs. Reviewer B reads.
-5. **B1534**: `93ab7e5325`, and **B1535**: `52e22d443d`. Two departures from Kotlin in what proves a number, held by `tests/evidence_numbers.rs`. Reviewer B reads. "62*1" and "C(62,1)" still prove a number that was put in; thirds and halves in words are not read as shares.
-6. **Moves kept answers**: `ai-catalogue` and `ai-skills` (Ai's words), and in `fixtures/tools` the calls that give their size. They are written last, in one commit alone.
-7. **Before this tree**: 132, 126, B1446, B1449, LATER 40 and 56, IMPROVEMENTS 29, each with its yes, are in the joined tree.
-8. **The Android walks** `ee50ba3edb`, `8bfc780518`, `22b9b96edb`, `d326e874c7`: reviewer B's yes, taken by the lead. Not tried on an emulator by me.
-9. **Full check**: runs on `52e22d443d`; its outcome is written here.
-10. **Next step**: 9, the kept answers, what reviewer B finds. Then nothing is in hand.
+**Where it stands** (31 December, 21:30 UTC; ten lines, kept as it goes on). The branch is laid on the joined tree at `3903b9609f`; all before it is in that tree.
+1. **What Ai is told of siding and plays** (`6a2d56e287`), **B1547** (`40dc17ece5`), **LATER 79** (`709d1130f2`), **B1534** (`93ab7e5325`), **B1535** (`52e22d443d`) and five mends after reviewer B's reading (`3b6d3861f2` to `3cf1b0e052`): reviewer B's yes to all of it, up to `3cf1b0e052`.
+2. **Not yet read by B**: `540cbd2cc7`, `330a6ea8c4`, `410953d65e` and `58f0092e94` (3, 4, 7 and 5).
+3. **A sum with a key withheld from it** (`540cbd2cc7`) proves its answer again. The full check found it: B1534 had made it prove nothing.
+4. **"Contradicted" was untrue** of a number only put into a sum (reviewer B): it is stale now, in words of its own (`330a6ea8c4`).
+5. **An entry's second number** (`58f0092e94`) was not kept with words that hold it: two things the person said, or one long message, kept the first alone, and a later check called the entry contradicted though nothing had changed. Kotlin does the same; a departure, in `tests/evidence_numbers.rs`. Entries kept before it hold what they held.
+6. **What a person sees of a guide written before B1534**: every mark stands as it was, and reading takes none away. When an entry with a number of the deck's is checked anew because the deck changed, or its line is written again, a number that was only put into a sum is marked "stale: the number was only put into a sum, which does not work it out — compute it before relying on it". An entry with no number of the deck's is never checked by itself, so its old mark stays until its line is written again.
+7. **Full check** on `3cf1b0e052`: everything ran; five tests were red, all from this branch. Two are 3's (`operate`, `coverage`); two are `study` (Kotlin's words are held but for how siding is written down, `410953d65e`); one is `lab` (a kept answer, written last). Each passes now. **The whole check has not run again on the tip.**
+8. **Kept answers** written: `ai-catalogue`, `ai-skills`, `fixtures/tools`, the pictures of the context (`3cf1b0e052`), and `fixtures/lab` alone in the last commit.
+9. **Still so**: "62*1" and "C(62,1)" prove a number that was put in; thirds and halves in words are not read as shares.
+10. **Next step**: every small mistake in `ai/evidence` by `tools/mistakes`, then in `ai/playbook`; then the whole check once more.
 
 **30 December: 132, a rule for every mistake.** The branch began again from the lead's line at `78dc1dadc1`. What is built and decided is in
 [its page](../../improve/a-rule-for-every-mistake.md). The form (`neue-core/src/ai/lint/`, held by
