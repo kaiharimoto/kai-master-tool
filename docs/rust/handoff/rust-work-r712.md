@@ -753,3 +753,18 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **For `docs/release/privacy.md`** (the lead's): "A friend's browser keeps a cookie that says the passcode was given, for thirty days; a number the
   host's computer knows them by, in the page's storage and in a cookie, for ninety days after their last visit; their nickname; and how they like the
   table. Only the host's computer is sent them. Clearing the site's data takes them away, and the host can let a guest go."
+
+# The Lounge under what the internet does (31 December, on the joined tree at 3903b9609f). For reviewer C
+
+- **LATER 47 is done already** in the joined tree (1041e36f83 and four after it): nothing made here.
+- **How it was looked for**: `tools/lounge/bad-line.sh`, a line of its own between the browser and the door, which is slow, or dies without a word to
+  either end and comes back as another one. Playwright's own ways cut a socket and say so, which hid what follows. Kotlin's page has not been looked at for it.
+- **Found and mended**: (1) a socket that never opens was waited for as long as the browser does: a line that was back had not been found after three
+  minutes, with the seat gone; now in 5 s. (2) The silence of the dead line was counted as the new one's own, so on a slow line it was shut as it opened. (3) The
+  cards, the pictures, who one is and the page's own bytes were asked for with no end; six pictures that hang hold up everything else. Now 20 or 30 s
+  without anything, and the page's bytes are asked for five times. (4) A page never told who is there went on with a button alone; now it asks again by itself.
+  (5) An older tab that still tried took the Lounge from the newer one; tabs of one browser tell each other now.
+- **Fine as it is**: a line of 100 KB a second, a second late each way (in after 75 s; the page is 4.6 MB); 3 KB a move; the page of neue-v1.3.9 at this door:
+  in, a deck, a seat, the dice, and back by itself after a cut (`OLDER=<its folder>`).
+- **Not walked**: Firefox and WebKit, which this machine has not: `ENGINE=webkit tools/lounge/bad-line.sh` in `rust.yml`'s Lounge job is the lead's to add; the
+  page of the week's own commit; Cloudflare's tunnel. The page is 4,557,679 bytes as sent. No kept answer moves.
