@@ -244,6 +244,8 @@ fn remembered(app: &mut App, changes: Vec<MemoryChange>) {
             if let Err(why) = review::take_back(app, change) {
                 app.note(format!("{} was not put back: {why}", change.path));
             }
+            // What is put back is over, whatever becomes of it later.
+            marks::standing(app, &change.path);
         }
     };
     app.notes.say(Note::new(words).with("Undo", undo).lasting(LASTS));

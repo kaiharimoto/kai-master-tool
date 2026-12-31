@@ -25,18 +25,37 @@ fn it_stands_as_long_as_what_it_wrote_does() {
     let took = remembered::of(&change(&[], &["Likes ponds."]), "one", 6);
     assert_eq!(took.stands("USER.md", &there), Some(change(&[], &["Likes ponds."])));
     assert_eq!(took.stands("USER.md", &entries(&["Likes ponds."])), None, "put back");
+    let mut done = took;
+    done.end();
+    assert!(done.over && done.stands("USER.md", &there).is_none() && done.took.is_empty());
 }
 
 #[test]
-fn what_no_longer_stands_goes_and_only_so_many_stay() {
-    let there: Vec<String> = (0..60).map(|n| format!("Entry {n}.")).collect();
-    let marks = (0..60)
-        .fold(Marks::default(), |marks, n| marks.with(remembered::of(&change(&[&there[n]], &[]), "one", 0), &there));
-    assert_eq!(marks.marks.len(), remembered::MOST);
-    let one = marks.with(remembered::of(&change(&["New."], &[]), "two", 9), &entries(&["New."]));
-    assert_eq!(one.marks.len(), 1);
-    assert_eq!(remembered::read(Some(&remembered::write(&one).expect("written"))), Some(one));
+fn only_so_many_stay() {
+    let marks = (0..60).fold(Marks::default(), |marks, n| {
+        marks.with(remembered::of(&change(&[&format!("Entry {n}.")], &[]), "one", n))
+    });
+    assert_eq!((marks.marks.len(), marks.marks[0].at), (remembered::MOST, 20));
+    assert_eq!(remembered::read(Some(&remembered::write(&marks).expect("written"))), Some(marks));
     assert_eq!((remembered::read(None), remembered::read(Some("{\"marks\":["))), (Some(Marks::default()), None));
+}
+
+/// Put back, or changed by the person, it is over for good: an entry of the same words that goes one day went by another hand.
+#[test]
+fn one_that_is_over_stays_over_on_every_device() {
+    let took = remembered::of(&change(&[], &["Likes ponds."]), "one", 6);
+    let wrote = remembered::of(&change(&["Plays on Fridays."], &[]), "one", 7);
+    let mut marks = Marks::default().with(took).with(wrote);
+    let before = remembered::write(&marks).expect("written");
+    marks.settle(&entries(&["Likes ponds.", "Plays on Fridays, late."]));
+    assert!(marks.marks.iter().all(|m| m.over && m.took.is_empty() && m.wrote.is_empty()), "{marks:?}");
+    let after = remembered::write(&marks).expect("written");
+    assert!(!after.contains("ponds"), "it holds their words no longer");
+    // The other device's older file does not bring it back, whichever is joined to which.
+    let one = remembered::joined(&after, &before).expect("joined");
+    assert_eq!(remembered::joined(&before, &after).as_deref(), Some(one.as_str()));
+    assert_eq!(remembered::read(Some(&one)), Some(marks.clone()));
+    assert!(marks.marks.iter().all(|m| m.stands("USER.md", &entries(&["Plays on Fridays."])).is_none()));
 }
 
 #[test]
@@ -67,11 +86,7 @@ fn they_go_with_the_deck_and_travel_as_marks() {
         assert_eq!(sync::rule(at), ConflictRule::Remembered);
         assert!(!sync_merges::reads(at, ConflictRule::Remembered, b"{\"marks\":"));
     }
-    let one = |at: i64| {
-        remembered::write(&Marks {
-            marks: vec![Mark { chat: "one".into(), at, wrote: vec![remembered::print("A.")], took: Vec::new() }],
-        })
-    };
+    let one = |at: i64| remembered::write(&Marks::default().with(remembered::of(&change(&["A."], &[]), "one", at)));
     let (desk, phone) = (one(1).expect("written"), one(2).expect("written"));
     let both = sync_engine::joined(ConflictRule::Remembered, None, desk.as_bytes(), phone.as_bytes(), true);
     assert_eq!(both.expect("joined").map(|b| String::from_utf8(b).expect("text")), remembered::joined(&desk, &phone));
