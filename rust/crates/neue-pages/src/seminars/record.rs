@@ -211,7 +211,7 @@ mod tests {
     use neue_profile::DataRoot;
     use neue_sound::mic::{Mic, Owner};
 
-    use super::{Heard, Line, Sound};
+    use super::{Heard, Line, Quiet, Sound};
     use crate::seminars::files::Files;
     use crate::seminars::ways::{Ear, Microphone, Ways};
     use crate::shell::Waker;
@@ -297,6 +297,20 @@ mod tests {
         assert_eq!(files.known("ai/seminars/a/s2.json"), Ok(None));
         root.refuse_place("ai/seminars/a/s1.json", true);
         assert!(files.known("ai/seminars/a/s1.json").is_err());
+    }
+
+    #[test]
+    fn a_pause_is_no_quiet_of_the_microphone_s() {
+        let (none, loud) = ([0; 40], [6_000, -6_000]);
+        let mut quiet = Quiet::default();
+        assert_eq!(quiet.hears(&loud, true, 0), None);
+        assert_eq!(quiet.hears(&none, true, 15_000), None);
+        assert_eq!(quiet.hears(&none, false, 60_000), None);
+        assert_eq!(quiet.hears(&none, true, 61_000), None, "it is counted from where the seminar goes on");
+        assert_eq!(quiet.hears(&none, true, 80_999), None);
+        assert_eq!(quiet.hears(&none, true, 81_000), Some(Heard::Quiet { ever: true }));
+        assert_eq!(quiet.hears(&none, true, 99_000), None, "it is said once");
+        assert_eq!(quiet.hears(&loud, true, 100_000), Some(Heard::Sounds));
     }
 
     #[test]
