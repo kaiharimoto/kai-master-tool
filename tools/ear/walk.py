@@ -1,10 +1,11 @@
 """The walk of somebody who sees nothing, in the window of tools/ear/ear-linux.sh: what is pressed, and what the reader says of it.
 
-    tools/ear/ear-linux.sh <neue-preview> <data folder> <out> tools/ear/walk.py <seeded|event|new|look|slash|lounge> <heard.txt>
+    tools/ear/ear-linux.sh <neue-preview> <data folder> <out> tools/ear/walk.py <seeded|event|pages|new|look|slash|lounge> <heard.txt>
 
 On Windows tools/ear/ear-windows.ps1 plays it, and it is NVDA that is heard.
 
 `seeded` is a made-up home with a deck in it, `event` the same before a tournament, `new` an empty folder: the first start of somebody new;
+`pages` is that home's groups, slides, World, Shootout and Mapper;
 `lounge` is a friend at a made-up table in their browser (tools/ear/lounge-friend.sh). Nothing is judged here: a person reads the file.
 """
 import base64
@@ -13,6 +14,7 @@ import pathlib
 import struct
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 if os.name == "nt":
@@ -48,6 +50,14 @@ EVENT = [
     ("The settings, a row at a time", ["ctrl+comma", "to:Light", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Return", "to:Data", "Return",
                                        "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "to:Find", "=foil", "Down", "Tab", "Return", "Tab"]),
 ]
+PAGES = [
+    ("Groups", ["to:Groups", "Return", "Tab", "to:Made-up openers", "Tab", "to:New group", "Return", "to:Red", "Tab", "to:Cancel", "Return"]),
+    ("Slides", ["ctrl+6", "to:New deck profile", "Return", "to:Neue", "Tab", "to:Make the profile", "Return", ".2", "to:Presentation title",
+                "to:Slide 1", "Tab", "Tab", "Return", "Down", "Down", "to:Title", "shift+F5", "Right", "b", "b", "Escape"]),
+    ("The World", ["ctrl+8", "to:New world", "Return", "alt+3", "to:A command", "=help", "Return", "alt+1", "alt+2", "to:The code"]),
+    ("Hands judged", ["ctrl+9", "to:Begin", "Return", "b", "c", "d", "3", "to:Made-up", "2", "r", ".1", "Tab", "Tab", "Tab"]),
+    ("The Mapper", ["ctrl+shift+m", "to:Library", "Tab", "Tab", "to:Hands", "Tab", "Tab"]),
+]
 # What NVDA itself makes of the first start as it opens, before any key (B1507): its own word for a developer, written in its log.
 LOOK = [("What stands there", [".5", "Insert+F1", ".5"])]
 # On a Mac the search did not come for a slash, in either walk of 31 December: by its sign, by its place, and by the search's other key.
@@ -62,7 +72,8 @@ NEW = [
 # Fourteen of the made-up cards, three of each, as a friend pastes them.
 CODE = base64.b64encode(b"".join(struct.pack("<I", 900000001 + i % 14) for i in range(40))).decode()
 LOUNGE = [
-    ("The way in", ["Tab", "Return", "=made-up-nigh", "Return", ".1", "ctrl+a", "=made-up-night", "Return", ".3", "=Rin", "Return", ".2"]),
+    # A page still loading answers no key: on a machine with no graphics card that is a minute.
+    ("The way in", ["until:The Lounge is ready", "Tab", "Return", "=made-up-nigh", "Return", ".1", "ctrl+a", "=made-up-night", "Return", ".3", "=Rin", "Return", ".2"]),
     ("A deck", ["to:Decks", "Return", "to:Paste", f"=ydke://{CODE}!!!", "Tab", "Return", ".1", "Tab"]),
     ("A seat", ["to:Lobby", "Return", "to:Go in", "Return", ".1", "to:Sit", "Return", ".1", "to:Use", "Return", ".4"]),
     ("The roll", ["shift+r", ".5", ".5", "slash", "=go first", "Return", ".1", "Escape"]),
@@ -81,11 +92,21 @@ def to(ear, name, most=60):
     return [("says", f"(never come to by Tab in {most})")]
 
 
+def until(ear, name, opens, most=180):
+    """What is said until `name` is, for `most` seconds; nothing where it was said as the window opened. None where it never comes."""
+    said, ends = [], time.time() + most
+    while not any(name in w for w in opens + [w for k, w in said if k == "says"]):
+        if time.time() > ends:
+            return None
+        said += ear.new(1.0, 5.0)
+    return said or [("says", "(said as it opened)")]
+
+
 def main():
     which, kept = sys.argv[1], pathlib.Path(sys.argv[2])
     ear = Ear(kept.parent if os.name == "nt" or sys.platform == "darwin" else pathlib.Path(os.environ["EAR_SAYS"]).parent)
     model = None
-    if which in ("seeded", "event", "slash"):
+    if which in ("seeded", "event", "pages", "slash"):
         model = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "answers.py"), "18765"])
     # No key before the window is there: a window manager gives none to one that opens while something is typed.
     opens = []
@@ -95,12 +116,19 @@ def main():
             break
     lines = ["(as it opens) " + " | ".join(opens)]
     try:
-        for title, steps in {"seeded": SEEDED, "event": EVENT, "new": NEW, "look": LOOK, "slash": SLASH, "lounge": LOUNGE}[which]:
+        for title, steps in {"seeded": SEEDED, "event": EVENT, "pages": PAGES, "new": NEW, "look": LOOK, "slash": SLASH, "lounge": LOUNGE}[which]:
             lines += ["", f"## {title}"]
             # Out of whatever the last one left open; the first is what the app itself opened.
             for _ in range(2 if len(lines) > 3 else 0):
                 ear.does("Escape")
             for step in steps:
+                if step.startswith("until:"):
+                    said = until(ear, step[6:], opens)
+                    if said is None:
+                        kept.write_text("\n".join([*lines, f"{step} (never, in three minutes: the walk ends)"]) + "\n", encoding="utf-8")
+                        sys.exit(f"{step[6:]}: never said")
+                    lines.append(f"{step:14} " + " | ".join(w for k, w in said if k == "says"))
+                    continue
                 said = to(ear, step[3:]) if step.startswith("to:") else ear.does(step)
                 # The panel may stand open from before.
                 if step == "ctrl+i" and any("closed" in w for _, w in said):
