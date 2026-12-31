@@ -18,7 +18,6 @@ use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_store::secrets::Secrets;
 
-use super::apart;
 use super::demo;
 use super::state::{AiState, Writing};
 use crate::library::new_id;
@@ -892,7 +891,7 @@ pub(super) fn use_connection(app: &mut App, id: &str) {
         return;
     }
     app.update_settings(|s| s.ai.active = Some(id.to_string()));
-    app.with(|ai: &mut AiState, app| ai.new_chat(app));
+    app.with(|ai: &mut AiState, _| ai.new_chat());
 }
 
 /// `forget(connectionId)`: its key first and then the connection, so that no key is left which nothing names. A key that will
@@ -908,9 +907,6 @@ pub(super) fn forget(app: &mut App, id: &str) {
     }
     let used = app.settings().ai.connection().is_some_and(|c| c.id == id);
     app.update_settings(|s| s.ai.connections.retain(|c| c.id != id));
-    for conversation in apart::on(app, id) {
-        super::hands::stops_on(app, &conversation);
-    }
     if used {
         app.with(|ai: &mut AiState, _| ai.stop());
     }
@@ -963,11 +959,11 @@ fn connect(app: &mut App) -> bool {
         s.ai.connections.push(made);
         s.ai.active = Some(id.clone());
     });
-    app.with(|ai: &mut AiState, app| {
+    app.with(|ai: &mut AiState, _| {
         ai.wizard = Wizard::default();
         ai.wizard_open = false;
         if ai.session().and_then(|s| s.connection.as_deref()) != Some(&id) {
-            ai.new_chat(app);
+            ai.new_chat();
         }
         ai.writing = Some(Writing::Box);
     });

@@ -7,7 +7,6 @@ use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::brain::brain_checks;
-use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::chat::MODE_DUEL;
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
@@ -48,6 +47,9 @@ use crate::work::{Asked as Stop, Came, Work};
 
 /// The learning tools.
 pub(super) struct Learn;
+
+/// `Swarms.UNCHECKABLE_HERE`: the entries no unit can run a check of.
+const UNCHECKABLE: [Kind; 2] = [Kind::Decision, Kind::Ruling];
 
 /// The Heavy Swarm unit that asks; none for everybody else.
 type Unit<'a> = Option<&'a Arc<dyn crews::Unit>>;
@@ -617,6 +619,16 @@ fn drafted(
     said: &str,
 ) -> Said {
     let written = || out.changed.iter().filter_map(|id| out.book.entry(id));
+    // A decision or a ruling needs a check before its Keep that no unit can run: refused here with why, rather than drafted only
+    // to be refused.
+    if let Some(p) = written().find(|p| UNCHECKABLE.contains(&p.kind)) {
+        return Ok(Answer::fail(format!(
+            "Not drafted \u{2014} {} is a {}, and a Heavy Swarm unit cannot run its check yet, so it would never be kept. Write it \
+             as a line (checked with playbook_check), a card note or a principle.",
+            p.id,
+            p.kind.word()
+        )));
+    }
     let proved = written().filter_map(|p| match evidence::judge(&text(p), said_by, "", at, &[], &|_| false) {
         Judged::Proved(proven) => Some(proven.proofs),
         _ => None,
@@ -628,7 +640,7 @@ fn drafted(
     let word = if out.changed.len() == 1 { "entry" } else { "entries" };
     Ok(Answer::ok(
         format!(
-            "{said}\n(A draft for the advisor's Keep: it is not in the playbook until kept. Check each line, decision and ruling with playbook_check: one no run stands behind is refused.)"
+            "{said}\n(A draft for the advisor's Keep: it is not in the playbook until kept. Check each line with playbook_check.)"
         ),
         format!("Drafted {} playbook {word}", out.changed.len()),
     ))
@@ -726,17 +738,6 @@ fn check(app: &mut App, deck: &str, ids: &[String], unit: Unit<'_>) -> Reply {
     if asked.len() > most {
         return no(format!("At most {most} lines a call: check {} first.", asked[..most].join(", ")));
     }
-    // A unit's decisions and rulings are measured where a line is followed: no advisor sees one that was not.
-    let others = match unit.map(|unit| measurable(app, deck, unit, &mut asked)).transpose() {
-        Ok(others) => others.unwrap_or_default(),
-        Err(why) => return no(why),
-    };
-    if let (Some(unit), false) = (unit, others.is_empty()) {
-        if !asked.is_empty() {
-            return no("Check lines apart from decisions and rulings: a call takes one or the other.".into());
-        }
-        return measured(app, deck, others, unit);
-    }
     let lines = match lines(app, deck, asked, unit) {
         Ok(Ok(lines)) => lines,
         Ok(Err(why)) => return no(why),
@@ -751,66 +752,7 @@ fn check(app: &mut App, deck: &str, ids: &[String], unit: Unit<'_>) -> Reply {
     away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran, unit.as_ref()).into())
 }
 
-/// The decisions and rulings among `asked` as the unit has them, taken out of it.
-fn measurable(
-    app: &App,
-    deck: &str,
-    unit: &Arc<dyn crews::Unit>,
-    asked: &mut Vec<String>,
-) -> Result<Vec<Play>, String> {
-    let book = unit.overlay(&kept(app, deck).ok_or(UNREADABLE)?);
-    let mut out = Vec::new();
-    asked.retain(|id| match book.entry(id).filter(|p| matches!(p.kind, Kind::Decision | Kind::Ruling)) {
-        Some(p) => {
-            out.push(p.clone());
-            false
-        }
-        None => true,
-    });
-    Ok(out)
-}
-
-/// A unit's decisions and rulings measured by the app's own search and engine, each run kept beside its draft.
-fn measured(app: &App, deck: &str, entries: Vec<Play>, unit: &Arc<dyn crews::Unit>) -> Reply {
-    if app.builder.cards.cards().is_empty() {
-        return Reply::Done(Answer::fail(NO_CARDS));
-    }
-    let bench = match super::brains::bench(app, deck) {
-        Ok(bench) => bench,
-        Err(why) => return Reply::Threw(why),
-    };
-    let (pool, unit, print) = (app.builder.cards.clone(), unit.clone(), deck_print(app, deck));
-    let of = entries.clone();
-    let run = move |stop: &Stop| {
-        let kit = effects::kit(bench.root.as_ref(), &pool);
-        bench.measure(&of, &kit, &pool, stop)
-    };
-    let deck = deck.to_string();
-    away(app, "a draft measured", run, move |app, ran| {
-        let found = match ran {
-            Ok(found) => found,
-            Err(why) => return Reply::Threw(why),
-        };
-        if deck_print(app, &deck) != print {
-            return Answer::fail(DECK_MOVED).into();
-        }
-        let records: Vec<_> = found.iter().flat_map(|m| &m.records).collect();
-        let mut held = 0;
-        for p in &entries {
-            let Some(r) = records.iter().find(|r| r.item == format!("p:{}", p.id)) else { continue };
-            let stands = [BrainState::Checked, BrainState::Measured].map(BrainState::word).contains(&r.state.as_str());
-            held += usize::from(stands);
-            if let Err(why) = unit.measured(p, stands, &r.state, &r.why, now()) {
-                return Reply::Threw(why);
-            }
-        }
-        let said: Vec<String> = found.into_iter().flat_map(|m| m.said).collect();
-        let s = if entries.len() == 1 { "y" } else { "ies" };
-        Answer::ok(said.join("\n"), format!("Measured {} drafted entr{s}: {held} held", entries.len())).into()
-    })
-}
-
-/// `does` on a thread of its own, which stops as the call is let go of; then what it found, on the window's.
+/// `does` on a thread of its own, which stops as the call is let go of; then what it found is written, on the window's.
 pub(super) fn away<T: Send + 'static>(
     app: &App,
     name: &'static str,
@@ -822,11 +764,11 @@ pub(super) fn away<T: Send + 'static>(
         Err(why) => return Reply::Threw(why),
     };
     let mut then = Some(then);
-    Reply::Waits(Box::new(move |app| {
+    Reply::Waits(Box::new(move |_| {
         Poll::Ready(match work.next() {
             None => return Poll::Pending,
             Some(Came::Found(found)) => match then.take() {
-                Some(then) => then(app, found),
+                Some(then) => Reply::Writes(Box::new(move |app| then(app, found))),
                 None => Reply::Threw("it was answered already".into()),
             },
             Some(Came::Died(why)) => Reply::Threw(why),

@@ -16,7 +16,6 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::playbook::playbook::Playbook;
-use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::ai::cue::AiCue;
 use neue_core::duel::ai::{brief, combos};
@@ -327,7 +326,7 @@ impl Door<'_> {
             secret: self.game.header.seed,
             shortcuts: None,
             guess: None,
-            over: true,
+            over: false,
         };
         let plan = combos::plan(&s, seat, ops, with).map_err(no)?;
         if let Some(why) = &plan.problem {
@@ -410,9 +409,9 @@ fn crossing(question: Decision) -> Crossing {
             let effect = apart(effect);
             Box::new(move || Decision::YesNo { why, effect: whole(effect), by })
         }
-        Decision::Option { among, effect, by } => {
+        Decision::Option { among, effect } => {
             let effect = apart(effect);
-            Box::new(move || Decision::Option { among, effect: whole(effect), by })
+            Box::new(move || Decision::Option { among, effect: whole(effect) })
         }
         Decision::Declare { kind, among, effect, open } => {
             let effect = apart(effect);
@@ -484,25 +483,6 @@ impl SeatDoor for Door<'_> {
     }
 
     fn settle(&mut self) -> bool {
-        let own = self.game.state.attacks.last().is_some_and(|a| a.seat == self.seat);
-        // A battle already applied by hand is owed no more, and nobody is asked for it.
-        let left =
-            DuelBattle::unturned(&self.game).is_some() || DuelBattle::owed(&self.game, &self.kit.catalog).is_some();
-        let held = DuelBattle::held_back(&self.game, &self.kit.catalog, &self.kit.book).filter(|_| own && left);
-        if let Some((why, said)) = held {
-            let note = DuelAction::Note(action::Note { text: why, seat: None });
-            if !said {
-                self.until_it_stands(|door| door.commit(std::slice::from_ref(&note), &[]));
-            }
-            return false;
-        }
-        // A Set monster it attacked is turned up by the rules, and by neither player: the window makes it the table's move.
-        if let Some(uid) = DuelBattle::unturned(&self.game) {
-            let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
-            if self.until_it_stands(|door| door.commit(std::slice::from_ref(&up), &[])).is_some() {
-                return false;
-            }
-        }
         let owed = DuelBattle::owed(&self.game, &self.kit.catalog).filter(|o| o.attack.seat == self.seat);
         let line = owed.and_then(|o| {
             let eyes = Eyes { seat: self.seat, catalog: &self.kit.catalog, secret: self.game.header.seed };
@@ -783,20 +763,9 @@ impl Duels {
             moves.entries.into_iter().map(|e| (e.action, e.fx)).unzip();
         // Insert here is the person's next move, never one of the search's.
         let past = self.insert_after.take();
-        // What its battle turns up is turned by the table, in its controller's name.
-        let turned = self.game.as_ref().and_then(DuelBattle::unturned).filter(|uid| {
-            let up = DuelAction::Position(action::Position { uid: *uid, pos: CardPosition::FaceUpDef });
-            actions == [up]
-        });
-        let whose = turned.and_then(|uid| self.game.as_ref()?.state.card(uid).map(|c| c.controller));
-        let was = (std::mem::replace(&mut self.auto_acting, turned.is_some()), self.auto_group);
-        if turned.is_some() {
-            self.auto_group = None;
-        }
-        self.acting = turned.is_none().then_some(Acting::Engine(engine));
-        let made = self.act_tagged(app, &actions, whose.or(seat), &tags);
+        self.acting = Some(Acting::Engine(engine));
+        let made = self.act_tagged(app, &actions, seat, &tags);
         self.acting = None;
-        (self.auto_acting, self.auto_group) = was;
         self.insert_after = past;
         match &self.game {
             Some(g) if made => Answer::Made(written(g)),

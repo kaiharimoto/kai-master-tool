@@ -81,15 +81,15 @@ impl Carry {
                     let place = get(*i).and_then(|i| w.from.get(i)).copied().flatten();
                     let card_at = |j: usize| cards.get(j).copied().flatten();
                     let from_at = |j: usize| d.from.get(j).copied().flatten();
-                    let there = |j: usize| place.is_some() && from_at(j) == place;
-                    // The same card in the same place, and two places nobody knows are no one place (B58); else the same
-                    // card; else the same place.
+                    // The same card in the same place; else the same card; else the same place.
                     let j = (0..d.among.len())
-                        .find(|j| !used.contains(j) && code.is_some() && card_at(*j) == code && there(*j))
+                        .find(|j| !used.contains(j) && code.is_some() && card_at(*j) == code && from_at(*j) == place)
                         .or_else(|| {
                             (0..d.among.len()).find(|j| !used.contains(j) && code.is_some() && card_at(*j) == code)
                         })
-                        .or_else(|| (0..d.among.len()).find(|j| !used.contains(j) && there(*j)));
+                        .or_else(|| {
+                            (0..d.among.len()).find(|j| !used.contains(j) && place.is_some() && from_at(*j) == place)
+                        });
                     if let Some(j) = j {
                         used.push(j);
                         out.push(n(j));
@@ -114,35 +114,5 @@ impl Carry {
             (Decision::YesNo { .. }, Decision::YesNo { .. }) => Some(a.to_vec()),
             _ => None,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Carry;
-    use crate::duel::action::Place;
-    use crate::duel::effects::fx_engine::{Cards, Decision};
-    use crate::duel::effects::fx_ref;
-    use crate::duel::state::PileKind;
-
-    /// B58: a card whose place the world could not say is the first of that card at the table, not the one whose place the
-    /// table cannot say either.
-    #[test]
-    fn two_places_nobody_knows_are_not_one_place() {
-        let (_, world) = fx_ref::full(7);
-        let uid = world.state.seats[0].hand[0];
-        let code = world.state.card(uid).map(|c| c.code);
-        let choice = |n: usize, from: Vec<Option<Place>>| {
-            let mut c = Cards::new("choose", vec![uid; n], 1, 1);
-            c.from = from;
-            Decision::Cards(c)
-        };
-        let hand = Some(Place::pile(0, PileKind::Hand, None));
-        let carried = |world_from: Option<Place>, from: Vec<Option<Place>>| {
-            let asked = vec![(choice(1, vec![world_from]), vec![0])];
-            Carry { asked, world: world.clone(), next: 0 }.choose(&choice(2, from), &[code, code])
-        };
-        assert_eq!(carried(None, vec![hand, None]), [0]);
-        assert_eq!(carried(hand, vec![None, hand]), [1]);
     }
 }

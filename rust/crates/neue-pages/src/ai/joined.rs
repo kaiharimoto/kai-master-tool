@@ -3,7 +3,6 @@
 
 use neue_core::ai::asked::Said;
 
-use super::apart;
 use super::run::{Answer, Asked};
 use super::state::{AiState, Ask, Compact};
 use crate::shell::{App, Field};
@@ -23,13 +22,9 @@ pub fn hear(app: &mut App) -> bool {
     let heard = super::hands::hear(app);
     if app.held::<AiState>().is_some() {
         gives(app);
-        apart::hear(app);
     }
     let page = app.page();
     let did = crate::tools::hear(app);
-    if app.held::<AiState>().is_some() {
-        apart::tells(app);
-    }
     // One asked with no conversation yet opens the panel, which makes its own, and stands in it from the next tick on.
     if app.held::<AiState>().is_some() {
         return takes(app, page != app.page()) || did || heard;
@@ -38,7 +33,7 @@ pub fn hear(app: &mut App) -> bool {
 }
 
 /// The conversation as the tools read it.
-pub(super) fn gives(app: &mut App) {
+fn gives(app: &mut App) {
     let over = app.with(|host: &mut Host, app| {
         let Some(ai) = app.held::<AiState>() else { return false };
         let talk = &mut host.talk;
@@ -61,7 +56,7 @@ pub(super) fn gives(app: &mut App) {
         if talk.served != served {
             talk.served = served;
         }
-        over && !host.is_aside()
+        over
     });
     // Nobody works in Ai World now: its "Ai is here" comes off, and what it opened is put away.
     if over && app.held::<Worlds>().is_some() {
@@ -70,7 +65,7 @@ pub(super) fn gives(app: &mut App) {
 }
 
 /// What the tools told of it. Whether a question came or went.
-pub(super) fn takes(app: &mut App, turned: bool) -> bool {
+fn takes(app: &mut App, turned: bool) -> bool {
     let (told, asking) = app.with(|host: &mut Host, _| {
         let talk = &mut host.talk;
         let told = (

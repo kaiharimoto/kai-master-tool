@@ -98,10 +98,3 @@ impl Choose for FirstChoice {
         super::deciders::first(d)
     }
 }
-
-/// The seat's own link resolved by the engine, which the other seat has passed on: by a pass, or as the next link where the
-/// chain is resolving already and nobody is asked again (B231, B233). None when made, else why not.
-pub fn resolve_own(door: &mut dyn SeatDoor, choose: &mut dyn Choose) -> Option<String> {
-    let m = if door.seen().fx.resolving { FxMove::Resolve } else { FxMove::Pass };
-    door.engine(&m, choose)
-}

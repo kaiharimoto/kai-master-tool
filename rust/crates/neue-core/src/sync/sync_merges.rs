@@ -15,7 +15,6 @@ use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
 use crate::ai::evidence::ledger::{self, Proven};
 use crate::ai::feedback;
-use crate::ai::goal::{merge, record};
 use crate::ai::memory::ai_memory::{self, MemoryDoc};
 use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
 use crate::ai::playbook::playbook_ids;
@@ -127,16 +126,6 @@ pub fn feedback(mine: &str, theirs: &str) -> String {
     out
 }
 
-/// A deck's goals, each once: [`merge::books`]. None when either side does not read.
-///
-/// # Errors
-///
-/// A weight is no number.
-pub fn goals(mine: &str, theirs: &str) -> Result<Option<String>, Failure> {
-    let (Some(mine), Some(theirs)) = (record::read(mine), record::read(theirs)) else { return Ok(None) };
-    record::write(&merge::books(&mine, &theirs)).map(Some)
-}
-
 /// `reads(path, rule, bytes)`: whether they read as what `rule` merges. What does not, on either side, is never merged, written
 /// over or sent: it waits as it is, and everything else syncs (`docs/rust/BUGS.md`, B145, B146). Nor does a document of the app's
 /// own that is not merged and is not whole, a presentation cut off in the middle: the newer would stand over the good one. What a
@@ -160,7 +149,6 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
         ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
-        ConflictRule::Goals => record::read(text).is_some(),
         ConflictRule::Newer => json::parse_strict(text).is_ok(),
         _ => true,
     }

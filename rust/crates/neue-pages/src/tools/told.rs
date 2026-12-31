@@ -74,10 +74,7 @@ fn notes(app: &mut App, scope: &MemoryScope, query: &str, on: Option<&AiConnecti
 }
 
 /// What a message sent in `session` now is about.
-pub(crate) fn stood(app: &mut App, session: &AiSession, on: Option<&(String, String)>) -> Stood {
-    if let Some((deck, name)) = on {
-        return Stood { scope: policy::scope_on(app, on), deck: Some(deck.clone()), deck_name: name.clone() };
-    }
+pub(crate) fn stood(app: &mut App, session: &AiSession) -> Stood {
     let pinned = session.pins_guide();
     let deck = session.deck_id.clone().filter(|_| pinned).or_else(|| app.builder.deck_id.clone());
     let deck_name = session.deck_name.clone().filter(|_| pinned).unwrap_or_else(|| app.builder.name.clone());
@@ -85,13 +82,13 @@ pub(crate) fn stood(app: &mut App, session: &AiSession, on: Option<&(String, Str
 }
 
 /// `sendTurn`'s context: what stands in front of the person's `words`, and the conversation marked with what it has been given.
-/// `renamed` is a name it was given since it began, `on` the deck its swarm keeps to whatever is open, and what of Ai's knowledge stands in it is put in `reach`.
+/// `renamed` is a name it was given since it began, and what of Ai's knowledge stands in it is put in `reach`.
 pub(crate) fn message(
     app: &mut App,
     session: &mut AiSession,
     connection: &AiConnection,
     words: &str,
-    (renamed, on): (Option<&str>, Option<&(String, String)>),
+    renamed: Option<&str>,
     reach: &mut Vec<KnowledgeReach>,
 ) -> String {
     let mut lines = Vec::new();
@@ -110,17 +107,7 @@ pub(crate) fn message(
     let secret = session.mode == MODE_DUEL && across(app);
     let deck = session.deck_id.clone().filter(|_| pinned).or_else(|| builder.deck_id.clone()).filter(|_| !secret);
     let deck_name = session.deck_name.clone().filter(|_| pinned).unwrap_or_else(|| builder.name.clone());
-    let (deck, deck_name) = on.map_or((deck, deck_name), |(id, name)| (Some(id.clone()), name.clone()));
-    // Another deck open meanwhile is the person's, and nothing of it is a swarm's to go by.
-    let theirs = on.is_some_and(|(id, _)| app.builder.deck_id.as_ref() != Some(id));
-    let now = situation(app, session, secret);
-    if theirs {
-        lines.extend(now.into_iter().filter(|line| line.starts_with("Date: ") || line.starts_with("Device: ")));
-        let id = deck.as_deref().unwrap_or_default();
-        lines.push(format!("This swarm's deck: \u{201c}{deck_name}\u{201d} (id {id}). The person has something else open, which is theirs."));
-    } else {
-        lines.extend(now);
-    }
+    lines.extend(situation(app, session, secret));
     if let Some(deck) = deck.as_deref().filter(|deck| session.guide_shown.as_deref() != Some(*deck))
         && let Some(guide) = guide(app, (deck, &deck_name), words, Some(connection))
     {
@@ -130,7 +117,7 @@ pub(crate) fn message(
     let style = style(app, &session.mode, deck.as_deref());
     reach.extend(style.iter().zip(&deck).map(|(_, deck)| KnowledgeReach::named([format!("deck:{deck}")])));
     lines.extend(style);
-    let scope = policy::scope_on(app, on).filter(|_| !secret);
+    let scope = policy::scope(app).filter(|_| !secret);
     let path = scope.as_ref().map(MemoryScope::path);
     let changed = path != session.scope_shown;
     let given = scope.as_ref().filter(|_| changed).map(|scope| notes(app, scope, words, Some(connection)));
@@ -302,7 +289,7 @@ const STILL: &str = "\n\n(Still in force after the summary.)";
 pub(crate) fn standing(
     app: &mut App,
     session: &AiSession,
-    (on, about): (Option<&AiConnection>, Option<&(String, String)>),
+    on: Option<&AiConnection>,
     given: &mut Vec<KnowledgeReach>,
 ) -> String {
     // At the table the guide is the duel's own block, which its cues give once a conversation.
@@ -313,7 +300,6 @@ pub(crate) fn standing(
     let deck = session.deck_id.clone().filter(|_| session.pins_guide()).or_else(|| session.guide_shown.clone());
     let named = session.deck_name.clone().or_else(|| (deck == builder.deck_id).then(|| builder.name.clone()));
     let named = named.unwrap_or_else(|| "the deck".into());
-    let (deck, named) = about.map_or((deck, named), |(id, name)| (Some(id.clone()), name.clone()));
     let last =
         session.turns.iter().rev().find(|t| t.role == chat::Role::User && !kotlin::trim(&t.person_text()).is_empty());
     let last = last.map(chat::ChatTurn::person_text).unwrap_or_default();
@@ -328,7 +314,7 @@ pub(crate) fn standing(
     });
     let guide = deck.as_deref().and_then(|deck| guide(app, (deck, &named), &last, on));
     let style = style(app, &session.mode, deck.as_deref());
-    let scope = policy::scope_on(app, about);
+    let scope = policy::scope(app);
     let of_the_deck = guide.iter().map(|_| "guide").chain(style.iter().map(|_| "deck"));
     given.extend(
         of_the_deck.zip(deck.iter().cycle()).map(|(kind, deck)| KnowledgeReach::named([format!("{kind}:{deck}")])),

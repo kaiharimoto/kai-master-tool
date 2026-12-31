@@ -485,7 +485,6 @@ fn verdict(kit: &Kit, q: &LadderQuestion, v: &LadderVerdict, roster: &LadderRost
     let parent = named(roster, &q.parent);
     let parent = parent.split(" \u{b7}").next().unwrap_or_default();
     let decides = match (q.gate, v.pass) {
-        (true, false) if roster.won_under_earlier_rules(&q.candidate) => ladder_words::EARLIER_RULES.to_string(),
         (false, _) => String::new(),
         (true, true) => format!(" It replaces {parent}."),
         (true, false) => format!(" {parent} stays the search in use."),

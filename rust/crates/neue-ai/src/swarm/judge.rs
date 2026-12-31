@@ -70,7 +70,7 @@ pub(super) fn entry_of(d: &Draft, outcome: JournalOutcome) -> JournalEntry {
 }
 
 /// A draft's gates' refusals as its journal line gives them.
-pub(super) fn refused(gates: &[Refusal], base: JournalEntry) -> JournalEntry {
+fn refused(gates: &[Refusal], base: JournalEntry) -> JournalEntry {
     JournalEntry {
         by: DecidedBy { gate: gates.first().map(|g| g.gate.to_string()).unwrap_or_default(), ..DecidedBy::default() },
         reasons: gates.iter().take(6).map(|g| take(&g.to_string(), 300)).collect(),
@@ -291,9 +291,6 @@ impl Swarms {
         if cards.cards().is_empty() {
             return Ok(self.waits_for_cards(d, decided.as_ref())?);
         }
-        if Self::is_chapter(d) {
-            return self.judge_chapter(d, &stored, stop);
-        }
         let Some(mut gates) = self.gates(d, &stored, &cards) else { return Ok(waits(NO_BRAIN)?) };
         // The entries that fail alone are refused alone (B1394), and the rest judged again; a draft already decided on stays whole.
         let mut rest = d.clone();
@@ -318,23 +315,15 @@ impl Swarms {
         if let Some(decided) = &d.decided {
             return Ok(self.land_keep(d, decided, None)?);
         }
-        if let Some(said) = self.held_by_class(d, &base)? {
-            return Ok(said);
+        let cls = keeper_calibration::of(&base);
+        // A class the person's checks paused holds its drafts for them.
+        if self.paused_classes(&d.campaign)?.contains(&cls.id()) {
+            let why = format!("{} is paused by your checks: held for you", cls.words());
+            self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base })?;
+            return Ok("Held for you: its class is paused.".to_string());
         }
         let brief = self.brief_of(d, &stored, &journal);
         self.ask_the_advisor(d, &brief, base, stop)
-    }
-
-    /// A class the person's checks paused holds its drafts for them: what was said, or none where it is not paused.
-    pub(super) fn held_by_class(&self, d: &Draft, base: &JournalEntry) -> Result<Option<String>, String> {
-        let cls = keeper_calibration::of(base);
-        if !self.paused_classes(&d.campaign)?.contains(&cls.id()) {
-            return Ok(None);
-        }
-        let why = format!("{} is paused by your checks: held for you", cls.words());
-        let line = JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base.clone() };
-        self.settle(d, HELD, line)?;
-        Ok(Some("Held for you: its class is paused.".to_string()))
     }
 
     fn brief_of(&self, d: &Draft, stored: &Playbook, journal: &[JournalEntry]) -> (String, keeper_verdict::Facts) {
@@ -368,7 +357,7 @@ impl Swarms {
 
     /// The keeper's order: one whose provider fails is passed over for the next; when none answers the draft waits, never held,
     /// which would be a decision nobody made. Two advisors for a draft from outside: one of them failing is a Hold.
-    pub(super) fn ask_the_advisor(
+    fn ask_the_advisor(
         &self,
         d: &Draft,
         brief: &(String, keeper_verdict::Facts),

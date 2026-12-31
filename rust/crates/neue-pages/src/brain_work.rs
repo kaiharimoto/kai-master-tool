@@ -10,7 +10,6 @@ use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::evidence::ledger::Proven;
 use neue_core::ai::playbook::playbook::{Kind, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits::Draft;
-use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
@@ -22,7 +21,7 @@ use crate::ai::AiState;
 use crate::ai::crews::Wishes;
 use crate::effects;
 use crate::shell::App;
-use crate::tools::{brain, brains, files, learn};
+use crate::tools::{brain, brains, learn};
 use crate::webs::Webs;
 use crate::work::Asked;
 
@@ -142,44 +141,6 @@ pub fn check(window: &Wishes, deck: &str, ids: &[String]) -> Option<String> {
     }
 }
 
-/// Those decisions and rulings of the playbook measured by the search and the engine, each one's record kept; why it was not done, or
-/// that the deck changed while it was.
-#[must_use]
-pub fn prove(window: &Wishes, deck: &str, ids: &[String]) -> Option<String> {
-    let Bench { on, cards, root } = match bench(window, deck) {
-        Ok(bench) => bench,
-        Err(why) => return Some(why),
-    };
-    if cards.cards().is_empty() {
-        return Some(learn::NO_CARDS.to_string());
-    }
-    let (of, asked) = (deck.to_string(), ids.to_vec());
-    let Some(book) = window.does(move |app| files::playbook(app, &of)).flatten() else {
-        return Some("the playbook could not be read".to_string());
-    };
-    let entries: Vec<Play> = asked.iter().filter_map(|id| book.entry(id)).cloned().collect();
-    let print = deck_print(window, deck);
-    let kit = effects::kit(root.as_ref(), &cards);
-    let found = match on.measure(&entries, &kit, &cards, &Asked::default()) {
-        Ok(found) => found.into_iter().flat_map(|m| m.records).collect(),
-        Err(why) => return Some(why),
-    };
-    if deck_print(window, deck) != print {
-        return Some(learn::DECK_MOVED.to_string());
-    }
-    let of = deck.to_string();
-    let kept = window.does(move |app| brains::records(app, &of, found));
-    kept.unwrap_or_else(|| Err(CLOSED.to_string())).err()
-}
-
-/// What the app has counted of how `deck` is played: the openings its last map found, the person's own judged decisions and their
-/// games, each opponent by its deck in the web. What is not there counts for nothing.
-#[must_use]
-pub fn counted(window: &Wishes, deck: &str) -> Counted {
-    let of = deck.to_string();
-    window.does(move |app| brains::counted(app, &of)).unwrap_or_default()
-}
-
 /// `AiLearn.save(book)`: the playbook written, and in words beside it, where it still reads as `was`, which `book` was made
 /// from. Read and written in one go on the window's thread, where the person's own hand and Ai's tools write it: what they put
 /// in it since is never written over. False when it reads otherwise, and nothing is written.
@@ -226,21 +187,19 @@ pub fn tuning(window: &Wishes, deck: &str) -> bool {
 #[must_use]
 pub fn web(window: &Wishes, deck: &str) -> Vec<WebDeck> {
     let of = deck.to_string();
-    window.does(move |app| web_of(app, &of)).unwrap_or_default()
-}
-
-/// [`web`] on the window's own thread.
-pub(crate) fn web_of(app: &mut App, deck: &str) -> Vec<WebDeck> {
-    app.with(|webs: &mut Webs, app| {
-        let Some(web) = webs.library().web_of(Some(deck)).cloned() else { return Vec::new() };
-        let one = |e: &WebEntry| WebDeck {
-            id: e.deck_id.clone(),
-            name: learn::known_name(app, &e.deck_id).unwrap_or_else(|| e.deck_id.chars().take(8).collect()),
-            share: f64::from(e.share.unwrap_or(0)) / 100.0,
-            mine: e.mine || e.deck_id == deck,
-        };
-        web.entries.iter().map(one).collect()
-    })
+    let read = move |app: &mut App| {
+        app.with(|webs: &mut Webs, app| {
+            let Some(web) = webs.library().web_of(Some(&of)).cloned() else { return Vec::new() };
+            let one = |e: &WebEntry| WebDeck {
+                id: e.deck_id.clone(),
+                name: learn::known_name(app, &e.deck_id).unwrap_or_else(|| e.deck_id.chars().take(8).collect()),
+                share: f64::from(e.share.unwrap_or(0)) / 100.0,
+                mine: e.mine || e.deck_id == of,
+            };
+            web.entries.iter().map(one).collect()
+        })
+    };
+    window.does(read).unwrap_or_default()
 }
 
 /// A deck's name in the library; none where it is not there.

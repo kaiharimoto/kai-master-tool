@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::chat::{ToolResult, ToolUse};
@@ -595,14 +596,17 @@ fn a_package_reads_no_file_of_the_world_s() {
 
 #[test]
 fn a_run_withdrawn_is_stopped_and_leaves_nothing() {
-    let mut room = Room::with_code();
-    room.package("odds", (&format!("while (true) {{}}\n{MAIN}"), TESTS));
-    let waiting = room.host(|h, _| h.calls()).ask(tool("code_propose", ODDS), Caller::default);
-    let file = room.at(&code_package::version("made-up", "odds", 1));
-    room.until("the package written", || file.exists());
-    drop(waiting);
-    let began = std::time::Instant::now();
-    assert!(!room.said("list_decks", "{}").is_error);
-    assert!(began.elapsed() < Duration::from_secs(5));
-    assert!(!room.at(&code_tools::admitted_path("made-up")).exists());
+    quick(std::time::Duration::from_secs(5), || {
+        let mut room = Room::with_code();
+        room.package("odds", (&format!("while (true) {{}}\n{MAIN}"), TESTS));
+        let waiting = room.host(|h, _| h.calls()).ask(tool("code_propose", ODDS), Caller::default);
+        let file = room.at(&code_package::version("made-up", "odds", 1));
+        room.until("the package written", || file.exists());
+        drop(waiting);
+        let began = std::time::Instant::now();
+        assert!(!room.said("list_decks", "{}").is_error);
+        let took = began.elapsed();
+        assert!(!room.at(&code_tools::admitted_path("made-up")).exists());
+        took
+    });
 }

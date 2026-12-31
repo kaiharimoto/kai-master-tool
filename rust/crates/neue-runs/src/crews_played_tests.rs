@@ -25,7 +25,6 @@ use neue_core::ai::crew::crew_log::{self, ALIVE, CrewEntry, ROOT_IDLE, ROOT_WAIT
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::study_claims;
-use neue_core::ai::goal::record as goals;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
@@ -312,11 +311,6 @@ impl Room {
         let entry = DeckEntry { id: id.clone(), name, deck, created_at: now, updated_at: now, notes: String::new() };
         decks::put(app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
         assert!(library::load(app, &id));
-        // A night in Rust works on its deck's goals, which Kotlin never had, and `goals_tests` plays those. Where they cannot be read it
-        // goes by its own plan, as Kotlin's does: that is what is held to Kotlin's here.
-        root.create_dir("ai/goals").expect("made");
-        let goals = format!(r#"{{"deckId":"{id}","version":{}}}"#, goals::VERSION + 1);
-        root.write(&format!("ai/{}", goals::path(&id)), goals.as_bytes()).expect("kept");
         let secrets = Secrets::new(root.clone(), None);
         if priced {
             secrets.put(&secret_name("made-up"), "sk-planted-7f3a91c2").expect("kept");
@@ -574,8 +568,6 @@ impl Room {
         for file in walked(&self.root, "ai") {
             let name = file.rsplit('/').next().unwrap_or_default();
             if file.starts_with("ai/traces/")
-                || file.starts_with("ai/goals/")
-                || name == "goal.json"
                 || name.starts_with("log-")
                 || Path::new(name).extension().is_some_and(|e| e == "tmp")
             {

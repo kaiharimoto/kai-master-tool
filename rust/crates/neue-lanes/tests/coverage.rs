@@ -381,7 +381,6 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/matches/ai_match.rs", "AiMatch"),
     ("duel/matches/ai_match.rs", "AgentPlayer"),
     ("duel/record/duel_scores.rs", "duel_scores"),
-    ("duel/record/hand_count.rs", "hand_count"),
     ("duel/matches/series/match_series.rs", "match_series"),
     ("duel/matches/series/series_compare.rs", "series_compare"),
     ("duel/matches/series/series_compare.rs", "SeriesCoverage"),
@@ -1633,45 +1632,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "LOST", "hears keeps it for the page to say; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "LOOK", "hears keeps it for the page to say; duel_pins holds Kotlin's words"),
-    (
-        "duel/battle.rs",
-        "unturned",
-        "Rust's own (B1035): the table turns it up by it, which match-table and match_mends.rs ask",
-    ),
-    ("duel/battle.rs", "held_back", "Rust's own: a search's door asks it before it fights, in match_mends.rs"),
-    ("duel/battle.rs", "destroyed", "Rust's own (B1069): match_law::refusal is told by it, which match_mends.rs asks"),
-    ("duel/record/hand_count.rs", "and", "Rust's own (B1068): a player's matches together, which ai_vs_ai.rs asks"),
-    ("duel/record/hand_count.rs", "beside", "Rust's own (B1068): the words after a result, which ai_vs_ai.rs asks"),
-    (
-        "duel/record/hand_count.rs",
-        "of",
-        "Rust's own (B1068): counted as a match ends, which ai_vs_ai.rs and duel_judge.rs ask",
-    ),
-    (
-        "duel/search/ladder/ladder.rs",
-        "won_under_earlier_rules",
-        "Rust's own: the row of a version says it, which ai_ladder.rs asks",
-    ),
-    (
-        "duel/search/ladder/ladder_words.rs",
-        "EARLIER_RULES",
-        "Rust's own: ladder_words::of says it, which ai_ladder.rs asks",
-    ),
-    (
-        "duel/search/search_version.rs",
-        "won_under_earlier_rules",
-        "Rust's own: the roster asks it, which ai_ladder.rs asks",
-    ),
-    (
-        "duel/search/seat_door.rs",
-        "resolve_own",
-        "Rust's own (B231, B233): both players resolve their link by it in search-ladder",
-    ),
-    (
-        "duel/search/worlds.rs",
-        "UNSEEN_DEF",
-        "Rust's own (B1035): BattlePlan weighs an unseen monster with it, which match_mends.rs asks",
-    ),
     ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
     // R6.7c, the numbers a round of training is asked for with.
@@ -2264,6 +2224,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "UNREACHED", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "ended_there", "said where an answer was ended for its budget, which neue-runs plays"),
+    ("ai/agent_loop.rs", "refuse", "a swarm's root is held to its budget by it, which neue-runs plays"),
+    ("ai/cli/codex.rs", "rounds", "an answer of Codex's is held to its budget by it, which neue-ai plays"),
     ("ai/crew/crew_carry_on.rs", "SILENT", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waited", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waits", "a night waits for its provider by it, which neue-runs plays"),
@@ -2795,11 +2758,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/swarm/rests.rs", "ALIKE", "repeats tells two entries alike by it"),
     ("ai/swarm/rests.rs", "WORDS", "repeats tells two entries alike by it"),
     ("ai/swarm/rests.rs", "FAILED_MS", "now and waiting tell units that failed lately by it"),
-    ("ai/swarm/keep/unit_job.rs", "STUDY_PLAN", "allocation::writing answers it for the game plan"),
-    ("ai/swarm/keep/unit_job.rs", "STUDY_DECISION", "allocation::writing answers it for the decisions"),
-    ("ai/swarm/keep/unit_job.rs", "CHAPTER", "allocation::writing answers it for the guide"),
-    ("ai/swarm/swarm_paths.rs", "taught", "deck_learning::paths names the deck's list of its chapters by it"),
-    ("ai/crew/agent_role.rs", "chapter_writer", "neue-ai's swarm runs a chapter's unit as it, and looks at its tools"),
     ("ai/swarm/rests.rs", "SHOWN", "shown lists so many of a part's drafts"),
     ("ai/swarm/rests.rs", "DECK", "turns says why a part is taken up with it"),
     ("ai/swarm/rests.rs", "TOUCHED", "turns says why a part is taken up with it"),
@@ -3750,7 +3708,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
     ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
-    ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
@@ -3941,29 +3898,6 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
-    ("ai/swarm/rate/worth.rs", "worth", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/rate/worth.rs", "Mistakes", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/rate/proved.rs", "proved", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/rate/proved.rs", "Known", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/rate/counted.rs", "counted", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/rate/counted.rs", "Counted", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/brief.rs", "brief", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/brief.rs", "For", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/keep/chapter.rs", "chapter", "../neue-core/tests/swarm_studies.rs"),
-    ("ai/swarm/keep/chapter.rs", "Rests", "../neue-core/tests/swarm_studies.rs"),
-    // The goal record, which Kotlin never had.
-    ("ai/goal/judge.rs", "judge", "../neue-core/tests/goal.rs"),
-    ("ai/goal/judge.rs", "Fact", "../neue-core/tests/goal.rs"),
-    ("ai/goal/record.rs", "record", "../neue-core/tests/goal.rs"),
-    ("ai/goal/record.rs", "GoalBook", "../neue-core/tests/goal.rs"),
-    ("ai/goal/merge.rs", "merge", "../neue-core/tests/goal.rs"),
-    ("ai/goal/manager.rs", "manager", "../neue-core/tests/goal.rs"),
-    ("ai/goal/manager.rs", "GoalRun", "../neue-core/tests/goal.rs"),
-    ("ai/goal/needs.rs", "needs", "../neue-core/tests/goal.rs"),
-    ("ai/goal_tools.rs", "goal_tools", "../neue-core/tests/goal.rs"),
-    // A swarm's night, as the Rust app alone has it.
-    ("ai/crew/crew_reading.rs", "crew_reading", "../neue-core/tests/crew_nights.rs"),
-    ("ai/crew/crew_awake.rs", "crew_awake", "../neue-core/tests/crew_nights.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
@@ -4138,8 +4072,6 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         // A night's run that goes on by itself, which `evening_tests` plays and `NobodyAnswersTest` in `:neue`.
         ("neue-ai/src", "crews/carry_on.rs"),
         ("neue-ai/src", "crews/running.rs"),
-        // What a unit of Heavy Swarm is run as, which `neue-ai`'s swarm plays whole.
-        ("neue-ai/src", "swarm/study.rs"),
         ("neue-pages/src", "tools/mod.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "lounge/guest.rs"),

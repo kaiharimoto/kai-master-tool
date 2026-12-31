@@ -274,12 +274,15 @@ fn a_stop_while_an_errors_words_are_read_says_nothing() {
 #[test]
 fn the_word_that_ends_it_ends_it() {
     let held = format!("hold:HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{HELLO}");
-    let (at, _asked) = server(vec![held.clone(), held.replace("data: [DONE]", "data:[DONE] ")]);
-    for _ in 0..2 {
-        let began = Instant::now();
-        let (all, _) = events(&mut backend(&at, &Stop::new()));
-        assert!(matches!(all.last(), Some(BackendEvent::Finished { .. })), "{all:?}");
-        assert!(began.elapsed() < Duration::from_secs(5));
+    for held in [held.clone(), held.replace("data: [DONE]", "data:[DONE] ")] {
+        quick(Duration::from_secs(5), || {
+            let (at, _asked) = server(vec![held.clone()]);
+            let began = Instant::now();
+            let (all, _) = events(&mut backend(&at, &Stop::new()));
+            let took = began.elapsed();
+            assert!(matches!(all.last(), Some(BackendEvent::Finished { .. })), "{all:?}");
+            took
+        });
     }
 }
 

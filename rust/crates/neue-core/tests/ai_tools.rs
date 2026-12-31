@@ -189,9 +189,7 @@ fn the_first_release_offers_the_harness_and_later_phases_add_to_it() {
     let first = names(ai_tools::offered(1));
     assert!(first.contains(&"edit_deck") && first.contains(&"set_setting"));
     assert!(!first.contains(&"ygopro_field_snapshot"));
-    // All but the one a run on a deck's goals is given by the code that begins it.
-    let later: Vec<&str> = ai_tools::all().iter().filter(|t| t.phase > 3).map(|t| t.name.as_str()).collect();
-    assert_eq!(later, [neue_core::ai::goal_tools::GOAL]);
+    assert_eq!(ai_tools::offered(3).len(), ai_tools::all().len());
 }
 
 #[test]

@@ -8,7 +8,6 @@
 //! Swarm asks of the app beside what its crews do goes through [`Home`].
 
 pub mod campaigns;
-pub mod chapters;
 pub mod feed;
 pub mod files;
 pub mod judge;
@@ -27,13 +26,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::keep::draft::{self, Draft, OPEN};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
-use neue_core::ai::swarm::rate::counted::Counted;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_feed::SwarmFeed;
 use neue_core::ai::swarm::swarm_paths;
@@ -57,7 +54,7 @@ pub const PREFIX: &str = "swarm-";
 /// `HAND`: the start of a hand campaign's id: a unit started at the desk by hand, with a log and no campaign file.
 pub const HAND: &str = "desk-";
 /// `DRAFTED`: the writes a unit makes that become drafts; every other write of a unit's crew is refused by the host.
-pub const DRAFTED: [&str; 3] = ["playbook_write", "playbook_check", "reader_guide"];
+pub const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
 /// `ORPHAN`: said when a unit's crew writes with no unit at work: a campaign stopped, an app restarted.
 pub const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
 
@@ -133,8 +130,6 @@ pub struct Checked {
 pub trait Home: Send + Sync {
     /// `AiLearn.check(deck, lines)`: those lines run on the engine, each one's check written into the playbook.
     fn check(&self, deck: &str, lines: &[String]) -> Checked;
-    /// Those decisions and rulings measured by the app's own search and engine, each one's record kept: what a Keep of one is held to.
-    fn prove(&self, deck: &str, ids: &[String]) -> Checked;
     /// `h.mapper.running != null`.
     fn engine_busy(&self) -> bool;
     /// `exams.sitsOn(deck)`: whether a sitting of the deck's exam runs now.
@@ -143,16 +138,6 @@ pub trait Home: Send + Sync {
     fn held_out(&self, deck: &str, reference: &str) -> bool;
     /// The decks of the web that holds `deck`, each by its name and share.
     fn web(&self, deck: &str) -> Vec<WebDeck>;
-    /// What the app has counted of how `deck` is played: its openings, the person's judged decisions and their games.
-    fn counted(&self, deck: &str) -> Counted {
-        let _ = deck;
-        Counted::default()
-    }
-    /// The goals of `deck`, and those asked for on this device by their ids, each in the words of then; none where they cannot be read.
-    fn goals(&self, deck: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
-        let _ = deck;
-        None
-    }
     /// `deckNames[deck]`.
     fn deck_name(&self, deck: &str) -> Option<String>;
     /// `deckIsGone(deck)`: whether the library has no such deck; one that cannot be read is not taken for gone.

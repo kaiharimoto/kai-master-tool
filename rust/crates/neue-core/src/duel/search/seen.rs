@@ -4,19 +4,16 @@
 //!
 //! Parity lanes: `search-worlds`, `search-ladder`.
 
-use std::collections::BTreeMap;
-
 use crate::board::board_card::DuelPhase;
-use crate::duel::action::{DuelAction, Place, Zone};
+use crate::duel::action::DuelAction;
 use crate::duel::ai::brief;
 use crate::duel::effects::fx_fold;
-use crate::duel::effects::fx_state::{FxLink, FxState};
+use crate::duel::effects::fx_state::FxState;
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::fork::{DuelFork, Source};
 use crate::duel::log::{DuelCodec, DuelGame, DuelHeader};
 use crate::duel::state::DuelState;
 use crate::duel::view::{DuelSight, DuelView};
-use crate::duel::word::Word;
 use crate::kotlinx;
 use crate::sync::sha256;
 
@@ -76,8 +73,8 @@ impl Seen {
         // The duel's seed is its secret: the fork's header keeps none of it.
         let source = Source { header: DuelHeader { seed: 0, start: None, ..src.header.clone() }, ..src };
         let viewer = brief::viewer(knows, seat);
-        let engine = fx_fold::fold(&game.header, game.played(), &kit.book, &kit.facts, &game.state);
-        let fx = shown(&engine, &game.state, viewer, &source);
+        let fx =
+            cut(&fx_fold::fold(&game.header, game.played(), &kit.book, &kit.facts, &game.state), &game.state, viewer);
         let them = 1 - seat;
         let played = game.played();
         let start = played.iter().rposition(|e| e.action == DuelAction::EndTurn).map_or(0, |i| i + 1);
@@ -88,10 +85,10 @@ impl Seen {
                 continue;
             }
             let before = game.state_at(i).expect("a log the physics reads");
-            let view = DuelView::of(&before, viewer, game.header.seed).expect("a view of the table");
-            let engine = fx_fold::fold(&game.header, &played[..i], &kit.book, &kit.facts, &before);
-            let fx = shown(&engine, &before, viewer, &Source { view: view.clone(), ..source.clone() });
-            passes.push(Moment { view, fx });
+            passes.push(Moment {
+                view: DuelView::of(&before, viewer, game.header.seed).expect("a view of the table"),
+                fx: cut(&fx_fold::fold(&game.header, &played[..i], &kit.book, &kit.facts, &before), &before, viewer),
+            });
         }
         let seed = fingerprint(&source.view);
         let lines = if lines.is_empty() || game.state.active != seat {
@@ -124,52 +121,6 @@ fn turn_hand(game: &DuelGame, seat: i32, start: usize) -> Vec<i32> {
         }
     }
     out
-}
-
-/// [`cut`], and what anybody at the table sees of the cards `viewer` cannot name, told of them as the worlds dealt from
-/// `source` number them: that one lying face-down was Set this turn (B13), and that one is on the chain, whatever it is (B97).
-fn shown(fx: &FxState, s: &DuelState, viewer: Option<i32>, source: &Source) -> FxState {
-    let mut out = cut(fx, s, viewer);
-    if viewer.is_none() {
-        return out;
-    }
-    let hidden = |u: &&i32| s.card(**u).is_some() && !DuelSight::sees(s, **u, viewer);
-    let set: Vec<Zone> = fx.set_cards.iter().filter(hidden).filter_map(|u| zone_of(s, *u)).collect();
-    let chained: Vec<i32> = fx.links.iter().filter(|l| hidden(&&l.uid)).map(|l| l.link).collect();
-    if !set.is_empty() || !chained.is_empty() {
-        let dealt = DuelFork::table(source, 0, "").state;
-        for l in out.links.iter_mut().filter(|l| chained.contains(&l.link)) {
-            let at = usize::try_from(l.link - 1).ok().and_then(|i| dealt.chain.get(i));
-            *l = unnamed(l, at.and_then(|c| c.uid).unwrap_or(0));
-        }
-        out.set_cards.extend(
-            dealt.cards.uids().iter().copied().filter(|u| zone_of(&dealt, *u).is_some_and(|z| set.contains(&z))),
-        );
-    }
-    out
-}
-
-/// A link made with a card still face-down to the seat: whose it is and where in the chain, and nothing of the card.
-fn unnamed(l: &FxLink, uid: i32) -> FxLink {
-    FxLink {
-        link: l.link,
-        seat: l.seat,
-        uid,
-        card: DuelFork::UNKNOWN,
-        effect: Word::default(),
-        speed: 2,
-        bound: Vec::new().into(),
-        effect_negated: l.effect_negated,
-        script: Word::default(),
-        verified: false,
-        lives: BTreeMap::new(),
-        declared: Vec::new().into(),
-        life: 0,
-    }
-}
-
-fn zone_of(s: &DuelState, uid: i32) -> Option<Zone> {
-    if let Some(Place::Zone(z)) = s.place_of(uid) { Some(z) } else { None }
 }
 
 /// `Seen.cut(fx, s, viewer)`: `fx` with every card `viewer` cannot see on `s` left out.

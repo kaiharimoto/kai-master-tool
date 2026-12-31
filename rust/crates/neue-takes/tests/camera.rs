@@ -242,21 +242,23 @@ mod made_up {
 
     #[test]
     fn a_camera_that_refuses_a_size_is_asked_for_less() {
-        let lines = format!(
-            "case \"$*\" in *video_size*) echo '[in#0 @ 0x5] No such size' >&2; exit 1;; esac\n{PICTURE}\nexec sleep 30"
-        );
-        let (dir, program) = program(&lines);
-        let mut source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
-        assert_eq!(source(), Next::Picture(b"abc".to_vec()));
-        assert_eq!(source(), Next::Waiting);
-        let asked = asked(&dir);
-        assert!(
-            asked.len() == 2 && asked[1].contains("-framerate 30") && !asked[1].contains("video_size"),
-            "{asked:?}"
-        );
-        let began = Instant::now();
-        drop(source);
-        assert!(began.elapsed() < Duration::from_secs(5), "it is ended, not waited for");
+        quick(Duration::from_secs(5), || {
+            let lines = format!(
+                "case \"$*\" in *video_size*) echo '[in#0 @ 0x5] No such size' >&2; exit 1;; esac\n{PICTURE}\nexec sleep 30"
+            );
+            let (dir, program) = program(&lines);
+            let mut source = program.camera(encoder_pick::LINUX, "/dev/video0", &|| true).expect("open");
+            assert_eq!(source(), Next::Picture(b"abc".to_vec()));
+            assert_eq!(source(), Next::Waiting);
+            let asked = asked(&dir);
+            assert!(
+                asked.len() == 2 && asked[1].contains("-framerate 30") && !asked[1].contains("video_size"),
+                "{asked:?}"
+            );
+            let began = Instant::now();
+            drop(source);
+            began.elapsed()
+        });
     }
 
     /// A camera takes a second or so to give its first picture, and is asked once.
@@ -302,12 +304,14 @@ mod made_up {
 
     #[test]
     fn one_no_longer_wanted_is_not_waited_for() {
-        let (_dir, program) = program("exec sleep 30");
-        let began = Instant::now();
-        let wanted = || began.elapsed() < Duration::from_millis(100);
-        assert!(program.camera(encoder_pick::LINUX, "/dev/video0", &wanted).is_err());
-        assert!(program.cameras(encoder_pick::MAC, &wanted).is_err());
-        assert!(began.elapsed() < Duration::from_secs(4));
+        quick(Duration::from_secs(4), || {
+            let (_dir, program) = program("exec sleep 30");
+            let began = Instant::now();
+            let wanted = || began.elapsed() < Duration::from_millis(100);
+            assert!(program.camera(encoder_pick::LINUX, "/dev/video0", &wanted).is_err());
+            assert!(program.cameras(encoder_pick::MAC, &wanted).is_err());
+            began.elapsed()
+        });
     }
 
     #[test]

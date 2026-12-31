@@ -19,8 +19,6 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, PrepDoc, TierPrefs, UiPreferences, WebLibrary};
-use neue_core::sync::sync::{self, ConflictRule};
-use neue_core::sync::sync_merges;
 use neue_profile::names::Names;
 use neue_profile::together::{self, Together};
 use neue_profile::{DataRoot, Refusal};
@@ -545,8 +543,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
         left = rest;
         let written =
             some.iter().filter(|(name, _, out)| !out && in_the_way(root, name, system.windows, system.names).is_none());
-        let written: Vec<_> =
-            written.map(|(name, data, _)| (*name, as_restored(root, name, data).into_owned())).collect();
+        let written: Vec<_> = written.map(|(name, data, _)| (*name, as_restored(name, data).into_owned())).collect();
         together.ahead(written);
         for (name, data, out) in some {
             if done.full {
@@ -558,7 +555,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
             } else if *out {
                 done.refused(name, false);
             } else {
-                match (system.puts)(&mut together, name, &as_restored(root, name, data)) {
+                match (system.puts)(&mut together, name, &as_restored(name, data)) {
                     Ok(()) => {
                         system.names.made(name);
                         done.files += 1;
@@ -574,21 +571,8 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
 }
 
 /// The bytes the entry `name` of a backup is put back with: a campaign's as they are.
-fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
-    if paths::route(name) == paths::Route::AiCampaign {
-        return Cow::Borrowed(data);
-    }
-    with_goals(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
-}
-
-/// A deck's goals with what is there now: what the person put aside since the backup stays aside, and what was tried and found since is not
-/// forgotten. None for every other file, and where one of the two does not read.
-fn with_goals(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
-    if sync::rule(name) != ConflictRule::Goals {
-        return None;
-    }
-    let now = root.read(name).ok()?;
-    sync_merges::goals(text(&now)?, text(data)?).ok()?.map(String::into_bytes)
+fn as_restored<'a>(name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
+    if paths::route(name) == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) }
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
@@ -1153,8 +1137,6 @@ mod tests {
             ("ai/swarm/c2/campaign.json", "{\"id\":\"c2\"}"),
             // No campaign: what its gates said of a deck, and what the person kept by hand.
             ("ai/swarm/gates-d1/gates.jsonl", "{\"n\":3}\n"),
-            // Which chapters of its guide the study wrote: without it each would pass for the person's own.
-            ("ai/swarm/gates-d1/taught.json", "[]"),
             ("ai/swarm/hand-d1/journal.jsonl", "{\"n\":4}\n"),
         ];
         for (name, text) in kept.iter().chain(&[("ai/swarm/c1/drafts/d.json", "{}"), ("ai/swarm/desk-id", "desk-1")]) {

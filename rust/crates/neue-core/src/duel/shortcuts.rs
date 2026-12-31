@@ -310,7 +310,7 @@ impl Shortcuts {
                 }
                 _ => {
                     let among = legal.iter().map(|o| o.label.clone()).collect();
-                    let ask = Decision::Option { among, effect: None, by: None };
+                    let ask = Decision::Option { among, effect: None };
                     let a = chooser.choose(&ask);
                     if !fx_engine::legal(&ask, &a) {
                         return ShortcutResult::cancelled();

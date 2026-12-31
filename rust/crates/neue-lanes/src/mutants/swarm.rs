@@ -346,8 +346,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-campaign",
         file: PATHS,
-        from: r#"["campaign.json", "log.jsonl", "journal.jsonl", "gates.jsonl", TAUGHT]"#,
-        to: r#"["campaign.json", "log.jsonl", "gates.jsonl", TAUGHT]"#,
+        from: r#"["campaign.json", "log.jsonl", "journal.jsonl", "gates.jsonl"]"#,
+        to: r#"["campaign.json", "log.jsonl", "gates.jsonl"]"#,
         what: "a backup without the journal",
     },
     Mutant {
