@@ -18,6 +18,7 @@ systems; it cannot see what is not a seam, which each of these was.
 | `neue-pages/src/present/stand.rs` `Stands::forget` | None: Compose draws again by itself | A card's picture changed, and Present's slides show the old one until something of the presentation is edited. Tried: ten slides of ten | Gap 2 |
 | `neue-core/src/layout/deck_zoom.rs` `approach` | `DeckColumn.kt`, `ZoomGlide` | The wheel sizes the deck in jumps, where Kotlin's glides | Gap 3 |
 | `neue-ai/src/crews/seat.rs` `CrewSeat` | `DuelMatches.kt`, `players` | A seat of Ai vs Ai is no task of a crew: not in the crew's log nor `desk_runs`, in no lane. The match plays the same | Gap 4 |
+| `neue-core/src/input/desk_touch.rs` `LABEL_LINGER_MS` | `Overlays.android.kt`, `PlatformTip` | On a phone or a tablet a finger held on a control names it no more: Kotlin shows the control's tip clear of the finger, the lift then clicks nothing, and the words stay a second and a half. `start/unnamed.txt:601` says Rust's half is in `neue-android`; there is none | Gap 5, by reading: no device here |
 
 Nothing here is mended: who does each is the lead's to say.
 
@@ -62,20 +63,18 @@ asks for two of them.
 
 ## 4. The other way round
 
-What Kotlin does of its own accord, and where ours does it. All found but the last two.
+[What the app does by itself](../start/by-itself.md) has it already, for the app as a whole, with the test that holds each. It leaves out by its own word what
+belongs to a page, and gap 1 stood there. So here the pages were read: 309 effects of Compose's (`LaunchedEffect`, `DisposableEffect`, `SideEffect`) in `neue`, `table` and
+the desk's own half that do more than move a focus or a list. Read by their line, and looked for in Rust where they do something by themselves and it could not be seen at once that
+ours does. Looked for and found:
 
-| When | Kotlin | Rust |
-| --- | --- | --- |
-| Start | `NeueEffects`: a deck to open with, regions over the pool, every deck a version, a backup for a new version, the setup, a look for an update | `neue-host/src/builder.rs`, `pool.rs`; `library.rs` `sweep_versions`; `backups.rs` `opened`; `start.rs` `offer`; `updates.rs` `check` |
-| Start, with Ai on | Studies, schedules, crews and Heavy Swarm taken up | `study::goes_with_ai`, `ai::crews::goes_with_ai` |
-| Ai turned off | Runs end, the remote's door shuts, Python stops | `ai/hands.rs`, `remote.rs` `shut`, `world::python_off` |
-| An edit | What a cut breaks; Genesys keeps the region TCG | `cuts.rs`; `rules.rs` |
-| A deck copied, a web gone, a game logged | Learning and measures go along; the web's notes go; the opponent's list is kept | `library.rs` `carry`; `webs.rs` `delete`; `prep.rs` `with_opponent_cards` |
-| After a sync | `SyncCenter.reload` | `sync/centre.rs` `reload`, `kept_pages.rs` |
-| After a restore | `BackupCenter.restore` | `backups.rs` `read_back`, `kept_pages.rs` |
-| Rest | Java's memory given back, the search warmed up | Not needed: there is no such runtime |
-| The minute's line in the log | Which faces are live | **Not there**, nobody but a reader of the log would know |
-| Opening | *the pool on screen (…), … ms after the log began* | **Not there**, the same |
+- **The table**: the search's seat woken, its dice, who sits across, watches let go with a change of seat, what waits said on a phone, passes by themselves.
+- **Present**: *Restyled* with its way back, the pointer away while it rests, a show's end told to a take.
+- **The Builder and the rest**: the groups shown over the chat as one is drawn up, the dock after typing, the first words to a finger, the reader's look at sync.
+- **After a sync and a restore**: `SyncCenter.reload` against `centre.rs` `reload`, and `BackupCenter.restore` against `backups.rs` `read_back`, folder by folder.
 
-`NeueKeys` and the shell were not gone through line by line: their keys are held by the lanes `desk-shortcuts` and `desk-menu-bar`, and by `keyboard.rs`. Of
-`OperatorCenter` only the names were read.
+Missing: gap 1, and two lines of the log that a person never sees: which faces are live, in the minute's line, and *the pool on screen*, with how long opening took.
+
+**Constants** say what the linker cannot. 59 of ours are named by nothing but a lane. Most are a table's half or a number written again where it is used. `LABEL_LINGER_MS` was gap 5.
+`PRESS_ECHO_MS` is a row's pressed look, held a moment after a quick tap (Decks, Format, Siding, the reader's margin): whether ours shows a press there
+at all was not looked at.

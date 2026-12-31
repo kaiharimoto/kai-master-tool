@@ -252,4 +252,4 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
     own and reviewer C's `tests/areas.patch` (do not lay that too), and nothing of *Mute*, whose words in `RECORDING.md` come with its code. Against
     C's, two things changed: `lounge/desk.rs` has a row of its own, for it is the lobby and not Ai's, and `VERBS` in `text/complete.rs` is one more
     list that passes a new verb by.
-12. **What nothing in the app calls**: [the list](uncalled.md), made by `tools/rewrite/uncalled.sh`. Four gaps beside the two known, told by message; none is mended.
+12. **What nothing in the app calls**: [the list](uncalled.md), made by `tools/rewrite/uncalled.sh`. Five gaps beside the two known, told by message; none is mended.
