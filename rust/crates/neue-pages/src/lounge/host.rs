@@ -12,7 +12,7 @@
 //! stands for ten seconds before it is written down, so a slip of the life points can be taken back (B211).
 
 mod ai;
-mod kept;
+pub mod kept;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -363,6 +363,7 @@ impl LoungeHost {
             self.change(&LoungeAsk::Drop { id: id.clone(), now: around.now });
             self.away.insert(id, around.now);
         }
+        self.waits_anew(around.now);
     }
 
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
