@@ -641,6 +641,12 @@ impl Host {
         self.companion.is_none() && (shows || rests || reads || renders || duels)
     }
 
+    /// Whether 60 frames a second are enough (`MainActivity`'s `calm`): deep zen drifts slowly and is only looked at, and on a screen of 90 or
+    /// 120 half the work is for a picture nobody can tell apart. A card held up in the hand turns with it, and has all there are.
+    pub fn is_calm(&self) -> bool {
+        self.companion.is_none() && self.app.zen.deep() && !neue_pages::showcase::is_open(&self.app)
+    }
+
     /// The pointer over the window.
     pub fn pointer(&self) -> Pointer {
         if self.companion.is_some() { Pointer::Triangle } else { self.shell.wears(&self.app) }

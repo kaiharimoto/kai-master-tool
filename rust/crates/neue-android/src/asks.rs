@@ -50,7 +50,7 @@ pub mod what {
     pub const PIN: i32 = 8;
     /// The sensors listened to, or let go of: `on` or `off`.
     pub const TILT: i32 = 9;
-    /// How the screen may turn, its bars' ink and whether it stays on ([`crate::handed::Screen::words`]).
+    /// How the screen may turn, its bars' ink, its pace and whether it stays on ([`crate::handed::Screen::words`]).
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;

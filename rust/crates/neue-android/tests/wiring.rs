@@ -614,3 +614,23 @@ fn android_waits_until_all_is_kept() {
     let platform = include_str!("../src/platform.rs");
     assert!(platform.contains("STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST)"), "and it does wait");
 }
+
+/// The four words the screen is asked by are read in the order they are said, and "stays on" is two of them (B1490 added the pace).
+#[test]
+fn the_screens_words_are_read_in_the_order_they_are_said() {
+    let one_line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let said = one_line(include_str!("../src/handed.rs"));
+    assert!(said.contains(r#"format!("{} {bars} {pace} {on}", self.way.key())"#));
+    assert!(said.contains(r#"let pace = if self.calm { "calm" } else { "quick" };"#));
+    assert!(shell().contains("calm: self.host.is_calm(),"));
+    let java = one_line(include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"));
+    for line in [
+        r#"String[] words = asked.split(" ", 4);"#,
+        "turn(words[0]);",
+        r#"boolean paper = "paper".equals(words[1]);"#,
+        r#"window.preferredRefreshRate = "calm".equals(words[2]) ? 60f : 0f;"#,
+        r#"staysOn = "stays on".equals(words[3]);"#,
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+}

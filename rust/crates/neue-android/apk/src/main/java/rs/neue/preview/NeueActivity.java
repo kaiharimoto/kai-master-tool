@@ -620,15 +620,19 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    /** The screen as Rust asks for it ({@code Screen::words}): which way it may turn, its bars' ink, and whether it sleeps. */
+    /** The screen as Rust asks for it ({@code Screen::words}): which way it may turn, its bars' ink, its pace, and whether it sleeps. */
     private void screen(String asked) {
-        String[] words = asked.split(" ", 3);
+        String[] words = asked.split(" ", 4);
         turn(words[0]);
         boolean paper = "paper".equals(words[1]);
         WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         bars.setAppearanceLightStatusBars(paper);
         bars.setAppearanceLightNavigationBars(paper);
-        staysOn = "stays on".equals(words[2]);
+        // Deep zen asks a screen of 90 or 120 frames for 60; 0 is the screen's own pace again.
+        WindowManager.LayoutParams window = getWindow().getAttributes();
+        window.preferredRefreshRate = "calm".equals(words[2]) ? 60f : 0f;
+        getWindow().setAttributes(window);
+        staysOn = "stays on".equals(words[3]);
         if (staysOn) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } else {
