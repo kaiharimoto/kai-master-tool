@@ -1,9 +1,9 @@
-//! Where a number and its proof are read otherwise than Kotlin reads them (B1534): of a calculation only what it worked out. What Kotlin reads
-//! is held by the lane `ai-evidence`.
+//! Where a number and its proof are read otherwise than Kotlin reads them (B1534, B1535): of a calculation only what it worked out, and a share
+//! in words, over what is counted, or with a decimal comma. What Kotlin reads is held by the lane `ai-evidence`.
 
 use neue_core::ai::calc::calc;
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
-use neue_core::ai::evidence::numbers::answer;
+use neue_core::ai::evidence::numbers::{answer, claimed, values};
 
 fn refused(entry: &str, sources: &[Source]) -> bool {
     match evidence::judge(entry, sources, "print", 1, &[], &|_| false) {
@@ -44,4 +44,55 @@ fn of_a_sum_its_answer_alone_is_proved() {
     assert_eq!(answer("hand_odds", "at = 62"), "at = 62", "another tool's words are its own");
     let book = evidence::for_book(&[sum("62 = 62"), odds], &[], &|_| false);
     assert_eq!(book.calculated, ["", " 0.850639 (85.0639%)"], "the guide's book is held to the same");
+}
+
+#[test]
+fn a_share_is_one_however_it_is_written() {
+    for (text, share) in [
+        ("sixty per cent of hands", 0.6),
+        ("Sixty-five percent", 0.65),
+        ("ninety %", 0.9),
+        ("one hundred per cent", 1.0),
+        ("two in three", 2.0 / 3.0),
+        ("Nine out of ten", 0.9),
+        ("nine in 10", 0.9),
+        ("9 in ten", 0.9),
+        ("two hands in three", 2.0 / 3.0),
+        ("9 opening hands out of 10", 0.9),
+        ("nine of ten hands", 0.9),
+        ("9 of 10 hands", 0.9),
+        ("23 of the 31 games", 23.0 / 31.0),
+        ("43,5 %", 0.435),
+        ("in 43,5% of hands", 0.435),
+    ] {
+        let found = claimed(text);
+        let [one] = found.as_slice() else { panic!("{text}: {found:?}") };
+        assert!((one.value - share).abs() < 1e-9, "{text}: {one:?}");
+        assert!(refused(text, &[]), "{text}: nobody computed it");
+        // The app's own words and the person's are read the same way, so what is honest is proved.
+        assert!(values(text, false).iter().any(|v| (v - share).abs() < 1e-9), "{text}");
+        assert!(!refused(text, &[Source::new(evidence::PERSON, "", text)]), "{text}");
+    }
+    let range = claimed("40,5\u{2013}43,5 %");
+    assert_eq!(range.iter().map(|c| (c.value * 1000.0).round()).collect::<Vec<_>>(), [405.0, 435.0]);
+}
+
+#[test]
+fn what_counts_no_share_is_none() {
+    for text in [
+        "It comes back one in two turns.",
+        "Two of three copies are in the deck.",
+        "Keep one in hand and two in the deck.",
+        "A match is the best two of three games.",
+        "Draw one of the two.",
+        "Two in one turn.",
+        "One in one hand.",
+        "One of three choices",
+        "Someone in ten minutes",
+        "Two hands in three games",
+        "Sixty cards, ten of them traps",
+        "It negates one per century",
+    ] {
+        assert_eq!(claimed(text), [], "{text}");
+    }
 }
