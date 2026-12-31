@@ -207,8 +207,11 @@ pub fn went_in(inside: usize, over: usize, wait: usize) -> Option<String> {
         let (were, wait) = if over == 1 { ("was", "waits") } else { ("were", "wait") };
         said += &format!(" {over} more {were} proved and {wait}, for a run puts in {} at most.", proven_alone::MOST);
     }
-    if wait > 0 {
-        said += &format!(" {wait} {} for you.", if wait == 1 { "is" } else { "are" });
+    match wait {
+        0 => {}
+        // One question may hold several entries, so it is not counted as one of them.
+        1 => said += " The rest is for you.",
+        n => said += &format!(" {n} are for you."),
     }
     Some(said)
 }

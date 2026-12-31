@@ -257,6 +257,12 @@ impl Kit {
         self.px(WORD_PAD)
     }
 
+    /// How far a word control's words stand in from its edge.
+    #[must_use]
+    pub fn flush_pad(&self) -> i32 {
+        self.pad()
+    }
+
     /// `flushStart()`: a word control that starts a line, its words at the edge.
     pub fn flush_start(&self) -> Modifier {
         Modifier::FlushStart(self.pad())
