@@ -133,10 +133,17 @@ pub(crate) fn turns(app: &App, questions: &[(&str, &str)]) -> usize {
 
 /// What is asked of at once, as this window and a phone show it: the question itself, or a list of them.
 pub(crate) fn shown(app: &App, of: &Of, all: &[&Question]) -> Shown {
+    // What the app proved of the same swarm's is said over it, and is no part of what is answered.
+    let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    let run = all.first().and_then(|q| writes::run(q));
+    let proved = count(run.map_or(0, |run| writes::inside(app, &run, &of.deck)));
+    let over = all.iter().map(|q| writes::over(q)).fold(0_i32, i32::saturating_add);
     if let [q] = all {
-        return ask(app, of, q);
+        return Shown { proved, over, ..ask(app, of, q) };
     }
     Shown {
+        proved,
+        over,
         deck: of.deck.clone(),
         deck_name: of.name.clone(),
         question: None,
@@ -177,6 +184,8 @@ fn ask(app: &App, of: &Of, q: &Question) -> Shown {
         title: writes::called(app, q).unwrap_or_default(),
         too_long: false,
         parts: Vec::new(),
+        proved: 0,
+        over: 0,
     }
 }
 
@@ -281,7 +290,13 @@ pub(crate) fn waiting(app: &App) -> usize {
 
 /// Whether anything was ever asked that the person can still read.
 pub(crate) fn any(app: &App) -> bool {
-    app.held::<Trays>().is_some_and(|trays| !trays.all.is_empty())
+    // What went in by itself is told there too, where nothing was ever asked.
+    !writes::went_in(app).is_empty() || app.held::<Trays>().is_some_and(|trays| !trays.all.is_empty())
+}
+
+/// What there is to read where nothing waits.
+pub(crate) fn to_read(app: &App) -> &'static str {
+    if writes::went_in(app).is_empty() { "What you answered" } else { "What went in by itself, and what you answered" }
 }
 
 /// The tray of `deck`, an empty one where it has none; of what belongs to no deck, for an empty id.

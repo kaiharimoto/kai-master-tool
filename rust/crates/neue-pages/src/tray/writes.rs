@@ -22,6 +22,7 @@ use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
 use neue_core::ai::questions::asking::{self, Ask, Held as Asked};
 use neue_core::ai::questions::chapters;
 use neue_core::ai::questions::reading::{self, Reading};
+use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
@@ -58,6 +59,8 @@ kotlinx_class! {
         "added" => added: Vec<String> = Vec::new(),
         /// What `hand_odds` was asked for them: a no holds for the same question in the app's own words.
         "asked" => asked: Vec<String> = Vec::new(),
+        /// How many of the entries were proven and found no room.
+        "over" => over: i32 = 0,
     }
 }
 
@@ -93,8 +96,20 @@ fn key(w: &CrewWrite) -> String {
 /// The crews' writes, by their conversations.
 type Known = HashMap<String, Rc<Vec<CrewWrite>>>;
 
+/// What the app kept by itself, by the conversations whose crews wrote it.
+type Proved = Rc<Vec<(String, Vec<CrewWrite>)>>;
+
 /// A change read out, and what it is called.
 type Read = (Reading, String);
+
+/// What the app found of a write that it asks about.
+#[derive(Debug, Clone, Default)]
+struct Found {
+    /// What speaks against it, in words.
+    con: Vec<String>,
+    /// How many of its entries were proven and found no room.
+    over: usize,
+}
 
 /// What is judged, and what was: held by the window.
 #[derive(Default)]
@@ -105,7 +120,7 @@ pub(crate) struct Writes {
     judged: HashSet<String>,
     /// The writes judged that found no room in their deck's tray, each as `judged` knows it, with what the app found of it: nothing is judged twice, nor
     /// followed twice by the engine.
-    crowded: HashMap<String, Vec<String>>,
+    crowded: HashMap<String, Found>,
     /// The lines the engine follows now, for the write whose question waits for it.
     follows: Option<(String, CrewWrite, Work<Vec<String>>)>,
     /// The changes read out, and what each is called, by their questions, for one number of the reviews: they are asked for each time the window is
@@ -113,6 +128,8 @@ pub(crate) struct Writes {
     read: RefCell<(u64, HashMap<String, Read>)>,
     /// The crews' writes for the same number, by their conversations.
     all: RefCell<(u64, Known)>,
+    /// What the app kept by itself, for the same number.
+    proved: RefCell<Option<(u64, Proved)>>,
 }
 
 impl Held for Writes {
@@ -150,8 +167,8 @@ pub(crate) fn settle(app: &mut App) -> bool {
         if w.kind == crew_review::PLAYBOOK && begins(app, of, w) {
             return true;
         }
-        if let Some(rest) = goes_in(app, of, w) {
-            asks(app, of, &rest, &[]);
+        if let Some((rest, over)) = goes_in(app, of, w) {
+            asks(app, of, &rest, &Found { con: Vec::new(), over });
         }
     }
     // A write that was judged again and went in by half has a question of its own now, and the one before it is none.
@@ -209,10 +226,11 @@ fn asked_for(app: &App, deck: &str, entry: &str) -> Vec<Proof> {
     all.into_iter().filter(|p| p.entry == entry).flat_map(|p| p.proofs).collect()
 }
 
-/// What of `w` is proven whole kept by the app. The rest of it, which is all of it where nothing is; none where nothing is left to ask.
-fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<CrewWrite> {
+/// What of `w` is proven whole kept by the app. The rest of it, which is all of it where nothing is, and how much of that is proven and found no room;
+/// none where nothing is left to ask.
+fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<(CrewWrite, usize)> {
     let deck = deck_of(&w.resource).to_string();
-    let all = Some(w.clone());
+    let all = Some((w.clone(), 0));
     let Some(list) = learn::deck_of(app, &deck).ok().flatten().filter(|_| w.resource.starts_with("guide:")) else {
         return all;
     };
@@ -246,7 +264,7 @@ fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<CrewWrite> {
     let proofs = |entry: &str| asked_for(app, &deck, entry);
     let parted = proven_alone::guide(w, &proofs, (room, !engine.knows(of)), &here);
     if parted.proven.is_empty() {
-        return all;
+        return Some((w.clone(), parted.over));
     }
     let print = learn::deck_print(app, &deck);
     let words = "the app worked it out again on the deck as it is";
@@ -263,7 +281,8 @@ fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<CrewWrite> {
     });
     // The app is asked for the rest as the review has it now.
     let rest = engine.writes(of).into_iter().find(|k| k.n == w.n && k.pending());
-    rest.filter(|k| !k.added.is_empty() || !k.removed.is_empty() || !k.entries.is_empty())
+    let rest = rest.filter(|k| !k.added.is_empty() || !k.removed.is_empty() || !k.entries.is_empty());
+    rest.map(|rest| (rest, parted.over))
 }
 
 /// The proven entries' records in the deck's ledger, each resting on the one proof that was worked out again (`again`) and on no other: a deck that
@@ -390,7 +409,7 @@ fn place(w: &CrewWrite) -> &'static str {
 }
 
 /// What is left of `w` asked of the person, once, with what the app `found` of it.
-fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
+fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &Found) {
     app.with(|writes: &mut Writes, _| writes.judged.insert(key(w)));
     let deck = deck_of(&w.resource).to_string();
     // A deck that is gone has no tray: what was written of it waits in the review.
@@ -410,6 +429,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         resource: w.resource.clone(),
         added: w.added.clone(),
         asked,
+        over: i32::try_from(found.over).unwrap_or(i32::MAX),
     };
     let Ok(text) = kotlinx::encode(&change, &JSON) else { return };
     let place = place(w);
@@ -423,6 +443,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         why: if kotlin::is_blank(&w.words) { "It did not say.".into() } else { w.words.clone() },
         pro: Vec::new(),
         con: found
+            .con
             .iter()
             .map(|f| super::tray::Point { text: f.clone(), from: "the app".into(), outside: false, at: 0 })
             .collect(),
@@ -444,7 +465,7 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
     if let Ok((was, Asked::Refused(_))) = super::hold(app, &deck, &ask)
         && !asking::room(&was, true)
     {
-        app.with(|writes: &mut Writes, _| writes.crowded.insert(key(w), found.to_vec()));
+        app.with(|writes: &mut Writes, _| writes.crowded.insert(key(w), found.clone()));
     }
 }
 
@@ -520,7 +541,7 @@ fn followed(app: &mut App) -> bool {
     });
     let Some((of, w, came)) = came else { return false };
     let found = if let Came::Found(found) = came { found } else { Vec::new() };
-    asks(app, &of, &w, &found);
+    asks(app, &of, &w, &Found { con: found, over: 0 });
     true
 }
 
@@ -582,6 +603,69 @@ fn read(app: &App, q: &Question) -> Read {
 /// The run a question is one of several of: what one swarm wrote after reading outside the app. None for one that is asked by itself.
 pub(super) fn run(q: &Question) -> Option<String> {
     data(q).filter(|_| !q.outside.is_empty() && q.does.as_ref().is_some_and(|deed| deed.kind == KIND)).map(|d| d.of)
+}
+
+/// How many entries of `q` were proven and wait for want of room.
+pub(super) fn over(q: &Question) -> i32 {
+    data(q).map_or(0, |d| d.over)
+}
+
+/// What the app kept by itself, read once for as long as the reviews are the same.
+fn proved(app: &App) -> Proved {
+    let (Some(engine), Some(held)) = (crews::engine(app).filter(|_| !app.android), app.held::<Writes>()) else {
+        return Rc::default();
+    };
+    let now = engine.reviewed();
+    let mut had = held.proved.borrow_mut();
+    if had.as_ref().is_none_or(|(at, _)| *at != now) {
+        *had = Some((now, Rc::new(engine.proved())));
+    }
+    had.as_ref().map(|(_, all)| all.clone()).unwrap_or_default()
+}
+
+/// How many entries the crew of `run` wrote of `deck` that the app proved, so that they are in.
+pub(super) fn inside(app: &App, run: &str, deck: &str) -> usize {
+    let all = proved(app);
+    let of_run = all.iter().filter(|(of, _)| of == run).flat_map(|(_, all)| all);
+    of_run.filter(|w| deck_of(&w.resource) == deck).map(|w| w.added.len()).sum()
+}
+
+/// The runs of which something went in by itself, each with its deck, the newest first.
+pub(super) fn went_in(app: &App) -> Vec<(String, String)> {
+    let all = proved(app);
+    let mut out: Vec<(i64, String, String)> = Vec::new();
+    for (of, w) in all.iter().flat_map(|(of, all)| all.iter().map(move |w| (of, w))) {
+        let deck = deck_of(&w.resource);
+        match out.iter_mut().find(|(_, run, had)| run == of && had == deck) {
+            Some((at, ..)) => *at = w.at.max(*at),
+            None => out.push((w.at, of.clone(), deck.to_string())),
+        }
+    }
+    out.sort_by_key(|(at, ..)| std::cmp::Reverse(*at));
+    out.into_iter().map(|(_, run, deck)| (run, deck)).collect()
+}
+
+/// **What went in by itself of `run`, taken out again** by the person: those entries and no others, the newest write first. What somebody changed since
+/// stands as it is and is named.
+pub(super) fn takes_out(app: &mut App, run: &str, deck: &str) -> String {
+    let Some(engine) = crews::engine(app).filter(|_| !app.android) else { return AT_THE_DESK.to_string() };
+    let mut all: Vec<CrewWrite> = engine.writes(run);
+    all.retain(|w| proven_alone::proved(w) && deck_of(&w.resource) == deck);
+    all.sort_by_key(|w| std::cmp::Reverse(w.n));
+    let (mut out, mut another, mut failed) = (0, Vec::new(), Vec::new());
+    for w in &all {
+        let there = ai_memory::parse(&read_file(app, w.path.as_str()).unwrap_or_default()).entries;
+        let (stood, gone): (Vec<&String>, Vec<&String>) = w.added.iter().partition(|entry| there.contains(entry));
+        match engine.undo(run, w.n) {
+            Ok(()) => {
+                out += stood.len();
+                another.extend(gone.into_iter().cloned());
+            }
+            Err(why) => failed.push(format!("{}. {why}", first(w))),
+        }
+    }
+    super::read_again(app);
+    telling::went_out(out, &another, &failed)
 }
 
 /// Whether any crew has a task at work now.
