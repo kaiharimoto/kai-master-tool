@@ -15,7 +15,10 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
 - **Whose yes**: `hunt/pages` to points 1 to 6, `Painter::made` (`0f84dacfb8`) among them. And to the foil (`5d6eb068c7`, `fdf066181e`), with a test more that it asked for.
 - **A real window** (X11, under Xvfb, `tools/perf/window_parts.py`) with point 6 in it: 100 turns, none another; only Ai's face is not judged there.
 - **The cards that lean**, 2 ms each: a little less foil, and no more to be had without another picture ([what was tried](painted-in-part.md)).
-- **The wheel over the deck** (50 to 70 ms): looked at, and nothing in it is done twice. **Next**: a card shown full screen (140), or what the lead has.
+- **The wheel over the deck** (50 to 70 ms): looked at, and nothing in it is done twice. **A card shown full screen** by its art alone: 142 ms and 64, with `hunt/pages`' yes, as all of the branch has but the
+  last tests, which are the four it asked for.
+- **`partly.rs` took an hour in a debug build**, the lead's word: now ten seconds, the long plays behind `--ignored long`, and all 17 planted mistakes fall in the short part.
+- **Next**: what the lead has.
 - **Not tried**: a real window on Windows, a Mac or Wayland. A Mac, Android and the Lounge's page are painted whole, as before.
 - `81cccee7f2` does not build one test file by itself (`present_looks`); the commit after it does. They join together.
 

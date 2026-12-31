@@ -616,6 +616,27 @@ mod tests {
         assert!(boxes.expect("in part").iter().all(|one| one.right < 80), "the third never moved");
     }
 
+    /// Each of the two lies over a child of its own, so that neither one's place is painted for the other's sake; and the pointer finds
+    /// the one that is over, which is told last of where it stands.
+    #[test]
+    fn one_child_over_another_and_then_a_second_over_a_third_are_both_painted_and_told_last() {
+        let over = Rc::new(Cell::new(Some(0)));
+        let chosen = Rc::clone(&over);
+        let heard = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let one = |n: i32, colour: Color| {
+            let heard = Rc::clone(&heard);
+            square(30, filled(colour).stands(move |_, _| heard.borrow_mut().push(n)))
+        };
+        let node = Node::place(
+            vec![(0, 0), (15, 15), (70, 0), (85, 15)],
+            vec![one(0, Color::RED), one(1, Color::BLUE), one(2, Color::GREEN), one(3, Color::YELLOW)],
+        )
+        .with(Modifier::Over(Over(Rc::new(move |_| chosen.get()), 0)));
+        let (boxes, same) = after(&node, None, || over.set(Some(2)));
+        assert!(same && boxes.is_some());
+        assert_eq!(*heard.borrow(), [1, 2, 3, 0, 0, 1, 3, 2]);
+    }
+
     #[test]
     fn a_layer_that_moves_is_painted_where_it_was_and_where_it_is() {
         let by = Rc::new(Cell::new(0.0));
