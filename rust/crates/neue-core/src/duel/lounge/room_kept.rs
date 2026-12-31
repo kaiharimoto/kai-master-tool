@@ -105,6 +105,19 @@ const SEAL: &str = "neue-room-1";
 /// A key's length, and a seal's.
 pub const KEY: usize = 32;
 
+/// The keys in `kept`, the newest first; what is none is passed over.
+#[must_use]
+pub fn keys(kept: &str) -> Vec<[u8; KEY]> {
+    let key = |words: &str| unhex(words)?.try_into().ok();
+    kept.split(' ').filter_map(key).collect()
+}
+
+/// Keys as they are kept, for [`keys`] to read.
+#[must_use]
+pub fn keys_text(keys: &[[u8; KEY]]) -> String {
+    keys.iter().map(|key| hex(key)).collect::<Vec<_>>().join(" ")
+}
+
 fn made(key: &[u8; KEY], what: &str) -> Vec<u8> {
     hmac_sha256(key, what.as_bytes())
 }

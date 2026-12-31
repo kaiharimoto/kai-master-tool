@@ -1015,3 +1015,28 @@ fn an_evening_from_table_to_table_shows_no_card_that_was_not_shown() {
     assert!(t.entries() >= own.min(1), "one's own duel stands");
     tries(&mut t, "back across from Ai", 13);
 }
+
+/// What the rooms' files are sealed with is of one opening of the Lounge, and is gone as it closes; what an app that crashed left is
+/// kept until nothing needs it.
+#[test]
+fn the_rooms_key_goes_with_the_lounge() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets.clone());
+    let opens = |t: &mut Table| {
+        t.window.hands.app.with(|center: &mut Center, app| center.open(app));
+        secrets.get(center::ROOMS).expect("one while it is open")
+    };
+    let closes = |t: &mut Table| t.window.hands.app.with(|center: &mut Center, app| center.close(app));
+    let first = opens(&mut t);
+    closes(&mut t);
+    assert_eq!(secrets.get(center::ROOMS), None);
+    let second = opens(&mut t);
+    assert!(first != second && first.len() == 64 && second.len() == 64);
+    closes(&mut t);
+    // Left by an app that crashed with nothing on: a new one alone is kept.
+    secrets.put(center::ROOMS, &first).unwrap();
+    let third = opens(&mut t);
+    assert!(!third.contains(&first) && third.len() == 64, "{}", third.len());
+}

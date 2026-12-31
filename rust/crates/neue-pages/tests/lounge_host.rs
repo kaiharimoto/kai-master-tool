@@ -23,6 +23,7 @@ use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::duel::view::ViewCard;
 use neue_core::model::deck::Deck;
+use neue_pages::lounge::host::kept::Keeps;
 use neue_pages::lounge::host::{Around, HOST, LoungeHost, Rules};
 use neue_parity::hurt::{self, Dice};
 use neue_profile::DataRoot;
@@ -62,6 +63,8 @@ struct Lounge {
     /// Another number for other rules, and how many decks were held to them.
     mark: u64,
     checked: Cell<usize>,
+    /// What its rooms are sealed with.
+    key: [u8; 32],
     _dir: tempfile::TempDir,
     root: DataRoot,
 }
@@ -88,6 +91,7 @@ impl Lounge {
             unread: false,
             mark: 0,
             checked: Cell::new(0),
+            key: [5; 32],
             _dir: dir,
             root,
         }
@@ -1702,20 +1706,25 @@ fn rooms_dealt_at_once_have_a_duel_of_their_own_each() {
 
 // ---- a crash
 
-const ROOMS: [u8; 32] = [5; 32];
+/// The newest key and those of before; the host's clock is two hours ahead.
+fn keeps(keys: &[[u8; 32]]) -> Keeps {
+    Keeps { key: keys[0], older: keys[1..].to_vec(), away: None, zone: |_| 2 * 3_600_000 }
+}
 
 impl Lounge {
     /// A Lounge that keeps its rooms, as the app's own does.
     fn kept() -> Self {
         let mut l = Lounge::new();
-        l.host.keeps_rooms(ROOMS, None);
+        l.host.keeps_rooms(keeps(&[l.key]));
         l
     }
 
     /// The app ends in the middle of whatever is on, and the Lounge is opened `later` ms after: what the person is told.
-    fn crashes(&mut self, later: i64, key: [u8; 32]) -> Vec<String> {
+    fn crashes(&mut self, later: i64) -> Vec<String> {
+        let older = self.key;
+        self.key = [older[0] + 1; 32];
         self.host = LoungeHost::new(Some(self.root.clone()), chance);
-        self.host.keeps_rooms(key, None);
+        self.host.keeps_rooms(keeps(&[self.key, older]));
         self.now.set(self.now.get() + later);
         self.heard.clear();
         self.unread = true;
@@ -1754,7 +1763,7 @@ fn a_duel_goes_on_after_a_crash_for_whoever_sat_there() {
         assert!(!held.contains(&hidden), "{hidden} is in {file}");
     }
 
-    let told = l.crashes(60_000, ROOMS);
+    let told = l.crashes(60_000);
     assert!(matches!(&told[..], [one] if one.contains("Locals goes on where it was last kept")), "{told:?}");
     assert_eq!((l.room(), l.game().cursor, table_of(l.game())), (room.clone(), was.cursor, table_of(&was)));
     assert!(l.host.lounge.members.iter().all(|m| !m.online), "nobody is there yet");
@@ -1774,8 +1783,10 @@ fn a_duel_goes_on_after_a_crash_for_whoever_sat_there() {
     l.back(KIM, "Kim", Some(&tokens[&KIM]));
     assert!(l.host.lounge.rooms[0].barred(&l.host.lounge.members.iter().find(|m| m.nick == "Kim").unwrap().id));
 
-    // Ash comes back by their token and nothing else: to their seat, their hand, and not the other's.
-    l.back(ASH, "", Some(&tokens[&ASH]));
+    // Ash comes back by their token and nothing else: to their seat, their hand, and not the other's. They are told since when.
+    l.say(ASH, &hi("", Some(&tokens[&ASH])));
+    let heard = format!("{:?}", l.took(ASH));
+    assert!(heard.contains("as it was last kept, at 00:13 by the host's clock"), "{heard}");
     l.back(MIRA, "", Some(&tokens[&MIRA]));
     l.say(ASH, &LoungeWire::Say(Say { text: "back".into() }));
     let seats: Vec<bool> =
@@ -1805,8 +1816,8 @@ fn a_seat_waits_a_quarter_of_an_hour_after_a_crash() {
     l.opens();
     let was = table_of(l.game());
     let ash = l.tokens[&ASH].clone();
-    l.crashes(1_000, ROOMS);
-    l.crashes(1_000, ROOMS);
+    l.crashes(1_000);
+    l.crashes(1_000);
     assert_eq!(table_of(l.game()), was);
     l.wait(14 * 60);
     assert!(l.host.lounge.rooms[0].seats.iter().all(|s| s.member.is_some()), "{:?}", l.host.lounge.rooms[0].seats);
@@ -1814,6 +1825,49 @@ fn a_seat_waits_a_quarter_of_an_hour_after_a_crash() {
     l.wait(2 * 60);
     let seats = &l.host.lounge.rooms[0].seats;
     assert!(seats[0].member.is_some() && seats[1].empty(), "{seats:?}");
+}
+
+/// A computer that sleeps after a crash lets nobody back meanwhile: its seats wait as long again, for whoever is not back yet.
+#[test]
+fn a_sleep_after_a_crash_begins_the_quarter_of_an_hour_anew() {
+    let mut l = Lounge::kept();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let ash = l.tokens[&ASH].clone();
+    l.crashes(1_000);
+    l.wait(60);
+    l.back(ASH, "", Some(&ash));
+    l.with(|host, around| host.gone(ASH, around));
+    let sits = |l: &Lounge| [0, 1].map(|at| l.host.lounge.rooms[0].seats[at].member.is_some());
+    l.now.set(l.now.get() + 60 * 60_000);
+    l.wait(60);
+    assert_eq!(sits(&l), [true, true]);
+    l.wait(5 * 60);
+    assert_eq!(sits(&l), [false, true], "who was back since has the usual three minutes");
+    l.wait(8 * 60);
+    assert_eq!(sits(&l), [false, true]);
+    l.wait(3 * 60);
+    assert!(l.host.lounge.rooms.is_empty() || sits(&l) == [false, false]);
+}
+
+/// The key is of one opening: what was found is sealed anew, and then the one of before is done with; a file of an earlier opening,
+/// put back, makes no room stand.
+#[test]
+fn a_rooms_file_of_an_earlier_opening_opens_no_more() {
+    let mut l = Lounge::kept();
+    let decks = l.table();
+    l.deals(&decks);
+    let file = l.files().pop().unwrap();
+    let first = l.root.read(&file).unwrap();
+    l.crashes(1_000);
+    let second = l.root.read(&file).unwrap();
+    assert!(l.host.older_keys_are_done() && !l.host.older_keys_are_done(), "once");
+    assert!(first != second && l.host.lounge.rooms.len() == 1);
+    // The app ends again: what is there is sealed with the newer.
+    l.root.write(&file, &first).unwrap();
+    assert!(matches!(&l.crashes(1_000)[..], [one] if one.contains("cannot be read")));
+    assert!(l.host.lounge.rooms.is_empty());
 }
 
 /// What is not gone on with is not lost: an old room's duel is among the replays, and one that had just ended is written down once.
@@ -1826,7 +1880,7 @@ fn a_room_that_is_too_old_is_a_replay_and_an_end_is_written_down() {
     l.does(ASH, vec![life(0, 0)]);
     assert!(l.host.results.is_empty(), "an end stands a while first");
     let id = l.game().header.id.clone();
-    let told = l.crashes(13 * 60 * 60_000, ROOMS);
+    let told = l.crashes(13 * 60 * 60_000);
     assert!(matches!(&told[..], [one] if one.contains("among your replays")), "{told:?}");
     assert!(l.host.lounge.rooms.is_empty() && l.files().is_empty());
     assert_eq!((l.host.kept.len(), l.host.results.len()), (1, 1));
@@ -1838,10 +1892,10 @@ fn a_room_that_is_too_old_is_a_replay_and_an_end_is_written_down() {
     l.deals(&decks);
     l.opens();
     l.does(ASH, vec![life(0, 0)]);
-    l.crashes(1_000, ROOMS);
+    l.crashes(1_000);
     l.wait(30);
     assert_eq!(l.host.results.len(), 1);
-    l.crashes(1_000, ROOMS);
+    l.crashes(1_000);
     l.wait(30);
     assert_eq!(l.host.results.len(), 0);
 }
@@ -1860,7 +1914,9 @@ fn a_match_goes_on_after_a_crash_between_its_games() {
     let score = l.host.lounge.rooms[0].score.clone().unwrap();
     assert!(score.siding && l.host.duel(&room).is_none());
     let tokens = l.tokens.clone();
-    l.crashes(1_000, ROOMS);
+    let (file, was) = (l.files().pop().unwrap(), l.key);
+    let kept = l.root.read(&file).unwrap();
+    l.crashes(1_000);
     assert_eq!(l.host.lounge.rooms[0].score.as_ref(), Some(&score));
     for who in [ASH, MIRA] {
         l.say(who, &hi("", Some(&tokens[&who])));
@@ -1870,6 +1926,12 @@ fn a_match_goes_on_after_a_crash_between_its_games() {
         l.say(who, &LoungeWire::Side(Side { main, extra, side, first: from.choose.then_some(true) }));
     }
     assert_eq!(l.game().state.seats[0].lp, 8_000, "the second game is dealt");
+    // One that is too old is let go of, and that is said.
+    l.root.write(&file, &kept).unwrap();
+    l.key = was;
+    let told = l.crashes(13 * 60 * 60_000);
+    assert!(matches!(&told[..], [one] if one.contains("The match in Locals was between two of its games")), "{told:?}");
+    assert!(l.host.lounge.rooms.is_empty() && l.files().is_empty());
 }
 
 /// A file sealed with another key, or cut short, is left as it is and said; a room of now is kept beside it.
@@ -1880,7 +1942,8 @@ fn a_rooms_file_that_does_not_read_is_left_alone() {
     l.deals(&decks);
     let file = l.files().pop().unwrap();
     let was = l.root.read(&file).unwrap();
-    let told = l.crashes(1_000, [6; 32]);
+    l.key = [90; 32];
+    let told = l.crashes(1_000);
     assert!(matches!(&told[..], [one] if one.contains("cannot be read")), "{told:?}");
     assert!(l.host.lounge.rooms.is_empty());
     l.tokens.clear();
@@ -1899,5 +1962,5 @@ fn a_lounge_that_is_closed_leaves_no_rooms_file() {
     assert_eq!(l.files().len(), 1);
     l.with(LoungeHost::close);
     assert_eq!((l.files(), l.host.kept.len()), (Vec::new(), 1));
-    assert!(l.crashes(1_000, ROOMS).is_empty() && l.host.lounge.rooms.is_empty());
+    assert!(l.crashes(1_000).is_empty() && l.host.lounge.rooms.is_empty());
 }

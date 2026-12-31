@@ -159,3 +159,12 @@ fn what_cannot_be_gone_on_with_does_not_stand_again() {
     let l = room_kept::again(&l, &other, &all, 1).unwrap();
     assert_eq!((l.members.len(), &l.rooms[1].seats), (2, &vec![Seat::default(), Seat::default()]));
 }
+
+#[test]
+fn keys_are_read_as_they_were_kept_and_what_is_none_is_passed_over() {
+    let some = [[1; KEY], [0xf0; KEY]];
+    let kept = room_kept::keys_text(&some);
+    assert_eq!(room_kept::keys(&kept), some);
+    assert_eq!(room_kept::keys(&format!("no {} 01 {kept}x", "g".repeat(64))), [some[0]]);
+    assert!(room_kept::keys("").is_empty());
+}
