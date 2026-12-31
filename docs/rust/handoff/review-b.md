@@ -202,5 +202,7 @@
   the page at `c95d50ad27`) has a yes; the first had a whole take unjudged for one failure. A take's clock begins after the count-in, some 3.3 s after `startedAt`; laid so, sound stops as the driver
   fails, and the tenths a second or more from any failure can be judged (two takes of 16 can, and hold). Not shown on 16 by any run: sound that comes back after the
   phone's own microphone switch.
+- **`hunt/platform` again**: yes to B1502 (`c3a99d4fd4`), the two mends on B1476 (`8ac5e68b70`, `b092dac73d`) and the tests of `neue-runs` (`b31126b7a5`),
+  run at the last of them: all of `neue-runs`, the library of `neue-store`, clippy.
 - **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
