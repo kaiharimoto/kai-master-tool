@@ -4,7 +4,9 @@
   1. **Done, for after the switch, each with a reader's yes**: B1475 (`2137ec4a98` and `f50505dac6`), B1476 (`59e99c2cf4`, `8ac5e68b70`, `b092dac73d`) and B1502
      (`c3a99d4fd4`, whose own words say B1497). Reviewer B read them.
   2. **Done, tests alone**: mistakes planted in every file of `neue-store` (3,302), `neue-net` (2,933), `neue-runs` (937) and `neue-host` (1,222), and a test for
-     each that mattered. Read by A (`neue-store`) and B (`neue-net`, `8b3b980eb8`; `neue-runs`, `b31126b7a5`); `neue-host`'s (`3cce4867be`) nobody has read yet.
+     each that mattered. Read by A (`neue-store`), B (`neue-net`, `8b3b980eb8`; `neue-runs`, `b31126b7a5`) and C (`neue-host`, `3cce4867be`). Then `neue-operator`
+     (3,292; `2ef789125e`) and the operator's rules in `neue-core` (1,707: the lanes notice all that matter, so nothing was added). For the lead's next batch after
+     the joined tree: `3cce4867be`, `2ef789125e`, and **B1517** (`3d55a9a312`, laid out in `2dd72ee43c`), read by release-prep/security.
   3. **Done, to join last of all**, once no Kotlin app syncs: the merge of a sync, with reviewer A's yes to its [design](#the-merge-of-a-sync-its-design) and to its
      commits: `303348e1b2`, `8466ba9642`, `2631037241`, `94851d6786`, `140b4104af`, `3e8019f9f6`, and its plays' tool, `c89ee71cf8`.
   4. **The two are kept apart** but for one line: `3cce4867be` also moves a comment over `peer_names` in `sync_engine.rs`. Joined before the merge, leave that line out.
@@ -15,8 +17,10 @@
   7. **Not run**: anything of this on Windows or a Mac; Kotlin's engine as one of the devices of a mixed play (it and the older Rust one end 32,200 plays alike).
   8. **Seen, and left**: a Java runtime's own crash report is dated 1970 in the journal, in both apps, since its time is asked once the file is gone
      (`adopt_reports`, `adoptReports`). The Rust app hands in no place to look for one, so nothing of it is met there.
-  9. **In hand**: nothing. Nothing here waits for a machine, a key or an account, and what is pushed builds and passes its crates' tests.
-  10. **Next step for whoever comes after**: a reader for `3cce4867be`; then the same planting in `neue-operator` and `neue-ai`, which this page has not tried so.
+  9. **In hand**: nothing. Nothing here waits for a machine, a key or an account, and what is pushed builds and passes its crates' tests. The report's date in 8 is
+     B1504, open in Kotlin alone.
+  10. **Next step for whoever comes after**: `tools/mistakes/pages.py` on `neue-ai`, which this page has not tried so. Tests that mostly wait are asked twenty at a
+     time instead of four: the number in its thread pool.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
