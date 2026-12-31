@@ -635,7 +635,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Reply {
     if tool_spec::bool(i, "run") == Some(true) {
         return run_first(desk, &book, asks, unit.is_some());
     }
-    put(desk.app, desk.caller, asks, (&stored, &book), &[], unit).into()
+    put(desk.app, desk.caller, &asks, (&stored, &book), &[], unit).into()
 }
 
 /// What became the person's own word by their yes, and says another thing by this write, is Ai's account of them again, and they are asked anew.
@@ -661,14 +661,14 @@ fn reworded(app: &App, asks: &Asks, book: &Playbook, out: &mut playbook_edits::O
 fn put(
     app: &mut App,
     caller: &Caller,
-    asks: Asks,
+    asks: &Asks,
     (stored, book): (&Playbook, &Playbook),
     ran: &[Ran],
     unit: Unit<'_>,
 ) -> Said {
     let mut out = asks.done(book, &asks.adds, ran);
-    reworded(app, &asks, book, &mut out)?;
-    let (out, broken) = match held(app, caller, &asks, book, out, (ran, unit.is_some()))? {
+    reworded(app, asks, book, &mut out)?;
+    let (out, broken) = match held(app, caller, asks, book, out, (ran, unit.is_some()))? {
         Ok(held) => held,
         Err(why) => return Ok(Answer::fail(why)),
     };
@@ -693,7 +693,7 @@ fn put(
         [one] => one.clone(),
         _ => format!("Playbook: {} entries written", out.changed.len()),
     };
-    Ok(Answer::ok(said + asked(app, caller, &asks, &out.changed), did))
+    Ok(Answer::ok(said + asked(app, caller, asks, &out.changed), did))
 }
 
 /// What `playbook_write` adds where the person is asked about an account of them it has `changed`.
@@ -818,7 +818,7 @@ fn after_run(app: &mut App, caller: &Caller, mut asks: Asks, print: &str, ran: F
         return Ok(Answer::fail("The playbook changed while they ran: nothing is written \u{2014} send them again."));
     }
     asks.notes.extend(passed.iter().map(words).chain(not));
-    put(app, caller, asks, (&book, &book), &passed, None)
+    put(app, caller, &asks, (&book, &book), &passed, None)
 }
 
 /// Why a call that sides what cannot be played, or tells of an opponent nobody read about, is written in no part.
