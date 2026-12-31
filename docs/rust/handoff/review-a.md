@@ -177,6 +177,8 @@ the deck changed while a lesson is kept.
   `carries_a_report` must come in one commit; 46c7f88325 (the night's report) yes, with three small things asked for after it. Run by me: at 4947e8ab3e neue-core,
   neue-ai, neue-store, neue-net; at f6ab07d837 neue-operator, neue-app and neue-pages' `ai_` files without the pictures. At 1ab7236e2a neue-ai whole, `crews_law` and `answers`.
   All green but `ai_skills`, which falls once in ten: its `read` waits for the skill's text and not for its versions.
+  **Two fall at 1ab7236e2a**, told: `whatever_names_a_file_of_ais_is_held_above` (neue-core) wants fourteen rows for the pieces laid there, red every time; and
+  `whoever_comes_to_the_amount_is_the_last_that_is_asked` (neue-ai) looks too early, 28 of 60 on a busy machine.
 
 **With its builder**: hunt/platform's merge of a sync, 8466ba9642, for once no Kotlin app syncs. The design has my yes: it begins only when every device's list says it knows it.
 The code waits for three things: `refuse` in `tried` (a file deleted here, changed there and written again as the sync runs loses its agreement); an older copy of a list in the
