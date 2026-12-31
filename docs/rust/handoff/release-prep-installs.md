@@ -391,3 +391,11 @@ one nobody opened, and back, in `rust-switch-trial.yml`; and the mouse on a Mac 
   another user owns) the installer is opened as before; so on Linux. Android is as it was.
 - Held: neue-app's `launch` tests (the very script, on each system), neue-host's `system` (it closes for the script, stays for the hand, stays where nothing starts), neue-pages' `keeping`.
 - **Driven**: `update-walk.py` presses *Update* and *Install* with the mouse on Windows and the Macs, over the preview's packages (ad2d8d30b5). Here on Linux both presses landed and the download began; the rest is Windows' and the Mac's to say.
+
+**A copy that nobody opened in the week**, read platform by platform. What an app finds at its first start is the folder alone, never which installer ran, so 2.0.0 over a 1.90.n that was never opened does what 2.0.0 does over the Kotlin
+app: it copies first, and says that it is the new Neue. Over a 1.90.n that was opened it makes no second copy; where the Kotlin app was used in between, it does.
+
+- *Windows*: one Rust installer over another was never run with the app's own, whose parts keep their ids; `-Next` in the switch trial runs it, there and back.
+- *A Mac*: the bundle is put in place whole. *Linux*: the package of one name. Neither asks what was there.
+- *Android*: 1.5.n, 1.90.n and 2.0.0 have the codes 1105nn, 1190nn and 120000, one key and one id, so each goes over the last, and none back.
+- *Whoever is offered it*: 2.0.0 stands on both of the Kotlin app's tracks, which 1.90.n asks too. 1.90.n itself stands on none, so no app is offered it.
