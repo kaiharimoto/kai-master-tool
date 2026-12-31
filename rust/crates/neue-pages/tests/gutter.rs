@@ -90,3 +90,19 @@ fn a_finger_has_none_and_a_list_with_no_way_to_go_has_none() {
     w.point(at);
     assert_ne!(caption(&w).as_deref(), Some("Scroll"));
 }
+
+/// The wheel turns the pool's cards with the pointer on their edge as beside it.
+#[test]
+fn the_wheel_turns_the_pool_from_its_edge_too() {
+    use neue_pages::desk::{Wheel, WheelSystem};
+    for dp in [30.0, 3.0] {
+        let mut w = Window::over(Form::Desk, (1366, 768), 1.0, PageId::Builder);
+        w.hands.app.builder.prefs.pool_columns = 1;
+        w.hands.lay_out();
+        let at = edge(&w, POOL_WHEEL, dp);
+        w.point(at);
+        let was = w.hands.app.builder.pool_scroll;
+        w.hands.dispatch(Input::Wheel(Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 1.0 }));
+        assert_ne!(w.hands.app.builder.pool_scroll, was, "{dp} dp in");
+    }
+}

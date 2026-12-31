@@ -632,6 +632,9 @@ impl Shell {
             let pixels = wheel.pixels(tall.round() as i32, drawn.density);
             return Outcome { redraw: scroll(app, drawn, list, pixels), ..Outcome::taken() };
         }
+        if let Some(turned) = self.hands.pointer.and_then(|at| gutter::turned(app, drawn, at, wheel)) {
+            return turned;
+        }
         if app.covered() {
             return Outcome::taken();
         }
