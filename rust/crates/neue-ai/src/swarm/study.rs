@@ -311,6 +311,14 @@ impl Swarms {
         Ok(left)
     }
 
+    /// What a unit is told, and the rules of its deck.
+    fn with_rules(&self, of: &Runs<'_>) -> String {
+        match self.0.home.rules_told(of.deck) {
+            told if told.is_empty() => of.brief.to_string(),
+            told => format!("{}\n\n{told}", of.brief),
+        }
+    }
+
     /// `runUnit(…)`: waited for to its end; the draft is left open for the caller to judge.
     pub(super) fn run_unit(&self, of: &Runs<'_>, stop: &Stop) -> Result<UnitRan, Cut> {
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
@@ -358,10 +366,7 @@ impl Swarms {
         }
         // No claim to write: its writes are its own draft's, so units on one deck never wait for each other; the playbook is
         // claimed only by the Keep, briefly, as it writes.
-        let brief = match self.0.home.rules_told(of.deck) {
-            told if told.is_empty() => of.brief.to_string(),
-            told => format!("{}\n\n{told}", of.brief),
-        };
+        let brief = self.with_rules(of);
         let spawned = crews.spawn(&Ask {
             mode: Some(MODE_SWARM),
             connection: Some(of.connection),
