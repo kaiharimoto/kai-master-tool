@@ -192,6 +192,36 @@ fn a_conversation_is_read_back_with_the_memory_tools_alone() {
     assert_eq!(room.traces.recent()[0].mode, "reflect");
 }
 
+/// An answer that was cut off, refused, or broken off to ask for tools that never ran, is never handed on as a whole one; nor are words
+/// written before a tool where nothing came after it (B1520).
+#[test]
+fn a_report_that_is_no_whole_one_says_so() {
+    let room = Room::new();
+    let part = |id: &str| call(id);
+    let cut = |stop: StopReason, parts: Vec<Part>| says(move || finished(stop, parts.clone()));
+    let (half, look) = ("Of the forty cards, the first th", "Let me look at the cards.");
+    let begins =
+        |stop: StopReason, words: &str, also: Vec<Part>| cut(stop, [vec![Part::of_text(words)], also].concat());
+    let job = |rounds| room.with(rounds, |h| h.delegate(AI, "Read.", 5)).expect("not stopped").expect("what it had");
+    let cut_off = "(The helper's answer was cut off; this is what it had.)";
+    let refused = "(The helper's model refused to go on; this is what it had.)";
+    let unreported = "(The helper ended without a report; this is the last it wrote.)";
+    assert_eq!(job(vec![begins(StopReason::MaxTokens, half, vec![])]), format!("{cut_off}\n\n{half}"));
+    assert_eq!(job(vec![begins(StopReason::MaxTokens, look, vec![part("x")])]), format!("{cut_off}\n\n{look}"));
+    assert!(room.ran().is_empty(), "the call it was cut off in is not run");
+    assert_eq!(job(vec![cut(StopReason::MaxTokens, vec![])]), format!("{cut_off}\n\n(Nothing written yet.)"));
+    assert_eq!(job(vec![begins(StopReason::Refusal, "I cannot.", vec![])]), format!("{refused}\n\nI cannot."));
+    let asks = || begins(StopReason::ToolUse, look, vec![part("x")]);
+    assert_eq!(job(vec![asks(), cut(StopReason::End, vec![])]), format!("{unreported}\n\n{look}"));
+    // What it writes after its tools is its report.
+    assert_eq!(job(vec![asks(), answer("Forty cards.")]), "Forty cards.");
+    let opinion = |rounds| room.with(rounds, |h| h.consult(AI, "Side it?", &[], None, &mut 0)).expect("not stopped");
+    let half = opinion(vec![begins(StopReason::MaxTokens, "Side it, unless", vec![])]).expect("what it had");
+    assert!(half.contains(&format!("{cut_off}\n\nSide it, unless")), "{half}");
+    let whole = opinion(vec![answer("Side it.")]).expect("an opinion");
+    assert!(!whole.contains("this is what it had"), "{whole}");
+}
+
 #[test]
 fn an_advisor_is_given_what_it_is_to_read_and_nothing_of_the_conversation() {
     let mut room = Room::new();
@@ -280,10 +310,24 @@ fn an_answers_claims_are_held_to_what_was_looked_up() {
     let cut = room.with(vec![uses("calculate")], |h| h.check(REPLY, &index, false, None)).expect("not stopped");
     assert!(!cut.complete && cut.claims.iter().all(|c| !c.checked) && !cut.claims.is_empty(), "{cut:?}");
     assert_eq!(room.asked().len() - before, CHECKER_STEPS);
-    // One that could not be asked leaves nothing, and is no fault of the answer's.
+    // One that could not be asked says so, and why, and finds no fault with the answer (B1521): at once, or after a look.
     let fails = || BackendEvent::Failed { message: "No.".to_string(), auth: false, retryable: false };
-    let none = room.with(vec![says(fails)], |h| h.check(REPLY, &index, false, None)).expect("not stopped");
-    assert_eq!(none, Checked { claims: Vec::new(), spent: Usage::default(), complete: true });
+    let refuses = || finished(StopReason::Refusal, vec![Part::of_text("I cannot.")]);
+    let line = |rounds| {
+        let found = room.with(rounds, |h| h.check(REPLY, &index, false, None)).expect("not stopped");
+        let check = Check { turn: 1, claims: found.claims, complete: found.complete };
+        assert!(check.wrong().next().is_none());
+        fact_check::summary(&check, fact_check::AGAINST_TEXT)
+    };
+    assert_eq!(line(vec![says(fails)]), "The check could not be made: No.");
+    assert_eq!(line(vec![uses("calculate"), says(fails)]), "The check could not be made: No.");
+    assert_eq!(line(vec![says(refuses)]), "The check could not be made: the model refused to look at it");
+    // Cut off in the middle of what it found, it finished none of it; and one that found nothing to check says nothing.
+    let half = || finished(StopReason::MaxTokens, vec![Part::of_text(&CLAIMS[..90])]);
+    let cut = room.with(vec![says(half)], |h| h.check(REPLY, &index, false, None)).expect("not stopped");
+    assert!(!cut.complete && !cut.claims.is_empty() && cut.claims.iter().all(|c| !c.checked), "{cut:?}");
+    let none = room.with(vec![answer(r#"{"claims":[]}"#)], |h| h.check(REPLY, &index, false, None));
+    assert!(none.is_some_and(|none| none.claims.is_empty() && none.complete));
 }
 
 /// A long reading job is kept within the model's window: the oldest of what it read goes first.
@@ -376,10 +420,11 @@ fn an_answer_is_checked_once_and_a_wrong_one_corrected_after_it() {
         panic!("a word")
     };
     assert!(asked.text.contains("Move nothing on the table"));
-    // Not while something else runs, not for a right one, and nothing at all of a check that found no claim.
+    // Not while something else runs, not for a right one, and of a check that found no claim what it cost alone (B1522).
     assert!(kept(&session, 1, &wrong, false, 9).1.is_none());
     let right = Checked { claims: vec![Claim { verdict: Verdict::Ok, ..wrong.claims[0].clone() }], ..wrong.clone() };
     let (next, corrected) = kept(&session, 1, &right, true, 9);
     assert!(corrected.is_none() && next.checks == [Check { turn: 1, claims: right.claims, complete: true }]);
-    assert_eq!(kept(&session, 1, &Checked { claims: Vec::new(), ..wrong }, true, 9), (session, None));
+    let paid = AiSession { usage: wrong.spent.clone(), ..session.clone() };
+    assert_eq!(kept(&session, 1, &Checked { claims: Vec::new(), ..wrong }, true, 9), (paid, None));
 }

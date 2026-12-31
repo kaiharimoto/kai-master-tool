@@ -397,7 +397,7 @@ impl Run for Desktop {
         };
         let Some(checks) = self.checks.take() else { return Checked::Over };
         let on = on.filter(|s| s.id == checks.session);
-        let Some((found, on)) = found.filter(|found| !found.claims.is_empty()).zip(on) else { return Checked::Over };
+        let Some((found, on)) = found.zip(on) else { return Checked::Over };
         // The run under way alone changes its conversation, and tells of it.
         if let Some(talk) = &self.talk {
             talk.change(|s| *s = helper::kept(s, checks.at, &found, false, now).0);

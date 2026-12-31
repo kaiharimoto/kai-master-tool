@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::card_words::{self, Resolved};
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Context, Part, Role, ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Context, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::ai::check::fact_check::{self, Check, Claim};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::consult_brief::{self, Ref};
@@ -78,7 +78,44 @@ struct Ran {
     said: String,
     failed: Option<String>,
     spent: Usage,
-    out_of_steps: bool,
+    /// Why its last words are no whole answer, where they are not ([`Ending`]).
+    short: Option<&'static str>,
+}
+
+/// How a run of a helper's ends, watched as it goes: what it wrote last may be a note on the way, or the half of an answer.
+#[derive(Default)]
+pub(crate) struct Ending {
+    /// A tool ran since it wrote anything.
+    note: bool,
+}
+
+/// The answer was cut off at the model's length limit, or by the connection.
+const CUT_OFF: &str = "(The helper's answer was cut off; this is what it had.)";
+/// The model would not go on.
+const REFUSED: &str = "(The helper's model refused to go on; this is what it had.)";
+/// It ended with nothing said after its last tool.
+pub(crate) const UNREPORTED: &str = "(The helper ended without a report; this is the last it wrote.)";
+
+impl Ending {
+    /// It wrote something.
+    pub fn wrote(&mut self) {
+        self.note = false;
+    }
+
+    /// A tool ran.
+    pub fn ran(&mut self) {
+        self.note = true;
+    }
+
+    /// It is over: what stands before its last words, where they are no whole answer.
+    pub fn over(&self, stop: StopReason, out_of_steps: bool) -> Option<&'static str> {
+        match stop {
+            _ if out_of_steps => Some(prompt_builder::HELPER_CUT_SHORT),
+            StopReason::MaxTokens | StopReason::Cancelled | StopReason::Error => Some(CUT_OFF),
+            StopReason::Refusal => Some(REFUSED),
+            _ => self.note.then_some(UNREPORTED),
+        }
+    }
 }
 
 /// `call.name.removePrefix("mcp__neue__")`.
@@ -157,7 +194,7 @@ impl Helper<'_> {
         let mut model = Unstopped(&mut counted, self.stop);
         let mut ran = Ran::default();
         let stop = self.stop;
-        let mut had = false;
+        let (mut had, mut ending) = (false, Ending::default());
         let end = agent.run(&mut model, &mut runner, request, &mut |event| {
             trace.event(&event);
             match event {
@@ -165,13 +202,19 @@ impl Helper<'_> {
                     let text = turn.text();
                     if !kotlin::is_blank(&text) {
                         ran.said = text;
+                        ending.wrote();
                     }
                 }
                 AgentEvent::Failed { message, .. } => ran.failed = Some(message),
                 // One that fails is paid for as far as it came.
                 AgentEvent::Round { usage, .. } => ran.spent = ran.spent.plus(&usage),
-                AgentEvent::Done { usage, out_of_steps, .. } => (ran.spent, ran.out_of_steps) = (usage, out_of_steps),
-                AgentEvent::ToolDone(..) => had = enough(),
+                AgentEvent::Done { usage, stop, out_of_steps, .. } => {
+                    (ran.spent, ran.short) = (usage, ending.over(stop, out_of_steps));
+                }
+                AgentEvent::ToolDone(..) => {
+                    ending.ran();
+                    had = enough();
+                }
                 _ => {}
             }
             if had || stop.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
@@ -213,10 +256,10 @@ impl Helper<'_> {
         let ran = self.run(("delegate", steps), &request, &refusal, &mut |_, _| {}, &|| false)?;
         Some(match ran {
             Ran { failed: Some(why), .. } => Err(why),
-            // Stopped at its cap, its last words are a note on the way and not a report: the assistant is told so.
-            Ran { said, out_of_steps: true, .. } => {
+            // Stopped at its cap or cut off, its last words are a note on the way and not a report: the assistant is told so.
+            Ran { said, short: Some(short), .. } if short != UNREPORTED || !said.is_empty() => {
                 let had = if said.is_empty() { "(Nothing written yet.)" } else { &said };
-                Ok(format!("{}\n\n{had}", prompt_builder::HELPER_CUT_SHORT))
+                Ok(format!("{short}\n\n{had}"))
             }
             Ran { said, .. } if said.is_empty() => Err("The helper came back without a report.".to_string()),
             Ran { said, .. } => Ok(said),
@@ -272,6 +315,7 @@ impl Helper<'_> {
         Some(match ran {
             Ran { failed: Some(why), .. } => Err(why),
             Ran { said, .. } if said.is_empty() => Err("The advisor came back without an answer.".to_string()),
+            Ran { said, short: Some(short), .. } => Ok(consult_brief::answer(&format!("{short}\n\n{said}"))),
             Ran { said, .. } => Ok(consult_brief::answer(&said)),
         })
     }
@@ -363,7 +407,13 @@ impl Helper<'_> {
         let (looked, calculated) = heard.into_inner();
         let texts: Vec<String> = cards.into_iter().map(|(_, text)| text).collect();
         let grounded = fact_check::ground(fact_check::parse(&ran.said), &looked, &texts, &calculated);
-        let claims = if ran.out_of_steps {
+        let cut = ran.short.is_some_and(|short| short != UNREPORTED);
+        let refused = (ran.short == Some(REFUSED)).then(|| "the model refused to look at it".to_string());
+        if let Some(why) = ran.failed.or(refused) {
+            // Nothing was found of the answer, right or wrong, and the person is told why.
+            return Some(Checked { claims: vec![fact_check::not_made(&why)], spent: ran.spent, complete: true });
+        }
+        let claims = if cut {
             // What it finished stands, and what it did not reach is listed as unchecked, never as ok and never dropped.
             fact_check::unfinished(reply, grounded)
         } else if grounded.is_empty() {
@@ -371,7 +421,7 @@ impl Helper<'_> {
         } else {
             grounded
         };
-        Some(Checked { claims, spent: ran.spent, complete: !ran.out_of_steps })
+        Some(Checked { claims, spent: ran.spent, complete: !cut })
     }
 }
 
@@ -446,6 +496,8 @@ pub fn kept(
     now: i64,
 ) -> (AiSession, Option<AiSession>) {
     let mut next = session.clone();
+    // Paid for, whatever it found.
+    next.usage = next.usage.plus(&checked.spent);
     if checked.claims.is_empty() {
         return (next, None);
     }
@@ -454,7 +506,6 @@ pub fn kept(
     let wrong = check.wrong().next().is_some();
     let ask = fact_check::correction(&check, session.mode == chat::MODE_DUEL);
     next.checks.push(check);
-    next.usage = next.usage.plus(&checked.spent);
     let corrected = (wrong && correct).then(|| {
         let mut corrected = next.clone();
         corrected.turns.push(ChatTurn::new(Role::User, vec![Part::Context(Context { text: ask })], now));
