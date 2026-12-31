@@ -20,6 +20,7 @@ use neue_core::ai::chat::Part;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::evidence::ledger;
+use neue_core::ai::exam::author_exam;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::playbook::playbook::{self, Confidence, Kind, Play, Playbook, Source};
 use neue_core::json::{self, Element};
@@ -138,6 +139,34 @@ fn a_light_sleep_is_kept_as_its_record_and_each_change_is_the_persons() {
     assert_eq!(bed.sleep.light(deck).expect("another").n, 2);
     let why = bed.sleep.decide(deck, 1, merge.n, true).expect_err("folded in");
     assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
+}
+
+/// The sleeps are listed newest first, whatever else lies in their folder, and each says what the deck's latest exam came to: a
+/// sitting with nothing learned is none.
+#[test]
+fn the_sleeps_are_newest_first_and_say_the_exam_they_began_from() {
+    let (bed, deck) = (bed(), "sleep-deck");
+    bed.book(deck, vec![principle("principle-1", "Go second into floodgates", "chapter 1")]);
+    let first = bed.sleep.light(deck).expect("a sleep");
+    assert_eq!((first.exam_before.as_str(), first.exam_at), ("", 0));
+    let answer = |id: &str, first: bool| {
+        format!(r#"{{"id":"{id}","replay":1,"game":1,"turn":1,"target":["A made-up card"],"first":{first}}}"#)
+    };
+    let sat = |at: i64, control: bool, answers: &[String]| {
+        format!(r#"{{"at":{at},"deckId":"{deck}","control":{control},"answers":[{}]}}"#, answers.join(","))
+    };
+    let runs = [
+        sat(20, false, &[answer("a", true), answer("b", false), answer("c", true)]),
+        sat(10, false, &[answer("a", false)]),
+        sat(30, true, &[answer("a", false)]),
+    ];
+    let files = &bed.brains.files;
+    files.write(&author_exam::path(deck), Some(&format!("[{}]", runs.join(",")))).expect("written");
+    let second = bed.sleep.light(deck).expect("another");
+    assert_eq!((second.exam_before.as_str(), second.exam_at), ("2 of 3 first choices", 20));
+    let copy = sleep::write_record(&sleep::SleepRecord { n: 9, ..first.clone() }).expect("words");
+    files.write(&format!("{}/a copy.txt", sleep::sleeps_path(deck)), Some(&copy)).expect("written");
+    assert_eq!(bed.sleep.sleeps(deck), [second, first]);
 }
 
 /// `ChecksBeforeCardsTest.aSleepIsNeitherMadeNorKept`: before the app has read its cards every item reads as stale.
