@@ -305,9 +305,19 @@ impl Helper<'_> {
         Some(ran.failed.map_or(Ok(()), Err))
     }
 
+    /// The deck `id` as Ai's own tool reads it; none where it does not.
+    fn deck_of(&mut self, id: &str) -> Option<String> {
+        let mut input = Object::default();
+        input.put("deck_id", Element::string(id));
+        let (extra, extra_from) = (None, String::new());
+        let call = ToolUse { id: "deck".to_string(), name: "get_deck".to_string(), input, extra, extra_from };
+        self.runner.run(&call).ok().filter(|got| !got.is_error).map(|got| got.content)
+    }
+
     /// `runChecker(model, connection, reply, table)`: the checker run on `reply`, its \u{201c}ok\u{201d}s held to what it
     /// looked up. `table`: coaching at the duel table, checked against the table, its rules and the app's own search too.
-    pub fn check(&mut self, reply: &str, index: &CardIndex, table: bool) -> Option<Checked> {
+    /// `deck`: the saved deck the conversation is about.
+    pub fn check(&mut self, reply: &str, index: &CardIndex, table: bool, deck: Option<&str>) -> Option<Checked> {
         let cards: Vec<(String, String)> = chat_markdown::cards(reply)
             .iter()
             .filter_map(|name| {
@@ -324,7 +334,10 @@ impl Helper<'_> {
             (fact_check::CHECKER, &fact_check::LOOK)
         };
         let tools = self.tools.iter().filter(|t| look.contains(&t.name.as_str())).cloned().collect();
-        let request = self.request(system, &fact_check::brief(reply, &cards), tools, "low");
+        // Away from the table alone: there a hand is hidden, and the deck's list is not what is asked of.
+        let deck = deck.filter(|_| !table).and_then(|id| self.deck_of(id));
+        let brief = fact_check::brief(reply, &cards) + &deck.as_deref().map(fact_check::deck_words).unwrap_or_default();
+        let request = self.request(system, &brief, tools, "low");
         // What its look-ups said, and, apart, what is a bare number: a calculation's answer is read as one.
         let heard = RefCell::new((Vec::new(), Vec::new()));
         let refusal = |_: &str| {
@@ -349,7 +362,7 @@ impl Helper<'_> {
             &|| false,
         )?;
         let (looked, calculated) = heard.into_inner();
-        let texts: Vec<String> = cards.into_iter().map(|(_, text)| text).collect();
+        let texts: Vec<String> = cards.into_iter().map(|(_, text)| text).chain(deck).collect();
         let grounded = fact_check::ground(fact_check::parse(&ran.said), &looked, &texts, &calculated);
         let claims = if ran.out_of_steps {
             // What it finished stands, and what it did not reach is listed as unchecked, never as ok and never dropped.

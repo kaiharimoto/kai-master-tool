@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::chat::MODE_DUEL;
+use neue_core::ai::check::disputed;
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
 use neue_core::ai::course::replay_library::{self, Entry};
@@ -416,6 +417,12 @@ fn draft(o: &Object) -> Draft {
     }
 }
 
+/// The lines of an entry that did not stand in the one it takes the place of.
+fn new_words(p: &Play, before: Option<&Play>) -> String {
+    let was = before.map(text).unwrap_or_default();
+    text(p).lines().filter(|line| !was.lines().any(|had| had == *line)).collect::<Vec<_>>().join("\n")
+}
+
 /// How entries of one deck are read as the model wrote them.
 struct Reader<'a> {
     app: &'a App,
@@ -511,6 +518,8 @@ struct Asks {
     change: Option<Draft>,
     notes: Vec<String>,
     said_by: Vec<evidence::Source>,
+    /// What the advisor disputes and nothing was run on.
+    disputed: Vec<String>,
     /// What the person said here, with when.
     heard: Vec<(i64, String)>,
 }
@@ -529,6 +538,7 @@ impl Asks {
             change: None,
             notes: Vec::new(),
             said_by,
+            disputed: disputed::open(desk.proof()),
             heard: lint::said_in(desk.proof()),
         };
         let reader = reader(desk, of, book)?;
@@ -845,9 +855,18 @@ fn held(
     }
 }
 
-/// Why nothing of a call is written: a number with nothing behind it, siding that cannot be played or an opponent nobody read about
-/// (B1391, B1393), whoever writes them. A unit's draft is refused for a name that is no card's too, as its gate would, while it can still
-/// be mended.
+/// Why an entry is not written for what it states: a number nothing computed, or a claim the advisor disputes that nothing was run on.
+fn unproved(asks: &Asks, p: &Play, before: Option<&Play>) -> Option<String> {
+    let why = match play_numbers::judge(p, before, &asks.said_by, "", asks.at) {
+        Judged::Refused(why) => why,
+        Judged::Words | Judged::Proved(_) => disputed::refused(&new_words(p, before), &asks.disputed)?,
+    };
+    Some(format!("{}: {why}", p.id))
+}
+
+/// Why nothing of a call is written: a number with nothing behind it, a claim that is disputed, siding that cannot be played or an opponent
+/// nobody read about (B1391, B1393), whoever writes them. A unit's draft is refused for a name that is no card's too, as its gate would,
+/// while it can still be mended.
 fn unheld(
     app: &App,
     asks: &Asks,
@@ -856,12 +875,8 @@ fn unheld(
 ) -> Result<Option<String>, String> {
     // A number in an entry carries its proof, as in the guide; only words that are new are judged.
     let fresh = |p: &&Play| book.entry(&p.id).map(text) != Some(text(p));
-    let mut refused = Vec::new();
-    for p in out.changed.iter().filter_map(|id| out.book.entry(id)).filter(fresh) {
-        if let Judged::Refused(why) = play_numbers::judge(p, book.entry(&p.id), &asks.said_by, "", asks.at) {
-            refused.push(format!("{}: {why}", p.id));
-        }
-    }
+    let new = out.changed.iter().filter_map(|id| out.book.entry(id)).filter(fresh);
+    let refused: Vec<String> = new.filter_map(|p| unproved(asks, p, book.entry(&p.id))).collect();
     if !refused.is_empty() {
         return Ok(Some(format!("Not written \u{2014} {}", refused.join("; "))));
     }
