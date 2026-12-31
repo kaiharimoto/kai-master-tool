@@ -699,3 +699,7 @@ Each point, read in the Rust code. fixtures/parity is Kotlin's still: where ours
 
 Where Kotlin answers otherwise, the lane says so by a function of its own (`operator-tools`, `operator-digest`).
 **Whole parity**: 0 of 71,714 differ at 3f95212111, the first part; for the second, those two lanes alone.
+
+**05:55 UTC**: critic A's yes to 3175e1ae7f, 680b782747, 206a9a8b37 and d63f1d828a, read at 04d84391fb. Its must on 28 (a palette row that changes a setting passed
+round the 30-day law) is mended in the commit before this one: such a row says so (`Command::kais`) and is refused, and `palette_rows` runs every row that says
+nothing and finds no setting moved. Waiting for critic A: 28 with that commit, 24 (4764adf0db), 27 (17b05e7a85).
