@@ -137,8 +137,7 @@ fn of_this<'a>(tray: &'a Tray, of: &'a str) -> impl Iterator<Item = (&'a Questio
 }
 
 /// What came of the yes to `q`, on whatever device it was tried: done, or why not. None before it is.
-#[must_use]
-pub fn tried<'a>(tray: &'a Tray, q: &'a Question) -> Option<&'a Event> {
+pub(super) fn tried<'a>(tray: &'a Tray, q: &'a Question) -> Option<&'a Event> {
     let all: Vec<&Event> = std::iter::once(q).chain(tray.twins(q)).filter_map(Question::became).collect();
     let of = |kind: &str| all.iter().find(|e| e.kind == kind).copied();
     of(DONE).or_else(|| of(FAILED))
