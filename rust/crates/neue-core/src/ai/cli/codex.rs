@@ -248,8 +248,10 @@ impl CodexStream {
             Some("reasoning") if !done => out.push(BackendEvent::Status("Thinking".to_string())),
             Some("mcp_tool_call") if str(item, "server") == Some(MCP_NAME) => {}
             Some("web_search") if began => out.push(seen("web_search", str(item, "query"))),
+            // Under its server's name, so that it passes for no tool of ours or of Codex's own.
             Some("mcp_tool_call") if began => {
-                out.push(seen(str(item, "tool").unwrap_or("tool"), str(item, "server")));
+                let (tool, server) = (str(item, "tool").unwrap_or("tool"), str(item, "server"));
+                out.push(seen(&format!("{}/{tool}", server.unwrap_or_default()), server));
             }
             Some("command_execution") if began => out.push(seen("command", str(item, "command"))),
             Some("error") => out.extend(str(item, "message").map(|m| BackendEvent::Status(take(m, 200)))),
