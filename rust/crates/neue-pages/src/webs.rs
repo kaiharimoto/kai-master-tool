@@ -378,14 +378,15 @@ impl Webs {
         self.edit(app, web, |w| w.moved(deck, index));
     }
 
-    /// `add`: a file's deck saved as a new one and put at the end of the web. Its id.
+    /// `add`: a file's deck saved as a new one, with what its `notes` say of it, and put at the end of the web. Its id. Kotlin drops
+    /// the notes here, and with them where a deck came from.
     ///
     /// # Errors
     ///
     /// The library cannot be written, said in words.
-    pub fn add(&mut self, app: &mut App, web: &str, name: &str, document: &YdkDocument) -> Kept<String> {
+    pub fn add(&mut self, app: &mut App, web: &str, name: &str, document: &YdkDocument, notes: &str) -> Kept<String> {
         let name = if kotlin::is_blank(name) { "Imported deck" } else { name };
-        let id = keep(app, name, &document.deck, document.extended.as_ref(), "")?;
+        let id = keep(app, name, &document.deck, document.extended.as_ref(), notes)?;
         self.edit(app, web, |w| w.with(deck_web::entry_of(&id, false, None)));
         self.reread(app);
         Ok(id)
@@ -399,7 +400,7 @@ impl Webs {
     pub fn add_from_library(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<String> {
         let stored = self.as_kept(app, deck)?;
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
-        let id = self.add(app, web, &stored.entry.name, &document)?;
+        let id = self.add(app, web, &stored.entry.name, &document, &stored.entry.notes)?;
         // Ai's notes on it follow: in a web they are read from the web's own (`onJoined`).
         if app.settings().ai.enabled
             && let Some(of) = self.library.webs.iter().find(|w| w.id == web)
@@ -804,7 +805,7 @@ pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
     }
     let (web, added) = app.with(|webs: &mut Webs, app| {
         let web = webs.library.by_id(Some(into)).map(|w| w.name.clone()).unwrap_or_default();
-        (web, webs.add(app, into, name, document))
+        (web, webs.add(app, into, name, document, ""))
     });
     app.note(match added {
         Ok(_) => format!("Added \u{201c}{name}\u{201d} to {web}"),
