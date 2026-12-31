@@ -79,3 +79,23 @@ A frame the system itself asks for, nothing having changed, paints nothing and h
 - **A buffer that is old**: the same run with two and three buffers in turn, and one that forgets.
 - **Planted mistakes**: a number that says nothing of a face's light, a box a pixel short, an age taken for one less, the paper left out. Each has to be noticed.
 - Time and memory before and after by `weak_machine.rs`, the same table as in [my note](rust-work-r76b.md).
+
+## Point 6 in full: a page laid out again
+
+A row under the pointer, a letter typed, a switch: the page is laid out anew and nearly all of it is what it was. Measured at 3840 by 2160, such a move
+costs 10 to 20 ms, of which laying out is 3 to 6.
+
+1. **The page that was painted is kept until the next is painted**, whole, with what it said. While it stands its `Rc`s stand, so an address says who somebody
+   is. It is let go of with the window's size, the look, the density, a step of Material's ground, and when the system wants memory.
+2. **The two trees are walked together from the top.** Two boxes are the same when everything of them but their children is: their place, ground, clip, layers'
+   answers, words (the same `Rc` from `set.rs`, drawn from the same point), caret, what is chosen, and their painter. Where they are not, what each draws itself is
+   changed, where it was and where it is. Where they have not as many children, or a layer or a fade answers otherwise, all of both is.
+3. **A painter is another each time a page is laid out**, so it says what it was made from (`Painter::made_from(value)`), compared as an answer is. One
+   that does not is changed in its box. Only a card's picture, its foil and the marks on it need to: they are what a page has a hundred of.
+4. **The cards under the pointer** are told by painting them (`Lights::painted`), and a page laid out anew forgets where they were. So
+   the page says where every card stands as it is asked how it stands, and painting tells it nothing more. The order is that of painting, the child that is over the others last.
+5. **What is not the tree's** is as it was: the words by the pointer, the buffers' ages, half of the window, one whole frame at rest.
+
+**How it is proved**: the twins as they are, which lay out again at most turns, with every state of a page (`NEUE_ALL`) once; the same hand over the lists that grow and shrink; and
+planted mistakes in each thing compared, for a field left out of the comparison is what this can go wrong by. **A field added to `Placed` that nobody compares** fails to
+build: the comparison takes the struct apart by name.
