@@ -177,27 +177,38 @@ fn log(sheet: &Sheet<'_>) -> Node {
     let mut figures = vec![kit.figure("Record", &format!("{}-{}{draws}", ended(WIN), ended(LOSS)))];
     let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance));
     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
-    let mut lines = vec![kit.section("Rounds"), Node::row(sheet.px(32.0), Bias::START, figures)];
+    let apart = sheet.px(32.0);
+    let figures =
+        if kit.large() { Node::flow_plain(apart, 0, figures) } else { Node::row(apart, Bias::START, figures) };
+    let mut lines = vec![kit.section("Rounds"), figures];
     let cut = swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance))));
     let mut written: Vec<Node> = cut.into_iter().collect();
     for r in &rounds {
         let round = r.round.unwrap_or(0);
         let who: Vec<&str> =
             [r.opponent_name.as_str(), r.note.as_str()].into_iter().filter(|w| !kotlin::is_blank(w)).collect();
-        let mut cells = vec![
-            kit.label(&format!("R{round}"), true).with(Modifier::Width(sheet.px(36.0))),
-            practice::result(sheet, &r.result),
-            sheet.words(&who.join(" \u{b7} ")).weighted(1.0, true),
-        ];
+        let who = sheet.words(&who.join(" \u{b7} "));
         let call = scored.calls.iter().rev().find(|c| c.event == e.id && c.round == round);
-        cells.extend(call.map(|call| {
+        let said = call.map(|call| {
             let games = if call.before == 1 { "game" } else { "games" };
             let tip = format!(
                 "What the odds said before this round: the match win from the {} {games} logged against them by then",
                 call.before
             );
             kit.label(&format!("said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
-        }));
+        });
+        let mut cells = vec![
+            kit.label(&format!("R{round}"), true).with(Modifier::Width(sheet.px(36.0))),
+            practice::result(sheet, &r.result),
+        ];
+        // What the odds said is under the name where large letters left the name a word's half.
+        if kit.large() {
+            let named = std::iter::once(who).chain(said).collect();
+            cells.push(Node::column(0, Bias::START, named).weighted(1.0, true));
+        } else {
+            cells.push(who.weighted(1.0, true));
+            cells.extend(said);
+        }
         written.push(practice::row(sheet, cells, &r.id, &format!("round {round}")));
     }
     // On a phone the next round stands where it did an hour ago, however many are written.

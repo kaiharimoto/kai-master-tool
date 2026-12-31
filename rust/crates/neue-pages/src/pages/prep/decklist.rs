@@ -144,14 +144,21 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
         Node::column(0, Bias::START, vec![sheet.head(words, hint), sheet.field(name, words, "")])
     };
     let who = vec![
-        field("Your name", Some("as on your ID"), NAME).weighted(1.0, true),
-        field("CARD GAME ID", None, GAME_ID).weighted(1.0, true),
-        field("Country", None, COUNTRY).weighted(0.6, true),
+        (field("Your name", Some("as on your ID"), NAME), 1.0),
+        (field("CARD GAME ID", None, GAME_ID), 1.0),
+        (field("Country", None, COUNTRY), 0.6),
     ];
     let intro = "Our own sheet with every field a KDE-US decklist asks for, printed before the event: there are no \
                  printers there. Names are written out in full; an abbreviation on a list is a Deck Error waiting to \
                  happen.";
-    let mut lines = vec![sheet.quiet(intro), Node::row(sheet.px(12.0), Bias::START, who).with(Modifier::FillMaxWidth)];
+    // Three beside one another cut "as on your ID" on a phone with large letters.
+    let who = if sheet.phone && sheet.kit.large() {
+        sheet.column(8.0, who.into_iter().map(|(field, _)| field).collect())
+    } else {
+        let who = who.into_iter().map(|(field, share)| field.weighted(share, true)).collect();
+        Node::row(sheet.px(12.0), Bias::START, who)
+    };
+    let mut lines = vec![sheet.quiet(intro), who.with(Modifier::FillMaxWidth)];
     let Some(content) = content(sheet.app) else {
         lines.push(sheet.quiet("Choose your deck on Plan to make its decklist."));
         return sheet.column(12.0, lines);

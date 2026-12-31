@@ -78,3 +78,11 @@ fn the_world_s_bar_has_its_last_word_and_figure() {
         assert!(last[2] <= wide as f32, "{wide} dp: it ends at {last:?}");
     }
 }
+
+/// B1544: Prep's days, its rounds and what a decklist asks for.
+#[test]
+fn prep_s_lines_are_said_whole() {
+    said_whole("prep", "plan-phone", &["Settle the", "Print the decklist", " days"]);
+    said_whole("prep", "day-phone", &["Record", "Rounds", "Marsh Choir \u{b7}", "said "]);
+    said_whole("prep", "decklist-phone", &["as on your ID", "CARD GAME ID"]);
+}
