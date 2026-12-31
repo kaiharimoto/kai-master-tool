@@ -67,6 +67,14 @@ const LOGINS: [(&str, &str, bool); 8] = [
     ("/in/away", "<iframe src=OTHER/account/sign-in width=400 height=300></iframe>", true),
 ];
 
+/// A page whose next part comes a moment after its end is reached: five parts, or without an end.
+const GROWS: &str = r"<html><head><title>Grows</title></head><body><div id=all></div><script>
+let n = 0, busy = false; const last = location.search ? 1e9 : 5;
+const more = () => { n++; all.insertAdjacentHTML('beforeend', `<div style='height:1500px'><p>Part ${n}.</p><a href='/part/${n}'>Lesson ${n}</a></div>`); busy = false; };
+more();
+addEventListener('scroll', () => { if (busy || n >= last || innerHeight + scrollY < document.body.scrollHeight - 50) return; busy = true; setTimeout(more, 400); });
+</script></body></html>";
+
 /// A page that has loaded, and then shows a picture which takes its time.
 const LATE: &str = r"<html><head><title>Late</title></head><body><p>A picture is on its way.</p><script>
 addEventListener('load', () => setTimeout(() => { const i = new Image(200, 200); i.src = '/late.svg'; document.body.append(i) }, 100))
@@ -114,6 +122,7 @@ impl Pages {
             ("/film", ("text/html", FILM)),
             ("/big.svg", ("image/svg+xml", PICTURE)),
             ("/late", ("text/html", LATE)),
+            ("/grows", ("text/html", GROWS)),
             ("/late.svg", ("image/svg+xml", PICTURE)),
         ]);
         thread::spawn(move || {
@@ -349,6 +358,30 @@ fn a_login_is_seen_wherever_it_stands() {
         b.open(&format!("{}{path}", pages.base), None).expect("a page");
         assert_eq!(b.asks_login(), Ok(asks), "{path}");
     }
+}
+
+/// A page that brings its next part as its end is reached is read whole, its links and its words; one without an end is left.
+#[test]
+fn a_page_that_grows_as_it_is_scrolled_is_read_to_its_end() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    b.open(&format!("{}/grows", pages.base), None).expect("a page");
+    let links = b.links().expect("asked");
+    assert_eq!(
+        links.iter().map(|(words, _)| words.as_str()).collect::<Vec<_>>(),
+        ["Lesson 1", "Lesson 2", "Lesson 3", "Lesson 4", "Lesson 5"]
+    );
+    let began = Instant::now();
+    assert_eq!(b.links().expect("asked").len(), 5);
+    assert!(began.elapsed() < Duration::from_secs(1), "scrolled once");
+    b.open(&format!("{}/grows", pages.base), None).expect("a page");
+    b.pictures();
+    assert!(b.marked_html().expect("asked").contains("Part 5."));
+    b.open(&format!("{}/grows?ever", pages.base), None).expect("a page");
+    let began = Instant::now();
+    assert!(b.links().expect("asked").len() > 5);
+    assert!(began.elapsed() < Duration::from_secs(28), "{:?}", began.elapsed());
 }
 
 #[test]
