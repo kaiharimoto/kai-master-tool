@@ -176,7 +176,10 @@ the deck changed while a lesson is kept.
    `UiPreferences`' `cardBack` (v1.2.12 to v1.2.42) and v1.1.0's `cardGutter`, `theme` and `lastDeckId`. All four are B1549's.
 8. **Small, seen and left**: the weekly backup is made only as the app opens, though Settings says "once a week" (both apps); a picture of a guide cut short on a WebDAV
    server is never sent again, since `sync/art.rs` goes by its name alone; `sync/shelf.json` stays behind on a way back to Kotlin (by reading).
-9. **Next**: hunt/platform's B1555 when it comes, usability's pieces 16 to 21 and 24 as they are built, then the rest of neue-profile and neue-store as a stranger reads them.
+   **B1555** (`20f9e5f8ac`, hunt/platform): yes, for 1.90.3. **r62-book**'s three forms of a guide, `a9457d5c4d..b552dbb024`: yes but for a long word in a table,
+   which may stand up to four points over its neighbour (told, with a table that shows it). **r72a-decks**' B1490 and B1489 (`8ba9e4b4ea`, `8413a0a895`): yes as one
+   commit, since the first does not build for Android alone, and with another number than 42, which B1555 has. **usability** `e45c59a03d` to `0c8b85eeb4`: read, no fault, not run.
+9. **Next**: usability's pieces 16 to 21 and 24 as they are built, then the rest of neue-profile and neue-store as a stranger reads them.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
