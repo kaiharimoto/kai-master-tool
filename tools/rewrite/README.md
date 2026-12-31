@@ -24,6 +24,8 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
   end taken back, a side that leaves; with Kotlin's end (`--newer next played side match game` for 1.3.9) the next game as an app of
   before has it. `--wrong leak` (`number`, `life`, `words`, `drop`, `siding`) spoils what the host sends, and every duel must then be
   at fault. Twelve minutes for ten duels each way, once both are built. No Android SDK.
+- **`on-a-share.py`**: what a data folder on a share would hold: a Windows machine made to be thrown away shares a folder with itself, and the app's own doors lock it, save in it a thousand
+  times and have it taken away in the middle of a save. `--pretend` tries the script itself in a plain folder, anywhere.
 - **`long-ago.py <empty folder>`**: replays, combos, rulings, results, puzzles and a duel left in play as seven releases since 1.0.76
   wrote them, each by its own code, opened by this tree's Kotlin and Rust and compared at every step; the page then opens them all from
   its folder. What the release itself made of them is told beside it. An hour of a small computer, no Android SDK, `maven.sh` first.
