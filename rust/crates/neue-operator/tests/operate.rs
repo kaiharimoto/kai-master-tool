@@ -1901,10 +1901,7 @@ fn a_call_names_what_it_decides_and_one_thing_alone() {
         let both = format!(r#"{{"op":"{op}","campaign":"camp1","conversation":"c1","n":1}}"#);
         assert_eq!(h.no(names::CREW, &both), "name one: a campaign or a conversation");
     }
-    assert!(
-        before == stored(&h) && h.read("operator/delivered.json").is_none(),
-        "nothing is read or decided"
-    );
+    assert!(before == stored(&h) && h.read("operator/delivered.json").is_none(), "nothing is read or decided");
     assert_eq!(h.crew.told(), Vec::<String>::new());
     assert_eq!(h.says.lock().expect("the log").len(), 0);
 
