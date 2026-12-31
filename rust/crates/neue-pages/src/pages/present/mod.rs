@@ -2,6 +2,7 @@
 //!
 //! What it holds is [`Presentations`]'; this folder is how it is looked at and worked.
 
+mod aloud;
 mod ask;
 mod asked;
 mod bar;
@@ -79,6 +80,8 @@ pub(super) struct Present {
     hands: show::Hands,
     hand: console::Hand,
     ticks: show::Ticks,
+    /// How far whoever listens has been told.
+    told: aloud::Told,
 }
 
 /// What a picture is asked of the system's picker for.
@@ -453,6 +456,7 @@ impl Page for Present {
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         app.with(|present: &mut Presentations, _| present.fetch());
+        aloud::follow(app, &mut self.told);
         if self.fills(app) {
             return self.let_go(app);
         }
