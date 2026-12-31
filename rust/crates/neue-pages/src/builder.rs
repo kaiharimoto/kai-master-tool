@@ -412,6 +412,11 @@ pub struct BuilderState {
     pub pool_cursor: usize,
     /// How far down the pool's results are scrolled (`rememberLazyGridState`).
     pub pool_scroll: PoolScroll,
+    /// How far a phone lying down has drawn the pool's cards up over the pool's own lines, in pixels, and the most it may.
+    pub pool_lift: f32,
+    pool_rises: Cell<f32>,
+    /// How far over the page's top the pool stands on a phone lying down while it is searched: over the bar, whose height it is.
+    pub(crate) over_bar: Cell<i32>,
     /// A card being carried, from the pool or the deck.
     pub carry: Option<Carry>,
     /// How the deck leans and the card in the air tilts this instant, read as the page is painted.
@@ -499,6 +504,7 @@ pub(crate) struct Own {
     filling: Filling,
     pool_cursor: usize,
     pool_scroll: PoolScroll,
+    pool_lift: f32,
     carry: Option<Carry>,
     lean: Rc<Lean>,
     scrolled: Cell<Scrolled>,
@@ -540,6 +546,7 @@ impl BuilderState {
         swap(&mut self.filling, &mut other.filling);
         swap(&mut self.pool_cursor, &mut other.pool_cursor);
         swap(&mut self.pool_scroll, &mut other.pool_scroll);
+        swap(&mut self.pool_lift, &mut other.pool_lift);
         swap(&mut self.carry, &mut other.carry);
         swap(&mut self.lean, &mut other.lean);
         self.scrolled.swap(&other.scrolled);
@@ -615,6 +622,9 @@ impl BuilderState {
             ai_layer: (false, false),
             pool_cursor: 0,
             pool_scroll: PoolScroll::default(),
+            pool_lift: 0.0,
+            pool_rises: Cell::new(0.0),
+            over_bar: Cell::new(0),
             carry: None,
             lean: Rc::default(),
             still: false,
@@ -676,6 +686,19 @@ impl BuilderState {
             self.composing = None;
             self.prefs.dock = phone::after_typing(self.prefs.dock);
         }
+    }
+
+    /// The pool's results run `pixels` down `grid`. On a phone lying down its cards rise over the pool's own lines first, and those come
+    /// back once the first row is there again. Whether anything moved.
+    pub(crate) fn run_pool(&mut self, grid: &PoolGrid, pixels: f32) -> bool {
+        let (before, lift) = (grid.pixels(&self.pool_scroll), self.pool_lift.clamp(0.0, self.pool_rises.get()));
+        // No further than there are cards to be seen for it.
+        let rises = (self.pool_rises.get() - lift).min((grid.most() - before) as f32).clamp(0.0, pixels.max(0.0));
+        self.pool_scroll = grid.scrolled(&self.pool_scroll, pixels - rises);
+        let after = grid.pixels(&self.pool_scroll);
+        let falls = if after == 0 { (pixels + before as f32).min(0.0) } else { 0.0 };
+        self.pool_lift = (lift + rises + falls).max(0.0);
+        after != before || self.pool_lift.to_bits() != lift.to_bits()
     }
 
     /// The pool replaced by `cards`, a pool brought up to date: it is searched again.
@@ -1523,8 +1546,27 @@ pub(crate) fn groups_and_card(
 
 /// A row of tabs a finger's height (`DockTab`), `gap` apart and sharing the row: the one in use in Medium ink, the others
 /// quiet, no rule under them. Each is its name, its words, its count when it has one, and whether it is in use.
-fn tabs(kit: &Kit, tabs: Vec<(String, &str, Option<usize>, bool)>, side: i32, gap: i32) -> Node {
+///
+/// Where the largest letters do not fit even shares, each has the room its own words take, and all are set in the size that does.
+fn tabs(kit: &Kit, tabs: Vec<(String, &str, Option<usize>, bool)>, side: i32, gap: i32, width: i32) -> Node {
+    let between = i32::try_from(tabs.len()).map_or(0, |n| gap * (n - 1));
+    let room = width - 2 * side - between;
+    let wide = |kit: &Kit, words: &str, count: Option<usize>| {
+        let said = count.map_or_else(|| words.to_string(), |count| format!("{words} {count}"));
+        kit.width_of(&said, Role::TextMedium) + kit.px(TABS_APART)
+    };
+    let all = |kit: &Kit| tabs.iter().map(|(_, words, count, _)| wide(kit, words, *count)).collect::<Vec<i32>>();
+    let even = all(kit).into_iter().all(|wide| wide * tabs.len() as i32 <= room);
+    let asked: i32 = all(kit).iter().sum();
+    let kit = &if even || asked <= room {
+        kit.clone()
+    } else {
+        kit.clone().with_text((kit.text_scale * room as f32 / asked as f32).clamp(1.0, kit.text_scale.max(1.0)))
+    };
+    let share = (room - all(kit).iter().sum::<i32>()).max(0) as f32 / tabs.len().max(1) as f32;
+    let weigh = |words: &str, count| if even { 1.0 } else { wide(kit, words, count) as f32 + share };
     let cell = |(name, words, count, active): (String, &str, Option<usize>, bool)| {
+        let weight = weigh(words, count);
         let mut said = vec![kit.words(words, active, !active)];
         said.extend(count.map(|count| kit.words(&format!(" {count}"), active, !active)));
         let words = if said.len() == 1 { said.remove(0) } else { Node::row(0, Bias::CENTER, said) };
@@ -1532,7 +1574,7 @@ fn tabs(kit: &Kit, tabs: Vec<(String, &str, Option<usize>, bool)>, side: i32, ga
             .with(Modifier::FillMaxHeight)
             .pressing(Press::new(name.clone()))
             .named(name)
-            .weighted(1.0, true)
+            .weighted(weight, true)
     };
     Node::row(gap, Bias::CENTER, tabs.into_iter().map(cell).collect())
         .with(Modifier::FillMaxWidth)
@@ -1550,10 +1592,11 @@ fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, wid
         shown.push((tab("groups"), "Groups", Some(state.groups.groups.groups.len()), on == DockPane::Groups));
     }
     shown.push((tab("details"), "Details", None, on == DockPane::Details));
-    let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0)).outside(vec![state.zen.quiet()]);
+    let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0), width).outside(vec![state.zen.quiet()]);
     let under = height - kit.px(phone::ROW_DP as f32);
     // Over a soft keyboard that leaves less than a field under them, the tabs give their room to what is typed (B1342).
-    let gives = state.covered.get() > 0 && under < kit.px(HEAD_LEAST);
+    // Searched on a phone lying down they always do: what is found has little enough.
+    let gives = state.covered.get() > 0 && under < kit.px(HEAD_LEAST) || state.over_bar.get() > 0;
     let tall = if gives { height } else { under };
     let pane = match on {
         DockPane::Cards => pool(kit, state, faces, frame, frame.pool_card(), width, tall).named(POOL),
@@ -1576,8 +1619,16 @@ fn lying(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
     let margin = kit.px(phone::MARGIN_DP as f32);
     let pool = frame.deck_left - margin - if frame.budget.pool > 0 { kit.px(pane_budget::RULE) } else { 0 };
     if pool > 0 {
-        let clear = (frame.height - state.covered.get()).max(0);
-        row.push(phone_pool(kit, state, faces, frame, pool, clear).outside(vec![Modifier::Height(clear)]));
+        let up = state.over_bar.get();
+        let clear = (frame.height - state.covered.get()).max(0) + up;
+        let cards = phone_pool(kit, state, faces, frame, pool, clear).outside(vec![Modifier::Height(clear)]);
+        row.push(if up > 0 {
+            // Over the bar while it is searched, and the deck stays where it is.
+            let cards = cards.outside(vec![Modifier::Ground(Ground::Paper(kit.colors.paper))]);
+            Node::place(vec![(0, -up)], vec![cards]).outside(vec![Modifier::Width(pool), Modifier::FillMaxHeight])
+        } else {
+            cards
+        });
         row.push(Node::space().with(Modifier::Width(kit.px(pane_budget::RULE))));
     }
     let deck = deck(kit, state, faces, frame).outside(vec![Modifier::Padding(margin, 0, margin, 0)]);
@@ -1610,7 +1661,7 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     let covered = state.covered.get();
     let shown = dock.shown.min(dock.metrics.window_height as i32 - covered).max(0);
     let below = shown - kit.px(phone::ROW_DP as f32);
-    let mut parts = vec![tabs(kit, stops, margin, 0).named(dock::GRAB).outside(vec![state.zen.quiet()])];
+    let mut parts = vec![tabs(kit, stops, margin, 0, width).named(dock::GRAB).outside(vec![state.zen.quiet()])];
     if below > 0 {
         parts.push(phone_pool(kit, state, faces, frame, width, below).weighted(1.0, true));
     }
@@ -1654,6 +1705,7 @@ fn pool(
     if lying {
         state.pool_header.set(header_height as f32 / kit.density);
     }
+    state.pool_rises.set(0.0);
     // A phone's filters have a share of what is under the header, so a line of results stays; and none has more than there is,
     // as a soft keyboard may leave little.
     let most = |header: i32| {
@@ -1711,12 +1763,16 @@ fn pool(
     if one {
         // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays, and
         // they scroll over it, the filters with them (B1059).
-        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST))).min(height);
+        // While it is searched over the bar, the search alone stands over what is found.
+        let most = if state.over_bar.get() > 0 { 0 } else { height - px(ROW_STAYS) };
+        header_height = header_height.min(most.max(px(HEAD_LEAST))).min(height);
+        let head;
+        (header_height, head) = folds(kit, state, header_height, lying && !results.is_empty());
         parts = vec![Node::column(0, Bias::START, parts).outside(vec![
             Modifier::Named(HEAD_SCROLL.into()),
             Modifier::FillMaxWidth,
             Modifier::HeightIn(0, header_height),
-            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().head),
+            Modifier::VerticalScrolled(px(SCROLL_REACH), head),
         ])];
     }
     let grid_width = width - gutter - px(12.0);
@@ -1749,6 +1805,16 @@ fn pool(
         .outside(vec![state.zen.away()])
 }
 
+/// The pool's own lines on a phone lying down, `height` pixels high, as a finger that draws the cards up has folded them away under
+/// the search, which stays; and how far down they are scrolled then. Nothing `folds` where no card is found.
+fn folds(kit: &Kit, state: &BuilderState, height: i32, folds: bool) -> (i32, i32) {
+    let most = if folds { (height - kit.px(HEAD_LEAST)).max(0) as f32 } else { 0.0 };
+    state.pool_rises.set(most);
+    let up = state.pool_lift.clamp(0.0, most);
+    let left = if most > 0.0 { 1.0 - up / most } else { 1.0 };
+    (height - kotlin_round(up), kotlin_round(state.scrolled.get().head as f32 * left))
+}
+
 /// A tablet's way to the search pop-out, with every filter and the card read large.
 fn advanced(kit: &Kit) -> Node {
     let opens = ActionStyle { opens: true, ..ActionStyle::default() };
@@ -1770,6 +1836,8 @@ const PHONE_FILTER_SHARE: f32 = 0.45;
 /// (`ROW_STAYS`), and the least of the lines: the search, or a field (`HEAD_LEAST`).
 const ROW_STAYS: f32 = 64.0;
 const HEAD_LEAST: f32 = 56.0;
+/// The least between two tabs' words where they do not share their row evenly, in dp.
+const TABS_APART: f32 = 8.0;
 /// How far down the boxes that scroll on the builder's page are, in whole pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Scrolled {
@@ -2425,6 +2493,13 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let taken: i32 =
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();
     let room = width - 2 * inset - taken - gap * (before.len() + after.len()) as i32;
+    // A phone's row is as wide as it is: its letters give way before a word is cut, all three alike.
+    if phone && room < 0 && kit.text_scale > 1.0 {
+        let gaps = gap * (before.len() + after.len()) as i32;
+        let scale = kit.text_scale * (width - 2 * inset - gaps) as f32 / taken.max(1) as f32;
+        let scale = scale.min(kit.text_scale - 0.01).max(1.0);
+        return lens_row(&kit.clone().with_text(scale), state, frame);
+    }
     let mut items = before;
     // A hair too little cuts no word: the row stands as it is.
     if room < -px(8.0) && !phone {
@@ -2644,7 +2719,17 @@ fn section_pane(
     }
     let empty = ids.is_empty().then(|| {
         let quick = (section.section == DeckSection::Side) == state.prefs.pool_to_side;
-        kit.words(desk_words::empty_section(state.form.touch(), quick), false, true).outside(vec![zen.quiet()])
+        let words = desk_words::empty_section(state.form.touch(), quick);
+        // A phone's section may be no higher than a line: large letters give way there, down to their own size.
+        let said = |scale: f32| kit.clone().with_text(scale).words(words, false, true);
+        let whole = |scale: &f32| measure(&said(*scale), Constraints::up_to(width, INFINITY)).bounds.height <= height;
+        let own = kit.text_scale;
+        let scale = if state.form.phone() && own > 1.0 {
+            (0..=8).map(|step| own - (own - 1.0) * step as f32 / 8.0).find(whole).unwrap_or(1.0)
+        } else {
+            own
+        };
+        said(scale).outside(vec![zen.quiet()])
     });
     // The card the bump is over is drawn above its neighbours, so its lift is never tucked under the next one along.
     let over = Over(lean::under_the_bump(&state.lean), stays);
