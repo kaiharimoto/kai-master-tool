@@ -9,7 +9,9 @@
 7. *Taint means Keep* stands everywhere until 126 is joined whole.
 8. Known and left: a line is always a question; a taking back is forgotten once its review is cleared; the app's own form is not told to Ai as it writes.
 9. For kai, before it joins: the tray's look, and the new question whether an entry is what they told Ai. Nothing here can only be settled by them.
-10. Next: mend what falls on the joined tree; nothing longer than an hour.
+10. **The lead's job on B1452**: `docs/rust/handoff/backup-paths.patch`, one commit on 8a531d49b4 (`git am`), a patch because this session pushes to this branch alone. The lane `backup-paths`
+    steps aside only for B1452's reasons; `guides/` refused by mistake is caught now and was not before. **Waits for reviewer A.**
+11. Next: mend what falls on the joined tree; nothing longer than an hour.
 
 # R6.7c, every tool Ai has, answered
 
