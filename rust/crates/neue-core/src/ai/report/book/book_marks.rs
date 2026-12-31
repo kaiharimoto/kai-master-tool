@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use super::book_glossary::{self, GlossaryTerm};
 use super::ink::{Area, Drawing, Face, Ink};
 use super::lookups::CardStats;
-use super::pen::CARD;
+use super::pen::{self, CARD};
 use super::{book_refs, glossary_symbols};
 use crate::kotlin::{self, regex::Regex};
 use crate::layout::{float, float_to_int};
@@ -448,7 +448,22 @@ pub fn lines(
     let mut lines: Vec<Vec<Token>> = Vec::new();
     let mut line: Vec<Token> = Vec::new();
     let mut used = 0.0;
-    for t in tokens(text, marks) {
+    let whole = |t: Token| {
+        let mark = wide(&t) - word(&t);
+        // One a hair too long stands whole, its end in the gutter: a label's "Monsters" on a phone is.
+        if wide(&t) <= width + size * 0.75 || mark >= width {
+            return vec![t];
+        }
+        // A word longer than the line is cut, as one with no names about it is; its mark stands before the first piece.
+        let face = if t.medium { faces.1 } else { faces.0 };
+        let pieces = pen::cut(&t.word, &|w| face.width(w, size, tracking), width - mark);
+        let mut mark = t.mark;
+        pieces
+            .into_iter()
+            .map(|word| Token { word, medium: t.medium, mark: mark.take(), link: t.link.clone() })
+            .collect()
+    };
+    for t in tokens(text, marks).into_iter().flat_map(whole) {
         let w = wide(&t);
         let need = if line.is_empty() { w } else { used + space + w };
         if !line.is_empty() && need > width {

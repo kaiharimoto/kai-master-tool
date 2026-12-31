@@ -369,6 +369,22 @@ pub fn placeholder(name: &str, measure: &dyn Fn(&str) -> f32, w: f32, h: f32) ->
     if count(lines.len()) * 16.0 + 4.0 <= h { lines } else { Vec::new() }
 }
 
+/// A word longer than the line, cut into pieces that are not: the last goes on with what comes after it.
+pub(super) fn cut(word: &str, measure: &dyn Fn(&str) -> f32, width: f32) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = units(word);
+    while let Some(room) = room_for(&rest, measure, width).filter(|_| rest.len() > 1) {
+        let mut cut = room.min(rest.len() - 1);
+        while cut > 1 && measure(&text_of(&rest[..cut])) > width {
+            cut -= 1;
+        }
+        out.push(text_of(&rest[..cut]));
+        rest.drain(..cut);
+    }
+    out.push(text_of(&rest));
+    out
+}
+
 /// `Pen.wrapWith(text, measure, width)`: a word longer than the line is cut.
 #[must_use]
 pub fn wrap_with(text: &str, measure: &dyn Fn(&str) -> f32, width: f32) -> Vec<String> {
@@ -384,16 +400,8 @@ pub fn wrap_with(text: &str, measure: &dyn Fn(&str) -> f32, width: f32) -> Vec<S
             if !line.is_empty() {
                 out.push(std::mem::take(&mut line));
             }
-            let mut rest = units(word);
-            while let Some(room) = room_for(&rest, measure, width).filter(|_| rest.len() > 1) {
-                let mut cut = room.min(rest.len() - 1);
-                while cut > 1 && measure(&text_of(&rest[..cut])) > width {
-                    cut -= 1;
-                }
-                out.push(text_of(&rest[..cut]));
-                rest.drain(..cut);
-            }
-            line = text_of(&rest);
+            out.extend(cut(word, measure, width));
+            line = out.pop().unwrap_or_default();
         }
         if !line.is_empty() {
             out.push(line);
