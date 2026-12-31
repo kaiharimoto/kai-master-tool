@@ -13,9 +13,9 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **Its kept pictures** are `54b4d0abd6` alone: at the join it is left out and they are written anew.
 - **Run at `e6e841c052`**: the whole of `neue-ai` and `neue-runs`. **For 122 since**: its own tests, the pages' and clippy. **Not run**:
   `cargo xtask parity` whole, Windows and the Mac.
-- **Yes given, one point each, by reading**: 126 `e27eeee8c8`, 129 `6689d237e4`, 130 `ef52dd3ad8` and `b84534efec`, 132 `7ac7d98beb`,
-  133 `67a5fc8c32`; and B1452, `dc9b48d358` with `a7c344a767`. **Not yet**: 127, whose mend has not come.
-- **Next.** 127, then the joined tree on `rust-work/r710a-sync` read whole once every mend is in it, with the three tests its builder has from here.
+- **Yes given, one point each, by reading**: 126 `e27eeee8c8`, 127 `30ddab1497`, 129 `6689d237e4`, 130 `ef52dd3ad8` and `b84534efec`, 132 `7ac7d98beb`,
+  133 `67a5fc8c32`; and B1452, `dc9b48d358` with `a7c344a767`.
+- **Next.** The joined tree on `rust-work/r710a-sync` read whole once every mend is in it, with the three tests its builder has from here.
 - **Waiting for kai**: the checklist's K5, K13 and K14, and the half sentence of the public privacy page.
 
 ## Before that
