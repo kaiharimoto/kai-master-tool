@@ -52,6 +52,26 @@ const CHOSEN: [&str; 8] = [
     "|s| s.name.starts_with(\"dice\") || s.name.starts_with(\"chance\")",
 ];
 
+/// What passes a shot by with no word of which.
+const PASSED: [&str; 9] = [
+    ".skip(",
+    ".take(",
+    ".skip_while(",
+    ".take_while(",
+    ".filter_map(",
+    ".step_by(",
+    ".nth(",
+    ".truncate(",
+    ".retain(",
+];
+
+/// Where a test goes by a shot in a loop over them, and why it may.
+const GONE_BY: [(&str, usize, &str); 3] = [
+    ("decks_shots.rs", 4, "one that was just written, has no picture or has said what is wrong of it"),
+    ("world_shots.rs", 2, "a board drawn alone, which its window's own test draws too"),
+    ("zen_shots.rs", 2, "one just judged as a window is, and one with no picture"),
+];
+
 /// Pictures beside a folder's shots that no list there names: what each is called or begins with, and the test that draws it.
 const BESIDE: [(&str, &str, &str); 13] = [
     ("ai", "chessy-copies-", "tests/chessy_crew.rs"),
@@ -138,6 +158,11 @@ fn undrawn(folder: &str, text: &str) -> Option<String> {
         return Some(format!("{folder}: its test holds nothing to its pictures"));
     }
     let chosen = over_shots(text).flat_map(filters);
+    let passed: Vec<&str> =
+        over_shots(text).flat_map(|on| PASSED.into_iter().filter(|word| on.contains(word))).collect();
+    if !passed.is_empty() {
+        return Some(format!("{folder}: shots passed by with {passed:?}"));
+    }
     let left: BTreeSet<String> = chosen.filter(|of| !CHOSEN.contains(&of.as_str())).collect();
     (!left.is_empty()).then(|| format!("{folder}: shots left out of the drawing by {left:?}"))
 }
@@ -211,6 +236,15 @@ fn every_state_is_drawn_by_a_test() {
     let mut wrong: Vec<String> = named.filter_map(|(folder, file)| undrawn(folder, &texts[file])).collect();
     let own = names(frame::SHOTS.iter().map(|s| s.name));
     assert_eq!(own, names(shots_of("frame").into_iter().map(|s| s.name)), "the frame's two lists");
+    for (file, text) in &texts {
+        let may = GONE_BY.iter().find(|(of, ..)| of == file).map_or(0, |(_, times, _)| *times);
+        // One with no picture is said by the first of these tests.
+        let goes = |line: &&str| line.contains("continue") && !line.contains("shot.studio(&shot.name)");
+        let times = text.lines().filter(goes).count();
+        if times != may {
+            wrong.push(format!("{file}: goes by a shot in {times} places, and {may} are known"));
+        }
+    }
     // A test that is not run on the way, or whose judged parts are none, draws nothing.
     wrong
         .extend(texts.iter().filter(|(_, text)| text.contains("#[ignore")).map(|(file, _)| format!("{file}: ignored")));
@@ -257,6 +291,8 @@ fn what_passes_unseen_is_noticed() {
     assert_eq!(undrawn("f", &test(whole)), None);
     let some = "let wrong = shots_of(\"f\").iter()\n.filter(|s| here(s)).flat_map(compare::window);";
     assert_eq!(undrawn("f", &test(some)).as_deref(), Some("f: shots left out of the drawing by {\"|s| here(s)\"}"));
+    let but_one = "let wrong = shots_of(\"f\").into_iter().skip(1).flat_map(compare::window);";
+    assert!(undrawn("f", &test(but_one)).is_some_and(|why| why.contains("passed by")));
     assert!(undrawn("g", &test(whole)).is_some_and(|why| why.contains("none of its shots")));
     assert!(undrawn("f", &test("shots_of(\"f\").len();")).is_some_and(|why| why.contains("nothing to its pictures")));
 }
