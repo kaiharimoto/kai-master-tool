@@ -911,7 +911,9 @@ impl Host {
             let went_on = self.stands_in(app, of.as_deref(), |host, app| {
                 let run = &mut host.running[at];
                 let Stage::Waits(waits) = &mut run.stage else { return false };
-                let Some(ready) = handed(app, hand(&run.judged.caller), |app| polled(app, law, waits)) else { return false };
+                let Some(ready) = handed(app, hand(&run.judged.caller), |app| polled(app, law, waits)) else {
+                    return false;
+                };
                 let run = host.running.remove(at);
                 host.on(app, run.judged, ready, run.to, run.gone);
                 true

@@ -546,7 +546,10 @@ fn claude_at_the_desk_hears_of_what_is_held_and_answered_here() {
     let told = || std::mem::take(&mut *claude.0.lock().expect("it")).into_iter().map(|t| t.words).collect::<Vec<_>>();
     let id = one.asks("Three come in against the Loom", "test");
     let held = told();
-    assert!(held.len() == 1 && held[0].starts_with("Ai holds a question for the owner") && held[0].contains(&id), "{held:?}");
+    assert!(
+        held.len() == 1 && held[0].starts_with("Ai holds a question for the owner") && held[0].contains(&id),
+        "{held:?}"
+    );
     one.says(&id, true).expect("answered");
     let yes = told();
     assert!(yes.len() == 1 && yes[0].starts_with("The owner said yes"), "what it did is told nobody: {yes:?}");
