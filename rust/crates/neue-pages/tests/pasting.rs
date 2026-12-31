@@ -3,6 +3,7 @@
 use neue_pages_common as common;
 
 use common::window::Window;
+use neue_core::model::deck::Deck;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
@@ -71,6 +72,17 @@ fn a_pasted_deck_is_kept_before_the_next_one() {
     let library = window.hands.app.library.as_ref().expect("a library");
     let kept = decks::all(library).expect("the decks").into_iter().find(|deck| deck.entry.name == "Pasted deck");
     assert_eq!(kept.expect("the first").entry.deck.total_cards(), 1);
+}
+
+/// A list with far more cards than a deck has takes nobody's place, and says why.
+#[test]
+fn a_list_far_longer_than_a_deck_is_not_brought_in() {
+    let mut window = desk();
+    let (name, deck) = (window.hands.app.builder.name.clone(), window.hands.app.builder.deck.clone());
+    let long = format!("#main\n{}", "900000001\n".repeat(Deck::MOST + 1));
+    let said = pasted(&mut window, &long).expect("an answer");
+    assert_eq!(said, "That holds 1001 cards, far more than a deck can. It was not opened.");
+    assert_eq!((window.hands.app.builder.name.clone(), window.hands.app.builder.deck.clone()), (name, deck));
 }
 
 /// In the first setup the deck is brought in under it, and the setup goes on.

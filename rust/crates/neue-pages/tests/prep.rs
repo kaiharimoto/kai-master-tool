@@ -2119,6 +2119,25 @@ fn a_name_goes_out_of_the_field_and_a_list_does_not() {
     assert!(field_of(&window).contains(&("Made-up Herons".to_string(), Some(25))), "{:?}", field_of(&window));
 }
 
+/// A name given its cards since its cross was drawn is a deck, and stays: its cross forgets a name alone.
+#[test]
+fn a_name_that_has_its_cards_by_now_is_not_forgotten() {
+    let mut window = on_no_field();
+    window.click("prep:in:foe");
+    typed(&mut window, "Made-up Herons");
+    window.key("enter");
+    let presses = window.hands.page.presses();
+    let cross = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("prep:foe:out:"));
+    let cross = cross.expect("its cross");
+    let deck = Deck { main: window.hands.app.builder.deck.main.clone(), ..Deck::default() };
+    let library = window.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, cross.trim_start_matches("prep:foe:out:"), "Made-up Herons", &deck, None, "", 9)
+        .expect("saved");
+    webs::reread(&mut window.hands.app);
+    window.click(&cross);
+    assert_eq!(field_of(&window), [("Made-up Herons".to_string(), None)], "{:?}", window.said());
+}
+
 /// A name with a game against it is not taken out by one press beside where another was: an Undo writes a name, and no game.
 #[test]
 fn a_name_with_more_to_it_is_asked_for_before_it_goes() {

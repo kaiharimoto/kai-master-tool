@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use common::table::{NAMES, Table, clock_at};
 use neue_core::ai::chat::{AiSession, MODE_CHAT, MODE_DUEL, ToolUse};
-use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::fork::DuelFork;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -460,6 +460,37 @@ fn what_was_held_as_the_table_turned_is_nobodys_afterwards() {
         t.window.click_at(t.bare_felt(), Button::Primary);
         t.still();
         assert_eq!((t.entries(), t.hand(0).len()), (before, 5), "{screen:?}: nobody played it");
+    }
+}
+
+/// What was played before the table turned stays played under the cover: an Undo there is nobody's, and no hand plays a card.
+#[test]
+fn nothing_is_taken_back_or_played_from_under_the_cover() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let put = Zone { seat: 0, kind: ZoneKind::Monster, index: 2 };
+        t.put(t.hand(0)[0], Place::Zone(put));
+        t.still();
+        let (from, to) = (t.card(t.hand(0)[1]), t.at_zone(0, ZoneKind::Spell, 2));
+        let log = t.log();
+        t.key("tab");
+        t.key("ctrl z");
+        assert_eq!(t.log(), log, "{screen:?}: taken back under the cover");
+        if screen.0.touch() {
+            for (phase, at) in [(FingerPhase::Down, from), (FingerPhase::Moved, to), (FingerPhase::Up, to)] {
+                t.window.hands.finger(1, phase, at);
+            }
+            t.still();
+        } else {
+            t.carry(from, to);
+        }
+        assert_eq!(t.log(), log, "{screen:?}: played under the cover");
+        // A press on the cover may have taken it off by now.
+        if t.duel().covered {
+            t.key("enter");
+        }
+        t.key("ctrl z");
+        assert_ne!(t.log(), log, "{screen:?}: the cover off, it is taken back");
     }
 }
 
