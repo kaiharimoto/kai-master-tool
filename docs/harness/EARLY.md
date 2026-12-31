@@ -217,6 +217,8 @@ hunt/duel: a thousand tables between two devices over a bad line, held to each o
 
 **22:34 UTC.** Reviewer B: yes to r67c's words over a swarm's question, `b499f4caad` with `48de9d7a5f` and `20460ba750`, only the three together. `b1bbbde79c` waits for a small mend of r67c's.
 
+**22:36 UTC.** hunt/platform at `6536096297`: B1637 `2e9265f66c` and B1638 `125d7079eb` (critic A reads); B1586's words `a64008bb24`, with the sync's merge; the talks' walk has a last step with the phone's voice turned off, run nowhere yet. `WholeCheck` runs in no workflow: the lead adds a step beside *TombstoneCheck* in rust-android.yml once 1.90.3 is out. Next there: a walk for the phone's approval, which nobody has seen on a device, then the data folder in the system's Files.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
