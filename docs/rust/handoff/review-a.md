@@ -163,7 +163,7 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 08:50 UTC
+## Where this stands, 31 December, 09:42 UTC
 
 **Yes**, each told to its builder and the lead:
 
@@ -172,7 +172,7 @@ the deck changed while a lesson is kept.
 - usability/practice: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9 (alone), 381f167b4c, 73db8f366c, 055025a56b with 097e10c7e4. The rest of that branch is
   reviewer C's.
 - hunt/pages to 9657302655, but `7ad73a1464`. r72a-decks: 9a7809d7ff, 6712a28ed5, d585e54068 with 43035c87ba (B1462), 5500022a03.
-- **r62-book, all of it to b0bd7f3a06**: 35d8c651f0 and 16d518f0d6 mend what 9ba75f5836 and 56d2c2fd76 waited for, and each goes with its own.
+- **r62-book, all of it to 63b5877ac5**, its four midnight tests among it: 35d8c651f0 and 16d518f0d6 mend what 9ba75f5836 and 56d2c2fd76 waited for, and each goes with its own.
 - r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e, f25aa1637c..f6ab07d837 and e2f034f426..6de65a0dca: every clash, and its own commits. 133 has rel-security's yes. B477 and
   `carries_a_report` must come in one commit; `crews_law` is red at 6de65a0dca for want of a row, told. Run by me: at 4947e8ab3e neue-core,
   neue-ai, neue-store, neue-net; at f6ab07d837 neue-operator, neue-app and neue-pages' `ai_` files without the pictures. At 6de65a0dca neue-ai whole, and five files of neue-pages.
