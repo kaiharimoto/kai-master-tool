@@ -207,9 +207,13 @@ fn get_web(app: &mut App, id: &str) -> Answer {
     Answer::json(o, format!("Read the web \u{201c}{}\u{201d}", of.named()))
 }
 
+/// What is said of a plan kept beside the one that is sided by.
+const SECOND: &str = " \u{2014} a second plan, which no page sides by; the person can remove it on Siding";
+
 fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let siding = webs::siding_of(app, &s);
+    let second = webs(app, |w, app| w.in_use(app, &s).1);
     let asked = |m: &&Matchup| {
         against.is_none_or(|a| m.deck_id.as_deref() == Some(a) || kotlin::equals_ignore_case(&m.name, a))
     };
@@ -228,7 +232,8 @@ fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
     let said = |m: &&Matchup| {
         let linked = m.deck_id.as_ref().map(|id| format!(" (web deck {id})")).unwrap_or_default();
         let turns = Turn::ENTRIES.map(|t| turn(m, t)).join("\n");
-        format!("Against {}{linked}:\n{turns}", m.name)
+        let beside = if second.iter().any(|(_, s)| s.id == m.id) { SECOND } else { "" };
+        format!("Against {}{linked}{beside}:\n{turns}", m.name)
     };
     let text: Vec<String> = shown.iter().map(said).collect();
     Ok(Answer::ok(text.join("\n\n"), format!("Read the siding for \u{201c}{name}\u{201d}")))

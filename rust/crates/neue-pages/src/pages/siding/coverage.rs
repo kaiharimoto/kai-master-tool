@@ -5,7 +5,7 @@
 
 use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::Turn;
-use neue_core::siding::side_coverage::{SideCard, SideCoverage, pct};
+use neue_core::siding::side_coverage::{SideCard, SideCoverage, pct, second_words};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -102,6 +102,7 @@ fn headline(kit: &Kit, c: &SideCoverage) -> Node {
         );
         lines.push(kit.words(&words, false, false));
     }
+    lines.extend(second_words(&c.second).map(|words| kit.words(&words, false, false)));
     if c.illegal.is_empty() {
         let words = "Every saved plan leaves a legal deck: card for card, the Main Deck 40 to 60 (\u{a7}VII.C).";
         lines.push(kit.words(words, false, false));

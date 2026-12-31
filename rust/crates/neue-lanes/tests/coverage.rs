@@ -3808,6 +3808,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "questions",
         "sync_engine::joined joins two trays with it, which neue-core's questions asks",
     ),
+    ("siding/deck_siding.rs", "beside", "Webs::in_use asks it, which neue-pages' siding_second asks"),
+    ("siding/side_coverage.rs", "second_words", "words says it, which neue-pages' siding_second asks"),
     ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
     (
         "operator/operator_tools.rs",
