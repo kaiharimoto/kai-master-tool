@@ -15,8 +15,8 @@
 //! **No word anybody typed.** A line names a tool, a kind of work, a gate, or a deck by its id ([`About`]), and has no place for more. An
 //! opponent who is no deck of the library's is not named at all: that name was typed.
 //!
-//! **What cannot be read is said** ([`Found::unread`]) and what is not recorded yet too ([`Found::absent`]): neither is ever taken for
-//! nothing lost. Improvements 126, 127 and 132 hand theirs in as [`Tally`].
+//! **What cannot be read is said** ([`Found::unread`]) and never taken for nothing lost. The questions, the goals and the rules (improvements
+//! 126, 127 and 132) are counted by whoever reads them and handed in as [`Tally`].
 //!
 //! No file is touched and no clock is read here. Tested by `tests/weak.rs`.
 
@@ -185,12 +185,12 @@ pub struct Records {
     /// The library's decks, by id, each with its prints as it is now (`Ledger.prints`): only these are named, and a game with another
     /// version of the deck is not counted.
     pub decks: HashMap<String, Vec<String>>,
-    /// The mistakes that have a rule (132); none where they are not recorded.
-    pub rules: Option<Vec<Tally>>,
-    /// The questions and their answers (126); none where they are not recorded.
-    pub questions: Option<Vec<Tally>>,
-    /// The work and the goals it moved (127); none where they are not recorded.
-    pub goals: Option<Vec<Tally>>,
+    /// What each form of rule refused again (132).
+    pub rules: Vec<Tally>,
+    /// The questions and their answers (126).
+    pub questions: Vec<Tally>,
+    /// The work and the goals it moved (127).
+    pub goals: Vec<Tally>,
     /// The files that are there and could not be read.
     pub unread: Vec<String>,
 }
@@ -236,21 +236,8 @@ pub struct Found {
     pub lines: Vec<Weak>,
     /// This week's cost and the week before's, to be shown apart and never ranked.
     pub cost: [Cost; 2],
-    /// What is not recorded yet, so that nothing is said of it.
-    pub absent: Vec<Absent>,
     /// What is there and could not be read: what it holds is not counted.
     pub unread: Vec<String>,
-}
-
-/// What the app does not record yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Absent {
-    /// A rule for every mistake (132). Heavy Swarm's gates are read meanwhile.
-    Rules,
-    /// The question tray (126). The person's No to a tool and to a proposal is read meanwhile.
-    Questions,
-    /// The goals (127). The agents' tasks that came to nothing are read meanwhile.
-    Goals,
 }
 
 /// The losses as they are added up: by kind and what they are about.
@@ -273,12 +260,15 @@ impl Sums {
         }
     }
 
-    fn given(&mut self, kind: Kind, tallies: Option<&Vec<Tally>>) {
-        for t in tallies.into_iter().flatten() {
+    fn given(&mut self, kind: Kind, tallies: &[Tally]) {
+        for t in tallies {
             let sum = self.0.entry((kind, t.about.clone())).or_default();
             sum.0 += t.lost;
             sum.1 += t.of.max(t.lost);
-            sum.2.extend(t.files.iter().cloned());
+            // As above: those that hold a loss.
+            if t.lost > 0 {
+                sum.2.extend(t.files.iter().cloned());
+            }
         }
     }
 }
@@ -294,9 +284,9 @@ pub fn found(r: &Records, now: i64) -> Found {
     swarm(&mut sums, r, within);
     said(&mut sums, r, within);
     games(&mut sums, r, |at| (since(GAME_DAYS)..=now).contains(&at));
-    sums.given(Kind::RuleAgain, r.rules.as_ref());
-    sums.given(Kind::AnsweredNo, r.questions.as_ref());
-    sums.given(Kind::NoGoal, r.goals.as_ref());
+    sums.given(Kind::RuleAgain, &r.rules);
+    sums.given(Kind::AnsweredNo, &r.questions);
+    sums.given(Kind::NoGoal, &r.goals);
     let line = |((kind, about), (lost, of, files))| {
         let loss = lost_surely(kind, lost, of)?;
         Some(Weak { kind, about, lost, of, loss, files: Vec::from_iter(files) })
@@ -306,18 +296,8 @@ pub fn found(r: &Records, now: i64) -> Found {
         let first = a.kind.group().cmp(&b.kind.group()).then_with(|| b.loss.total_cmp(&a.loss));
         first.then_with(|| (a.kind, &a.about).cmp(&(b.kind, &b.about)))
     });
-    let absent = [
-        (r.rules.is_none(), Absent::Rules),
-        (r.questions.is_none(), Absent::Questions),
-        (r.goals.is_none(), Absent::Goals),
-    ];
     let unread: BTreeSet<String> = r.unread.iter().cloned().collect();
-    Found {
-        lines,
-        cost: [cost(r, now), cost(r, now.saturating_sub(7 * DAY_MS))],
-        absent: absent.into_iter().filter(|(none, _)| *none).map(|(_, a)| a).collect(),
-        unread: Vec::from_iter(unread),
-    }
+    Found { lines, cost: [cost(r, now), cost(r, now.saturating_sub(7 * DAY_MS))], unread: Vec::from_iter(unread) }
 }
 
 /// How many of `of` were surely lost; none where that is nothing to speak of.

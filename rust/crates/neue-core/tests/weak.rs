@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use neue_core::ai::better::weak::{self, About, Absent, Checked, Cost, Found, Group, Kind, Records, Tally};
+use neue_core::ai::better::weak::{self, About, Checked, Cost, Found, Group, Kind, Records, Tally};
 use neue_core::ai::chat::{MODE_AGENT, MODE_CHAT, MODE_COURSE, Usage};
 use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
@@ -57,16 +57,13 @@ fn read<T: kotlinx::Typed>(text: &str) -> T {
 }
 
 #[test]
-fn nothing_recorded_is_nothing_weak_and_what_is_not_recorded_is_said() {
+fn nothing_recorded_is_nothing_weak_and_what_does_not_read_is_said() {
     let none = weak::found(&Records::default(), NOW);
     assert_eq!(none.lines, []);
-    assert_eq!(none.absent, [Absent::Rules, Absent::Questions, Absent::Goals]);
+    assert_eq!(none.unread, [] as [String; 0]);
     let unread = vec!["ai/b.json".to_string(), "ai/a.json".to_string(), "ai/b.json".to_string()];
-    let of = weak::found(&Records { unread, rules: Some(Vec::new()), ..Records::default() }, NOW);
-    assert_eq!(
-        (of.unread, of.absent),
-        (vec!["ai/a.json".into(), "ai/b.json".into()], vec![Absent::Questions, Absent::Goals])
-    );
+    let of = weak::found(&Records { unread, ..Records::default() }, NOW);
+    assert_eq!(of.unread, ["ai/a.json", "ai/b.json"]);
 }
 
 /// The largest loss stands first: not the largest share, which a few of a few have, nor the largest number, which many of very
@@ -375,7 +372,7 @@ fn what_work_came_to_stands_before_what_it_took() {
 /// Improvements 126, 127 and 132 hand in what they count, and stand in the same order as the rest.
 #[test]
 fn what_other_parts_count_takes_its_place() {
-    let tally = |about: About, lost, of, file: &str| Some(vec![Tally { about, lost, of, files: vec![file.into()] }]);
+    let tally = |about: About, lost, of, file: &str| vec![Tally { about, lost, of, files: vec![file.into()] }];
     let r = Records {
         runs: runs(MODE_CHAT, 5, 5),
         rules: tally(About::Rule("time".into()), 60, 80, "ai/rules/d1.json"),
@@ -386,7 +383,11 @@ fn what_other_parts_count_takes_its_place() {
     let of = weak::found(&r, NOW);
     let kinds: Vec<Kind> = of.lines.iter().map(|l| l.kind).collect();
     assert_eq!(kinds, [Kind::AnsweredNo, Kind::RuleAgain, Kind::NoGoal, Kind::RunFailed]);
-    assert_eq!((of.absent, &of.lines[2].files), (vec![], &vec!["ai/goals/d1.json".to_string()]));
+    assert_eq!(of.lines[2].files, ["ai/goals/d1.json"]);
+    // A file with no loss in it is not where one was read from.
+    let more = [tally(About::All, 2, 4, "f"), tally(About::All, 0, 3, "g")].concat();
+    let of = weak::found(&Records { goals: more, ..Records::default() }, NOW);
+    assert_eq!((of.lines[0].lost, of.lines[0].of, of.lines[0].files.as_slice()), (2, 7, ["f".to_string()].as_slice()));
     // One loss as large as another stands in the report's order, whichever was read first.
     let same = Records { runs: runs(MODE_CHAT, 2, 2), goals: tally(About::All, 2, 4, "f"), ..Records::default() };
     let kinds: Vec<Kind> = weak::found(&same, NOW).lines.iter().map(|l| l.kind).collect();

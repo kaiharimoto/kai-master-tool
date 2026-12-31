@@ -10,10 +10,13 @@ use common::crews;
 use common::window::Window;
 use neue_core::ai::chat::{MODE_CHAT, MODE_COURSE};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::goal::record::{self, GoalBook, Piece};
+use neue_core::ai::lint::rule::{self, Rule, Says};
+use neue_core::ai::questions::tray::{self, Asker, Event, Question, Tray};
 use neue_core::ai::tool_tiers;
 use neue_core::ai::trace::run_trace::{self, DONE, FAILED, RunTrace, ToolCall};
 use neue_core::backup::paths;
-use neue_core::kotlinx::{self, Config};
+use neue_core::kotlinx::{self, Config, Map};
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::TestGame;
 use neue_pages::builder::Form;
@@ -174,6 +177,63 @@ fn recorded(w: &mut Window) {
     w.settled();
 }
 
+/// Questions put to the person, two of three answered No; work for a goal, of which one piece of three proved nothing; and a rule that has
+/// refused the same four times.
+fn asked_and_ruled(w: &Window) {
+    let at = library::now() - DAY;
+    let typed = |n: usize| format!("{TYPED} {n}");
+    let questions = (0..3).map(|n| {
+        let (claim, kind) = (typed(n), if n < 2 { tray::NO } else { tray::YES });
+        let q = Question {
+            id: tray::id(&claim, None),
+            at,
+            claim,
+            why: TYPED.into(),
+            pro: Vec::new(),
+            con: Vec::new(),
+            changes: TYPED.into(),
+            does: None,
+            by: Asker { who: "ai".into(), run: String::new(), task: String::new() },
+            outside: Vec::new(),
+            like: Vec::new(),
+            unlike: String::new(),
+            events: Vec::new(),
+        };
+        let said = Event {
+            at,
+            kind: kind.into(),
+            words: TYPED.into(),
+            on: String::new(),
+            via: "desk".into(),
+            to: q.print(),
+            made: Vec::new(),
+        };
+        (q.id.clone(), Question { events: vec![said], ..q })
+    });
+    let kept = Tray { questions: Map(questions.collect()), ..Tray::of("d1") };
+    put(w, "ai/questions/d1.json", &tray::encode(&kept).expect("written"));
+    let mut goal = record::goal(record::APP, TYPED, TYPED, "lines", at);
+    for n in 0..3 {
+        let found = if n == 0 { Vec::new() } else { vec![format!("line:{n}")] };
+        let piece = Piece { at, run: "c1".into(), did: TYPED.into(), found, refused: Vec::new(), outside: false };
+        goal.tried.insert(typed(n), piece);
+    }
+    let mut book = GoalBook::new("d1");
+    book.goals.insert("g1".into(), goal);
+    put(w, "ai/goals/d1.json", &record::write(&book).expect("written"));
+    let says = Says { form: rule::WORDS.into(), words: TYPED.into(), ..Says::default() };
+    let mut own = Rule { says, made: at, ..Rule::default() };
+    for _ in 0..4 {
+        own.refuse(false, "playbook", TYPED, true, at);
+    }
+    // One that went by long ago, and one that only watched, are nothing.
+    own.refuse(false, "guide:c1", TYPED, true, 5);
+    own.refuse(true, "guide:c2", TYPED, true, at);
+    let mut rules = rule::read(None).expect("none yet");
+    rules.put(&rule::id(&own.says), own);
+    put(w, "ai/rules/d1.json", &rule::write(&rules).expect("written"));
+}
+
 /// It is off, and its list is not there until the person has turned it on; the yes is this device's own file and no setting.
 #[test]
 fn it_is_off_until_the_person_turns_it_on_here() {
@@ -215,6 +275,7 @@ fn a_yes_that_cannot_be_kept_is_none() {
 fn each_record_has_its_line_and_each_line_its_files() {
     let mut w = window();
     recorded(&mut w);
+    asked_and_ruled(&w);
     w.go(PageId::Settings);
     opened(&mut w);
     let said = w.said();
@@ -229,10 +290,14 @@ fn each_record_has_its_line_and_each_line_its_files() {
         ("Answered No by you or Claude: changes proposed to a deck", "1 of 1 in 14 days", "From ai/proposals/d1.json"),
         ("Answered No by you or Claude: web fetch", "1 of 1 in 14 days", "From ai/traces/one.jsonl"),
         ("Answered No by you or Claude: what you marked", "1 of 1 in 14 days", "From ai/feedback.jsonl"),
+        ("Answered No by you or Claude: a question put to you", "2 of 3 in 14 days", "From ai/questions/d1.json"),
         ("Undone by you or Claude: a crew's write to the guide", "1 of 1 in 14 days", "From ai/crews/c1/wrote.json"),
         ("Runs that failed or ran out of steps: course", "6 of 8 in 14 days", "From ai/traces/one.jsonl"),
         // The one that was at work when the app ended came to nothing too.
         ("Work that came to nothing: the scout", "3 of 4 in 14 days", "From ai/crews/c1/log-1.jsonl"),
+        ("Work that came to nothing", "1 of 3 in 14 days", "From ai/goals/d1.json"),
+        // The first is what the rule is for.
+        ("The same rule broken again: words never to write", "3 of 4 in 14 days", "From ai/rules/d1.json"),
         ("Writes that did not go in: playbook write", "1 of 1 in 14 days", "From ai/traces/one.jsonl"),
     ];
     for (title, count, files) in expect {
@@ -249,12 +314,11 @@ fn each_record_has_its_line_and_each_line_its_files() {
         "Work that came to nothing: the scout",
         "Writes that did not go in: playbook write",
         "What proven things cost",
-        "Not counted",
     ];
     assert!(order.map(at).is_sorted(), "{said:?}");
     assert!(at("Undone by you or Claude: a crew's write to the guide") < at("What it took"));
     assert!(!w.mentions(TYPED), "{said:?}");
-    assert!(!w.mentions("Not read, or not whole"), "{said:?}");
+    assert!(!w.mentions("Not read, or not whole") && !w.says("Not counted"), "{said:?}");
     // Every file of a line named, and the first again.
     let presses = w.hands.page.presses();
     let place = presses.iter().map(|(press, _)| press.name.clone()).find(|name| name.starts_with("ai:weak:files:"));
@@ -381,14 +445,12 @@ fn what_does_not_read_is_said() {
     assert!(w.says(unread), "{:?}", w.said());
 }
 
-/// With nothing recorded nothing is weak, and what the app does not keep yet is said and not taken for none.
+/// With nothing recorded nothing is weak, and nothing is said to be missing.
 #[test]
-fn nothing_recorded_is_said_and_not_taken_for_nothing_lost() {
+fn nothing_recorded_is_nothing_weak() {
     let mut w = window();
     opened(&mut w);
     assert!(w.says("Nothing recorded was lost, but for games that went about even."), "{:?}", w.said());
-    for of in ["A rule for every mistake", "Questions put to you", "Goals"] {
-        assert!(w.mentions(&format!("{of} ")) && w.mentions("not kept yet"), "{of}: {:?}", w.said());
-    }
+    assert!(!w.says("Not counted"), "{:?}", w.said());
     assert!(w.says("The last 7 days: 0 tokens, 0 things proven that stand now."), "{:?}", w.said());
 }

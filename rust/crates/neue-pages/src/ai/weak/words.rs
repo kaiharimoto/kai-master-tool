@@ -1,8 +1,10 @@
 //! What is weak, in words. A line says what was lost, what it is about, how many of how many, and in how long.
 
 use neue_core::ai::ai_modes;
-use neue_core::ai::better::weak::{About, Absent, Cost, Group, Kind, Weak};
+use neue_core::ai::better::weak::{About, Cost, Group, Kind, Weak};
 use neue_core::ai::chat::{MODE_CHAT, MODE_TUNE};
+use neue_core::ai::lint::rule;
+use neue_core::ai::question_tools;
 use neue_core::ai::trace::run_trace;
 
 /// Where there is no line.
@@ -34,12 +36,20 @@ fn about(about: &About, named: &dyn Fn(&str) -> Option<String>, assistant: &str)
     Some(match about {
         About::All => return None,
         About::Tool(name) if name == "deck_propose" => "changes proposed to a deck".to_string(),
+        About::Tool(name) if name == question_tools::HOLD => "a question put to you".to_string(),
         About::Tool(name) => name.replace('_', " "),
         About::Work(mode) if mode == MODE_CHAT => "a conversation".to_string(),
         About::Work(mode) if mode == MODE_TUNE => "Fine Tuning".to_string(),
         About::Work(mode) => ai_modes::of(mode).heading.map_or_else(|| mode.replace('-', " "), String::from),
         About::Role(role) => format!("the {role}"),
-        About::Rule(rule) => rule.clone(),
+        About::Rule(form) => match form.as_str() {
+            rule::MOVE => "a siding move never to make".to_string(),
+            rule::UNTRUE => "what is not true of a card".to_string(),
+            rule::PROOF => "a claim that wants a proof".to_string(),
+            rule::SOURCE => "a source that is none".to_string(),
+            rule::WORDS => "words never to write".to_string(),
+            gate => gate.to_string(),
+        },
         About::Resource(what) => format!("a crew's write to the {what}"),
         About::Drafts => "Heavy Swarm's drafts".to_string(),
         About::Answers => format!("{assistant}'s answers"),
@@ -102,18 +112,6 @@ pub(super) fn cost([week, before]: [Cost; 2]) -> [String; 2] {
         )
     };
     [one("The last 7 days", week), one("The 7 before", before)]
-}
-
-/// What the app does not record yet, and what is read in its place.
-pub(super) fn absent(absent: &[Absent]) -> Vec<String> {
-    let one = |of: &Absent| match of {
-        Absent::Rules => "A rule for every mistake is not kept yet. Heavy Swarm's own checks are counted meanwhile.",
-        Absent::Questions => {
-            "Questions put to you are not kept yet. A tool you refused and a proposal you turned down are counted meanwhile."
-        }
-        Absent::Goals => "Goals are not kept yet. Agents' tasks that came to nothing are counted meanwhile.",
-    };
-    absent.iter().map(|of| one(of).to_string()).collect()
 }
 
 /// The files that do not read, at most this many by name.

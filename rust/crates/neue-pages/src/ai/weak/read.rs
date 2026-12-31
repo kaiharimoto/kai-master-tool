@@ -2,18 +2,20 @@
 //!
 //! A file that is there and does not read is named and not taken for one with nothing in it: whole, where it is one record, and for its
 //! other lines where it is one of lines. Only a last line still being written is let pass.
-//!
-//! Improvements 126, 127 and 132 have no records yet. When one has, it is read here and handed on as a `Tally`.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 
-use neue_core::ai::better::weak::{Checked, DAYS, Records};
+use neue_core::ai::better::weak::{About, Checked, DAYS, Records, Tally};
 use neue_core::ai::check::fact_check::{Check, Verdict};
 use neue_core::ai::crew::{crew_fold, crew_log, crew_review};
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::feedback;
+use neue_core::ai::goal::record;
+use neue_core::ai::lint::rule;
 use neue_core::ai::proposals::proposals;
+use neue_core::ai::question_tools;
+use neue_core::ai::questions::tray::{self, Question, State};
 use neue_core::ai::swarm::keep::keep_journal;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::ai::trace::run_trace;
@@ -30,6 +32,7 @@ use super::super::directory;
 use super::super::memory::place;
 use crate::work::Asked;
 
+const DAY_MS: i64 = 24 * 3_600_000;
 /// Where conversations are.
 const SESSIONS: &str = "sessions";
 /// Where a deck's proven numbers are.
@@ -120,6 +123,8 @@ pub(super) fn records(root: &DataRoot, window: Window, now: i64, asked: &Asked) 
     crews(&mut reader, &mut out, &window.at_work);
     said(&mut reader, &mut out);
     games(&mut reader, &mut out, &window);
+    let within = |at: i64| (now.saturating_sub(DAYS * DAY_MS)..=now).contains(&at);
+    asked_and_ruled(&mut reader, &mut out, within);
     out.decks = window.decks;
     out.unread = reader.unread;
     out
@@ -194,6 +199,42 @@ fn said(reader: &mut Reader<'_>, out: &mut Records) {
             }
         }
     }
+}
+
+/// The decks' questions, goals and rules, by number alone: each of them is counted by when it came to be, as every other record is.
+fn asked_and_ruled(reader: &mut Reader<'_>, out: &mut Records, within: impl Fn(i64) -> bool) {
+    let mut each = |folder: &str, count: &mut dyn FnMut(&mut Reader<'_>, &str)| {
+        for file in reader.files(&place(folder)) {
+            if file.strip_suffix(".json").is_some() {
+                count(reader, &file);
+            }
+        }
+    };
+    let tally = |about, lost, of, file: &str| Tally { about, lost, of, files: vec![file.to_string()] };
+    each(tray::FOLDER, &mut |reader, file| {
+        let Some(tray) = reader.whole(file, tray::read) else { return };
+        let answered: Vec<State> =
+            tray.all().filter(|q| q.answer().is_some_and(|a| within(a.at))).map(Question::state).collect();
+        let no = answered.iter().filter(|state| **state == State::No).count();
+        out.questions.push(tally(About::Tool(question_tools::HOLD.into()), no, answered.len(), file));
+    });
+    each(record::FOLDER, &mut |reader, file| {
+        let Some(book) = reader.whole(file, record::read) else { return };
+        let pieces: Vec<_> = book.goals.values().flat_map(|g| g.tried.values()).filter(|p| within(p.at)).collect();
+        let nothing = pieces.iter().filter(|p| p.found.is_empty()).count();
+        out.goals.push(tally(About::All, nothing, pieces.len(), file));
+    });
+    each(rule::FOLDER, &mut |reader, file| {
+        let Some(rules) = reader.whole(file, |text| rule::read(Some(text))) else { return };
+        for form in rule::FORMS {
+            for (_, r) in rules.rules.iter().filter(|(_, r)| r.says.form == form) {
+                let hits = r.refused.0.iter().filter(|(_, hit)| within(hit.when)).map(|(_, hit)| hit.times);
+                let hits = hits.map(|n| usize::try_from(n).unwrap_or(0)).sum::<usize>();
+                // The first is what the rule is for.
+                out.rules.push(tally(About::Rule(form.into()), hits.saturating_sub(1), hits, file));
+            }
+        }
+    });
 }
 
 /// A check by number alone. What nothing settled is neither right nor wrong.

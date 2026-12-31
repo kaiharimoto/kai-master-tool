@@ -202,8 +202,7 @@ impl Dialog for List {
         let mut apart = vec![kit.section("What proven things cost")];
         apart.extend(words::cost(found.cost).iter().map(|words| kit.words(words, false, true)));
         parts.push(Node::column(0, Bias::START, apart).with(Modifier::FillMaxWidth));
-        let missing: Vec<String> =
-            words::absent(&found.absent).into_iter().chain(words::unread(&found.unread)).collect();
+        let missing: Vec<String> = words::unread(&found.unread).into_iter().collect();
         if !missing.is_empty() {
             let mut said = vec![kit.section("Not counted")];
             said.extend(missing.iter().map(|words| kit.words(words, false, true)));
