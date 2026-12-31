@@ -121,6 +121,8 @@ pub struct Shell {
     focus: focus::Focus,
     /// Where the caret last stood in each box that scrolls round its field, so only one that moved is followed.
     caret: Vec<CaretIn>,
+    /// What stood in that field then, so that one written in brings its caret back into sight.
+    wrote: Option<u64>,
     /// The last press in a field.
     pressing: Option<editing::Pressing>,
     /// The field last brought into sight.
@@ -182,6 +184,7 @@ impl Shell {
             hands: Hands::default(),
             focus: focus::Focus::default(),
             caret: Vec::new(),
+            wrote: None,
             pressing: None,
             followed: None,
             brought: Vec::new(),
@@ -754,11 +757,13 @@ impl Shell {
         }
     }
 
-    /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
-    /// so the wheel may look elsewhere. Whether it scrolled.
+    /// A field scrolled to its caret when that moved out of sight, or was written at there, as `BasicTextField` scrolls: never while
+    /// it stands still, so the wheel may look elsewhere. Whether it scrolled.
     fn follow_caret(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let boxes = drawn.placed.caret_in();
-        if boxes == self.caret {
+        let stands = self.stands(app);
+        let wrote = std::mem::replace(&mut self.wrote, stands) != stands;
+        if boxes == self.caret && !wrote {
             return false;
         }
         let was = boxes.clone();
