@@ -1,6 +1,7 @@
 //! What the port copied from Kotlin on purpose and answers otherwise now (improvements 89 and 91): Kotlin's own answers stay in the lanes.
 
 use neue_core::model::card::Card;
+use neue_core::search::card_likeness;
 use neue_core::search::effect_kinds::{self, EffectKind};
 
 fn summons(text: &str) -> bool {
@@ -29,5 +30,24 @@ fn a_lock_on_special_summons_is_none() {
         "Special Summon 1 Lantern, but it cannot be Tributed.",
     ] {
         assert!(summons(text), "{text}");
+    }
+}
+
+/// "Cards like this" knows an archetype in a card's name that has it as its owner, and in the quotation marks of an older text.
+#[test]
+fn an_archetype_is_known_in_the_possessive_and_between_two_apostrophes() {
+    let of = Card { archetype: Some("Reed Loom".into()), ..Card::default() };
+    let like = |text: &str| {
+        let other = Card { description: text.into(), type_name: "Spell Card".into(), ..Card::default() };
+        let (a, b) = (card_likeness::profile(&of), card_likeness::profile(&other));
+        card_likeness::score(&a, &b)
+            - card_likeness::score(&a, &card_likeness::Profile { quoted: Vec::new(), ..b.clone() })
+            > 0.05
+    };
+    for text in ["Add 1 \"Reed Loom\" card.", "Add 1 \"Reed Loom's Keeper\".", "Add 1 ''Reed Loom'' card."] {
+        assert!(like(text), "{text}");
+    }
+    for text in ["Add 1 \"Reed Looms\" card.", "A Reed Loom's word."] {
+        assert!(!like(text), "{text}");
     }
 }
