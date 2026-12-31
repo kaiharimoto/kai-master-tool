@@ -143,14 +143,25 @@ pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {
 
 /// A deck that was only a name, out of the field again.
 fn forget(app: &mut App, deck: &str) {
-    let Some(web) = app.held::<Kept>().and_then(|prep| prep.active()?.web_id.clone()) else { return };
-    let gone = app.with(|webs: &mut Webs, app| {
-        let only_a_name = webs.deck(deck).is_some_and(|d| d.entry.deck.total_cards() == 0);
-        if only_a_name { webs.remove(app, &web, deck) } else { Ok(()) }
-    });
-    if let Err(why) = gone {
-        app.note(format!("The deck was not taken out: {why}"));
+    let Some((event, web)) =
+        app.held::<Kept>().and_then(|prep| prep.active()).and_then(|e| Some((e.id.clone(), e.web_id.clone()?)))
+    else {
+        return;
+    };
+    let named = app.held::<Webs>().and_then(|webs| webs.deck(deck)).filter(|d| d.entry.deck.total_cards() == 0);
+    let Some(name) = named.map(|d| d.entry.name.clone()) else { return };
+    let share = share_kept(app, &share_field(deck)).unwrap_or_default();
+    if let Err(why) = app.with(|webs: &mut Webs, app| webs.remove(app, &web, deck)) {
+        return app.note(format!("The deck was not taken out: {why}"));
     }
+    // Its cross comes to stand where Add was, and a second press there took out what the first had put in, unsaid.
+    app.notes.say(Note::new(format!("{name} is taken out of the field")).with("Undo", move |app| {
+        if app.held::<Kept>().and_then(|prep| prep.active()).is_some_and(|e| e.id == event)
+            && let Some(deck) = expect(app, &name)
+        {
+            wrote(app, &share_field(&deck), &share);
+        }
+    }));
 }
 
 pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
@@ -615,6 +626,24 @@ pub(super) fn not_legal(app: &App, e: &PrepEvent, mine: &StoredDeck) -> Option<I
     let (validation, _) = checked(app, e, deck);
     let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, None);
     items.into_iter().next().filter(|legal| !legal.ok)
+}
+
+/// What the page a list is handed in from says of a deck nothing stops: legal on the day only where that day's list was read, and
+/// every card of the deck is known.
+pub(super) fn legal_words(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
+    let deck = webs::deck_of(app, mine);
+    if app.builder.unjudged_of(deck).is_some() {
+        return "Whether the deck is legal cannot be said: the app does not know all of its cards.".into();
+    }
+    if prep_plan::epoch_day(Some(&e.date)).is_none() {
+        return "The deck is legal today. Give the event its date, and it is checked for that day.".into();
+    }
+    match checked(app, e, deck).1 {
+        Some(rules) if rules.note.is_none() => "The deck is legal on the day.".into(),
+        _ => "The deck is legal by the list this app has. The list for the day of the event could not be read: look again \
+              before you hand this in."
+            .into(),
+    }
 }
 
 /// Whether the deck is ready to register (`ReadyBox`), by the rules of the event's own day.

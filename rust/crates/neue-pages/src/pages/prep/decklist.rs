@@ -181,8 +181,8 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
         let mend = sheet.act("Mend it in the Builder", GOES, MEND).outside(vec![sheet.kit.flush_start()]);
         let said = vec![sheet.kit.words(&why.title, true, false), sheet.words(&why.detail), mend];
         lines.push(sheet.column(0.0, said));
-    } else {
-        lines.push(sheet.words("The deck is legal on the day."));
+    } else if let Some(mine) = sheet.mine {
+        lines.push(sheet.words(&plan::legal_words(sheet.app, sheet.event, mine)));
     }
     lines.push(preview(sheet, &content, width));
     sheet.column(12.0, lines)
