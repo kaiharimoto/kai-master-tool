@@ -282,7 +282,7 @@ fn whose(caller: &Caller) -> &'static str {
     match caller {
         Caller { study: Some(_), .. } => "A course study",
         Caller { agent: Some(_), .. } => "An agent of a swarm",
-        Caller { operator: Some(_), .. } => "Claude at your desk",
+        _ if caller.operator.is_some() => "Claude at your desk",
         Caller { read_back: Some(_), .. } => "Ai, reading back a chat that was over",
         Caller { within, .. } if within.in_crew => "Ai, with a swarm of its own",
         _ => "Ai, in a chat with you",
