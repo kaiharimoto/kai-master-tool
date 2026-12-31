@@ -51,6 +51,7 @@ use neue_core::model::card::Card;
 use neue_core::remote::card_dto;
 use neue_core::update::download;
 use ureq::Agent;
+use ureq::config::AutoHeaderValue;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// Whether the port `authority` names is one, where it names any. An address is taken with one that does not read, and would be asked
@@ -131,17 +132,18 @@ fn trust() -> TlsConfig {
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| agent_for(Duration::from_mins(5)))
+    AGENT.get_or_init(|| agent_for(Duration::from_mins(5), AutoHeaderValue::Default))
 }
 
-/// An agent whose requests take `longest` at the most.
-fn agent_for(longest: Duration) -> Agent {
+/// An agent whose requests take `longest` at the most, and say as `packed` has it that an answer may come packed (B1595).
+fn agent_for(longest: Duration, packed: AutoHeaderValue) -> Agent {
     let config = Agent::config_builder()
         .tls_config(trust())
         .max_redirects(0)
         .timeout_global(Some(longest))
         .timeout_resolve(Some(REACH))
         .timeout_connect(Some(REACH))
+        .accept_encoding(packed)
         .user_agent(USER_AGENT)
         .build();
     connects(config)
@@ -157,7 +159,7 @@ fn connects(config: ureq::config::Config) -> Agent {
 /// minutes.
 const REACH: Duration = Duration::from_secs(30);
 
-/// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
+/// The most an answer may be, unpacked: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
 const MOST: u64 = 200 * 1024 * 1024;
 
 /// What is read from the network at a time (`YgoProDeckApi.CHUNK`).
@@ -200,10 +202,14 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetE
 }
 
 /// The one request every other is made through, by `agent`, of an address its caller has judged ([`allowed`],
-/// [`releases::installer`], [`speech::model`]): each piece of the answer, `most` bytes of it, handed to `on_piece` with the byte
+/// [`releases::installer`], [`speech::model`]): each piece of the answer, unpacked where it came packed and `most` bytes of it then, handed to `on_piece` with the byte
 /// of the file it begins at. `from`: an installer's, and asked for from that byte on.
 fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
     let mut request = agent.get(url);
+    if from.is_some() {
+        // A part of a file is a part of it as it is, and no server packs it.
+        request = request.config().accept_encoding(AutoHeaderValue::None).build();
+    }
     if let Some(from) = from.filter(|from| *from > 0) {
         request = request.header("Range", format!("bytes={from}-"));
     }
@@ -357,6 +363,8 @@ pub fn version_of(bytes: &[u8]) -> Result<PoolVersion, NetError> {
     Ok(PoolVersion { database, updated: text("last_update") })
 }
 
+#[cfg(test)]
+mod packed_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

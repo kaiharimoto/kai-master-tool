@@ -37,7 +37,7 @@ const RELAY: &str = "door_relay.rs";
 const SECOND: &str = "second_start.rs";
 
 /// Tests of what is no door's, by servers of their own on this device.
-const TESTS: [&str; 1] = ["first_tests.rs"];
+const TESTS: [&str; 2] = ["first_tests.rs", "packed_tests.rs"];
 
 /// Which of a server's addresses is gone to, by the library's own way there.
 const FIRST: &str = "first.rs";
