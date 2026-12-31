@@ -190,8 +190,8 @@ ports of `store-rows`. What came after is being checked whole.
 2. **For the lead and me**: [what each day needs and what we do when a line goes wrong](../../release/week-for-us.md). A mend is back with kai a little over four hours after its reader's yes.
 3. **[The plan of the updates](../../release/updates-plan.md)**: 1.90.2 to 2.0.0, on to the joined tree, and back to 1.3.9, with what the lead starts, in order. No workflow of it was started.
 4. **2.0.0 is best made from the week's commit and one document more**, not from the lead's line: then the runs of 31 December stand for it.
-5. **Found**: from 2.0.0 on the switch trial would take our own release for the Kotlin app, and no later release could go out. [The patch](../../release/after-2.0.0.patch) is ready for the hour after 2.0.0; both scripts of the switch run with it.
-6. **Found**: the old Neue would send two of the joined tree's private files to the person's own cloud. No key; my advice is to give them another place in the joined tree, or to leave it.
+5. **Found, and mended by the lead for 1.90.3**: from 2.0.0 on the switch trial would have taken our own release for the Kotlin app.
+6. **Found, and moved in the joined tree** (r62-book): two private files the old Neue would have sent to the person's own cloud. No key.
 7. **1.3.9 and the joined tree, there and back**: tried here on made-up data, every store the old app has: written by 1.3.9, changed by the joined tree, read back whole by 1.3.9.
 8. **Reviewer C reads**: the two pages, the patch, and `b94f936441` (the quicker copy's lock), which the joined tree lacks and takes cleanly.
 9. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download; `rust-release.yml`'s Start jobs, which begin though `version` refused.

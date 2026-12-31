@@ -4,7 +4,7 @@ name: Rust, heard by a screen reader
 # each says of a walk by the keyboard alone, for a person to read; it judges nothing but that the walk came to its end. No release, no
 # tag, no commit, no secret, no sound, and made-up cards alone. By hand, and as its own files change.
 #
-# What is heard is the tree of the early builds for after the switch (rust-work/r710a-sync), where the walk is and what a reader is told was
+# What is heard is the tree of the early builds for after the switch (rust-work/r713, laid on r710a-sync), where the walk is and what a reader is told was
 # mended. Once that tree has joined the line, the two `ref` lines go, and tools/ear/** comes back under `paths`.
 #
 # NVDA is free (GPL 2), taken from its makers' own release and held to its hash. Its own silent word makes a portable copy: nothing is
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: rust-work/r710a-sync
+          ref: rust-work/r713
           persist-credentials: false
       - name: Install the pinned toolchain
         working-directory: rust
@@ -80,7 +80,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: rust-work/r710a-sync
+          ref: rust-work/r713
           persist-credentials: false
       - name: Install the pinned toolchain
         working-directory: rust
