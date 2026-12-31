@@ -1,15 +1,15 @@
-# The pages' hunter: where it stands, 31 December, 17:00 UTC
+# The pages' hunter: where it stands, 31 December, 18:00 UTC
 
-1. **Done, reviewer A's yes to all of it**: the list of 30 December (71, 70, 46, 61, 45, 47, 58, 63, 66) and its mends, the law over the pictures, the deck's counts under a pane. 7ad73a1464 and cae2e27b07 both stay out at the join.
-2. **Read, yes to all**: r713 to b1ca007c98; r78a to 6ca9a087d1; r72a-decks to 6712a28ed5; r76b, painting in part and the foil, to 9085e2ad61. No reading waits.
-3. **How the painting was held**: every page's twins, all states, two other seeds, some 57,000 frames in part: no stale point; and the long part of `partly.rs` once more on the joined tree at 34172bf646.
-4. **Random runs over the joined tree**, all pages at eight sizes, 80 steps each: 3,719 at b9611b335a, 4,122 at dac002a1e4 with today's work in, and Ai, Settings, Prep and Decks again at 34172bf646. Nothing stopped the app.
-5. **In hand**: B1495, the World's words' small picture of a card before its name, on the joined tree at 3903b9609f: built, its tests green, every test of neue-pages running. Reviewer A reads.
-6. **Next** (`docs/harness/NEXT.md`): random runs over each new tip of the joined tree, and the readings for r76b and r78a.
-7. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
-8. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader. r713 heard the app with Orca.
-9. **Beware**: two worktrees must not share a `target` folder unless every source is touched between.
-10. The random walker is a test of this session's own, kept nowhere: `zz_walk.rs`, from any state of any page, a hand of presses, drags, keys, sizes and letters.
+1. **Before kai's week**: Kotlin's app held against Rust's for parts that Rust answers with nothing. Found and on the line: B1550 (Ai World's rows in Settings), B1551 and B1552 (the Mac's menu bar and title bar, r76b's, read by me), B1568 and B1569 (what turning Ai off stops is said; *Open folder* opens Ai's own), B1570 (a field of Settings let go of by Esc, by Tab and with the page). For after the switch: B1558 and B1559, the Mac's Dock picture and its faces at rest.
+2. **Settings, row by row**: every switch, choice and menu row pressed at the desk and on a phone; each stores Kotlin's field and value. Only read, not pressed: the operator's rows, the agents' models, schedules, a phone paired.
+3. **Fields on the other pages**: 89 typed in and left two ways; each keeps or drops the same by both.
+4. **Android's services, notifications and hand-overs**: read against Kotlin's; nothing new beyond B1555 and B1490.
+5. **After the switch, B1495**: 9eb564a894, for the joined tree. On the line it meets the shots' own file, and its test in `world_browser` falls. Every test of neue-pages runs over it on the joined tree; the end is not in yet.
+6. **After the switch, the operator's port**: Kotlin lets any port be typed, Rust offers five in a menu and keeps another that is stored. A port of one's own wants a field.
+7. **In hand**: random runs over the line's tip bc769df443. B1554 (*Show* on a saved picture, r62-book) wants a look at its note on a phone when it is pushed.
+8. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
+9. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader.
+10. **Beware**: two worktrees must not share a `target` folder. My tests of the evening (the random walker, the sweep of Settings, the fields) are kept nowhere.
 
 # hunt/pages: bugs in the pages
 
