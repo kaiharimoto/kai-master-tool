@@ -126,17 +126,14 @@ impl Clock {
 
 /// The app over the night's folder, with the cards and the written effects of its deck.
 fn opens(root: &DataRoot, at: &str) -> App {
-    let mut app = App::opens(root, at);
-    app.host.app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
-    app.host.app.update_settings(|s| {
-        for on in &mut s.ai.connections {
-            on.window = Some(400_000);
-            // One whose price the app knows, so that what the night cost can be added up.
-            if on.id == "like" {
-                (on.provider, on.model) = ("openai".into(), "o3".into());
-            }
+    let mut app = App::opens_on(root, at, &|on| {
+        on.window = Some(400_000);
+        // One whose price the app knows, so that what the night cost can be added up, a call that was cut off as well.
+        if on.id == "like" {
+            (on.provider, on.model) = ("openai".into(), "o3".into());
         }
     });
+    app.host.app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
     app
 }
 
@@ -795,6 +792,7 @@ fn acts(deck: &str) -> Vec<Vec<Act>> {
         Act { name: "a false why", minutes: 2, goes: Goes::Well, rounds: vec![
             round(vec![call("playbook_search", json!({ "kind": "line" }))]),
             with_last("line", |id| call("playbook_write", json!({ "op": "update", "id": id, "entry": { "why": "The scout may be used twice a turn, as a ruling says." } }))),
+            with_last("line", |id| call("playbook_read", json!({ "ids": [id] }))),
         ] },
         // 3. A plan that grows.
         act("a plan that grows", 2, vec![vec![plan_of(1)], vec![plan_of(3)], vec![plan_of(6)], vec![words("Two more things came up.")]]),

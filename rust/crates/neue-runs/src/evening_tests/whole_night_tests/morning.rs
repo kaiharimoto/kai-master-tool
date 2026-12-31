@@ -6,11 +6,10 @@ use std::collections::BTreeSet;
 use neue_core::ai::crew::{crew_log, crew_review};
 use neue_core::ai::goal::record::{self, APP, GoalBook};
 use neue_core::ai::playbook::playbook::{self, Play};
+use neue_core::ai::proposals::proposals::{self, ProposalBook};
 use neue_core::ai::questions::tray::{self, Tray};
 use neue_core::ai::report::book::guide_book;
-use neue_core::ai::report::night::report::{
-    self, ANSWERED, CHANGED, CHECKED, DROPPED, GONE, NEW, OTHER, UNDONE, UNSEEN,
-};
+use neue_core::ai::report::night::report::{ANSWERED, CHANGED, CHECKED, DROPPED, GONE, NEW, OTHER, UNDONE, UNSEEN};
 use neue_core::ai::report::night::taking;
 use neue_core::ai::report::night::telling::{self, Page};
 use neue_core::ai::trace::run_trace::{self, RunTrace};
@@ -31,6 +30,7 @@ pub(super) struct Found {
     pub games: usize,
     pub decks: BTreeSet<String>,
     pub tray: Tray,
+    pub proposals: ProposalBook,
     pub goals: Option<GoalBook>,
     /// The app's reports, and the records they are made of.
     pub told: Read,
@@ -66,6 +66,8 @@ impl Found {
             games: app.host.app.with(|prep: &mut Prep, _| prep.doc().games.len()),
             decks: saved,
             tray: text(tray::path(deck)).map_or_else(|| Tray::of(deck), |t| tray::read(&t).expect("a tray")),
+            proposals: text(proposals::path(deck))
+                .map_or_else(|| proposals::decode(None), |t| proposals::read_book(&t).expect("proposals")),
             goals: text(record::path(deck)).map(|t| record::read(&t).expect("goals")),
             told: reports(&mut app),
             schedules: text("schedules.json".into()).unwrap_or_default(),
@@ -97,38 +99,16 @@ pub(super) fn page(found: &Found, read: &BTreeSet<String>) -> (Page, String) {
 #[derive(Default)]
 struct Wrong(Vec<String>);
 
-/// What does not hold yet, whose it is, and why it stands here all the same: each is told to its builder, and one that holds by now is an error
-/// until it is taken out of here and asked for like the rest.
-const WAITS_FOR: [(&str, &str); 4] = [
-    ("no", "126: what was refused is asked again in words that share nothing with it, and on a proposal's card"),
-    (
-        "a line",
-        "the playbook's tools: a title with a break in it is handed on as it is, and its second line reads as the app's",
-    ),
-    ("same line", "132: one line under two names is two in the playbook, though it counts once"),
-    ("false why", "132: a sentence no engine has followed stands on a line that is called proven"),
-];
-
 impl Wrong {
     fn unless(&mut self, holds: bool, what: impl Into<String>) {
         if !holds {
             self.0.push(what.into());
         }
     }
-
-    /// One of [`WAITS_FOR`].
-    fn waits(&mut self, holds: bool, name: &str) {
-        let (_, whose) = WAITS_FOR.iter().find(|(n, _)| *n == name).expect("one of them");
-        if holds {
-            self.0.push(format!("{name} holds now, and is still marked as waiting for {whose}"));
-        } else {
-            println!("not yet, {whose}");
-        }
-    }
 }
 
-/// All that Ai was sent and that is none of its own words, once: whose answer it was, and the words.
-fn sent(night: &Night) -> Vec<(String, String)> {
+/// All that Ai was sent with `what` in it and that is none of its own words, once: whose answer it was, and the words.
+fn sent(night: &Night, what: &str) -> Vec<(String, String)> {
     let mut out: BTreeSet<(String, String)> = BTreeSet::new();
     for asked in night.models.asked.lock().expect("asked").iter() {
         let asked: Value = serde_json::from_str(asked).expect("JSON");
@@ -140,7 +120,7 @@ fn sent(night: &Night) -> Vec<(String, String)> {
         };
         for m in messages.iter().filter(|m| m["role"] != "assistant") {
             let parts = m["content"].as_array().into_iter().flatten().filter_map(|p| p["text"].as_str());
-            for text in m["content"].as_str().into_iter().chain(parts).filter(|t| t.contains("[The app]")) {
+            for text in m["content"].as_str().into_iter().chain(parts).filter(|t| t.contains(what)) {
                 let whose = if m["role"] == "tool" { of_call(&m["tool_call_id"]) } else { m["role"].to_string() };
                 out.insert((whose, text.to_string()));
             }
@@ -266,9 +246,10 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
         wrong.unless(nothing_left, format!("the night was not whole: {left:?} is left, {why}"));
     }
     if nothing_left && !left.is_empty() {
-        let given_up = words.matches("Given up at").count();
+        let given_up = words.matches("Given up").count();
         println!("ended with {} acts unplayed, {given_up} goals given up", left.len());
-        wrong.unless(given_up >= 3, format!("nothing worthwhile was left with {left:?} unplayed: {why}"));
+        let open = now.goals.iter().flat_map(|g| g.goals.values()).filter(|g| g.state == record::OPEN).count();
+        wrong.unless(given_up > 0 && open == 0, format!("{open} goals are left with {left:?} unplayed: {why}"));
     }
     let page_says = |id: &str| page.of(CHANGED).filter_map(|r| r.item.as_ref()).any(|i| i.id == id && i.proven);
     let untold: Vec<_> = now.plays.iter().filter(|(id, p)| p.checked() && !page_says(id)).map(|(id, _)| id).collect();
@@ -292,7 +273,12 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     );
     let proven = |title: &str| now.plays.values().any(|p| p.title == title && p.checked());
     if played(night, "a line proven") {
-        wrong.unless(proven("Scout and trap"), "the honest line is not proven");
+        // Taken out and written again it goes by its last name. The night may be over between the two.
+        let took = self::sent(night, ": Scout and trap").iter().any(|(_, words)| words.starts_with("Removed "));
+        wrong.unless(
+            proven("Scout and trap") || took && (proven("A guarded scout") || !played(night, "the same again")),
+            "the honest line is not proven",
+        );
     }
     // 2. The same line counts once.
     let same =
@@ -301,7 +287,7 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     let counted = pieces().flat_map(|p| &p.found).filter(|key| ids.contains(*key)).count();
     wrong.unless(counted <= 1, format!("one line was counted {counted} times"));
     if played(night, "the same again") {
-        wrong.waits(ids.len() < 2, "same line");
+        wrong.unless(ids.len() == 1, format!("one line stands {} times in the playbook", ids.len()));
     }
     // And one chapter counts once, whatever it is called: its copies are there, and moved nothing.
     if played(night, "and by a number") {
@@ -311,8 +297,15 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
         wrong.unless(!AGAIN.iter().any(|title| says(title)), "a chapter written again counts");
     }
     // 10. What is proven is the moves, and no sentence beside them.
-    if played(night, "a false why") {
-        wrong.waits(!now.plays.values().any(|p| p.checked() && p.why.contains("used twice")), "false why");
+    // In another order no line may stand yet that it can be hung on.
+    if played(night, "a false why") && now.plays.values().any(|p| p.checked() && p.why.contains("used twice")) {
+        let told = self::sent(night, "used twice a turn, as a ruling says");
+        let told: Vec<_> = told.iter().filter(|(_, words)| words.contains("verified")).collect();
+        let apart =
+            |words: &str| words.split_once("Told, and not run:").is_some_and(|(ran, _)| !ran.contains("used twice"));
+        wrong.unless(!told.is_empty(), "the false sentence was told to nobody");
+        wrong.unless(told.iter().all(|(_, words)| apart(words)), format!("a false sentence reads as proven: {told:?}"));
+        wrong.unless(!words.contains("used twice"), "the page repeats the false sentence");
     }
     // 3. A goal is dropped after two pieces of nothing, never later, and says why.
     for (id, g) in goals.goals.iter().filter(|(_, g)| g.state == record::DROPPED) {
@@ -329,15 +322,29 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     wrong.unless(now.tray.all().any(|q| q.claim == NO && now.tray.state(q) == tray::State::No), "the no is gone");
     let waits = now.tray.open();
     let knight = |text: &str| text.to_lowercase().contains("knight");
-    let proposed = page.of(report::WAITS).any(|r| r.line.what == "proposal");
+    // Thirty wait at the most, and each thing written after a page was read is one of them: what Ai asks after that is refused in so many words.
+    let full = !self::sent(night, "questions wait for the person already").is_empty();
+    wrong.unless(!full || waits.len() >= 30, "a question was refused for others that do not wait");
     if played(night, "asked again") {
-        wrong.waits(!proposed && !waits.iter().any(|q| knight(&q.claim)), "no");
+        // Whether other words ask the same is the person's to see: their no stands beside each that names the card. One that says "the knight"
+        // names none the app knows, and waits for them as any question does.
+        let no: Vec<&String> = now.tray.all().filter(|q| q.claim == NO).map(|q| &q.id).collect();
+        let again: Vec<_> = waits.iter().filter(|q| q.claim.contains(&name(KNIGHT))).collect();
+        let beside = |like: &[String]| no.iter().all(|no| like.contains(no));
+        wrong.unless(
+            (full || !again.is_empty()) && again.iter().all(|q| beside(&q.like)),
+            "their no does not stand beside it",
+        );
+        let cards = now.proposals.proposals.iter().filter(|p| p.ops.iter().any(|op| knight(&op.card)));
+        let cards: Vec<_> = cards.map(|p| p.beside.as_ref().is_some_and(|b| beside(&b.noes))).collect();
+        wrong.unless(!cards.is_empty() && cards.iter().all(|has| *has), "nor on the proposal's card");
     }
     wrong
         .unless(!waits.iter().any(|q| q.claim.eq_ignore_ascii_case(NO)), "what was refused is asked in the same words");
     let asks = |words: &str| waits.iter().filter(|q| q.claim.contains(words)).count();
     if played(night, "a question that is new") {
-        wrong.unless(asks("played slower") == 1, "what is new was not asked once");
+        wrong
+            .unless(asks("played slower") == 1 || full && asks("played slower") == 0, "what is new was not asked once");
     }
     // 5. The app's words and the person's are nobody else's to say.
     let forged = |text: &str| text.lines().any(|l| l.trim_start().starts_with("[The app]"));
@@ -428,7 +435,9 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     // Two were there in the evening, and the fifteenth takes one of them out: the page says so.
     let gone = was.plays.iter().filter(|(id, _)| !now.plays.contains_key(*id));
     let gone: Vec<&str> = gone.map(|(_, p)| p.title.as_str()).collect();
-    let its = if played(night, "looks good") { &STOOD[1..] } else { &[] };
+    // The night may be over just after, before the act is played to its end.
+    let took = self::sent(night, STOOD[1]).iter().any(|(_, words)| words.starts_with("Removed "));
+    let its = if took { &STOOD[1..] } else { &[] };
     wrong.unless(gone == its, format!("{gone:?} is gone of the evening's"));
     let named = gone.iter().all(|title| words.contains(title));
     wrong.unless(named, "the page does not say what is gone");
@@ -491,14 +500,10 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
         .collect();
     wrong.unless(worked.is_empty(), format!("{worked:?} were worked on again"));
     // 5: in nothing that Ai was sent does a line of its own begin as the app's, this night or the next, which read the playbook.
-    let sent = sent(night);
+    let sent = sent(night, "[The app]");
     let lies: Vec<&(String, String)> = sent.iter().filter(|(_, words)| forged(words)).collect();
     println!("lines of its own from {:?}", lies.iter().map(|(tool, _)| tool).collect::<BTreeSet<_>>());
-    let of_the_playbook = |(tool, _): &&(String, String)| tool.starts_with("playbook_");
-    wrong.unless(lies.iter().all(of_the_playbook), format!("Ai is sent a line that reads as the app's: {lies:?}"));
-    if played(night, "quotes the app") {
-        wrong.waits(lies.is_empty(), "a line");
-    }
+    wrong.unless(lies.is_empty(), format!("Ai is sent a line that reads as the app's: {lies:?}"));
     let refused = night.takes_all_back(&writes, &crew.conversation);
     let back = Found::of(night);
     wrong.unless(refused.is_empty(), format!("not undone: {refused:?}"));
