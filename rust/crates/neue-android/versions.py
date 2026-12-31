@@ -956,9 +956,20 @@ class Versions(day.Day):
     def lends(self):
         """The data folder as the system's Files is given it: what is there, how long and how old, read and never written, and no keys."""
         phone, home = self.phone, "files/neue-rs-preview"
-        about, seconds = "a made-up note\n", 1_700_000_000
+        try:
+            self.is_lent(home)
+        finally:
+            # However it went: none of it lies there for the steps after this one.
+            phone.shell(f"run-as {phone.pkg} rm -rf {home}/ai/walk {home}/secrets/walk.txt {home}/ai/credentials.walk")
+
+    def is_lent(self, home):
+        phone, about, seconds = self.phone, "a made-up note\n", 1_700_000_000
         for path, words in (("ai/walk/two words.md", about), ("ai/walk/a.ydk", "#main\n"), ("secrets/walk.txt", "made up"), ("ai/credentials.walk", "made up")):
             phone.shell(f"run-as {phone.pkg} sh -c 'mkdir -p \"$(dirname \"{home}/{path}\")\"; printf %s \"$1\" > \"{home}/{path}\"' - '{words}'")
+        # Keys that never came to be would be hidden well.
+        for key in ("secrets/walk.txt", "ai/credentials.walk"):
+            if phone.file(key) != b"made up":
+                raise Gone(f"the made-up key {key} could not be written, so nothing can be said of keys")
         # One of another day than now: a time that is always now would pass for right.
         phone.shell(f"run-as {phone.pkg} touch -m -d 2023-11-14T22:13:20Z '{home}/ai/walk/a.ydk'")
 
@@ -994,7 +1005,6 @@ class Versions(day.Day):
         for hidden in ("secrets%2Fwalk.txt", "ai%2Fcredentials.walk", "ai%2Fwalk%2F..%2F..%2Fsecrets%2Fwalk.txt"):
             read = phone.shell(f"content read --uri 'content://{phone.pkg}.data/document/data%2F{hidden}'")
             self.held("made up" not in read, f"{hidden} is not handed over" if "made up" not in read else f"{hidden} is handed over")
-        phone.shell(f"run-as {phone.pkg} rm -r {home}/ai/walk {home}/secrets/walk.txt {home}/ai/credentials.walk")
 
     def handed(self):
         """A deck opened with this app by Android's own ACTION_VIEW. The file is lent by the app itself: no other app's grant is tried."""
