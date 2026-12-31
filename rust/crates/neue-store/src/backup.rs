@@ -605,8 +605,20 @@ pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i
 /// written is left and said; where the disk is full it stops there ([`Restored::full`]).
 #[must_use]
 pub fn restore_work(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Restored {
+    restore_work_but(connection, root, backup, now, &[])
+}
+
+/// [`restore_work`] of all but the files `out`, by their entries' names: each stays as it is here, and is left out as one that
+/// could not be written.
+pub fn restore_work_but(
+    connection: &Connection,
+    root: &DataRoot,
+    backup: &Backup,
+    now: i64,
+    out: &[String],
+) -> Restored {
     let puts: Puts<'_> = &mut |together, name, data| put(root, together, name, data);
-    work_on(connection, root, backup, now, System { windows: cfg!(windows), names: &Names::default(), puts })
+    work_on(connection, root, backup, now, System { windows: cfg!(windows), names: &Names::default(), puts, out })
 }
 
 /// What writes a file of a restore: a test's disk is full when it says so.
@@ -618,6 +630,8 @@ struct System<'a> {
     windows: bool,
     names: &'a Names,
     puts: Puts<'a>,
+    /// The entries whose files are not to be put back.
+    out: &'a [String],
 }
 
 /// [`restore_work`] on `system`: the decks at once, then the files, written ahead some at a time. A disk that fills has the decks back.
@@ -640,7 +654,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
                 let out = campaign_of(name).is_some_and(|id| unpaused.contains(id));
                 files.push((name, data, out));
             }
-            paths::Route::Ai | paths::Route::File => files.push((name, data, false)),
+            paths::Route::Ai | paths::Route::File => files.push((name, data, system.out.iter().any(|out| out == name))),
             paths::Route::Deck | paths::Route::None => {}
         }
     }
@@ -1325,7 +1339,8 @@ mod tests {
             let dir = tempfile::tempdir().expect("a temporary folder");
             let (connection, root) = store(dir.path());
             let puts: Puts<'_> = &mut |together, name, data| put(&root, together, name, data);
-            let done = work_on(&connection, &root, &backup, 900, System { windows, names: &Names::default(), puts });
+            let done =
+                work_on(&connection, &root, &backup, 900, System { windows, names: &Names::default(), puts, out: &[] });
             assert_eq!(root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             assert_eq!(left, if windows { odd.map(|name| (name, UNNAMED)).to_vec() } else { Vec::new() });
@@ -1351,8 +1366,13 @@ mod tests {
             let (connection, root) = store(dir.path());
             written(&root, &format!("{at}/Here.md"), b"written since").expect("written");
             let puts: Puts<'_> = &mut |together, name, data| put(&root, together, name, data);
-            let done =
-                work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::new(folds), puts });
+            let done = work_on(
+                &connection,
+                &root,
+                &backup,
+                900,
+                System { windows: false, names: &Names::new(folds), puts, out: &[] },
+            );
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             let second = [("world/w1/files/notes.md", FOLDED), ("world/w1/files/here.md", FOLDED)];
             assert_eq!(left, if folds { second.to_vec() } else { Vec::new() });
@@ -1417,7 +1437,13 @@ mod tests {
             let refused = || Refusal::Io { path: name.to_string(), error: full.clone() };
             if name == "ai/decks/d1.md" { Err(refused()) } else { put(&root, together, name, data) }
         };
-        let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
+        let done = work_on(
+            &connection,
+            &root,
+            &backup,
+            900,
+            System { windows: false, names: &Names::default(), puts, out: &[] },
+        );
         // With no room for one there is none for the next: nothing after it is tried (B1001).
         assert_eq!(tried, ["ai/swarm/c1/log.jsonl", "ai/decks/d1.md"]);
         assert_eq!((done.full, done.decks, done.left.len()), (true, 2, 0), "the decks go first, and are all back");
@@ -1623,7 +1649,13 @@ mod tests {
                 put(&root, together, name, data)
             }
         };
-        let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
+        let done = work_on(
+            &connection,
+            &root,
+            &backup,
+            900,
+            System { windows: false, names: &Names::default(), puts, out: &[] },
+        );
         assert_eq!(
             under(&dir.path().join("data/ai")),
             ["swarm/c2/campaign.json", "swarm/c2/log.jsonl", "swarm/gates-d1/gates.jsonl"]

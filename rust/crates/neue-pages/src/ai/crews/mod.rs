@@ -185,7 +185,7 @@ pub trait Engine: Send + Sync {
         let _ = conversation;
         Ok(())
     }
-    /// `reviews.arrived(conversations)`: their files are about to come from another device: what was read there is not known here.
+    /// `reviews.arrived(conversations)`: their files are about to come from another device, by a sync or a backup: what was read there is not known here.
     /// Where no agent runs nothing is kept of it.
     ///
     /// # Errors
@@ -571,10 +571,16 @@ pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
     app.held::<Crews>()?.engine.clone()
 }
 
-/// Told of the conversations a sync is about to bring ([`Engine::arrived`]).
+/// The conversation whose file is at `path`, as a sync's items and a backup's entries name it.
+#[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith`: case for case.
+pub(crate) fn talk_of(path: &str) -> Option<&str> {
+    path.strip_prefix("ai/sessions/")?.strip_suffix(".json").filter(|name| !name.contains('/'))
+}
+
+/// Told of the conversations a sync or a backup is about to bring ([`Engine::arrived`]).
 pub(crate) type Arrivals = Arc<dyn Fn(&[String]) -> Result<(), String> + Send + Sync>;
 
-/// All that a sync has of the crews: to say what it brings, and nothing it could decide or start with. None where no crews are.
+/// All that a sync, or a restore, has of the crews: to say what it brings, and nothing it could decide or start with. None where no crews are.
 pub(crate) fn arrivals(app: &App) -> Option<Arrivals> {
     let engine = engine(app)?;
     Some(Arc::new(move |conversations| engine.arrived(conversations)))
