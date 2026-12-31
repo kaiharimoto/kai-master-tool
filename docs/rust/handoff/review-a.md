@@ -181,9 +181,16 @@ the deck changed while a lesson is kept.
    commit, since the first does not build for Android alone, and with another number than 42, which B1555 has. **usability** `e45c59a03d` to `0c8b85eeb4`: read, no fault, not run.
 9. **After that**: B477 (`e6434f7d33`, r710a-sync): yes, four tests still to add. usability's ten (16, 18, 19, 20, 24, a deck pasted, an event on one page, another test hand,
    a guide by hand, Ai's setup): read, and yes by reading but for 19, whose cover lets a card carried under it be played by the next player's click.
-   **Two tests of neue-runs waver under load** (three whole runs at once on four cores): `queued_stopped_and_queued_again…` ("it was never told Lantern 11 of 2?", claude-code:
-   `CROSSING_MS` is 100, as Kotlin's) and `a_swarm_on_a_plan_whose_budget_is_spent…` (codex: an answer that ended by itself is said to have been ended). With the lead.
-   **Next**: those two if the lead wants them of me; mistakes planted in usability's ten; then the rest of neue-profile and neue-store as a stranger reads them.
+   **Two tests of neue-runs waver under load** (three whole runs at once on four cores), each for a small fault of the app; neither is mended, since each needs more than a small change.
+   - **B1621**, `queued_stopped_and_queued_again…`, either plan's app: "it was never told Lantern …", or "told again though it was at work on it". What the program says reaches the app late,
+     and the app then does not know what the program had read when Stop was pressed. A longer `CROSSING_MS` is no cure: with every line held back by hand for 60 or 130 ms the test
+     fell 3 times of 6 as it is and 2 of 6 with no end to the crossing (none of 3 with nothing held back). A cure needs two things: the program's own word for each message it took
+     in, and its last lines read after a Stop before anything is counted as unread. Whether Claude Code's `--replay-user-messages` is that word is not tried. Kotlin has the same rule.
+   - **B1622**, `a_swarm_on_a_plan_whose_budget_is_spent…`, seen on codex: the refused calls are counted at the app's server at once, the rounds from the program's lines, which come later. A late
+     line makes calls of one round look like two, and the answer is ended a round early, before the root has written up. By reading, Claude Code's can be too. A cure sets each refused call beside
+     the line that asked for it, for both programs; a call refused before the budget is looked at is not counted today.
+   - **A red run with one of these words, and no other, is this.** Any other words are not.
+   **Next**: mistakes planted in usability's ten; then the rest of neue-profile and neue-store as a stranger reads them.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
