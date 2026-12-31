@@ -146,7 +146,7 @@ impl Center {
         let c = runs.start(&deck, name, &campaign_seat::led(why)).map_err(|why| format!("Not started: {why}"))?;
         self.shows("a campaign", format!("Claude started a Heavy Swarm campaign on {deck_name}."));
         Ok(format!(
-            "Started campaign {} on {deck_name}, on the panel's own orders. It goes on until it is paused, day and night; its advisor \
+            "Started campaign {} on {deck_name}, on the panel's own orders. It goes on until it is paused, day and night. {NO_AMOUNT} Its advisor \
              keeps or undoes what it writes, and kai can reverse each. Your inbox hears of its pauses, its rests and its end.",
             c.id
         ))
@@ -162,6 +162,9 @@ impl Center {
         });
     }
 }
+
+/// Said of each campaign Claude starts: the amount a day at which one stops is the person's to set.
+const NO_AMOUNT: &str = "It has no amount a day to stop at: kai sets one in Settings.";
 
 /// No unit or advisor asked on a connection whose app has a shell of its own.
 fn asks_no_shell(runs: &dyn CampaignRuns, c: Option<&Campaign>, what: &str) -> Result<(), String> {
