@@ -803,4 +803,8 @@ shown, and joins on kai's word alone.
 - Nothing of these is on the lead's line, `main` or in a release.
 - To go on: read each mend alone, by its hash, with the test that shows it.
 
+**r68a, three more, read at 08948bc362.** LATER 36 `ca7a951866` (`5022beb1a8`), LATER 67 `79f8315978`, IMPROVEMENTS 4 and 21 `63b55900f9`
+(`5ac4717c04`, `08948bc362`): yes to all three. Run: ai_talk, ai_crews, seminars and ai_seminar_record of neue-pages, neue-runs' crews and whole.
+LATER 55 is left for after 123, rightly.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
