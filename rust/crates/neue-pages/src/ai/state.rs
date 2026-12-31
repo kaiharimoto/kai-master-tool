@@ -25,6 +25,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::ai::unanswered;
 use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
@@ -1096,6 +1097,31 @@ impl AiState {
         let said = self.says(app, words, "");
         (self.draft, self.attached) = box_of;
         said
+    }
+
+    /// Whether the conversation on screen was held on the connection the panel uses.
+    pub(super) fn is_on_its_own(&self, app: &App) -> bool {
+        let on = app.settings().ai.connection().map(|c| &c.id);
+        on.is_some() && self.session.as_ref().and_then(|s| s.connection.as_ref()) == on
+    }
+
+    /// The person's press under a question the app ended on (LATER 36): it is asked as it stands, so that it is not written twice. Where an
+    /// answer broke off, they say that it is to go on, as they would have typed it.
+    pub(super) fn asks_again(&mut self, app: &mut App) {
+        if self.running() || !self.is_on_its_own(app) {
+            return;
+        }
+        let words = self.session.as_ref().and_then(|s| unanswered::words(&s.turns, &s.mode, self.opened_at));
+        if words == Some(unanswered::BROKE_OFF) {
+            self.goes_on_with(app, "Go on");
+            return;
+        }
+        let connection = app.settings().ai.connection().cloned();
+        if let Some((session, connection)) = self.session.clone().zip(connection).filter(|_| words.is_some()) {
+            (self.problem, self.notice) = (None, None);
+            super::claude::person_spoke(app, &session);
+            self.begin(app, session, connection, Work::Answer);
+        }
     }
 
     /// Whether there is anything that answers.

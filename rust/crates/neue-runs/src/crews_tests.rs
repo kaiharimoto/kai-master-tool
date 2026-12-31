@@ -235,7 +235,7 @@ impl Room {
     }
 
     /// What is called `name` pressed, as the pointer presses it.
-    fn press(&mut self, name: &str) {
+    pub fn press(&mut self, name: &str) {
         let r = self.until(name, |room| room.host.lay_out()?.placed.press_at(name));
         self.click(r);
     }

@@ -3798,6 +3798,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "REPORT",
         "the Rust app's own tool: all lists it by its name, which the operator-door lane asks",
     ),
+    ("ai/agent_loop.rs", "ended_by_hand", "ended_there and unanswered::words ask it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
