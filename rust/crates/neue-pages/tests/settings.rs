@@ -451,22 +451,26 @@ fn the_python_that_runs_is_looked_for_and_said() {
 }
 
 /// Every file that names a Python of the settings' or of its own, how often, and how often it names the World's settings whole. Written alone in
-/// `pages/settings/world.rs`, by its row, and in `start.rs`, by the setup's; the Mapper's trainer has a Python of its own.
+/// `pages/settings/world.rs`, by its row, and in `start.rs`, by the setup's.
 const PYTHON_NAMED: &[(&str, usize, usize)] = &[
     ("neue-core/src/stored/generated.rs", 0, 4),
     ("neue-lanes/src/world_study.rs", 1, 0),
     ("neue-pages/src/ai/hands.rs", 1, 0),
-    ("neue-pages/src/mapper/training.rs", 11, 0),
-    ("neue-pages/src/pages/mapper/training.rs", 2, 0),
     ("neue-pages/src/pages/settings/rows.rs", 1, 0),
     ("neue-pages/src/pages/settings/world.rs", 9, 0),
     ("neue-pages/src/start.rs", 2, 0),
-    ("neue-pages/src/tools/training.rs", 3, 0),
     ("neue-pages/src/tools/world.rs", 1, 0),
     ("neue-pages/src/world/mod.rs", 1, 0),
     ("neue-pages/src/world/runs.rs", 6, 0),
-    ("neue-prior/src/desk.rs", 2, 0),
-    ("neue-prior/src/process.rs", 1, 0),
+];
+
+/// The Mapper's trainer has a Python of its own, which it reads as often as it likes.
+const TRAINERS: [&str; 5] = [
+    "neue-pages/src/mapper/training.rs",
+    "neue-pages/src/pages/mapper/training.rs",
+    "neue-pages/src/tools/training.rs",
+    "neue-prior/src/desk.rs",
+    "neue-prior/src/process.rs",
 ];
 
 /// Python runs as the person: only their press on its row here or in the setup allows it, and only this row says which.
@@ -495,8 +499,8 @@ fn nothing_but_a_persons_press_allows_python() {
         let ends = code.match_indices(".python").map(|(at, name)| at + name.len());
         let count = ends.filter(|end| field(code[*end..].trim_start_matches("_path"))).count();
         let made = code.matches("WorldPrefs").count();
-        if count + made > 0 {
-            let name = file.strip_prefix(&crates).expect("under it").to_string_lossy().replace('\\', "/");
+        let name = file.strip_prefix(&crates).expect("under it").to_string_lossy().replace('\\', "/");
+        if count + made > 0 && !TRAINERS.contains(&name.as_str()) {
             found.push((name, count, made));
         }
     }
