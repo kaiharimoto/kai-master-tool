@@ -73,6 +73,8 @@ pub enum Says {
     Words(&'static str),
     Calls(&'static str, &'static str),
     Both([(&'static str, &'static str); 2]),
+    /// The request is refused, and the answer fails.
+    Refused,
 }
 
 /// A call as a server streams it, the `at`th of its round.
@@ -117,6 +119,11 @@ fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
                     Says::Words(words) => format!(r#"{{"content":"{words}"}}"#),
                     Says::Calls(name, input) => {
                         format!(r#"{{"tool_calls":[{}]}}"#, called(0, body.len(), (name, input)))
+                    }
+                    Says::Refused => {
+                        let no = "HTTP/1.1 400 Bad Request\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
+                        let _ = who.write_all(no.as_bytes());
+                        return heard.lock().expect("held").push(body);
                     }
                     Says::Both([one, two]) => {
                         let (one, two) = (called(0, body.len(), one), called(1, body.len(), two));
