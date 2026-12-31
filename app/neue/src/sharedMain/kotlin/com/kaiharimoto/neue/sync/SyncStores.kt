@@ -34,7 +34,7 @@ internal class SyncStores(private val data: File, private val dir: File) {
     private var lost: Set<String> = emptySet()
 
     private fun markOf(folder: String): String? =
-        runCatching { File(File(data, folder), Sync.STORE_MARK).readText() }.getOrNull()?.takeIf { it.isNotEmpty() }
+        File(File(data, folder), Sync.STORE_MARK).heldText()?.takeIf { it.isNotEmpty() }
 
     /** Whether [mark] is in the folder now. */
     private fun putMark(folder: String, mark: String): Boolean =
@@ -49,16 +49,11 @@ internal class SyncStores(private val data: File, private val dir: File) {
 
     /**
      * The marks as they were agreed: none where there were none yet, and null where the file is there and says nothing that reads
-     * (B1100). One that another program holds is asked for again, and then the sync does not begin.
+     * (B1100). One that another program holds stops the sync before it begins ([heldText]).
      */
     private fun known(): Map<String, String>? {
-        for (again in 1..TRIES) {
-            if (!agreedFile.exists()) return emptyMap()
-            val text = runCatching { agreedFile.readText() }.getOrNull()
-            if (text != null) return runCatching { Sync.json.decodeFromString(MARKS, text) }.getOrNull()
-            if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
-        }
-        throw SyncException(HELD)
+        val text = agreedFile.heldText() ?: return emptyMap()
+        return runCatching { Sync.json.decodeFromString(MARKS, text) }.getOrNull()
     }
 
     /** The same for what comes after: what is not known then is only marked anew. */
@@ -146,9 +141,6 @@ internal class SyncStores(private val data: File, private val dir: File) {
     companion object {
         private val MARKS = MapSerializer(String.serializer(), String.serializer())
 
-        private const val TRIES = 3
-        private const val TRY_AGAIN_MS = 40L
-
         /** `neue_pages::sync::stores::HELD`. */
         const val HELD = "What was synced last could not be read on this device, so nothing was synced and nothing was changed. " +
             "Another program may be holding it. Sync again."
@@ -184,4 +176,20 @@ internal class SyncStores(private val data: File, private val dir: File) {
             folder.delete()
         }
     }
+}
+
+private const val TRIES = 3
+private const val TRY_AGAIN_MS = 40L
+
+/**
+ * What a file the sync goes by says; null where it is not there. One that another program holds is asked for again, and then the sync ends
+ * with [SyncStores.HELD]: taken for one that is not there, what was edited here since would give way to what the place has (B1417).
+ */
+internal fun File.heldText(): String? {
+    for (again in 1..TRIES) {
+        if (!exists()) return null
+        runCatching { readText() }.getOrNull()?.let { return it }
+        if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
+    }
+    throw SyncException(SyncStores.HELD)
 }

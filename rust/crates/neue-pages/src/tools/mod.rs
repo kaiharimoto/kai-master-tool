@@ -77,6 +77,7 @@ use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, Tool
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::{assumptions, crew_log};
 use neue_core::ai::memory::memory_scope::MemoryScope;
+use neue_core::duel::log::SeatSetup;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
@@ -133,6 +134,9 @@ pub enum Reply {
     Asks(Asked, Then),
     /// It is not done yet: asked again each time the window is woken.
     Waits(Waits<Reply>),
+    /// What took its time is over, and this writes what it found. The review takes its picture of what stands now, not as the call began:
+    /// what the person or a sync wrote meanwhile is not the call's.
+    Writes(Box<dyn FnOnce(&mut App) -> Reply>),
     /// Effects offered by an agent of a crew, whose profile says what comes of it.
     Offers(Box<effects::Offering>),
 }
@@ -582,13 +586,13 @@ impl Calls {
     /// ends the wait.
     pub(crate) fn studied(
         &self,
-        deck: &str,
+        dealt: &SeatSetup,
         tool: &str,
         input: &Object,
         until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
     ) -> Option<String> {
-        let (deck, tool, input) = (deck.to_string(), tool.to_string(), input.clone());
-        let said = self.window(move |_, app| learn::of_a_seat(app, &deck, &tool, &input).unwrap_or_default(), until);
+        let (dealt, tool, input) = (dealt.clone(), tool.to_string(), input.clone());
+        let said = self.window(move |_, app| learn::of_a_seat(app, &dealt, &tool, &input).unwrap_or_default(), until);
         (!said.is_empty()).then_some(said)
     }
 
@@ -833,9 +837,9 @@ impl Host {
         any
     }
 
-    /// `stands`: whether any question of the conversation's own run stood as long as it may, and was taken for unanswered: a card for
-    /// no, and of a question that nobody was there. Its time begins as it is asked, also behind another's that stands as long as it
-    /// takes.
+    /// `stands`, `RootCall`, `lapsed`: whether any question of the conversation's own run stood as long as it may, and was
+    /// taken for unanswered: a card for no, and of a question that nobody was there. Its time begins as it is asked, also
+    /// behind another's that stands as long as it takes.
     fn lapses(&mut self, app: &mut App) -> bool {
         self.stands.retain(|(id, _)| self.asked.iter().any(|(ask, _)| ask == id));
         // An agent's asks its crew, a study's and Claude's stand, and one that no tool asks is its own caller's.
@@ -889,7 +893,8 @@ impl Host {
         self.on(app, run.judged, step, run.to, run.gone);
     }
 
-    /// The calls nobody waits for any more, let go of with what they asked.
+    /// The calls nobody waits for any more, let go of with what they asked (`noToCards`): a run that ends says no to its own
+    /// alone.
     fn withdraw(&mut self) -> bool {
         let gone = |r: &Running| r.gone.is();
         let (away, here): (Vec<_>, Vec<_>) = std::mem::take(&mut self.running).into_iter().partition(gone);
@@ -978,6 +983,10 @@ impl Host {
                         }
                     }
                 }
+                Step::Replied(Reply::Writes(writes)) => match self.pictured(app, &mut judged) {
+                    Ok(()) => guarded(app, |app| Step::Replied(writes(app))),
+                    Err(why) => Step::Replied(Reply::Threw(why)),
+                },
                 Step::Over(answer) => {
                     let Answer { content, summary, is_error, pictures, .. } = self.finish(app, &judged, answer);
                     let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);

@@ -16,7 +16,7 @@ export ANDROID_SERIAL
 DIR="$1"; WHOSE="${2:-}"; APP=com.kaiharimoto.mastertool; DB=/data/data/$APP/databases/kai_master_tool.db
 API="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"; SAID="$DIR/said-$API.txt"; WRONG=0
 say() { echo "$*" | tee -a "$SAID"; }
-sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
+sql() { adb shell "sqlite3 -cmd '.timeout 10000' $DB \"$1\"" 2>&1 | tr -d '\r'; } # The app may be writing as it asks.
 
 start() { # the app opens and is still there half a minute on
   adb logcat -c; adb logcat -b crash -c; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1

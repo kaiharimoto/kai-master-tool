@@ -48,16 +48,13 @@ impl Shelf {
     ///
     /// Its list is there and does not read. What is on it would be sent for deleted, so nothing is synced.
     pub fn read(root: &DataRoot) -> Result<Self, SyncError> {
-        let items = match root.size(FILE) {
-            Err(_) if !there(root) => Vec::new(),
-            _ => {
-                let text = root.read(FILE).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-                let kept = text.and_then(|text| sync::decode::<Map<String, Shelved>>(&text).ok());
-                kept.ok_or_else(|| {
-                    SyncError::said("What sync set aside on this device cannot be read (sync/shelf.json).")
-                })?
+        let items = if root.is_none(FILE) {
+            Vec::new()
+        } else {
+            let text = root.read(FILE).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+            let kept = text.and_then(|text| sync::decode::<Map<String, Shelved>>(&text).ok());
+            kept.ok_or_else(|| SyncError::said("What sync set aside on this device cannot be read (sync/shelf.json)."))?
                 .0
-            }
         };
         Ok(Self { root: root.clone(), items, dirty: false })
     }
@@ -138,9 +135,4 @@ impl Shelf {
         }
         Ok(())
     }
-}
-
-/// Whether the shelf's list is there, read or not.
-fn there(root: &DataRoot) -> bool {
-    root.list("sync").is_ok_and(|names| names.iter().any(|name| name == "shelf.json"))
 }

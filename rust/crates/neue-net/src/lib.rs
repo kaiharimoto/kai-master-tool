@@ -28,6 +28,9 @@ pub mod live;
 pub mod lounge_door;
 pub mod phone_link;
 pub mod places;
+#[cfg(test)]
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 pub mod releases;
 pub mod remote_server;
 pub mod second_start;

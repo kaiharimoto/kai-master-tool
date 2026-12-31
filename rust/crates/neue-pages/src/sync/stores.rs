@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use neue_core::kotlinx::Map;
 use neue_core::sync::sync::{self, SyncState, Version};
-use neue_profile::{DataRoot, STORE_MARK};
+use neue_profile::{DataRoot, Refusal, STORE_MARK};
 
 use super::items::{FOLDERS, travels};
 
@@ -37,9 +37,50 @@ fn store_of(path: &str) -> Option<String> {
     })
 }
 
-fn mark_of(root: &DataRoot, folder: &str) -> Option<String> {
-    let mark = root.read(&format!("{folder}/{STORE_MARK}")).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-    mark.filter(|mark| !mark.is_empty())
+/// What a file the sync goes by says; none where there is none. One that another program holds is asked for again, and then the sync
+/// ends: taken for none, what was edited here since would give way to what the place has (`docs/rust/BUGS.md`, B1417).
+///
+/// # Errors
+///
+/// It is held still ([`HELD`]).
+pub(super) fn held_text(root: &DataRoot, at: &str) -> Result<Option<String>, String> {
+    for again in 1..=TRIES {
+        if root.is_none(at) {
+            return Ok(None);
+        }
+        if let Ok(bytes) = root.read(at) {
+            return Ok(Some(String::from_utf8_lossy(&bytes).into_owned()));
+        }
+        if again < TRIES {
+            std::thread::sleep(TRY_AGAIN);
+        }
+    }
+    Err(HELD.to_string())
+}
+
+/// The files a sync goes by that are there and cannot be read, for the log: what [`HELD`] says stops it names none.
+pub(super) fn unreadable(root: &DataRoot) -> Vec<String> {
+    let own = root.list("sync").unwrap_or_default().into_iter().map(|name| format!("sync/{name}"));
+    let marks =
+        FOLDERS.iter().filter(|(folder, _)| is_there(root, folder).is_ok_and(|there| there)).flat_map(|(folder, _)| {
+            let inside = if SEVERAL.contains(folder) { root.list(folder).unwrap_or_default() } else { Vec::new() };
+            let inside = inside.into_iter().map(move |name| format!("{folder}/{name}/{STORE_MARK}"));
+            inside.chain([format!("{folder}/{STORE_MARK}")])
+        });
+    own.chain(marks).filter(|at| !root.is_none(at) && root.read(at).is_err()).collect()
+}
+
+/// The mark in the folder; none where it has none.
+///
+/// # Errors
+///
+/// It is there and cannot be read: the folder may be the one that agreed.
+fn mark_of(root: &DataRoot, folder: &str) -> Result<Option<String>, String> {
+    // One that is gone, or that something else stands in the place of, has none.
+    if !is_there(root, folder)? {
+        return Ok(None);
+    }
+    Ok(held_text(root, &format!("{folder}/{STORE_MARK}"))?.filter(|mark| !mark.is_empty()))
 }
 
 /// Whether `mark` is in the folder now.
@@ -52,30 +93,43 @@ fn knows(marks: &str, mark: &str) -> bool {
     marks.split(' ').any(|known| known == mark)
 }
 
-fn is_there(root: &DataRoot, folder: &str) -> bool {
-    root.file_path(folder).is_ok_and(|at| std::fs::symlink_metadata(at).is_ok_and(|there| there.is_dir()))
-}
-
-/// The marks as they were agreed: none where there were none yet, and nothing where the file is there and says nothing that reads
-/// (`docs/rust/BUGS.md`, B1100). One that another program holds is asked for again.
+/// Whether there is such a folder. One of which nothing can be said now is asked for again, and then the sync ends: taken for one that went,
+/// what was agreed of all in it would be let go of (B1417).
 ///
 /// # Errors
 ///
-/// It is held still, so the sync does not begin.
-fn known(root: &DataRoot) -> Result<Option<BTreeMap<String, String>>, String> {
+/// Nothing can be said of it still ([`HELD`]).
+fn is_there(root: &DataRoot, folder: &str) -> Result<bool, String> {
     for again in 1..=TRIES {
-        if root.file_path(AGREED).is_ok_and(|at| matches!(at.try_exists(), Ok(false))) {
-            return Ok(Some(BTreeMap::new()));
+        if root.is_none(folder) {
+            return Ok(false);
         }
-        if let Ok(bytes) = root.read(AGREED) {
-            let marks = String::from_utf8(bytes).ok().and_then(|text| sync::decode::<Map<String, String>>(&text).ok());
-            return Ok(marks.map(|marks| marks.0.into_iter().collect()));
+        match root.file_path(folder) {
+            Ok(at) => {
+                if let Ok(there) = std::fs::symlink_metadata(at) {
+                    return Ok(there.is_dir());
+                }
+            }
+            // A link that leads out of the data folder is no folder here, and is named as what is in them is listed.
+            Err(Refusal::Outside { .. }) => return Ok(false),
+            Err(_) => {}
         }
         if again < TRIES {
             std::thread::sleep(TRY_AGAIN);
         }
     }
     Err(HELD.to_string())
+}
+
+/// The marks as they were agreed: none where there were none yet, and nothing where the file is there and says nothing that reads
+/// (`docs/rust/BUGS.md`, B1100).
+///
+/// # Errors
+///
+/// As [`held_text`]'s: the sync does not begin.
+fn known(root: &DataRoot) -> Result<Option<BTreeMap<String, String>>, String> {
+    let Some(text) = held_text(root, AGREED)? else { return Ok(Some(BTreeMap::new())) };
+    Ok(sync::decode::<Map<String, String>>(&text).ok().map(|marks| marks.0.into_iter().collect()))
 }
 
 /// The same for what comes after: what is not known then is only marked anew.
@@ -114,35 +168,54 @@ impl Stores {
         let known = known(root)?;
         let reads = known.is_some();
         let mut agreed = known.unwrap_or_default();
-        let lost = agreed.iter().filter(|(at, marks)| !mark_of(root, at).is_some_and(|mark| knows(marks, &mark)));
-        let mut lost: BTreeSet<String> = lost.map(|(folder, _)| folder.clone()).collect();
+        let mut lost = BTreeSet::new();
+        for (folder, marks) in &agreed {
+            if !mark_of(root, folder)?.is_some_and(|mark| knows(marks, &mark)) {
+                lost.insert(folder.clone());
+            }
+        }
         // Where the marks do not read, a folder that has none of its own went, and may stand there made anew: it would pass for one that
         // was emptied. One that has its mark is the one that agreed, and what was changed in it since is told on.
         if !reads {
-            lost.extend(held(items).into_iter().filter(|folder| mark_of(root, folder).is_none()));
+            for folder in held(items) {
+                if mark_of(root, &folder)?.is_none() {
+                    lost.insert(folder);
+                }
+            }
         }
         let unmarked: Vec<String> = held(items).into_iter().filter(|folder| !agreed.contains_key(folder)).collect();
         // A folder that is not there at all is lost whatever was agreed; but Kotlin's Forget everything took those in Ai's away whole, and
         // never Ai's own.
-        let forgotten = |folder: &str| folder.starts_with("ai/") && is_there(root, "ai");
-        lost.extend(unmarked.iter().filter(|folder| !forgotten(folder) && !is_there(root, folder)).cloned());
+        let ai = is_there(root, "ai")?;
+        for folder in unmarked.iter().filter(|folder| !(ai && folder.starts_with("ai/"))) {
+            if !is_there(root, folder)? {
+                lost.insert(folder.clone());
+            }
+        }
         let mut there: Vec<String> = Vec::new();
-        for (folder, _) in FOLDERS.iter().filter(|(folder, _)| is_there(root, folder)) {
-            there.push((*folder).to_string());
-            if SEVERAL.contains(folder) {
-                let inside = root.list(folder).unwrap_or_default().into_iter();
+        for (folder, _) in FOLDERS {
+            if !is_there(root, folder)? {
+                continue;
+            }
+            there.push(folder.to_string());
+            if SEVERAL.contains(&folder) {
+                let inside = root.list(folder).map_err(|_| HELD.to_string())?.into_iter();
                 let inside = inside.filter(|name| !name.starts_with('.') && travels(folder, &format!("{name}/x.json")));
-                there.extend(inside.map(|name| format!("{folder}/{name}")).filter(|at| is_there(root, at)));
+                for at in inside.map(|name| format!("{folder}/{name}")) {
+                    if is_there(root, &at)? {
+                        there.push(at);
+                    }
+                }
             }
         }
         let marked = |folder: String| {
-            let mark = mark_of(root, &folder).or_else(|| {
+            let mark = mark_of(root, &folder)?.or_else(|| {
                 let mark = crate::library::new_id();
                 put_mark(root, &folder, &mark).then_some(mark)
             });
-            (folder, mark)
+            Ok((folder, mark))
         };
-        let began: BTreeMap<String, Option<String>> = there.into_iter().map(marked).collect();
+        let began = there.into_iter().map(marked).collect::<Result<BTreeMap<String, Option<String>>, String>>()?;
         let first = unmarked
             .into_iter()
             .filter(|_| reads)
@@ -157,8 +230,17 @@ impl Stores {
 
     /// Whether each is still the one that was there. Asked once what is in them was listed: of a folder that went in between, every file
     /// would be told as deleted in this very sync.
-    pub fn stand(&self, root: &DataRoot) -> bool {
-        self.began.iter().all(|(folder, mark)| is_there(root, folder) && *mark == mark_of(root, folder))
+    ///
+    /// # Errors
+    ///
+    /// A mark cannot be read.
+    pub fn stand(&self, root: &DataRoot) -> Result<bool, String> {
+        for (folder, mark) in &self.began {
+            if !is_there(root, folder)? || *mark != mark_of(root, folder)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// What was agreed of the files in a folder that is not the one that agreed, let go of. Whether there is such a folder.
@@ -199,7 +281,7 @@ impl Stores {
         // Each as it is to be written down at last, and those to be marked, by the mark they have and the new one.
         let (mut all, mut anew, mut made) = (BTreeMap::new(), Vec::new(), Vec::new());
         for folder in held(next) {
-            let has = mark_of(root, &folder).filter(|_| is_there(root, &folder));
+            let has = mark_of(root, &folder)?;
             // One that stood here as the sync began is still that one, or it is lost.
             let same = self.began.get(&folder).is_none_or(|began| *began == has);
             match has {
@@ -211,7 +293,7 @@ impl Stores {
                     all.insert(folder, has);
                 }
                 // Made by this sync; or one that could not be marked before. Until it has a mark it is as one from before the marks.
-                None if same && is_there(root, &folder) => made.push((folder, crate::library::new_id())),
+                None if same && is_there(root, &folder)? => made.push((folder, crate::library::new_id())),
                 // A mark no folder has.
                 _ => {
                     all.insert(folder, crate::library::new_id());

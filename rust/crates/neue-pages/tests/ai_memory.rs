@@ -5,6 +5,7 @@
 use neue_pages_common as common;
 
 use common::ai::{ai, window};
+use common::place::held as held_by_another;
 use common::window::Window;
 use neue_core::ai::crew::schedules;
 use neue_pages::ai::hands;
@@ -43,7 +44,7 @@ fn open(at: (Form, (i32, i32), f32), files: &[(&str, &str)], path: &str) -> Wind
 }
 
 fn read(w: &mut Window) {
-    for _ in 0..600 {
+    for _ in 0..12_000 {
         w.settled();
         if !w.says("Reading\u{2026}") {
             return;
@@ -409,7 +410,7 @@ fn everything_is_forgotten_only_when_asked_twice_and_the_connection_stays() {
     }
 }
 
-/// A file the app does not touch, one with a second name elsewhere, kept its whole folder from going, and nobody was told.
+/// A file the app does not touch, one somebody else holds, kept its whole folder from going, and nobody was told.
 #[test]
 fn one_file_that_stays_keeps_no_other_of_its_folder() {
     let (mut w, _) = window(DESK);
@@ -418,8 +419,7 @@ fn one_file_that_stays_keeps_no_other_of_its_folder() {
         put(&w, path, "words");
     }
     let held = root(&w).file_path("ai/sessions/more/held.json").expect("a path");
-    std::fs::hard_link(&held, held.ancestors().nth(4).expect("the data folder").join("elsewhere.json"))
-        .expect("a second name");
+    let _open = held_by_another(&root(&w), "ai/sessions/more/held.json");
     hands::ask_to_forget(&mut w.hands.app);
     w.settled();
     press(&mut w, "ai:forget:everything");

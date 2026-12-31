@@ -435,6 +435,7 @@ fn upgrade(at: &Address, under: Box<dyn Carries>, until: Instant) -> Result<Box<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::quick::quick;
 
     #[test]
     fn a_doors_address_is_read_and_nothing_else_is_one() {
@@ -624,6 +625,15 @@ mod tests {
 
     #[test]
     fn a_door_that_goes_or_says_nothing_or_nonsense_is_known_for_it() {
+        crate::quick::quick(Duration::from_secs(1), says_nothing);
+
+        let (phone, door) = secure(|mut both| both.sock.write_all(b"HTTP/1.1 502 Oh\r\n\r\n").expect("said"));
+        assert!(Carries::read(&phone, &mut [0; 8], SOON).is_err());
+        door.join().expect("no complaint");
+    }
+
+    /// How long one that says nothing was waited for, asked for a tenth of a second.
+    fn says_nothing() -> Duration {
         let (go, waits) = std::sync::mpsc::channel::<()>();
         let (phone, door) = secure(move |both| {
             waits.recv().expect("told");
@@ -631,14 +641,12 @@ mod tests {
         });
         let began = Instant::now();
         let late = Carries::read(&phone, &mut [0; 8], Duration::from_millis(100)).expect_err("nothing yet");
-        assert!(crate::line::late(&late) && began.elapsed() < Duration::from_secs(1));
+        let took = began.elapsed();
+        assert!(crate::line::late(&late));
         go.send(()).expect("told");
         assert_eq!(Carries::read(&phone, &mut [0; 8], SOON).expect("only gone"), 0);
         door.join().expect("no complaint");
-
-        let (phone, door) = secure(|mut both| both.sock.write_all(b"HTTP/1.1 502 Oh\r\n\r\n").expect("said"));
-        assert!(Carries::read(&phone, &mut [0; 8], SOON).is_err());
-        door.join().expect("no complaint");
+        took
     }
 
     /// Records of any length, as whoever is before the door cuts them.
@@ -665,54 +673,66 @@ mod tests {
     /// One who pings and never listens: whoever is on the other end can go at once, and is not held for it.
     #[test]
     fn one_who_never_listens_holds_nobody() {
-        let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = desk.local_addr().expect("its address").port();
-        let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let mut stranger = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
-        let (phone, _) = door.accept().expect("one");
-        let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port, &Arc::default()));
-        let (its_end, _) = desk.accept().expect("carried");
-        stranger.set_write_timeout(Some(Duration::from_millis(500))).expect("a time");
-        let pings = frame(true, PING, &[7; 125]).expect("made").repeat(500);
-        // Until the way back is full, and nobody reads what is asked for any more.
-        while Write::write(&mut stranger, &pings).is_ok() {}
-        drop(its_end);
-        let began = Instant::now();
-        while !carrying.is_finished() {
-            assert!(began.elapsed() < Duration::from_secs(4), "it is still carried");
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        assert!(carrying.join().expect("carried").is_ok());
+        quick(Duration::from_secs(4), || {
+            let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+            let port = desk.local_addr().expect("its address").port();
+            let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+            let mut stranger = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
+            let (phone, _) = door.accept().expect("one");
+            let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port, &Arc::default()));
+            let (its_end, _) = desk.accept().expect("carried");
+            stranger.set_write_timeout(Some(Duration::from_millis(500))).expect("a time");
+            let pings = frame(true, PING, &[7; 125]).expect("made").repeat(500);
+            // Until the way back is full, and nobody reads what is asked for any more.
+            while Write::write(&mut stranger, &pings).is_ok() {}
+            drop(its_end);
+            let began = Instant::now();
+            while !carrying.is_finished() {
+                if began.elapsed() >= Duration::from_secs(4) {
+                    return began.elapsed();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let took = began.elapsed();
+            assert!(carrying.join().expect("carried").is_ok());
+            took
+        });
     }
 
     /// A phone and a desk that say nothing: carried until one goes or the door is shut, and not a moment longer.
     #[test]
     fn those_who_say_nothing_are_let_go_of_with_the_other_and_with_the_door() {
         for door_shuts in [false, true] {
-            let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-            let port = desk.local_addr().expect("its address").port();
-            let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-            let _silent = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
-            let (phone, _) = door.accept().expect("one");
-            let shut = Arc::new(AtomicBool::new(false));
-            let its = Arc::clone(&shut);
-            let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port, &its));
-            let its_end = desk.accept().expect("carried");
-            std::thread::sleep(Duration::from_millis(50));
-            assert!(!carrying.is_finished());
-            let _stays = if door_shuts {
-                shut.store(true, std::sync::atomic::Ordering::SeqCst);
-                Some(its_end)
-            } else {
-                drop(its_end);
-                None
-            };
-            let began = Instant::now();
-            while !carrying.is_finished() {
-                assert!(began.elapsed() < Duration::from_secs(4), "it is still carried (the door shut: {door_shuts})");
-                std::thread::sleep(Duration::from_millis(20));
-            }
-            assert!(carrying.join().expect("carried").is_ok());
+            quick(Duration::from_secs(4), || {
+                let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+                let port = desk.local_addr().expect("its address").port();
+                let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+                let _silent = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
+                let (phone, _) = door.accept().expect("one");
+                let shut = Arc::new(AtomicBool::new(false));
+                let its = Arc::clone(&shut);
+                let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port, &its));
+                let its_end = desk.accept().expect("carried");
+                std::thread::sleep(Duration::from_millis(50));
+                assert!(!carrying.is_finished());
+                let _stays = if door_shuts {
+                    shut.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Some(its_end)
+                } else {
+                    drop(its_end);
+                    None
+                };
+                let began = Instant::now();
+                while !carrying.is_finished() {
+                    if began.elapsed() >= Duration::from_secs(4) {
+                        return began.elapsed();
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                let took = began.elapsed();
+                assert!(carrying.join().expect("carried").is_ok());
+                took
+            });
         }
     }
 }

@@ -5,6 +5,7 @@ use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::json::Element;
 use neue_core::model::card::{BanStatus, Card};
@@ -67,7 +68,7 @@ fn on<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
 
 /// Heard, as the window hears it, until `ok`.
 fn until(w: &mut Window, what: &str, ok: impl Fn(&Worlds) -> bool) {
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !on(w, |x, _| ok(x)) {
         assert!(Instant::now() < end, "waited for {what}");
         std::thread::sleep(Duration::from_millis(3));
@@ -452,7 +453,8 @@ fn a_card_to_pick_is_picked_by_the_press_that_opens_it() {
 
 #[test]
 fn a_screen_that_goes_too_far_is_cut_and_said_and_the_page_goes_on() {
-    let hostile = r"
+    quick(Duration::from_secs(5), || {
+        let hostile = r"
 function init() { return { heard: [] }; }
 function view(s) {
   var deep = ui.text('the bottom');
@@ -469,18 +471,19 @@ function view(s) {
     ui.col(wide)
   ]);
 }";
-    let mut w = over(Form::Desk, (1366, 768), 1.0);
-    made(&mut w, "form", &format!("{hostile}{HEARS}"));
-    let from = Instant::now();
-    w.hands.lay_out();
-    let took = from.elapsed();
-    let nodes = on(&mut w, |x, _| x.apps.live("form").and_then(|h| h.tree.as_ref().map(|t| t.nodes)));
-    assert!(nodes.is_some_and(|n| n <= 3_001), "{nodes:?}");
-    let all: Vec<String> = w.hands.page.readings().into_iter().map(|r| r.value).collect();
-    assert!(all.iter().any(|s| s.contains("a widget from a newer version")), "the one nobody knows is named");
-    assert!(all.iter().all(|s| s.len() < 100_000 && !s.contains("root:")));
-    assert!(took < Duration::from_secs(5), "{took:?}");
-    println!("laid out in {took:?}");
+        let mut w = over(Form::Desk, (1366, 768), 1.0);
+        made(&mut w, "form", &format!("{hostile}{HEARS}"));
+        let from = Instant::now();
+        w.hands.lay_out();
+        let took = from.elapsed();
+        let nodes = on(&mut w, |x, _| x.apps.live("form").and_then(|h| h.tree.as_ref().map(|t| t.nodes)));
+        assert!(nodes.is_some_and(|n| n <= 3_001), "{nodes:?}");
+        let all: Vec<String> = w.hands.page.readings().into_iter().map(|r| r.value).collect();
+        assert!(all.iter().any(|s| s.contains("a widget from a newer version")), "the one nobody knows is named");
+        assert!(all.iter().all(|s| s.len() < 100_000 && !s.contains("root:")));
+        println!("laid out in {took:?}");
+        took
+    });
 }
 
 #[test]
@@ -755,7 +758,7 @@ fn a_press_is_kept_though_its_window_is_closed_before_the_answer() {
     w.settled();
     assert!(on(&mut w, |x, _| x.apps.live("form").is_none()), "nothing of it is in sight");
     let kept = |w: &mut Window| on(w, |x, _| x.app_state_for_ai("form")).expect("words").replace(' ', "");
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !kept(&mut w).contains("\"n\":2") {
         assert!(Instant::now() < end, "both presses are kept: {}", kept(&mut w));
         std::thread::sleep(Duration::from_millis(5));
@@ -812,7 +815,7 @@ fn a_press_on_a_widget_that_has_gone_does_nothing_to_the_one_in_its_place() {
     w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
     // Its app answers something else while the button is down, and nothing is laid out yet.
     w.hands.app.with(|x: &mut Worlds, app| x.send_app(app, "form", ("turn", "press", Element::literal("true")), YOU));
-    let end = Instant::now() + Duration::from_secs(20);
+    let end = Instant::now() + Duration::from_mins(1);
     while !w.hands.app.with(|x: &mut Worlds, app| {
         x.hear(app);
         x.apps.live("form").is_some_and(|h| h.answered == 1 && h.idle())

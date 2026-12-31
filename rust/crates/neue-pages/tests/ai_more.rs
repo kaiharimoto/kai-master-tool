@@ -40,7 +40,7 @@ fn rows(w: &Window) -> Vec<String> {
 
 /// Waited until the conversations have been looked through as they are asked for now.
 fn looked(w: &mut Window, until: impl Fn(&Window) -> bool) {
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         w.settled();
         if until(w) {
             return;

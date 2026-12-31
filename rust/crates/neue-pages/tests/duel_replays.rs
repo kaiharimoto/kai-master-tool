@@ -857,6 +857,19 @@ fn a_replay_that_cannot_be_written_or_let_go_is_said() {
     assert!(there.exists());
 }
 
+/// Where the folder will not say of any name whether it is free, one is looked for no longer than it takes to see that (B1422).
+#[cfg(unix)]
+#[test]
+fn a_replay_where_nothing_can_be_looked_at_is_refused_and_not_looked_for_without_end() {
+    let mut t = Table::desk();
+    std::fs::create_dir_all(folder(&t)).expect("a folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    std::os::unix::fs::symlink(elsewhere.path(), folder(&t).join("replays")).expect("linked");
+    assert!(!t.duels(|d, app| d.save_replay(app, "Kept?")));
+    assert!(t.note().starts_with("The replay could not be kept: "), "{}", t.note());
+    assert_eq!(std::fs::read_dir(elsewhere.path()).expect("listed").count(), 0);
+}
+
 /// The library's field: what is written there is kept under it, and the next begins empty.
 #[test]
 fn the_librarys_field_takes_the_keys_until_they_go_elsewhere() {

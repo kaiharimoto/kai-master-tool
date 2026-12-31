@@ -7,7 +7,15 @@
 // the Android Gradle plugin's own debug key, never the committed kai-master-tool.jks. Nothing here is released: no Rust
 // app is until the rewrite is finished (kai, 2026-12-16).
 
+import com.android.build.api.instrumentation.AsmClassVisitorFactory
+import com.android.build.api.instrumentation.ClassContext
+import com.android.build.api.instrumentation.ClassData
+import com.android.build.api.instrumentation.InstrumentationParameters
+import com.android.build.api.instrumentation.InstrumentationScope
 import java.util.Properties
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 
 plugins {
     id("com.android.application") version "8.13.0"
@@ -102,6 +110,38 @@ android {
     // The made-up studio scene (fixtures/ui/builder/: sixty made-up cards, a deck of them and their pictures), in the
     // debug APK alone, for the walk to seed the preview's own store with (`--ez neue.seed true`).
     sourceSets["debug"].assets.srcDir(sceneAssets)
+}
+
+/**
+ * The text input's own classes write what they are handed to the device's log, whole and in a release too: a field's words, and a key's
+ * or a password's. Each such call is taken out as the APK is packed: its two words are dropped, and the 0 it would have answered stands
+ * in its place. `walk.sh` looks that no line of theirs is in the log.
+ */
+abstract class SaysNothing : AsmClassVisitorFactory<InstrumentationParameters.None> {
+    override fun isInstrumentable(classData: ClassData) = classData.className.startsWith("com.google.androidgamesdk.gametextinput.")
+
+    override fun createClassVisitor(classContext: ClassContext, nextClassVisitor: ClassVisitor): ClassVisitor {
+        val api = instrumentationContext.apiVersion.get()
+        return object : ClassVisitor(api, nextClassVisitor) {
+            override fun visitMethod(access: Int, name: String?, of: String?, signature: String?, throws: Array<out String>?): MethodVisitor? {
+                val next = super.visitMethod(access, name, of, signature, throws) ?: return null
+                return object : MethodVisitor(api, next) {
+                    override fun visitMethodInsn(opcode: Int, owner: String?, name: String?, of: String?, isInterface: Boolean) {
+                        if (owner == "android/util/Log" && of == "(Ljava/lang/String;Ljava/lang/String;)I") {
+                            super.visitInsn(Opcodes.POP2)
+                            super.visitInsn(Opcodes.ICONST_0)
+                        } else {
+                            super.visitMethodInsn(opcode, owner, name, of, isInterface)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant -> variant.instrumentation.transformClassesWith(SaysNothing::class.java, InstrumentationScope.ALL) {} }
 }
 
 /**

@@ -109,6 +109,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-android/src/stops.rs", 1, "the app's thread has kept what it keeps out of sight, or five seconds went by"),
     (
         "neue-app/src/last_resort.rs",
         2,
@@ -252,8 +253,8 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     (
         "neue-pages/src/sync/stores.rs",
-        1,
-        "for another program to let go of the marks of the last sync, a few tries at most",
+        2,
+        "for another program to let go of a file or a folder the sync goes by, a few tries at most",
     ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
@@ -263,9 +264,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
     (
         "neue-profile/src/lib.rs",
-        2,
+        4,
         "for whoever holds a file to let it go as it is replaced: three times at most, and for what cost hours or money thirty, a \
-         second apart",
+         second apart; and for Windows to name the file that is there now, ten times at most, two thousandths of a second apart",
     ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
@@ -278,6 +279,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "neue-store/src/shelf.rs",
         3,
         "for the library's thread or whoever holds its file, no longer than whoever waits said",
+    ),
+    (
+        "neue-store/src/start.rs",
+        1,
+        "for whoever holds the app's own word of who was here last to let it go, five times at most, a twenty-fifth of a second apart",
     ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
@@ -336,7 +342,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         8,
         "the system handed something over; a network only while somebody waits for one",
     ),
-    ("wake(", "neue-android/src/platform.rs", 9, "the system handed something over"),
+    (
+        "wake(",
+        "neue-android/src/platform.rs",
+        10,
+        "the system handed something over, or the input method said what it holds: after a telling, or by the person's hand",
+    ),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),

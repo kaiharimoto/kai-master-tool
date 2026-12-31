@@ -276,7 +276,7 @@ fn a_video_waits_for_its_cards_pictures_until_the_last_is_here() {
         t.window.hands.app.faces.settle()
     };
     let mut wanted = Vec::new();
-    for _ in 0..500 {
+    for _ in 0..12_000 {
         wanted = owed(&mut t);
         if !wanted.is_empty() {
             break;

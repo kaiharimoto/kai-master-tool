@@ -11,10 +11,10 @@ use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
 use neue_core::ai::operator_words;
-use neue_core::ai::tool_tiers::{self, ToolTier};
+use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
 use super::running::{Crews, Panel, held, kind};
@@ -94,7 +94,8 @@ impl Crews {
         }
     }
 
-    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (B1301).
+    /// The root of `conversation` begins an answer, before its thread does: a look still to come lets go (`letsLook`,
+    /// B1301).
     pub fn root_begins(&self, conversation: &str) {
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
@@ -103,15 +104,20 @@ impl Crews {
     /// None when the supervisor cued the root to carry on; else why the crew's run ends, which its log keeps.
     fn carry_on(&self, session: &AiSession, how: Answered) -> Option<String> {
         let (app, conversation) = (&self.0.app, session.id.as_str());
+        let refused = held(&self.0.spent).remove(conversation).is_some_and(|spent| spent.refused() > 0);
         let Some(crew) = self.budgeted(conversation) else { return Some(core::DONE.to_string()) };
         // One refused as it began is over before the window has said that its conversation is the panel's: it ended in its error.
         if !how.failed && app.panel_is(conversation) == Panel::Elsewhere {
             return Some("its conversation was no longer the one in the panel".to_string());
         }
-        let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();
+        let profile = self.profile_of(conversation).map(|profile| profile.sanitised()).unwrap_or_default();
+        let writes = profile.tiers.write != OFF;
+        // One started for a question, that only looks, is over with its answer, as a lesson's own is: only a night's goes on.
+        let may = (writes, profile.budget.kind != NONE && (writes || !profile.asks_near_end()));
         let ended = Ended {
             out_of_steps: how.out_of_steps,
-            budget_left: !crew.is_over() && crew.limited().is_none(),
+            // One that was refused a tool for it is not cued again, though the budget could only not be read.
+            budget_left: !crew.is_over() && crew.limited().is_none() && !refused,
             stopped: how.stopped,
             failed: how.failed,
         };
@@ -135,7 +141,7 @@ impl Crews {
             return unbegun.then(|| core::FAILED.to_string());
         }
         let memo = held(&self.0.memos).get(conversation).copied().unwrap_or_default();
-        match core::next(&parts, &app.plan(conversation), ended, self.work_done(session), memo) {
+        match core::next(&profile.parts, &app.plan(conversation), ended, self.work_done(session), memo, may) {
             // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
             // again, by the same count of cues (B1302).
             Next::End { why, reason } if how.waits && (why.is_some() || reason == core::DONE) => {
@@ -337,9 +343,14 @@ impl Crews {
         if !self.profile_of(conversation).is_some_and(|profile| profile.sanitised().resume) {
             return;
         }
-        // One that waits for its provider is cued by its wait.
-        if self.waits(conversation).is_some() || self.root_cut_off(conversation) != Some(true) {
+        // One that waits for its provider is cued by its wait, whose own look may be under way already (B1412).
+        let cued = self.waits(conversation).is_some() || held(&self.0.looks).contains_key(conversation);
+        if cued || self.root_cut_off(conversation) != Some(true) {
             return;
+        }
+        // Cut off with its budget spent, there is nothing it may still do.
+        if self.budgeted(conversation).is_some_and(|crew| crew.limited().is_some()) {
+            return self.root_done(conversation, Some(core::SPENT));
         }
         // An answer or a summary under way there is somebody at work: no look waits through it.
         if self.0.app.panel_is(conversation) != Panel::Idle {

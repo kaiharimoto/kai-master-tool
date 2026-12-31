@@ -21,6 +21,7 @@ import android.graphics.Color;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.graphics.drawable.Icon;
+import android.icu.util.ULocale;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
@@ -32,6 +33,8 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
+import android.text.Editable;
+import android.text.Selection;
 import android.view.Display;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
@@ -43,6 +46,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
+import android.view.inputmethod.InputMethodManager;
+import android.view.inputmethod.InputMethodSubtype;
 import android.window.OnBackInvokedDispatcher;
 import android.window.SystemOnBackInvokedCallbacks;
 import androidx.activity.EdgeToEdge;
@@ -56,6 +61,8 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.androidgamesdk.GameActivity;
+import com.google.androidgamesdk.gametextinput.InputConnection;
+import com.google.androidgamesdk.gametextinput.State;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -66,7 +73,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The preview's builder: GameActivity, which runs the Rust library's {@code android_main} on a thread of its own, with
@@ -156,6 +166,10 @@ public final class NeueActivity extends GameActivity {
     static final int DRAWN = 37;
     /** Words for whatever reads the screen, over a page it is told nothing of: the one over the first copy. */
     static final int ANNOUNCE = 38;
+    /** What the field that has the keys holds, for the text input beside the page ({@link #tells}). */
+    static final int TELLS = 39;
+    /** The soft keyboard put away. */
+    static final int HUSHED = 40;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -237,6 +251,24 @@ public final class NeueActivity extends GameActivity {
     private ConnectivityManager.NetworkCallback online;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
+
+    /** The text input beside the page, the number of what it was last told, 0 before it, and when the last finger came. */
+    private InputConnection input;
+    private long telling;
+    private long touched;
+
+    /** The keys that went past the input method as they were pressed, and are held; and what of a language says whether they may. */
+    private final Set<Integer> straight = new HashSet<>();
+    private static final List<String> LETTERS = Arrays.asList("Latn", "Grek", "Cyrl");
+    private static final List<String> MADE = Arrays.asList("ja", "ko", "vi", "yue", "zh");
+    /** Never past it: Back, and the keys a keyboard has to change what the input method writes. */
+    private static final List<Integer> ITS_OWN = Arrays.asList(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_LANGUAGE_SWITCH,
+            KeyEvent.KEYCODE_ZENKAKU_HANKAKU, KeyEvent.KEYCODE_EISU, KeyEvent.KEYCODE_MUHENKAN, KeyEvent.KEYCODE_HENKAN,
+            KeyEvent.KEYCODE_KATAKANA_HIRAGANA, KeyEvent.KEYCODE_KANA);
+
+    /** Whether the app can be seen, and what waits until it can: Android lets nobody open a page over another app, and says nothing. */
+    private boolean inSight;
+    private Runnable onceSeen;
 
     /** Whether a press of Back began here ({@link #dispatchKeyEvent}). */
     private boolean backDown;
@@ -452,6 +484,7 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onStart() {
         super.onStart();
+        inSight = true;
         if (hearing != null) {
             hearing.sight(true);
         }
@@ -484,6 +517,11 @@ public final class NeueActivity extends GameActivity {
             // Read again each time the app is looked at: it is changed in the system's settings, over the app.
             Rust.still(Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f);
         }
+        Runnable waited = onceSeen;
+        onceSeen = null;
+        if (waited != null) {
+            waited.run();
+        }
     }
 
     @Override
@@ -496,7 +534,9 @@ public final class NeueActivity extends GameActivity {
 
     @Override
     protected void onStop() {
+        long before = Rust.stops();
         super.onStop();
+        inSight = false;
         ConnectivityManager networks = getSystemService(ConnectivityManager.class);
         if (networks != null && online != null) {
             networks.unregisterNetworkCallback(online);
@@ -506,6 +546,9 @@ public final class NeueActivity extends GameActivity {
         if (hearing != null) {
             hearing.sight(false);
         }
+        // Once this returns Android may end the app, as it does one swiped away from the recent apps at once; and GameActivity's own
+        // onStop only waits until Rust's thread has heard of it. What is kept then is waited for: Kotlin's keeps it all in here.
+        Rust.kept(before);
     }
 
     @Override
@@ -745,6 +788,12 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case FEEL:
                         getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case TELLS:
+                        tells(first, second.split(" "));
+                        break;
+                    case HUSHED:
+                        input.setSoftKeyboardActive(false, 0);
                         break;
                     case ANNOUNCE:
                         mSurfaceView.announceForAccessibility(first);
@@ -1182,12 +1231,13 @@ public final class NeueActivity extends GameActivity {
     /**
      * A newer version to the system's installer ({@code handOffInstaller}), from the cache, which is what the app's FileProvider may
      * hand out. Android asks once whether this app may install others; until it may, its page for that is opened instead, and the
-     * person comes back and presses Download again.
+     * person comes back and presses Download again. A download takes minutes, and whoever did something else meanwhile finds either
+     * page as they come back.
      */
     private void install(String name, File from) {
         try {
             if (!getPackageManager().canRequestPackageInstalls()) {
-                runOnUiThread(() -> {
+                whenSeen(() -> {
                     try {
                         startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
                         Rust.answered(INSTALL, CANCELLED, name, "");
@@ -1220,7 +1270,7 @@ public final class NeueActivity extends GameActivity {
             Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
             install.setDataAndType(uri, "application/vnd.android.package-archive");
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            runOnUiThread(() -> {
+            whenSeen(() -> {
                 try {
                     startActivity(install);
                     Rust.answered(INSTALL, DONE, name, "");
@@ -1231,6 +1281,17 @@ public final class NeueActivity extends GameActivity {
         } catch (Exception e) {
             Rust.answered(INSTALL, FAILED, name, e.toString());
         }
+    }
+
+    /** {@code opens} once the app can be seen, at once where it can. The last to wait is the one that is opened. */
+    private void whenSeen(Runnable opens) {
+        runOnUiThread(() -> {
+            if (inSight) {
+                opens.run();
+            } else {
+                onceSeen = opens;
+            }
+        });
     }
 
     /** A take's video to the share sheet ({@code deliverCopy}): a copy of it, made off the main thread, for it is large. */
@@ -1324,6 +1385,109 @@ public final class NeueActivity extends GameActivity {
         for (String name : names) {
             copy(assets, from + "/" + name, new File(to, name));
         }
+    }
+
+    /**
+     * A keyboard's own keys go to Rust in one row with the fingers, and never to the text input beside it. That one takes none until
+     * it is shown, some time after the tap that chose the field: whoever typed at once lost the first letters (B1431). What the soft
+     * keyboard sends as a key says so itself, and is its own.
+     */
+    @Override
+    protected InputEnabledSurfaceView createSurfaceView() {
+        return new InputEnabledSurfaceView(this) {
+            @Override
+            public void setOnKeyListener(View.OnKeyListener beside) {
+                input = (InputConnection) beside;
+                super.setOnKeyListener((view, code, event) ->
+                        (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event));
+            }
+
+            @Override
+            public boolean onKeyPreIme(int code, KeyEvent event) {
+                return goesStraight(code, event) || super.onKeyPreIme(code, event);
+            }
+        };
+    }
+
+    /**
+     * A key of a keyboard's own, done with before the input method hears of it. Android hands it to that one first, and Android 16's
+     * keeps the letters and writes them itself: whatever it writes while the app tells it what a field holds goes to a connection that
+     * is no more, and is lost without a word (B1431). Where a letter is a key it is needed for none of them. A key that is let go of
+     * goes the way it was pressed.
+     */
+    private boolean goesStraight(int code, KeyEvent event) {
+        if (ITS_OWN.contains(code) || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) {
+            return false;
+        }
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            return straight.remove(code) && onKeyUp(code, event);
+        }
+        if (event.getAction() != KeyEvent.ACTION_DOWN || !straight.contains(code) && !aLetterIsAKey()) {
+            return false;
+        }
+        boolean taken = onKeyDown(code, event);
+        if (taken) {
+            straight.add(code);
+        }
+        return taken;
+    }
+
+    /**
+     * Whether what is written with the input method now has a key for each letter: a language in Latin, Greek or Cyrillic script. The
+     * others are made of several keys by the input method, which has to have them. For one that names no language, or "zz", which is
+     * none, all the device's are asked.
+     */
+    @SuppressWarnings("deprecation")
+    private boolean aLetterIsAKey() {
+        InputMethodSubtype now = getSystemService(InputMethodManager.class).getCurrentInputMethodSubtype();
+        String tag = now == null ? "" : now.getLanguageTag();
+        if (now != null && tag.isEmpty()) {
+            tag = now.getLocale().replace('_', '-');
+        }
+        if (tag.isEmpty() || tag.split("-")[0].equals("zz")) {
+            tag = getResources().getConfiguration().getLocales().toLanguageTags();
+        }
+        for (String one : tag.split(",")) {
+            ULocale likely = ULocale.addLikelySubtags(ULocale.forLanguageTag(one));
+            if (!LETTERS.contains(likely.getScript()) || MADE.contains(likely.getLanguage())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The text input told that the field with the keys holds {@code text}: the telling's number and what is chosen, and for a field that
+     * has just taken them what its keyboard is to be, which is shown then. All of it here, one after the other on this thread, and
+     * answered with what the input holds now ({@code src/typing.rs} says why).
+     */
+    private void tells(String text, String[] of) {
+        if (of.length > 3) {
+            setImeEditorInfoFields(Integer.parseInt(of[3]), Integer.parseInt(of[4]), Integer.parseInt(of[5]));
+        }
+        telling = 0;
+        input.setState(new State(text, Integer.parseInt(of[1]), Integer.parseInt(of[2]), -1, -1));
+        telling = Long.parseLong(of[0]);
+        if (of.length > 3) {
+            input.setSoftKeyboardActive(true, 0);
+            Say.line("NeueKeys", aLetterIsAKey() ? "a keyboard's go straight to the page" : "a keyboard's go by the input method");
+        }
+        Editable holds = input.getEditable();
+        Rust.wrote(telling, holds.toString(), Selection.getSelectionStart(holds), Selection.getSelectionEnd(holds), -1, -1, touched);
+    }
+
+    /** The text input says what it holds: with the number of the telling that was made from, and never by the way of the library's own. */
+    @Override
+    public void stateChanged(State now, boolean dismissed) {
+        if (telling != 0) {
+            Rust.wrote(telling, now.text, now.selectionStart, now.selectionEnd, now.composingRegionStart, now.composingRegionEnd, touched);
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        touched = event.getEventTime();
+        return super.dispatchTouchEvent(event);
     }
 
     // Android's own asking is answered too, where it asks (`takesBack` and the one beside it): lint knows only the other half.
