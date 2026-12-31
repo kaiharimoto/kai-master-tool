@@ -15,7 +15,7 @@ use neue_core::duel::lounge::lounge_probe::Verdict;
 use neue_core::json;
 use neue_core::operator::operator_digest::HOUR_MS;
 use neue_core::operator::operator_inbox::{self, CRASH, InboxMessage};
-use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall};
+use neue_core::operator::operator_log::{self, OperatorAlive, OperatorCall, OperatorRefusal, RefusalTally};
 use neue_core::operator::operator_probe;
 use neue_core::operator::operator_tools as names;
 use neue_core::stored::generated::OperatorPrefs;
@@ -320,6 +320,42 @@ fn a_message_of_ais_is_kept_as_read_and_one_of_the_apps_is_not() {
     // Read again from the start, its first read stays.
     ask(&tools, names::INBOX, r#"{"after":0}"#);
     assert_eq!(place.read("operator/delivered.json"), Some(kept));
+}
+
+/// Who comes is said in the app's log once each, and no more of them than a day has: a client's name is its own to change.
+#[test]
+fn a_new_client_is_said_once_and_who_was_refused_is_counted() {
+    let place = Place::new();
+    let center = place.center();
+    let comes = |client: &str| {
+        let mut call = OperatorCall::new(now(), "tunnel", "160.79.104.20", names::STATUS);
+        call.client = client.to_string();
+        center.called(call);
+    };
+    let said = || std::mem::take(&mut *place.says.lock().expect("the log"));
+    for client in ["claude/1", "claude/1", " ", "claude/1"] {
+        comes(client);
+    }
+    let from = "tunnel from 160.79.104.20";
+    let new = |client: &str| format!("Claude at your desk: a new client, {client}, {from}");
+    assert_eq!(said(), [new("claude/1"), new("unnamed")]);
+    (0..400).for_each(|n| comes(&format!("made up {n}")));
+    let many = said().len();
+    assert!((200..=256).contains(&many), "{many}");
+    assert_eq!(operator_log::read(&place.read("operator/log.jsonl").expect("kept")).len(), 404, "each call is written");
+
+    let row = |count| OperatorRefusal { count, ..refusal() };
+    center.refused(&[row(3), row(4)]);
+    center.refused(&[row(1)]);
+    assert_eq!(center.view().refused, 8);
+    assert_eq!(place.read("operator/refused.jsonl").expect("kept").lines().count(), 3);
+}
+
+/// One address's knocks refused in a minute.
+fn refusal() -> OperatorRefusal {
+    let mut tally = RefusalTally::default();
+    tally.add(now(), "tunnel", "203.0.113.9", "No token, or not this one");
+    tally.all().remove(0)
 }
 
 #[test]

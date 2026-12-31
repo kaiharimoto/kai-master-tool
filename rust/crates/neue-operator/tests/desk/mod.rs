@@ -6,6 +6,7 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -52,6 +53,8 @@ pub struct FakeDesk {
     pub more: Mutex<Vec<String>>,
     /// The number Settings' Test knocks with.
     pub nonce: Mutex<Option<String>>,
+    /// How far its clock is ahead, in milliseconds.
+    pub ahead: AtomicI64,
 }
 
 pub fn jpeg() -> Vec<u8> {
@@ -75,6 +78,7 @@ impl FakeDesk {
             live: Mutex::default(),
             more: Mutex::default(),
             nonce: Mutex::default(),
+            ahead: AtomicI64::default(),
         };
         desk.plant();
         Arc::new(desk)
@@ -174,7 +178,7 @@ impl Desk for FakeDesk {
         "9.9.9-test"
     }
     fn now(&self) -> i64 {
-        now()
+        now() + self.ahead.load(Ordering::SeqCst)
     }
     fn zone(&self, _at: i64) -> i64 {
         0

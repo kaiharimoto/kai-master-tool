@@ -540,7 +540,8 @@ mod tests {
         assert!(place.join("hs_err_pid7.log").exists(), "another program's report is left alone");
     }
 
-    /// The environment goes whole, whatever its lines look like, and nothing else does.
+    /// The environment goes, up to an empty line or one that begins as a heading does, and nothing else does. A value of several lines
+    /// with such a line in it would end it there, as in Kotlin's.
     #[test]
     fn an_environment_is_taken_out_up_to_what_comes_after_it() {
         let after = "Signal Handlers:\n   SIGSEGV: here\n";
