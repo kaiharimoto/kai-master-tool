@@ -18,7 +18,7 @@ use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::study_crew;
 use neue_ai::remote::on_desk::Begins;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, ToolResult};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, StopReason, ToolResult};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::{self, TaskState};
@@ -932,6 +932,38 @@ fn how_an_agent_ends_is_said() {
     room.crews.settle();
     let lines = held(&room.desk.told).iter().filter(|(kind, ..)| kind == "task_ended").count();
     assert_eq!(lines, 2, "those that ended short of done");
+}
+
+/// An agent whose model was cut off, with words alone or as it asked for a tool, or refused: its report says that it is no whole one, as
+/// one that ran out of rounds does (B1520).
+#[test]
+fn an_agent_that_was_cut_off_says_so() {
+    let room = Room::new();
+    let ends = |stop, parts| BackendEvent::Finished {
+        stop,
+        turn: Some(ChatTurn::new(Role::Assistant, parts, 1)),
+        usage: Some(used(1, 1, None)),
+        text: String::new(),
+        served: String::new(),
+    };
+    room.mind(move |_, request, _| {
+        let words = Part::of_text("Of the forty cards, the first th");
+        vec![match brief(request).as_str() {
+            "words" => ends(StopReason::MaxTokens, vec![words]),
+            "asks" => ends(StopReason::MaxTokens, vec![words, call("1", "search_cards", &[("query", "x")])]),
+            _ => ends(StopReason::Refusal, vec![words]),
+        }]
+    });
+    for brief in ["words", "asks", "refuses"] {
+        assert!(!room.tool("s", "agent_spawn", &format!(r#"{{"role":"scout","brief":"{brief}"}}"#)).is_error);
+    }
+    let _ = room.tool("s", "agent_wait", "{}");
+    let tasks = room.crews.of("s").snapshot().tasks;
+    let said: Vec<&str> = tasks.iter().map(|t| t.report.split('\n').next().unwrap_or_default()).collect();
+    let cut = "(The helper's answer was cut off; this is what it had.)";
+    assert_eq!(said, [cut, cut, "(The helper's model refused to go on; this is what it had.)"]);
+    assert!(tasks.iter().all(|t| t.report.ends_with("Of the forty cards, the first th")));
+    assert!(held(&room.desk.ran).is_empty(), "the call it was cut off in is not run");
 }
 
 /// A provider busy for some minutes ends no agent of a swarm: it is asked again, the person reads why nothing comes, and once it answers
