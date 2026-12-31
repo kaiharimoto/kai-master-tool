@@ -101,7 +101,7 @@ fn ai_asks_and_goes_on_and_the_person_answers_when_they_are_there() {
     assert!(!asks(&mut w, &other("Two Moths are enough for the deck")).is_error);
     w.click("ai:tray");
     for words in [
-        "1 of 2",
+        "2 left",
         "The Harbour goes before the Lantern.",
         "It lost every game the other way round.",
         "Lost 3 of 3 (duel_records)",
@@ -220,7 +220,7 @@ fn no_question_takes_anothers_place_under_the_persons_hand() {
     let both = tray::join(&tray::read(&text).expect("read"), &tray::read(&older.expect("written")).expect("read"));
     put(&w, &file(), &tray::encode(&both).expect("written"));
     asks(&mut w, &other("Two Moths are enough for the deck"));
-    assert!(w.mentions("The Harbour goes") && w.mentions("2 of 3") && !w.mentions("Well"), "{:?}", w.said());
+    assert!(w.mentions("The Harbour goes") && w.mentions("3 left") && !w.mentions("Well"), "{:?}", w.said());
     press(&mut w, "tray:yes:");
     let said: Vec<(String, String)> =
         kept(&w).all().filter_map(|q| Some((q.claim.clone(), q.answer()?.words.clone()))).collect();
@@ -401,6 +401,40 @@ fn what_was_said_before_stands_beside_the_question() {
     assert!(!asks(&mut w, &other("Two Moths are enough for the deck")).is_error);
     w.click("ai:tray");
     assert!(w.mentions("You said yes to it before") && w.mentions("New since then"), "{:?}", w.said());
+}
+
+/// A yes that the app does nothing by says so, before it and after; and the question says how many are left.
+#[test]
+fn a_yes_that_carries_nothing_out_says_so() {
+    let mut w = desk();
+    asks(&mut w, ASK);
+    asks(&mut w, &other("Two Moths are enough for the deck"));
+    w.click("ai:tray");
+    assert!(w.mentions("would do then") && !w.mentions("A yes changes") && w.mentions("2 left"), "{:?}", w.said());
+    assert!(!w.mentions("goes on meanwhile"), "nothing is at work: {:?}", w.said());
+    press(&mut w, "tray:yes:");
+    assert!(w.mentions("You said yes. The app has changed nothing:"), "{:?}", w.said());
+    w.click("tray:next");
+    assert!(!w.mentions(" left"), "the last: {:?}", w.said());
+}
+
+/// The narrowest phone: No and Yes stand beside each other, neither under the other.
+#[test]
+fn no_and_yes_stand_side_by_side_on_a_narrow_phone() {
+    let mut w = window(Form::Phone { tall: true }, (1080, 2400), 3.0);
+    asks(&mut w, ASK);
+    asks(&mut w, &other("Two Moths are enough for the deck"));
+    w.click("ai:tray");
+    let top = |w: &Window, what: &str| {
+        let all = w.hands.page.presses();
+        all.iter().find(|(p, _)| p.name.starts_with(what)).map_or_else(|| panic!("{what}"), |(_, at)| at[1])
+    };
+    let tops = ["tray:later:", "tray:no:", "tray:yes:"].map(|what| top(&w, what));
+    assert!(tops.iter().all(|at| (at - tops[0]).abs() < 1.0), "{tops:?}");
+    press(&mut w, "tray:no:");
+    assert_eq!(states(&w), [State::No, State::Open]);
+    w.click("tray:answered");
+    assert!(w.mentions("The Harbour goes before the Lantern."), "{:?}", w.said());
 }
 
 /// On a phone the same, and with Ai off nothing says that anything was asked.

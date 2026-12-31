@@ -16,6 +16,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use super::{Hand, Left, Of, Trays, deeds};
+use crate::ai::{AiState, crews};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
@@ -179,7 +180,9 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
     parts.push(part(kit, &format!("Why {name} thinks so"), vec![kit.words(&q.why, false, false)]));
     parts.push(part(kit, "For", points(kit, &q.pro, "Nothing was given for it.")));
     parts.push(part(kit, "Against", points(kit, &q.con, "Nothing was given against it.")));
-    parts.push(part(kit, "A yes changes", vec![kit.words(&q.changes, false, false)]));
+    // Ai's word for what it would do then, where the app itself does nothing.
+    let label = if deeds::does_nothing(q) { format!("What {name} would do then") } else { "A yes changes".into() };
+    parts.push(part(kit, &label, vec![kit.words(&q.changes, false, false)]));
     if !shown.change.is_empty() {
         parts.push(part(kit, "The change itself", vec![kit.words(&shown.change, false, false)]));
     }
@@ -206,26 +209,43 @@ fn left(kit: &Kit, app: &App, of: &Of, q: &Question) -> Option<Node> {
     Some(does(kit, words, format!("{DO}{}", at(of, q))))
 }
 
+/// Laid out, and neither seen nor read.
+fn hidden(node: Node) -> Node {
+    Node::stack((Bias::START, Bias::START), vec![node]).outside(vec![Modifier::Alpha(0.0), Modifier::Silent])
+}
+
+/// `said` in the room of the longest that may be said to `q`, so that nothing moves by which answer it was, nor by an answer at all.
+pub(crate) fn roomy(kit: &Kit, name: &str, q: &Question, said: &str) -> Node {
+    let longest = hidden(kit.words(&yes(name, q), false, false));
+    Node::stack((Bias::START, Bias::START), vec![longest, kit.words(said, false, false)]).with(Modifier::FillMaxWidth)
+}
+
 /// What stands under the question: the field for the person's reason while it waits, and what was said to it afterwards. Both are laid out and one is
 /// seen, so the dialog is as high before the answer as after it, and the second click of two finds the same place.
 pub(crate) fn beneath(waits: bool, field: Node, over: Node) -> Node {
-    let hidden = |node: Node| {
-        Node::stack((Bias::START, Bias::START), vec![node]).outside(vec![Modifier::Alpha(0.0), Modifier::Silent])
-    };
     let (field, over) = if waits { (field, hidden(over)) } else { (hidden(field), over) };
     Node::stack((Bias::START, Bias::START), vec![field, over]).with(Modifier::FillMaxWidth)
+}
+
+/// Said once the person has said yes to `q`: that the app did nothing by it, where that is so.
+pub(crate) fn yes(name: &str, q: &Question) -> String {
+    if deeds::does_nothing(q) {
+        format!("You said yes. The app has changed nothing: {name} goes by it from now on.")
+    } else {
+        "You said yes.".to_string()
+    }
 }
 
 /// What was said to the question on show, the way back, and the next: to press only once it was said.
 fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why): (bool, Option<&str>)) -> Node {
     let last = super::waiting(app) == usize::from(waits);
     let said = match of.tray.state(q) {
-        State::Yes => "You said yes.",
-        State::No => "You said no. It is not asked again.",
-        State::Open => "It comes after all the others now.",
-        State::Dropped => GONE,
+        State::Yes => yes(app.assistant(), q),
+        State::No => "You said no. It is not asked again.".to_string(),
+        State::Open => "It comes after all the others now.".to_string(),
+        State::Dropped => GONE.to_string(),
     };
-    let said = why.map_or_else(|| said.to_string(), |why| format!("{said} {why}"));
+    let said = why.map_or_else(|| said.clone(), |why| format!("{said} {why}"));
     let press = |words: &str, name: String| {
         if waits { kit.action(words, ActionStyle::default()) } else { does(kit, words, name) }
     };
@@ -240,8 +260,10 @@ fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why): (bool, Option
         row.extend(sided.then(|| does(kit, "Never again", format!("{NEVER}{}", at(of, q)))));
     }
     row.push(if last { kit.words("Nothing else waits for you.", false, true) } else { press("Next", NEXT.into()) });
-    let parts =
-        vec![kit.words(&said, false, false), Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()])];
+    let parts = vec![
+        roomy(kit, app.assistant(), q, &said),
+        Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()]),
+    ];
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
 }
 
@@ -268,15 +290,17 @@ impl Ask {
             parts.extend((gone && !all.is_empty()).then(|| does(kit, "Next", NEXT.into())));
             return parts;
         };
-        let at = all.iter().position(|(_, o)| o.id == q.id).unwrap_or_default() + 1;
-        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {at} of {}", all.len()) };
+        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} left", all.len()) };
         if waits {
             *self.drawn.borrow_mut() = Some((format!("{}{place}", of.name), super::ask(app, of, q)));
         }
         let drawn = self.drawn.borrow();
         let mut parts = Vec::new();
         if let Some((name, shown)) = &*drawn {
-            parts.push(kit.words(name, false, true));
+            // The answers given stand here and not beside Yes and No, which have to fit beside each other on a phone.
+            let place = Node::weighted(kit.words(name, false, true), 1.0, true);
+            let answers = does(kit, "Your answers", ANSWERED.into());
+            parts.push(Node::row(kit.px(8.0), Bias::CENTER, vec![place, answers]).with(Modifier::FillMaxWidth));
             parts.extend(question(kit, app.assistant(), shown));
         }
         if waits {
@@ -394,7 +418,10 @@ impl Dialog for Ask {
         Some(if self.answered {
             format!("What you have answered. {name} goes by it, and asks none of it again.")
         } else {
-            format!("What {name} could not settle by itself. The rest of its work goes on meanwhile.")
+            let at_work = app.held::<AiState>().is_some_and(AiState::running)
+                || crews::engine(app).is_some_and(|engine| !engine.working().is_empty());
+            let rest = if at_work { " The rest of its work goes on meanwhile." } else { "" };
+            format!("What {name} could not settle by itself.{rest}")
         })
     }
 
@@ -426,7 +453,9 @@ impl Dialog for Ask {
             }
             return row;
         }
-        row.push(does(kit, "Your answers", ANSWERED.into()));
+        if self.on_show(app).is_none() {
+            row.push(does(kit, "Your answers", ANSWERED.into()));
+        }
         // Neither is the one to press: the app leans neither way. They stand where they stood once it is answered, and answer nothing then.
         if let Some((of, q, waits)) = self.on_show(app) {
             let at = at(of, q);

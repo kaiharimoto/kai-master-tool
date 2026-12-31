@@ -78,6 +78,11 @@ pub(crate) fn says(app: &App, q: &Question) -> Option<String> {
     Some(said.text().to_string())
 }
 
+/// Whether the app does nothing by itself for a yes to `q`: a question in words alone, or a change of a deck's cards. The person is told so.
+pub(crate) fn does_nothing(q: &Question) -> bool {
+    q.does.is_none() || is_word(q)
+}
+
 /// Whether a yes to `q` is the person's word and no more: a change of a deck's cards, which is proposed then and applied by them.
 pub(crate) fn is_word(q: &Question) -> bool {
     q.does.as_ref().is_some_and(|deed| deed.kind == cards::KIND)
