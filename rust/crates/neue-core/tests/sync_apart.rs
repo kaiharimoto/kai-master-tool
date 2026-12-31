@@ -66,6 +66,9 @@ impl SyncStore for Device {
 }
 
 impl SyncLocal for Device {
+    fn app(&self) -> Option<&str> {
+        Some("1")
+    }
     fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
         Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
     }
