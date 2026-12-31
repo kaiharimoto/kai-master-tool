@@ -41,7 +41,8 @@ pub(super) trait Window {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         Ok(decks.iter().map(|_| None).collect())
     }
-    fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
+    /// The deck kept beside another: its id, and it as it is synced; none where it was there already.
+    fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError>;
     /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// These conversations are about to come from another device, and are marked so before their files are here ([`Engine::arrived`]).
@@ -157,6 +158,8 @@ pub(super) struct Items<'a> {
     pub lists: RefCell<String>,
     /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
     passed: RefCell<HashSet<String>>,
+    /// The copy of a deck just made, until it is sent.
+    copied: RefCell<Option<(String, Vec<u8>)>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
     names: Names,
@@ -198,6 +201,7 @@ impl<'a> Items<'a> {
             undone: RefCell::default(),
             lists: RefCell::default(),
             passed: RefCell::default(),
+            copied: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
             together: RefCell::new(Together::new(root)),
@@ -895,9 +899,14 @@ impl SyncLocal for Items<'_> {
             return Ok(false);
         }
         let Some(deck) = window::deck_of(bytes) else { return Ok(false) };
-        self.window.copy(deck, from)?;
+        let made = self.window.copy(deck, from)?;
+        self.copied.replace(made.map(|(id, text)| (synced_deck::path(&id), text.into_bytes())));
         self.change("decks");
         Ok(true)
+    }
+
+    fn copied(&self) -> Option<(String, Vec<u8>)> {
+        self.copied.take()
     }
 
     fn keep_aside(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
