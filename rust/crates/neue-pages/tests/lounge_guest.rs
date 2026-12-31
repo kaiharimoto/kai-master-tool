@@ -2760,12 +2760,12 @@ fn the_table_is_walked_and_written_to_by_ear() {
     let (mut t, _door, mut b, ash) = seated(DESK, 1);
     b.hands.app.listened = true;
     for _ in 0..40 {
-        if on(&b).as_deref() == Some("Use") {
+        if on(&b).is_some_and(|on| on.starts_with("Use, ")) {
             break;
         }
         key(&mut b, "tab");
     }
-    assert_eq!(on(&b).as_deref(), Some("Use"));
+    assert!(on(&b).is_some_and(|on| on.starts_with("Use, ")), "{:?}", on(&b));
     key(&mut b, "enter");
     b.runs(&mut t);
     assert_eq!(b.screen(), Screen::Table);
@@ -2873,7 +2873,7 @@ fn a_field_passed_on_the_way_does_not_keep_the_tables_keys() {
     goes(&mut b, "Paste");
     goes(&mut b, "Lobby");
     key(&mut b, "enter");
-    goes(&mut b, "Use");
+    goes(&mut b, "Use, ");
     key(&mut b, "enter");
     b.runs(&mut t);
     assert_eq!(b.screen(), Screen::Table);
