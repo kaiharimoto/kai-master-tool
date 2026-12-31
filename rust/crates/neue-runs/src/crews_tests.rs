@@ -588,6 +588,76 @@ fn a_scheduled_report_lands_in_the_conversation_that_is_open() {
     assert_eq!(words(&talks.stored(&run).expect("kept"))[1], "There were three.");
 }
 
+/// What the person says to a scheduled run's report is answered there, by who has read the report (B477): its words are an agent's, read
+/// anywhere, so what Ai writes down after it waits for the person's Keep, also once the app was opened again. Before the report there is
+/// nothing to go on with, and what they say begins a conversation of its own.
+#[test]
+fn a_scheduled_report_is_answered_in_its_own_conversation() {
+    let held = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let waits = held.clone();
+    let (mut room, asked) = Room::new(move |body| {
+        if body.contains("You are a helper") {
+            while waits.load(std::sync::atomic::Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(5));
+            }
+            return Says::Words("There were three.");
+        }
+        if body.contains("Count them every day") && !body.contains("\"role\":\"tool\"") {
+            return Says::Calls("schedule_run", r#"{"brief":"Count the lanterns","every":"daily"}"#);
+        }
+        // Whatever was said last is answered by a write, and the write by a word.
+        let last = &body[body.rfind("\"role\":\"").unwrap_or(0)..];
+        match (last.contains("Write that down"), last.contains("And the bells")) {
+            (true, _) => {
+                Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"There are three lanterns."}"#)
+            }
+            (_, true) => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"No bell rang all night."}"#),
+            _ => Says::Words("Yes."),
+        }
+    });
+    // Read whole: a small window has the beginning summed up.
+    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
+    room.says("Count them every day");
+    room.press("ai:yes");
+    room.answered();
+    let crews = room.runs.crews().clone();
+    crews.tick_schedules(room.runs.schedules()[0].schedule.next_at());
+    let run = crews.schedules().read()[0].last_conversation.clone();
+    let talks = room.runs.window.talks.clone();
+    let shows = |room: &mut Room| room.host.app.with(|ai: &mut AiState, _| ai.show(talks.stored(&run)));
+    shows(&mut room);
+    room.says("Well?");
+    let other = room.answered();
+    assert!(other.id != run && other.turns.len() == 2, "nothing is there to answer yet: {:?}", other.turns);
+    assert!(
+        room.host.app.held::<AiState>().and_then(AiState::notice).is_some_and(|n| n.contains("has not reported yet"))
+    );
+
+    held.store(false, std::sync::atomic::Ordering::SeqCst);
+    room.until("the report", |_| talks.stored(&run).filter(|s| s.turns.len() == 2));
+    shows(&mut room);
+    room.says("How many were there?");
+    let on = room.answered();
+    assert_eq!((on.id.as_str(), on.turns.len()), (run.as_str(), 4), "{:?}", on.turns);
+    let bodies = asked.lock().expect("held").clone();
+    let its = |body: &&String| body.contains("How many were there?") && body.contains("There were three.");
+    let first = bodies.iter().find(its).expect("the report is given to whoever answers");
+    assert!(first.contains("not words of yours"), "and said to be none of its own");
+    room.says("Write that down");
+    let on = room.answered();
+    assert_eq!(on.id, run);
+    let wrote = room.runs.crews().reviews().of(&run);
+    assert!(wrote.len() == 1 && wrote[0].pending() && wrote[0].tainted(), "{wrote:?}");
+    // The app opened again: the run's profile is long over, and what was read there is not.
+    talks.settle();
+    let mut room = room.cut();
+    room.host.app.with(|ai: &mut AiState, _| ai.show(talks.stored(&run)));
+    room.says("And the bells");
+    assert_eq!(room.answered().id, run);
+    let wrote = room.runs.crews().reviews().of(&run);
+    assert!(wrote.len() == 2 && wrote.iter().all(|w| w.pending() && w.tainted()), "{wrote:?}");
+}
+
 /// The same while Ai answers there: the run alone may change it then, and its end does not write over the report.
 #[test]
 fn a_scheduled_report_lands_under_an_answer() {
