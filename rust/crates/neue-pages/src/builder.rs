@@ -2525,13 +2525,18 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let mut items = before;
     let counts = Counts::of(deck);
     let mut told = None;
-    if room >= counts.least(kit) {
+    let foot = width - inset - after.iter().map(whole_width).sum::<i32>() - gap * after.len() as i32;
+    let cut = |room: i32| counts.cut(kit, room, foot, &covered(kit, state, frame));
+    if room >= counts.least(kit) && cut(room) {
+        items.push(Node::space().weighted(1.0, true));
+        told = Some(counts.told());
+    } else if room >= counts.least(kit) {
         items.push(counts.line(kit, room).weighted(1.0, true));
     } else if phone {
         items.push(Node::space().weighted(1.0, true));
         told = Some(counts.told());
     } else {
-        let counted = switches_run(kit, state, &counts, (gap, room), items.split_off(from));
+        let counted = switches_run(kit, state, &counts, (gap, room, cut(counts.least(kit))), items.split_off(from));
         told = counted.told;
         items.extend(counted.parts);
     }
@@ -2556,7 +2561,7 @@ fn switches_run(
     kit: &Kit,
     state: &BuilderState,
     counts: &Counts,
-    (gap, room): (i32, i32),
+    (gap, room, cut): (i32, i32, bool),
     switches: Vec<Node>,
 ) -> SwitchesRun {
     let least = counts.least(kit);
@@ -2569,15 +2574,32 @@ fn switches_run(
     let runs_on = room < 0 || kit.text_scale > 1.0;
     let stands = runs_on && left >= kit.px(LEAST_RUN);
     if stands {
-        parts.push(counts.line(kit, least));
+        let place = vec![Modifier::Width(least)];
+        parts.push(if cut { Node::space().outside(place) } else { counts.line(kit, least) });
     }
-    SwitchesRun { parts, told: (!stands).then(|| counts.told()) }
+    SwitchesRun { parts, told: (!stands || cut).then(|| counts.told()) }
 }
 
 /// Where the deck's row stands: over the deck, on its edges.
 fn row_place(kit: &Kit, state: &BuilderState, inset: i32) -> Vec<Modifier> {
     let tall = Modifier::Height(kit.px(row_dp(state) as f32));
     vec![Modifier::FillMaxWidth, tall, Modifier::Padding(inset, 0, inset, 0)]
+}
+
+/// How wide `node` stands by itself.
+fn whole_width(node: &Node) -> i32 {
+    measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width
+}
+
+/// Where along the deck's row a pane that is out over the deck begins or ends, in pixels from the row's start.
+fn covered(kit: &Kit, state: &BuilderState, frame: &Frame) -> Vec<i32> {
+    let px = |dp: i32| kit.px(dp as f32);
+    let (budget, margin) = (&frame.budget, px(pane_budget::MARGIN));
+    let pool =
+        (state.pool_out && budget.pool_layer).then(|| px(budget.pool_layer_width()) + 2 * margin - frame.deck_left);
+    let column =
+        (state.column_out && budget.column_layer).then(|| frame.deck_width - margin - px(budget.column_layer_width()));
+    pool.into_iter().chain(column).collect()
 }
 
 /// The least of the deck's switches in sight beside the counts, where the row is too narrow for both.
@@ -2614,6 +2636,13 @@ impl Counts {
         let shown = self.forms.iter().find(|form| kit.width_of(form, Role::Label) <= room);
         let label = shown.map(|form| kit.label(form, true).with(Modifier::Says(self.spoken.clone())));
         Node::stack((Bias::END, Bias::CENTER), label.into_iter().collect())
+    }
+
+    /// Whether the line [`Counts::line`] sets in `room`, whose end is `foot` pixels along the row, stands across one of `edges`.
+    fn cut(&self, kit: &Kit, room: i32, foot: i32, edges: &[i32]) -> bool {
+        let wide =
+            self.forms.iter().map(|form| kit.width_of(form, Role::Label)).find(|wide| *wide <= room).unwrap_or(0);
+        edges.iter().any(|edge| foot - wide < *edge && *edge < foot)
     }
 
     /// Where there is no room for any: told to whoever hears the screen all the same.
