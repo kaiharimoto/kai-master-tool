@@ -524,6 +524,8 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     let is_line = |w: &&CrewWrite| w.tainted() && w.entries.iter().any(|e| e.id.starts_with("line-"));
     let (asks_of, opened) = (writes.iter().filter(is_line).count(), all(THE_APP));
     let judged = all("lines judged");
+    // It goes by a name of the app's: another name, and nothing would be counted here.
+    wrong.unless(judged > 0 || asks_of == 0, "no run of the engine was seen for a line it was to follow");
     println!("{judged} runs of the engine for {asks_of} lines to ask about, the app opened {opened} times");
     wrong.unless(judged <= asks_of * opened, format!("the engine ran {judged} times for {asks_of} lines"));
     if night.filled > 0 {
