@@ -31,6 +31,8 @@ struct Device {
     was: RefCell<old::sync::sync::SyncState>,
     /// It runs the engine of before.
     before: Cell<bool>,
+    /// The engine of before is the Kotlin app's own ([`by_kotlin`]).
+    kotlin: bool,
     /// It is put on, or put back to, the other one at this step.
     turns: Cell<usize>,
     /// How many of the store's requests are answered before it goes away.
@@ -216,7 +218,9 @@ impl SyncLocal for Device {
 impl Device {
     fn new(name: &'static str, before: u8) -> Self {
         Self {
-            before: Cell::new(before == b'1' || before == b'2'), turns: Cell::new(usize::from(before >= b'2')),
+            before: Cell::new([b'1', b'2', b'4', b'5'].contains(&before)),
+            kotlin: before >= b'4',
+            turns: Cell::new(usize::from([b'2', b'3', b'5', b'6'].contains(&before))),
             left: Cell::new(u32::MAX),
             sent: RefCell::default(),
             taken_new: RefCell::default(),
@@ -319,7 +323,9 @@ impl Play {
         d.time.set(d.time.get() + 10);
         let clock = || d.now();
         let device = d.name.to_lowercase();
-        if d.before.get() {
+        if d.before.get() && d.kotlin {
+            by_kotlin(d).expect("the Kotlin app answers");
+        } else if d.before.get() {
             let engine = old::sync::sync_engine::SyncEngine { store: d, local: d, device: &device, device_name: d.name, clock: &clock };
             let mut state = d.was.borrow().clone();
             d.undone_old.replace(old::sync::taken::lay_over(&mut state, d.taken_old.borrow().iter().cloned()));
@@ -520,6 +526,84 @@ impl Play {
         }
         self.written.iter().filter(|w| !self.gone.contains(*w) && !there.contains(*w)).cloned().collect()
     }
+}
+
+/// One sync by the Kotlin app's own engine (`SyncClocksServe.kt`): all the device holds goes there and comes back, as numbers of
+/// four or eight bytes and texts behind their lengths. A thread of the play has a connection of its own.
+fn by_kotlin(d: &Device) -> std::io::Result<()> {
+    use std::io::{BufReader, BufWriter, Read, Write};
+    use std::net::TcpStream;
+    thread_local! {
+        static TALK: RefCell<Option<(BufReader<TcpStream>, BufWriter<TcpStream>)>> = const { RefCell::new(None) };
+    }
+    fn count(to: &mut Vec<u8>, n: usize) {
+        to.extend(u32::try_from(n).expect("few").to_be_bytes());
+    }
+    fn bytes(to: &mut Vec<u8>, of: &[u8]) {
+        count(to, of.len());
+        to.extend(of);
+    }
+    fn long(from: &mut impl Read) -> std::io::Result<i64> {
+        let mut n = [0; 8];
+        from.read_exact(&mut n)?;
+        Ok(i64::from_be_bytes(n))
+    }
+    fn number(from: &mut impl Read) -> std::io::Result<usize> {
+        let mut n = [0; 4];
+        from.read_exact(&mut n)?;
+        Ok(u32::from_be_bytes(n) as usize)
+    }
+    fn taken(from: &mut impl Read) -> std::io::Result<Vec<u8>> {
+        let mut all = vec![0; number(from)?];
+        from.read_exact(&mut all)?;
+        Ok(all)
+    }
+    fn text(from: &mut impl Read) -> std::io::Result<String> {
+        Ok(String::from_utf8(taken(from)?).expect("words"))
+    }
+    fn all<T, R: Read>(from: &mut R, one: fn(&mut R) -> std::io::Result<T>) -> std::io::Result<Vec<T>> {
+        (0..number(from)?).map(|_| one(from)).collect()
+    }
+    let mut to = Vec::new();
+    bytes(&mut to, d.name.as_bytes());
+    to.extend(d.now().to_be_bytes());
+    to.extend(i64::from(d.left.get()).to_be_bytes());
+    bytes(&mut to, old::sync::sync::encode(&*d.was.borrow()).expect("written").as_bytes());
+    count(&mut to, d.sent.borrow().len());
+    d.sent.borrow().iter().for_each(|at| to.extend(at.to_be_bytes()));
+    count(&mut to, d.taken_old.borrow().len());
+    d.taken_old.borrow().iter().for_each(|t| bytes(&mut to, old::sync::sync::encode(t).expect("written").as_bytes()));
+    count(&mut to, d.items.borrow().len());
+    for (path, (words, at)) in d.items.borrow().iter() {
+        bytes(&mut to, path.as_bytes());
+        bytes(&mut to, words.as_bytes());
+        to.extend(at.to_be_bytes());
+    }
+    count(&mut to, d.store.borrow().len());
+    for (name, of) in d.store.borrow().iter() {
+        bytes(&mut to, name.as_bytes());
+        bytes(&mut to, of);
+    }
+    TALK.with_borrow_mut(|talk| {
+        if talk.is_none() {
+            let port: u16 = std::env::var("KOTLIN").expect("the Kotlin app starts this play").parse().expect("a port");
+            let socket = TcpStream::connect(("127.0.0.1", port))?;
+            socket.set_nodelay(true)?;
+            *talk = Some((BufReader::new(socket.try_clone()?), BufWriter::new(socket)));
+        }
+        let (from, out) = talk.as_mut().expect("made");
+        out.write_all(&to)?;
+        out.flush()?;
+        d.left.set(u32::try_from(long(from)?).expect("no more than was let"));
+        d.was.replace(old::sync::sync::decode(&text(from)?).expect("read"));
+        d.sent.replace(all(from, long)?);
+        d.taken_old.replace(all(from, text)?.iter().map(|t| old::sync::sync::decode(t).expect("read")).collect());
+        d.items.replace(all(from, |from| Ok((text(from)?, (text(from)?, long(from)?))))?.into_iter().collect());
+        d.store.replace(all(from, |from| Ok((text(from)?, taken(from)?)))?.into_iter().collect());
+        d.put.borrow_mut().extend(all(from, text)?);
+        d.aside.borrow_mut().extend(all(from, text)?);
+        Ok(())
+    })
 }
 
 /// What it holds of a sync, read by the other app.
