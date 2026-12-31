@@ -1,0 +1,73 @@
+diff --git a/.github/workflows/rust-week-boxes.yml b/.github/workflows/rust-week-boxes.yml
+index fa53700b57..2bd1e0d69a 100644
+--- a/.github/workflows/rust-week-boxes.yml
++++ b/.github/workflows/rust-week-boxes.yml
+@@ -37,7 +37,7 @@ jobs:
+       GH_TOKEN: ${{ github.token }}
+       # The release trial of 31 December, kai's week's own, whose files GitHub keeps for thirty days: the next one's number goes here. No trial of a program
+       # from before 87920597f: its check says nothing to a file where it does not pass (box 13).
+-      TRIAL: ${{ inputs.trial || '52941355315' }}
++      TRIAL: ${{ inputs.trial || 'RUN_ID' }}
+     steps:
+       - uses: actions/checkout@v4
+       # Before anything is built: the page is here, and the trial's files are.
+diff --git a/docs/release/updates-plan.md b/docs/release/updates-plan.md
+index 1e782c541e..4b24e550d5 100644
+--- a/docs/release/updates-plan.md
++++ b/docs/release/updates-plan.md
+@@ -1,6 +1,6 @@
+-# The updates from 1.90.2 on, and back
++# The updates from 1.90.3 on, and back
+ 
+-For the lead, by `release-prep/installs`, 31 December 2026. Three steps: kai's 1.90.2 to 2.0.0, 2.0.0 to a build of the joined tree (`rust-work/r710a-sync`, read at `3903b9609f`), and back to 1.3.9.
++For the lead, by `release-prep/installs`, 31 December 2026. Three steps: kai's 1.90.3 to 2.0.0, 2.0.0 to a build of the joined tree (`rust-work/r710a-sync`, read at `3903b9609f`), and back to 1.3.9.
+ How the release itself is made is [rust-release.md](rust-release.md), and the day is [its own page](../rust/start/README.md). This page says what each step does on each system, what holds it, and **what the lead starts**.
+ 
+ ## What the lead starts, in order
+@@ -18,7 +18,7 @@ How the release itself is made is [rust-release.md](rust-release.md), and the da
+ 
+ Each version is above all that are published on both tracks, and is spent once it is out. 2.1.0 is a proposal: the joined tree is new features, no mend. 2.0.1 is kept free for the way back.
+ 
+-## 1.90.2 to 2.0.0 (kai's devices alone)
++## 1.90.3 to 2.0.0 (kai's devices alone)
+ 
+ | System | What the person does | What happens | Held by |
+ | --- | --- | --- | --- |
+@@ -28,8 +28,8 @@ Each version is above all that are published on both tracks, and is spent once i
+ | Android | *Download*; Android asks once whether Neue may install apps | Closes, is replaced, opens | `update-on-android.py`, with the app's own APK, Android 14 and 16, phone and tablet |
+ 
+ - **Claude at the desk cannot do this one**: it wants the running version's own release as the way back, and 1.90.n was never published. It says so, and asks for the button. From 2.0.0 on it can.
+-- A backup, "Before 2.0.0 (from 1.90.2)", is made at the first start. The great copy of the folder is not made again, since no Kotlin app was there in between.
+-- If it fails on the PC: `neue-master-tool-1.90.2.msi` lies in `Neue week` until kai is told to delete it.
++- A backup, "Before 2.0.0 (from 1.90.3)", is made at the first start. The great copy of the folder is not made again, since no Kotlin app was there in between.
++- If it fails on the PC: `neue-master-tool-1.90.3.msi` lies in `Neue week` until kai is told to delete it.
+ 
+ ## 2.0.0 to a build of the joined tree (everybody)
+ 
+diff --git a/docs/release/week-for-us.md b/docs/release/week-for-us.md
+index 7a12eda25f..b9a70e72e2 100644
+--- a/docs/release/week-for-us.md
++++ b/docs/release/week-for-us.md
+@@ -3,11 +3,11 @@
+ What has to be true before each day, and what we do when a line of [kai's page](kais-week.md) does not go as it says. For the lead and `release-prep/installs`.
+ kai reads only the other page.
+ 
+-**The week's commit is `fc173d07f9`** (1.90.2, files of run 52941355315, at GitHub until 30 January) until 1.90.3 is out of its runs; from then on it is that one's, and every run named here is made on it. The old versions are 1.3.9 and 1.5.15.
++**The week's commit is `12a1667b77`** (1.90.3, files of run RUN_ID, at GitHub for thirty days). 1.90.2 was `fc173d07f9`, of run 52941355315. The old versions are 1.3.9 and 1.5.15.
+ 
+ ## When anything has to be mended
+ 
+-1. **On the week's commit, never on the joined tree**: a `claude/**` branch from `fc173d07f9`, or from the newest 1.90's commit. The mend, its test that failed first, nothing else.
++1. **On the week's commit, never on the joined tree**: a `claude/**` branch from `12a1667b77`, or from the newest 1.90's commit. The mend, its test that failed first, nothing else.
+ 2. A reader's yes. For storage, sync or installing: Reviewer C.
+ 3. **The lead starts five at once**, on that branch: `rust.yml`, `rust-android.yml`, `rust-switch-trial.yml` and `rust-release.yml` with the next number as `version` (1.90.4 after 1.90.3) and no `publish`, and where a page below names one,
+    its walk. **A little over four hours**: `rust.yml` was the longest on 31 December (3 h 57), the release's trial took 3 h 28, the switch trial two hours.
+@@ -62,7 +62,7 @@ Both good: the lead tells kai so, with the three numbers. That is the yes for da
+ 
+ | Day | Has to be true before | Likely, and what we do |
+ | --- | --- | --- |
+-| **Before** | Run 52941355315 is still there, with its five files. All three devices sync, on 1.3.9 and 1.5.15 | A device on an older one: it updates by its own button, else we look at it first. Sync does not end well: **not our build**, but day 1 waits until it does |
++| **Before** | Run RUN_ID is still there, with its five files. All three devices sync, on 1.3.9 and 1.5.15 | A device on an older one: it updates by its own button, else we look at it first. Sync does not end well: **not our build**, but day 1 waits until it does |
+ | **1** | Both files good. Sync *By itself* is off on the PC. An export lies in `Neue week`, and kai has the number of decks | **Windows warns of the file**: as the page says; it is not signed. **"Files are in use"**: the old Neue is still ending. **The first start is slow**: the window counts, and that is no fault ([how long](SLOW.md#a-slow-disk)). It is quicker in `f9b64c85e2`, which joins after the week. **The number is smaller, or a deck is missing: stop, back to 1.3.9**, the whole folder is kept in `backups/before-1.3.9`. The log says what was not read. **It does not open**: back to 1.3.9, its words name the cause |
+ | **2** | Day 1 good | **1.3.9 will not go over it**: nothing is removed by hand. The switch trial did this on Windows many times, so it is this PC: the installer's own log (`msiexec /i <file> /l*v <log>`) before anything else. **1.3.9 lacks a deck made in 1.90**: stop, the way back is what the week rests on. Kotlin opens the same shape in a test here first, then a mend in the Rust app's writing |
+ | **3** | Day 2 good, on the new Neue again | Something looks or works otherwise: a note, no stop. Whether it is meant is asked of the port's pages before it is mended. All small ones go into one newer 1.90 after day 4, not one each. **A page that ends the app**: a new 1.90 that day |
