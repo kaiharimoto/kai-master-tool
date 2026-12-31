@@ -66,6 +66,10 @@ impl Shell {
     /// To whoever listens, the first of what the search or the palette has found, and how many there are, each time either is
     /// another: the keys are in the field, and are not taken from it to say so.
     pub(super) fn tells_found(&mut self, app: &App) {
+        // What was found last stands till the pool is searched for what is written now, and is not what was found of it.
+        if app.listened && app.palette.is_none() && !app.builder.has_found() {
+            return;
+        }
         let now = if app.listened { found(app) } else { None };
         // A card added is the same first card, though the deck holds one more of it.
         let is = now.as_ref().map(|(id, _, count)| (id.clone(), *count));

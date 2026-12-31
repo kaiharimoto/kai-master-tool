@@ -606,3 +606,68 @@ fn an_arrow_that_picks_nothing_leaves_the_button_the_keys() {
     w.key("down");
     assert_eq!((w.stands_on(), marked(&w)), ("New deck".into(), true));
 }
+
+/// Only an arrow that walks the page has its keys: one with Alt is the web's, and the control Tab was at keeps them.
+#[test]
+fn an_arrow_that_is_another_things_key_leaves_the_button_its_keys() {
+    for key in ["left", "right"] {
+        let mut w = Walker::over(PageId::Builder, FORMS[0]);
+        w.key("right");
+        w.to("Legal in TCG");
+        w.0.alt(key);
+        w.0.hands.lay_out();
+        assert_eq!(w.stands_on(), "Legal in TCG", "{key}");
+        assert!(w.0.hands.shell.focus_mark(&w.0.hands.page).is_some(), "{key}");
+    }
+}
+
+/// The card let go of, a reader is told of the button Tab was at: so Enter and the space are that button's again.
+#[test]
+fn a_card_let_go_of_gives_the_keys_back_to_the_button() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.to("Legal in TCG");
+    w.key("right");
+    w.key("escape");
+    assert!(w.0.hands.app.builder.selection.is_none());
+    assert_eq!(w.stands_on(), "Legal in TCG");
+    assert!(w.0.hands.shell.focus_mark(&w.0.hands.page).is_some());
+    w.key("space");
+    assert!(w.0.hands.app.desk.viewing.is_none(), "no card is opened");
+    assert!(w.0.hands.app.dialog_open() || w.0.hands.app.menu.is_some(), "what the button opens is");
+}
+
+/// While the pool is searched away from the frame nothing is said to be found: what stands there is of the words before.
+#[test]
+fn only_what_was_found_of_the_words_is_said() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.0.hands.app.builder.away = Some(w.0.hands.app.waker.clone());
+    w.0.settled();
+    w.to("Search");
+    w.0.typed("made-up chisel");
+    for _ in 0..12_000 {
+        if !w.said().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.0.settled();
+    }
+    assert_eq!(w.said(), ["Made-up Chisel"]);
+}
+
+/// A list walked by the arrows is walked no more once anything is typed, though it be what was written then, or its field closed.
+#[test]
+fn a_list_is_walked_only_from_an_arrow_on() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.chord("k", true, false);
+    w.key("down");
+    assert!(w.among().is_some());
+    w.key("escape");
+    w.chord("k", true, false);
+    assert_eq!(w.among(), None, "opened again");
+    w.typed("de");
+    w.key("down");
+    assert!(w.among().is_some());
+    w.key("backspace");
+    w.typed("e");
+    assert_eq!(w.among(), None, "the letter is said, not the row");
+}

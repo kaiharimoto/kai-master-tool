@@ -825,6 +825,11 @@ impl BuilderState {
         heard
     }
 
+    /// Whether what was found is of what is asked of the pool now, and not of the question before.
+    pub(crate) fn has_found(&self) -> bool {
+        self.away.is_none() || self.found.borrow().answers(&self.question())
+    }
+
     /// What is asked of the pool now answered now, for a key that acts on what was found: Enter adds the first card of what
     /// is typed, however fast it was typed. Whether the answer is new.
     pub(crate) fn catch_up(&mut self) -> bool {
