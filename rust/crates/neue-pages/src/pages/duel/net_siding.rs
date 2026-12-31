@@ -7,11 +7,12 @@ use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_store::decks;
 
 use super::duels::Duels;
 use crate::lounge::sides::{self, AS_IT_CAME, SIDED, Sides};
 use crate::shell::{After, App, Dialog};
-use crate::webs::{self, Webs};
+use crate::webs;
 
 const PLAN: &str = "duel:siding:plan:";
 /// What a guest ought to know of where its deck is.
@@ -28,27 +29,32 @@ pub(super) struct Plan {
     pub cards: SidePlan,
 }
 
-/// The plans the Siding of the deck called `id` holds; of one matchup alone where the deck across is known.
-pub(super) fn plans(app: &mut App, id: &str, across: Option<&SeatSetup>) -> Vec<Plan> {
-    app.with(|webs: &mut Webs, app| {
-        let Ok(stored) = webs.as_kept(app, id) else { return Vec::new() };
-        let theirs = |m: &Matchup| {
-            across.is_none_or(|seat| match &m.deck_id {
-                Some(id) => seat.deck_id.as_ref() == Some(id),
-                None => kotlin::equals_ignore_case(kotlin::trim(&m.name), kotlin::trim(&seat.deck_name)),
-            })
-        };
-        let mut plans = Vec::new();
-        for matchup in webs::siding_of(app, &stored).matchups.iter().filter(|m| theirs(m)) {
-            for (turn, words) in [(Turn::First, "going first"), (Turn::Second, "going second")] {
-                let cards = matchup.plan(turn).clone();
-                if cards.sided() {
-                    plans.push(Plan { called: format!("{}, {words}", matchup.name), turn, cards });
-                }
+/// The plans the Siding of the deck called `id` holds; of one matchup alone where the deck across is known. Read from the library as it
+/// is now.
+pub(super) fn plans(app: &App, id: &str, across: Option<&SeatSetup>) -> Vec<Plan> {
+    let stored = app.library.as_deref().and_then(|library| decks::by_id(library, id).ok().flatten());
+    let Some(stored) = stored else { return Vec::new() };
+    let theirs = |m: &Matchup| {
+        across.is_none_or(|seat| match &m.deck_id {
+            Some(id) => seat.deck_id.as_ref() == Some(id),
+            None => kotlin::equals_ignore_case(kotlin::trim(&m.name), kotlin::trim(&seat.deck_name)),
+        })
+    };
+    let mut plans = Vec::new();
+    for matchup in webs::siding_of(app, &stored).matchups.iter().filter(|m| theirs(m)) {
+        for turn in [Turn::First, Turn::Second] {
+            let cards = matchup.plan(turn).clone();
+            if cards.sided() {
+                plans.push(Plan { called: format!("{}, {}", matchup.name, going(turn)), turn, cards });
             }
         }
-        plans
-    })
+    }
+    plans
+}
+
+/// A turn, as a plan is called by it.
+pub(super) fn going(turn: Turn) -> &'static str {
+    if turn == Turn::First { "going first" } else { "going second" }
 }
 
 /// The plans as words to press, the one laid out marked; none where there are none.
