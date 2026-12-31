@@ -77,6 +77,7 @@ A frame the system itself asks for, nothing having changed, paints nothing and h
 - **Two of the same page, played by one random hand**: moves, wheel, presses, keys, the light, a clock moved by hand. One is painted whole every frame and one as
   the window would, and they are held to each other after every frame, on every page, at a desk and as a phone. A seed that fails is kept as a test.
 - **A buffer that is old**: the same run with two and three buffers in turn, and one that forgets.
+- **What runs by itself is short** (`partly.rs`, ten seconds in a debug build); the long plays are its module `long`, by the line at its head.
 - **Planted mistakes**: a number that says nothing of a face's light, a box a pixel short, an age taken for one less, the paper left out. Each has to be noticed.
 - Time and memory before and after by `weak_machine.rs`, the same table as in [my note](rust-work-r76b.md).
 
@@ -105,6 +106,9 @@ So a page that lies still gains nearly all of it, and a deck under a hand nothin
 
 **The wheel over the deck** (50 to 70 ms) is the same thing: another size for all 71 cards, about half a millisecond each lying flat, and 18 of them leaning. A flat
 card's foil is already shaded once for all of a size; the rest is Skia making each picture smaller. Looked at in a profile (`WHEEL=1`), nothing done twice was found.
+
+**A card shown full screen**: by its art alone 142 ms, now 64. Its foil was a sheet as large as the window, cleared and looked through for next to none; now as much of it is
+made as holds any. The whole card is 60 to 80, Skia's own drawing of one large picture.
 
 What is left is a graphics card, or fewer cards leaning, which is the look and so kai's.
 
