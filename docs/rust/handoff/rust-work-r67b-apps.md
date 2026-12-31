@@ -8,7 +8,9 @@ below.
   sends to Settings says a place that is there, `settings_places.rs` (`bd44604966`; its test wants the next commit's words
   too). B1454: a finger pans the row it is on, on Sync's page and the Mapper's (`b1c7da61dc`). LATER 37: *What Neue asks for
   by itself*, in Settings above Version and on a fresh setup's first page, with *Privacy →* (`8654347469`).
-- **Whose yes.** The lead's to the plan. Reviewer B's: asked on 31 December, not given yet.
+- **Whose yes.** Reviewer B's to B950, B1454 and LATER 37, at `158ce63304` on 31 December. To 107 not yet: a guest could take the
+  name *Host*, and the host who gave none bears no mark. Mended: no guest is let in under a name that reads as the host's
+  (`hosts_name::reads_as_host`), and one let in under it before comes back as *Guest 2*. LATER 74 is not read yet.
 - **For kai: the name.** Every install has "kai" stored as the Lounge's name by default, so it is read as no name given. Until
   kai types it in Settings › Sharing & integrations › Lounge hosting › Port and name, friends read in the room and the lobby
   "Ai is not in this room: the host can let it in.", where they read kai's name before. Typed there, it is used.
@@ -40,7 +42,7 @@ below.
   - *What it does not see*: two devices of one name. A backup of the other is taken for one's own.
 - **Checks.** Every crate's tests run whole once on 31 December: nothing fails but what is named above, and `log_law`, which reads
   the lead's line (`neue-app/src/system.rs`, 923ad14a79), not this work.
-- **Next.** Reviewer B's findings on the four pieces. Nothing else is in hand.
+- **Next.** Reviewer B's word on 107 as mended and on LATER 74. Nothing else is in hand.
 
 # R6.7b, the command-line apps and the app's own MCP server
 
