@@ -19,7 +19,8 @@ use rusqlite::Connection;
 
 const PART: &str = "NEUE_SHARE_PART";
 const AT: &str = "NEUE_SHARE_AT";
-/// A fault put in on purpose: `lock` holds another file, `torn` writes over the file that is there, `early` says done before it is.
+/// A fault put in on purpose: `lock` holds another file, `torn` writes over the file that is there, `gap` takes it away before
+/// the next has its name, `early` says done before it is.
 const PLANTED: &str = "NEUE_SHARE_PLANTED";
 
 fn planted(fault: &str) -> bool {
@@ -45,6 +46,9 @@ fn save(place: &Path, bytes: &[u8]) -> io::Result<()> {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     together::written(&beside, bytes)?;
+    if planted("gap") && place.exists() {
+        fs::remove_file(place)?;
+    }
     in_its_place(&beside, place).inspect_err(|_| drop(fs::remove_file(&beside)))
 }
 
@@ -136,42 +140,63 @@ fn locks(at: &Path) {
     say(&format!("lock kept another out, and was free {} ms after its program was ended", since.elapsed().as_millis()));
 }
 
-/// Whoever reads while a file is saved over reads one whole or the other.
+/// How long a save that is refused is tried again, as the app does with what it owes.
+const OWED: Duration = Duration::from_secs(10);
+
+/// A save, tried again where it is refused: how often it was.
+fn insists(place: &Path, bytes: &[u8]) -> u32 {
+    let (since, mut refused) = (Instant::now(), 0);
+    while let Err(why) = save(place, bytes) {
+        assert!(since.elapsed() < OWED, "a save was refused for {OWED:?}, {refused} times: {why}");
+        refused += 1;
+        thread::sleep(Duration::from_millis(20));
+    }
+    refused
+}
+
+/// Whoever reads while a file is saved over reads one whole or the other, and finds one at every moment; and every save goes through.
 fn renames(at: &Path) {
     let (place, done) = (at.join("over.json"), AtomicBool::new(false));
     save(&place, words(0).as_bytes()).expect("saved");
-    thread::scope(|both| {
-        let reads = both.spawn(|| {
-            let (mut read, mut refused) = (0, 0);
-            while !done.load(Ordering::SeqCst) {
-                match fs::read_to_string(&place) {
-                    Ok(text) => {
-                        assert!(whole(&text).is_some(), "half a file was read: {} bytes", text.len());
-                        read += 1;
-                    }
-                    // A file that is another's just then: the app reads it again.
-                    Err(_) => refused += 1,
+    let reads = || {
+        let (mut read, mut refused) = (0, 0);
+        while !done.load(Ordering::SeqCst) {
+            match fs::read_to_string(&place) {
+                Ok(text) => {
+                    assert!(whole(&text).is_some(), "half a file was read: {} bytes", text.len());
+                    read += 1;
                 }
-            }
-            (read, refused)
-        });
-        let mut held = 0;
-        for n in 1..=200 {
-            if save(&place, words(n).as_bytes()).is_err() {
-                held += 1;
+                Err(why) if why.kind() == io::ErrorKind::NotFound => panic!("no file was there between two: {why}"),
+                // One that is another's just then: the app reads it again.
+                Err(_) => refused += 1,
             }
         }
+        (read, refused)
+    };
+    thread::scope(|both| {
+        let reads = both.spawn(reads);
+        let mut refused = 0;
+        for n in 1..=200 {
+            // What the reader fell on is the word that is wanted, and not what comes after it.
+            if reads.is_finished() {
+                break;
+            }
+            refused += insists(&place, words(n).as_bytes());
+        }
         done.store(true, Ordering::SeqCst);
-        let (read, refused) = reads.join().expect("half a file was read");
-        assert!(read > 0, "nothing was read, so nothing was tried");
-        say(&format!("rename 200 saves over a file being read, {held} refused; {read} reads whole, {refused} refused"));
+        let (read, not) = reads.join().unwrap_or_else(|why| std::panic::resume_unwind(why));
+        assert!(read >= 200, "it was read {read} times and refused {not} times, so nothing was tried");
+        say(&format!(
+            "rename 200 saves over a file being read, {refused} tried again; {read} reads whole, {not} refused"
+        ));
     });
-    // One that a program keeps open all the while.
+    assert_eq!(whole(&fs::read_to_string(&place).expect("read")), Some(200));
+    // One that a program keeps open all the while: a figure, for the app owes a save that is refused.
     let open = fs::File::open(&place).expect("opened");
     let over = save(&place, words(201).as_bytes());
     say(&format!("rename over a file kept open: {}", over.map_or_else(|why| why.to_string(), |()| "done".into())));
     drop(open);
-    save(&place, words(202).as_bytes()).expect("saved once it is let go");
+    insists(&place, words(202).as_bytes());
     assert_eq!(whole(&fs::read_to_string(&place).expect("read")), Some(202));
 }
 
