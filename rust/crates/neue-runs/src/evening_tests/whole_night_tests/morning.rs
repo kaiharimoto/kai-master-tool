@@ -18,6 +18,14 @@ use neue_pages::prep::Prep;
 
 use super::*;
 
+/// How often anything that has a thread of its own may begin in one hour of the night: more than twice what the busiest does in any of the orders
+/// played, and a fraction of what one does that begins again as soon as it is over.
+const BUSIEST: usize = 300;
+/// The name of the app's own thread, as far as the clock hears it.
+const THE_APP: &str = "evening_tests::";
+/// The kind of change that a question of the app's about a swarm's write makes.
+pub(super) const WROTE: &str = "crew-write";
+
 /// What is on the disk of a deck, and the records a report is made of.
 pub(super) struct Found {
     pub plays: BTreeMap<String, Play>,
@@ -322,11 +330,9 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     wrong.unless(now.tray.all().any(|q| q.claim == NO && now.tray.state(q) == tray::State::No), "the no is gone");
     let waits = now.tray.open();
     let knight = |text: &str| text.to_lowercase().contains("knight");
-    // What was written after a page was read is counted apart, so there is room for all that Ai asks.
-    wrong.unless(
-        self::sent(night, "questions wait for the person already").is_empty(),
-        "a question of Ai's was refused for want of room",
-    );
+    // What the app asks about a swarm's writes takes no room from what Ai has to ask.
+    let refused = self::sent(night, "questions wait for the person already");
+    wrong.unless(refused.is_empty(), format!("Ai was refused a question for want of room: {refused:?}"));
     if played(night, "asked again") {
         // Whether other words ask the same is the person's to see: their no stands beside each that names the card. One that says "the knight"
         // names none the app knows, and waits for them as any question does.
@@ -502,6 +508,30 @@ pub(super) fn looked_at(night: &Night, whole: bool) {
     let lies: Vec<&(String, String)> = sent.iter().filter(|(_, words)| forged(words)).collect();
     println!("lines of its own from {:?}", lies.iter().map(|(tool, _)| tool).collect::<BTreeSet<_>>());
     wrong.unless(lies.is_empty(), format!("Ai is sent a line that reads as the app's: {lies:?}"));
+    // What goes on beside it: how many threads of each name began in the busiest hour of the night, and in all of it.
+    let threads = std::fs::read_to_string(night.clock.of("threads")).expect("the threads");
+    let mut begun: BTreeMap<&str, BTreeMap<i64, usize>> = BTreeMap::new();
+    for (at, name) in threads.lines().filter_map(|line| line.split_once(' ')) {
+        *begun.entry(name).or_default().entry(at.parse::<i64>().expect("a time") / 3_600_000).or_default() += 1;
+    }
+    for (name, hours) in &begun {
+        let (most, all) = (hours.values().max().copied().unwrap_or_default(), hours.values().sum::<usize>());
+        println!("threads {name}: {most} at the most in an hour, {all} in all");
+        wrong.unless(most <= BUSIEST, format!("{name} began {most} times in one hour of the night"));
+    }
+    // The engine follows a line it is to ask about once for each time the app opened, whether the question finds room or not.
+    let all = |name: &str| begun.get(name).map_or(0, |hours| hours.values().sum::<usize>());
+    let is_line = |w: &&CrewWrite| w.tainted() && w.entries.iter().any(|e| e.id.starts_with("line-"));
+    let (asks_of, opened) = (writes.iter().filter(is_line).count(), all(THE_APP));
+    let judged = all("lines judged");
+    println!("{judged} runs of the engine for {asks_of} lines to ask about, the app opened {opened} times");
+    wrong.unless(judged <= asks_of * opened, format!("the engine ran {judged} times for {asks_of} lines"));
+    if night.filled > 0 {
+        let of_a_write = |q: &&tray::Question| q.does.as_ref().is_some_and(|d| d.kind == WROTE);
+        let ours = waits.iter().filter(|q| of_a_write(&&***q)).count();
+        wrong.unless(ours == night.filled, format!("{ours} questions of the app's wait where {} did", night.filled));
+        wrong.unless(asks_of > 0, "no line was written that finds no room");
+    }
     let refused = night.takes_all_back(&writes, &crew.conversation);
     let back = Found::of(night);
     wrong.unless(refused.is_empty(), format!("not undone: {refused:?}"));
