@@ -258,19 +258,17 @@ pub fn classic_ui(connection: &Connection) -> rusqlite::Result<Read<UiPreference
     Ok(documents::classic_ui(get(connection, documents::CLASSIC_UI)?.as_deref()))
 }
 
-/// The two choices Neue keeps in the classic settings, written into them key by key, over settings read whole only;
-/// a new row is the defaults with the two set.
+/// The two choices Neue keeps in the classic settings, written into them key by key, over settings that read only: what this build does
+/// not know stays there by itself, such as the `cardBack` that the tablet app of v1.2.12 to v1.2.42 kept. A new row is the defaults with
+/// the two set.
 ///
 /// # Errors
 ///
-/// SQLite fails, or the stored settings were not read whole.
+/// SQLite fails, or the stored settings do not read.
 pub fn save_classic_choices(connection: &Connection, format: Format, search_effects: bool) -> Result<(), SaveError> {
     let text = if let Some(stored) = get(connection, documents::CLASSIC_UI)? {
         if !documents::classic_ui(Some(&stored)).readable {
             return Err(SaveError::Unreadable);
-        }
-        if !whole::<UiPreferences>(&stored, &PREFERENCES) {
-            return Err(SaveError::Unknown);
         }
         let Ok(Element::Object(mut object)) = json::parse_strict(&stored) else {
             return Err(SaveError::Unreadable);
@@ -451,8 +449,14 @@ mod tests {
             Some(r#"{"searchColumns":7,"format":"TCG","searchEffects":true}"#),
             "the rest left as it was"
         );
-        upsert(&connection, documents::CLASSIC_UI, r#"{"format":"OCG","fromLater":1}"#).expect("a row");
-        assert!(matches!(save_classic_choices(&connection, Format::Tcg, true), Err(SaveError::Unknown)));
+        // As the tablet app of August kept it, with a key that no later version has.
+        let old = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"OCG"}"#;
+        upsert(&connection, documents::CLASSIC_UI, old).expect("a row");
+        save_classic_choices(&connection, Format::Tcg, true).expect("written beside it");
+        assert_eq!(
+            get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(),
+            Some(r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG","searchEffects":true}"#)
+        );
         upsert(&connection, documents::CLASSIC_UI, r#"{"format":"MD"}"#).expect("a row");
         assert!(matches!(save_classic_choices(&connection, Format::Tcg, true), Err(SaveError::Unreadable)));
     }
