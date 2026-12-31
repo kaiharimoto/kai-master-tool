@@ -247,8 +247,9 @@ class Friend {
     if (!this.kotlin) await this.page.keyboard.press('Escape');
   }
 
-  // The first thing an empty box offers, taken: after an attack that is what it comes to.
-  async takes() {
+  // The first thing an empty box offers, taken: after an attack that is what it comes to. A phone has no arrows, and says `line`.
+  async takes(line) {
+    if (this.slow) return this.plays(line);
     await this.page.keyboard.press('/');
     await wait(60);
     await this.page.keyboard.press('ArrowDown');
