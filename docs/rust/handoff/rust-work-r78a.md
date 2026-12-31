@@ -64,10 +64,13 @@ On the lead's line of e79cc72105. The code is 8ab33809b9, 7a1d035e1a, 487675fbff
 
 Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. The findings went to the lead at 05:00 UTC.
 
-1. **Done, for Prep's The day:** a round or a game taken out has an Undo, and so has a result; a round taken out of the middle is written again in its place;
-   who the round is against stays while a plan is looked up; on a phone the rounds stand first once the day has come or one is written, the next one above
-   those written; *Siding plan* and *Round clock…* are under it; on the event's day Prep opens on The day.
-2. **Taps, for a round:** two, with no scrolling upright at 360 × 740 (it was two and two screens of scrolling). The siding plan: one more. The clock: two.
-3. **Left:** the opponent chosen is lost where the system ends the app (it wants a stored field). The clock's time is not on Prep, and nothing says that time is up.
-   No bye among the results. The decklist cannot be shown alone, and lying down it is under the first screen.
-4. **Held by** `prep.rs`, `phone_room.rs` and `neue-host/tests/killed.rs`. Whose yes: none yet; hunt/pages reads.
+1. **Done, for The day (B1486, B1487, part of LATER 76):** a round or a game taken out has an Undo, and so has a result; a round taken out of the middle is written
+   again in its place; who the round is against stays while a plan is looked up. On a phone the rounds stand first once the day has come or one is written, with
+   the next one above those written, and *Siding plan* and *Round clock…* under it. On the event's day Prep opens on The day.
+2. **The round's time** stands beside the round ("Round 4 · 32:10") by the Duel Companion's own clock, a frame a second only while it is on show. Its end is said
+   once by a note, and as the phone is looked at again where it came meanwhile. No sound: the Companion has none. No notification of Android's, by the lead's word.
+3. **The list alone:** on a phone *Show the list alone…* is the first thing on Decklist, over the whole window with the name and the ID, and the screen stays on.
+4. **Taps, for a round:** two, with no scrolling upright at 360 × 740 (it was two, and two screens of scrolling). The siding plan: one more. The clock begun: two.
+5. **Left:** the opponent chosen is lost where the system ends the app, and there is no bye. Both want something new stored in Prep: for the day the way back is
+   closed, by the lead's word.
+6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: none yet; hunt/pages reads. No real phone was tried.

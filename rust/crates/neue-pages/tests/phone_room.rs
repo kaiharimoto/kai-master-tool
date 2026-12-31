@@ -370,3 +370,30 @@ fn a_round_is_written_from_the_first_screen_of_the_day() {
         assert!(read.iter().any(|r| r.value == "vs Marsh Choir"), "{size:?}: the plan against them");
     }
 }
+
+/// A judge asks for the list: it is a tap from the first screen, upright and lying down, and has the whole window.
+#[test]
+fn a_decklist_is_shown_alone_from_the_first_screen() {
+    for size in UPRIGHT.into_iter().chain(LYING) {
+        let shots = shots_of("prep");
+        let mut scene = shots.iter().find(|shot| shot.name == "decklist-phone").expect("the shot").scene();
+        let w = &mut scene.framed;
+        (w.size, w.density) = ((size.0 * 2, size.1 * 2), 2.0);
+        w.app.builder.form = Form::Phone { tall: size.1 > size.0 };
+        settle(w);
+        settle(w);
+        let asks = w.lay_out().press_at("prep:list-alone").unwrap_or_else(|| panic!("{size:?}: it is in sight"));
+        assert!(asks[3] - asks[1] >= 88.0, "{size:?}: a finger's own height, {asks:?}");
+        w.press("prep:list-alone");
+        settle(w);
+        let placed = w.lay_out();
+        let list = placed.whole("scroll:prep:list").expect("the list");
+        assert!(list[3] >= w.size.1 as f32 - 1.0 && list[1] <= 112.0, "{size:?}: {list:?}");
+        assert!(placed.readings().iter().any(|r| r.value == "Made-up Lantern"), "{size:?}");
+        drop(placed);
+        assert!(neue_pages::pages::prep_list_is_alone(&w.app));
+        w.press("prep:list-close");
+        settle(w);
+        assert!(!neue_pages::pages::prep_list_is_alone(&w.app));
+    }
+}

@@ -34,7 +34,7 @@ use neue_store::prefs;
 use neue_store::shelf::{Answer, Asked};
 
 use crate::library::{self, now};
-use crate::shell::{App, Held};
+use crate::shell::{App, Held, PageId};
 use crate::webs::Webs;
 
 /// The page's tabs, in the order an event is prepared for (`PrepTab`).
@@ -666,6 +666,11 @@ pub(crate) fn waiting(mut items: Vec<prep_plan::Item>, why: Option<&str>) -> Vec
 pub fn print_of(app: &App, deck: &Deck) -> Option<String> {
     let cards = &app.builder.cards;
     (!deck.main.is_empty()).then(|| fingerprint(deck, Some(&|id| cards.by_id(id))))
+}
+
+/// Whether the event's day is what the window shows, with the time left beside its round.
+pub fn day_on_show(app: &App) -> bool {
+    app.page() == PageId::Prep && app.held::<Prep>().is_some_and(|prep| prep.tab == Tab::Day)
 }
 
 /// The document read, for the pages that show it without asking: once the library is there.
