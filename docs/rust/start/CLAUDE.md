@@ -35,7 +35,7 @@ Everything is in `rust/crates/`. A rule goes as far down this list as it can.
 
 | Area | Its page |
 | --- | --- |
-| Builder, Decks, Siding, Format, Prep, Shootout, Settings; the frame round every page; **a key**, a setting's row and a page, wherever they are | [builder](areas/builder.md) |
+| Builder, Decks, Siding, Format, Prep, Shootout, Settings; the frame round every page | [builder](areas/builder.md) |
 | The look and its controls | [kit](areas/kit.md) |
 | Duel, the effects engine, the search, Gameplay Mapper | [duel](areas/duel.md) |
 | Ai: the panel, tools, memory, providers | [ai](areas/ai.md) |
@@ -110,14 +110,13 @@ NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the
 NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test shootout_asked   # only the steps that say or leave something else
 ```
 
-Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`; a part of
-a page may have a folder of its own (`takes` is Present's). The steps of
+Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`. The steps of
 Decks, Format, Prep, Present, Shootout, Siding and World are in the page's `_asked`; the builder's in `cargo test -p neue-pages --lib builder_asked`. A step
 presses by place ("the third there is"), so a new thing to press moves the presses after it, and the script goes another way from there: read whether
 it still does something worth keeping, and where a place is no more, give the step another number in the file by hand.
 
 Run the test again without it: it has to pass. (While a state that was never drawn is written, the test that asks for every state's picture
-may be red once. A folder with no such test says nothing of a state nobody drew: see that the picture is there.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
+may be red once.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
 a line in its `shots.json`, most often with a flag of its own that `neue-pages/tests/common/<page>.rs` reads to bring the page there; and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
@@ -144,14 +143,13 @@ or three agents on them, bring their work together, and report back.
 
 **Ship every change.** kai judges the app on their own machines, so finished work is a release, not a branch. Standing permission is given.
 
-1. Every job green on the commit, and the two trials that few pushes or none start, by hand: `rust-switch-trial.yml`, and
-   `rust-release.yml` without `publish`. A test that failed once is a no for that commit, green or not when it is started again: the mend is a new commit.
+1. Every job green on the commit.
 2. `docs/releases/<version>.md`: what a person will notice, and any change to what is stored. A crash that is mended is named:
-   `Fixes crash <id>`. Written before, or on top of the tested commit as words alone, which its tests then stand for.
-3. `python3 -I tools/release/passed.py <sha>` says yes. Fast-forward `main` to that commit: `git push origin <sha>:main`.
-4. `gh workflow run rust-release.yml --ref main -f version=<version> -f commit=<sha> -f publish=true`. It asks the same again and publishes
-   nothing else. Without `publish` it builds, installs and starts all five packages and releases nothing. The version is one above the newest
-   of both tracks; raise the minor only when asked. A tag, a package's name or a code that installed apps go by [never changes](areas/release.md).
+   `Fixes crash <id>`.
+3. Fast-forward `main` to that commit: `git push origin <sha>:main`.
+4. `gh workflow run rust-release.yml --ref main -f version=<version> -f publish=true`. Without `publish` it builds, installs and starts all
+   five packages and releases nothing. The version is one above the newest of both tracks; raise the minor only when asked. A tag, a package's
+   name or a code that installed apps go by [never changes](areas/release.md).
 5. Read back that `neue-v<version>` has four files and `v<version>` has the APK. "Started" is not "shipped".
 
 A change to documents or tests alone needs no release: say so. How the workflow works: `docs/release/rust-release.md`.

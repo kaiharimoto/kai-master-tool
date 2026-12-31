@@ -221,16 +221,12 @@ fn asked_of_a_held_one() -> Duration {
 /// Without a close each write waits as long as the library was told to, and no longer.
 #[test]
 fn a_write_waits_as_long_as_it_was_told() {
-    quick(Duration::from_secs(4), || {
-        let (_dir, mut shelf, other) = shared();
-        shelf.busy_timeout(Duration::from_millis(300)).expect("set");
-        other.execute_batch("BEGIN EXCLUSIVE").expect("held");
-        let began = Instant::now();
-        assert_eq!(tries(&mut shelf).within(Duration::from_secs(30)), Answer::Came(false));
-        let took = began.elapsed();
-        assert!(took >= Duration::from_millis(300));
-        took
-    });
+    let (_dir, mut shelf, other) = shared();
+    shelf.busy_timeout(Duration::from_millis(300)).expect("set");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    let began = Instant::now();
+    assert_eq!(tries(&mut shelf).within(Duration::from_secs(30)), Answer::Came(false));
+    assert!(began.elapsed() >= Duration::from_millis(300) && began.elapsed() < Duration::from_secs(4));
 }
 
 /// What can wait is done after what is asked later, and whoever waits for the rest does not wait for it.

@@ -198,6 +198,10 @@ fn every_tool_answers() {
     assert!(runs.contains("ai/crews/c1/t2/session.json"), "{runs}");
     assert!(ask(names::RUNS, "{}").contains("Overnight"));
     assert!(ask(names::RUNS, r#"{"id":"camp1"}"#).contains("refused its key"));
+    let night = ask(names::REPORT, "{}");
+    assert!(night.contains("Changed: 2 lines.") && !night.contains(SECRET), "{night}");
+    let back = open.call(names::REPORT, r#"{"back":1}"#);
+    assert!(failed(&back) && text(&back).contains("no page so far back"), "{back:?}");
     assert!(ask(names::PREFS, "{}").contains("\"theme\""));
     let refused = open.call(names::READ, r#"{"path":"secrets/credentials.json"}"#);
     assert!(failed(&refused) && !format!("{refused:?}").contains(SECRET));

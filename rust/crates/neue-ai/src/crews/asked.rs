@@ -26,8 +26,8 @@ use neue_net::live::Stop;
 use super::agent::{CrewRun, Holding};
 use super::hosted::{Crew, Stopped, Task};
 use super::running::{
-    API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS, STUDIES,
-    TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
+    API, Agent, CHECKS, CLI, Crews, DELEGATE_WAIT, Job, MATCHES, Open, Panel, REOPEN_WINDOW_MS, SHOOTOUT, SLEEPS,
+    STUDIES, TRAY_DEADLINE_MS, folder, held, is_log, kind, priced, runs_as_cli, study_crew,
 };
 use crate::remote::kept;
 
@@ -125,6 +125,12 @@ fn at_work(state: TaskState) -> bool {
 
 fn chat_mode() -> String {
     chat::MODE_CHAT.to_string()
+}
+
+/// Whether a run under `profile` goes on by itself until its budget is used: one for a night.
+fn by_itself(profile: &RunProfile) -> bool {
+    let profile = profile.sanitised();
+    profile.resume && !profile.asks_near_end()
 }
 
 impl Crews {
@@ -406,13 +412,30 @@ impl Crews {
         refused
     }
 
+    /// Whether the run of `conversation` is not over and is to go on by itself, after a restart too, until its budget is used. A scheduled
+    /// run has no orchestrator to go on: its agent's report is all that comes.
+    pub(super) fn goes_on_by_itself(&self, conversation: &str) -> bool {
+        self.budgeted(conversation).is_some()
+            && self.profile_of(conversation).as_ref().is_some_and(by_itself)
+            && !self.is_scheduled(conversation)
+    }
+
     /// `restore(conversation)`: its crew as the app left it, read again: the tasks it closed under stopped, a Go on beside
     /// each, and going on by themselves when its profile says so.
     pub fn restore(&self, conversation: &str) {
         let crew = self.of(conversation);
-        let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
+        if self.0.app.panel_is(conversation) == Panel::Working {
+            // Nothing was closed under one that answers: it is only shown again.
+            return;
+        }
+        // One left for longer than [`REOPEN_WINDOW_MS`] is opened to be read: it waits for the person, and spends nothing by itself.
+        let began = self.latest_log(&folder(conversation)).map(|(began, _)| began);
+        let fresh = began.is_none_or(|began| self.now().saturating_sub(began) <= REOPEN_WINDOW_MS);
+        let goes_on = fresh && self.profile_of(conversation).is_some_and(|profile| profile.resume);
         let cut_off = self.root_cut_off(conversation);
-        if cut_off == Some(true) {
+        // A night's run is its root's as well: the app may have closed between an answer and what comes after it.
+        let night = fresh && cut_off == Some(false) && self.goes_on_by_itself(conversation);
+        if cut_off == Some(true) || night {
             // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
             // reports are its to join, whoever has them go on (B752).
             crew.taken_up(true);
@@ -425,11 +448,11 @@ impl Crews {
             }
         }
         // One that waits for the person's Go on is not over, though its root had answered.
-        if cut_off == Some(false) && (goes_on || stopped.is_empty()) {
+        if cut_off == Some(false) && !night && (goes_on || stopped.is_empty()) {
             crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
-        if !crew.is_over() {
+        if fresh && !crew.is_over() {
             self.resume_root(conversation);
         }
     }
@@ -450,7 +473,9 @@ impl Crews {
             let Some(text) = self.0.files.read(&log) else { continue };
             let was = crew_fold::fold(&crew_log::read(&text), true);
             let unfinished = was.tasks.iter().any(|t| !t.state.ended() || t.state == TaskState::Stopped);
-            if was.over || was.profile.is_none() || !unfinished || self.has(&conversation) {
+            // One that is to use its whole budget by itself goes on though none of its agents was at work just then.
+            let night = was.profile.as_ref().is_some_and(by_itself);
+            if was.over || was.profile.is_none() || !(unfinished || night) || self.has(&conversation) {
                 continue;
             }
             self.0.app.event(&format!("crew {conversation} taken up again at launch"));
@@ -836,6 +861,33 @@ impl Crews {
     #[must_use]
     pub fn working(&self, conversation: &str) -> bool {
         self.opened(conversation).is_some_and(|open| open.crew.snapshot().active().next().is_some())
+    }
+
+    /// Whether its latest run goes on in this app: an agent works, its root answers, is to be cued in a moment or waits for its provider. One that
+    /// was read again after the app closed under it, and waits for the person's Go on, does not.
+    #[must_use]
+    pub fn goes_on(&self, conversation: &str) -> bool {
+        let Some(open) = self.opened(conversation).filter(|open| !open.shut) else { return false };
+        if open.crew.is_over() || open.crew.limited().is_some() {
+            return false;
+        }
+        let of_root = |kind: &str| [crew_log::ROOT_BUSY, crew_log::ROOT_IDLE].contains(&kind);
+        let answers = || {
+            let entries = open.crew.entries();
+            entries.iter().rfind(|e| of_root(&e.kind)).is_some_and(|e| e.kind == crew_log::ROOT_BUSY)
+        };
+        open.crew.snapshot().active().next().is_some()
+            || answers()
+            || held(&self.0.looks).contains_key(conversation)
+            || held(&self.0.waits).contains_key(conversation)
+    }
+
+    /// Each run under a profile that is here and does not go on ([`Self::goes_on`]), by its conversation and how far its log has come.
+    #[must_use]
+    pub fn at_rest(&self) -> Vec<String> {
+        let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();
+        let last = |id: &String| self.opened(id)?.crew.entries().last().map(|e| format!("{id}/{}/{}", e.at, e.seq));
+        ids.iter().filter(|id| self.profile_of(id).is_some() && !self.goes_on(id)).filter_map(last).collect()
     }
 
     /// `shown[conversation]`: its crew as the panel shows it.

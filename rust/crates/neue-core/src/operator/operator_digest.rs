@@ -108,11 +108,6 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
     } else {
         out += "No digest was read before this one.\n";
     }
-    // A window with a crash in it begins with that: Kotlin says it after what was spent.
-    let crashed = !crashes(d).is_empty();
-    if crashed {
-        health(&mut out, d, &time);
-    }
     ran(&mut out, d, &runs);
     ended(&mut out, d);
     decided(&mut out, d);
@@ -123,9 +118,7 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
     refused(&mut out, d, &calls);
     channel(&mut out, d, &calls);
     spent(&mut out, &runs);
-    if !crashed {
-        health(&mut out, d, &time);
-    }
+    health(&mut out, d, &time);
     if !kotlin::is_blank(&d.measures) {
         let _ = writeln!(out, "Measures: {} [operator/hours.json, crashes/, ai/traces/; desk_measures]", d.measures);
     }
@@ -267,13 +260,9 @@ fn spent(out: &mut String, runs: &[&RunTrace]) {
     out.push_str(". [ai/traces/]\n");
 }
 
-/// The crashes of its window.
-fn crashes(d: &DigestInput) -> Vec<CrashEntry> {
-    crash_journal::crashes(d.crashes.clone()).into_iter().filter(|c| (d.from..=d.to).contains(&c.at)).collect()
-}
-
 fn health(out: &mut String, d: &DigestInput, time: impl Fn(i64) -> String) {
-    let crashes = crashes(d);
+    let crashes: Vec<CrashEntry> =
+        crash_journal::crashes(d.crashes.clone()).into_iter().filter(|c| (d.from..=d.to).contains(&c.at)).collect();
     out.push_str("Health: ");
     if crashes.is_empty() {
         out.push_str("no crash");

@@ -320,17 +320,23 @@ fn what_a_crew_asks_of_the_window_is_granted_on_its_tick() {
     w.settled();
     let id = fresh.recv().expect("told").expect("a conversation");
     assert_eq!(ai(&w).session().map(|s| s.id.clone()), Some(id.clone()));
-    let say = |by: &str| {
+    let begun_on = ai(&w).session().and_then(|s| s.connection.clone()).expect("a connection");
+    let say = |by: &str, on: &str| {
         let (id, by) = (id.clone(), by.to_string());
         wishes.ask(|to| Wish::Say {
             conversation: id,
             words: "Carry on.".into(),
             by,
+            on: on.into(),
             plan: Some(vec!["[ ] Read".into()]),
             to,
         })
     };
-    let said = say("app:crew");
+    // Its swarm began on another connection than the one that would answer: nobody is asked.
+    let elsewhere = say("app:crew", "another");
+    w.settled();
+    assert!(!elsewhere.recv().expect("told") && made.0.borrow().begun.is_empty());
+    let said = say("app:crew", &begun_on);
     w.settled();
     assert!(said.recv().expect("told"));
     let begun = made.0.borrow().begun[0].session.clone();
@@ -339,7 +345,7 @@ fn what_a_crew_asks_of_the_window_is_granted_on_its_tick() {
     assert_eq!(common::ai::draft(&w), "half a thought", "the person's box is theirs");
     assert_eq!(wishes.seen().plan, ["[ ] Read"]);
     // It answers now: neither another turn nor another conversation.
-    let (again, fresh) = (say(""), wishes.ask(Wish::Fresh));
+    let (again, fresh) = (say("", ""), wishes.ask(Wish::Fresh));
     w.settled();
     assert!(!again.recv().expect("told") && fresh.recv().expect("told").is_err());
     let seen = wishes.seen();
@@ -406,9 +412,17 @@ fn a_start_that_begins_nothing_keeps_its_brief() {
     assert_eq!(acts.done(), ["start Read the lanterns|look-only|20"]);
     assert!(w.says("Read the lanterns"), "the brief stays");
     acts.at(|kept| kept.refuses = None);
+    // This computer is kept awake where that is chosen here, and that is said before the swarm begins.
+    assert!(w.mentions("The screen may still turn off."));
+    w.click("ai:start:awake:0");
+    assert!(acts.done().is_empty(), "nothing is chosen before Start");
     w.click("ai:start:start");
     until(&mut w, "it is begun", |w| !w.has("ai:start:start"));
-    assert_eq!(acts.done().len(), 1);
+    assert_eq!(acts.done(), ["kept awake true", "start Read the lanterns|look-only|20"]);
+    // The next one begins on what was chosen last, and off is off.
+    start::open(&mut w.hands.app, None);
+    w.hands.lay_out();
+    w.is_set(&[("tm", "On")]);
 }
 
 /// Summed up by the run and not by the page: what the panel asks for, and what it says came of it.

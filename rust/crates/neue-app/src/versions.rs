@@ -1,7 +1,6 @@
 //! The app's own releases as Claude's update asks after them ([`neue_operator::desk::Releases`]): the ones after this version with
 //! their notes, and an installer fetched and held to GitHub's own sum of it before it has a name (`neue_pages::installers`).
 
-use neue_core::edition;
 use neue_core::operator::{operator_log, unattended};
 use neue_core::update::download::Wanted;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, ReleaseAsset, Track, installer_for};
@@ -73,9 +72,6 @@ pub fn puts_back(root: &DataRoot, version: &str, launch: &Launches) -> bool {
     }
 }
 
-/// This app's own releases: the preview's in the preview, the app's in the app.
-const TRACK: Track = edition::THIS.track();
-
 /// How many releases' notes are read at the most: more behind than this, the app is updated by hand.
 const MOST: usize = 40;
 
@@ -101,9 +97,9 @@ impl Releases for Versions {
             all.extend(releases::of(&version).map_err(|why| format!("{version}: {why}"))?);
         }
         let (os, arch) = machine();
-        let newest = TRACK.newest(&all, self.version, os, arch);
+        let newest = Track::PREVIEW.newest(&all, self.version, os, arch);
         let said = |release: &Release| {
-            let version = TRACK.version_of(&release.tag_name)?;
+            let version = Track::PREVIEW.version_of(&release.tag_name)?;
             Some((version, release.notes.clone()))
         };
         Ok(newest.map(|update| (update, all.iter().filter_map(said).collect())))

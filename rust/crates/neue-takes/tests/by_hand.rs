@@ -13,21 +13,11 @@ fn here() -> &'static str {
     encoder_pick::os_of(std::env::consts::OS)
 }
 
-/// Three seconds of a made-up camera.
+/// Where a camera stands in as a script in `FFmpeg`'s place, which Windows has no way to start: the pictures kept of three
+/// seconds of `eye`, how many it gave, and how far apart they were kept.
 #[cfg(unix)]
-struct Took {
-    kept: usize,
-    /// When each picture reached the take, on its clock, in ms.
-    came: Vec<i64>,
-    /// The longest a sleep of a thirtieth of a second took meanwhile, in ms: the made-up camera keeps its pace by such sleeps.
-    slept: u128,
-}
-
-/// Where a camera stands in as a script in `FFmpeg`'s place, which Windows has no way to start: three seconds of `eye`.
-#[cfg(unix)]
-fn three_seconds_of(eye: &str) -> Took {
+fn three_seconds_of(eye: &str) -> (usize, u64, Vec<i64>) {
     use std::os::unix::fs::PermissionsExt;
-    use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
     use neue_takes::camera::Camera;
@@ -55,74 +45,45 @@ fn three_seconds_of(eye: &str) -> Took {
         std::thread::sleep(Duration::from_millis(5));
     }
     let file = dir.path().join("camera.frames");
-    let came = Arc::new(Mutex::new(Vec::new()));
-    let (began, noted) = (Instant::now(), Arc::clone(&came));
-    let moment = move || {
-        let at = i64::try_from(began.elapsed().as_millis()).ok();
-        noted.lock().expect("whole").extend(at);
-        at
-    };
-    camera.record(&file, Box::new(moment)).expect("begun");
-    let shown = || camera.picture().map_or(0, |picture| picture.number);
-    let before = shown();
-    let mut slept = 0;
-    while began.elapsed() < Duration::from_secs(3) {
-        let lay = Instant::now();
-        std::thread::sleep(Duration::from_millis(33));
-        slept = slept.max(lay.elapsed().as_millis());
-    }
-    // One is shown once the take had its turn at it; the first after `before` may have come before the take was there.
-    let gave = shown() - before;
+    let before = camera.picture().map_or(0, |picture| picture.number);
+    let began = Instant::now();
+    camera.record(&file, Box::new(move || i64::try_from(began.elapsed().as_millis()).ok())).expect("begun");
+    std::thread::sleep(Duration::from_secs(3));
     camera.stop_recording();
+    let gave = camera.picture().map_or(0, |picture| picture.number) - before;
     assert_eq!(camera.error(), None);
     let mut reader = Reader::open(&file).expect("whole");
     let first = reader.read(0).expect("one");
     assert!(first.starts_with(&[0xFF, 0xD8]) && first.ends_with(&[0xFF, 0xD9]), "a whole JPEG");
-    let came = came.lock().expect("whole").clone();
-    assert!(came.len() as u64 + 1 >= gave, "{gave} were shown, and the take was asked about {} alone", came.len());
-    Took { kept: reader.entries().len(), came, slept }
+    let apart = reader.entries().windows(2).map(|two| two[1].at - two[0].at).collect();
+    (reader.entries().len(), gave, apart)
 }
 
-/// How many of the pictures that came at these moments a take has a place for: each stands in the thirtieth of a second it came in,
-/// or in the one after it.
+/// How long the system lets a thread sleep that asks for a thirtieth of a second, in ms: the made-up camera keeps its pace by
+/// such sleeps, so one that takes twice as long hands its pictures on in twos.
 #[cfg(unix)]
-fn places(came: &[i64]) -> usize {
-    let mut taken = std::collections::BTreeSet::new();
-    let has_one = |at: &i64| {
-        let own = (at * 30 + 500) / 1_000;
-        taken.insert(own) || taken.insert(own + 1)
+fn sleeps() -> Vec<u128> {
+    let slept = || {
+        let began = std::time::Instant::now();
+        std::thread::sleep(std::time::Duration::from_millis(33));
+        began.elapsed().as_millis()
     };
-    came.iter().copied().filter(has_one).count()
+    (0..20).map(|_| slept()).collect()
 }
 
-/// Every picture that has a place is kept, each time, whatever the machine does. And where the machine stands still in no more than
-/// half of the tries, they come thirty a second and are kept so.
 #[cfg(unix)]
 #[test]
 #[ignore = "it needs FFmpeg beside it"]
 fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
-    use std::time::{Duration, Instant};
     // One at a time, and two at a time as they come where the system runs its timers together.
     for eye in ["testsrc=size=1280x720:rate=30,realtime", "testsrc=size=1280x720:rate=15,realtime,fps=30"] {
-        let (began, mut tries, mut stood) = (Instant::now(), 0, 0);
-        loop {
-            let Took { kept, came, slept } = three_seconds_of(eye);
-            let said = format!("{kept} kept of the {} that {eye} gave in three seconds", came.len());
-            let said = format!("{said}; the longest sleep of 33 ms took {slept}");
-            println!("{said}");
-            assert_eq!(kept, places(&came), "{said}; they came at {came:?}");
-            if (80..=92).contains(&kept) {
-                break;
-            }
-            // Four pictures at once have two places: a machine that stands still for three of them takes the pace from any camera.
-            (tries, stood) = (tries + 1, stood + usize::from(slept >= 100));
-            if began.elapsed() >= Duration::from_mins(3) {
-                assert!(stood * 2 > tries, "it stood still in {stood} of {tries} tries: {said}; they came at {came:?}");
-                assert!((80..=100).contains(&came.len()), "{said}");
-                println!("this machine stood still in {stood} of {tries} tries: no more is asked of the pace here");
-                break;
-            }
-        }
+        let (kept, gave, apart) = three_seconds_of(eye);
+        println!("{eye}: {kept} of {gave} kept");
+        assert!(
+            (80..=92).contains(&kept),
+            "{kept} pictures of the {gave} that {eye} gave in three seconds, apart by {apart:?} ms; a sleep of 33 ms takes {:?} ms",
+            sleeps()
+        );
     }
 }
 

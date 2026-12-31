@@ -1,0 +1,438 @@
+//! *Your yes or no*: what Ai is unsure of, one question at a time, and what the person answered, each of which they can take back.
+//!
+//! What is answered is what is drawn: a press carries the print of the question as it was laid out, and one that has more to it by now is
+//! shown again.
+
+use std::cell::RefCell;
+
+use neue_core::ai::questions::telling;
+use neue_core::ai::questions::tray::{self, Point, Question, State};
+use neue_core::ai::remote::remote_feed::Ask as Shown;
+use neue_core::kotlin;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+
+use super::{Hand, Left, Of, Trays};
+use crate::desk::Input;
+use crate::parts::{self, Writing, Wrote};
+use crate::shell::{After, App, Dialog, Field};
+
+/// What opens it.
+pub(crate) const OPEN: &str = "ai:tray";
+/// Its title, and what the palette and a phone's More call it.
+pub(crate) const TITLE: &str = "Your yes or no";
+/// What the palette finds it by too.
+pub(crate) const WORDS: &[&str] = &["questions", "answer", "unsure", "tray", "waiting for me"];
+/// Over the field of the person's own words.
+pub(crate) const REASON: &str = "Your reason, if you want to give one";
+/// Said of a question on show that somebody or something else has settled.
+pub(crate) const GONE: &str = "This one needs no answer from you any more.";
+const CLOSE: &str = "tray:close";
+const WHY: &str = "tray:why";
+const YES: &str = "tray:yes:";
+const NO: &str = "tray:no:";
+const LATER: &str = "tray:later:";
+const BACK: &str = "tray:back:";
+const DO: &str = "tray:do:";
+const ANSWERED: &str = "tray:answered";
+const WAITING: &str = "tray:waiting";
+const NEXT: &str = "tray:next";
+
+/// The most answers listed.
+const MOST: usize = 60;
+
+/// A question, by its deck and its id.
+type Key = (String, String);
+
+/// The dialog.
+#[derive(Default)]
+struct Ask {
+    /// The question on show, by its deck and id, once one was drawn. It stays until the person asks for the next: nothing that comes meanwhile takes its
+    /// place under their hand, and a second press in the same place answers none they have not read.
+    on: RefCell<Option<Key>>,
+    /// It as it was last drawn while it waited, under its deck's line: it stands so after the answer too, to be read again, and so that nothing under the
+    /// person's hand moves.
+    drawn: RefCell<Option<(String, Shown)>>,
+    /// The person's words with their answer to that one, while they are written.
+    why: String,
+    writing: Option<Writing>,
+    /// What came of the last press.
+    said: Option<String>,
+    /// They put it off.
+    put_off: bool,
+    /// Whether the answers are on show and not the question.
+    answered: bool,
+}
+
+/// Opened: on what waits, or on what was answered where nothing does.
+pub(crate) fn open(app: &mut App) {
+    super::ready(app);
+    super::read_again(app);
+    let answered = super::waiting(app) == 0;
+    app.open_dialog(Ask { answered, ..Ask::default() });
+}
+
+/// The words of the line that opens it; none where nothing waits.
+pub(crate) fn line(app: &App) -> Option<String> {
+    let waits = super::waiting(app);
+    (waits > 0).then(|| format!("{} for you", telling::count(waits)))
+}
+
+fn trays(app: &App) -> &[Of] {
+    app.held::<Trays>().map_or(&[], |trays| &trays.all)
+}
+
+/// What waits, in turn: the open deck's first, then the others', each deck's own in its order.
+fn waiting(app: &App) -> Vec<(&Of, &Question)> {
+    let open = app.builder.deck_id.as_deref();
+    let (here, others): (Vec<&Of>, Vec<&Of>) = trays(app).iter().partition(|of| Some(of.deck.as_str()) == open);
+    let all = here.into_iter().chain(others);
+    let (mut put_off, mut waits): (Vec<_>, Vec<_>) =
+        all.flat_map(|of| of.tray.open().into_iter().map(move |q| (of, q))).partition(|(_, q)| q.put_off().is_some());
+    put_off.sort_by_key(|(_, q)| q.put_off());
+    waits.append(&mut put_off);
+    waits
+}
+
+/// A question, as a press names it.
+fn at(of: &Of, q: &Question) -> String {
+    format!("{}/{}/{}", q.id, q.print(), of.deck)
+}
+
+/// The deck, the id and the print a press names.
+fn named(at: &str) -> Option<(String, String, String)> {
+    let mut parts = at.splitn(3, '/');
+    let (id, print, deck) = (parts.next()?, parts.next()?, parts.next()?);
+    Some((deck.to_string(), id.to_string(), print.to_string()))
+}
+
+fn does(kit: &Kit, words: &str, press: String) -> Node {
+    kit.action(words, ActionStyle::default()).pressing(Press::new(press))
+}
+
+/// A part of the question: its label over what it holds.
+fn part(kit: &Kit, label: &str, inside: Vec<Node>) -> Node {
+    let mut parts = vec![kit.label(label, true)];
+    parts.extend(inside);
+    Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
+}
+
+fn points(kit: &Kit, all: &[Point], none: &str) -> Vec<Node> {
+    if all.is_empty() {
+        return vec![kit.words(none, false, true)];
+    }
+    let gap = kit.px(tokens().grid.unit as f32);
+    let one = |p: &Point| {
+        let from = Some(p.from.as_str()).filter(|from| !kotlin::is_blank(from));
+        let outside = p.outside.then_some("read outside the app");
+        let source: Vec<&str> = from.into_iter().chain(outside).collect();
+        let mut lines = vec![kit.words(&p.text, false, false)];
+        if !source.is_empty() {
+            lines.push(kit.words(&source.join(" \u{b7} "), false, true));
+        }
+        Node::column(0, Bias::START, lines).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, 0, 0, gap)])
+    };
+    all.iter().map(one).collect()
+}
+
+/// Everything the person decides by: at this window, and on a phone that its desk shows it to.
+pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
+    let Some(q) = &shown.question else { return Vec::new() };
+    let mut parts = vec![kit.words(&q.claim, true, false)];
+    if let Some(yes) = q.lapsed() {
+        let said = "You said yes to it before it stood like this, so it is asked once more.";
+        parts.push(kit.words(said, false, false));
+        let new: Vec<Node> = q.since(yes).iter().map(|p| kit.words(&p.text, false, false)).collect();
+        parts.push(if new.is_empty() {
+            let said = "What is new came from another device, and was there before your yes was heard of.";
+            kit.words(said, false, true)
+        } else {
+            part(kit, "New since then", new)
+        });
+    }
+    // It waits, and what an earlier yes did stands somewhere all the same.
+    if let Some(e) = q.became().filter(|e| e.kind != tray::UNDONE) {
+        let said = if e.kind == tray::DONE {
+            format!("It was done on {} for an earlier yes, and stands there.", e.on)
+        } else {
+            format!("On {} it could not be done or undone: {}", e.on, e.words)
+        };
+        parts.push(kit.words(&said, false, false));
+    }
+    parts.push(part(kit, &format!("Why {name} thinks so"), vec![kit.words(&q.why, false, false)]));
+    parts.push(part(kit, "For", points(kit, &q.pro, "Nothing was given for it.")));
+    parts.push(part(kit, "Against", points(kit, &q.con, "Nothing was given against it.")));
+    parts.push(part(kit, "A yes changes", vec![kit.words(&q.changes, false, false)]));
+    if !shown.change.is_empty() {
+        parts.push(part(kit, "The change itself", vec![kit.words(&shown.change, false, false)]));
+    }
+    // What the person said to the like of it, before Ai's word on how this is another.
+    if !shown.earlier.is_empty() {
+        let earlier = shown.earlier.iter().map(|words| kit.words(words, false, false)).collect();
+        parts.push(part(kit, "Like it, asked before", earlier));
+    }
+    if !kotlin::is_blank(&q.unlike) {
+        parts.push(part(kit, &format!("How this is another, says {name}"), vec![kit.words(&q.unlike, false, false)]));
+    }
+    if !q.outside.is_empty() {
+        let from = format!("Asked after reading outside the app: {}.", q.outside.join("; "));
+        parts.push(kit.words(&from, false, true));
+    }
+    parts
+}
+
+/// What this device still has to do or undo about `q`, to press.
+fn left(kit: &Kit, app: &App, of: &Of, q: &Question) -> Option<Node> {
+    let left = super::left(&app.held::<Trays>()?.doing, &of.tray, &of.deck, q)?;
+    let words = if left == Left::ToDo { "Do it now" } else { "Undo it now" };
+    Some(does(kit, words, format!("{DO}{}", at(of, q))))
+}
+
+/// What stands under the question: the field for the person's reason while it waits, and what was said to it afterwards. Both are laid out and one is
+/// seen, so the dialog is as high before the answer as after it, and the second click of two finds the same place.
+pub(crate) fn beneath(waits: bool, field: Node, over: Node) -> Node {
+    let hidden = |node: Node| {
+        Node::stack((Bias::START, Bias::START), vec![node]).outside(vec![Modifier::Alpha(0.0), Modifier::Silent])
+    };
+    let (field, over) = if waits { (field, hidden(over)) } else { (hidden(field), over) };
+    Node::stack((Bias::START, Bias::START), vec![field, over]).with(Modifier::FillMaxWidth)
+}
+
+/// What was said to the question on show, the way back, and the next: to press only once it was said.
+fn over(kit: &Kit, app: &App, of: &Of, q: &Question, (waits, why): (bool, Option<&str>)) -> Node {
+    let last = super::waiting(app) == usize::from(waits);
+    let said = match of.tray.state(q) {
+        State::Yes => "You said yes.",
+        State::No => "You said no. It is not asked again.",
+        State::Open => "It comes after all the others now.",
+        State::Dropped => GONE,
+    };
+    let said = why.map_or_else(|| said.to_string(), |why| format!("{said} {why}"));
+    let press = |words: &str, name: String| {
+        if waits { kit.action(words, ActionStyle::default()) } else { does(kit, words, name) }
+    };
+    let mut row = Vec::new();
+    if waits || q.answer().is_some() {
+        row.push(press("Take it back", format!("{BACK}{}", at(of, q))));
+    }
+    if !waits {
+        row.extend(left(kit, app, of, q));
+    }
+    row.push(if last { kit.words("Nothing else waits for you.", false, true) } else { press("Next", NEXT.into()) });
+    let parts =
+        vec![kit.words(&said, false, false), Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()])];
+    Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
+}
+
+impl Ask {
+    /// The question on show, and whether it waits for the person's answer: the one that was, else the first that waits.
+    fn on_show<'a>(&self, app: &'a App) -> Option<(&'a Of, &'a Question, bool)> {
+        let on = self.on.borrow().clone();
+        let find = |(deck, id): &Key| {
+            trays(app).iter().find(|of| of.deck == *deck).and_then(|of| Some((of, of.tray.get(id)?)))
+        };
+        let (of, q) = match &on {
+            Some(key) => find(key)?,
+            None => waiting(app).first().copied()?,
+        };
+        *self.on.borrow_mut() = Some((of.deck.clone(), q.id.clone()));
+        Some((of, q, of.tray.state(q) == State::Open && !self.put_off))
+    }
+
+    fn waits(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let all = waiting(app);
+        let Some((of, q, waits)) = self.on_show(app) else {
+            let gone = self.on.borrow().is_some();
+            let mut parts = vec![kit.words(if gone { GONE } else { "Nothing waits for you." }, false, false)];
+            parts.extend((gone && !all.is_empty()).then(|| does(kit, "Next", NEXT.into())));
+            return parts;
+        };
+        let at = all.iter().position(|(_, o)| o.id == q.id).unwrap_or_default() + 1;
+        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {at} of {}", all.len()) };
+        if waits {
+            *self.drawn.borrow_mut() = Some((format!("{}{place}", of.name), super::ask(app, of, q)));
+        }
+        let drawn = self.drawn.borrow();
+        let mut parts = Vec::new();
+        if let Some((name, shown)) = &*drawn {
+            parts.push(kit.words(name, false, true));
+            parts.extend(question(kit, app.assistant(), shown));
+        }
+        if waits {
+            parts.extend(left(kit, app, of, q));
+        }
+        let (said, caret) = parts::written(self.writing.as_ref(), WHY, &self.why);
+        let field = kit.field_typed(said, Some(REASON), "In your own words", caret, None);
+        let field = field.outside(vec![Modifier::FillMaxWidth]);
+        let field = if waits { field.outside(vec![Modifier::Press(Press::field(WHY))]).named(WHY) } else { field };
+        let why = self.said.as_deref().filter(|_| !waits);
+        parts.push(beneath(waits, field, over(kit, app, of, q, (waits, why))));
+        parts
+    }
+
+    fn does(&mut self, app: &mut App, name: &str) -> Option<()> {
+        let hand = Hand::here(app);
+        let (did, key) = [YES, NO, LATER, BACK, DO].iter().find_map(|did| Some((*did, name.strip_prefix(did)?)))?;
+        let (deck, id, print) = named(key)?;
+        let done = match did {
+            YES | NO => super::answer(app, (&deck, &id, &print), did == YES, &self.why, &hand),
+            LATER => super::later(app, &deck, &id, &hand),
+            BACK => super::take_back(app, &deck, &id, &hand),
+            _ => super::carry(app, &deck, &id),
+        };
+        let stands = super::of(app, &deck).ok().and_then(|tray| tray.get(&id).map(|q| tray.state(q)));
+        let taken = matches!(did, YES | NO) && matches!(stands, Some(State::Yes | State::No));
+        self.put_off = did == LATER && done.is_ok();
+        // Its words go with it. A yes that was taken and could not be carried out is an answer all the same: only one that was not keeps them.
+        if taken || self.put_off {
+            self.why = String::new();
+        }
+        self.said = done.err();
+        Some(())
+    }
+
+    fn wrote(&mut self, input: &Input<'_>) -> bool {
+        let Some(writing) = &mut self.writing else { return false };
+        match writing.takes(input) {
+            Wrote::Nothing => return false,
+            Wrote::Moved => {}
+            Wrote::Done => self.writing = None,
+            Wrote::Changed => self.why = writing.field.text().to_string(),
+        }
+        true
+    }
+}
+
+/// Every answer the person gave, the newest first.
+fn answers(kit: &Kit, app: &App) -> Vec<Node> {
+    let mut all: Vec<(&Of, &Question)> =
+        trays(app).iter().flat_map(|of| super::answered(&of.tray).into_iter().map(move |q| (of, q))).collect();
+    all.sort_by_key(|(_, q)| std::cmp::Reverse(q.answer().map(|a| a.at)));
+    if all.is_empty() {
+        return vec![kit.words("You have answered none yet.", false, false)];
+    }
+    let more = all.len().saturating_sub(MOST);
+    let mut items: Vec<Node> = all.iter().take(MOST).map(|(of, q)| answered(kit, app, of, q)).collect();
+    if more > 0 {
+        items.push(kit.words(&format!("{more} older."), false, true));
+    }
+    items
+}
+
+/// An answered one: the claim, the person's word on it, what came of it on whatever device, and the way back.
+fn answered(kit: &Kit, app: &App, of: &Of, q: &Question) -> Node {
+    let word = if q.state() == State::Yes { "Yes" } else { "No" };
+    let why = q.answer().map(|a| a.words.as_str()).filter(|w| !kotlin::is_blank(w));
+    let mut lines = vec![
+        kit.words(&q.claim, true, false),
+        kit.words(&why.map_or_else(|| word.to_string(), |why| format!("{word}: {why}")), false, false),
+    ];
+    let mut quiet = vec![of.name.clone()];
+    if of.tray.state(q) != q.state() {
+        lines.push(kit.words("You said no to the same change in other words, and the no stands.", false, false));
+    }
+    if let Some(e) = q.became() {
+        match e.kind.as_str() {
+            tray::DONE => quiet.push(format!("Done on {}", e.on)),
+            tray::UNDONE => quiet.push(format!("Undone on {}", e.on)),
+            _ => lines.push(kit.words(&format!("Not done on {}: {}", e.on, e.words), false, false)),
+        }
+    }
+    lines.push(kit.words(&quiet.join(" \u{b7} "), false, true));
+    let mut row = vec![does(kit, "Take it back", format!("{BACK}{}", at(of, q)))];
+    row.extend(left(kit, app, of, q));
+    lines.push(Node::flow(0, Along::Start, 0, row).outside(vec![kit.flush_start()]));
+    Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth)
+}
+
+impl Dialog for Ask {
+    fn title(&self, _: &App) -> String {
+        TITLE.into()
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        let name = app.assistant();
+        Some(if self.answered {
+            format!("What you have answered. {name} goes by it, and asks none of it again.")
+        } else {
+            format!("What {name} could not settle by itself. The rest of its work goes on meanwhile.")
+        })
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        let mut parts = Vec::new();
+        // Of one that was answered it is said beneath it.
+        let over = self.on.borrow().is_some() && self.on_show(app).is_some_and(|(.., waits)| !waits);
+        if let Some(said) = self.said.as_ref().filter(|_| self.answered || !over) {
+            parts.push(kit.words(said, false, false));
+        }
+        let unread = app.held::<Trays>().map_or(0, |trays| trays.unread);
+        if unread > 0 {
+            let decks = if unread == 1 { "one deck".to_string() } else { format!("{unread} decks") };
+            let said = format!("The questions of {decks} cannot be read by this version. The file is left as it is.");
+            parts.push(kit.words(&said, false, false));
+        }
+        parts.extend(if self.answered { answers(kit, app) } else { self.waits(kit, app) });
+        Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
+    }
+
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let mut row = vec![does(kit, "Close", CLOSE.into())];
+        if self.answered {
+            if super::waiting(app) > 0 {
+                row.push(does(kit, "What waits", WAITING.into()));
+            }
+            return row;
+        }
+        row.push(does(kit, "Your answers", ANSWERED.into()));
+        // Neither is the one to press: the app leans neither way. They stand where they stood once it is answered, and answer nothing then.
+        if let Some((of, q, waits)) = self.on_show(app) {
+            let at = at(of, q);
+            let why = (!waits).then_some("You have read no other yet.");
+            row.extend([("Later", LATER), ("No", NO), ("Yes", YES)].map(|(words, does)| {
+                let press = Press::new(format!("{does}{at}")).unless(!waits, why);
+                kit.action(words, ActionStyle { disabled: !waits, ..ActionStyle::default() }).pressing(press)
+            }));
+        }
+        row
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        if name != WHY {
+            self.writing = None;
+        }
+        match name {
+            CLOSE => return After::Closes,
+            WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
+            ANSWERED | WAITING | NEXT => {
+                *self = Ask { answered: name == ANSWERED, ..Ask::default() };
+            }
+            _ => {
+                let _ = self.does(app, name);
+            }
+        }
+        After::Stays
+    }
+
+    fn typed(&mut self, _: &mut App, words: &str) -> bool {
+        self.wrote(&Input::Typed(words))
+    }
+
+    fn key(&mut self, _: &mut App, key: &str) -> bool {
+        self.wrote(&Input::Key(key, false, false, false))
+    }
+
+    fn said(&mut self, _: &mut App, words: &str) -> bool {
+        self.wrote(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
+    fn field(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.field.text())
+    }
+}

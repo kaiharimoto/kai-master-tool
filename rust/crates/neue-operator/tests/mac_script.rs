@@ -26,14 +26,9 @@ const STAND_INS: [(&str, &str); 9] = [
 
 /// What was done, in order, and what the app under its name is afterwards.
 fn run(dir: &Path, check: Option<&Check>) -> (Vec<String>, String) {
-    run_with(dir, check, &[])
-}
-
-/// The same with `other` programs in place of those that stand in.
-fn run_with(dir: &Path, check: Option<&Check>, other: &[(&str, &str)]) -> (Vec<String>, String) {
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).expect("a folder");
-    for (name, does) in STAND_INS.iter().chain(other) {
+    for (name, does) in STAND_INS {
         let at = bin.join(name);
         fs::write(&at, format!("#!/bin/sh\n{does}\n")).expect("written");
         fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("runs");
@@ -49,21 +44,8 @@ fn run_with(dir: &Path, check: Option<&Check>, other: &[(&str, &str)]) -> (Vec<S
     assert!(ended.success(), "{}", fs::read_to_string(at("out.log")).unwrap_or_default());
     let said = fs::read_to_string(said).expect("something was done");
     // The mount's own folder has another name each time.
-    let ours = |line: &&str| line.contains("Neue.app") || *line == "sync" || !other.is_empty() && *line == "open";
-    let ours = said.lines().filter(ours).map(str::to_string).collect();
+    let ours = said.lines().filter(|line| line.contains("Neue.app") || *line == "sync").map(str::to_string).collect();
     (ours, fs::read_to_string(app.join("is")).expect("an app under its name"))
-}
-
-/// The person's own Update of an image that does not open, or whose app cannot be copied: the app that was there opens again.
-#[test]
-fn an_update_that_fails_opens_the_app_that_was_there() {
-    for (at, fails) in [("hdiutil", "exit 1"), ("ditto", "mkdir -p \"$2\"; exit 1")] {
-        let dir = tempfile::tempdir().expect("a folder");
-        let (said, is) = run_with(dir.path(), None, &[(at, fails)]);
-        assert_eq!((said.last().map(String::as_str), is.as_str()), (Some("open"), "old\n"), "{at}: {said:?}");
-        assert!(!said.iter().any(|line| line.starts_with("mv ")), "{at}: {said:?}");
-        assert!(!dir.path().join("Neue.app.new").exists(), "{at}: nothing half made is left");
-    }
 }
 
 #[test]

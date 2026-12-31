@@ -1073,7 +1073,7 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     window.click("update:install");
     gate.send(()).expect("sent");
     waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
-    assert_eq!(note(&window), "Download failed: the download was cut off. It goes on from there next time");
+    assert_eq!(note(&window), "Download failed: the connection was lost");
     assert!(window.asked().is_empty());
 
     // Again: gone on with from where it was, and opened once it is whole.
@@ -1084,65 +1084,6 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     assert_eq!(window.asked(), [Ask::OpenInstaller("neue-rs-preview-0.5.0.msi".into())]);
     let root = window.hands.app.folder.clone().expect("a folder");
     assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
-}
-
-/// Where the app puts the newer version over itself, it says so before it is asked to: it closes once the installer is here.
-#[test]
-fn an_update_that_goes_by_itself_says_so() {
-    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
-    window.hands.app.version = "0.4.0".into();
-    updates::installers_by(&mut window.hands.app, Arc::new(|_, _, _| panic!("asked for")));
-    updates::goes_over(&mut window.hands.app, true);
-    updates::offer(&mut window.hands.app, with_installer(true).0);
-    window.settled();
-    assert!(window.mentions("You have 0.4.0. It installs over this one and reopens."));
-    assert!(window.says("Install") && !window.says("Download"));
-}
-
-/// Android opens its own page over the app where updates are to be allowed, and the person is there for as long as they like: what to do
-/// next stands in the dialog they come back to, over none of its buttons, and nothing is fetched again.
-#[test]
-fn what_to_do_once_updates_are_allowed_waits_for_the_person() {
-    let mut window = sized(PHONE, (360, 800), 1.0);
-    let (update, bytes) = with_installer(true);
-    let fetched = Arc::new(Mutex::new(0));
-    let counts = Arc::clone(&fetched);
-    updates::installers_by(
-        &mut window.hands.app,
-        Arc::new(move |_, _, on_piece| {
-            *counts.lock().expect("a count") += 1;
-            on_piece(0, &bytes)
-        }),
-    );
-    updates::offer(&mut window.hands.app, update);
-    window.settled();
-    for _ in 0..2 {
-        window.tap("update:install");
-        waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
-        assert_eq!(window.asked(), [Ask::OpenInstaller("neue-rs-preview-0.5.0.msi".into())]);
-        assert!(!window.mentions("Allow installing"), "handed over, and Android not heard yet");
-        updates::asks_leave(&mut window.hands.app);
-        window.hands.wait(60_000);
-        window.settled();
-        assert!(
-            window.mentions(
-                "The new version is downloaded. Allow installing updates for Neue (Rust preview), then press"
-            )
-        );
-        assert!(window.hands.app.notes.said().is_none(), "nothing over the button");
-    }
-    assert_eq!(*fetched.lock().expect("a count"), 1);
-    // Told of again it is still here; another version is not, and has to be fetched first.
-    updates::offer(&mut window.hands.app, with_installer(true).0);
-    window.settled();
-    assert!(window.mentions("The new version is downloaded."));
-    updates::offer(&mut window.hands.app, newer("0.5.1", "One line more."));
-    window.settled();
-    assert!(!window.mentions("The new version is downloaded.") && !window.mentions("Allow installing"));
-    // Put away meanwhile, it is said where the person is.
-    window.tap("update:later");
-    updates::asks_leave(&mut window.hands.app);
-    assert_eq!(note(&window), "Allow installing updates for Neue (Rust preview), then press Download again");
 }
 
 #[test]

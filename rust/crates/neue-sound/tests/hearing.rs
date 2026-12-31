@@ -73,8 +73,8 @@ struct Writer {
     says: Mutex<Option<Result<String, String>>>,
     /// It never comes back by itself.
     hangs: bool,
-    /// While this is held it writes, whoever still wants it.
-    writes: Arc<Mutex<()>>,
+    /// How long it takes, whoever still wants it.
+    takes: Duration,
     handed: Mutex<Vec<Handed>>,
 }
 
@@ -87,7 +87,7 @@ impl Transcriber for Writer {
             hints: clip.hints.to_string(),
             command: clip.command,
         });
-        drop(self.writes.lock().expect("nobody fell"));
+        thread::sleep(self.takes);
         while self.hangs && !asked.gone() {
             thread::sleep(Duration::from_millis(2));
         }
@@ -619,26 +619,16 @@ fn a_microphone_is_opened_once_the_one_before_is_shut_and_not_its_words_waited_f
     before.shut();
     duel.until_levels(5);
     drop(before);
-    quick(Duration::from_millis(300), the_next_opens_as_words_are_written);
-}
 
-/// How long after it was asked for a microphone is open whose last listener has shut it, and has its words still written out by a
-/// transcriber that cannot be hurried.
-fn the_next_opens_as_words_are_written() -> Duration {
-    let writes = Arc::new(Mutex::new(()));
-    let held = writes.lock().expect("nobody fell");
-    let slow = Writer { writes: Arc::clone(&writes), ..Writer::default() };
+    // One whose words are still being written out, by a transcriber that cannot be hurried: its microphone is shut already.
+    let slow = Writer { takes: Duration::from_secs(3), ..Writer::default() };
     let t = table(at_once(&[(ROOM, 5), (VOICE, 5), (ROOM, 20)]), slow);
     let ai = t.listen(Owner::Ai, false);
     until(|| t.handed().len() == 1);
-    let asked = Instant::now();
     let _duel = t.listen(Owner::Duel, true);
     until(|| t.opened.load(Ordering::SeqCst) == 2);
-    let took = asked.elapsed();
     assert!(!ai.done.is_finished(), "its words were waited for");
-    drop(held);
     assert_eq!(ai.end(), [Heard::Transcribing]);
-    took
 }
 
 #[test]

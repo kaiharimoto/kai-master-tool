@@ -124,10 +124,16 @@ class Desk(Linux):
         return {}
 
     def turned_away(self, process, app):
-        """A second start brings up the window that is open, says so and leaves by itself: no box waits to be read (B1125)."""
-        code = process.wait(60)
-        said = self.read(app.home / "said.txt")
-        return code if b"already open, and its window shown" in said else f"{code}, without a word of the open window: {said[-200:]!r}"
+        """A second start says that the app is open, in a box of the system's, and leaves when that is read."""
+        said, until = app.home / "said.txt", time.monotonic() + 60
+        while b"already open" not in self.read(said):
+            if process.poll() is not None or time.monotonic() > until:
+                return f"without a word ({process.poll()})"
+            time.sleep(0.2)
+        time.sleep(2)
+        if process.poll() is not None:
+            return "before its box was read"
+        return self.reads_box(process)
 
 
 class Windows(Desk):
@@ -227,6 +233,10 @@ class Windows(Desk):
         all_of_them = pids[: got.value // ctypes.sizeof(ctypes.c_ulong)]
         return [pid for pid in all_of_them if (self.process(pid, path) or "").lower() == app.command[0].lower() and self.alive(pid)]
 
+    def reads_box(self, process):
+        self.closes(process.pid)
+        return process.wait(60)
+
     def at_sign_in(self):
         return Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup" / f"{TASK}.vbs"
 
@@ -288,6 +298,12 @@ class Mac(Desk):
     def own(self, app):
         found = run("pgrep", "-f", "^" + re.escape(app.command[0]), fails=True).stdout.split()
         return [int(pid) for pid in found if self.alive(int(pid))]
+
+    def reads_box(self, process):
+        # Its button cannot be pressed without a leave only a person can give.
+        process.kill()
+        process.wait(60)
+        return 0
 
     def plist(self):
         return Path.home() / f"Library/LaunchAgents/{AGENT}.plist"

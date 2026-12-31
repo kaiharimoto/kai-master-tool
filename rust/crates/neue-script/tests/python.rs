@@ -2,16 +2,12 @@
 //! at a time, and ended with everything it began. Where this machine has no Python 3, only its absence is held.
 #![cfg(not(target_os = "android"))]
 
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
-
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_core::world::world_prelude;
 use neue_script::python::{Ended, Found, Job, find, run};
-use quick::quick;
 
 type Heard = Arc<Mutex<Vec<(String, bool)>>>;
 
@@ -149,26 +145,22 @@ fn little_of_the_person_s_own_is_round_it() {
 #[test]
 fn it_is_stopped_with_everything_it_began() {
     let Some(python) = python() else { return };
-    quick(Duration::from_millis(1_900), || {
-        let folder = folder();
-        let dir = path(&folder);
-        // It begins another that writes a file a second later, unless it is ended too.
-        let late = "import time, pathlib; time.sleep(1.5); pathlib.Path('late').write_text('x')";
-        let code = format!(
-            "import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', {late:?}])\nprint('begun')\ntime.sleep(60)"
-        );
-        let began = Instant::now();
-        let (ended, heard) = go(&python, &dir, &code, 60, || began.elapsed() > Duration::from_millis(900));
-        assert_eq!(ended, Ended { code: None, why: "Stopped.".to_string() });
-        let took = began.elapsed();
-        assert_eq!(out(&heard), ["begun"]);
-        let (ended, _) = go(&python, &dir, "while True: pass", 1, || false);
-        assert_eq!(ended.why, "Stopped: past 1 seconds.");
-        std::thread::sleep(Duration::from_millis(1_200));
-        // Of one stopped in time: the other may have written its file before it was.
-        assert!(took >= Duration::from_millis(1_900) || !dir.join("late").exists(), "what it began went on");
-        took
-    });
+    let folder = folder();
+    let dir = path(&folder);
+    // It begins another that writes a file a second later, unless it is ended too.
+    let late = "import time, pathlib; time.sleep(1.5); pathlib.Path('late').write_text('x')";
+    let code = format!(
+        "import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', {late:?}])\nprint('begun')\ntime.sleep(60)"
+    );
+    let began = Instant::now();
+    let (ended, heard) = go(&python, &dir, &code, 60, || began.elapsed() > Duration::from_millis(900));
+    assert_eq!(ended, Ended { code: None, why: "Stopped.".to_string() });
+    assert!(began.elapsed() < Duration::from_millis(1_900), "{:?}", began.elapsed());
+    assert_eq!(out(&heard), ["begun"]);
+    let (ended, _) = go(&python, &dir, "while True: pass", 1, || false);
+    assert_eq!(ended.why, "Stopped: past 1 seconds.");
+    std::thread::sleep(Duration::from_millis(1_200));
+    assert!(!dir.join("late").exists(), "what it began went on");
 }
 
 #[test]

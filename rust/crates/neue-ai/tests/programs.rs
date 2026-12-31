@@ -3,6 +3,7 @@
 //! end, or stops in the middle of a letter; and that nothing it began is left.
 
 mod common;
+#[cfg(unix)]
 #[path = "../../neue-sound/tests/common/quick.rs"]
 mod quick;
 
@@ -14,6 +15,7 @@ use common::{SOON, StandIn, alive, eventually, launch};
 use neue_ai::programs::find::{self, Places};
 use neue_ai::programs::{self, Launch, Lines, Next};
 use neue_net::live::Stop;
+#[cfg(unix)]
 use quick::quick;
 
 fn all(lines: &mut Lines) -> (Vec<String>, i32, String) {
@@ -215,28 +217,26 @@ fn words_are_fed_while_it_runs_until_its_input_is_closed() {
 fn a_stop_is_answered_at_once_and_nothing_is_left() {
     // Silent; talking; with no end of a line; never reading what it is told.
     for plan in ["rest", "out a word\nrest", "flood lines", "flood", "err e\nsleep 100000"] {
-        quick(Duration::from_millis(900), || {
-            let one = StandIn::new(&format!("pid pid\nchild\n{plan}"));
-            let ask = Launch { stdin: Some("z".repeat(4 * 1024 * 1024)), ..launch(&one.program, &[]) };
-            let stop = Stop::new();
-            let mut lines = programs::lines(&ask, true, &stop);
-            eventually("begun", || one.at("child").exists());
-            let later = {
-                let stop = stop.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(200));
-                    stop.stop();
-                    Instant::now()
-                })
-            };
-            while !matches!(lines.next(None), Next::Stopped) {}
-            let answered = Instant::now();
-            let stopped = later.join().expect("stopped");
-            assert_eq!(lines.next(None), Next::Stopped, "it stays stopped");
-            assert!(!lines.say("more".into()));
-            eventually(plan, || !alive(&one.read("pid")) && !alive(&one.read("child")));
-            answered.saturating_duration_since(stopped)
-        });
+        let one = StandIn::new(&format!("pid pid\nchild\n{plan}"));
+        let ask = Launch { stdin: Some("z".repeat(4 * 1024 * 1024)), ..launch(&one.program, &[]) };
+        let stop = Stop::new();
+        let mut lines = programs::lines(&ask, true, &stop);
+        eventually("begun", || one.at("child").exists());
+        let later = {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(200));
+                stop.stop();
+                Instant::now()
+            })
+        };
+        while !matches!(lines.next(None), Next::Stopped) {}
+        let answered = Instant::now();
+        let stopped = later.join().expect("stopped");
+        assert!(answered.saturating_duration_since(stopped) < Duration::from_millis(900), "{plan}");
+        assert_eq!(lines.next(None), Next::Stopped, "it stays stopped");
+        assert!(!lines.say("more".into()));
+        eventually(plan, || !alive(&one.read("pid")) && !alive(&one.read("child")));
     }
     let stop = Stop::new();
     stop.stop();
@@ -347,12 +347,8 @@ fn an_app_whose_login_shell_is_silent() {
     // Nobody's stop is the answer for the next: it waits for the shell's time to be over, and runs with the app's own PATH.
     assert_eq!(all(&mut programs::lines(&ask, false, &Stop::new())).0, ["here"]);
     assert!((4..15).contains(&began.elapsed().as_secs()), "{:?}", began.elapsed());
-    // It is asked once: no other waits for it.
-    quick(Duration::from_secs(4), || {
-        let began = Instant::now();
-        assert!(programs::run(&ask, SOON, &Stop::new()).ok());
-        began.elapsed()
-    });
+    let began = Instant::now();
+    assert!(programs::run(&ask, SOON, &Stop::new()).ok() && began.elapsed() < Duration::from_secs(4), "asked once");
 }
 
 #[cfg(unix)]

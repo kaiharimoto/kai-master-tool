@@ -24,6 +24,7 @@ use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::schedules::Schedule;
+use neue_core::ai::report::night::taking::Read as NightsRead;
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::stored::generated::AiConnection;
 
@@ -88,6 +89,11 @@ pub trait Engine: Send + Sync {
     fn used(&self, conversation: &str) -> Option<f64>;
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
     fn profiled(&self, conversation: &str) -> bool;
+    /// At once: the person started its swarm, that has a budget and is not over: its orchestrator goes on when the panel turns elsewhere.
+    fn outlives(&self, conversation: &str) -> bool {
+        let _ = conversation;
+        false
+    }
     /// At once: the conversations whose crews have a task at work now, and how many.
     fn working(&self) -> Vec<(String, usize)>;
     /// At once: the questions that wait.
@@ -135,16 +141,6 @@ pub trait Engine: Send + Sync {
         let _ = conversation;
         Ok(())
     }
-    /// `reviews.arrived(conversations)`: their files are about to come from another device: what was read there is not known here.
-    /// Where no agent runs nothing is kept of it.
-    ///
-    /// # Errors
-    ///
-    /// It could not be written down: their files are not to be put in place.
-    fn arrived(&self, conversations: &[String]) -> Result<(), String> {
-        let _ = conversations;
-        Ok(())
-    }
     /// The person keeps the write `n`.
     ///
     /// # Errors
@@ -171,6 +167,18 @@ pub trait Engine: Send + Sync {
     ///
     /// Why nothing began, in words: the dialog stays, with its brief.
     fn start(&self, form: &Fields) -> Result<(), String>;
+    /// At once: whether this computer is kept awake while a swarm of the person's works, as they chose it here.
+    fn keeps_awake(&self) -> bool {
+        false
+    }
+    /// Another choice of theirs, kept on this computer alone. It writes a file, so it is never asked on the window's thread.
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words for the person.
+    fn keep_awake(&self, _on: bool) -> Result<(), String> {
+        Ok(())
+    }
     /// The schedules, as this desk has them.
     fn schedules(&self) -> Vec<Standing>;
     /// One paused, or on again.
@@ -191,6 +199,10 @@ pub trait Engine: Send + Sync {
     ///
     /// It could not be written down.
     fn confirm(&self, schedule: &str) -> Result<bool, String>;
+    /// The reports of the nights and what stands now of what they say; none where that cannot be read now. It reads many files.
+    fn nights(&self) -> Option<NightsRead> {
+        None
+    }
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
 }
@@ -414,6 +426,11 @@ pub(crate) fn budget_lines(app: &App, conversation: &str) -> Vec<String> {
     out
 }
 
+/// Whether the swarm of `conversation` goes on when that leaves the panel ([`Engine::outlives`]).
+pub(super) fn outlives(app: &App, conversation: &str) -> bool {
+    engine(app).is_some_and(|engine| engine.outlives(conversation))
+}
+
 /// The crews with tasks at work, each in words: what starting the app again would cut short (`AppWork.kt`).
 pub fn at_work(app: &App) -> Vec<String> {
     let one = |(conversation, n): (String, usize)| format!("swarm {conversation}: {n} task{} at work", s(n));
@@ -453,18 +470,15 @@ pub(in crate::ai) fn left_behind(app: &App) -> Option<impl FnOnce() -> Vec<(Stri
     Some(move || engine.left_behind())
 }
 
+/// What reads, away from the window, the reports of the nights ([`Engine::nights`]), and can do nothing else.
+pub(crate) fn nights(app: &App) -> Option<impl FnOnce() -> Option<NightsRead> + Send + 'static> {
+    let engine = engine(app)?;
+    Some(move || engine.nights())
+}
+
 /// Whoever runs them, for a screen that asks it something away from the window.
 pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
     app.held::<Crews>()?.engine.clone()
-}
-
-/// Told of the conversations a sync is about to bring ([`Engine::arrived`]).
-pub(crate) type Arrivals = Arc<dyn Fn(&[String]) -> Result<(), String> + Send + Sync>;
-
-/// All that a sync has of the crews: to say what it brings, and nothing it could decide or start with. None where no crews are.
-pub(crate) fn arrivals(app: &App) -> Option<Arrivals> {
-    let engine = engine(app)?;
-    Some(Arc::new(move |conversations| engine.arrived(conversations)))
 }
 
 /// Sleep, where it runs.

@@ -127,8 +127,8 @@ mod tests {
     }
 
     /// Only the build that takes the Kotlin app's place opens the Kotlin app's data (`neue-profile`'s `switched`): the release's
-    /// and its trials' (the switch, from a Windows account in other letters, the new Android key rehearsed, day 6 on an
-    /// emulator, and the app updating itself there). The preview's never does, and no other crate asks for it.
+    /// and its trials' (the switch, from a Windows account in other letters, the new Android key rehearsed, and day 6 on an
+    /// emulator). The preview's never does, and no other crate asks for it.
     #[test]
     fn nothing_but_the_release_and_its_trial_opens_the_kotlin_app_s_data() {
         let crates = crate::repository().join("rust/crates");
@@ -157,13 +157,8 @@ mod tests {
                 steps.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with('#')).collect();
             let text = text.join("\n");
             let builds = text.contains("switched") || text.contains("neueTakesOver");
-            let trials = [
-                "rust-switch-trial.yml",
-                "windows-letters.yml",
-                "rust-android-sign-rehearsal.yml",
-                "rust-day-six.yml",
-                "rust-update-walk.yml",
-            ];
+            let trials =
+                ["rust-switch-trial.yml", "windows-letters.yml", "rust-android-sign-rehearsal.yml", "rust-day-six.yml"];
             let may = name == "rust-release.yml" || trials.contains(&name.as_str());
             assert_eq!(builds, may, "{name}");
             // Those that only try it can write nothing to GitHub, so nothing they build is ever let out.

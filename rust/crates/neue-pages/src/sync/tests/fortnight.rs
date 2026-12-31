@@ -45,9 +45,6 @@ impl Window for Switched {
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
         Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
     }
-    fn arrive(&self, _: &[String]) -> Result<(), SyncError> {
-        Ok(())
-    }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())
     }

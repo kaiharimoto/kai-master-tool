@@ -752,7 +752,7 @@ fn check(app: &mut App, deck: &str, ids: &[String], unit: Unit<'_>) -> Reply {
     away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran, unit.as_ref()).into())
 }
 
-/// `does` on a thread of its own, which stops as the call is let go of; then what it found is written, on the window's.
+/// `does` on a thread of its own, which stops as the call is let go of; then what it found, on the window's.
 pub(super) fn away<T: Send + 'static>(
     app: &App,
     name: &'static str,
@@ -764,11 +764,11 @@ pub(super) fn away<T: Send + 'static>(
         Err(why) => return Reply::Threw(why),
     };
     let mut then = Some(then);
-    Reply::Waits(Box::new(move |_| {
+    Reply::Waits(Box::new(move |app| {
         Poll::Ready(match work.next() {
             None => return Poll::Pending,
             Some(Came::Found(found)) => match then.take() {
-                Some(then) => Reply::Writes(Box::new(move |app| then(app, found))),
+                Some(then) => then(app, found),
                 None => Reply::Threw("it was answered already".into()),
             },
             Some(Came::Died(why)) => Reply::Threw(why),

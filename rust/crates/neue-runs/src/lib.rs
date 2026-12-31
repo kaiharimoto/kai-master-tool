@@ -8,8 +8,11 @@ use neue_pages::ai::setup::Ways;
 use neue_profile::DataRoot;
 
 pub mod apart;
+mod awake;
 #[cfg(test)]
 mod bad_days_tests;
+#[cfg(test)]
+mod beside_tests;
 mod brains;
 #[cfg(test)]
 mod checks_tests;
@@ -23,12 +26,11 @@ mod crews_played_tests;
 pub mod desk_crews;
 #[cfg(test)]
 mod evening_tests;
+#[cfg(test)]
+mod goals_tests;
 mod learning;
 pub mod machine;
 mod model;
-#[cfg(test)]
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
 #[cfg(test)]
 mod read_back_tests;
 mod scores;

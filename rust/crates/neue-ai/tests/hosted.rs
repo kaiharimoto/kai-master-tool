@@ -453,12 +453,10 @@ fn a_wait_is_over_in_its_time_and_an_idle_crew_sleeps() {
     });
     let crew = Crew::new(Made::new("c"), room.clone(), clock.clone(), quiet()).expect("a crew");
     let id = begun(&crew, "api");
-    // By the crew's own clock, which says whole milliseconds: 200 of them may be a little less than 200 by a finer one.
-    let (began, awake) = (clock.now(), Awake::begin());
+    let (began, awake) = (Instant::now(), Awake::begin());
     let views = crew.wait(std::slice::from_ref(&id), true, 200, Some(crew_log::ROOT), &Stop::new()).expect("over");
     assert_eq!(views[0].state, TaskState::Running);
-    let waited = clock.now() - began;
-    assert!(waited >= 200, "{waited} ms");
+    assert!(began.elapsed().as_millis() >= 200, "{:?}", began.elapsed());
     assert!(awake.passed().as_millis() < 1500, "{:?}", awake.passed());
     crew.cancel_all();
     crew.wait(&[id], true, 60_000, None, &Stop::new()).expect("over");

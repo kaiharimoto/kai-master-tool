@@ -47,23 +47,6 @@ feature (no. 118 of the improvements: Shootout says which card looks best before
 
 Not walked: whatever needs GitHub or kai. Those steps are marked in the list.
 
-## A third stranger
-
-On 31 December 2026, in a copy `switched.sh` had made: *Mute* while a take records (no. 119 of the improvements), by the pages alone. **They were enough**: a
-word, a key, its tests, four states drawn and the kept answers, with nobody asked. Read, written and checked in an hour, most of it the checks. The
-kit's page warned of the one fault (a row that fits a desk is cut on a phone: the bar was), and the whole of `parity` named the two lanes. What was missing:
-
-| Where | What | Now |
-| --- | --- | --- |
-| Present | Nothing of the recording bar, the devices, the camera and the microphone but "FFmpeg run beside the app" | The files, and *Add something to a show or to a take* |
-| Present | A take's pictures are in `fixtures/ui/takes/`, which the line that finds a page's pictures does not | Said in both places |
-| `docs/present/RECORDING.md` | Present's page sends there, and every path in it was the Kotlin app's | A table of the Rust app's |
-| A key | The person's alone: Ai was told to move "with `duel_act`" when it asked for *Mute*, and `tools_law` was red | Said where the words are |
-| A key | The palette's rows of a page are in the page, not in `commands.rs`; `desk-menu-bar` moves with every key; `ai-catalogue` only with one that Ai may run | Said |
-| The first page | Nothing said that a key is in the builder's page, whatever page it is for | Said |
-| Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | Said. A test for every folder would be better |
-| `switched.sh` | Its head did not say that `fixtures/whole/` comes first, or how to try it without | Said |
-
 ## What needs no Kotlin and holds the most
 
 - **Whole duels**: `cargo run --release -p xtask -- duel-gate` plays 1,000 duels between the app's own players, each again at a Lounge table, and has to

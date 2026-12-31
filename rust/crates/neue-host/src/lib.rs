@@ -40,9 +40,6 @@ pub mod lent;
 pub mod log;
 pub mod panics;
 pub mod pool;
-#[cfg(test)]
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
 pub mod reader;
 pub mod seed;
 pub mod session_end;
@@ -295,8 +292,6 @@ pub struct Host {
     shown: Option<i64>,
     /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
     frame: Duration,
-    /// Whether the system said how long that is.
-    told_frames: bool,
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
@@ -395,7 +390,6 @@ impl Host {
             hidden: false,
             shown: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
-            told_frames: false,
             metered: None,
             missed_at: None,
             device: None,
@@ -858,18 +852,6 @@ impl Host {
         self.invalidate();
     }
 
-    /// The name of the field the caret is in, on the page as it stands: two of one dialog are told apart by it.
-    pub fn field_name(&mut self) -> Option<String> {
-        self.lay_out()?;
-        self.laid.as_ref()?.placed.caret_name()
-    }
-
-    /// Whether what was just pressed, by its name, is the field that has the keys: its soft keyboard is asked for again where it is not up.
-    /// Ai's message, the setup of Ai and a dialog keep the keys as their keyboard is put away, and nothing changes as they are pressed (B1447).
-    pub fn pressed_its_field(&mut self, pressed: &str) -> bool {
-        self.field_name().is_some_and(|name| name == pressed)
-    }
-
     /// The page for a screen reader, when one listens and it was not told of this one yet.
     pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
         if !self.read || self.heard_whole {
@@ -1186,13 +1168,7 @@ impl Host {
     pub fn set_frames(&mut self, a_second: f64) {
         if a_second >= 1.0 {
             self.frame = Duration::from_secs_f64(1.0 / a_second);
-            self.told_frames = true;
         }
-    }
-
-    /// How many frames a second the screen shows, where the system said.
-    pub fn screen(&self) -> Option<f64> {
-        self.told_frames.then(|| 1.0 / self.frame.as_secs_f64())
     }
 
     /// The next frame for the frame meter, which has to see every one while it is shown; none while it is not.
@@ -1252,41 +1228,12 @@ impl Host {
     /// One of the desk's actions done for Claude at the desk (`OperatorActing.asOperator { h.run(action) }`), as its key does it;
     /// none while there is no window for it to be done in.
     pub fn act(&mut self, action: DeskAction) -> Option<Outcome> {
-        self.acts(&|app: &mut App| app.run(action))
-    }
-
-    /// The same of the palette's command that says `words`, where `refused` has nothing against it (improvement 28).
-    ///
-    /// # Errors
-    ///
-    /// There is none, and the nearest are said; or why it is not done.
-    pub fn command(
-        &mut self,
-        words: &str,
-        refused: impl Fn(&App, &neue_pages::shell::Command) -> Option<String>,
-    ) -> Result<String, String> {
-        const NEAR: usize = 12;
-        let found = self.shell.command(&self.app, words).map_err(|near| {
-            let near: Vec<String> = near.into_iter().take(NEAR).map(|row| format!("\u{201c}{row}\u{201d}")).collect();
-            if near.is_empty() { String::new() } else { format!(" The palette has {}.", near.join(", ")) }
-        });
-        let row = found.map_err(|near| {
-            format!("No action named {words}, and no command of the palette with those words.{near} Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL\u{2026}).")
-        })?;
-        if let Some(why) = refused(&self.app, &row) {
-            return Err(why);
-        }
-        self.acts(&*row.does).ok_or("No window is open, so nothing was done.")?;
-        Ok(row.label)
-    }
-
-    fn acts(&mut self, deed: &dyn Fn(&mut App)) -> Option<Outcome> {
         let time = self.now();
         self.lay_out()?;
         let laid = self.laid.as_ref()?;
         let filled = self.app.immersive();
         self.app.at_desk = true;
-        let outcome = self.shell.does(&mut self.app, &laid.drawn(), deed, time);
+        let outcome = self.shell.act(&mut self.app, &laid.drawn(), action, time);
         self.app.at_desk = false;
         Some(self.after(outcome, filled, true))
     }

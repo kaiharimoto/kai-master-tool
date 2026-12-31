@@ -11,8 +11,7 @@ what Rust cannot reach alone. Nothing here is released.
   and a keyboard plugged into a tablet keep the desk's idioms.
 - **The form** is `FormFactor` with `Posture`: a tablet is `PaneBudget`'s touch page, a phone lying down
   `PaneBudget.phone`, a phone upright `TallBuilder`'s deck over the pool's dock (`neue_pages::phone`).
-- **Text** comes from the input method by a road of the app's own, each word with the telling it was made from (`src/typing.rs`), its composing span
-  underlined; Back follows `BackChain`, and Java hands it
+- **Text** comes from GameTextInput's state, its composing span underlined; Back follows `BackChain`, and Java hands it
   over only while there is something to close.
 - **Its data** is the app's own internal folder, held by `neue-profile`'s Android rules (`DataRoot::open_android`), under
   its own application id (`rs.neue.preview`), version codes from 60001 and the Android Gradle plugin's debug key.

@@ -1,9 +1,6 @@
 //! The window's frame hosted as a window hosts it: the settings it changes kept a moment later and found again, the look and
 //! the size of the interface laid out with, a passing note that goes by itself, and Back.
 
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
-
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -18,7 +15,6 @@ use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::ai::face::hold_still;
-use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -26,7 +22,6 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Speech};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
-use quick::quick;
 
 fn root() -> (tempfile::TempDir, DataRoot) {
     let dir = tempfile::tempdir().expect("a folder");
@@ -449,64 +444,6 @@ fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
     assert!(host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_none());
 }
 
-/// A finger on the field called `name`, on a phone, and whether its keyboard is then asked for where none is up (`Shell::pressed`).
-fn asks_for_its_keyboard(host: &mut Host, name: &str) -> bool {
-    let [left, top, right, foot] = host.lay_out().expect("a page").placed.press_at(name).expect(name);
-    let (x, y) = (f32::midpoint(left, right), f32::midpoint(top, foot));
-    for phase in [FingerPhase::Down, FingerPhase::Up] {
-        let time = i64::from(phase == FingerPhase::Up) * 40;
-        host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time }));
-    }
-    let chosen = host.shell.take_chosen();
-    assert_eq!(chosen.as_deref(), Some(name));
-    host.pressed_its_field(name)
-}
-
-/// `B1447`: Ai's own fields on a phone keep the keys as their soft keyboard is put away, so it is a finger on them that asks for it again:
-/// on the same field, and on another beside it.
-#[test]
-fn a_finger_on_ais_field_asks_for_the_keyboard_that_was_put_away() {
-    let (_dir, root) = root();
-    let mut host = open(&root);
-    host.app.builder.form = Form::Phone { tall: true };
-    host.set_window(1080, 2400, 2.625);
-    let written_in = |host: &mut Host, names: &[&str]| {
-        for name in names.iter().chain(names) {
-            assert!(asks_for_its_keyboard(host, name), "{name}");
-            // The keyboard put away: the field keeps the keys, and only a finger on it tells that it is wanted.
-            assert!(!host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_some(), "{name}");
-        }
-    };
-    // Without a connection what opens is the setup of one: Ai's name, then a key of a provider's own address.
-    hands::set_open(&mut host.app, true);
-    host.dispatch(Input::Tick);
-    written_in(&mut host, &["ai:setup:field:0"]);
-    asks_for_its_keyboard(&mut host, "ai:setup:next");
-    asks_for_its_keyboard(&mut host, "ai:setup:kind:1");
-    // The last of them is any other provider's, which asks for its address too.
-    let page = &host.lay_out().expect("a page").placed;
-    let own = page
-        .presses()
-        .iter()
-        .rfind(|(press, _)| press.name.starts_with("ai:setup:provider:"))
-        .map(|(press, _)| press.name.clone());
-    asks_for_its_keyboard(&mut host, &own.expect("a provider"));
-    written_in(&mut host, &["ai:setup:field:3", "ai:setup:field:4", "ai:setup:field:2"]);
-    // A button lets go of the field, and its keyboard goes with it.
-    assert!(!asks_for_its_keyboard(&mut host, "ai:setup:show") && host.field_name().is_none());
-    asks_for_its_keyboard(&mut host, "ai:setup:not-now");
-    // With one, it is the box a message is written in.
-    let lamp = r#"{"id":"one","provider":"compatible","label":"Paper Lamp","model":"paper-lamp-2"}"#;
-    host.app.update_settings(|s| {
-        s.ai.connections = vec![neue_core::kotlinx::constant(lamp)];
-        s.ai.active = Some("one".into());
-    });
-    hands::set_open(&mut host.app, true);
-    host.invalidate();
-    assert!(hands::open(&host.app));
-    written_in(&mut host, &["ai:box"]);
-}
-
 #[test]
 fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
     use neue_pages::world::Worlds;
@@ -854,21 +791,18 @@ fn on_android_an_offer_stands_aside_for_the_setup_and_the_update() {
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.
 #[test]
 fn a_library_that_is_held_neither_loses_a_change_nor_keeps_the_window_open() {
-    quick(Duration::from_secs(5), || {
-        let (_dir, root) = root();
-        let mut host = open(&root);
-        host.app.builder.prefs.auto_save = false;
-        host.app.builder.deck.main.pop().expect("a card");
-        host.app.builder.dirty = true;
-        let at = root.file_path(neue_store::check::DATABASE).expect("the library");
-        let held = rusqlite::Connection::open(at).expect("opened");
-        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
-        let began = Instant::now();
-        host.closing();
-        let took = began.elapsed();
-        assert_eq!(root.files("recovered").expect("listed").len(), 1);
-        took
-    });
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.prefs.auto_save = false;
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    let at = root.file_path(neue_store::check::DATABASE).expect("the library");
+    let held = rusqlite::Connection::open(at).expect("opened");
+    held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    let began = Instant::now();
+    host.closing();
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
+    assert_eq!(root.files("recovered").expect("listed").len(), 1);
 }
 
 /// The last move of a duel is in its file as the app closes, and as a phone puts it out of sight, though it is written away from

@@ -130,13 +130,11 @@ edit(wiring,
 # Kotlin's walk of its APK goes with it, and the test that every walk refuses a person's phone asks the others.
 edit(f"{crates}/neue-android/tests/walks.rs",
      ('    let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));\n', '    let walk = at("rust/crates/neue-android/walk.sh");\n'),
-     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 18]", "[(&str, Vec<&str>); 16]"),
+     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 17]", "[(&str, Vec<&str>); 15]"),
      # Day 6 of the week is over, and is walked no more. Its tools stay beside switch-folder.py, which presses and reads by them.
      ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
      ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
      ('        ("tools/rewrite/day_six.py", "phone.front()\\n        phone.wait(25)"),\n', ""))
-# It presses and reads by day_six.py, which stands beside it then.
-edit("tools/release/update-on-android.py", ('sys.path.insert(0, f"{ROOT}/tools/rewrite")\n', ""))
 # What is said of a deck that could not be read was Kotlin's sentence: it stays one.
 edit(wiring,
      ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
@@ -423,7 +421,5 @@ if left:
 P
 (cd rust && cargo fmt --all)
 echo "The Kotlin app is out of the tree, whole (after-the-switch.sh)." >> fixtures/SWITCHED
-# A release asks for the jobs that are left (tools/release/must-pass.json).
-python3 -I tools/release/passed-try.py --write
 git add -A
 echo 'after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.'

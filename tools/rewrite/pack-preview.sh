@@ -29,7 +29,8 @@ case "$system" in
         cp "$packaging"/licenses/*.txt "$app/Contents/Resources/ffmpeg/"
         sed "s/@VERSION@/$version/g" "$packaging/macos/Info.plist" > "$app/Contents/Info.plist"
         cp "$program" "$app/Contents/MacOS/neue-preview"
-        "$packaging/dmg.sh" "$work/dmg" "Neue (Rust preview)" "$out"
+        room=$(($(du -sm "$work/dmg" | cut -f1) + 100))
+        hdiutil create -size "${room}m" -volname "Neue (Rust preview)" -srcfolder "$work/dmg" -ov -format UDZO "$out"
         ;;
     windows)
         # WiX v3, on the 2022 image. A word that begins with `/` would be taken for a path by Git's shell; none of these does.

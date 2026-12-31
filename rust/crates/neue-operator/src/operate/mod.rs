@@ -378,27 +378,6 @@ fn late(late: Late) -> String {
     .to_string()
 }
 
-/// The palette's groups none of whose commands asks a model.
-const ASKS_NOBODY: [&str; 4] = ["App", "Cards", "Deck", "Seminar"];
-
-/// A command of the palette that is no action, by its words (improvement 28): what asks a model is held to what Ai's own actions are.
-fn run_command(host: &mut Host, words: &str) -> Operated {
-    if host.companion.is_some() {
-        return Err(DISMISS_FIRST.to_string());
-    }
-    let label = host.command(words, |app, row| match row.action {
-        _ if row.kais.is_some() => row.kais.map(|why| format!("\u{201c}{}\u{201d} is not run here. {why}", row.label)),
-        // Run by its name, an action meets the lock and the law that hold it.
-        Some(action) => {
-            Some(format!("\u{201c}{}\u{201d} is the action {}: run it by that name.", row.label, action.name()))
-        }
-        None if ASKS_NOBODY.contains(&row.group.as_str()) => None,
-        None => shell_refusal(&app.settings().ai, &row.label, &[]),
-    })?;
-    let says = host.app.notes.said().map(|note| format!(" The app says: {}", note.words())).unwrap_or_default();
-    Ok(format!("Ran \u{201c}{label}\u{201d}.{says}"))
-}
-
 /// `runAction(target, name)`: in the window it is asked of.
 fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     let is = |word: &str| kotlin::equals_ignore_case(name, word);
@@ -416,7 +395,8 @@ fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
         return Ok("Opened the saved deck's reader.".to_string());
     }
     let found = DeskAction::ENTRIES.iter().copied().find(|a| kotlin::equals_ignore_case(a.name(), name));
-    let Some(action) = found else { return run_command(host, name) };
+    let action = found
+        .ok_or_else(|| format!("No action named {name}. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL\u{2026})."))?;
     if DeskAction::AI.contains(&action)
         && let Some(why) = shell_refusal(&host.app.settings().ai, action.name(), &[])
     {

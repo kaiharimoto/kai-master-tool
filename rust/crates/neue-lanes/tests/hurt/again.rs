@@ -209,6 +209,13 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/crew/crew_awake.rs read",
+        lanes: &[],
+        samples: &[r#"{"swarms":true}"#],
+        keeps: &[],
+        again: |t| Some(Ok(ai::crew::crew_awake::write(ai::crew::crew_awake::read(Some(t))))),
+    },
+    Reader {
         name: "ai/crew/crew_clearing.rs read",
         lanes: &[],
         samples: &[
@@ -341,6 +348,27 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/goal/manager.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deck":"d1","works":true,"first":"g-1","asked":"Learn the lanterns","goal":"plan","known":[{"key":"entry:e1","kind":"line","of":"lines","says":"The lantern first"}],"turns":4,"pieces":2}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(Ok(ai::goal::manager::write(&ai::goal::manager::read(t)?))),
+    },
+    Reader {
+        name: "ai/goal/record.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deckId":"d1","goals":{"plan":{"words":"Know the plan by heart","part":"plan","weight":{"often":0.5,"from":"the opening odds"},"said":{"at":5},"why":"Every game turns on it","whyBy":"ai","reasoned":{"at":6},"proves":[{"kind":"entry","of":"plan","count":3}],"measureBy":"app","measured":{"at":5},"state":"dropped","outside":["why"],"ended":{"at":9,"why":"2 pieces of work in a row proved nothing new for it, at 1 of 3.","print":"p1"},"againAt":5,"stands":{"at":9},"madeAt":5,"tried":{"p-1":{"at":7,"run":"s-1","did":"The lantern first","found":["entry:e1"]},"p-2":{"at":8,"run":"s-1","refused":["It reached no board"],"outside":true}},"found":{"entry:e0":{"kind":"entry","of":"plan","says":"Hold the bell","at":5,"before":true,"gone":8},"entry:e1":{"kind":"entry","of":"plan","says":"Lead with the lantern","at":7,"play":{"id":"","kind":"CARD","title":"Lead with the lantern","cards":["Lantern"]}}}},"g-1":{"words":"Win going second","by":"person","said":{"theirs":2,"at":2},"stands":{"theirs":2,"at":2},"madeAt":2}},"nothingLeft":{"at":10,"why":"Nothing worthwhile is left.","print":"p1"}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::goal::record::read(t)?;
+            Some(ai::goal::record::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/lab/harness_variant.rs read",
         lanes: &["harness-lab"],
         samples: &[],
@@ -388,6 +416,30 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::proposals::proposals::read_book(t)?;
             Some(ai::proposals::proposals::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/doing.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"taken":[{"deck":"d1","id":"q1","at":7,"to":"The lantern is right","stands":"stuck","made":["entry:e1"],"why":"The disk took nothing"}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::doing::read(t)?;
+            Some(ai::questions::doing::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/tray.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deckId":"d1","questions":{"q1":{"id":"q1","at":5,"claim":"Side the lantern out going second","why":"It is slow","for":[{"text":"It lost three","from":"games","outside":true,"at":5}],"against":[{"text":"It won one"}],"changes":"One entry","does":{"kind":"entry","of":"lines","data":"{}","key":"k1","was":"w1","deck":"p1"},"by":{"who":"claude","run":"s-1","task":"t1"},"outside":["a page"],"like":["q0"],"unlike":"It is about going second","events":[{"at":7,"kind":"yes","words":"Yes","on":"device-1","via":"phone","to":"x1","made":["entry:e1"]}]}}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::tray::read(t)?;
+            Some(ai::questions::tray::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -498,6 +550,44 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::report::book::guide_home::parse(t)?;
             Some(ai::report::book::guide_home::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/report/night/own.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"since":5,"owed":{"path":"nights/d1/1.json","text":"{}"},"decks":{"d1":{"to":9,"marks":{"c1/wrote":{"n":3,"from":2,"told":[1,3]}},"settled":["q1@7"],"goals":{"plan":2}}},"written":[{"path":"nights/d1/1.json","print":"p1","at":9}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::night::own::read(t)?;
+            Some(ai::report::night::own::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/report/night/own.rs Seen::read",
+        lanes: &[],
+        samples: &[r#"{"paths":["nights/d1/1.json","nights/d1/2.json"]}"#],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::night::own::Seen::read(t)?;
+            Some(v.encode().map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/report/night/report.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"id":"150-96286072d95f","deck":"d1","on":"device-1","onName":"Desk","from":100,"to":150,"runs":[{"from":{"kind":"crew","of":"c1","n":1},"log":"log-1","begun":100,"how":"over","why":"its provider did not answer for a day","tasks":2,"done":1}],"lines":[{"part":"changed","what":"line","n":2,"items":[{"id":"e1","how":"new","name":"The lantern first","proven":true}],"whose":"ai","outside":true,"at":120,"from":{"kind":"crew","of":"c1","n":1},"undoes":1}],"cost":{"dollars":0.25,"plan":1,"unpriced":2},"unread":[{"from":{"kind":"tray","of":"d1"},"hides":["waits"]}],"aims":[{"id":"plan","words":"Know the plan","by":"person","before":1,"proven":2,"of":3,"state":"open","ended":"","next":"The mirror","tried":2}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            // It is read only where it belongs.
+            let of = object(t)?;
+            let word = |key: &str| of.get(key).and_then(json::Element::content).unwrap_or_default();
+            let path = format!("{}/{}.json", ai::report::night::report::dir(word("deck")), word("id"));
+            let v = ai::report::night::report::read(&path, t)?;
+            Some(ai::report::night::report::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -1541,6 +1631,8 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-core/src/ai/code/code_reading.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/crew/crew_clearing.rs", "when old crews were last looked for: two whole numbers"),
     ("neue-core/src/ai/feedback/mod.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/goal/manager.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/questions/tray.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/report/book/guide_card_links.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_entry.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_status.rs", "whole numbers, words and switches: it cannot fail"),

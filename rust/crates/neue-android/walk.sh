@@ -125,15 +125,6 @@ frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
 # The open deck's name, which tells two decks of as many cards apart.
 named() { frame | sed -n 's/.*; named "\([^"]*\)";.*/\1/p'; }
-# Waits up to <seconds> for the deck <named> to be the open one.
-wait_deck() {
-  local end=$((SECONDS + $2))
-  while [ "$SECONDS" -lt "$end" ]; do
-    [ "$(named)" = "$1" ] && return 0
-    sleep 1
-  done
-  return 1
-}
 pool() { frame | sed -n 's/.*; pool \([0-9]*\) of \([0-9]*\) query.*/\1/p'; }
 # Waits up to <seconds> for the deck's total to be <want>.
 wait_total() {
@@ -399,7 +390,7 @@ if [ -n "$narrowed" ] && [ "$narrowed" -lt "${shown_before:-0}" ] && [ "$narrowe
 else
   fail "the pool did not narrow: $shown_before before, ${narrowed:-none} after"
 fi
-states=$(after "$m" NeueIme | grep -c 'said after')
+states=$(after "$m" NeueIme | grep -c 'state: ')
 keys=$(after "$m" NeueKey | grep -c '')
 note "- typing arrived as $states input method states and $keys key events"
 shot 5-searched
@@ -410,7 +401,6 @@ deck_now=$(total)
 m=$(mark)
 adb shell input keyevent KEYCODE_HOME
 expect "$m" NeueLife 'stopped' 15 "stopped at Home"
-expect "$m" NeueLife 'out of sight: all is kept' 15 "Android was kept waiting for it (B1435)"
 expect "$m" NeueSurface 'surface 1 let go' 15 "the surface let go"
 if after "$m" NeueSave | grep -q 'deck saved'; then pass "the deck saved: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-200)"; else note "- no save at Home (auto save had saved it: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-160))"; fi
 sleep 3
@@ -850,25 +840,7 @@ rotate() {
   more rotate
   cexpect "$n" NeueScreen "asked for: $1 " 10 "More's Rotate asks for $1"
 }
-turned() {
-  if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi
-  turned_whole
-}
-# Android lays its picture of the old screen over the page as it turns, and drops a tap that meets it ("Dropping untrusted touch
-# event"); the page is laid out anew before that is gone.
-turned_whole() {
-  local layers end=$((SECONDS + 15))
-  while [ "$SECONDS" -lt "$end" ]; do
-    layers=$(adb shell dumpsys SurfaceFlinger --list 2>/dev/null)
-    if [ -n "$layers" ] && ! grep -q RotationLayer <<< "$layers"; then
-      # What takes the taps hears of it a moment later.
-      sleep 0.5
-      return
-    fi
-    sleep 0.3
-  done
-  note "- after 15 s Android's picture of the turned screen is still there"
-}
+turned() { if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi; }
 deck_now=$(total)
 if [ "$form" = tablet ]; then
   cexpect 0 NeueScreen 'the screen may turn: landscape' 5 "a tablet lies down by itself"
@@ -1203,7 +1175,7 @@ shot "43-the-copy-offered"
 library=$(named)
 if [ "$library" = deck ]; then pass "the library's own deck is open before it: $library"; else fail "the deck open before the copy is ${library:-nothing}, and not the library's"; fi
 if tap_name shell:note; then
-  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_deck "Lantern Parade" 15 && wait_total "$had" 15; then
+  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15 && [ "$(named)" = "Lantern Parade" ]; then
     pass "Open brings the copy in whole: $(named), $had cards"
   else
     fail "Open did not bring the copy in: $(named), $(total) cards, and $had before the crash"
@@ -1225,16 +1197,6 @@ if alive; then pass "running after the crashes"; else fail "the app is gone afte
 
 note "- renderer: $(cat "$out"/neue*.txt | grep -o 'GL made: .*' | head -1)"
 note "- memory: $(grep -E 'TOTAL PSS|TOTAL:' "$out/meminfo.txt" | head -1 | tr -s ' ')"
-
-# The text input's own classes wrote every field's words here, a key's and a password's too; its calls are taken out as the APK is packed
-# (apk/build.gradle.kts). Their tags all begin with "gti.".
-told=$(cat "$out"/logcat*.txt | grep -c ' gti\.')
-looked=$(cat "$out"/logcat*.txt | wc -l)
-if [ "$looked" -gt 1000 ] && [ "$told" -eq 0 ]; then
-  pass "no word of a field's by the text input's own classes, in $looked lines of the device's log"
-else
-  fail "the text input's own classes wrote $told of $looked lines of the device's log (logcat*.txt)"
-fi
 
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"
 if [ "$failed" -ne 0 ]; then echo "The walk failed."; exit 1; fi

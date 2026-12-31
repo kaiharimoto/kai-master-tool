@@ -55,7 +55,7 @@ pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
 pub use page::{Bar, Beside, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Pointer, Room};
-pub use palette::{Command, SETS, keys};
+pub use palette::{Command, keys};
 pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
@@ -599,30 +599,9 @@ impl Shell {
     /// One of the desk's actions done now, whoever asks (`NeueHolders.run`): all it leads to is done with it, and a change of
     /// the deck is an edit like any other.
     pub fn act(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
-        self.does(app, drawn, &|app: &mut App| app.run(action), time)
-    }
-
-    /// The palette's row that says `words`, in any case (improvement 28); else the words of those that are nearest.
-    pub fn command(&self, app: &App, words: &str) -> Result<palette::Command, Vec<String>> {
-        let asked = neue_core::kotlin::trim(words).to_lowercase();
-        let rows = self.commands(app);
-        if let Some(row) = rows.iter().find(|row| row.label.to_lowercase() == asked) {
-            return Ok(row.clone());
-        }
-        let near = |row: &&palette::Command| asked.split(' ').any(|word| word.chars().count() > 2 && row.answers(word));
-        Err(rows.iter().filter(near).map(|row| row.label.clone()).collect())
-    }
-
-    /// Every row of the palette with nothing typed.
-    pub fn commands(&self, app: &App) -> Vec<palette::Command> {
-        commands::commands(app, &self.pages, self.on, "")
-    }
-
-    /// `deed` done with no key pressed, as one of the desk's actions is ([`Shell::act`]).
-    pub fn does(&mut self, app: &mut App, drawn: &Drawn<'_>, deed: &dyn Fn(&mut App), time: i64) -> Outcome {
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = deck(app);
-        deed(app);
+        app.run(action);
         let mut outcome = Outcome::default();
         self.follow(app, drawn, time, &mut outcome);
         outcome.redraw |= self.one_field(app);

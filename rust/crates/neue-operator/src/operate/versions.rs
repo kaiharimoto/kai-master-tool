@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::tool_spec;
 use neue_core::crash::crash_status::release_notes_book as notes;
-use neue_core::edition::THIS;
 use neue_core::json::Object;
 use neue_core::kotlinx::Map;
 use neue_core::operator::operator_log::OperatorAlive;
@@ -137,8 +136,7 @@ impl Center {
         };
         let newer = releases.newer().map_err(|why| format!("Could not ask GitHub: {why}. {last}"))?;
         let Some((update, fresh)) = newer else {
-            let ours = THIS.track().prefix;
-            return Ok(format!("Up to date: {current} is the newest {ours} release for this computer. {last}"));
+            return Ok(format!("Up to date: {current} is the newest neue-rs-v release for this computer. {last}"));
         };
         let version = update.version_name;
         let Some(asset) = update.installer else {
@@ -234,13 +232,7 @@ impl Center {
         let mine = releases
             .installer_of(from)
             .map_err(|why| format!("the installer of {from} could not be found to keep ({why})."))?
-            .ok_or_else(|| {
-                format!(
-                    "GitHub has no installer of {from} for this computer to keep as the way back, so this cannot be done from \
-                     here. Ask the person to update it themselves: Settings \u{203a} App & support \u{203a} Updates & setup, \
-                     Check now.",
-                )
-            })?;
+            .ok_or_else(|| format!("GitHub has no installer of {from} for this computer to keep as the way back."))?;
         releases
             .keep(&mine, &kept, None)
             .map_err(|why| format!("the installer of {from} could not be kept ({why})."))?;

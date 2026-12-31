@@ -310,7 +310,8 @@ fn others_go_on_while_one_never_answers() -> bool {
     assert!(!live(&mut w, "stuck", |h| h.busy(before)) && live(&mut w, "stuck", |h| h.busy(after + 200)));
     press(&mut w, "counter", "add");
     answered(&mut w, "counter", 1);
-    let still = !live(&mut w, "stuck", AppHost::idle) && began.elapsed() < Duration::from_secs(5);
+    let still = !live(&mut w, "stuck", AppHost::idle);
+    assert!(began.elapsed() < Duration::from_secs(5));
     let words = fails(&mut w, "stuck");
     assert!(words.contains("Stopped: past"), "{words}");
     assert!(!live(&mut w, "stuck", |h| h.busy(i64::MAX)));

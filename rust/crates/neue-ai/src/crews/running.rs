@@ -27,6 +27,8 @@ use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::schedules;
+use neue_core::ai::goal::manager::{GoalRun, Turn};
+use neue_core::ai::goal::record::Piece;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers::{self, Wire};
@@ -119,11 +121,27 @@ pub trait App: Send + Sync {
     fn saved(&self);
     /// Whether `conversation` is the panel's, and whether it answers now.
     fn panel_is(&self, conversation: &str) -> Panel;
+    /// `conversation`, whose swarm goes on by itself after a restart, taken up wherever the panel is by then: beside it, where that shows
+    /// another. Whether it is there now, and nothing answers in it. Waits for the window.
+    fn takes_up(&self, _conversation: &str) -> bool {
+        false
+    }
+    /// A run on `deck` begun with the words of `by` as its goal `id`; none where the deck's goals cannot be read. Waits for the window.
+    fn begins_goal(&self, _on: (&str, &str), _by: (&str, &str), _now: i64) -> Option<GoalRun> {
+        None
+    }
+    /// What came of a run's piece of work, judged by what is proven of its deck and written into its goals, and what comes next. None as
+    /// [`App::begins_goal`]. Waits for the window.
+    fn judges(&self, _run: &GoalRun, _piece: &Piece, _turns: (i32, bool)) -> Option<(GoalRun, Turn)> {
+        None
+    }
     /// `ai.todos`: the plan `conversation` keeps, each item with its mark.
     fn plan(&self, conversation: &str) -> Vec<String>;
     /// `ai.sendTurn(words, CrewCarryOn.BY)`: the supervisor's turn sent to `conversation`, by
     /// [`neue_core::ai::crew::crew_carry_on::BY`] and never as the person's words. Whether it was.
-    fn cue(&self, conversation: &str, words: &str) -> bool;
+    ///
+    /// `on` is the connection it is to be answered on, by its id: on another nothing is said. Empty where that is not known.
+    fn cue(&self, conversation: &str, words: &str, on: &str) -> bool;
     /// `ai.listModelsOf(c)`: its models as its provider lists them; none when they cannot be read.
     fn models(&self, connection: &AiConnection) -> Option<Vec<String>>;
     /// `newBackend(connection, served)`: a model of its own, its requests ended by `stop`, what it says of a failure less
@@ -367,10 +385,9 @@ impl Hosting {
         let current =
             held(&shared.open).get(&self.conversation).is_none_or(|o| std::ptr::eq(Arc::as_ptr(&o.hosting), self));
         {
-            // Checked and written under one lock with forget's clear and with what a deletion takes out: an old crew never shows again
-            // after it, nor one whose conversation went while this was worked out.
+            // Checked and written under one lock with forget's clear: an old crew never shows again after it.
             let mut shown = held(&shared.shown);
-            if shared.era.load(Ordering::SeqCst) != self.era || shared.is_gone(&folder(&self.conversation)) {
+            if shared.era.load(Ordering::SeqCst) != self.era {
                 return;
             }
             if current {

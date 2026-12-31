@@ -3,9 +3,6 @@
 #![cfg(unix)]
 #![allow(clippy::unwrap_used)]
 
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
-
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -16,7 +13,6 @@ use std::time::{Duration, Instant};
 
 use neue_net::browser::{self, Launch, finder};
 use neue_net::live::Stop;
-use quick::quick;
 
 fn program(dir: &Path, does: &str) -> PathBuf {
     let file = dir.join("made-up-browser");
@@ -85,25 +81,21 @@ fn one_that_names_no_socket_is_ended() {
 
 #[test]
 fn one_that_never_says_its_port_is_waited_for_until_it_is_stopped() {
-    quick(Duration::from_secs(5), || {
-        let stop = Stop::new();
-        let mut stopped = None;
-        let (fault, _, runs) = starts_while("exec sleep 60", stop.clone(), |pid| {
-            // It runs, and its port is waited for: only then is there something to stop.
-            let until = Instant::now() + Duration::from_mins(1);
-            while !fs::read_to_string(pid).is_ok_and(|pid| pid.ends_with('\n')) {
-                assert!(Instant::now() < until, "it never ran");
-                thread::sleep(Duration::from_millis(5));
-            }
-            thread::sleep(Duration::from_millis(700));
-            stopped = Some(Instant::now());
-            stop.stop();
-        });
-        let took = stopped.expect("stopped").elapsed();
-        assert_eq!(fault, browser::STOPPED);
-        assert!(!runs);
-        took
+    let stop = Stop::new();
+    let mut stopped = None;
+    let (fault, _, runs) = starts_while("exec sleep 60", stop.clone(), |pid| {
+        // It runs, and its port is waited for: only then is there something to stop.
+        let until = Instant::now() + Duration::from_mins(1);
+        while !fs::read_to_string(pid).is_ok_and(|pid| pid.ends_with('\n')) {
+            assert!(Instant::now() < until, "it never ran");
+            thread::sleep(Duration::from_millis(5));
+        }
+        thread::sleep(Duration::from_millis(700));
+        stopped = Some(Instant::now());
+        stop.stop();
     });
+    assert_eq!(fault, browser::STOPPED);
+    assert!(!runs && stopped.expect("stopped").elapsed() < Duration::from_secs(5));
 }
 
 #[test]

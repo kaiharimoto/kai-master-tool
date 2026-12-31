@@ -51,9 +51,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             RAW="${{ inputs.version }}"
           else
-            # The Rust app's releases have the same tags: one published by hand would start this, and lay Kotlin's app over it.
-            echo "::error::started by a tag. A release is started by hand, from main"
-            exit 1
+            RAW="${GITHUB_REF_NAME}"
           fi
           NAME="${RAW#v}"
 

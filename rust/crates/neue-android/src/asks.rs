@@ -98,11 +98,6 @@ pub mod what {
     pub const DRAWN: i32 = 37;
     /// Words said aloud by whatever reads the screen, over a page it is told nothing of. Nothing answers.
     pub const ANNOUNCE: i32 = 38;
-    /// What the field that has the keys holds, for the input method: its words, then the telling's number and what is chosen, and for
-    /// a field that has just taken them its editor's kind, its own key and its options ([`crate::typing`]). Never said by its words.
-    pub const TELLS: i32 = 39;
-    /// The soft keyboard put away. Nothing answers.
-    pub const HUSHED: i32 = 40;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -623,7 +618,10 @@ fn no_code(host: &mut Host, from: i32, ended: i32) {
 fn installed(host: &mut Host, ended: i32, text: &str) {
     match ended {
         outcome::DONE => {}
-        outcome::CANCELLED => neue_pages::updates::asks_leave(&mut host.app),
+        outcome::CANCELLED => {
+            let name = neue_core::edition::NAME;
+            host.app.note(format!("Allow installing updates for {name}, then press Download again"));
+        }
         _ => host.app.note(format!("The update could not be installed: {text}")),
     }
 }

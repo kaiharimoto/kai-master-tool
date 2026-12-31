@@ -32,11 +32,11 @@ fn count(asked: &Mutex<Vec<String>>) -> usize {
 }
 
 /// A door the model waits behind until it is opened.
-pub fn door() -> (Arc<AtomicBool>, impl Fn() + Send + Sync + 'static) {
+fn door() -> (Arc<AtomicBool>, impl Fn() + Send + Sync + 'static) {
     let open = Arc::new(AtomicBool::new(false));
     let seen = open.clone();
     (open, move || {
-        for _ in 0..36_000 {
+        for _ in 0..12_000 {
             if seen.load(Ordering::SeqCst) {
                 return;
             }

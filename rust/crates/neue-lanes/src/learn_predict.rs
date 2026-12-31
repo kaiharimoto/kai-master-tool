@@ -161,7 +161,6 @@ fn tapped(op: &str, input: &Value) -> Value {
             let day = |at: i64| format!("day {}", at / DAY);
             json!([
                 feedback::quiet_days(&of, to),
-                feedback::held(&of, to),
                 feedback::digest(&of, from, to),
                 feedback::report(&of, to, day, count(field(input, "most")))
             ])

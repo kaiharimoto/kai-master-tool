@@ -296,6 +296,12 @@ impl<'a> Block<'a> {
     }
 }
 
+/// The write `n` of `conversation` taken back, as its Undo in the block does it: for the page of a night, whose Undo is this one.
+pub(crate) fn undoes(app: &mut App, conversation: &str, n: i32) {
+    let conversation = conversation.to_string();
+    does(app, "ai-crew-review", move |engine| engine.undo(&conversation, n).err());
+}
+
 /// A press on something of the block's, by its name. Whether it was one.
 pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     if !name.starts_with(OWN) {
@@ -320,7 +326,7 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     } else if let Some(n) = number(KEEP) {
         does(app, "ai-crew-review", move |engine| engine.keep(&conversation, n).err());
     } else if let Some(n) = number(UNDO) {
-        does(app, "ai-crew-review", move |engine| engine.undo(&conversation, n).err());
+        undoes(app, &conversation, n);
     } else if let Some((n, kind, says)) = [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")]
         .into_iter()
         .find_map(|(of, kind, says)| Some((number(of)?, kind, says)))

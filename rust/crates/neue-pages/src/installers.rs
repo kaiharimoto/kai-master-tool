@@ -89,11 +89,7 @@ pub fn take(
         file.set_len(from).map_err(disk)?;
         file.seek(SeekFrom::End(0)).map_err(disk)?;
         on_bytes(from);
-        // Whether it was ended here, whose words those are, and whether anything came: a line lost after that is no server that did
-        // not answer.
-        let (mut ended, mut came) = (false, false);
-        let mut keep = |at: u64, piece: &[u8]| {
-            came = true;
+        let fetched = fetch(&wanted.url, from, &mut |at, piece| {
             if at == 0 && have.length() > 0 {
                 // The server sends the whole of it again.
                 file.set_len(0).map_err(disk)?;
@@ -107,11 +103,9 @@ pub fn take(
             have.take(piece);
             on_bytes(have.length());
             Ok(())
-        };
-        let fetched = fetch(&wanted.url, from, &mut |at, piece| keep(at, piece).inspect_err(|_| ended = true));
+        });
         let synced = file.sync_all().map_err(disk);
-        fetched
-            .map_err(|why| if came && !ended { Fault::Short(have.length(), wanted.size).to_string() } else { why })?;
+        fetched?;
         synced?;
     }
     if let Err(fault) = have.is(wanted) {
@@ -199,9 +193,9 @@ mod tests {
                 let fetch = server(bytes(), most, resumes);
                 take(&kept.root, &wanted("a.msi"), None, &*fetch, &mut |n| told.borrow_mut().push(n))
             };
-            assert_eq!(run(90_000), Err(Fault::Short(90_000, LENGTH as u64).to_string()), "what became of it");
+            assert_eq!(run(90_000), Err("the connection was lost".to_string()));
             assert_eq!(kept.names(), ["a.msi.part"], "never its name before it is whole");
-            assert_eq!(run(90_000), Err(Fault::Short(90_000, LENGTH as u64).to_string()), "what became of it");
+            assert_eq!(run(90_000), Err("the connection was lost".to_string()));
             assert_eq!(run(if resumes { 90_000 } else { LENGTH }), Ok(()), "resumes: {resumes}");
             assert_eq!(kept.names(), ["a.msi"]);
             assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());

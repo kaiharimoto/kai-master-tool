@@ -16,6 +16,7 @@ use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::WebEntry;
 use neue_profile::DataRoot;
+use neue_store::decks;
 
 use crate::ai::AiState;
 use crate::ai::crews::Wishes;
@@ -73,6 +74,12 @@ pub fn open_print(window: &Wishes, deck: &str) -> String {
     let of = deck.to_string();
     let prints = window.does(move |app| brain::prints_now(app, &of)).unwrap_or_default();
     prints.into_iter().next().unwrap_or_default()
+}
+
+/// Every deck of the library's, by its id; none where it cannot be read, or the window closed.
+#[must_use]
+pub fn deck_ids(window: &Wishes) -> Option<Vec<String>> {
+    window.does(|app| decks::ids(app.library.as_deref()?).ok()).flatten()
 }
 
 /// The print of a deck as it is saved now, or as it is open; empty where it cannot be read, or the window closed.
@@ -187,19 +194,21 @@ pub fn tuning(window: &Wishes, deck: &str) -> bool {
 #[must_use]
 pub fn web(window: &Wishes, deck: &str) -> Vec<WebDeck> {
     let of = deck.to_string();
-    let read = move |app: &mut App| {
-        app.with(|webs: &mut Webs, app| {
-            let Some(web) = webs.library().web_of(Some(&of)).cloned() else { return Vec::new() };
-            let one = |e: &WebEntry| WebDeck {
-                id: e.deck_id.clone(),
-                name: learn::known_name(app, &e.deck_id).unwrap_or_else(|| e.deck_id.chars().take(8).collect()),
-                share: f64::from(e.share.unwrap_or(0)) / 100.0,
-                mine: e.mine || e.deck_id == of,
-            };
-            web.entries.iter().map(one).collect()
-        })
-    };
-    window.does(read).unwrap_or_default()
+    window.does(move |app| web_of(app, &of)).unwrap_or_default()
+}
+
+/// [`web`] on the window's own thread.
+pub(crate) fn web_of(app: &mut App, deck: &str) -> Vec<WebDeck> {
+    app.with(|webs: &mut Webs, app| {
+        let Some(web) = webs.library().web_of(Some(deck)).cloned() else { return Vec::new() };
+        let one = |e: &WebEntry| WebDeck {
+            id: e.deck_id.clone(),
+            name: learn::known_name(app, &e.deck_id).unwrap_or_else(|| e.deck_id.chars().take(8).collect()),
+            share: f64::from(e.share.unwrap_or(0)) / 100.0,
+            mine: e.mine || e.deck_id == deck,
+        };
+        web.entries.iter().map(one).collect()
+    })
 }
 
 /// A deck's name in the library; none where it is not there.

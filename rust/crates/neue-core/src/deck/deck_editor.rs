@@ -143,9 +143,7 @@ fn is_of(card: &Card, id: CardId) -> bool {
 #[must_use]
 pub fn move_copy(deck: &Deck, card: &Card, from: DeckSection, to: DeckSection) -> DeckEdit {
     if from == to {
-        // Kotlin says that it moved one that is not there.
-        let there = deck.section(from).iter().any(|id| is_of(card, *id));
-        return if there { DeckEdit::Applied(deck.clone()) } else { not_present() };
+        return DeckEdit::Applied(deck.clone());
     }
     if !section_accepts(card, to) {
         return rejected(RejectionReason::WrongSection, card);

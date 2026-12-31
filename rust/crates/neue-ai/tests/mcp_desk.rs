@@ -4,8 +4,6 @@
 #![allow(clippy::disallowed_types)] // Whoever asks is this test.
 
 mod common;
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -24,7 +22,6 @@ use neue_core::ai::mcp::mcp_server_core::ServerWords;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::json::Object;
 use neue_net::live::Stop;
-use quick::quick;
 
 struct Runs<F>(Arc<F>);
 
@@ -188,37 +185,34 @@ fn a_tool_that_breaks_is_said_and_the_next_is_answered() {
 /// Stopped, it is gone at once: whoever waits is let go of, and the rest of a batch is never begun.
 #[test]
 fn a_server_ends_with_its_run() {
-    quick(Duration::from_secs(1), || {
-        let (go, goes): (Sender<()>, Receiver<()>) = channel();
-        let (goes, runs) = (Mutex::new(goes), Arc::new(AtomicUsize::new(0)));
-        let counted = Arc::clone(&runs);
-        let server = server(move |c| {
-            counted.fetch_add(1, Ordering::SeqCst);
-            let _ = goes.lock().expect("one waits").recv_timeout(SOON);
-            Ok(said(c, "done"))
-        });
-        let (here, token) = (at(&server), server.reaches().token.clone());
-        let batch = format!("[{},{}]", call(1, "made_up"), call(2, "other"));
-        let words = format!(
-            "POST /mcp HTTP/1.1\r\nHost: {here}\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{batch}",
-            batch.len()
-        );
-        let waits = {
-            let (here, words) = (here.clone(), words.clone());
-            std::thread::spawn(move || (raw(&here, &words), Instant::now()))
-        };
-        eventually("it waits", || runs.load(Ordering::SeqCst) == 1);
-        let stopped = Instant::now();
-        // Stopped, though it is still held.
-        server.stop();
-        let (said, let_go) = waits.join().expect("let go of");
-        assert!(said.is_empty());
-        go.send(()).expect("go on");
-        std::thread::sleep(Duration::from_millis(200));
-        assert_eq!(runs.load(Ordering::SeqCst), 1);
-        assert!(raw(&here, &words).is_empty());
-        let_go.duration_since(stopped)
+    let (go, goes): (Sender<()>, Receiver<()>) = channel();
+    let (goes, runs) = (Mutex::new(goes), Arc::new(AtomicUsize::new(0)));
+    let counted = Arc::clone(&runs);
+    let server = server(move |c| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        let _ = goes.lock().expect("one waits").recv_timeout(SOON);
+        Ok(said(c, "done"))
     });
+    let (here, token) = (at(&server), server.reaches().token.clone());
+    let batch = format!("[{},{}]", call(1, "made_up"), call(2, "other"));
+    let words = format!(
+        "POST /mcp HTTP/1.1\r\nHost: {here}\r\nAuthorization: Bearer {token}\r\nContent-Length: {}\r\n\r\n{batch}",
+        batch.len()
+    );
+    let waits = {
+        let (here, words) = (here.clone(), words.clone());
+        std::thread::spawn(move || (raw(&here, &words), Instant::now()))
+    };
+    eventually("it waits", || runs.load(Ordering::SeqCst) == 1);
+    let stopped = Instant::now();
+    // Stopped, though it is still held.
+    server.stop();
+    let (said, let_go) = waits.join().expect("let go of");
+    assert!(said.is_empty() && let_go.duration_since(stopped) < Duration::from_secs(1));
+    go.send(()).expect("go on");
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    assert!(raw(&here, &words).is_empty());
 }
 
 /// Two at once are apart: neither's token opens the other, and each has its own tools.
@@ -291,31 +285,28 @@ fn a_command_line_app_calls_the_apps_tools() {
 /// Stopped while the app answers a tool for it: at once, and both are gone.
 #[test]
 fn a_stop_in_a_tool_is_answered_within_a_second() {
-    quick(Duration::from_millis(900), || {
-        let (_go, goes): (Sender<()>, Receiver<()>) = channel();
-        let (goes, stop, waits) = (Mutex::new(goes), Stop::new(), Arc::new(AtomicUsize::new(0)));
-        let began = Arc::clone(&waits);
-        let server = server(move |c| {
-            began.fetch_add(1, Ordering::SeqCst);
-            let _ = goes.lock().expect("one waits").recv_timeout(Duration::from_secs(3));
-            Ok(said(c, "too late"))
-        });
-        let app = StandIn::new("pid pid\nall heard\ntool answer\nrest");
-        let program = app.program.display().to_string();
-        let folders = (&*app.at("cli-run"), &*app.at("ai"));
-        let reaches = server.reaches().clone();
-        let mut backend = CliBackend::new(CliApp::Claude, &program, folders, reaches, stop.clone(), Box::new(|| 0));
-        let stopping = std::thread::spawn(move || {
-            eventually("in the tool", || waits.load(Ordering::SeqCst) == 1);
-            stop.stop();
-            Instant::now()
-        });
-        let end = backend.turn(&request(), None, &mut |_| ControlFlow::Continue(()));
-        let answered = Instant::now();
-        assert_eq!(end, ControlFlow::Break(()));
-        let took = answered.saturating_duration_since(stopping.join().expect("stopped"));
-        drop(server);
-        eventually("gone", || !alive(&app.read("pid")));
-        took
+    let (_go, goes): (Sender<()>, Receiver<()>) = channel();
+    let (goes, stop, waits) = (Mutex::new(goes), Stop::new(), Arc::new(AtomicUsize::new(0)));
+    let began = Arc::clone(&waits);
+    let server = server(move |c| {
+        began.fetch_add(1, Ordering::SeqCst);
+        let _ = goes.lock().expect("one waits").recv_timeout(Duration::from_secs(3));
+        Ok(said(c, "too late"))
     });
+    let app = StandIn::new("pid pid\nall heard\ntool answer\nrest");
+    let program = app.program.display().to_string();
+    let folders = (&*app.at("cli-run"), &*app.at("ai"));
+    let reaches = server.reaches().clone();
+    let mut backend = CliBackend::new(CliApp::Claude, &program, folders, reaches, stop.clone(), Box::new(|| 0));
+    let stopping = std::thread::spawn(move || {
+        eventually("in the tool", || waits.load(Ordering::SeqCst) == 1);
+        stop.stop();
+        Instant::now()
+    });
+    let end = backend.turn(&request(), None, &mut |_| ControlFlow::Continue(()));
+    let answered = Instant::now();
+    assert_eq!(end, ControlFlow::Break(()));
+    assert!(answered.saturating_duration_since(stopping.join().expect("stopped")) < Duration::from_millis(900));
+    drop(server);
+    eventually("gone", || !alive(&app.read("pid")));
 }

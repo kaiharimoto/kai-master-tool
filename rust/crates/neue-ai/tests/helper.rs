@@ -20,11 +20,8 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_profile::{DataRoot, Scratch};
-use quick::quick;
 use scripted::{Model, Round, Ticking, Tools, answer, call, finished, hangs, says};
 
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
 mod scripted;
 
 struct Room {
@@ -288,25 +285,17 @@ fn a_helper_reads_within_its_window() {
 
 #[test]
 fn a_stopped_helper_says_nothing() {
-    quick(Duration::from_secs(1), || {
-        let room = Room::new();
-        let (first, waiting) = hangs(Vec::new());
-        let stop = room.stop.clone();
-        let stopping = thread::spawn(move || {
-            waiting.recv().expect("asked");
-            stop.stop();
-            Instant::now()
-        });
-        assert_eq!(room.with(vec![first], |h| h.delegate(AI, "x", 5)), None);
-        let took = stopping.join().expect("stopped").elapsed();
-        assert_eq!(room.traces.recent()[0].end, "stopped");
-        // And one that would begin after it asks nobody.
-        let index = cards();
-        assert_eq!(room.with(vec![answer("x")], |h| h.check(REPLY, &index, false)), None);
-        assert_eq!(room.with(vec![answer("x")], |h| h.consult(AI, "x", &[], None, &mut 0)), None);
-        assert_eq!(room.asked().len(), 1);
-        took
+    let room = Room::new();
+    let (first, waiting) = hangs(Vec::new());
+    let stop = room.stop.clone();
+    let stopping = thread::spawn(move || {
+        waiting.recv().expect("asked");
+        stop.stop();
+        Instant::now()
     });
+    assert_eq!(room.with(vec![first], |h| h.delegate(AI, "x", 5)), None);
+    assert!(stopping.join().expect("stopped").elapsed() < Duration::from_secs(1));
+    assert_eq!(room.traces.recent()[0].end, "stopped");
     // One stopped as its last word came says nothing either.
     let late = Room::new();
     let stop = late.stop.clone();
@@ -316,6 +305,11 @@ fn a_stopped_helper_says_nothing() {
         end
     });
     assert_eq!(late.with(vec![last_word], |h| h.delegate(AI, "x", 5)), None);
+    // And one that would begin after it asks nobody.
+    let index = cards();
+    assert_eq!(room.with(vec![answer("x")], |h| h.check(REPLY, &index, false)), None);
+    assert_eq!(room.with(vec![answer("x")], |h| h.consult(AI, "x", &[], None, &mut 0)), None);
+    assert_eq!(room.asked().len(), 1);
 }
 
 fn answered(mode: &str, words: &str) -> AiSession {

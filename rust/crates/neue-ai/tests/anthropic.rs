@@ -16,11 +16,8 @@ use neue_core::ai::wire::anthropic;
 use neue_core::ai::wire::anthropic_stream::AnthropicStream;
 use neue_core::json::{self, Element, Object};
 use neue_net::live::Stop;
-use quick::quick;
 use server::{answer, server};
 
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
 mod server;
 
 const KEY: &str = "made-up/key+1";
@@ -369,28 +366,25 @@ fn a_stop_ends_it_at_once_before_a_word_and_in_the_middle() {
     let begun = format!("hold:HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{}", said(&[START, BLOCK, WORDS]));
     let refused = "hold:HTTP/1.1 500 Oh\r\nContent-Length: 900\r\n\r\nsome".to_string();
     for (held, words) in [(None, 0), (Some(begun), 1), (Some(refused), 0)] {
-        quick(Duration::from_millis(500), || {
-            let (at, asked) = server(held.clone().into_iter().collect());
-            let stop = Stop::new();
-            let by = stop.clone();
-            let stopped = thread::spawn(move || {
-                asked.recv().expect("asked");
-                thread::sleep(Duration::from_millis(100));
-                by.stop();
-                Instant::now()
-            });
-            let mut backend = backend(&at, &stop);
-            let (all, end) = events(&mut backend, &hi());
-            assert_eq!((all.len(), end), (words, ControlFlow::Break(())), "{all:?}");
-            let took = stopped.join().expect("stopped").elapsed();
-            assert_eq!(events(&mut backend, &hi()), (Vec::new(), ControlFlow::Break(())), "it stays stopped");
-            assert_eq!(backend.models().map_err(|why| why.message), Err("Stopped.".to_string()));
-            let (at, _asked) = server(vec![hello()]);
-            let mut again = self::backend(&at, &stop);
-            again.under(Stop::new());
-            assert_eq!(events(&mut again, &hi()).0.len(), 2);
-            took
+        let (at, asked) = server(held.into_iter().collect());
+        let stop = Stop::new();
+        let by = stop.clone();
+        let stopped = thread::spawn(move || {
+            asked.recv().expect("asked");
+            thread::sleep(Duration::from_millis(100));
+            by.stop();
+            Instant::now()
         });
+        let mut backend = backend(&at, &stop);
+        let (all, end) = events(&mut backend, &hi());
+        assert_eq!((all.len(), end), (words, ControlFlow::Break(())), "{all:?}");
+        assert!(stopped.join().expect("stopped").elapsed() < Duration::from_millis(500));
+        assert_eq!(events(&mut backend, &hi()), (Vec::new(), ControlFlow::Break(())), "it stays stopped");
+        assert_eq!(backend.models().map_err(|why| why.message), Err("Stopped.".to_string()));
+        let (at, _asked) = server(vec![hello()]);
+        let mut again = self::backend(&at, &stop);
+        again.under(Stop::new());
+        assert_eq!(events(&mut again, &hi()).0.len(), 2);
     }
 }
 

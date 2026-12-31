@@ -25,21 +25,6 @@ presentation later never changes a take.
 
 ## Where it is
 
-**In the Rust app** (paths under `rust/crates/`), which this page is not written from: the design, the keys, what is stored and the encoders are the
-same; the tables and sections on JavaCV, CameraX's Kotlin and `TakeRenderer` are the Kotlin app's.
-
-| Part | Where |
-|---|---|
-| Events, clock, replay, chapters, encoder choice, crop, camera names, paths | `neue-core/src/present/record/` |
-| The holder: takes, one under way, the camera on show | `neue-pages/src/present/takes.rs`; the video drawn: `render.rs` |
-| The bar and the count-in; the devices; the takes | `neue-pages/src/pages/present/recording.rs`, `devices.rs`, `taken.rs` |
-| The camera, the microphone and their files | `neue-takes/src/camera.rs`, `frames.rs`, `microphone.rs`, `sound.rs` |
-| A desk's FFmpeg, a program beside the app; the video | `neue-takes/src/program.rs`, `video.rs` |
-| A phone's or tablet's | `neue-takes/src/phone.rs`, `TakeCamera.java`, `TakeMicrophone.java`, `TakeVideo.java` in `neue-android/apk/` |
-| Tests | `neue-takes/tests/`, `neue-pages/tests/present_takes.rs`, `present_takes_shots.rs`, `present_render.rs` |
-
-**In the Kotlin app**:
-
 | Part | Where |
 |---|---|
 | Events, clock, replay, chapters, encoder choice, crop, WAV, camera names, paths, settings | `core/present/record/` (commonTest `RecordTest`, `TakeTest`) |

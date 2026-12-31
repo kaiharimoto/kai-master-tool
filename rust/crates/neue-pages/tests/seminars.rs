@@ -491,13 +491,11 @@ fn only_the_working_copy_is_written_while_it_records_and_the_whole_when_it_stops
     desk.pass(5_000);
     assert_eq!(its(&w).elapsed(), 20_000, "a pause stops the clock");
     with(&mut w, Seminars::mark);
-    // What is heard while it is paused is not written: the sound stands still, once what was on its way is down.
-    until(&mut w, "a sound that stands still", |w| {
-        let long = raw(w);
-        std::thread::sleep(Duration::from_millis(120));
-        raw(w) == long
-    });
+    // What is heard while it is paused is not written.
+    std::thread::sleep(Duration::from_millis(60));
     let long = raw(&w);
+    std::thread::sleep(Duration::from_millis(120));
+    assert_eq!(raw(&w), long);
     with(&mut w, |s, _| s.resume());
     until(&mut w, "the sound again", |w| raw(w) > long);
     desk.pass(1_000);

@@ -972,6 +972,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/mapper_tools.rs", "mapper_tools"),
     ("ai/schedule_tools.rs", "schedule_tools"),
     ("ai/seminar_tools.rs", "seminar_tools"),
+    ("ai/question_tools.rs", "question_tools"),
     ("ai/shootout_tools.rs", "shootout_tools"),
     ("ai/train_tools.rs", "train_tools"),
     ("ai/usage_tools.rs", "usage_tools"),
@@ -2769,7 +2770,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/tool_spec.rs", "NAME_MOST", "problem refuses a longer name by it"),
     ("ai/tool_spec.rs", "NAMES", "problem holds each of them to a length"),
     ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
-    ("backup/paths.rs", "duel_syncs", "the sync leaves the duel in play through it (NeueSyncLocal, pinned)"),
     (
         "backup/paths.rs",
         "world_syncs",
@@ -3447,6 +3447,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/learn_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
     ("ai/schedule_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
     ("ai/seminar_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/question_tools.rs", "all", "ai_tools::all ends with it, which ai-catalogue asks tool by tool"),
+    ("ai/question_tools.rs", "names", "a phase's tools are checked against it, which ai-catalogue asks tool by tool"),
+    ("ai/question_tools.rs", "HOLD", "a tool's name, which ai-tiers and ai-catalogue have in their lists"),
+    ("ai/question_tools.rs", "HELD", "a tool's name, which ai-tiers and ai-catalogue have in their lists"),
+    ("ai/crew/run_profile.rs", "one_deck", "studies asks it, which crew-profile asks"),
     ("ai/usage_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
     ("duel/effects/fx_asks.rs", "VERSION", "go writes no document below it, and FxAsked's default holds it"),
     ("duel/effects/fx_asks.rs", "actual", "spent adds what it says"),
@@ -3709,6 +3714,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
     ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
+    (
+        "sync/sync_merges.rs",
+        "questions",
+        "sync_engine::joined joins two trays with it, which neue-core's questions asks",
+    ),
+    ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
+    (
+        "operator/operator_tools.rs",
+        "REPORT",
+        "the Rust app's own tool: all lists it by its name, which the operator-door lane asks",
+    ),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
@@ -3859,8 +3875,6 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
-    ("crash/crash_again.rs", "crash_again", "../neue-core/tests/crash_again.rs"),
-    ("crash/crash_again.rs", "Again", "../neue-core/tests/crash_again.rs"),
     // Kotlin's `KnowledgeReach` came with it, and its words are held to Kotlin's by the crews played (`fixtures/crews`).
     ("ai/crew/knowledge_reach.rs", "knowledge_reach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
@@ -3901,6 +3915,36 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    ("ai/questions/tray.rs", "tray", "../neue-core/tests/questions.rs"),
+    ("ai/questions/tray.rs", "Question", "../neue-core/tests/questions.rs"),
+    ("ai/questions/tray.rs", "Tray", "../neue-core/tests/questions.rs"),
+    ("ai/questions/asking.rs", "asking", "../neue-core/tests/questions.rs"),
+    ("ai/questions/telling.rs", "telling", "../neue-core/tests/questions.rs"),
+    ("ai/report/night/report.rs", "night", "../neue-core/tests/nights.rs"),
+    ("ai/report/night/report.rs", "Place", "../neue-core/tests/nights.rs"),
+    ("ai/report/night/own.rs", "own", "../neue-core/tests/nights.rs"),
+    ("ai/report/night/own.rs", "Own", "../neue-core/tests/nights.rs"),
+    ("ai/report/night/taking.rs", "taking", "../neue-core/tests/nights.rs"),
+    ("ai/report/night/telling.rs", "telling", "../neue-core/tests/nights.rs"),
+    ("ai/questions/doing.rs", "doing", "../neue-core/tests/questions.rs"),
+    ("ai/questions/doing.rs", "Doing", "../neue-core/tests/questions.rs"),
+    ("ai/crew/proven_alone.rs", "proven_alone", "../neue-core/tests/proven_alone.rs"),
+    // The goal record, which Kotlin never had.
+    ("ai/crew/crew_undo.rs", "crew_undo", "../neue-core/tests/crew_undo.rs"),
+    ("ai/goal/chapters.rs", "chapters", "../neue-core/tests/goal.rs"),
+    ("ai/goal/judge.rs", "judge", "../neue-core/tests/goal.rs"),
+    ("ai/goal/judge.rs", "Fact", "../neue-core/tests/goal.rs"),
+    ("ai/goal/judge.rs", "Held", "../neue-core/tests/goal.rs"),
+    ("ai/goal/record.rs", "record", "../neue-core/tests/goal.rs"),
+    ("ai/goal/record.rs", "GoalBook", "../neue-core/tests/goal.rs"),
+    ("ai/goal/merge.rs", "merge", "../neue-core/tests/goal.rs"),
+    ("ai/goal/manager.rs", "manager", "../neue-core/tests/goal.rs"),
+    ("ai/goal/manager.rs", "GoalRun", "../neue-core/tests/goal.rs"),
+    ("ai/goal/needs.rs", "needs", "../neue-core/tests/goal.rs"),
+    ("ai/goal_tools.rs", "goal_tools", "../neue-core/tests/goal.rs"),
+    // A swarm's night, as the Rust app alone has it.
+    ("ai/crew/crew_reading.rs", "crew_reading", "../neue-core/tests/crew_nights.rs"),
+    ("ai/crew/crew_awake.rs", "crew_awake", "../neue-core/tests/crew_nights.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

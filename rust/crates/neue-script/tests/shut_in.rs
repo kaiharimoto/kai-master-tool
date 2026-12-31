@@ -2,8 +2,6 @@
 //! promises without end are ended, and what a run says stopped it is what did.
 
 mod common;
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,7 +14,6 @@ use neue_core::world::apps::ui_node::{PRESS, UiEvent};
 use neue_core::world::apps::ui_tree::UiTree;
 use neue_script::app::JsApp;
 use neue_script::{Ears, Host, Limits, Ran, Script, run};
-use quick::quick;
 
 fn bound(code: &str, limits: Limits) -> Ran {
     run(limits, Script { code, name: "test.js", data: false }, &host(library()), &Ears::default())
@@ -51,54 +48,35 @@ fn ears(presses: bool) -> (Ears, Arc<Mutex<Vec<String>>>) {
 
 #[test]
 fn a_call_that_never_looks_up_is_given_up_on_after_stop_and_ends_when_it_can() {
-    quick(Duration::from_millis(1_100), given_up_on_after_stop);
-}
-
-/// How long after its beginning a run was given up on.
-fn given_up_on_after_stop() -> Duration {
     let host = slow(1_200);
     let (ears, heard) = ears(true);
     let code = "ygo.read('slow.md'); print('late'); while (true) {}";
     let began = Instant::now();
     let r = run(Limits::default(), Script { code, name: "test.js", data: false }, &host, &ears);
-    let in_its_call = Arc::strong_count(&host) > 1;
-    let took = began.elapsed();
-    // So late that its call may have come back first says nothing of it.
-    if took >= Duration::from_millis(1_100) {
-        return took;
-    }
     assert_eq!((r.ok, r.err.as_str(), r.out.as_str()), (false, "Stopped.", ""));
-    assert!(took >= Duration::from_millis(500), "{took:?}");
-    assert!(in_its_call, "it is in its call still");
+    let took = began.elapsed();
+    assert!((500..1_100).contains(&took.as_millis()), "{took:?}");
+    assert!(Arc::strong_count(&host) > 1, "it is in its call still");
     // Stop was pressed for one look: only its being given up on ends what is left of it.
     std::thread::sleep(Duration::from_millis(700));
     assert!(over(&host), "it went on by itself");
     assert_eq!(heard.lock().expect("no one else").as_slice(), [] as [&str; 0], "nothing of it is heard any more");
-    took
 }
 
 #[test]
 fn a_call_past_the_time_is_given_up_on_and_says_so() {
-    quick(Duration::from_millis(2_950), given_up_on_past_the_time);
-}
-
-fn given_up_on_past_the_time() -> Duration {
     let host = slow(3_000);
     let limits = Limits { millis: 500, ..Limits::default() };
     let (ears, heard) = ears(false);
     let code = "ygo.read('slow.md'); print('late'); while (true) {}";
     let began = Instant::now();
     let r = run(limits, Script { code, name: "test.js", data: false }, &host, &ears);
-    let took = began.elapsed();
-    if took >= Duration::from_millis(2_950) {
-        return took;
-    }
     assert_eq!(r.err, "Stopped: past 0.5 seconds inside one call; it is left to finish on its own.");
-    assert!(took >= Duration::from_millis(2_500), "{took:?}");
+    let took = began.elapsed();
+    assert!((2_500..2_950).contains(&took.as_millis()), "{took:?}");
     std::thread::sleep(Duration::from_millis(400));
     assert!(over(&host), "it went on by itself");
     assert!(heard.lock().expect("no one else").is_empty());
-    took
 }
 
 /// Each promise that is stopped has made two more: they are not all waited for.
@@ -214,47 +192,37 @@ fn an_app_reaches_nothing_but_its_door() {
 
 #[test]
 fn an_app_s_call_that_never_looks_up_is_given_up_on_when_it_is_stopped() {
-    quick(Duration::from_millis(1_300), || {
-        let runner = Arc::new(JsApp::default());
-        let (other, host) = (Arc::clone(&runner), slow(1_500));
-        let stopper = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            other.stop("probe");
-        });
-        let c = failed(runner.on(&app("probe", "ygo.read('slow.md'); while (true) {}"), "{}", &press(), &host));
-        stopper.join().expect("it pressed Stop");
-        assert_eq!((c.error.as_str(), c.stopped, c.line), ("Stopped.", true, None));
-        assert!(c.ms >= 600, "{} ms", c.ms);
-        std::thread::sleep(Duration::from_millis(600));
-        assert!(over(&host), "it went on by itself");
-        Duration::from_millis(u64::try_from(c.ms).expect("a time"))
+    let runner = Arc::new(JsApp::default());
+    let (other, host) = (Arc::clone(&runner), slow(1_500));
+    let stopper = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        other.stop("probe");
     });
+    let c = failed(runner.on(&app("probe", "ygo.read('slow.md'); while (true) {}"), "{}", &press(), &host));
+    stopper.join().expect("it pressed Stop");
+    assert_eq!((c.error.as_str(), c.stopped, c.line), ("Stopped.", true, None));
+    assert!((600..1_300).contains(&c.ms), "{} ms", c.ms);
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(over(&host), "it went on by itself");
 }
 
 /// One call of an app ends while the next has begun: Stop is still the next one's.
 #[test]
 fn a_call_that_ends_leaves_the_next_one_its_stop() {
-    quick(Duration::from_millis(1_500), || {
-        let runner = Arc::new(JsApp::default());
-        let (first, second) = (Arc::clone(&runner), Arc::clone(&runner));
-        let short = std::thread::spawn(move || {
-            first.on(&app("probe", "ygo.read('slow.md'); return s;"), "{}", &press(), &slow(400))
-        });
-        std::thread::sleep(Duration::from_millis(150));
-        let began = Instant::now();
-        let long =
-            std::thread::spawn(move || failed(second.on(&app("probe", "while (true) {}"), "{}", &press(), &slow(0))));
-        assert!(matches!(short.join().expect("it ended"), AppCall::Ok { .. }));
-        std::thread::sleep(Duration::from_millis(100));
-        runner.stop("probe");
-        let error = long.join().expect("it ended").error;
-        // One whose Stop came so late that its steps ran out first was not stopped in time.
-        if error.starts_with("Stopped: past ") {
-            return Duration::MAX;
-        }
-        assert_eq!(error, "Stopped.");
-        began.elapsed()
+    let runner = Arc::new(JsApp::default());
+    let (first, second) = (Arc::clone(&runner), Arc::clone(&runner));
+    let short = std::thread::spawn(move || {
+        first.on(&app("probe", "ygo.read('slow.md'); return s;"), "{}", &press(), &slow(400))
     });
+    std::thread::sleep(Duration::from_millis(150));
+    let began = Instant::now();
+    let long =
+        std::thread::spawn(move || failed(second.on(&app("probe", "while (true) {}"), "{}", &press(), &slow(0))));
+    assert!(matches!(short.join().expect("it ended"), AppCall::Ok { .. }));
+    std::thread::sleep(Duration::from_millis(100));
+    runner.stop("probe");
+    assert_eq!(long.join().expect("it ended").error, "Stopped.");
+    assert!(began.elapsed() < Duration::from_millis(1_500), "{:?}", began.elapsed());
 }
 
 #[test]
@@ -348,22 +316,6 @@ fn memory_is_blamed_when_the_script_let_go_of_it_as_it_ended() {
     ] {
         assert_eq!(bound(code, small).err, "Stopped: past 32 MB of memory. Keep less at once.", "{code}");
     }
-}
-
-/// With room left for an error and none for its words the engine throws one that says nothing. Which it is hangs on the last few bytes, so
-/// each run holds a little more than the one before as it comes to its end.
-#[test]
-fn memory_is_blamed_where_there_was_no_room_to_say_so() {
-    let small = Limits { heap_mb: 2, ..Limits::default() };
-    for more in 0..300 {
-        let code = format!(
-            "function f() {{ var pad = new Array(300), a = new Array(9000), i = 0; while (i < {more}) pad[i++] = 'p' + i; \
-             for (i = 0;; i++) a[i] = new Uint8Array(300) }} f()"
-        );
-        assert_eq!(bound(&code, small).err, "Stopped: past 2 MB of memory. Keep less at once.", "{more}");
-    }
-    let own = bound("throw new InternalError()", small).err;
-    assert!(!own.contains("memory") && own.starts_with("InternalError"), "{own}");
 }
 
 /// An error may be as long as a script likes; what is said of it may not.

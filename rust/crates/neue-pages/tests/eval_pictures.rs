@@ -54,10 +54,9 @@ fn twice(p: &DecklistPicture) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
-/// How often a picture may be drawn anew before what is not the same twice falls. The letters are the system's own. Of twenty new
-/// Windows machines seven drew one picture's two words a little otherwise in the first run of this file, by twenty-two pixels at
-/// most, and from its next drawing on the same (30 December 2026); never one of some seven hundred runs that followed another. Why
-/// Windows does is not known; what is never the same still falls.
+/// How often a picture may be drawn anew before what is not the same twice falls. The letters are the system's own. On Windows two
+/// drawings have three times not been the same, the last time by twenty-one pixels of one word, each time in the first run of this
+/// file on a new machine and never in some seven hundred that followed one. Why is not known; what is never the same still falls.
 const GOES: usize = if cfg!(target_os = "windows") { 3 } else { 1 };
 
 #[test]

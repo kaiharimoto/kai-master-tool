@@ -28,8 +28,8 @@ use super::ai_modes;
 use super::chat::{MODE_COURSE, MODE_PRINCIPLES};
 use super::tool_spec::{ToolGroup, ToolSpec, schema};
 use super::{
-    brain_tools, claude_tools, course_tools, crew_tools, fx_tools, learn_tools, mapper_tools, schedule_tools,
-    seminar_tools, shootout_tools, train_tools, usage_tools,
+    brain_tools, claude_tools, course_tools, crew_tools, fx_tools, goal_tools, learn_tools, mapper_tools,
+    question_tools, schedule_tools, seminar_tools, shootout_tools, train_tools, usage_tools,
 };
 
 /// `AiTools.PAGES`: the pages `navigate` goes to.
@@ -1860,6 +1860,8 @@ const PRINCIPLES_WORDS: &[&str] = &[
     "watch_video",
     "seminar_search",
     "seminar_read",
+    question_tools::HOLD,
+    question_tools::HELD,
 ];
 
 /// `AiTools.FIRST_PRINCIPLES_BARRED`: closed while a deck is learned from first principles, the web, the community's
@@ -1925,6 +1927,8 @@ fn barred_by_mode(mode: &str) -> Vec<String> {
     }
     if m.blind {
         add(&seminar_tools::names());
+        // What the person answered, with their reasons: the one reads it out, and the other says it as it refuses.
+        add(&question_tools::names());
     }
     if !ai_modes::tells_claude(mode) || m.blind {
         add(&claude_tools::names());
@@ -1949,7 +1953,7 @@ pub fn barred_why(mode: &str, tool: &str) -> Option<String> {
         )
     } else if has(&course_tools::names()) {
         Some(format!("{tool} is the course study's own, and answers only while a course is studied."))
-    } else if has(&seminar_tools::names()) {
+    } else if has(&seminar_tools::names()) || has(&question_tools::names()) {
         Some(format!("{tool} is closed in this session: the person's own words about the deck are held out from it."))
     } else if has(&claude_tools::names()) {
         Some(format!(
@@ -2057,6 +2061,7 @@ const READ_ONLY_LISTED: &[&str] = &[
     "shootout_whatif",
     "fx_state",
     "mapper_library",
+    question_tools::HELD,
 ];
 
 static READ_ONLY: LazyLock<Vec<String>> = LazyLock::new(|| {
@@ -2217,6 +2222,8 @@ static ALL: LazyLock<Vec<ToolSpec>> = LazyLock::new(|| {
     out.extend(crate::ai::code::code_tools::all());
     out.extend(seminar_tools::all());
     out.extend(claude_tools::all());
+    out.extend(question_tools::all());
+    out.extend(goal_tools::all());
     out
 });
 

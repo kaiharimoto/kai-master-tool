@@ -2,8 +2,6 @@
 # (tools/rewrite/update-walk.py, update-walk-android.py): two builds that differ in their version alone, and on Windows and the Macs a
 # third whose program ends at once, which has to be put back. A download is cut off, half a package is handed over, and on Windows a file
 # is held open. The app updates itself by its own road; the GitHub it asks is the walk's own, on the same machine.
-# On Android the app itself, as the switch builds it, does that on phones and tablets (tools/release/update-on-android.py), and each of the
-# six mistakes the walk is there to find is made once and has to be found.
 #
 # A push to a `claude/**` branch that touches the walk starts it; any other time it is started by hand. It releases nothing: the installers are made, tried and thrown away with the machine.
 name: Walk an update of the Rust preview
@@ -14,16 +12,9 @@ on:
     paths:
       - '.github/workflows/rust-update-walk.yml'
       - 'tools/rewrite/update-walk*'
-      - 'tools/rewrite/walk_press.py'
-      - 'tools/release/update-on-android.py'
       - 'rust/crates/neue-app/src/launch.rs'
       - 'rust/crates/neue-core/src/operator/unattended.rs'
   workflow_dispatch:
-    inputs:
-      button:
-        description: "On the desks, only the person's own Update, by the mouse; nothing on Android"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -37,9 +28,6 @@ env:
   OLD: '0.90.0'
   NEW: '0.90.1'
   ENDS: '0.90.2'
-  # The app itself on Android, of the switch's trial: never published either.
-  OWN_OLD: '1.90.0'
-  OWN_NEW: '1.90.1'
 
 jobs:
   desk:
@@ -106,13 +94,6 @@ jobs:
           done
           ls -l "$RUNNER_TEMP/out"
 
-      - name: What moves the mouse on a Mac
-        if: runner.os == 'macOS'
-        run: |
-          python3 -m venv "$RUNNER_TEMP/py"
-          "$RUNNER_TEMP/py/bin/pip" install --quiet pyobjc-framework-Quartz
-          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
-
       - name: Walk it
         timeout-minutes: 40
         env:
@@ -127,7 +108,7 @@ jobs:
           esac
           ended=0
           "${walk[@]}" tools/rewrite/update-walk.py --old "$out$OLD${{ matrix.ends }}" --new "$out$NEW${{ matrix.ends }}" \
-            --ends "$out$ENDS${{ matrix.ends }}" ${{ inputs.button && '--button' || '' }} --data walked 2>&1 | tee walk.txt || ended=$?
+            --ends "$out$ENDS${{ matrix.ends }}" --data walked 2>&1 | tee walk.txt || ended=$?
           { echo "## ${{ matrix.name }}"; echo '```'; cat walk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $ended
 
@@ -143,7 +124,6 @@ jobs:
           retention-days: 7
 
   android:
-    if: ${{ !inputs.button }}
     name: Android (emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -200,116 +180,3 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash -o pipefail -c 'python3 -u tools/rewrite/update-walk-android.py --old "$RUNNER_TEMP/out/neue-rs-preview-$OLD.apk" --new "$RUNNER_TEMP/out/neue-rs-preview-$NEW.apk" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"'
-
-  android-own-apks:
-    if: ${{ !inputs.button }}
-    name: The app itself by two versions, and one of another key
-    runs-on: ubuntu-latest
-    timeout-minutes: 110
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
-        with:
-          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
-        with:
-          gradle-version: '8.14.3'
-      - name: Kotlin's packages, from the mirror and checked
-        run: tools/rewrite/maven.sh || echo "::warning::the mirror did not give them all, so Gradle asks Maven Central"
-      - name: Install the pinned toolchain and cargo-ndk
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          until rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
-          cd rust && cargo install cargo-ndk --version 4.1.2 --locked
-      - name: Two APKs under the app's own id and key that differ in their version alone
-        shell: bash
-        working-directory: rust/crates/neue-android
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/own"
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          # The old key's certificate, which rust-release.yml holds what it builds to.
-          expected=$(sed -nE "s/.*SHA-256 digest: ([0-9a-f]{64}).*/\1/p" "$GITHUB_WORKSPACE/.github/workflows/rust-release.yml")
-          test -n "$expected"
-          for version in "$OWN_OLD" "$OWN_NEW"; do
-            "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk readyToSign -PneueTakesOver="$version"
-            rm -rf apk/build/outputs/apk/takesOver
-            gradle -p apk assembleTakesOver -PneueTakesOver="$version" --console=plain 2>&1 | tee build.log
-            grep -q 'BUILD SUCCESSFUL' build.log
-            cp apk/build/outputs/apk/takesOver/*.apk "$RUNNER_TEMP/own/$version.apk"
-            "$tools/aapt2" dump badging "$RUNNER_TEMP/own/$version.apk" > badging.txt
-            grep "^package: name='com.kaiharimoto.mastertool' .*versionName='$version'" badging.txt
-            "$tools/apksigner" verify --print-certs "$RUNNER_TEMP/own/$version.apk" | grep "$expected" > /dev/null
-          done
-      - name: The newer one signed with a key made here, that nobody keeps
-        shell: bash
-        run: |
-          set -euo pipefail
-          keytool -genkeypair -keystore "$RUNNER_TEMP/nobody.p12" -storetype PKCS12 -storepass made-up -alias nobody -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Nobody'
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/nobody.p12" --ks-pass pass:made-up --ks-key-alias nobody \
-            --out "$RUNNER_TEMP/own/other.apk" "$RUNNER_TEMP/own/$OWN_NEW.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/own/other.apk"
-          rm -f "$RUNNER_TEMP"/own/*.idsig
-          ls -l "$RUNNER_TEMP/own"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: own-apks
-          path: ${{ runner.temp }}/own
-          # Two are signed with the app's own key: no longer than the walk needs them.
-          retention-days: 1
-
-  android-own:
-    name: The app updating itself (Android ${{ matrix.api }}, ${{ matrix.profile }}${{ matrix.plant && format(', mistake {0}', matrix.plant) }})
-    needs: android-own-apks
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { api: 34, profile: pixel_7 }
-          - { api: 34, profile: pixel_tablet }
-          - { api: 36, profile: pixel_7 }
-          - { api: 36, profile: pixel_tablet }
-          # Each is made once, and the walk has to find it.
-          - { api: 34, profile: pixel_7, plant: 1 }
-          - { api: 34, profile: pixel_7, plant: 2 }
-          - { api: 34, profile: pixel_7, plant: 3 }
-          - { api: 34, profile: pixel_7, plant: 4 }
-          - { api: 34, profile: pixel_7, plant: 5 }
-          - { api: 34, profile: pixel_7, plant: 6 }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: own-apks
-          path: own
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Offered, fetched, allowed, installed and opened
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ matrix.api }}
-          target: google_apis
-          arch: x86_64
-          profile: ${{ matrix.profile }}
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 -B tools/release/update-on-android.py walked --old "own/$OWN_OLD.apk" --new "own/$OWN_NEW.apk" --other own/other.apk ${{ matrix.plant && format('--plant {0}', matrix.plant) }}
-      - if: always()
-        run: cat walked/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      # What it said and its pictures: all of it made up.
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: own-walked-${{ matrix.api }}-${{ matrix.profile }}-${{ matrix.plant || 'whole' }}
-          path: walked
-          if-no-files-found: warn
-          retention-days: 7

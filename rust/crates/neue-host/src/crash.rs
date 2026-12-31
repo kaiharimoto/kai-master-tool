@@ -17,7 +17,6 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::crash::CrashEntry;
-use neue_core::crash::crash_again;
 use neue_core::crash::crash_entry::{self, crash_fingerprint, crash_journal};
 use neue_core::files::key_scrub;
 use neue_core::kotlin;
@@ -250,18 +249,6 @@ pub fn leave(root: &DataRoot, system: &str, trace: &str) {
     let _ = root.write(CRASH_FILE, kept(system, trace).as_bytes());
 }
 
-/// What the person is told as the app starts after the run `last`, where its crash is one that keeps coming back ([`crash_again::again`]).
-/// `zone` is how far a moment there is ahead of UTC.
-pub fn again(root: &DataRoot, last: &crash_journal::LastRun, zone: fn(i64) -> i64) -> Option<String> {
-    let of = crash_again::again(&entries(root), &last.session)?;
-    Some(format!(
-        "Neue has closed by itself {} times since {}, the same way each time. Settings \u{203a} App & support \u{203a} Diagnostics & performance saves a file that can be sent.",
-        of.times,
-        // To the minute.
-        log::stamp(of.since + zone(of.since)).get(..16).unwrap_or_default()
-    ))
-}
-
 /// The trace the last launch left, if it crashed, kept under its other name from now on (`Main.kt`'s `previousCrash`).
 pub fn previous(root: &DataRoot) -> Option<String> {
     let bytes = root.read(CRASH_FILE).ok()?;
@@ -291,7 +278,7 @@ pub fn note(trace: &str) -> Note {
         "Neue closed after an error last time: {headline}. The trace is in last-crash.txt and the crash journal."
     );
     let report = crash_report::named(trace);
-    Note::new(said).lasting(20_000).staying().with("Copy report", move |app| {
+    Note::new(said).lasting(20_000).with("Copy report", move |app| {
         app.asked.push(Ask::Copy { text: report.clone(), said: String::new() });
     })
 }
@@ -380,7 +367,6 @@ mod tests {
     //! environment, 200 kept.
 
     use super::*;
-    use crate::quick::quick;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::time::Instant;
@@ -440,29 +426,26 @@ mod tests {
 
     #[test]
     fn a_scene_that_hangs_or_throws_never_costs_the_entry() {
-        quick(Duration::from_secs(3), || {
-            let (_dir, root) = root();
-            let scene = CrashScene {
-                page: Arc::new(|| {
-                    thread::sleep(Duration::from_secs(5));
-                    "never".to_string()
-                }),
-                running: Arc::new(|| panic!("broken")),
-            };
-            let began = Instant::now();
-            caught(&root, &boom(), "1.2.16", "sys", "", &[], &scene);
-            let took = began.elapsed();
-            let all = entries(&root);
-            let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
-            assert_eq!(e.page, "");
-            assert!(e.running.is_empty());
-            // And a scene that only panics: its words are lost, the entry is not.
-            let (_dir, other) = super::tests::root();
-            let broken = CrashScene { page: Arc::new(|| panic!("broken")), running: Arc::new(Vec::new) };
-            caught(&other, &boom(), "1.2.16", "sys", "", &[], &broken);
-            assert_eq!(entries(&other).len(), 1);
-            took
-        });
+        let (_dir, root) = root();
+        let scene = CrashScene {
+            page: Arc::new(|| {
+                thread::sleep(Duration::from_secs(5));
+                "never".to_string()
+            }),
+            running: Arc::new(|| panic!("broken")),
+        };
+        let began = Instant::now();
+        caught(&root, &boom(), "1.2.16", "sys", "", &[], &scene);
+        assert!(began.elapsed() < Duration::from_secs(3), "the handler waited on the scene");
+        let all = entries(&root);
+        let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+        assert_eq!(e.page, "");
+        assert!(e.running.is_empty());
+        // And a scene that only panics: its words are lost, the entry is not.
+        let (_dir, other) = super::tests::root();
+        let broken = CrashScene { page: Arc::new(|| panic!("broken")), running: Arc::new(Vec::new) };
+        caught(&other, &boom(), "1.2.16", "sys", "", &[], &broken);
+        assert_eq!(entries(&other).len(), 1);
     }
 
     #[test]
@@ -597,24 +580,6 @@ mod tests {
 
     /// Any moment, in whole seconds as a log's stamps are.
     const DAY: i64 = 1_790_000_000_000;
-
-    /// Improvement 24: the third end of a kind in a day is told of as the app starts after it, and not as it starts after a close.
-    #[test]
-    fn an_end_that_keeps_coming_is_told_of_at_the_third() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-        let said = [1, 2, 3].map(|n| {
-            let session = format!("2026-12-07 0{n}:00:00");
-            let last = crash_journal::LastRun { session, closed: false, lines: Vec::new() };
-            at_launch(&root, Some(&last), "0.0.0", "a test", &[]);
-            again(&root, &last, |_| 0)
-        });
-        assert!(said[0].is_none() && said[1].is_none(), "{said:?}");
-        assert!(said[2].as_ref().is_some_and(|said| said.contains("closed by itself 3 times since 2")), "{said:?}");
-        let closed = crash_journal::LastRun { session: "2026-12-07 04:00:00".into(), closed: true, lines: Vec::new() };
-        at_launch(&root, Some(&closed), "0.0.0", "a test", &[]);
-        assert_eq!(again(&root, &closed, |_| 0), None);
-    }
 
     #[test]
     fn two_runs_that_each_crashed_as_they_started_bring_the_report_and_nothing_less_does() {

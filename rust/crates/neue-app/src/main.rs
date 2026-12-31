@@ -857,18 +857,6 @@ impl App {
     }
 }
 
-/// The system's own dialogs, whose ends are told to `answers`, and what puts a newer version over this app, where it is an installed one on
-/// its `own` data.
-fn the_system(app: &mut neue_pages::shell::App, own: bool, answers: EventLoopProxy<AppEvent>) -> system::Desk {
-    let launch = app.folder.clone().filter(|_| own).map(launch::Launches::new).filter(launch::Launches::updates_itself);
-    updates::goes_over(app, launch.is_some());
-    let desk = system::Desk::new(move |answer| {
-        // The window may have closed; then there is no one to tell.
-        let _ = answers.send_event(AppEvent::Answered(answer));
-    });
-    desk.updated_by(launch)
-}
-
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(
     source: builder::Source,
@@ -904,8 +892,11 @@ fn hosted(
     });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
     host.last = last_resort::last();
-    let desk = the_system(&mut host.app, own, proxy.clone());
-    host.set_system(Box::new(desk));
+    let answers = proxy.clone();
+    host.set_system(Box::new(system::Desk::new(move |answer| {
+        // The window may have closed; then there is no one to tell.
+        let _ = answers.send_event(AppEvent::Answered(answer));
+    })));
     host.app.version = VERSION.to_string();
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();

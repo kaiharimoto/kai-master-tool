@@ -41,7 +41,7 @@ if (-not $Told) {
     $words = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Told', "`"$file`""
     $run = Start-Process powershell.exe -Credential $who -LoadUserProfile -WorkingDirectory $work -ArgumentList $words -PassThru
     [void]$run.Handle
-    $end = (Get-Date).AddMinutes($Minutes); $read = 0; $gone = $false
+    $end = (Get-Date).AddMinutes($Minutes); $read = 0
     while ($true) {
         $over = Test-Path $ended
         $stream = [IO.File]::Open($said, 'Open', 'Read', 'ReadWrite,Delete')
@@ -50,9 +50,7 @@ if (-not $Told) {
         $read = $stream.Length; $stream.Dispose()
         if ($lines) { Write-Host -NoNewline $lines }
         if ($over) { break }
-        # Its last word is written before it ends, so one that is gone without it was ended by another: seen gone here, looked for once more.
-        if ($gone) { Write-Host "the account's own shell ended with $($run.ExitCode), before its script did"; break }
-        $gone = $run.HasExited
+        if ($run.HasExited -and $run.ExitCode -ne 0) { Write-Host "the account's own shell ended with $($run.ExitCode)"; break }
         if ((Get-Date) -gt $end) { Write-Host "it did not end in $Minutes minutes"; break }
         Start-Sleep 2
     }

@@ -1,6 +1,6 @@
 # Present
 
-Paths are under `rust/crates/`. Recording, and why it is made as it is: `docs/present/RECORDING.md`.
+Paths are under `rust/crates/`. Recording: `docs/present/RECORDING.md`.
 
 **What it does.** A deck profile as slides: made by hand, by modules from the app's data, or by Ai; shown on one screen or two; handed out as a
 PDF, pictures or an offline page; recorded with a camera and made into a video.
@@ -17,9 +17,7 @@ PDF, pictures or an offline page; recorded with a camera and made into a video.
 | `neue-pages/src/present/holder.rs` | What is open, over the app's life |
 | `neue-pages/src/present/paint/` | **One way of drawing a slide**, for the editor, the show and every export |
 | `neue-pages/src/pages/present/` | The page and its editor |
-| `neue-pages/src/present/takes.rs`, `neue-core/src/present/record/` | A take under way and those kept; what is written down of it, and what a take in the list says of itself |
-| `neue-pages/src/pages/present/recording.rs`, `devices.rs`, `taken.rs` | The bar over a show, for desk and phone and for the presenter's own window; the devices' dialog; the takes' |
-| `neue-takes/src/camera.rs`, `microphone.rs`, `video.rs` | The camera and the microphone as they record, and the video. `program.rs` runs FFmpeg for a desk; `phone.rs` with `TakeCamera.java`, `TakeMicrophone.java` and `TakeVideo.java` is Android's |
+| `neue-pages/src/present/takes.rs`, `neue-takes/` | A talk recorded; FFmpeg run beside the app |
 
 ## Add something to an element
 
@@ -34,17 +32,6 @@ PDF, pictures or an offline page; recorded with a camera and made into a video.
 
 A function in `modules/mod.rs` that makes elements from plain data. Each has an id made of its slide's and a slot, so that a refresh finds
 what it made and leaves what a hand changed. What it needs of the app is gathered in `neue-pages/src/present/module_data.rs`.
-
-## Add something to a show or to a take
-
-1. A key while presenting lives in `DeskScope::Presenting` ([add a key](builder.md#add-a-key)); none of a show's has a palette row. What it does: `run` in `pages/present/show.rs`, and for a take in `recording.rs`.
-2. A word in the bar: `bar` and `chose` in `recording.rs`. The bar stands on an upright phone too, where one more word
-   does not fit in its line: let the words go on below. What a click, a
-   right-click and a held finger do on the bar's light is a row of `neue-core/src/input/present_input.rs`.
-3. What a take has to remember is an event in `neue-core/src/present/record/take.rs`, written by `take_log.rs`. An older app passes over a
-   kind it does not know, so the video must still make sense there.
-4. A device is made up in tests: `neue-pages/tests/common/takes.rs`. Try it: `--test present_takes`. The pictures are in `fixtures/ui/takes/`, not in
-   `present/`, held by `--test present_takes_shots`; a state is a word of `--present-record=`, read by `take` in `tests/common/present.rs`.
 
 ## What breaks when done wrong
 

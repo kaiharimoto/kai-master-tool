@@ -172,13 +172,11 @@ fn a_run_in_another_order_is_that_order_s_with_any_number_of_workers() {
     is(&run(crew(7), Rc::new(Backwards)), &alone, "nobody can make it: it is the asking thread's");
 }
 
-/// Stopped, what was mapped is kept and what was not begun is left out; and it stops within a moment. The workers go on while the
-/// thread that is to tell them waits for its turn on a busy computer, and have a hand more by then. So it is stopped again, five
-/// times at most, and what is too much every time is the run's doing.
+/// Stopped, what was mapped is kept and what was not begun is left out; and it stops within a moment.
 #[test]
 fn a_stop_reaches_every_worker_between_two_moves() {
     let (deck, kit) = (deck(), bench::kit());
-    let stopped = |workers: usize| {
+    for workers in WORKERS {
         let (asked, begun) = (Rc::new(Cell::new(false)), Cell::new(Instant::now()));
         let stop: Rc<dyn Fn() -> bool> = {
             let asked = asked.clone();
@@ -192,15 +190,8 @@ fn a_stop_reaches_every_worker_between_two_moves() {
             }
         };
         let (run, _) = mapper::run_telling(&setup, &kit, &BoardLibrary::default(), &stop, 5, &mut far).expect("a run");
-        assert!(run.parts.len() >= 3, "{workers}: {} kept", run.parts.len());
-        (begun.get().elapsed(), run.parts.len())
-    };
-    for workers in WORKERS {
-        let mut tries = Vec::new();
-        while !tries.last().is_some_and(|(took, kept)| *took < Duration::from_secs(1) && *kept <= 3 + workers) {
-            assert!(tries.len() < 5, "{workers} workers, not once in {}: {tries:?}", tries.len());
-            tries.push(stopped(workers));
-        }
+        assert!(begun.get().elapsed() < Duration::from_secs(1), "{workers}: {:?}", begun.get().elapsed());
+        assert!((3..3 + workers + 1).contains(&run.parts.len()), "{workers}: {} kept", run.parts.len());
     }
 }
 

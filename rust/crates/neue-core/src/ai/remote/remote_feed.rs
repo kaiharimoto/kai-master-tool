@@ -5,6 +5,7 @@
 //! Parity lane: `remote-feed`.
 
 use crate::ai::crew::schedules::{self, Schedule};
+use crate::ai::questions::tray;
 use crate::ai::swarm::swarm_feed::SwarmFeed;
 use crate::ai::take;
 use crate::kotlin;
@@ -126,6 +127,27 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
+    /// A question of the tray (IMPROVEMENTS 126), as the phone is shown it: Rust's own. The run does not wait for it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Ask {
+        /// Its deck.
+        "deck" => pub deck: String,
+        /// What that is called.
+        "deckName" => pub deck_name: String,
+        /// The question whole, which the phone works the print out from; none for one too long to show whole.
+        "question" => pub question: Option<tray::Question> = None,
+        /// The change as the desk reads it out of the question's data; empty where it makes none.
+        "change" => pub change: String = String::new(),
+        /// The earlier ones it is like, each in a line with what the person said.
+        "earlier" => pub earlier: Vec<String> = Vec::new(),
+        /// What it asks, cut, where it is too long.
+        "title" => pub title: String = String::new(),
+        /// Too long to show whole.
+        "tooLong" => pub too_long: bool = false,
+    }
+}
+
+kotlinx_class! {
     /// `RemoteFeed`.
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct RemoteFeed {
@@ -147,6 +169,8 @@ kotlinx_class! {
         "deckName" => pub deck_name: String = String::new(),
         /// Heavy Swarm, bounded on its own; none while it is off.
         "swarm" => pub swarm: Option<SwarmFeed> = None,
+        /// The tray's questions.
+        "asks" => pub asks: Vec<Ask> = Vec::new(),
     }
 }
 
@@ -174,6 +198,28 @@ fn question(q: &Question) -> Question {
         print: String::new(),
         too_long: true,
         ..q.clone()
+    }
+}
+
+fn ask(a: &Ask) -> Ask {
+    let Some(q) = &a.question else { return a.clone() };
+    let points = q.pro.iter().chain(&q.con).flat_map(|p| [p.text.as_str(), &p.from]);
+    let its = [a.deck_name.as_str(), &a.change, &q.claim, &q.why, &q.changes, &q.unlike].into_iter();
+    // The change as data is signed with the rest and has to come with it, so it counts as the words do.
+    let data = q.does.iter().flat_map(|d| [d.data.as_str(), &d.was, &d.key, &d.of]);
+    let events = q.events.iter().map(|e| e.words.as_str());
+    let more = q.outside.iter().chain(&a.earlier).map(String::as_str).chain(data).chain(events);
+    if whole(&its.chain(points).chain(more).collect::<Vec<_>>()) {
+        return a.clone();
+    }
+    Ask {
+        deck: a.deck.clone(),
+        deck_name: take(&a.deck_name, 80),
+        question: None,
+        change: String::new(),
+        earlier: Vec::new(),
+        title: take(&q.claim, 160),
+        too_long: true,
     }
 }
 
@@ -213,6 +259,7 @@ impl RemoteFeed {
             questions: self.questions.iter().take(most).map(question).collect(),
             schedules: self.schedules.iter().take(most).map(schedule).collect(),
             reviews: self.reviews.iter().take(most).map(change).collect(),
+            asks: self.asks.iter().take(most).map(ask).collect(),
             ..self.clone()
         }
     }

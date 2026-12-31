@@ -15,13 +15,13 @@ use super::app::App;
 use super::menu::{Menu, Row};
 use super::meter;
 use super::page::{Page, PageId};
-use super::palette::{ASKS_WHERE, Command, SETS};
+use super::palette::Command;
 use super::rail::turns;
 use crate::ai::hands;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::{lists, offline, reader, rules, sets, updates};
+use crate::{lists, nights, offline, reader, rules, sets, tray, updates};
 use neue_core::ai::chat::{MODE_PRINCIPLES, MODE_REFACTOR, MODE_WRITE};
 
 /// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
@@ -158,24 +158,21 @@ fn rest(app: &App) -> Vec<Command> {
         act("Deck", "New deck", DeskAction::NewDeck),
         act("Deck", "Import a .ydk or .ydkx", DeskAction::Import),
         act("Deck", "Export", DeskAction::Export),
-        writes("Export as a .ydk file", Format::Ydk).kais(ASKS_WHERE),
-        writes("Export as a .ydkx file, with groups", Format::Ydkx).kais(ASKS_WHERE),
+        writes("Export as a .ydk file", Format::Ydk),
+        writes("Export as a .ydkx file, with groups", Format::Ydkx),
         writes("Copy the YDKe code", Format::Ydke),
         writes("Copy the decklist as text", Format::Text),
         Command::new("Deck", "Read this deck's guide", |app: &mut App| reader::page::open(app, None)).also(GUIDE),
         writes("Show the deck as a QR code to scan", Format::Qr),
         Command::new("Deck", hide(settings.extra_visible, "extra"), |app: &mut App| {
             app.update_settings(|s| s.extra_visible = !s.extra_visible);
-        })
-        .kais(SETS),
+        }),
         Command::new("Deck", hide(settings.side_visible, "side"), |app: &mut App| {
             app.update_settings(|s| s.side_visible = !s.side_visible);
-        })
-        .kais(SETS),
+        }),
         Command::new("Deck", if state.prefs.foil { "Foil off" } else { "Foil on" }, |app: &mut App| {
             app.builder.prefs.foil = !app.builder.prefs.foil;
-        })
-        .kais(SETS),
+        }),
         act("Deck", "Undo", DeskAction::Undo),
         act("Deck", "Redo", DeskAction::Redo),
         act("Deck", "Legality", DeskAction::Issues).also(LEGALITY),
@@ -185,8 +182,7 @@ fn rest(app: &App) -> Vec<Command> {
             "App",
             if settings.auto_zen { "Zen by itself: off" } else { "Zen by itself: on" },
             |app: &mut App| app.update_settings(|s| s.auto_zen = !s.auto_zen),
-        )
-        .kais(SETS),
+        ),
         act("Card", "Next artwork", DeskAction::NextArt),
         act("Cards", "Advanced search", DeskAction::AdvancedSearch),
         act("Cards", "Put the card on the list, or take it off", DeskAction::ListCard),
@@ -207,7 +203,7 @@ fn rest(app: &App) -> Vec<Command> {
             PlayChoice::Genesys => GENESYS,
         };
         let label = format!("Play {}", choice.label());
-        Command::new("Deck", label, move |app: &mut App| rules::play(app, choice)).also(words).kais(SETS)
+        Command::new("Deck", label, move |app: &mut App| rules::play(app, choice)).also(words)
     }));
     let paper = settings.theme == NeueTheme::Paper;
     rows.extend([
@@ -236,6 +232,10 @@ fn rest(app: &App) -> Vec<Command> {
     rows.push(Command::new("App", "Refresh the card pool", |app: &mut App| offline::update(app)));
     if !touch {
         rows.extend(seminars(app));
+    }
+    if hands::enabled(app) {
+        rows.push(Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS));
+        rows.push(Command::new("Ai", nights::dialog::TITLE, nights::dialog::open).also(nights::dialog::WORDS));
     }
     rows
 }
@@ -269,6 +269,10 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
         let name = app.assistant().to_string();
         rows.push(Row::new("ai", name.clone(), |app: &mut App| hands::set_open(app, true)).hint("Your assistant"));
         rows.push(Row::new("ai-brain", format!("Look into {name}"), hands::look_into).hint("What it knows"));
+        let waits = tray::dialog::line(app).unwrap_or_else(|| "What you answered".to_string());
+        rows.push(Row::new("ai-tray", tray::dialog::TITLE, tray::dialog::open).hint(waits));
+        let new = if nights::waits(app) { "Not read yet" } else { "What Ai\u{2019}s work came to" };
+        rows.push(Row::new("ai-nights", nights::dialog::TITLE, nights::dialog::open).hint(new));
         rows.push(Row::new("ai-scores", format!("{name}'s test scores"), hands::open_scores).hint("Known answers"));
     }
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));

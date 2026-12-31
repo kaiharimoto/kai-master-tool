@@ -152,8 +152,6 @@ class Emulator(Phone):
     tags = ("NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueBack NeueSave NeuePanic NeueCrash "
             "NeueAsk NeueNet NeueScan NeueScreen NeueAi").split()
 
-    # The form the page had when a finger last met it.
-    pressed_as = ""
     # What the walks change of the system's, put back as it was at the end.
     changed = (("secure", "show_ime_with_hard_keyboard"), ("global", "hide_error_dialogs"), ("system", "accelerometer_rotation"),
                ("system", "user_rotation"), ("system", "screen_off_timeout"))
@@ -285,31 +283,14 @@ class Emulator(Phone):
     def wait(self, seconds):
         time.sleep(seconds)
 
-    def turned_whole(self):
-        """Android lays its picture of the old screen over the page as it turns, and drops a finger that meets it: the first one after a
-        turn waits until that is gone, as walk.sh's does."""
-        form, end = self.page()["form"], time.time() + 15
-        if form == self.pressed_as:
-            return
-        while time.time() < end:
-            layers = self.shell("dumpsys SurfaceFlinger --list 2> /dev/null")
-            if layers.strip() and "RotationLayer" not in layers:
-                break
-            time.sleep(0.3)
-        time.sleep(0.5)
-        self.pressed_as = form
-
     def press(self, x, y):
-        self.turned_whole()
         self.shell(f"input tap {x} {y}")
 
     def double(self, x, y):
-        self.turned_whole()
         # The second begun before the first is done: on Android 11 and before, each takes a third of a second to begin at all.
         self.shell(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
 
     def swipe(self, x, y, to_x, to_y, ms=350):
-        self.turned_whole()
         self.shell(f"input swipe {x} {y} {to_x} {to_y} {ms}")
 
     def types(self, words):
@@ -324,16 +305,8 @@ class Emulator(Phone):
     def back(self):
         self.shell("input keyevent KEYCODE_BACK")
 
-    def home(self, swiped=False):
-        """Put away, until the app has kept what it keeps then: on a slow emulator Android told it of that after four seconds and
-        more, and its files were read before (run 52732753587). Swiped away, it is ended the first moment Android would."""
-        since = self.mark()
-        ends = f"; for one in $(seq 40); do pidof {self.pkg} > /dev/null || break; am kill --user 0 {self.pkg}; done"
-        self.shell("input keyevent KEYCODE_HOME" + (ends if swiped else ""))
-        if not self.says("NeueLife", r"^out of sight: ", since, 60):
-            raise Gone("a minute after it was put away the app has not said that it was")
-        if not self.says("NeueLife", r"^out of sight: all is kept", since, 0.1):
-            raise Gone("Android was not kept waiting until all was kept")
+    def home(self):
+        self.shell("input keyevent KEYCODE_HOME")
 
     def met(self, since):
         """The name of what the app says was pressed last since then, as soon as it says so."""
@@ -468,8 +441,6 @@ class Emulator(Phone):
 class StandIn(Phone):
     """The app over a folder on this computer, drawn on the processor."""
 
-    pkg = "stand_in"
-
     def __init__(self, out, _):
         self.out, self.folder, self.model = out, tempfile.mkdtemp(prefix="neue-day-"), f"http://127.0.0.1:{PORT}/v1"
         self.size, self.app = (1080, 2201), None
@@ -528,9 +499,7 @@ class StandIn(Phone):
         """Nothing more to keep: what it said is in neue.txt already."""
 
     def wait(self, seconds):
-        # Ended, it has nothing that time goes by for.
-        if self.app.poll() is None:
-            self.does(f"wait {int(seconds * 1000)}")
+        self.does(f"wait {int(seconds * 1000)}")
 
     def press(self, x, y):
         self.does(f"at down {x} {y}")
@@ -561,10 +530,8 @@ class StandIn(Phone):
     def back(self):
         self.does("back")
 
-    def home(self, swiped=False):
+    def home(self):
         self.does("home")
-        if swiped:
-            self.ended()
 
     def in_front(self):
         return True
@@ -897,10 +864,7 @@ class Day:
         lying = phone.page()["form"]
         if lying != "phone lying down":
             self.note(f"- round {n}: Android's own words on the turn: {phone.way()}")
-        # A whole card, or more than half of one: on the strip left of a row that is scrolled away a finger drawn is a press, and opens the
-        # card (the same run).
-        whole = [name for name, (l, t, r, b) in phone.page()["boxes"].items() if name.startswith("card:pool:") and b - t > r - l]
-        pool = min(whole, default="card:main:0")
+        pool = next((name for name in sorted(phone.page()["boxes"]) if name.startswith("card:pool:")), "card:main:0")
         # From its middle: a finger that begins at the foot of the screen is Android's own, and puts the app away.
         l, t, r, b = phone.named(pool)
         phone.swipe((l + r) // 2, (t + b) // 2, (l + r) // 2, t - (b - t) // 2)
@@ -989,8 +953,7 @@ class Day:
         phone.tap("ai:box")
         phone.types(half)
         phone.wait(1)
-        # In the first of them it is ended at once, as Android ends one swiped away from the recent apps (B1435).
-        phone.home(swiped=ends == "new")
+        phone.home()
         self.away += 1
         phone.wait(4)
         unsent = (phone.file("ai/run/unsent.json") or b"").decode("utf-8", "replace")

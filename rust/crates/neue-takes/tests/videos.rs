@@ -2,9 +2,6 @@
 //! one that hangs, ends early or refuses. `FFmpeg` itself is asked in `by_hand.rs`.
 #![cfg(unix)]
 
-#[path = "../../neue-sound/tests/common/quick.rs"]
-mod quick;
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
@@ -19,7 +16,6 @@ use neue_takes::program::Program;
 use neue_takes::sound::Writer;
 use neue_takes::store::Store;
 use neue_takes::video::{Shape, Video};
-use quick::quick;
 
 const SHAPE: Shape = Shape { size: (4, 2), fps: 30, frames: 3 };
 
@@ -112,23 +108,21 @@ fn a_program_that_ends_early_says_why_and_one_that_hangs_is_not_waited_for() {
     video.picture(&picture(), &|| true).expect("taken");
     assert_eq!(video.finish(&|| true), Err("it ended".into()));
     // Stopped, while it takes nothing and while it never ends.
-    quick(Duration::from_secs(5), || {
-        let ours = program(dir.path(), "exec sleep 60");
-        let wanted = Arc::new(AtomicBool::new(true));
-        let mut video = Box::new(ours.write_video(&to, "libvpx-vp9", &SHAPE, None).expect("begun"));
-        let own = Arc::clone(&wanted);
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(200));
-            own.store(false, Ordering::SeqCst);
-        });
-        let (began, large) = (Instant::now(), Arc::new(vec![0; 1 << 20]));
-        let wants = || wanted.load(Ordering::SeqCst);
-        while video.picture(&large, &wants).is_ok() {
-            assert!(began.elapsed() < Duration::from_secs(10));
-        }
-        assert_eq!(video.finish(&wants), Err("It is no longer wanted.".into()));
-        began.elapsed()
+    let ours = program(dir.path(), "exec sleep 60");
+    let wanted = Arc::new(AtomicBool::new(true));
+    let mut video = Box::new(ours.write_video(&to, "libvpx-vp9", &SHAPE, None).expect("begun"));
+    let own = Arc::clone(&wanted);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        own.store(false, Ordering::SeqCst);
     });
+    let (began, large) = (Instant::now(), Arc::new(vec![0; 1 << 20]));
+    let wants = || wanted.load(Ordering::SeqCst);
+    while video.picture(&large, &wants).is_ok() {
+        assert!(began.elapsed() < Duration::from_secs(10));
+    }
+    assert_eq!(video.finish(&wants), Err("It is no longer wanted.".into()));
+    assert!(began.elapsed() < Duration::from_secs(5));
 }
 
 #[test]

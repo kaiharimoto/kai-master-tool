@@ -158,11 +158,9 @@ mod aloud {
         // Far more than a pipe holds, to a program that reads it all and one that reads none of it.
         let long = "words ".repeat(100_000);
         for program in ["cat", "true"] {
-            quick(Duration::from_secs(5), || {
-                let begun = Instant::now();
-                by(program, &[]).speak(&long, 1.0, &|| true);
-                begun.elapsed()
-            });
+            let begun = Instant::now();
+            by(program, &[]).speak(&long, 1.0, &|| true);
+            assert!(begun.elapsed() < Duration::from_secs(5), "{program}");
         }
         by("a-program-nobody-has", &[]).speak("x", 1.0, &|| true);
         Aloud::by(None).speak("x", 1.0, &|| true);

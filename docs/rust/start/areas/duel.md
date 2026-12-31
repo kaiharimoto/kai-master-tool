@@ -21,24 +21,18 @@ what a deck can end on.
 | `neue-pages/src/pages/duel/mod.rs`, `around.rs`, `bar.rs` | The page; what stands round the table; the row over it with its menus |
 | `neue-pages/src/pages/duel/hands.rs`, `table.rs`, `wiring.rs` | The one place the table hears a press; the table drawn; its keys |
 
-**Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`; at a table of
-two devices always one's own; for whoever watches Ai against Ai both, and in a room of the Lounge what they chose to see of what they were sent.
-`Duels::swap` sits the person at the other seat, but not at a table of two devices, nor where Ai plays that seat.
+**Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`, and at a table of
+two devices always one's own. `Duels::swap` sits the person at the other seat.
 
 ## Add something a player does to a card
 
 1. `neue-core/src/duel/verbs.rs`: the verb in `DuelVerb`, its words, where it is offered (`offered`), and the ordinary `DuelAction`s it makes.
    If those cannot say it, a new action in `action.rs` and what it does in `rules.rs`.
-2. Its letter in `text/letters.rs`: that is both its key and its typed form. Its words in `VERBS`, `text/command.rs`; what else it takes on the
-   line in `text/reader.rs`.
+2. Its letter in `text/letters.rs`: that is both its key and its typed form. Its reading in `text/reader.rs`.
 3. Its key's row in `neue-core/src/input/desk_shortcuts.rs` and what the row does in `pages/duel/wiring.rs`.
 4. `text/coverage.rs`: everything a mouse does at the table has words that do it. The lane `duel-vocabulary` holds the letters, the keys and
    the typed forms together.
-5. The right-click and the inspector take it from `offered` by themselves, and Ai's `duel_act` takes the typed line. **These have lists of their
-   own, and pass a new verb by without a word**: a card nobody was shown (`BLIND` in `text/reader.rs`, `blind_verbs` in `selection.rs`: only a verb
-   that need not know what the card is, or its refusal tells it), several cards at once (`SEVERAL` and `MANY`, in the same two), the
-   words the line offers to finish as they are typed (`VERBS` in `text/complete.rs`), and what Ai is told it may do now (`HAND`, `FIELD`, `PILE`,
-   `EXTRA` and `THEIRS` in `duel/ai/duel_moves.rs`).
+5. The right-click, the inspector and Ai's `duel_act` take it from the list by themselves.
 
 ## Add to what an effect can do
 

@@ -7,8 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::ai::course::course;
-use neue_host::system::{Answer, Installs, Opens, Pasted, Saves, System, is_page};
-use neue_host::{Host, Leaves, builder, seed};
+use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
+use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
@@ -30,8 +30,6 @@ struct Asked {
     clipboard: Option<Result<Option<Pasted>, String>>,
     words: Option<Result<Option<String>, String>>,
     refuses: bool,
-    /// An installer is put over the app by a script.
-    by_itself: bool,
     shown: usize,
 }
 
@@ -71,12 +69,11 @@ impl System for Toy {
         asked.said.push(format!("browse {url}"));
         if asked.refuses { Err("there is no browser".into()) } else { Ok(()) }
     }
-    fn install(&mut self, file: &Path) -> Result<Installs, String> {
+    fn install(&mut self, file: &Path) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
         let name = file.file_name().expect("a file").to_string_lossy().into_owned();
         asked.said.push(format!("install {name}"));
-        let does = if asked.by_itself { Installs::ByItself } else { Installs::ByHand };
-        if asked.refuses { Err("there is no installer".into()) } else { Ok(does) }
+        if asked.refuses { Err("there is no installer".into()) } else { Ok(()) }
     }
     fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String> {
         let page = folder.read(file).map_err(|why| why.to_string())?;
@@ -796,25 +793,4 @@ fn a_picture_missed_off_the_screen_is_asked_for_again_once_its_card_is_back() {
     host.set_focused(true);
     let next = host.tick().map(|at| at.saturating_duration_since(std::time::Instant::now()).as_secs());
     assert!(next.is_some_and(|s| (55..=60).contains(&s)), "{next:?}");
-}
-
-/// A person's Update: one a script puts over the app closes it, as Kotlin does, with everything kept; one the person goes on in does not.
-#[test]
-fn an_update_that_goes_by_itself_closes_the_app_and_one_by_hand_says_what_to_do() {
-    let (mut host, asked) = scene();
-    let dir = tempfile::tempdir().expect("a folder");
-    host.app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
-    let installer = || Ask::OpenInstaller("made-up-9.9.9.msi".into());
-    ask(&mut host, installer());
-    assert!(says(&mut host, "The installer is open. Close Neue, then go on in it."));
-    assert_eq!(host.leaving(), None, "the person closes it");
-    asked.borrow_mut().refuses = true;
-    ask(&mut host, installer());
-    assert!(says(&mut host, "Could not start the installer: there is no installer"));
-    assert_eq!(host.leaving(), None);
-    (asked.borrow_mut().refuses, asked.borrow_mut().by_itself) = (false, true);
-    ask(&mut host, installer());
-    assert!(!says(&mut host, "Close Neue"));
-    assert_eq!(host.leaving(), Some(Leaves::HandedOver));
-    assert_eq!(asked.borrow().said, ["install made-up-9.9.9.msi"; 3]);
 }

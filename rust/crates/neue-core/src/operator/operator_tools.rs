@@ -42,6 +42,8 @@ pub const DIGEST: &str = "desk_digest";
 pub const MEASURES: &str = "desk_measures";
 /// `FEEDBACK`.
 pub const FEEDBACK: &str = "desk_feedback";
+/// The morning report as the person reads it (IMPROVEMENTS 129).
+pub const REPORT: &str = "desk_report";
 /// `ACTION`.
 pub const ACTION: &str = "desk_action";
 /// `AI_TOOL`.
@@ -248,8 +250,19 @@ fn measures() -> ToolSpec {
 fn feedback() -> ToolSpec {
     reading(
         FEEDBACK,
-        "kai's one-tap feedback (AUTONOMY §3): good, not good or not now on a crew's write or a Heavy Swarm decision, the newest tap on each, with when and where it was given (the desk or a phone). Ground truth the loop is graded by: kai's alone, so nothing here writes it — read it, never tap it. With no tap for 7 days the loop is held to fixes and measurement (A14), as the digest says. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        "kai's one-tap feedback (AUTONOMY §3): good, not good or not now on a crew's write or a Heavy Swarm decision, the newest tap on each, with when and where it was given (the desk or a phone). Ground truth the loop is graded by: kai's alone, so nothing here writes it — read it, never tap it. With no tap for 7 days the digest says so, and nothing is held back for it: what kai undid, kept and answered is in desk_report, desk_decisions and the question tray. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
         schema(|b| {
+            b.integer("offset", "Where to continue, from the last page's footer.", false, Some(0), None);
+        }),
+    )
+}
+
+fn report() -> ToolSpec {
+    reading(
+        REPORT,
+        "The morning report, as the person reads it: how far each goal is, what Ai's runs changed, took back and dropped, what waits for the person, what is left, what it cost, and what is not known, over the time since the last one. Made by the app's code out of its own records at every end of a run and each morning, never by a model; each thing names the record it is out of. The first page is what the person has not read yet, else what they read last. Reading it here marks nothing as read and decides nothing. Pages at 15,000 characters: the end of a page says what is left and the offset that continues it.",
+        schema(|b| {
+            b.integer("back", "How many reports back from the first (default 0).", false, Some(0), Some(100));
             b.integer("offset", "Where to continue, from the last page's footer.", false, Some(0), None);
         }),
     )
@@ -302,16 +315,10 @@ fn prefs() -> ToolSpec {
     )
 }
 
-/// What Kotlin's `desk_action` does not say, for it cannot: the palette's commands that are no action are run by their words.
-pub const PALETTE: &str = " A command of the palette that has no such name is run by its words, e.g. Show frame times; words it does not have are answered with the nearest. Not run so: one that is an action, one that changes a setting (desk_set_prefs does that) and one that opens a file window.";
-
 fn action() -> ToolSpec {
     operating(
         ACTION,
-        &format!(
-            "{}{PALETTE}",
-            "Runs one of the app's actions by name, as kai pressing its key: the keyboard's whole table, the moves and answers that are kai's alone included (the duel table, Shootout, the World editor's Run). A move at the table is recorded as kai's, made by Claude. Refused: a World's Python, and Ai's own actions while a connection it would use is Codex. Names are DeskAction's, e.g. SAVE, GO_DUEL, DUEL_NEXT_PHASE."
-        ),
+        "Runs one of the app's actions by name, as kai pressing its key: the keyboard's whole table, the moves and answers that are kai's alone included (the duel table, Shootout, the World editor's Run). A move at the table is recorded as kai's, made by Claude. Refused: a World's Python, and Ai's own actions while a connection it would use is Codex. Names are DeskAction's, e.g. SAVE, GO_DUEL, DUEL_NEXT_PHASE.",
         schema(|b| {
             b.string("action", "DeskShortcuts action, DUEL_COMPANION, OPEN_GUIDE (builder deck), PHONE_OPEN, PHONE_ROTATE or PHONE_CLOSE. The phone window edits the live deck.", true);
             b.string("window", "desktop (default) or phone. Open with PHONE_OPEN first. Send window=phone on later actions, desk_tree and desk_screenshot.", false);
@@ -469,6 +476,7 @@ pub fn all() -> Vec<ToolSpec> {
         screenshot(),
         tree(),
         prefs(),
+        report(),
     ]
 }
 
