@@ -644,3 +644,97 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - It found one place about to go: *Paste* and *Add* on the wider phone were tapped 4 dp inside their upper edge. The words over them take three
   lines there too. Both are tapped in the middle now.
 - Walked in Chromium as both phones, with the page built from this tree: all of it held. Not walked in WebKit, which is not on this machine.
+
+# LATER 60: the Lounge's rooms through a crash (31 December). The form
+
+- **What is kept**: each room with a duel on, or between the games of a match, in a file of its own, `lounge/rooms/<room>.room`: the room (its
+  name, seats, score, who has watched), the names of who sits there, the match's decks, the duel's record as a replay has it, and whether its
+  result is written down. No token, no chat, nothing of Ai's talk. Sealed, with its key among the app's keys. A room without a duel is not kept.
+- **When**: after every change, by the writer that keeps the duel in play (`Saves`), away from the window: one at a time, the newest last. So a crash
+  loses the moves of the moment. A replay is kept before the room it came from is taken away.
+- **The key** is of one opening of the Lounge. Those of before stay beside it until every room found is written anew; closed, none is left.
+- **Whose**: this device's alone. `lounge/` is in no sync and no backup already. The copy made before the switch leaves the rooms out, the operator
+  opens none, and none is lent.
+- **Gone** with the duel: ended, put away, the room closed, the Lounge closed as a person closes it.
+- **At the next opening** of the Lounge, before anybody is let in: each room stands again, its players away and their seats held for fifteen
+  minutes. A friend's page knocks by itself; they type the passcode and come back to their seat by their token, which `members.json` knows by
+  its hash. A computer that sleeps meanwhile begins the fifteen anew for whoever is not back yet. The room's log says that the app was opened again and
+  when the duel was last kept, by the host's clock. A seat whose guest is known no more is empty.
+- **Ai at a seat** moves again only once somebody of the room is back: nothing is spent on an empty room.
+- **Not taken up**: a room last written over twelve hours ago, or whose duel does not fold. Its duel goes among the replays, its result, if it had
+  ended, among the records, and the person is told. A file that does not read is left as it is, and that is said.
+- **The rules** are `neue-core`'s (`duel/lounge/room_kept.rs`), tested without a file; the files are `neue-pages/src/lounge/host/kept.rs`.
+
+# The Lounge, in Rust alone (31 December). For reviewer C
+
+- **Nobody is kai who did not say so** (LATER 65): a new home has no name for its host, and the setup's Lounge step asks for one; whoever gave none is
+  "Host" in a list and "the host" in a sentence. A stored document without a name goes on as "kai". Everything a friend reads names the host.
+- `lounge_pins`' `a_page_that_is_not_let_in_asks_for_the_passcode_again` compares with Kotlin's own source: it reads our words with "kai" for "the host".
+- **An attack at a room's table** (LATER 38) offers what it comes to, as at one's own. Each side's box does its own life points and monsters, so nothing
+  is done twice; a face-down target gives none. Between two devices without the Lounge there is still none.
+- **A move without its answer for two seconds** (LATER 44) is said to be on its way, until it is answered or the line goes.
+- **How much of the other player's moves waits** (IMPROVEMENTS 121) is chosen in the room by whoever sits there, and told to the host alone. On a phone
+  the fourth choice would have no width, so they wrap there. In New duel it is still so, as in Kotlin (cut off on a desk): not changed here.
+- **Who has been at the Lounge** (IMPROVEMENTS 120): Settings, *Lounge hosting*, Guests. Let go of by two presses, decks and all, open or closed.
+  `members.json` has `at` beside each, which older versions pass over and write back without.
+- **Found on the way**: a step of the setup was met as far down as the one before it was scrolled.
+- **The evening** (`tools/lounge/evening.py`) asks for both tables back after a forced end, with the same players, to the last move.
+
+# Where this stands (31 December, 04:20 UTC)
+
+- **Done**: LATER 60, 65, 38 and 44, IMPROVEMENTS 121 and 120, and a step of the setup met from its top. Rust alone; nothing in `app/`.
+- **Whose yes**: reviewer C's to everything from f2649309d2 up to and with a62c6c771a. And to the choices wrapping in the room alone, and to
+  the kept answers, 200d9f2b3f, which go with the switch and not before: the lanes `duel-host`, `lounge-rules`, `match-prompt`, and three pictures of the setup's step.
+- **Run**: the pages' lounge, duel, settings, setup and picture tests; the lanes' coverage, pins, stale and hidden tests; whole parity green.
+  Seventeen planted mistakes, each caught by the test meant for it. The page is 4,496,616 bytes as sent, of 5,000,000.
+- **Not run**: Windows, Mac, Android.
+- **The evening** with a forced end once more, on 200d9f2b3f, in Chromium: it went well, with both tables gone on with. In all three browsers it runs
+  on GitHub's machine: 52899833090 was red with four faults of one cause, the script's. It asked a phone that slept past its seat's time for its table, so
+  the app was never closed at 1:35, no page was loaded anew, and three lived through twenty duels instead of eleven: from 28 MB to 58, over the
+  script's bound. Mended. The two tables were gone on with after the forced end there too, with friends in all three browsers.
+- **How a page grows**: it keeps the words it set lately, some 20 KB a line and a thousand or two of them (`neue-kit`'s `set.rs` and Skia's own), so
+  about 20 MB more over an evening of new decks, and then no more (6,000 lines set: all of it by the first 2,000). No leak found. `--stays` leaves the
+  app open to the end and says how each page grew; its bound is not asked there.
+- **What the evening's friends meet now**: both tables after a forced end, a battle settled by each side for itself (at the desk by the box's first line,
+  which offers it at a room's table since 6b0aa4dd14; on a phone typed). The phones' walk chooses that every move waits. Not met there: the guests' list,
+  which `a_guest_is_let_go_of_from_the_settings` has with ten friends at a real door.
+- **At the join**: hunt/duel moves the siding strip out of `lounge/lobby.rs` to `lounge/sides.rs`; both touch `net.rs` and `duels.rs`.
+- **Next**: B1474's form is with reviewer C (below); the evening's friends meet what is new; then B1470, whose four pictures come last of all.
+
+# The page on a phone with Safari 15 (B1473, 31 December)
+
+- **The fault**: `page.js` called `AbortSignal.timeout`, of Safari 16 and Chrome 103, as the passcode was sent, and the page stopped. No iPhone 6s, 7 or
+  first SE can have a newer Safari than 15. Seen in Chromium with what came after 15.2 taken away; not on such a phone. The compiled part uses nothing
+  newer than 15.2 (its instructions counted), nor does its script.
+- **By reading, the rest of it**: the module is asked for once more and read whole where it cannot be read as it comes; the chooser and a saved file
+  wait for the end of the touch, which is what Safari takes for a tap, as the keyboard did already; a saved deck is there for ten minutes, for an iPhone
+  asks first; a phone's chooser offers every file, since it would show a `.ydk` in grey; the key that ends a word written by its sound is not ours.
+- **Nothing to mend found in**: the canvas (no OffscreenCanvas or WebGL; an iPad's is 5.6 million pixels of the 16.7 Safari allows), sound (the page has
+  none), the soft keyboard and `visualViewport`, sockets closed in sleep (`slept`, `pageshow`).
+- **The walk** (`tools/lounge/walk-phones.sh`) has four phones: an iPhone 15 and an iPhone 7 in WebKit, the second without what is newer than 15.2, and
+  a Pixel 7 in Chromium and in Firefox. New in it: the chooser, a saved deck, a card carried by a finger, a draw, the turn's end, and half a minute
+  without a network. All of it passed here in Chromium. `rust.yml` needs no new line. In Firefox and WebKit the new parts are not run yet.
+- **One thing to know**: after half a minute without a network the page tries every fifteen seconds, or at once when it is looked at.
+
+# B1474: a friend whom Safari forgot (31 December). The form
+
+- **What happens**: Safari, on iPhone, iPad and Mac, deletes everything a site's script kept once seven days of using it pass without a visit
+  (webkit.org/tracking-prevention). The page keeps the friend's token so. They come back as somebody new, and their decks at the host are out of reach.
+- **The way out**: the door itself sets the same token as a cookie, which that rule leaves alone. The page's own copy stays, and goes first.
+- **Set**: once somebody is in, the page sends its token to `POST /api/keep`; the door answers with the cookie and keeps nothing. Only from a browser that
+  has shown the passcode, only as JSON, and only with this door's own `Origin`, as the passcode is taken.
+- **What it is**: `lounge_me`; `HttpOnly`, so no script reads it, ours neither; `SameSite=Strict`; this host alone, with no `Domain`; `Secure` through
+  the tunnel, as the passcode's is; ninety days from the last visit.
+- **Read** in one place: as a socket is opened, the door hands it to the Lounge beside the connection. It counts only where the page's own hello has no
+  token. `/api/me` says whether one came, never which, so the page does not ask a name of somebody who has one; their name comes from the host.
+- **A stolen one** gives what the token gives now: that friend's seat, name and decks, and only behind the passcode. It is harder to steal than today's,
+  which a script can read. The host's list keeps its hash alone, as now. It is in no log and in no answer.
+- **At a changed passcode** nothing of it changes: everybody types the new one, and is who they were. That is so today.
+- **Gone**: let go of from the host's list, its hash is gone and it opens nobody; the door then takes the cookie back. A Lounge closed for good cannot tell
+  a browser anything: the cookie means nothing by then, and goes after its ninety days, or with the site's data.
+- **A page of before** never sends its token, and an app of before has no `/api/keep`: both go on as they are. Kotlin's app is not changed.
+- **Tests**: the door's (who may ask, the cookie's words, plain on the local network); the Lounge's (a hello without a token but with a cookie, one with
+  both, one let go of); the page's (no name asked); and the walk, with the page's storage emptied between two visits.
+- **For `docs/release/privacy.md`** (the lead's): "A friend's browser keeps a cookie that says the passcode was given, for thirty days; a number the
+  host's computer knows them by, in the page's storage and in a cookie, for ninety days after their last visit; their nickname; and how they like the
+  table. Only the host's computer is sent them. Clearing the site's data takes them away, and the host can let a guest go."

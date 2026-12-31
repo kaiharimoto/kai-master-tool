@@ -1278,12 +1278,16 @@ fn a_study_is_not_gone_on_with_for_a_deck_that_is_gone() {
 /// No more pages a day than a person would read, whichever course reads them: it rests until tomorrow, and a Pause ends that.
 #[test]
 fn a_days_pages_spent_it_rests_until_tomorrow() {
+    const DAY: i64 = 86_400_000;
     let (cards, mut given, _) = short(&[("waits", true.into())]);
-    let today = library::now() / 86_400_000;
+    // The scene's clock stands an hour into tomorrow: no midnight comes near it.
+    let ahead = DAY - library::now().rem_euclid(DAY) + DAY / 24;
+    let today = (library::now() + ahead) / DAY;
     for (spent, rests) in [(149, false), (150, true)] {
         given["files"] = json!({ "ai/courses/pace.txt": format!("{today} {spent}") });
         // One more is loaded where one is left, and then it rests too: cut there.
         let (played, mut w) = begun(&cards, &given, None);
+        played.0.seen.lock().unwrap().late = ahead;
         begins(&mut w, &played, text(&given, "start"));
         settle(&mut w, &played, "the rest", |_| {
             played.0.seen.lock().unwrap().log.last().is_some_and(|l| l["did"] == "waits")
@@ -1330,7 +1334,7 @@ fn a_plans_app_studies_as_the_apps_own_loop_does() {
     let (mut given, theirs) = scenes.into_iter().next().expect("the long course");
     assert!(given["model"].to_string().contains("62%"));
     given["plan"] = true.into();
-    let ran = play(&cards, &given, None);
+    let ran = on_one_day(&cards, &given, None);
     let mut expected = left(&theirs["left"]);
     let mut ours = ran.left;
     // What it cost is the app's to say, and it says nothing here.

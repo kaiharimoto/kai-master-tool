@@ -20,6 +20,7 @@ use neue_core::ai::meta::{field_legality, field_shares, field_store};
 use neue_core::ai::wire::unreachable;
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::Deck;
+use neue_core::remote::real_lists;
 use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
@@ -260,7 +261,8 @@ impl Field {
             } else if let Some(why) = read.problems.first() {
                 Err(format!("YGOPRODeck could not be read: {why}"))
             } else {
-                Err(format!("No {} results at tier {TIER}+ in the last {DAYS} days.", format.name()))
+                let left = real_lists::left_words(&read.left);
+                Err(format!("No {} results at tier {TIER}+ in the last {DAYS} days.{left}", format.name()))
             };
             let _ = tell.send(Found::Lists(format, got));
             waker.wake();

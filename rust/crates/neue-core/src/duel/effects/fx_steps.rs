@@ -1646,7 +1646,8 @@ impl<'s, 'c> Ctx<'s, 'c> {
                     .unwrap_or_else(|| format!("Option {}", i + 1))
             })
             .collect();
-        let d = Decision::Option { among: labels, effect: Some(self.source.clone()) };
+        let by = (o.who == Rel::Them).then_some(1 - self.seat);
+        let d = Decision::Option { among: labels, effect: Some(self.source.clone()), by };
         let a = self.sc.ask(&d)?;
         let pick = open[usize::try_from(a[0]).expect("a legal answer")];
         self.steps(&o.options[pick])

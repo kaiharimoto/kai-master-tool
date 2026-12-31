@@ -10,12 +10,14 @@
 use super::campaign::RUNNING;
 use super::campaign_log::{self, CampaignEntry, kinds};
 use super::failover::for_review;
+use super::keep::chapter;
 use super::keep::conflicts::jaccard;
 use super::keep::draft::{AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, SETTLED, WAITING};
 use super::keep::keep_journal::JournalEntry;
 use super::rate::allocation;
 use super::rate::parts::{GUIDE, KINDS, Part};
 use crate::ai::distinct;
+use crate::ai::operator_words;
 use crate::ai::playbook::playbook::{Kind, Play};
 use crate::ai::web::{one_line, untrusted};
 use crate::kotlin;
@@ -131,6 +133,13 @@ fn came(e: &CampaignEntry, l: &Look<'_>) -> Came {
         let Some((d, after)) = l.drafts.get(at).zip(l.after.get(at)) else { return false };
         // Of two begun in one moment one is the first all the same.
         let earlier = |b: &Draft| b.at < d.at || (b.at == d.at && kotlin::compare(&b.id, &d.id).is_lt());
+        // A chapter written again while the last of it still waits is nothing new.
+        if chapter::is(d) {
+            let same = |b: &&Draft| {
+                b.state == HELD && chapter::is(b) && b.ops.first().map(|o| &o.id) == d.ops.first().map(|o| &o.id)
+            };
+            return !l.drafts.iter().filter(|b| earlier(b)).any(|b| same(&b));
+        }
         let before = || l.drafts.iter().zip(&l.after).filter(|(b, _)| earlier(b)).flat_map(|(_, plays)| plays);
         after.iter().any(|p| !before().any(|b| repeats(p, b)))
     };
@@ -148,10 +157,12 @@ fn came(e: &CampaignEntry, l: &Look<'_>) -> Came {
 
 /// `last(part, l, but)`: what its last units came to since something of it last changed, the newest first; those `but` left out.
 fn last<'a>(part: &'a str, l: &Look<'a>, but: &[Came]) -> Vec<(&'a CampaignEntry, Came)> {
+    // A mark or a Go on of Claude's at the desk is not the person's: a part it could wake would go round for as long as it likes.
+    let claudes = |e: &CampaignEntry| operator_words::is_led(&e.why);
     let marks = |e: &&CampaignEntry| {
-        (e.kind == kinds::STEER && e.target == part)
+        (e.kind == kinds::STEER && e.target == part && !claudes(e))
             || (e.kind == kinds::WAKES && e.part == part)
-            || e.kind == kinds::RESUMED
+            || (e.kind == kinds::RESUMED && !claudes(e))
     };
     let since = l.log.iter().rev().find(marks).map_or(0, |e| e.n);
     let its: Vec<&str> =

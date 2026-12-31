@@ -206,7 +206,7 @@ const MAX_EXTRA: usize = 100;
 /// `MAX_SIDE`.
 const MAX_SIDE: usize = 100;
 /// `MAX_NAME`: the longest name a guest gives itself or its deck.
-const MAX_NAME: usize = 60;
+pub(super) const MAX_NAME: usize = 60;
 
 /// `DuelHost.tooLarge(main, extra, side)`: why a deck of these sizes is too large for a table.
 #[must_use]
@@ -585,6 +585,8 @@ pub fn update(
         heard: None,
         unmade: None,
         deck: None,
+        score: None,
+        game: None,
     })
 }
 
@@ -613,6 +615,6 @@ pub fn knows(hello: &Hello, secret: i32) -> Option<String> {
     } else if hello.main.is_empty() {
         Some("Bring a deck with a Main Deck.".to_string())
     } else {
-        too_large(hello.main.len(), hello.extra.len(), 0)
+        too_large(hello.main.len(), hello.extra.len(), hello.side.as_ref().map_or(0, Vec::len))
     }
 }

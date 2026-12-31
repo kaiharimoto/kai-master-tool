@@ -57,7 +57,7 @@ fn seen(placed: &Placed) -> Vec<(String, f32)> {
             "scroll:siding:note",
         ]
         .iter()
-        .chain(&["scroll:siding:why", "scroll:dialog:across:", "scroll:mapper:asks", "scroll:settings:sync:"])
+        .chain(&["scroll:siding:why", "scroll:dialog:across:"])
         .any(|not| name.starts_with(not))
     };
     let boxes = placed.targets("scroll:").into_iter().filter(|(name, _)| counts(name));

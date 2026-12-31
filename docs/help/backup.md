@@ -29,6 +29,9 @@ minute.
 **What happens to the rest?** Decks you made since then stay. A deck that is in the backup becomes as it was then. The app first makes a backup of how things are now, so if you chose the wrong one,
 restore the one called **Before restoring**.
 
+**It says "This backup is damaged"?** A file can be spoilt on a stick or on its way. The app then tells you what of it still reads. **Put back the rest** brings that back and
+leaves what you have of the spoilt part as it is. **Cancel** changes nothing: try an older backup first, if you have one.
+
 ## On a new device
 
 Install Neue, open the same page, press **Restore**, then **From a file…**, and choose the file you exported. If the window is empty, choose the

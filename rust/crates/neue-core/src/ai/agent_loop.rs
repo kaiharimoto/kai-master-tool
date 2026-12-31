@@ -83,6 +83,9 @@ pub enum BackendEvent {
     Session(String),
     /// The provider, about to be said to have failed, asks for this many seconds before it is asked again.
     AsksToWait(i64),
+    /// The provider has begun, and says what it has cost so far: only so that one cut off is counted by it (LATER 39). The last one
+    /// told stands, and what ends the call says it all again.
+    Begun(Usage),
     /// The answer is complete.
     Finished {
         /// Why it stopped.
@@ -184,6 +187,51 @@ pub trait ModelBackend {
         inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()>;
+
+    /// [`turn`](Self::turn), the run's own tools handed to it as well: a backend whose loop is its own may be asked for them while it
+    /// works, where they are this run's alone and not the app's. Nobody else needs them, and by itself none is run.
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        _tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.turn(request, inbox, emit)
+    }
+}
+
+impl<B: ModelBackend + ?Sized> ModelBackend for &mut B {
+    fn runs_own_loop(&self) -> bool {
+        (**self).runs_own_loop()
+    }
+
+    fn takes_queue_mid_run(&self) -> bool {
+        (**self).takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        (**self).held_to(spent);
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        (**self).turn(request, inbox, emit)
+    }
+
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        (**self).turn_with(request, inbox, tools, emit)
+    }
 }
 
 impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
@@ -206,6 +254,16 @@ impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
         (**self).turn(request, inbox, emit)
+    }
+
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        (**self).turn_with(request, inbox, tools, emit)
     }
 }
 
@@ -408,7 +466,7 @@ impl AgentLoop {
                     Some(f) => Some(&mut **f),
                     None => None,
                 };
-                backend.turn(&asked, inbox, &mut |event| match event {
+                backend.turn_with(&asked, inbox, tools, &mut |event| match event {
                     BackendEvent::TextDelta(text) => {
                         said = true;
                         emit(AgentEvent::Text(text))
@@ -432,6 +490,7 @@ impl AgentLoop {
                         failed = Some((message, auth, retryable));
                         ControlFlow::Continue(())
                     }
+                    BackendEvent::Begun(_) => ControlFlow::Continue(()),
                     BackendEvent::Taken(left) => emit(AgentEvent::Taken(left)),
                     BackendEvent::Lost { usage: None, .. } => {
                         (lost, uncounted) = (true, Some(provider_trouble::UNCOUNTED));
@@ -662,7 +721,13 @@ const BY_STOP: &str = "Interrupted while it ran, by the person's Stop";
 /// there is no rest.
 #[must_use]
 pub fn ended_there(r: &ToolResult) -> bool {
-    r.is_error && (r.content == NOT_RUN || r.content == STOPPED || r.content.starts_with(BY_STOP))
+    ended_by_hand(r) || r.is_error && r.content == NOT_RUN
+}
+
+/// The same, by the person's Stop alone.
+#[must_use]
+pub fn ended_by_hand(r: &ToolResult) -> bool {
+    r.is_error && (r.content == STOPPED || r.content.starts_with(BY_STOP))
 }
 
 /// `AgentLoop.unanswered(call, ran, running, stopped)`: what a call that never got its result is told.

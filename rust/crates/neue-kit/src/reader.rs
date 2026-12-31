@@ -63,6 +63,10 @@ pub struct Is {
     pub scrolled: Option<(String, i32, i32)>,
     /// What it is known by from one frame to the next, where its place among the others is not that.
     pub known: Option<String>,
+    /// How deep a heading is, 1 for the title of the whole; none where the page has only one kind.
+    pub level: Option<u8>,
+    /// Whether it can be brought into view where it stands in its list, by what it is known as: words nobody presses.
+    pub stands: bool,
 }
 
 impl Is {
@@ -105,6 +109,18 @@ impl Is {
         self
     }
 
+    /// The same, words to read known as `name`, which a reader may have brought into view.
+    #[must_use]
+    pub fn stands(self, name: &str) -> Self {
+        Is { stands: true, ..self.known(name) }
+    }
+
+    /// The same, a heading `level` deep.
+    #[must_use]
+    pub fn level(self, level: u8) -> Self {
+        Is { level: Some(level), ..self }
+    }
+
     /// The same, `at` from 0 of so many.
     #[must_use]
     pub fn place(mut self, at: usize, of: usize) -> Self {
@@ -134,6 +150,8 @@ pub enum Does {
     Hands(String),
     /// The list called this scrolled.
     Scrolls(String),
+    /// The words known as this brought into view.
+    Stands(String),
 }
 
 /// One thing on the page as it is told.
@@ -151,6 +169,8 @@ pub struct Said {
     pub value: Option<String>,
     /// Whether it is on, chosen or picked out.
     pub on: Option<bool>,
+    /// How deep a heading is.
+    pub level: Option<u8>,
     /// Whether it cannot be pressed now.
     pub off: bool,
     /// What a right-click on it does, in words, where it does anything.
@@ -327,7 +347,7 @@ impl Placed {
         if let Some(press) = self.press.as_ref().filter(|press| !press.holds() && !press.hands && !away) {
             let told = Told::of(self, way.taps);
             // The veil under a dialog, and what only holds other things to press, are nothing themselves.
-            let only_holds = told.holds && told.words.is_empty() && press.label.is_none();
+            let only_holds = told.holds && told.words.is_empty() && press.label.is_none() && press.called.is_none();
             if !told.keeps && !only_holds {
                 out.push(self.control(press, &told, &way, at));
                 return;
@@ -366,6 +386,28 @@ impl Placed {
         for child in self.in_order() {
             child.say(&way, out);
         }
+    }
+
+    /// Where the words known as `name` stand in a list, for them to be brought into view: the list's name, where the list is
+    /// drawn, and where they are, also past its ends.
+    pub fn told_at(&self, name: &str) -> Option<(String, [f32; 4], [f32; 4])> {
+        fn go<'a>(
+            placed: &'a Placed,
+            name: &str,
+            drawn: Drawn,
+            list: Option<(&'a str, [f32; 4])>,
+            own: Option<&'a str>,
+        ) -> Option<(String, [f32; 4], [f32; 4])> {
+            let drawn = placed.layered(drawn);
+            let own = placed.name.as_deref().or(own);
+            let at = drawn.rect(placed.bounds);
+            if placed.is.as_ref().is_some_and(|is| is.stands && is.known.as_deref() == Some(name)) {
+                return list.map(|(list, r)| (list.to_string(), r, at));
+            }
+            let list = if placed.scrolled.is_some() { own.map(|own| (own, at)) } else { list };
+            placed.children.iter().find_map(|child| go(child, name, drawn, list, own))
+        }
+        go(self, name, Drawn::AS_LAID, None, None)
     }
 
     /// What it says it is, but for what the control round it has said already.
@@ -442,13 +484,14 @@ impl Placed {
         let does = match (&is.hands, &is.scrolled) {
             (Some(name), _) => Does::Hands(name.clone()),
             (None, Some((name, ..))) => Does::Scrolls(name.clone()),
-            (None, None) => Does::Nothing,
+            (None, None) => is.known.clone().filter(|_| is.stands).map_or(Does::Nothing, Does::Stands),
         };
         Said {
             id,
             what: is.what,
             name,
             on: is.on,
+            level: is.level,
             also: is.also.clone(),
             value: told.value.map(str::to_string),
             place: is.place,
@@ -479,7 +522,13 @@ impl Placed {
             let rest = told.words.iter().copied().filter(|words| *words != called);
             std::iter::once(called).chain(rest).collect::<Vec<_>>().join(", ")
         });
-        let named = press.label.clone().or(row).or_else(|| is.and_then(|is| is.name.clone())).or(words);
+        let named = press
+            .called
+            .clone()
+            .or_else(|| press.label.clone())
+            .or(row)
+            .or_else(|| is.and_then(|is| is.name.clone()))
+            .or(words);
         let said = press.reason.clone().or_else(|| press.caption.clone()).or_else(|| press.tip.clone());
         let name = named.or_else(|| said.clone()).unwrap_or_default();
         Said {

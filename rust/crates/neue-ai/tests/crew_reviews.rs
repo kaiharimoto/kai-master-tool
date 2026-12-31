@@ -6,7 +6,7 @@ mod crew_room;
 use crew_room::Room;
 use neue_ai::crews::reviews::{BookWrite, Follows, Writer};
 use neue_core::ai::crew::crew_log::ROOT;
-use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
+use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
 use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, unreadable_waiting};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
@@ -291,4 +291,146 @@ fn a_conversation_that_comes_back_keeps_its_crews_files() {
     assert_eq!(next.outside().of("s", "t1"), page);
     assert_eq!(next.keep("s", 2, ""), Ok(()));
     assert!(room.path("s/log-2.jsonl").exists(), "its mark says nothing any more");
+}
+
+/// What the app proved is kept as a write of its own, can be taken back, and only of the write as it was judged where it stands.
+#[test]
+fn what_the_app_proved_is_parted_from_what_waits() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    reviews.outside().mark_here("s");
+    reviews.outside().taint("s", "t1", &["web_fetch a page".to_string()]).expect("kept");
+    writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n");
+    let judged = reviews.of("s")[0].clone();
+    let one = ["One.".to_string()];
+    let proves = |w: &CrewWrite, stands: bool| reviews.proves("s", w, (&one, "so"), &|_| stands);
+    assert!(proves(&judged, false).is_err(), "its place has changed");
+    assert!(proves(&CrewWrite { words: "other".into(), ..judged.clone() }, true).is_err(), "another write");
+    assert_eq!(reviews.of("s"), std::slice::from_ref(&judged));
+    assert_eq!(proves(&judged, true), Ok(()));
+    let all = reviews.of("s");
+    let of = |w: &CrewWrite| (w.n, w.state.clone(), w.added.clone(), w.why.clone());
+    assert_eq!(of(&all[0]), (1, "pending".into(), vec!["Two.".into()], String::new()));
+    assert_eq!(of(&all[1]), (2, KEPT.into(), one.to_vec(), "The app proved it: so".into()));
+    assert!(proves(&judged, true).is_err(), "it was judged as it was before");
+    // Both are the person's to take out, the waiting one with a later one beside it; what the person kept is not.
+    writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n- Three.\n");
+    assert_eq!(reviews.undo("s", 2, &Saves(&room), 9), Ok(()));
+    assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
+    assert_eq!(reviews.taken_back("guide:d-1"), Some(vec!["Two.".to_string(), "One.".to_string()]));
+    reviews.keep("s", 3, "").expect("kept");
+    assert!(reviews.undo("s", 3, &Saves(&room), 9).is_err());
+    assert!(
+        reads(&room, "guide:d-1").is_some_and(|t| t.contains("Three.") && !t.contains("One.") && !t.contains("Two."))
+    );
+    // All of one proven is that write kept.
+    writes(&room, WORKER, "guide:d-1", "- Three.\n- One.\n");
+    let judged = reviews.of("s")[3].clone();
+    assert_eq!(proves(&judged, true), Ok(()));
+    assert_eq!((reviews.of("s").len(), reviews.of("s")[3].state.as_str()), (4, KEPT));
+}
+
+/// The playbook of a made-up deck: each entry by its id, its words and the moment its check was set, if it was.
+fn book(of: &[(&str, &str, Option<i64>)]) -> String {
+    let entry = |(id, body, check): &(&str, &str, Option<i64>)| {
+        let proof = check.map_or(String::new(), |at| {
+            format!(
+                r#","confidence":"VERIFIED","updatedAt":{at},"check":{{"tool":"playbook_check","at":{at},"entry":"p"}}"#
+            )
+        });
+        format!(r#"{{"id":"{id}","kind":"LINE","title":"{id}","body":"{body}"{proof}}}"#)
+    };
+    format!(r#"{{"deckId":"d-1","entries":[{}]}}"#, of.iter().map(entry).collect::<Vec<_>>().join(","))
+}
+
+/// The playbook as it is kept, in the words of [`book`].
+fn stands(room: &Room) -> Vec<(String, String, Option<i64>)> {
+    let book = playbook::read(room.read("../playbooks/d-1.json").as_deref(), "d-1").expect("a playbook");
+    book.entries.into_iter().map(|p| (p.id, p.body, p.check.map(|c| c.at))).collect()
+}
+
+/// A playbook put as `of` says; written down as a write of the crew's by `tool`, or by somebody else where there is none.
+fn plays(room: &Room, tool: Option<&str>, of: &[(&str, &str, Option<i64>)]) {
+    let reviews = room.crews.reviews();
+    let before = reviews.snapshot("playbook_write", &["playbook:d-1".into()]).expect("read");
+    room.put("../playbooks/d-1.json", &book(of));
+    if let Some(tool) = tool {
+        reviews.wrote(WORKER, (tool, "An entry"), &before, None, 7).expect("written down");
+    }
+}
+
+const WRITES: Option<&str> = Some("playbook_write");
+const CHECKS: Option<&str> = Some("playbook_check");
+
+/// An entry that was proven after it was written is undone with its check (B1448), whether the check is on record or not, and no entry holds up another's undo.
+/// What somebody else made of it since is never written over.
+#[test]
+fn a_proven_entry_is_undone_with_its_check() {
+    let kept = |all: &[(&str, &str, Option<i64>)]| -> Vec<(String, String, Option<i64>)> {
+        all.iter().map(|(id, body, at)| ((*id).into(), (*body).into(), *at)).collect()
+    };
+    let (a, b) = (("a", "First", None), ("b", "Second", None));
+    let (a_proven, b_proven) = (("a", "First", Some(20)), ("b", "Second", Some(30)));
+    for check in [None, CHECKS] {
+        let room = Room::new();
+        let undo = |n: i32| room.crews.reviews().undo("s", n, &Saves(&room), 9);
+        let states = || room.crews.reviews().of("s").iter().map(|w| w.state.clone()).collect::<Vec<_>>();
+        plays(&room, WRITES, &[a]);
+        plays(&room, WRITES, &[a, b]);
+        plays(&room, check, &[a_proven, b]);
+        assert_eq!(undo(1), Ok(()), "{check:?}: the check goes with it, and the later entry stands in no way");
+        assert_eq!(stands(&room), kept(&[b]));
+        if check.is_some() {
+            assert_eq!(states(), [UNDONE, PENDING, UNDONE]);
+            assert!(room.crews.reviews().of("s")[2].why.contains("write 1"));
+        }
+        assert_eq!(undo(2), Ok(()));
+        assert!(stands(&room).is_empty());
+    }
+
+    // One check of two entries: undoing the one leaves the other proven, and the check is still to be decided for it.
+    let room = Room::new();
+    let undo = |n: i32| room.crews.reviews().undo("s", n, &Saves(&room), 9);
+    plays(&room, WRITES, &[a]);
+    plays(&room, WRITES, &[a, b]);
+    plays(&room, CHECKS, &[a_proven, b_proven]);
+    assert_eq!(undo(1), Ok(()));
+    assert_eq!(stands(&room), kept(&[b_proven]));
+    assert_eq!(room.crews.reviews().waiting("s"), 2);
+    assert_eq!(undo(3), Ok(()), "of the entry that is gone nothing is left to take back");
+    assert_eq!(stands(&room), kept(&[b]));
+    assert_eq!(undo(2), Ok(()));
+
+    // Words put anew are put back, with the check that they had.
+    let room = Room::new();
+    let undo = |n: i32| room.crews.reviews().undo("s", n, &Saves(&room), 9);
+    plays(&room, None, &[a_proven]);
+    plays(&room, WRITES, &[("a", "Anew", None)]);
+    plays(&room, CHECKS, &[("a", "Anew", Some(40))]);
+    assert_eq!(undo(1), Ok(()));
+    assert_eq!((stands(&room), room.crews.reviews().waiting("s")), (kept(&[a_proven]), 0));
+
+    // A later write of the same entry's words is still decided first.
+    let room = Room::new();
+    let undo = |n: i32| room.crews.reviews().undo("s", n, &Saves(&room), 9);
+    plays(&room, WRITES, &[a]);
+    plays(&room, WRITES, &[("a", "Anew", None)]);
+    assert!(undo(1).is_err_and(|why| why.contains("decide it first")));
+    // And one the person or another device changed since is refused, its check or no check, and nothing is written.
+    for since in [("a", "Theirs", None), ("a", "Theirs", Some(50))] {
+        let room = Room::new();
+        plays(&room, WRITES, &[a]);
+        plays(&room, WRITES, &[a, b]);
+        plays(&room, None, &[since, b]);
+        let undo = |n: i32| room.crews.reviews().undo("s", n, &Saves(&room), 9);
+        assert!(undo(1).is_err_and(|why| why.contains("changed since this write")));
+        assert_eq!(stands(&room), kept(&[since, b]));
+        assert_eq!(undo(2), Ok(()), "and it holds up no other");
+    }
+    // Nor is a check taken back that is no longer the one that was set.
+    let room = Room::new();
+    plays(&room, None, &[a]);
+    plays(&room, CHECKS, &[a_proven]);
+    plays(&room, None, &[("a", "First", Some(60))]);
+    assert!(room.crews.reviews().undo("s", 1, &Saves(&room), 9).is_err_and(|why| why.contains("changed since")));
 }

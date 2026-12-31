@@ -254,6 +254,6 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
     list that passes a new verb by.
 12. **What nothing in the app calls**: [the list](uncalled.md), made by `tools/release/uncalled.sh`. Five gaps beside the two known. It has the form of the one left, too.
 13. **Three of its gaps are mended**, each alone: B1458 (6df38011d1) and B1459 (ea500abaa7), and B1460 (3c8cf14c47), the wheel's glide, each read with a yes.
-14. **For after the switch**: B1462, the seats of Ai against Ai as tasks of the crews, is built here (d585e54068 with 43035c87ba) and read with a yes. Left: B1465, the tip under a held
+14. **For after the switch**: B1462, the seats of Ai against Ai as tasks of the crews, is built here and not read yet. Left: B1465, the tip under a held
     finger, whose form is in the list; then the list's way over the phone's own library.
 15. A slide of Present is painted again when its cards' pictures change, by `Faces::print`. Whatever else keeps a picture of a face may ask the same.

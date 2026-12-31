@@ -40,8 +40,8 @@ use skia_safe::{Data, EncodedImageFormat, Image, Surface, surfaces};
 struct AFolder;
 
 impl sync::Ways for AFolder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder)).of(device)))
     }
     fn folder_label(&self, folder: &str) -> String {
         Path::new(folder).file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())

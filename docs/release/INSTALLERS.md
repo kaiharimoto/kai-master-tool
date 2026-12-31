@@ -19,7 +19,7 @@ push to a `claude/**` branch touches the packaging, or by hand once it is on `ma
 Each step checks one app, one version, the right shortcuts, and a person's files unchanged.
 
 **Tried**: run 51663019711 passed on all five systems on 24 December, and later ones since. On Windows a later Rust version is also put over
-one that nobody opened, and back, where the workflow hands the script a second installer (`-Next`); by 31 December that part had not run yet.
+one that nobody opened, and back, and once more: tried on 31 December (run 52895492140), a person's files as they were each time.
 
 ## What was found while making them
 

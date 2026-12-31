@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::companion::session::RoundInstant;
 use neue_core::layout::form_factor::ScreenOrientation;
+use neue_core::stored::generated::PrepEvent;
 use neue_host::companion::Matches;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
@@ -17,6 +18,7 @@ use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Decks, Page};
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::prep::{Prep, Tab};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
@@ -393,4 +395,99 @@ fn a_whole_original_waits_for_a_network_that_costs_nothing() {
     w.host.invalidate();
     w.host.lay_out();
     assert!(wanted.borrow().contains(&whole), "{:?}", wanted.borrow());
+}
+
+/// The round's time stands beside the round on Prep's day by the companion's own clock; a second there is a frame there and
+/// nowhere else; and its end is said once, to somebody who was away from it as well.
+#[test]
+fn the_round_s_time_is_on_prep_s_day_and_its_end_is_said_once() {
+    let (_dir, root) = root();
+    let mut window = Window::open(&root);
+    // Ai's own face asks for steps of its own.
+    neue_pages::ai::face::hold_still(&mut window.host.app, true);
+    window.host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        let event = prep.active().expect("an event").clone();
+        prep.put_event(app, PrepEvent { date: prep.today(), ..event }, true, false);
+        prep.tab = Tab::Day;
+    });
+    window.tap("shell:go:prep");
+    let _ = window.host.tick();
+    assert!(window.says("Round 1"));
+    window.host.open_companion();
+    window.tap("c:start");
+    window.tap("c:close");
+    let wakes = |window: &mut Window| {
+        let next = window.host.tick();
+        next.map(|at| at.saturating_duration_since(Instant::now()))
+    };
+    window.now.set(window.now.get() + 61_000);
+    assert!(wakes(&mut window).is_some_and(|wait| wait <= Duration::from_secs(1)), "the next second is looked for");
+    assert!(window.says("Round 1 \u{b7} 48:59"));
+    // Elsewhere no second is waited for.
+    window.tap("shell:go:builder");
+    for _ in 0..3 {
+        let _ = window.host.tick();
+        let _ = window.host.lay_out();
+    }
+    window.host.take_redraw();
+    window.now.set(window.now.get() + 2_000);
+    let _ = window.host.tick();
+    assert!(wakes(&mut window).is_none_or(|wait| wait > Duration::from_secs(5)), "nor a second it wakes for");
+    assert!(!window.host.take_redraw(), "another second is no frame of the builder's");
+    // Put away in a pocket, the end is said as it is taken out.
+    window.host.set_focused(false);
+    window.now.set(window.now.get() + 50 * 60_000);
+    let _ = window.host.tick();
+    let over = "The round's time is over";
+    assert!(!window.says(over));
+    window.host.set_focused(true);
+    let _ = window.host.tick();
+    assert!(window.says(over));
+    window.host.app.notes = neue_pages::shell::Notes::default();
+    window.host.invalidate();
+    window.now.set(window.now.get() + 5_000);
+    let _ = window.host.tick();
+    assert!(!window.says(over), "once");
+    window.tap("shell:go:prep");
+    let _ = window.host.tick();
+    assert!(window.says("Round 1 \u{b7} \u{2212}01:08"));
+}
+
+/// A judge reads the decklist shown alone, and the screen does not go to sleep under it.
+#[test]
+fn the_screen_stays_on_while_the_decklist_is_shown_alone() {
+    let (_dir, root) = root();
+    let mut window = Window::open(&root);
+    neue_pages::library::save_builder(&mut window.host.app).expect("the deck is saved");
+    window.host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        prep.tab = Tab::Decklist;
+    });
+    window.tap("shell:go:prep");
+    let _ = window.host.tick();
+    assert!(!window.host.keeps_screen_on());
+    window.tap("prep:list-alone");
+    assert!(window.host.keeps_screen_on());
+    window.tap("prep:list-close");
+    assert!(!window.host.keeps_screen_on());
+}
+
+/// A desk's window beside another shows the time, and says the round's end when it is looked at: its note is gone in a moment.
+#[test]
+fn a_desk_says_the_round_s_end_to_somebody() {
+    let (_dir, root) = root();
+    let mut window = Window::open(&root);
+    window.host.open_companion();
+    window.tap("c:start");
+    window.tap("c:close");
+    window.host.app.builder.form = Form::Desk;
+    let _ = window.host.tick();
+    window.host.set_focused(false);
+    window.now.set(window.now.get() + 51 * 60_000);
+    let _ = window.host.tick();
+    assert!(!window.says("The round's time is over"));
+    window.host.set_focused(true);
+    let _ = window.host.tick();
+    assert!(window.says("The round's time is over"));
 }

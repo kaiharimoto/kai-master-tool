@@ -12,7 +12,9 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::{self, Resolved};
+use neue_core::ai::report::night::taking::Read;
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::duel::matches::ai_match::{CueResult, Cut, MatchPlayer};
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::crews::{self, Beat, Campaigns, Engine, Made as Runs, Routed, Row, Standing, Wishes};
@@ -25,6 +27,7 @@ use super::window::Window;
 #[derive(Default)]
 pub struct Kept {
     pub shown: Vec<(String, CrewSnapshot)>,
+    pub cut_off: Option<String>,
     pub profiled: Vec<String>,
     pub tray: Vec<Row>,
     pub writes: Vec<CrewWrite>,
@@ -33,6 +36,8 @@ pub struct Kept {
     pub reviewed: u64,
     pub did: Vec<String>,
     pub refuses: Option<String>,
+    /// Whether this computer is kept awake, as the person chose it.
+    pub awake: bool,
     pub wishes: Option<Wishes>,
     pub beat: Beat,
     pub schedules: Vec<Standing>,
@@ -44,6 +49,13 @@ pub struct Kept {
     pub keeping: bool,
     pub units: usize,
     pub working: Vec<(String, usize)>,
+    /// The reports of the nights, as they were read.
+    pub nights: Option<Read>,
+    /// How long reading them takes.
+    pub takes: std::time::Duration,
+    /// What waits for the person because it read outside the app, by its conversation, on the desk of that name.
+    pub outside: Vec<(String, Vec<CrewWrite>)>,
+    pub desk: Option<String>,
     /// What stops each match's seat's cue, as its crew's Stop does.
     pub seats: Vec<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -117,6 +129,10 @@ impl Engine for Acts {
         Some(0.856)
     }
 
+    fn cut_off(&self, _: &str) -> Option<String> {
+        self.at(|kept| kept.cut_off.clone())
+    }
+
     fn profiled(&self, of: &str) -> bool {
         self.at(|kept| kept.profiled.iter().any(|id| id == of))
     }
@@ -155,8 +171,25 @@ impl Engine for Acts {
         self.did(format!("cancel {of} {task}"));
     }
 
+    fn nights(&self) -> Option<Read> {
+        std::thread::sleep(self.at(|kept| kept.takes));
+        self.at(|kept| kept.nights.clone())
+    }
+
     fn reviewed(&self) -> u64 {
         self.at(|kept| kept.reviewed)
+    }
+
+    fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.at(|kept| kept.outside.clone())
+    }
+
+    fn desk(&self) -> Option<String> {
+        self.at(|kept| kept.desk.clone())
+    }
+
+    fn names_desk(&self) -> Option<String> {
+        self.at(|kept| kept.desk.clone())
     }
 
     fn restore(&self, of: &str) {
@@ -185,6 +218,12 @@ impl Engine for Acts {
         self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
     }
 
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(self.at(|kept| kept.slow)));
+        self.did(format!("gone {conversation}"));
+        Ok(())
+    }
+
     fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
         self.at(|kept| kept.elsewhere.clone())
     }
@@ -208,6 +247,17 @@ impl Engine for Acts {
         self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
     }
 
+    fn keeps_awake(&self) -> bool {
+        self.at(|kept| kept.awake)
+    }
+
+    fn keep_awake(&self, on: bool) -> Result<(), String> {
+        if self.at(|kept| std::mem::replace(&mut kept.awake, on) != on) {
+            self.did(format!("kept awake {on}"));
+        }
+        Ok(())
+    }
+
     fn schedules(&self) -> Vec<Standing> {
         self.at(|kept| kept.schedules.clone())
     }
@@ -227,6 +277,10 @@ impl Engine for Acts {
 
     fn confirm(&self, id: &str) -> Result<bool, String> {
         self.says(format!("confirm {id}")).map(|()| true)
+    }
+
+    fn take_over(&self, id: &str, device: &str) -> Result<bool, String> {
+        self.says(format!("take over {id} for {device}")).map(|()| true)
     }
 
     fn seat(
@@ -267,11 +321,22 @@ impl Campaigns for Acts {
         self.did(format!("line {deck}"));
     }
 
-    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
+    fn start(
+        &self,
+        (deck, name): (&str, &str),
+        decides: Vec<RouteStep>,
+        writes: Vec<RouteStep>,
+        stop: Option<DayStop>,
+    ) -> Result<(), String> {
         let said = |steps: Vec<RouteStep>| {
             steps.iter().map(|s| format!("{}/{}", s.connection, s.model)).collect::<Vec<_>>().join(",")
         };
-        self.says(format!("start {deck}|{name}|{}|{}", said(decides), said(writes)))
+        let stop = stop.map(|stop| format!("|{}", stop.cents)).unwrap_or_default();
+        self.says(format!("start {deck}|{name}|{}|{}{stop}", said(decides), said(writes)))
+    }
+
+    fn stops_at(&self, id: &str, stop: Option<DayStop>) -> Result<(), String> {
+        self.says(format!("campaign {id} stops at {:?}", stop.map(|stop| stop.cents)))
     }
 
     fn pause(&self, id: &str) -> Result<(), String> {
