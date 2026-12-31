@@ -1,6 +1,6 @@
 //! Who sits where, with which deck (`SetupDialog`, `testHand`, `seatNames`): the builder's, any in the library or, for the
 //! second seat, no one; or a table over the network ([`super::online`]). The Lounge's own dialog is
-//! opened from here. Ai against Ai is not here yet.
+//! opened from here, and Ai against Ai has its own ([`super::match_dialog`]).
 
 use std::cell::RefCell;
 use std::rc::Rc;
