@@ -70,7 +70,7 @@ pub fn numbers_refusal(written: &[String]) -> String {
 }
 
 /// The words by which a line says that its number is a deck's share of the field: a chance to win against that deck is none.
-const SHARES: [&str; 5] = ["share", "field", "room", "meta", "web"];
+const SHARES: [&str; 6] = ["share", "shares", "field", "room", "meta", "web"];
 
 /// Why each number of a write is refused, beside what is asked of it: where it was looked for, and what was found there. The same words with
 /// the same number pass in one conversation and not in another, and whoever wrote them could not tell why. Not Kotlin's.
