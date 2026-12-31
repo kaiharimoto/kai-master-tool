@@ -66,7 +66,7 @@ pub mod replays;
 pub mod reviews;
 pub(crate) use reviews::version_of;
 pub(crate) mod room;
-mod saves;
+pub(crate) mod saves;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;

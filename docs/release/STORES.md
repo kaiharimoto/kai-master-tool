@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 77 |
+| The Rust app opens these | 78 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -106,6 +106,7 @@ another thing's own id.
 | `sync/state.json, seen.json, place.txt, copies.txt, folders.json` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `sync/kept/` | The older of two versions of a file that two devices changed | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
+| `lounge/rooms/*.room` | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | `neue-pages/src/lounge/host/kept.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
 | `recovered/*.ydkx` | A deck nobody had saved, as the app closed or started again | `neue-host/src/guard.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |

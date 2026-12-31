@@ -794,6 +794,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
         "kai_master_tool.db",
         "logs/neue.log",
         "lounge/members.json",
+        "lounge/rooms/made-up.room",
         "neue.lock",
         "neue.open",
         "operator/alive.json",

@@ -283,6 +283,7 @@ sync/kept/ | The older of two versions of a file that two devices changed | open
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE
+lounge/rooms/*.room | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | opened | neue-pages/src/lounge/host/kept.rs :: room_kept::sealed
 lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | opened | neue-pages/src/lounge/host.rs :: members.json
   neue/lounge/LoungeCenter.kt : @"lounge"
   neue/lounge/LoungeHost.kt : *.json members.json

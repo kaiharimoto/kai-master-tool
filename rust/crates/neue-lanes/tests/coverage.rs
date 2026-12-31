@@ -3898,6 +3898,11 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
+    ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "Cards", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "RoomKept", "../neue-core/tests/room_kept.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

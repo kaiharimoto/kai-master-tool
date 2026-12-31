@@ -12,6 +12,7 @@
 //! stands for ten seconds before it is written down, so a slip of the life points can be taken back (B211).
 
 mod ai;
+mod kept;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -178,6 +179,7 @@ pub struct LoungeHost {
     rooms_made: u32,
     told: Vec<Told>,
     ai: ai::RoomsAi,
+    rooms: kept::RoomsKept,
     /// Duels put away, by the name they are kept under: for the replays.
     pub kept: Vec<(String, DuelGame)>,
     /// Duels that have ended: for the records.
@@ -270,6 +272,7 @@ impl LoungeHost {
             rooms_made: 0,
             told: Vec::new(),
             ai: ai::RoomsAi::default(),
+            rooms: kept::RoomsKept::default(),
             kept: Vec::new(),
             results: Vec::new(),
             unsaid,
@@ -952,6 +955,7 @@ impl LoungeHost {
         }
         self.ended.remove(room_id);
         self.recorded.insert(id.clone());
+        self.room_changed(room_id);
         let winner = result.winner;
         if self.keeps(&id, around.now) {
             self.results.push(DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result });
@@ -993,9 +997,8 @@ impl LoungeHost {
             let words = format!("This duel is not kept: more than {KEEPS} were played here within an hour.");
             return self.room_says(room_id, words, around);
         }
-        let names: Vec<&str> = game.header.seats.iter().map(|s| s.name.as_str()).collect();
         let room = self.lounge.room(Some(room_id)).map_or("room", |r| r.name.as_str());
-        self.kept.push((format!("Lounge \u{b7} {room} \u{b7} {}", names.join(" v ")), game));
+        self.kept.push((kept::replay_name(room, &game), game));
     }
 
     /// Every seat of a duel is asked about as much as whoever sits there chose: a seat may be another's since.
@@ -1126,6 +1129,7 @@ impl LoungeHost {
     /// `push()`: everyone sent what changed: the Lounge, each member's place at the table, and each room's duel as each member
     /// there may see it: the whole log to whoever just sat down or came back, only the new lines to everyone else.
     fn push(&mut self, around: &Around<'_>) {
+        self.see_who_is_back();
         self.asks_as_chosen();
         self.drive_ai(around);
         // A duel the table has ended is written down once, whether or not anyone presses End.
@@ -1171,6 +1175,7 @@ impl LoungeHost {
             self.looks.remove(&id);
         }
         for room_id in std::mem::take(&mut self.dirty) {
+            self.room_changed(&room_id);
             self.send_table(&room_id, around, None);
         }
     }
