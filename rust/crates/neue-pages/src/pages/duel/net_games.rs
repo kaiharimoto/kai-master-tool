@@ -272,10 +272,8 @@ impl Duels {
     pub(super) fn sides(&self) -> Option<Sides> {
         let (siding, games) = (self.siding()?, &self.net.games);
         let own = games.sides.as_ref();
-        let mut sides = own.map_or_else(
-            || Sides::at_a_table(&siding),
-            |s| if s.is_of(&siding) { s.clone() } else { s.again(&siding) },
-        );
+        let mut sides =
+            own.map_or_else(|| Sides::of(&siding), |s| if s.is_of(&siding) { s.clone() } else { s.again(&siding) });
         sides.first = !games.second;
         Some(sides)
     }

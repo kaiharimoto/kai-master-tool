@@ -31,6 +31,7 @@ use neue_core::duel::lounge::room_table::{self, RoomTable, Viewer};
 use neue_core::duel::lounge::rooms::{Lounge, NAMELESS, Room, Seat, beginning};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::net::duel_wire::{self, Wire};
+use neue_core::duel::net::net_match;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::duel::verbs::{CardKind, DuelCatalog};
@@ -940,7 +941,7 @@ impl LoungeHost {
         };
         let proposed = Deck { main: cards(&w.main), extra: cards(&w.extra), side: cards(&w.side) };
         let extra = |id: CardId| around.catalog.info(id.0).map(|info| info.kind == CardKind::ExtraMonster);
-        if let Some(why) = lounge_match::check(kept, &proposed, &extra) {
+        if let Some(why) = net_match::check(kept, &proposed, &extra) {
             return self.send(session, refused(why));
         }
         if !self.act(session, &LoungeAsk::Sided { by: me.into(), first: w.first }) {
