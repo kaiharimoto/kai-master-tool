@@ -37,6 +37,10 @@ fn it_is_reached_at_the_amount_and_not_a_cent_before() {
 
 #[test]
 fn its_words_say_the_amount_and_whether_it_was_reached() {
+    assert_eq!(
+        (DayStop { cents: 5 }.amount(), DayStop { cents: 2_000 }.amount()),
+        ("$0.05".to_string(), "$20".to_string())
+    );
     assert_eq!(DayStop { cents: 2_000 }.words(false), "Stops for the day at $20");
     let words = DayStop { cents: 125_050 }.words(true);
     assert_eq!(words, "Stopped for today at $1,250.50: it goes on by itself tomorrow");
@@ -50,7 +54,7 @@ fn its_words_say_the_amount_and_whether_it_was_reached() {
 /// It is the campaign's own on this desk, goes into a backup with its record, and changes no campaign's state.
 #[test]
 fn it_is_kept_with_the_campaigns_record() {
-    assert_eq!(day_stop::path("c1"), "swarm/c1/day-stop.json");
+    assert_eq!(day_stop::path("c1"), format!("swarm/c1/{}", day_stop::FILE));
     assert!(swarm_paths::backed_up(&day_stop::path("c1")) && !swarm_paths::backed_up("swarm/c1/drafts/day-stop.json"));
     let view = campaign_log::fold(&[campaign_log::entry(1, 1, day_stop::SAID, "x")], &|_| "a day".into());
     assert_eq!(view.state, RUNNING);

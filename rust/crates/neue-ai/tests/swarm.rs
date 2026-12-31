@@ -4996,7 +4996,7 @@ fn units_at_work_are_cut_at_the_amount() {
         if answered(request).is_empty() {
             return vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(3.0)))];
         }
-        let _ = stop.wait(Duration::from_secs(60));
+        let _ = stop.wait(Duration::from_mins(1));
         Vec::new()
     });
     *held(&bed.desk.pace) = Some(Arc::new(|| {
