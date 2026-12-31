@@ -69,6 +69,11 @@ fn a_share_is_one_however_it_is_written() {
         ("one in every three", 1.0 / 3.0),
         ("62 out of every hundred", 0.62),
         ("one in a hundred", 0.01),
+        ("It opens two in three", 2.0 / 3.0),
+        ("It is the best. Two in three", 2.0 / 3.0),
+        ("_two_ in three", 2.0 / 3.0),
+        ("~two~ in `three`", 2.0 / 3.0),
+        ("two\u{200b} in\u{2060} three\u{feff}", 2.0 / 3.0),
         ("two in one hundred", 0.02),
         ("sixty \u{ff05}", 0.6),
         ("sixty \u{fe6a}", 0.6),
@@ -90,7 +95,12 @@ fn a_share_is_one_however_it_is_written() {
     }
     // A percentage in words is held as closely as one in digits, and a share to a tenth of a percent.
     let told = |text: &str| Source::new(evidence::PERSON, "", text);
-    for (text, near, far) in [("sixty per cent", "60.4%", "61%"), ("two in three", "66.7%", "66.8%")] {
+    for (text, near, far) in [
+        ("sixty per cent", "60.4%", "61%"),
+        ("two in three", "66.7%", "66.8%"),
+        ("two hands in three", "66.7%", "66.8%"),
+        ("two of three hands", "66.7%", "66.8%"),
+    ] {
         assert!(!refused(text, &[told(near)]) && refused(text, &[told(far)]), "{text}");
     }
     let range = claimed("40,5\u{2013}43,5 %");
@@ -108,9 +118,78 @@ fn a_share_and_its_percentage_are_one_number() {
         ("One in three\n33.3%", "One in three", "33.3%"),
         ("One in three. 33.3%", "One in three", "33.3%"),
         ("33.3%! One in three", "33.3%", "One in three"),
+        ("One in three? 33.3%", "One in three", "33.3%"),
         ("Two in three; open one in 85.1% of hands", "Two in three", "85.1%"),
     ] {
         assert_eq!(written(text), [first, second]);
+    }
+}
+
+/// Far apart, each is asked for by itself.
+#[test]
+fn a_share_far_from_its_percentage_is_another_number() {
+    let far = format!("One in three {}33.3%", "and so on ".repeat(12));
+    assert_eq!(claimed(&far).len(), 2);
+    assert_eq!(claimed(&far.replacen("and so on ", "", 2)).len(), 1);
+}
+
+/// What counts a share, each word of it, and what does not.
+#[test]
+fn each_word_for_what_is_counted_makes_a_share() {
+    let of = ["hand", "hands", "game", "games", "matches", "times", "openings", "duels", "deals", "tries"];
+    let kinds = ["", "opening ", "sample ", "test ", "dealt ", "dealt  "];
+    for text in of.iter().flat_map(|of| kinds.iter().map(move |kind| format!("19/20 {kind}{of}"))) {
+        assert_eq!(claimed(&text).iter().map(|c| c.value).collect::<Vec<_>>(), [0.95], "{text}");
+    }
+    for text in ["19/20 copies", "19/20 handles", "19/20hands", "19/20 dealthands", "1/19/20 hands"] {
+        assert_eq!(claimed(text), [], "{text}");
+    }
+}
+
+/// Of an instrument's answer the numbers under a name for a chance count, and no others.
+#[test]
+fn a_key_that_names_a_chance_is_read_and_no_other() {
+    for key in [
+        "p",
+        "prob",
+        "probability",
+        "odds",
+        "rate",
+        "share",
+        "chance",
+        "pct",
+        "percent",
+        "reached",
+        "reach",
+        "winrate",
+        "win_rate",
+        "expected",
+        "is_probable",
+        "as_percentage",
+        "chances",
+        "hit_rate",
+        "hit_pct",
+        "main_share",
+        "Odds",
+    ] {
+        assert_eq!(values(&format!("\"{key}\":62.5"), false), [0.625], "{key}");
+        assert_eq!(values(&format!("\"{key}\" : 6.25e-10"), false), [6.25e-10], "{key}");
+    }
+    for key in ["cp", "hop", "rated", "hands", "shares", "rate_of", "pct_of", "expected_cards", "share_of"] {
+        assert_eq!(values(&format!("\"{key}\":62.5"), false), [], "{key}");
+    }
+    for out in ["-5.5", "100.5", "-62"] {
+        assert_eq!(values(&format!("\"rate\":{out}"), false), [], "{out}");
+    }
+}
+
+#[test]
+fn an_estimate_says_so_in_so_many_words() {
+    for text in ["62% (estimate)", "Estimate: 62%", "My estimate is 62%", "Roughly estimated, 62%"] {
+        assert!(numbers::is_estimate(text), "{text}");
+    }
+    for text in ["62% (estimated by the app)", "To estimate 62%", "My estimator", "Roughly estimates"] {
+        assert!(!numbers::is_estimate(text), "{text}");
     }
 }
 
@@ -159,6 +238,10 @@ fn what_counts_no_share_is_none() {
         "Three in two",
         "Sixty cards, ten of them traps",
         "Nine or ten hands",
+        "Sixty per deck",
+        "Two out three in",
+        "Nine cards of ten",
+        "Type-2 in three",
         "Two hands in three matches",
         "It negates one per century",
     ] {

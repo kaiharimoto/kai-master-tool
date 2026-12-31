@@ -74,6 +74,17 @@ fn a_number_read_back_is_as_good_as_its_weakest_record() {
         status(&[record("It is there in 26 of 40 cards: 62 decks.", Status::Checked, firm.proofs.clone())]),
         None
     );
+    // A record vouches for what was read back here, and for no other reading of the number.
+    let silent = [Source::new("memory_read", "", "It says nothing of how often.")];
+    assert!(judge(entry, &silent, std::slice::from_ref(&firm)).is_none());
+    let page = [Source::new("web_fetch", "", entry)];
+    assert!(judge(entry, &page, std::slice::from_ref(&firm)).is_none());
+    let theirs = judge(&format!("{entry} (per Anna Vale)"), &page, std::slice::from_ref(&firm)).expect("it says whose");
+    assert_eq!((theirs.status, &*theirs.proofs[0].tool), (Status::Quoted, "web_fetch"));
+    // An estimate keeps what did stand behind it.
+    let odds = [Source::new("hand_odds", "", "62%")];
+    let guess = judge("62% of hands open it and 80% win (estimate).", &odds, &[]).expect("an estimate");
+    assert_eq!((guess.status, guess.proofs.len()), (Status::Estimate, 1));
     // Read back beside another number, it is not the one that is asked for.
     assert!(judge("It is there in 63% of hands.", &[Source::new("memory_read", "", entry)], &[firm]).is_none());
 }
