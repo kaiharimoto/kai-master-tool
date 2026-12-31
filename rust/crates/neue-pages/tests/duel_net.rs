@@ -27,13 +27,13 @@ use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
 use neue_core::duel::dice::throw::DiceThrow;
 use neue_core::duel::lounge::lounge_wire::{Create, Enter, LoungeWire};
-use neue_core::duel::net::duel_wire::{self, Hello, Intent, Next, Played, TakeBack, Wire};
+use neue_core::duel::net::duel_wire::{self, Hello, Intent, Look, Next, Played, TakeBack, Wire};
 use neue_core::duel::net::{net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_layout::DuelSpot;
-use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan};
+use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan};
 use neue_core::world::world::YOU;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -44,7 +44,6 @@ use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
-use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_parity::hurt::{self, Dice};
 use neue_store::secrets::Secrets;
@@ -1901,7 +1900,15 @@ fn an_end_is_taken_back_and_a_table_left_between_games() {
         host.window.said()
     );
 
+    // An ask nobody answered was about the game before.
+    host.click("duel:bar:undo");
+    until(&mut [&mut host, &mut guest], "the ask", |two| two[1].window.has("duel:net:allow"));
+    let held = guest.hand(1)[1];
+    let at = guest.card(held);
+    guest.shift_click(at);
+    assert!(!guest.duel().selection.is_empty());
     goes_on(&mut host, &mut guest);
+    assert!(!guest.window.has("duel:net:allow") && guest.duel().selection.is_empty());
     loses(&mut host, &mut guest, 0);
     guest.click("duel:games:leave");
     until(&mut [&mut host, &mut guest], "the goodbye", |two| two[0].window.mentions("left"));
@@ -1932,12 +1939,15 @@ fn a_guest_cut_off_between_games_comes_back_to_them() {
     let deck = guest.window.hands.app.builder.deck.clone();
     let mut guest = starts_again(guest);
     guest.window.hands.app.builder.deck = deck;
+    guest.window.hands.app.builder.deck_id = Some("deck-Lantern Parade".into());
+    guest.window.hands.app.update_settings(|s| s.duel.log_games = true);
     until(&mut [&mut host], "the line's end", |two| two[0].duel().net.gone);
     joins(&mut guest, &code);
     until(&mut [&mut host, &mut guest], "the score", |two| two[1].window.mentions("1\u{2013}0 to you, game 2 of 3"));
-    assert!(practised(&mut guest).len() <= 1, "a game that was over is counted once");
+    assert!(practised(&mut guest).is_empty(), "a game that was over as it came back was counted before");
     guest.click("duel:games:next");
     until(&mut [&mut host, &mut guest], "game 2", dealt_anew);
+    assert!(practised(&mut guest).is_empty());
     // Ready, and then the line: the host's own ready deals nothing to nobody, and the next game is there as the guest is.
     loses(&mut host, &mut guest, 1);
     guest.click("duel:games:next");
@@ -2027,13 +2037,15 @@ fn a_phone_sides_by_its_own_plan() {
     let (mut host, mut phone, _) = matched_on(app(), phone);
     let deck = phone.window.hands.app.builder.deck.clone();
     let (out, into) = (deck.main[..2].to_vec(), deck.side[..2].to_vec());
-    phone.window.hands.app.with(|webs: &mut Webs, app| {
-        let library = app.library.as_deref().expect("a library");
-        neue_store::decks::save(library, "deck-Lantern Parade", "Lantern Parade", &deck, None, "", 1).expect("kept");
-        let second = SidePlan { out: out.clone(), into: into.clone(), ..SidePlan::default() };
-        let river = Matchup { id: "m".into(), name: "River Clock".into(), second, ..Matchup::default() };
-        webs.save_siding(app, "deck-Lantern Parade", &DeckSiding { matchups: vec![river] }).expect("kept");
-    });
+    // Written since the plans were last read, and another deck opened in the builder since.
+    let app = &phone.window.hands.app;
+    let library = app.library.as_deref().expect("a library");
+    let second = SidePlan { out: out.clone(), into: into.clone(), ..SidePlan::default() };
+    let river = Matchup { id: "m".into(), name: "River Clock".into(), second, ..Matchup::default() };
+    let siding = deck_siding::write(None, &DeckSiding { matchups: vec![river] });
+    neue_store::decks::save(library, "deck-Lantern Parade", "Lantern Parade", &deck, siding.as_ref(), "", 1)
+        .expect("kept");
+    phone.window.hands.app.builder.deck_id = Some("another".into());
     loses(&mut host, &mut phone, 0);
     for name in ["duel:games:side", "duel:games:next", "duel:games:leave"] {
         let at = phone.window.hands.page.press_at(name).expect(name);
@@ -2061,4 +2073,57 @@ fn a_phone_sides_by_its_own_plan() {
     let dealt = &host.duel().game.as_ref().expect("a game").header.seats[1].main;
     assert!(into.iter().all(|id| dealt.contains(&id.0)) && dealt.len() == deck.main.len(), "the deck it sided");
     common::table::clock_at(was);
+}
+
+/// A table deals a deck of more cards than a tournament allows: its player plays every game with it, as it is.
+#[test]
+fn a_deck_as_it_was_brought_is_played_on_with() {
+    let mut guest = app();
+    let main = &mut guest.window.hands.app.builder.deck.main;
+    let more = main.clone().into_iter().cycle().take(61 - main.len());
+    main.extend(more.collect::<Vec<_>>());
+    let (mut host, mut guest, _) = matched_on(app(), guest);
+    loses(&mut host, &mut guest, 0);
+    guest.click("duel:games:side");
+    assert_eq!(guest.window.why_not("lounge:side:done"), None);
+    guest.click("lounge:pile:0:0");
+    guest.click("lounge:pile:2:0");
+    assert!(guest.window.why_not("lounge:side:done").is_some_and(|why| why.contains("at most 60")));
+    guest.click("lounge:side:undo");
+    guest.click("lounge:side:done");
+    until(&mut [&mut host, &mut guest], "ready", |two| two[0].window.mentions("is ready for game 2"));
+}
+
+/// What was asked in the last game is nothing in the next, though its answer is still on the way, and nobody's Deck lies open in it.
+#[test]
+fn an_answer_to_the_last_game_moves_nothing_in_the_next() {
+    let mut host = app();
+    let code = hosted(&mut host);
+    let stranger = Stranger::at(&code);
+    let greets = Hello { side: Some(Vec::new()), ..hello(pair_code::decode(&code).expect("a code").secret) };
+    stranger.says(&Wire::Hello(greets.clone()));
+    until(&mut [&mut host], "the duel", |two| two[0].duel().shown().is_some());
+    stranger.says(&Wire::Look(Look { open: true }));
+    drop(stranger.hears(&mut host, |w| matches!(w, Wire::Update(u) if u.deck.is_some())));
+    host.played("lp -8000");
+    until(&mut [&mut host], "the end", |two| two[0].window.has("duel:games:next"));
+    host.click("duel:bar:undo");
+    drop(stranger.hears(&mut host, |w| matches!(w, Wire::Update(u) if u.take_back_from.is_some())));
+    stranger.says(&Wire::TakeBack(TakeBack { ask: true, yes: false }));
+    until(&mut [&mut host], "their ask", |two| two[0].window.has("duel:net:allow"));
+    host.click("duel:games:next");
+    let ready = Next { game: 2, ready: true, main: greets.main, extra: Vec::new(), side: Vec::new(), first: None };
+    stranger.says(&Wire::Next(ready));
+    let anew = |w: &Wire| matches!(w, Wire::Update(u) if u.view.seats[0].lp == 8_000);
+    let Wire::Update(first) = stranger.hears(&mut host, anew) else { panic!("a table") };
+    assert_eq!((first.deck, first.take_back_from), (None, None));
+    assert!(!host.window.has("duel:net:allow"));
+    stranger.says(&Wire::Look(Look { open: true }));
+    let open = stranger.hears(&mut host, |w| matches!(w, Wire::Update(u) if u.deck.is_some()));
+    assert!(matches!(open, Wire::Update(u) if u.take_back_from.is_none()), "nor is it asked again");
+    host.played("lp -100");
+    stranger.says(&Wire::TakeBack(TakeBack { ask: false, yes: true }));
+    stranger.says(&Wire::Intent(Intent::new(1, vec![DuelAction::Draw(action::Draw { seat: 1, n: 1 })], false)));
+    until(&mut [&mut host], "the draw", |two| two[0].hand(1).len() == 6);
+    assert_eq!(host.state().seats[0].lp, 7_900, "the move of this game stands");
 }
