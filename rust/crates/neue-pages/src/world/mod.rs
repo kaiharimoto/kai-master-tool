@@ -435,8 +435,8 @@ impl Worlds {
         let title = Some(kotlin::trim(title)).filter(|t| !t.is_empty()).unwrap_or("World");
         let title: String = title.chars().take(80).collect();
         let mut id = format!("w{}", base36(now.unsigned_abs()));
-        // Two made within a millisecond are two. Of so many names one is free, but where the folder will not say so of any: what is written
-        // there is refused too, and says why.
+        // Two made within a millisecond are two. Of so many names one is free, but where the folder will not say so of any: the write is
+        // refused too, and says why.
         for _ in 0..100 {
             if !self.list.iter().any(|w| w.id == id) && !self.disk.there(&id) {
                 break;

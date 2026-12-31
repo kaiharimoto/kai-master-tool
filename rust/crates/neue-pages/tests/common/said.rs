@@ -1,6 +1,7 @@
 //! What a fixture of `:neue`'s own holds, read: its cards, and its texts said the same on every run and every machine.
 
 use std::collections::{BTreeMap, HashSet};
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
 use neue_core::deck::legality;
 use neue_core::json::{self, Element, Object};
@@ -111,6 +112,18 @@ pub fn filled(text: &str) -> String {
 /// The day `n` days from today.
 pub fn in_days(n: i64) -> String {
     day(library::now() + n * 86_400_000)
+}
+
+/// `does`, begun and ended on one day of the computer's: played again from its beginning where a midnight came into it, for what says
+/// the days as they were when it began. What went wrong on a day that did not turn is said as ever.
+pub fn in_one_day<R>(mut does: impl FnMut() -> R) -> R {
+    loop {
+        let begun = in_days(0);
+        let came = catch_unwind(AssertUnwindSafe(&mut does));
+        if in_days(0) == begun {
+            return came.unwrap_or_else(|why| resume_unwind(why));
+        }
+    }
 }
 
 /// The days about today as a scene near it says them, written and read.

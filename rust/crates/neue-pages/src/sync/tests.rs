@@ -50,6 +50,8 @@ fn now() -> i64 {
 }
 
 type Doing = Box<dyn FnOnce(&Device)>;
+/// A conversation, and what its file here said.
+type Talk = (String, Option<String>);
 
 struct Device {
     name: &'static str,
@@ -69,6 +71,10 @@ struct Device {
     unmarkable: std::cell::Cell<bool>,
     /// The app is ended once its library is marked, before what was agreed is written.
     marked_alone: std::cell::Cell<bool>,
+    /// The conversations marked as come from another device, as they were asked for, each with what was in its place then.
+    talks: RefCell<Vec<Vec<Talk>>>,
+    /// The app is ended once they are marked, before any is in its place.
+    marked_talks_alone: std::cell::Cell<bool>,
 }
 
 impl Window for Device {
@@ -99,6 +105,11 @@ impl Window for Device {
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
         Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
+    }
+    fn arrive(&self, talks: &[String]) -> Result<(), SyncError> {
+        let there = |talk: &String| (talk.clone(), self.read(&format!("ai/sessions/{talk}.json")));
+        self.talks.borrow_mut().push(talks.iter().map(there).collect());
+        if self.marked_talks_alone.get() { Err(SyncError::said("ended here")) } else { Ok(()) }
     }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())
@@ -141,6 +152,8 @@ impl Device {
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
+            talks: RefCell::default(),
+            marked_talks_alone: std::cell::Cell::new(false),
             windows: false,
         }
     }
@@ -358,6 +371,95 @@ fn what_is_this_devices_own_never_leaves_it() {
     assert!(["ai/sessions/two.json", "ai/guides/a.md"].iter().all(|at| pair.phone.read(at).is_some()));
     let everything = pair.everything();
     assert!(!everything.windows(planted.len()).any(|part| part == planted.as_bytes()), "it left the device");
+}
+
+/// Nor does it come from one, by the name the app gives it or by another that a disk may take for it.
+#[test]
+fn what_is_this_devices_own_never_comes_to_it() {
+    let own = ["ai/run/x", "ai/remote/x", "ai/crews/c/x", "ai/swarm/s/x", "ai/courses/c/x", "duel/current.json"];
+    let spelt = ["ai/Run/x", "ai/Remote/x", "ai/Crews/c/x", "ai/Swarm/s/x", "ai/Courses/c/x", "duel/Current.json"];
+    // A file in the place of a folder of the device's own, or a folder in a file's.
+    let instead = ["ai/crews", "ai/Remote", "ai/swarm", "ai/run", "ai/courses", "duel/logged.txt/x"];
+    let pair = Pair::new();
+    let items: Vec<(&str, &str)> = own.iter().chain(&spelt).chain(&instead).map(|path| (*path, "made up")).collect();
+    newer(&pair, &[&items[..], &[("ai/MEMORY.md", "- kept")]].concat());
+    for _ in 0..3 {
+        pair.sync(&pair.desk);
+    }
+    for (path, _) in items {
+        assert_eq!(pair.desk.read(path), None, "{path}");
+    }
+    assert_eq!(pair.desk.read("ai/MEMORY.md").as_deref(), Some("- kept"));
+}
+
+/// A file by a name that travelled once and does not now, which both have, is told as deleted by neither, and stands where it is.
+#[test]
+fn what_no_longer_travels_is_not_told_as_deleted() {
+    let (then, now) = ("ai/notes/a.md", "ai/my_notes/a.md");
+    let pair = Pair::new();
+    pair.desk.write(then, "- mine");
+    pair.settle();
+    // As the version before left it: agreed by a name it took.
+    for device in [&pair.desk, &pair.phone] {
+        let folder = |path: &str| device.root.file_path(path.rsplit_once('/').expect("a folder").0).expect("its place");
+        std::fs::rename(folder(then), folder(now)).expect("named so");
+        let state = device.read("sync/state.json").expect("agreed");
+        assert!(state.contains(then), "{state}");
+        device.root.write("sync/state.json", state.replace(then, now).as_bytes()).expect("written");
+    }
+    let place = pair.place();
+    for name in place.list("devices").expect("listed") {
+        let at = format!("devices/{name}");
+        let list = String::from_utf8(place.read(&at).expect("read").expect("there")).expect("words");
+        place.write(&at, list.replace(then, now).as_bytes()).expect("written");
+    }
+    for device in [&pair.desk, &pair.phone, &pair.desk, &pair.phone] {
+        pair.sync(device);
+        assert!(!said(&pair, now).values().any(Option::is_none), "{:?}", said(&pair, now));
+    }
+    for device in [&pair.desk, &pair.phone] {
+        assert_eq!(device.read(now).as_deref(), Some("- mine"), "{}", device.name);
+    }
+}
+
+/// What was read in a conversation on another device is not known here: it is marked before its file is in its place, all of a sync's
+/// at once, and none that did not come.
+#[test]
+fn a_conversation_from_another_device_is_marked_before_it_is_here() {
+    let pair = Pair::new();
+    let talk = |words: &str| format!(r#"{{"id":"x","title":"{words}"}}"#);
+    pair.desk.write("ai/sessions/both.json", &talk("begun"));
+    pair.desk.write("ai/sessions/own.json", &talk("own"));
+    pair.settle();
+    assert!(pair.desk.talks.take().is_empty(), "what is its own did not come");
+    assert_eq!(pair.phone.talks.take().len(), 1);
+    pair.phone.write("ai/sessions/both.json", &talk("gone on with"));
+    pair.phone.write("ai/sessions/new.json", &talk("new"));
+    pair.phone.write("ai/MEMORY.md", "- a word");
+    // The app ends in between: neither is here unmarked, and each comes again.
+    pair.sync(&pair.phone);
+    pair.desk.marked_talks_alone.set(true);
+    assert!(pair.desk.sync(&pair.place()).is_err());
+    assert_eq!(pair.desk.read("ai/sessions/new.json"), None);
+    assert_eq!(pair.desk.read("ai/sessions/both.json"), Some(talk("begun")));
+    pair.desk.marked_talks_alone.set(false);
+    pair.desk.talks.take();
+    pair.desk.restart();
+    pair.sync(&pair.desk);
+    let mut marked = pair.desk.talks.take();
+    for at_once in &mut marked {
+        at_once.sort();
+    }
+    let found = [("both".to_string(), Some(talk("begun"))), ("new".to_string(), None)];
+    assert_eq!(marked, [found.to_vec()], "once, together, and before");
+    assert_eq!(pair.desk.read("ai/sessions/both.json"), Some(talk("gone on with")));
+    assert_eq!(pair.desk.read("ai/sessions/new.json"), Some(talk("new")));
+    // One deleted elsewhere brings nothing.
+    pair.phone.root.remove_file("ai/sessions/new.json").expect("gone");
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    assert_eq!(pair.desk.read("ai/sessions/new.json"), None);
+    assert!(pair.desk.talks.take().is_empty());
 }
 
 /// What one device does before it syncs.
@@ -2078,7 +2180,7 @@ fn a_conversation_is_asked_whose_it_is_once_while_it_stands() {
     const AT: &str = "ai/sessions/one.json";
     let (chat, seat) = (r#"{"mode":"chat","x":"y"}"#, r#"{"mode":"ai-vs-ai","x":1}"#);
     let pair = Pair::new();
-    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now));
+    let seen = || seen::SeenTimes::read(&pair.desk.root, Rc::new(now)).expect("read");
     pair.desk.write(AT, chat);
     assert!(!seen().open(AT, &listed(&pair.desk.root, AT)));
     pair.settle();
@@ -2109,7 +2211,7 @@ fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
     pair.desk.write(AT, seat);
     let meta = listed(root, AT);
     let items = Items::new(&pair.desk, root, "1", Rc::new(now), &BookLock::default()).expect("read");
-    let mut seen = seen::SeenTimes::read(root, Rc::new(now));
+    let mut seen = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     root.remove_file(AT).expect("away for a moment");
     let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
     assert_eq!(said, "A conversation on this device could not be read: one.json. Sync again.");
@@ -2125,14 +2227,14 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let pair = Pair::new();
     let root = &pair.desk.root;
     pair.desk.write("ai/a.txt", "one");
-    let mut times = seen::SeenTimes::read(root, Rc::new(now));
+    let mut times = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     let first = times.at("prefs/x", "h");
     assert_eq!(times.at("prefs/x", "h"), first);
     let item = times.file("ai/a.txt", "ai/a.txt", &listed(root, "ai/a.txt")).expect("read");
     times.save();
     let taken = times.agree("prefs/y", "h");
     times.save();
-    let mut times = seen::SeenTimes::read(root, Rc::new(now));
+    let mut times = seen::SeenTimes::read(root, Rc::new(now)).expect("read");
     assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
     assert_eq!(times.at("prefs/y", "h"), taken, "and what was taken from another device");
     assert!(times.at("prefs/x", "other") > first);

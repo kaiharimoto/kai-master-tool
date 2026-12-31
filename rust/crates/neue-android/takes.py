@@ -10,7 +10,7 @@ Four takes of a made-up presentation, each slide a colour of its own and the cam
   beats  over a minute, the camera's picture and the microphone's sound made up by the app: a flash and a click at one moment every two
          seconds, and how far apart they are in the video at its beginning and at its end
   full   refused with too little room; then begun with enough, and the room taken while it records, which ends it and keeps it
-Each is rendered, and its video held to what the take says: as long as it, each slide at its moment, the camera moving in its zone and
+Each is rendered (the first is played too, in a player over the app), and its video held to what the take says: as long as it, each slide at its moment, the camera moving in its zone and
 nowhere else, and the sound still where the microphone was off.
 
 It needs ffmpeg and ffprobe on this computer. What could not be tried is said, and is no yes: it ends red with it.
@@ -19,6 +19,7 @@ It needs ffmpeg and ffprobe on this computer. What could not be tried is said, a
 import argparse
 import base64
 import json
+import math
 import os
 import re
 import subprocess
@@ -35,6 +36,7 @@ ZONE = (0.76, 0.76, 0.20, 0.18)
 # Where only the slide's own colour is.
 PAPER = (0.03, 0.05, 0.40, 0.30)
 LATE = 0.25  # seconds a slide may be from its moment: the take is drawn thirty times a second, and the log has milliseconds
+COUNTED_IN = 3.3  # seconds from Record, which is a take's `startedAt`, to the first of its own clock: three are counted, and the devices open
 FILLER = "/data/local/tmp/neue-filler"
 STORE = "files/neue-rs-preview/present"
 
@@ -140,12 +142,17 @@ def looks(video, take, held):
     off = [e["at"] / 1000 for e in events if e["kind"] == "MIC_OFF"]
     on = [e["at"] / 1000 for e in events if e["kind"] == "MIC_ON"] + [seconds]
     still = [v for n, v in enumerate(loud) if any(a + 0.4 <= n / 10 <= b - 0.5 for a, b in zip(off, on))]
-    rest = sorted(v for n, v in enumerate(loud) if not any(a - 0.4 <= n / 10 <= b + 0.5 for a, b in zip(off, on)))
+    # Android 16's emulator loses its microphone in most takes, from any second on (run 52941363078), and says so: nothing is asked of
+    # the sound within a second of that. The clicks of the last take say whether sound gets through at all.
+    failed = take.get("phonesMicrophoneFailed", [])
+    rest = sorted(v for n, v in enumerate(loud)
+                  if not any(a - 0.4 <= n / 10 <= b + 0.5 for a, b in zip(off, on)) and all(abs(n / 10 - at) >= 1 for at in failed))
     middle = rest[len(rest) // 2] if rest else 0
-    if not any(loud):
-        # Android 16's emulator hears nothing at all, where 13 and 14 hear a hum of 9: the clicks of the last take say whether sound gets through.
-        held(True, "every sample of its sound is still, which is not judged here: this emulator's microphone may give nothing")
+    if failed and not rest:
+        held(True, f"its sound is not judged here: the phone's own driver says {len(failed)} times, all through it, that its microphone failed")
         return
+    if failed:
+        held(True, f"the phone's own driver says {len(failed)} times that its microphone failed: {len(rest)} of its {len(loud)} tenths of a second are away from that")
     held(middle > 0, f"there is something to hear: {middle} of 32767 in the middle of its tenths of a second")
     if off:
         held(bool(still) and max(still) * 4 <= middle, f"and where the microphone was off, {max(still, default='nothing was looked at')} at most")
@@ -253,8 +260,16 @@ class Takes(day.Day):
         right = any(words in note for note in notes)
         self.held(right, f"{name}: it says: {' / '.join(notes)[:300] or 'nothing'}" + ("" if right else f", and not \"{words}\""))
 
+    def fails(self, take):
+        """When the emulator's own sound driver said that its microphone failed, in seconds of `take`: from a second before it to its end."""
+        said = self.phone.adb("logcat", "-d", "-v", "epoch", "-e", "pcm_readi.failed")
+        begun = take["startedAt"] / 1000 + COUNTED_IN
+        at = [round(float(line.split()[0]) - begun, 2) for line in said.splitlines() if "pcm_readi failed" in line]
+        return [each for each in at if -1 <= each <= take["durationMs"] / 1000 + 1]
+
     def keeps(self, name, slides, *kinds):
         take = self.take(name)
+        take["phonesMicrophoneFailed"] = self.fails(take)
         with open(os.path.join(self.out, f"{name}.json"), "w", encoding="utf-8") as to:
             json.dump(take, to, indent=1)
         events = take.get("events", [])
@@ -288,6 +303,33 @@ class Takes(day.Day):
             self.skip(f"one: the phone's microphone turned off, which this image does not do: {said[:160]}")
             kinds = ()
         self.renders("one", self.keeps("one", [0, 1, 2], *kinds))
+        self.plays("one")
+
+    def plays(self, name):
+        """Play, the first thing asked of a take that has its video: a player over the app, chosen or the only one there is."""
+        phone = self.phone
+        since = phone.mark()
+        phone.tap("present:asked:0", 3)
+        self.held(phone.says("NeueAsk", "play: the players were shown", since, 10), f"{name}: its video is handed to a player")
+        shown = phone.shell("dumpsys activity activities | grep -m1 ResumedActivity").strip()
+        phone.picture(f"{name}-played")
+        self.held(shown != "" and phone.pkg not in shown, f"{name}: it is opened over the app: {shown[:160]}")
+        phone.back()
+        phone.wait(1)
+        phone.front()
+        phone.wait(2)
+
+    def out_of_sight(self, take):
+        """When Android put the app away in `take`, when it had let go of the camera and the microphone, and when it was back: in seconds of the
+        take, by the phone's own clock. A slow emulator took over three seconds to put it away (run 52974654735), which no wait here knows of."""
+        begun, when = take["startedAt"] / 1000 + COUNTED_IN, {"stopped": [], "let go of": [], "started": []}
+        for line in self.phone.adb("logcat", "-d", "-v", "epoch", "-s", "NeueLife:I", "NeueTakes:I").splitlines():
+            for what, at in when.items():
+                if re.search(rf"ms (\d+ was )?{what}\b", line):
+                    at.append(float(line.split()[0]) - begun)
+        away = min((at for at in when["stopped"] if at > 0), default=math.inf)
+        back = min((at for at in when["started"] if at > away), default=math.inf)
+        return away, max((at for at in when["let go of"] if away - 1 < at < back), default=math.inf), back
 
     def goes_away(self):
         phone = self.phone
@@ -305,7 +347,11 @@ class Takes(day.Day):
         phone.picture("away-back")
         self.told("The app went out of sight", "away", since)
         take = self.keeps("away", [0, 1], "LEFT")
-        self.held(7 <= take["durationMs"] / 1000 <= 13, "away: it ends as the app was left, and not as it came back")
+        ends, (away, done, back) = take["durationMs"] / 1000, self.out_of_sight(take)
+        # Both from when Android put it away, which the app has no say in: one that goes on recording out of sight lets go late as well.
+        self.held(ends >= 7 and away - 1 <= ends <= min(away + 2, back - 3) and done <= away + 3 and back < math.inf,
+                  f"away: it ends as the app was left, and not as it came back: at {ends:.1f} s, the app out of sight at {away:.1f}, done with the "
+                  f"devices at {done:.1f} and back at {back:.1f}")
         self.ends_the_show()
         self.renders("away", take)
 

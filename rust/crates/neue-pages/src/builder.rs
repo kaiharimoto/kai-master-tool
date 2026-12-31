@@ -65,6 +65,7 @@ use crate::phone::{self, DockMetrics, PhoneCardSize, PoolStop};
 use crate::questions::Counted;
 use crate::rules::Checks;
 use crate::shell::{Field, Waker, keys};
+use crate::sizing::Sizing;
 use crate::zen::{self, Garden, Hewn, Stone, ZenLayer};
 use crate::{inspector, lists, panel, panes, questions, sets};
 
@@ -462,6 +463,8 @@ pub struct BuilderState {
     pub last_read: Option<CardId>,
     /// An upright phone's dock on its way.
     pub(crate) dock: Sliding,
+    /// The deck on its way to the size the wheel gave it.
+    pub(crate) sizing: Sizing,
     /// How far down a deck too tall for its room is scrolled, in pixels.
     pub deck_scroll: f32,
     /// An enlarged deck as it was last laid out, and its row: what keeps its reading row when the size changes.
@@ -509,6 +512,7 @@ pub(crate) struct Own {
     palettes_open: bool,
     last_read: Option<CardId>,
     dock: Sliding,
+    sizing: Sizing,
     deck_scroll: f32,
     deck_was: Option<(i32, deck_fit::DeckFit)>,
     zen: Rc<ZenLayer>,
@@ -551,6 +555,7 @@ impl BuilderState {
         swap(&mut self.palettes_open, &mut other.palettes_open);
         swap(&mut self.last_read, &mut other.last_read);
         swap(&mut self.dock, &mut other.dock);
+        swap(&mut self.sizing, &mut other.sizing);
         swap(&mut self.deck_scroll, &mut other.deck_scroll);
         swap(&mut self.deck_was, &mut other.deck_was);
         swap(&mut self.zen, &mut other.zen);
@@ -637,6 +642,7 @@ impl BuilderState {
             palettes_open: false,
             last_read: None,
             dock: Sliding::default(),
+            sizing: Sizing::default(),
             deck_scroll: 0.0,
             deck_was: None,
             zen: ZenLayer::new(),
@@ -1157,7 +1163,7 @@ impl Pieces {
     ) -> (deck_labels::LabeledFit, deck_labels::LabeledFit) {
         // The wheel's size is the desk's and a tablet's.
         let phone = state.form.phone();
-        let zoom = if phone { 1.0 } else { state.prefs.deck_zoom };
+        let zoom = if phone { 1.0 } else { state.sizing.share(state.prefs.deck_zoom) };
         let loose = self.fit(state, width, deck_height, zoom, density);
         let mut squeezed = false;
         for s in &mut self.sections {
@@ -2229,7 +2235,7 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
         panes_of.push(section_pane(kit, state, faces, frame, (section, section_fit, size), (of, &floats[of])));
     }
     let (above, below) = (kit.px(row_dp(state) as f32), kit.px(bottom_safe(state) as f32));
-    let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.prefs.deck_zoom) };
+    let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.sizing.share(state.prefs.deck_zoom)) };
     let down = standing(share, frame.height - above - below, tall);
     let scrolled = if fit.fits { down } else { -kotlin_round(state.deck_scroll) };
     let left = Bias::CENTER.place(content_width, frame.deck_width);

@@ -358,7 +358,7 @@ impl Duels {
     pub(super) fn free_id(&self, now: i64) -> String {
         let free = |at: &i64| self.store.is_none(&format!("{FOLDER}/r{at}{ENDS}"));
         // Of so many one is free, but where the folder will not say so of any: the write is refused too, and says why.
-        let at = (now..now + 1_000).find(free).unwrap_or(now + 1_000);
+        let at = (now..now + 100).find(free).unwrap_or(now + 100);
         format!("r{at}")
     }
 

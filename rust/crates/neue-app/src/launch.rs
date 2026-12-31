@@ -69,6 +69,8 @@ pub struct Launches {
     root: DataRoot,
     runs: Runs,
     begins: Begins,
+    /// What one script at a time holds ([`WAITS`]); a test's own there.
+    claim: &'static AtomicBool,
 }
 
 impl std::fmt::Debug for Launches {
@@ -109,13 +111,14 @@ fn begin(script: &Path) -> Result<(), String> {
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
-    command.spawn().map_err(|why| format!("the script could not be started: {why}"))?;
-    WAITS.store(true, Ordering::SeqCst);
-    Ok(())
+    command.spawn().map(|_| ()).map_err(|why| format!("the script could not be started: {why}"))
 }
 
-/// Whether a script has been begun that waits for this program to go.
+/// Whether a script waits for this program to go, or is about to: claimed by whoever begins one ([`Launches::hand_over`]).
 static WAITS: AtomicBool = AtomicBool::new(false);
+
+/// Why a second is not begun.
+pub const UNDER_WAY: &str = "An update or a restart is already under way.";
 
 /// Whether a script waits for this program to go, and starts the app itself when it has done its work (Kotlin's `OneHandOver`). The
 /// app started again beside it would open in the middle of the installer's work.
@@ -225,6 +228,7 @@ impl Launches {
             root,
             runs: Box::new(run),
             begins: Box::new(begin),
+            claim: &WAITS,
         }
     }
 
@@ -282,11 +286,20 @@ impl Launches {
         path.to_str().map(plain).ok_or_else(|| "The data folder's name cannot be written down.".to_string())
     }
 
-    /// `script` written beside the installers as `name` and begun.
+    /// `script` written beside the installers as `name` and begun: one at a time, whoever asks (`OneHandOver`). It is claimed before the
+    /// file is written, since Windows reads the one that runs as it goes on, and let go of where it did not begin.
     fn hand_over(&self, name: &str, script: &[u8]) -> Result<(), String> {
-        let path = self.kept(name)?;
-        write(Path::new(&path), script)?;
-        (self.begins)(Path::new(&path))
+        if self.claim.swap(true, Ordering::SeqCst) {
+            return Err(UNDER_WAY.to_string());
+        }
+        let begun = self.kept(name).and_then(|path| {
+            write(Path::new(&path), script)?;
+            (self.begins)(Path::new(&path))
+        });
+        if begun.is_err() {
+            self.claim.store(false, Ordering::SeqCst);
+        }
+        begun
     }
 
     /// `rollback(…)`: the version before this one put back in its place after its crashes, once this program has gone.
@@ -317,6 +330,35 @@ impl Launches {
             quit: &quit,
         });
         self.hand_over("neue-rollback.cmd", &cmd(&script))
+    }
+
+    /// Whether a newer version is put over this one by [`Self::update`], as far as can be told without trying.
+    pub fn updates_itself(&self) -> bool {
+        match self.os {
+            Os::Windows => self.installed().is_ok(),
+            Os::Mac => self.bundle().is_ok(),
+            Os::Linux => false,
+        }
+    }
+
+    /// The person's own Update: the installer at `file` put over this app once it has gone, and the app opened again. Whoever asks closes the
+    /// app after it.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was begun, and why.
+    pub fn update(&self, file: &Path) -> Result<(), String> {
+        self.can_install()?;
+        let new = file.to_str().map(plain).ok_or("its place has a name that cannot be written down")?;
+        let (pid, quit) = (std::process::id().into(), self.path(unattended::QUIT)?);
+        if self.os == Os::Mac {
+            let out = self.kept("neue-update.out")?;
+            let script = mac_install::script(&new, self.bundle()?, pid, &out, None, Some(&quit));
+            return self.hand_over("neue-update.sh", script.as_bytes());
+        }
+        let log = self.path(unattended::LOG)?;
+        let script = unattended::windows_manual(&new, Some(self.installed()?), pid, &log, &quit);
+        self.hand_over("neue-update.cmd", &cmd(&script))
     }
 
     fn windows_keeps(&self, on: bool) -> Result<(), String> {

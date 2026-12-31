@@ -339,6 +339,7 @@ impl Desk {
     pub fn put_down(&mut self, state: &mut BuilderState) {
         *self = Desk { last_click: self.last_click.take(), ..Desk::default() };
         (state.carry, state.hovered, state.pointed) = (None, None, None);
+        state.sizing.rest();
     }
 
     /// The page come back to with the pointer already over it, where it may be still: the wheel turns what is under it.
@@ -669,7 +670,11 @@ impl Desk {
             state.prefs.group_gap = if gap.is_finite() { gap.clamp(GAP_LEAST, GAP_MOST) } else { 1.0 };
         } else {
             let from = state.prefs.deck_zoom;
-            state.prefs.deck_zoom = deck_zoom::wheel(from, step);
+            let to = deck_zoom::wheel(from, step);
+            if to.to_bits() != from.to_bits() {
+                state.sizing.turned(from);
+                state.prefs.deck_zoom = to;
+            }
         }
         Outcome { redraw: true, handled: true, ..Outcome::default() }
     }
@@ -680,6 +685,7 @@ impl Desk {
             _ => Outcome::default(),
         };
         outcome.redraw |= state.dock.step(time) | self.carried_past(state, view, time);
+        outcome.redraw |= state.sizing.step(state.prefs.deck_zoom, time);
         outcome
     }
 
@@ -705,10 +711,10 @@ impl Desk {
         self.at_edge |= edge_speed(state, view).is_some();
     }
 
-    /// Whether something of the page is on its way, and the next frame is wanted: the dock to its stop, or a deck a carried
-    /// card scrolls.
+    /// Whether something of the page is on its way, and the next frame is wanted: the dock to its stop, the deck to
+    /// the size the wheel gave it, or one a carried card scrolls.
     pub(crate) fn moving(&self, state: &BuilderState) -> bool {
-        state.dock.moving() || self.at_edge
+        state.dock.moving() || state.sizing.moving() || self.at_edge
     }
 
     /// A press held still for the hold: once, then it is spent.

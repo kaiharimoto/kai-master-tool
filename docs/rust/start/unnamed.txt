@@ -137,7 +137,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/backup/Restores.kt
   AI_KEPT: a value worked out in Rust where it is used
   NAME_CHARS: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/BoardCard.kt
-  *: the classic play stage's, which Neue does not draw
+  *: the classic play stage's; its two that the duel uses, a card's position and the phase, are named in Rust's board/board_card.rs
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/CarryHeight.kt
   *: the classic play stage's, which Neue does not draw
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/board/DropCommit.kt
@@ -157,7 +157,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/CardRepository.k
   cachedCardCount: what its class is made with; Rust hands it where it is used, under another name
   ioDispatcher: a step inside its own file, folded into what calls it there
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/DatabaseFactory.kt
-  DatabaseDriverFactory: drawn by Compose; the page lays the same part out where it stands
+  DatabaseDriverFactory: one platform's half of a seam; neue-store opens its own file
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/DeckRepository.kt
   toDocument, saveImported, exportText: folded into what calls it, or under a name that says what Rust's does
   toStored, ioDispatcher: a step inside its own file, folded into what calls it there
@@ -166,7 +166,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/KeepTrying.kt
   KeepTrying, readEveryMs: `TRY_AGAIN` in neue-host's lib.rs, and what each page keeps and tries again (B501, B502)
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/Patience.kt
   databaseHeld: folded into what calls it, or under a name that says what Rust's does
-  databaseWaits: a value worked out in Rust where it is used
+  databaseWaits: neue-host's waiting.rs says it, in the same words
   TOLD_AFTER: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/data/PreferencesRepository.kt
   ioDispatcher: a step inside its own file, folded into what calls it there
@@ -270,7 +270,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/match/series/Ser
   MAX_ID: a number or a word that stands in Rust where it is used
   round1: a step inside its own file, folded into what calls it there
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/record/DuelResults.kt
-  SELF_PLAY: a number or a word that stands in Rust where it is used
+  SELF_PLAY: a kind of record only a build nobody was given wrote
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/replay/DbConvert.kt
   tokenNext: a holder's own state, under another name or worked out when asked
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/search/PlaybookOrder.kt
@@ -303,17 +303,17 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/hand/OpeningHand.kt
   drawOne: folded into what calls it, or under a name that says what Rust's does
   mulligans: what its class is made with; Rust hands it where it is used, under another name
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/haptics/Haptics.kt
-  *: the classic play stage's, which Neue does not draw
+  *: the classic play stage's patterns, which nothing plays; the names Neue's hands use (`DeskFeel`) are `Haptic` in neue-pages' feel.rs, and Java asks Android for each by the same constant as Kotlin
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/DuelInput.kt
   CTRL_CLICK, ALT_CLICK, DRAG_HOME: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/MatGuide.kt
   *: the classic play stage's, which Neue does not draw
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/ShortcutTable.kt
-  *: the classic play stage's, which Neue does not draw
+  *: the classic play stage's; the chord Neue's keys are written with is Rust's input/key_chord.rs
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/input/WorldInput.kt
-  WorldTarget, WorldAction, WorldBinding, WorldMouse, WorldTouch: a type of the way Kotlin does it; Rust has another shape for the same
+  WorldTarget, WorldAction, WorldBinding, WorldMouse, WorldTouch: two tables only Kotlin's own test reads, shown nowhere; the presses are in neue-pages' pages/world/hands.rs, phone.rs and mod.rs
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/BoardLayout.kt
-  *: the classic play stage's, which Neue does not draw
+  *: the classic play stage's; the slot the duel's table lays out with is Rust's layout/slot.rs
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/BreakdownLayout.kt
   *: the classic play stage's, which Neue does not draw
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/CardPlacement.kt
@@ -325,7 +325,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/MatControls.kt
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/PileFan.kt
   *: the classic play stage's, which Neue does not draw
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/Posture.kt
-  *: the classic play stage's, which Neue does not draw
+  *: the tablet app's; what Neue asks of it, whether a phone stands upright, is `Form::Phone { tall }` in neue-pages' builder.rs
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/StageCamera.kt
   *: the classic play stage's, which Neue does not draw
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/layout/StagePlane.kt
@@ -375,7 +375,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorLock
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorPrefs.kt
   MIN_PORT: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorReach.kt
-  WIDEN_WORDS: drawn by Compose; the page lays the same part out where it stands
+  WIDEN_WORDS: a sentence, which stands in Rust's operator/operator_reach.rs
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/OperatorTools.kt
   operateNames: a value worked out in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/operator/Unattended.kt
@@ -385,7 +385,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/pdf/PdfDocument.kt
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/perf/FrameProbe.kt
   *: the classic play stage's, which Neue does not draw
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/perf/RestSettle.kt
-  *: the classic play stage's, which Neue does not draw
+  *: the studio's, which counts the frames of a page at rest; no app's
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/prefs/NeuePreferences.kt
   NO_LIMIT, ASK_FIRST, NO_WEB, PERSONA_AI, TAKEOVER_SEEN, SPEAK_IN_TALK, REASONING_FOLDED, REASONING_OPEN, REASONING_HIDDEN, DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH, MAX_PANEL_WIDTH, SIDING_ART, SIDING_LIST, DEFAULT_POOL_WIDTH, MIN_POOL_WIDTH, MAX_POOL_WIDTH, DEFAULT_INSPECTOR_WIDTH, MIN_INSPECTOR_WIDTH, MAX_INSPECTOR_WIDTH, MIN_POOL_COLUMNS, MAX_POOL_COLUMNS, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT, DEFAULT_FOIL, DEFAULT_FOIL_NAMES, CONTRAST_STANDARD, CONTRAST_HIGH, LOOK_LIGHT, LOOK_DARK, LOGO_AI, LOGO_BASIC, DEFAULT_PALETTE, SHOT_PICTURE, SHOT_LIST: a number or a word that stands in Rust where it is used
   sidingArranged, DOCK_STOPS: a value worked out in Rust where it is used
@@ -486,10 +486,11 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/CloudStores.kt
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/SyncMerges.kt
   scheduleJson, entryJson, ledgerJson: how kotlinx reads or writes a document; Rust's stored shapes do
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/WebDavStore.kt
-  NOT_ENCRYPTED, PROPFIND_BODY: a number or a word that stands in Rust where it is used
+  NOT_ENCRYPTED: `web_dav` in neue-net's places.rs refuses the same address in its own words
+  PROPFIND_BODY: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/text/Words.kt
-  isProse: folded into what calls it, or under a name that says what Rust's does
-  AI_WORD: a step inside its own file, folded into what calls it there
+  isProse: nothing in Kotlin's app calls it
+  AI_WORD: MISSING: the help dialog calls a renamed assistant by its name (`Words.named` in Palette.kt); Rust's shell/help.rs says "Ai"
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/tune/StageTuning.kt
   *: the classic play stage's, which Neue does not draw
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/tune/TuningCodec.kt

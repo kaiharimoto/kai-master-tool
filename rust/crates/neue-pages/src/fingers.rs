@@ -684,7 +684,7 @@ impl Fingers {
         self.pinch = Some(Pinch {
             from: distance(a, b),
             centre: (f32::midpoint(a.0, b.0), f32::midpoint(a.1, b.1)),
-            start_zoom: state.prefs.deck_zoom,
+            start_zoom: state.sizing.share(state.prefs.deck_zoom),
             start_gap: state.prefs.group_gap,
             kind: TwoFingerKind::Nothing,
             ratio: 1.0,
@@ -723,6 +723,8 @@ impl Fingers {
             }
             TwoFingerKind::Zoom => {
                 let wanted = pinch.start_zoom * ratio;
+                // The fingers are the size: no glide behind them.
+                state.sizing.rest();
                 state.prefs.deck_zoom = zoom(wanted);
                 // The size stops at its ends; the finger feels the lower one once.
                 let stopped = state.prefs.deck_zoom.to_bits() != wanted.to_bits();

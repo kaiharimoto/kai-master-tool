@@ -1965,6 +1965,46 @@ fn a_refused_key_hands_the_unit_over_and_a_missing_model_pauses() {
     assert!(events.iter().any(|e| e.starts_with("heavy-swarm campaign ") && e.contains(" paused: ")), "{events:?}");
 }
 
+/// The page of a campaign says how each account stands as it is written: one whose key was refused is out, for twenty minutes.
+#[test]
+fn the_page_says_which_account_is_out_for_as_long_as_it_is() {
+    let bed = bed();
+    let c = bed.campaign("deck-stands");
+    bed.brains.book(&c.deck, Vec::new());
+    writes(&bed, || principle("principle-40"));
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    bed.room.mind(move |on, request, _| {
+        if on.id == "c-made" && !request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            let message = "HTTP 401: the key was refused".to_string();
+            return vec![BackendEvent::Failed { message, auth: true, retryable: false }];
+        }
+        all_minds(request)
+    });
+    // By a clock that stands until it is moved.
+    *held(&bed.room.time.0) = Some(EVENING);
+    bed.swarms.go_on(&c.id).expect("written");
+    until("handed over", || bed.said(&c, kinds::HANDOVER) > 0);
+    bed.swarms.pause(&c.id).expect("written");
+    until("nothing is under way", || bed.swarms.view(&c.id).running().count() == 0);
+    // A hold is said on the page at once.
+    advisor(&bed, "hold");
+    let page = |id: &str| {
+        let d = Draft { id: id.into(), ..adding(&c, &principle("principle-late")) };
+        bed.put(&d);
+        assert_eq!(bed.judge(&d), "Held for you: the advisor held it.");
+        let book = guide_book::read(bed.files().read(&guide_book::path(&c.deck)).as_deref()).expect("a book");
+        format!("{:?}", book.chapters.iter().find(|ch| ch.id == progress_chapter::ID).expect("its page"))
+    };
+    let at_once = page("d-late-1");
+    assert!(at_once.contains("on c-made: out for now: its key was refused"), "{at_once}");
+    assert!(at_once.contains("on c-two: answering"), "{at_once}");
+    on(&bed.room.time, 19 * MINUTE);
+    assert!(page("d-late-2").contains("on c-made: out for now: its key was refused"));
+    on(&bed.room.time, MINUTE);
+    let after = page("d-late-3");
+    assert!(after.contains("on c-made: answering"), "{after}");
+}
+
 /// One connection has not the model a unit asks for, and another does the work (B1378): the campaign goes on with that one, and is
 /// not paused for the person, who sleeps. One that is only busy for a while counts as one that is left.
 #[test]
@@ -2203,8 +2243,32 @@ impl Bed {
         self.swarms.log(&c.id).iter().filter(|e| e.kind == kind).count()
     }
 
+    /// [`until`], that says what stands in the campaign's log and in the app's notes where it never comes.
+    fn until(&self, c: &Campaign, what: &str, is: impl Fn() -> bool) {
+        let began = Instant::now();
+        while !is() {
+            assert!(
+                began.elapsed() < Duration::from_mins(2),
+                "never: {what}\nits loop is over: {}\nits card says: {:?}\nheld: {}\nthe notes: {:#?}\nthe log: {:#?}",
+                self.swarms.is_over(),
+                self.review(c),
+                self.swarms.drafts(&c.id).iter().filter(|d| d.state == HELD).count(),
+                held(&self.desk.notes),
+                self.swarms.log(&c.id).iter().rev().take(40).collect::<Vec<_>>(),
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     fn review(&self, c: &Campaign) -> String {
         self.swarms.feed().campaigns.into_iter().find(|card| card.id == c.id).expect("its card").review
+    }
+
+    /// What its card says of drafts that wait. The parts that rest stand after it, once the models here have answered nothing often
+    /// enough, and stay there: a test that waits for a card that says nothing at all may wait for ever.
+    fn to_review(&self, c: &Campaign) -> String {
+        let said = self.review(c);
+        said.split(". ").next().filter(|words| !words.starts_with("At rest: ")).unwrap_or_default().to_string()
     }
 }
 
@@ -2229,15 +2293,19 @@ fn a_campaign_tells_of_twenty_drafts_held_for_the_person_and_goes_on() {
         bed.swarms.log(&c.id).iter().any(|e| e.kind == kinds::UNIT_BEGAN && e.unit == "u-before")
     });
     assert_eq!(bed.swarms.view(&c.id).state, RUNNING);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), ("Waiting for you: 21 drafts to review".into(), 1));
-    assert_eq!(*held(&bed.desk.told), [format!("Lanterns. {words}. It goes on meanwhile.")]);
+    let words_now = "Waiting for you: 21 drafts to review";
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (words_now.into(), 1));
+    // Its units bring nothing, so that a part may rest by now, which is told of too.
+    let told = held(&bed.desk.told).clone();
+    let of_review: Vec<&String> = told.iter().filter(|note| !note.contains(" rests: ")).collect();
+    assert_eq!(of_review, [&format!("Lanterns. {words}. It goes on meanwhile.")]);
     // Two of them settled by the person: the spell is over, and that is in the log.
     for n in [1, 2] {
         assert_eq!(bed.reverse(&c.id, n, JournalOutcome::Undone), "Undone.");
     }
     bed.again();
     bed.swarms.restore();
-    until("the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.review(&c).is_empty());
+    bed.until(&c, "the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.to_review(&c).is_empty());
     bed.swarms.stop(&c.id).expect("written");
 }
 
@@ -2247,7 +2315,7 @@ fn a_campaign_with_nineteen_drafts_held_works_on() {
     let (bed, c, asked) = for_review(19);
     bed.swarms.restore();
     until("a model asked", || asked.load(Ordering::SeqCst) > 0);
-    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
+    assert_eq!((bed.to_review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
     bed.swarms.stop(&c.id).expect("written");
 
     let (bed, c, asked) = for_review(21);
@@ -3505,14 +3573,17 @@ fn a_night(says: fn() -> BackendEvent) {
     let kept = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept && e.n > tops[1] && e.n <= tops[2]).count();
     let book = guide_book::read(bed.files().read(&guide_book::path(deck)).as_deref()).expect("a book");
     let page = book.chapters.iter().find(|ch| ch.id == progress_chapter::ID).expect("its page");
-    // The clock goes on while it is written.
+    // The clock goes on while it is written, before the line its cycle begins with.
     let on = |m: i64| format!(" on {}.", Local::of(began[2].at - m * MINUTE, 0).words);
-    assert!((0..30).any(|m| page.summary.ends_with(&on(m))), "{} {}", page.summary, on(0));
+    let earlier = (0..30).find(|m| page.summary.ends_with(&on(*m)));
+    let written = began[2].at - earlier.unwrap_or_else(|| panic!("{} {}", page.summary, on(0))) * MINUTE;
     let page = format!("{page:?}");
     assert!(!page.contains("Units that failed"), "none did: {page}");
     assert!(kept > 0 && page.contains(&format!("[\"Kept\", \"{kept}\", ")), "{kept}: {page}");
-    let since_out = moved.iter().rfind(|e| e.at <= began[2].at).map(|e| began[2].at - e.at).expect("it was out");
-    if since_out < 15 * MINUTE {
+    // Out for twenty minutes from its unit's end. The line of that is later by this clock, which other answers move on by four minutes
+    // each, and one that came as the page was being written is not on it yet.
+    let since_out = moved.iter().rfind(|e| e.at < written).map(|e| written - e.at).expect("it was out");
+    if since_out <= 8 * MINUTE {
         assert!(page.contains("on c-made: out for now: its "), "{page}");
     }
     assert!(page.contains("on c-two: answering"), "{page}");
@@ -3798,6 +3869,9 @@ fn one_that_waits_does_not_stand_the_night_still() {
         bed.log(&c.id, &of);
     }
     let (time, second) = (bed.room.time.clone(), AtomicUsize::new(0));
+    // The second connection has its answer, and gives it once the loop rests.
+    let answers = Arc::new(AtomicBool::new(false));
+    let has = answers.clone();
     bed.room.mind(move |to, request, stop| {
         if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
             return all_minds(request);
@@ -3807,8 +3881,8 @@ fn one_that_waits_does_not_stand_the_night_still() {
             let _ = stop.wait(Duration::from_mins(3));
             return Vec::new();
         }
-        // Well after the step that began it, on a busy computer too: back within it, its lane is another's and it is not asked again.
-        thread::sleep(Duration::from_secs(1));
+        has.store(true, Ordering::SeqCst);
+        while has.load(Ordering::SeqCst) && !stop.wait(Duration::from_millis(5)) {}
         if second.fetch_add(1, Ordering::SeqCst) > 0 {
             on(&time, 25 * MINUTE);
         }
@@ -3830,6 +3904,14 @@ fn one_that_waits_does_not_stand_the_night_still() {
                 break;
             }
             thread::sleep(Duration::from_millis(5));
+        }
+        // What was refused is queued again before the next step looks, which would find its lane empty and nothing that waits.
+        let queued = || swarms.log(&night).iter().filter(|e| e.kind == kinds::REQUEUED).count();
+        let before = queued();
+        if answers.swap(false, Ordering::SeqCst) {
+            while queued() == before && began.elapsed() < Duration::from_secs(20) {
+                thread::sleep(Duration::from_millis(5));
+            }
         }
         TICK_MS
     }));

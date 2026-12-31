@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::LazyLock;
 
-use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use super::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use super::distinct;
 use super::queued::Queued;
 use crate::json::{self, Element};
@@ -181,6 +181,10 @@ impl<B: ModelBackend> ModelBackend for WithheldBackend<B> {
 
     fn takes_queue_mid_run(&self) -> bool {
         self.inner.takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        self.inner.held_to(spent);
     }
 
     fn turn(
