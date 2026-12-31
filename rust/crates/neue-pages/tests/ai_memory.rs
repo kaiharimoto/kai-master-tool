@@ -146,6 +146,7 @@ fn what_ai_wrote_by_itself_after_a_chat_is_found_later_and_taken_back() {
         said.iter().find(|r| r.value == words).map_or_else(|| panic!("{words}: {:?}", w.said()), |r| r.exact[1])
     };
     let lamps = at(&w, "Likes made-up lamps");
+    assert!(at(&w, "From a chat on 2024-10-04, in the place of \u{201c}Plays on Mondays\u{201d}") < lamps);
     assert!(at(&w, "Plays on Fridays") < lamps && at(&w, "From a chat on 2024-10-05") > lamps);
     press(&mut w, "ai:memory:unmark:0");
     assert_eq!(
