@@ -37,8 +37,8 @@ in `Page::chose`. What several pages share is a type with `Held`, made the first
    shows the key beside it by itself. The help and Ai's `run_action` take it from the table.
    An action that already has a palette row gains its key there, so the row's words have less room.
 4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways --test frame`, then the
-   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `ai-catalogue` move, and `desk-menu-bar` when it stands in the
-   Mac's menus. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
+   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `desk-menu-bar` move, which name every action, and `ai-catalogue` where Ai
+   may run it. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
 
 Goes wrong when: two rows of one scope share a chord (the first wins, silently: search the table for yours first); a bare letter has
 `.typing()`; the words in the palette and the table say different things.
