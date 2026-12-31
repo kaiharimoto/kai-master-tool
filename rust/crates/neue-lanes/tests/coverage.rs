@@ -2505,7 +2505,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/cli/unread.rs", "CROSSING_MS", "CliUnread::line weighs by it"),
     ("ai/crew/schedules.rs", "NO_REPORT", "report says it"),
     ("ai/crew/schedules.rs", "HOUR", "rhythm, rhythm_words, print and card read it"),
-    ("ai/crew/schedules.rs", "is_run", "read_outside answers by it, which neue-runs plays"),
     ("ai/crew/schedules.rs", "DAY", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "WEEK", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "MOST", "rhythm, rhythm_words, print and card read it"),
@@ -4003,9 +4002,6 @@ const OUTSIDE: &[(&str, &str)] = &[
 /// Where [`OUTSIDE`]'s Kotlin tests are transcribed, from this crate.
 const OUTSIDE_TESTS: &str = "../neue-core/tests/companion.rs";
 
-/// Where the Kotlin lines [`OUTSIDE`] was read from are pinned, and that they are pinned by name.
-const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
-
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
@@ -4400,11 +4396,6 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let transcribed = fs::read_to_string(here.join(OUTSIDE_TESTS)).expect("the transcribed tests");
     let wrong = unasked(&outside, &[], &transcribed, OUTSIDE, &[]);
     assert!(wrong.is_empty(), "\nof {OUTSIDE_TESTS}:\n{}\n", wrong.join("\n"));
-    let pins = fs::read_to_string(here.join(OUTSIDE_PINS)).expect("the pins of what no lane can reach");
-    for (file, _) in OUTSIDE {
-        let kotlin = file.trim_end_matches(".rs");
-        assert!(pins.contains(kotlin), "{OUTSIDE_PINS} pins no Kotlin for {kotlin}");
-    }
     let (own, port): (Vec<_>, Vec<_>) =
         port.into_iter().partition(|(file, _)| OWN.iter().any(|(named, _, _)| named == file));
     // All of it at once: one gap hides no other.

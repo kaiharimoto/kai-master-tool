@@ -5,7 +5,7 @@ What the Rust app does with a data folder the Kotlin one wrote, and what holds i
 
 | Question | Answer | Held by |
 | --- | --- | --- |
-| What does the Kotlin app keep? | [Every store](STORES.md), found by reading its source | `cargo xtask stores --check` |
+| What does the app keep, and what of it is synced and backed up? | [Every store](STORES.md), written from `neue-store/tests/stores.txt` and what the app does | `the_stores_page_says_what_the_app_does`, `neue-store --test homes` |
 | Can two apps write one folder at once? | No. The lock is Java's own kind, so each sees the other's | `neue-profile/tests/lock.rs`, with a real Java |
 | Is a file that cannot be read ever written over? | Not the database's rows, nor the pages' files that are ported | `neue-store`'s `prefs`; each page's own store |
 | Does a full disk leave a half-written file? | No. A file is written beside its place and moved in | `neue-store/tests/homes.rs`, with a small limit on a file's size |

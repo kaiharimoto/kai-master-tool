@@ -60,6 +60,8 @@ use crate::shell::{App, Field, Held, UNREACHED, Waker};
 use crate::tools::{Calls, Host, Stood, helpers, told};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
+/// Said where the person speaks in a scheduled run's conversation before its report is there.
+const NO_REPORT_YET: &str = "The scheduled run has not reported yet, so this is a conversation of its own.";
 const ASKED: &str = "effects/asked.json";
 
 /// Where the conversation is scrolled to: the row at the top of its box and how far into it, or its end.
@@ -898,11 +900,16 @@ impl AiState {
         let connection = self.connection(app)?;
         let at = now();
         // A match of two of them is read, never carried on, and another connection's conversation is left as it was.
-        let own = |s: &AiSession| s.connection.as_deref() == Some(&connection.id) && s.mode != MODE_MATCH;
+        // A scheduled run's was held on none: whoever answers what is said to its report has it from here on (B477).
+        let run = |s: &AiSession| s.connection.is_none() && schedules::is_run(s);
+        let own = |s: &AiSession| {
+            (s.connection.as_deref() == Some(&connection.id) || run(s) && !schedules::owed(s)) && s.mode != MODE_MATCH
+        };
+        let early = self.session.as_ref().is_some_and(|s| run(s) && schedules::owed(s));
         let mut session = self.session.clone().filter(own).unwrap_or_else(|| begun(&connection.id, at));
         self.problem = None;
         self.live.status = None;
-        self.notice = None;
+        self.notice = early.then(|| NO_REPORT_YET.to_string());
         let kept = |of: &Attached| {
             let root = app.folder.as_ref().ok_or("The picture could not be kept: this window has no folder.")?;
             super::pictures::keep(root, &session.id, of)
@@ -929,6 +936,7 @@ impl AiState {
         self.stood = Some((session.id.clone(), told::stood(app, &session, on.as_ref())));
         let of = (renamed.as_deref(), on.as_ref());
         let context = told::message(app, &mut session, &connection, &words, of, &mut given);
+        session.connection = Some(connection.id.clone());
         self.given.extend(given.into_iter().map(|reach| (session.id.clone(), reach)));
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
         let words = if by == operator_words::BY { operator_words::led(&words) } else { words };
@@ -1187,7 +1195,14 @@ impl AiState {
         // What it was told of Ai's knowledge, weighed before it can write: a write of another conversation's may wait there.
         let of = self.given.iter().filter(|(of, _)| *of == id).map(|(_, reach)| reach.clone());
         let given = of.chain(session.system.is_empty().then(KnowledgeReach::beginning)).collect();
-        let weighed = app.with(|host: &mut Host, _| host.weigh(&id, given));
+        // A report carried in from the one before weighs as much, wherever that was gone on with.
+        let carried = || Some((app.folder.as_ref()?, session.carried_from.as_deref()?));
+        let scheduled = schedules::is_run(&session)
+            || carried().is_some_and(|(root, from)| directory::carries_a_report(root, from));
+        let weighed = app.with(|host: &mut Host, _| {
+            host.weigh(&id, given)?;
+            if scheduled { host.crews.goes_on(&id) } else { Ok(()) }
+        });
         if weighed.is_ok() {
             self.given.retain(|(of, _)| *of != id);
         }

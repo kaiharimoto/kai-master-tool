@@ -67,6 +67,8 @@ struct Device {
     windows: bool,
     /// Whether its disk is taken for one that does not tell capitals apart.
     folds: bool,
+    /// How often its window was asked for all it holds.
+    looks: Cell<usize>,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
     /// Its library cannot be marked, or the app is ended before it is.
@@ -87,6 +89,7 @@ impl Window for Device {
         Names::new(self.folds)
     }
     fn here(&self) -> Result<Here, SyncError> {
+        self.looks.set(self.looks.get() + 1);
         let here = window::here(&mut self.app.borrow_mut());
         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
             meanwhile(self);
@@ -151,6 +154,7 @@ impl Device {
             version: "1".into(),
             switched: false,
             folds: false,
+            looks: Cell::default(),
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
@@ -328,6 +332,25 @@ fn what_one_device_has_the_other_gets() {
     assert_eq!((phone.builder.format, phone.builder.prefs.search_effects), (Format::Ocg, effects));
     assert!(!phone.follow_rules(), "the rules are the new format's already");
     assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
+}
+
+/// The window reads the whole library each time, so a first sync of two hundred decks and their versions took ten times as long as
+/// it had to, and the window stood for each.
+#[test]
+fn the_window_is_not_asked_for_all_it_holds_for_each_deck_and_file_that_comes() {
+    let looks = |many: i32| {
+        let pair = Pair::new();
+        for n in 0..many {
+            pair.desk.deck(&format!("d{n}"), &format!("Moss {n}"), &[n + 1]);
+            pair.desk.write(&format!("deckversions/d{n}/v.json"), &format!("[{n}]"));
+        }
+        pair.sync(&pair.desk);
+        let sends = pair.desk.looks.get();
+        pair.sync(&pair.phone);
+        assert_eq!(pair.phone.decks().len(), pair.desk.decks().len());
+        (sends, pair.phone.looks.get())
+    };
+    assert_eq!(looks(20), looks(1));
 }
 
 #[test]
