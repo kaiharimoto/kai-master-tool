@@ -503,6 +503,14 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.click("lounge:say");
     b.runs(&mut t);
     assert_eq!(b.sent("into nowhere"), 0);
+    // It is said so, by its button and by Enter, and the words are still there.
+    let not_sent = "Not connected to the host's computer just now: nothing was sent";
+    assert!(b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
+    b.click("lounge:ok");
+    assert!(!b.says(not_sent));
+    b.click("lounge:line");
+    b.enters();
+    assert!(b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
     b.click("guest:screen:2");
     assert!(b.says("your seat is kept for you"), "{:?}", b.said());
     b.reaches = false;
@@ -517,6 +525,16 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.runs(&mut t);
     assert!(!b.says("your seat is kept"), "{:?}", b.said());
     assert!(b.duels().in_room() && b.duels().my_seat() == 1 && b.screen() == Screen::Table);
+    // And said once it is back, by whoever wrote them.
+    b.click("guest:screen:0");
+    assert!(!b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
+    b.click("lounge:say");
+    b.runs(&mut t);
+    assert_eq!(
+        (b.sent("into nowhere"), b.client().said.last().map(|said| said.text.as_str())),
+        (1, Some("into nowhere"))
+    );
+    b.click("guest:screen:2");
     // Its moves count again.
     let was = b.duels().state().unwrap().seats[1].hand.len();
     b.hands.dispatch(Input::Key("d", false, false, false));
@@ -899,6 +917,20 @@ fn what_is_pressed_in_the_lounge_says_what_it_is_of() {
     b.told(Answer::Time);
     let times = |words: &str| news(&b).iter().filter(|said| *said == words).count();
     assert_eq!(times("You are in the Lounge"), 1, "{:?}", news(&b));
+}
+
+/// Who watches has no seat to say anything from but the room's: words said while the line is gone are told as lost.
+#[test]
+fn a_watchers_words_that_went_nowhere_are_told() {
+    let (mut t, _door, mut b, _ash) = dealt(DESK);
+    b.cut(true);
+    b.hands
+        .app
+        .with(|client: &mut Client, _| client.ask(LoungeWire::Say(lounge_wire::Say { text: "well played".into() })));
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    assert!(b.says("well played") && b.says("was not said"), "{:?}", b.said());
+    b.runs(&mut t);
 }
 
 /// The line went before the page knew who is there: it was left with a button alone, and nobody told that the line was back.
