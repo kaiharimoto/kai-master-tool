@@ -481,7 +481,10 @@ pub fn lounge_table(input: &Value) -> Value {
             after(input, &all, &memos)
         }
         "system" => {
-            let mut out = vec![held(&lounge_talk::system("Ai", "kai", None)), held(&lounge_talk::system("Ai", "kai", Some("South")))];
+            let mut out = vec![
+                held(&lounge_talk::system("Ai", "kai", None)),
+                held(&lounge_talk::system("Ai", "kai", Some("South"))),
+            ];
             out.extend(lounge_talk::TOOLS.map(str::to_string));
             out.extend([lounge_talk::KEEP, lounge_talk::MAX_ASK, lounge_talk::RECENT].map(|n| n.to_string()));
             json!(out)
