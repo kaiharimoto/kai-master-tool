@@ -6,7 +6,7 @@ go on Android 14 alone.
     versions.py --here <out-folder>                                            on the stand-in: the script tried, nothing measured
 
 What is looked at: the surface and its GL; the page between the system's bars, upright and lying down; Back by its key and by a
-finger's swipe, with something open and with nothing; every page, upright and lying down, with letters of their own size and twice it; a field low on the page over the keyboard, and what is typed in it; Settings, the
+finger's swipe, with something open and with nothing; a field low on the page over the keyboard, and what is typed in it; Settings, the
 duel and its dialog; the system's picker; a file another app hands over; the scanner; Ai at work out of sight, the question for
 notifications and the notification; the app swiped away while Ai answers; the app ended by the system and opened again; and a crash told at the next start.
 
@@ -17,7 +17,6 @@ app's beside them where it is given. Everything in the app is made up, as day.py
 """
 
 import argparse
-import base64
 import os
 import re
 import subprocess
@@ -30,29 +29,6 @@ from day import Gone
 
 ANSWERS = 40  # seconds the made-up model takes: long enough to answer Android's question and put the app away
 NOTICES = "android.permission.POST_NOTIFICATIONS"
-PAGES = ("builder", "decks", "siding", "format", "prep", "present", "duel", "world", "shootout", "mapper", "settings")
-# Two halves of colour, 64 by 48, made up and written by nobody's camera: a kind, the Android that reads it for certain, and its file.
-KINDS = (
-    ("gif", 26, (
-        "R0lGODdhQAAwAIEAAMh4KBQ8oAAAAAAAACwAAAAAQAAwAEAItAABCBxIsKDBgwQDKFzIsKHDhwwRSpxYEKLFiw0papSIsaPFjSArehwZMaRJkigDmDyZcu"
-        "TKkC1dvtwY0+NMmjUx3tSYU+fOiT0v/gQaFOJQjkUfHkWYVOlSg00dPoUateTUgVWtXgWQdeFWrF1VfuUadizZrmbDiv2qNm3ZsW3hvmU7d2tcumjl5sWb"
-        "1e1eu3Wv3gX8V3DgqYMNF0Z8+GlixosdN176WHJkypOPVsZ8WXPYgAA7"
-    )),
-    ("heic", 30, (
-        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAX1tZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAA"
-        "EAAQAAAAABoQABAAAAAAAAAEQAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA/WlwcnAAAADdaXBjbwAAAHZo"
-        "dmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbq5Ka5uA"
-        "hoMCAAAAMDIAAAAwAhYgABAAZEAcFzwIkAAAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAAAQAAAAEAAAAAoY2xhcAAAAEAAAAABAAAAMAAAAAEA"
-        "AAAAAAAAAv////AAAAACAAAAEHBpeGkAAAAAAwgICAAAABhpcG1hAAAAAAAAAAEAAQWBAgMFhAAAAExtZGF0AAAAQCgBr1jm9Oq+Lz7v/9FvSHmdF9f/7k"
-        "PVftntP+N3VpX2z36PBkaqFN4A5nyQUFv39uIB9ALv7pnPaBKkP2aSrYA="
-    )),
-    ("avif", 34, (
-        "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAA"
-        "AAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAANgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNv"
-        "AAAAFGlzcGUAAAAAAAAAQAAAADAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAo"
-        "MEAAAAPm1kYXQSAAoJGBV/vaICGg0IMicax4eF4cwwwwKAAADPyinHg9W8LoJRStOmQC9NQoqF0P3z00f0gKA="
-    )),
-)
 
 
 class Device(day.Emulator):
@@ -140,32 +116,6 @@ class Device(day.Emulator):
 
     def in_front(self):
         return self.pkg in self.top()
-
-    def looked_at(self):
-        """Whether the app's window has the keys and the fingers. Under the recent apps of Android 13 its activity is still the resumed one."""
-        return self.pkg in self.shell("dumpsys window | grep mCurrentFocus")
-
-    def tap(self, name, then=1.2):
-        # The page the app last said of itself stands when another window lies over it, and the finger would be that window's (Android 16's
-        # tablet, run 52994907657: the system's own first windows and its dock had every press meant for Ai).
-        if not self.comes(self.looked_at, 6):
-            print(f"another window than the app's was in front as {name} was to be pressed", flush=True)
-            self.shell("input keyevent KEYCODE_HOME")
-            time.sleep(2)
-            self.front()
-            self.tells_no_more()
-            if not self.comes(self.looked_at, 15):
-                raise Gone(f"another window than the app's is in front as {name} is to be pressed")
-        super().tap(name, then)
-
-    def tells_no_more(self):
-        """A tip of the system's own over the app, as a new tablet's of its taskbar, sent away by its own word."""
-        for _ in range(3):
-            done = next((at for text, kind, at in self.words() if kind.endswith("Button") and text in ("Done", "Got it", "Skip")), None)
-            if not done:
-                return
-            self.press(*done)
-            time.sleep(2)
 
     def left(self):
         """Whether another app is what the person looks at. No answer from Android is no yes."""
@@ -297,9 +247,6 @@ class Versions(day.Day):
 
     def comes_home(self):
         # On a tablet Ai's panel stands beside the page, and Back is not its to take: its badge puts it away.
-        if not self.phone.in_front():
-            self.phone.front()
-            self.phone.wait(3)
         page = self.phone.page()
         if "ai:name" in page["boxes"] and not page["form"].startswith("phone"):
             self.phone.tap("ai:badge", 2)
@@ -377,12 +324,11 @@ class Versions(day.Day):
             l, t, r, b = phone.named("card:main:0")
             phone.double((l + r) // 2, (t + b) // 2)
             phone.wait(2)
-            if phone.page()["total"] == self.cards - 1:
+            if phone.page()["viewing"] == "nothing":
                 break
-            # Two taps too far apart for one double-tap opened it, or chose it on a tablet: the emulator's doing.
-            if phone.page()["viewing"] != "nothing":
-                phone.back()
-                phone.wait(1)
+            # Two taps too far apart for one double-tap opened it: the emulator's doing.
+            phone.back()
+            phone.wait(1)
         if phone.page()["total"] != self.cards - 1:
             raise Gone(f"no card was taken out: the deck holds {phone.page()['total']} cards, and held {self.cards}")
 
@@ -646,62 +592,6 @@ class Versions(day.Day):
         self.comes_home()
         self.duels(1)
 
-    def every_page(self, lying, letters):
-        """Every page with nothing done on it, at its top and drawn up: a picture of each, and what stands past the page's sides."""
-        phone = self.phone
-        way = "lying" if lying else "upright"
-        for name in PAGES:
-            self.comes_home()
-            if f"shell:go:{name}" in phone.page()["boxes"]:
-                phone.tap(f"shell:go:{name}")
-            else:
-                phone.more(name)
-            phone.wait(1.5)
-            page = phone.page()
-            wide, tall = page["size"]
-            # The boxes are where they stand on the screen, and the page begins after a camera's hole or a bar.
-            x, y = (0, 0) if self.here else phone.at
-            phone.picture(f"p-{way}-{letters}-{name}")
-            past = sorted(n for n, (l, t, right, b) in page["boxes"].items() if right > l and b > t and (l < x or right > x + wide))
-            self.note(f"- {name}, {way} at {letters} %: {len(page['boxes'])} boxes" + (f"; past its sides {' '.join(past)[:300]}" if past else ""))
-            for _ in range(3):
-                phone.swipe(x + wide * 3 // 5, y + tall * 3 // 4, x + wide * 3 // 5, y + tall // 4)
-            phone.wait(1.2)
-            phone.picture(f"p-{way}-{letters}-{name}-down")
-            self.held(phone.in_front(), f"{name}, {way} at {letters} %, is still in front")
-
-    def rotated(self, wanted):
-        """Rotate goes round three ways, one of which follows the phone: pressed until it stands as it is `wanted`."""
-        self.comes_home()
-        for _ in range(3):
-            if self.phone.page()["form"] == wanted:
-                break
-            self.phone.more("rotate")
-            self.phone.wait(5)
-        form = self.phone.page()["form"]
-        self.held(form == wanted, f"Rotate made it a {form}")
-
-    def pages(self):
-        """Every page upright and lying down, with letters of their own size and twice it, as Android's own setting makes them."""
-        phone = self.phone
-        turns = phone.page()["form"].startswith("phone")
-        try:
-            for lying in (False, True) if turns else (False,):
-                if lying:
-                    self.rotated("phone lying down")
-                for letters in (100,) if self.here else (100, 200):
-                    if not self.here:
-                        phone.shell(f"settings put system font_scale {letters / 100}")
-                        phone.wait(4)
-                    self.step(f"every page {'lying' if lying else 'upright'} at {letters} %",
-                              lambda lying=lying, letters=letters: self.every_page(lying, letters))
-        finally:
-            if not self.here:
-                phone.shell("settings put system font_scale 1.0")
-                phone.wait(4)
-        if turns:
-            self.rotated("phone upright")
-
     def lies(self):
         """The app laid down by its own Rotate, the page between the bars and beside the camera's hole, and let go again."""
         phone = self.phone
@@ -807,37 +697,9 @@ class Versions(day.Day):
         self.held(phone.stands("ai:answer:28", 25), "the answer is on the page")
         phone.wait(3)
         phone.picture("12-ai")
-        if phone.page()["form"].startswith("phone"):
-            # Beside a tablet's page the panel is not Back's to close, and Back would leave the app.
-            phone.back()
-            phone.wait(1)
+        phone.back()
+        phone.wait(1)
         self.comes_home()
-
-    def throws_out(self, n):
-        """The `n`th try of a finger at the app's card in the recent apps; the last two by the launcher's own button, which does the same."""
-        phone = self.phone
-        wide, tall = phone.screen()
-        x, low = wide * 3 // 4, tall * 2 // 3
-        if n >= 6 or (phone.api < 28 and n >= 2):
-            for _ in range(3):
-                away = phone.button("dismiss_task", "clear_all", "clear_all_recents_button", "button_clear_all")
-                if away:
-                    self.note("- the app is taken out of the recent apps by the launcher's own button, no finger having done it")
-                    phone.press(*away)
-                    return
-                # *Clear all* stands before the first card, a finger to the right away.
-                phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 400)
-                phone.wait(2)
-        elif phone.api < 28:
-            phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200 if n == 0 else 600)
-        elif n % 3 == 2:
-            # A finger that carries the card up and lets go of it past the middle: the distance decides, whatever the speed.
-            moves = [f"input motionevent MOVE {x} {low + (tall // 20 - low) * step // 8}" for step in range(1, 9)]
-            phone.shell("; ".join([f"input motionevent DOWN {x} {low}", *moves, f"input motionevent UP {x} {tall // 20}"]))
-        else:
-            # Right of the middle: the launcher may come to rest beside *Clear all*, with the app's card half out at the right.
-            # A quick flick over half the card sprang back three times on a slow emulator (run 52379543805), so it is long and unhurried.
-            phone.swipe(x, low, x, tall // 20, 600)
 
     def swiped_away(self):
         """Swiped out of the recent apps by a finger while Ai answers, and opened again: what it had said so far is kept (B1300)."""
@@ -859,24 +721,30 @@ class Versions(day.Day):
         phone.shell("input keyevent KEYCODE_APP_SWITCH")
         phone.wait(4)
         phone.picture("12c-recent-apps")
-        for n in range(8):
-            if n >= 3:
-                # Straight from the app Android 13's recent apps took no finger, and kept the app the resumed one under them (run 52994907657):
-                # from the home screen they are the launcher's own.
-                phone.shell("input keyevent KEYCODE_HOME")
-                phone.wait(3)
-            if n >= 3 or (n and phone.looked_at()):
-                # Android 16 shows a tip over its recent apps, and a finger may only put it away, or the app in front again (runs 52607196368
-                # and 52617051331, where the third of three put away the tip).
+        wide, tall = phone.screen()
+        for n in range(6):
+            # Android 16 shows a tip over its recent apps, and a finger may only put it away, or the app in front again (runs 52607196368
+            # and 52617051331, where the third of three put away the tip): asked again where the app is the one in front, six times in all.
+            if n and phone.in_front():
                 phone.shell("input keyevent KEYCODE_APP_SWITCH")
                 phone.wait(4)
                 phone.picture(f"12c-recent-apps-{n + 1}")
-            self.throws_out(n)
+            if phone.api < 28:
+                phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200)
+            elif n % 3 == 2:
+                # A finger that carries the card up and lets go of it past the middle: the distance decides, whatever the speed.
+                x, low, steps = wide * 3 // 4, tall * 2 // 3, 8
+                moves = [f"input motionevent MOVE {x} {low + (tall // 20 - low) * step // steps}" for step in range(1, steps + 1)]
+                phone.shell("; ".join([f"input motionevent DOWN {x} {low}", *moves, f"input motionevent UP {x} {tall // 20}"]))
+            else:
+                # Right of the middle: the launcher may come to rest beside *Clear all*, with the app's card half out at the right.
+                # A quick flick over half the card sprang back three times on a slow emulator (run 52379543805), so it is long and unhurried.
+                phone.swipe(wide * 3 // 4, tall * 2 // 3, wide * 3 // 4, tall // 20, 600)
             if phone.says("NeueLife", "android_main ends", since, 6):
                 break
             phone.picture(f"12c-after-finger-{n + 1}")
         else:
-            phone.shell("input keyevent KEYCODE_HOME")
+            phone.home()
             # Its answer goes on for minutes and holds the process, which the steps after this one have Android end.
             phone.shell(f"am force-stop {phone.pkg}")
             phone.front()
@@ -960,34 +828,6 @@ class Versions(day.Day):
         phone.picture("13-handed-over")
         self.cards = phone.page()["total"]
 
-    def pictures(self):
-        """What a phone saves and Skia does not read, let go of over Ai's box as another app does: Android's decoder reads it (B1589)."""
-        phone = self.phone
-        phone.shell(f"run-as {phone.pkg} mkdir -p cache/shared")
-        for kind, surely, file in KINDS:
-            self.comes_home()
-            phone.tap("ai:badge", 2)
-            here = os.path.join(self.out, f"walk-{kind}.png")
-            with open(here, "wb") as to:
-                to.write(base64.b64decode(file))
-            # Called a PNG, whatever it is: its bytes are asked and not its name.
-            phone.adb("push", here, f"/data/local/tmp/walk-{kind}.png")
-            phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{kind}.png cache/shared/walk-{kind}.png")
-            since = phone.mark()
-            phone.shell(f"am start -f 0x18000000 -n {phone.activity} --es neue.dropped walk-{kind}.png")
-            came = phone.says("NeueAsk", "a dropped picture: ", since, 25)
-            read = phone.says("NeueAsk", r"a picture of another kind, \d+ bytes, read by Android: (jpg|png)", since, 1)
-            box = read and phone.comes(lambda: any(name.startswith("ai:out:") for name in phone.page()["boxes"]), 10)
-            phone.picture(f"13-a-{kind}")
-            words = f"a {kind.upper()} let go of over Ai is {'beside its box' if box else 'not read'}"
-            if came and not read and phone.api < surely:
-                self.note(f"- {words}: this Android need not read one")
-            else:
-                self.held(came and box, words)
-            if box:
-                phone.tap(next(name for name in phone.page()["boxes"] if name.startswith("ai:out:")))
-        self.comes_home()
-
     def reads_aloud(self):
         """Something that reads the screen is turned on, as TalkBack is: it is told the page, and the app goes on."""
         phone = self.phone
@@ -1050,16 +890,6 @@ class Versions(day.Day):
         phone.press((l + r) // 2, (t + b) // 2)
         self.held(phone.stands("card:main:0", 40), "Continue opens the builder")
 
-    def kotlins(self):
-        """The Kotlin app, with no network or not at all."""
-        try:
-            self.phone.without_a_network(self.beside)
-        except Gone as why:
-            if self.phone.api >= 28 or "still has a network" not in str(why):
-                raise
-            # Nothing of ours: Android 8 may keep its network, and then nothing of the Kotlin app is opened.
-            self.knows(f"not looked at: the Kotlin app on Android 8, which kept its network ({why})")
-
     def beside(self):
         """The Kotlin app on the same Android, for a person to lay its pictures beside these."""
         phone, app = self.phone, "com.kaiharimoto.mastertool"
@@ -1084,8 +914,7 @@ class Versions(day.Day):
         self.kotlins_back(app)
         # Left before it is ended, so that its keyboard is put away: on Android 8 the next finger met that keyboard's key for signs, which
         # crashes Android's own keyboard there, and its notice stood over the app for half a minute (run 51887731651).
-        # Its own key alone: `home` waits for what the Rust app writes, and it is the Kotlin app that is put away.
-        phone.shell("input keyevent KEYCODE_HOME")
+        phone.home()
         phone.wait(3)
         phone.shell(f"am force-stop {app}")
 
@@ -1130,7 +959,6 @@ class Versions(day.Day):
         self.step("Settings and the duel", self.looks)
         self.step("a life total", lambda: self.writes_a_life_total("upright"))
         self.step("lying down", self.lies)
-        self.step("every page", self.pages)
         if self.here:
             self.kept("on the stand-in")
             phone.ends()
@@ -1141,13 +969,12 @@ class Versions(day.Day):
         self.step("brought back", self.returns)
         self.step("ended and opened", self.ends_and_opens)
         self.step("a file handed over", self.handed)
-        self.step("a phone's pictures", self.pictures)
         self.step("read aloud", self.reads_aloud)
         phone.wait(2)
         self.step("crashes looked for", self.stood)
         self.step("a crash", self.crashes)
         if self.kotlin:
-            self.step("the Kotlin app", self.kotlins)
+            self.step("the Kotlin app", lambda: phone.without_a_network(self.beside))
             phone.front()
         # Last: on Android 9 the emulator itself ended as its camera was opened (run 51858506650), and with it all that was to follow.
         self.step("the scanner", self.scans)

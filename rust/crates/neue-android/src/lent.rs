@@ -6,9 +6,8 @@ use std::fs::File;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use neue_core::edition::SWITCHED;
 use neue_host::lent;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, FOLDER_LINUX, MARKER};
 
 /// The folder, once it was there: it stands where it stands for as long as the process does.
 static ROOT: Mutex<Option<DataRoot>> = Mutex::new(None);
@@ -17,7 +16,7 @@ fn folder(files: &str) -> Option<DataRoot> {
     let mut kept = ROOT.lock().unwrap_or_else(PoisonError::into_inner);
     if kept.is_none() {
         let files = Path::new(files);
-        if lent::is_made(files, SWITCHED) {
+        if files.join(FOLDER_LINUX).join(MARKER).is_file() {
             *kept = DataRoot::open_android(files).ok();
         }
     }

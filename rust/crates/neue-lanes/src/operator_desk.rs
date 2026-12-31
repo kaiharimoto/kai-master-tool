@@ -65,6 +65,17 @@ fn group(g: ToolGroup) -> &'static str {
     if g == ToolGroup::App { "APP" } else { "another" }
 }
 
+/// What Kotlin tells Claude of the improvements it finds: to write them into the app's public repository, whoever's app it is. Ours says so only
+/// where that repository is in Claude's workspace (LATER 78).
+const KOTLINS_IMPROVEMENTS: &str = "Write each one down as an entry in docs/IMPROVEMENTS.md in the kai-master-tool repository (what happened, the change, size, release). If you cannot reach the repository, say each one in a desk_note starting \"Improvement:\".";
+
+/// `OperatorTools.INSTRUCTIONS`: ours, with those words put back.
+fn instructions_as_kotlin() -> String {
+    let (before, rest) = operator_tools::INSTRUCTIONS.split_once("Write each one down: ").expect("it says how");
+    let (_, after) = rest.split_once("write nothing to that repository.").expect("its end");
+    format!("{before}{KOTLINS_IMPROVEMENTS}{after}")
+}
+
 /// `operator-tools`.
 pub fn operator_tools(input: &Value) -> Value {
     let said = |t: &ToolSpec| {
@@ -77,7 +88,19 @@ pub fn operator_tools(input: &Value) -> Value {
             let name = text(input, "name");
             let served = operator_tools::served();
             let mut of = served.iter().filter(|t| t.name == name);
-            let answer = said(of.next().expect("a tool"));
+            // The one departure (improvement 28): what Kotlin's desk_action cannot do, said at its description's end.
+            let mut tool = of.next().expect("a tool").clone();
+            if tool.name == operator_tools::ACTION {
+                tool.description =
+                    tool.description.strip_suffix(operator_tools::PALETTE).expect("it says so").to_string();
+            }
+            // And two more: that a connection's model may be chosen (improvement 2), and a note that is not marked as destructive (improvement 7).
+            if tool.name == operator_tools::SET_PREFS {
+                tool.description =
+                    tool.description.strip_suffix(operator_tools::MODELS).expect("it says so").to_string();
+            }
+            tool.destructive |= tool.name == operator_tools::NOTE;
+            let answer = said(&tool);
             assert!(of.next().is_none(), "{name} is served twice");
             answer
         }
@@ -86,7 +109,7 @@ pub fn operator_tools(input: &Value) -> Value {
             names(operator_tools::operate()),
             operator_tools::CONTRACT,
             operator_tools::REQUEST_ID,
-            held(operator_tools::INSTRUCTIONS)
+            held(&instructions_as_kotlin())
         ]),
         op => unasked(op),
     }

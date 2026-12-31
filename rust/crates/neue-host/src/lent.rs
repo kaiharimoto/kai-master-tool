@@ -8,13 +8,12 @@
 //! - Nothing is made, written, renamed or deleted, and a folder this app has not made yet is not there.
 
 use std::fs::{self, File, Metadata};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
 use neue_core::files::data_tree;
 use neue_core::operator::operator_files;
-use neue_profile::{DataRoot, FOLDER_LINUX, MARKER};
-use neue_store::check::DATABASE;
+use neue_profile::DataRoot;
 
 /// A file or a folder, as the Files app lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,17 +89,6 @@ pub fn children(root: &DataRoot, id: &str) -> Option<Vec<Row>> {
     Some(rows)
 }
 
-/// Whether the app has made its data folder yet, in the `files` that Android gave it: it is lent once it has, and is not made for the
-/// asking. The app itself, `switched`, keeps its data in `files`, as the Kotlin APK does, and its library beside it; the preview has a
-/// folder of its own there, which it marks.
-pub fn is_made(files: &Path, switched: bool) -> bool {
-    if switched {
-        files.parent().is_some_and(|own| own.join("databases").join(DATABASE).is_file())
-    } else {
-        files.join(FOLDER_LINUX).join(MARKER).is_file()
-    }
-}
-
 /// The document `id`, or what is `inside` it, a line each. An app never opened has made no folder yet: it is lent as an empty one,
 /// since the system asks for what is lent as the app is installed, and need not ask again.
 pub fn said(root: Option<&DataRoot>, id: &str, inside: bool) -> Option<String> {
@@ -140,22 +128,6 @@ mod tests {
     /// What must never be read out of the folder: it stands in every place that holds a key.
     const KEY: &str = "made-up-key-0123456789";
 
-    /// The app itself has its data where the Kotlin APK had it, and the preview in a folder of its own: each is lent by its own mark,
-    /// and neither before it was opened once.
-    #[test]
-    fn each_app_lends_the_folder_it_made() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let files = dir.path().join("files");
-        let made = || [is_made(&files, true), is_made(&files, false)];
-        fs::create_dir_all(files.join(FOLDER_LINUX)).expect("a folder");
-        fs::create_dir_all(dir.path().join("databases")).expect("a folder");
-        assert_eq!(made(), [false, false]);
-        fs::write(dir.path().join("databases").join(DATABASE), "a library").expect("written");
-        assert_eq!(made(), [true, false]);
-        fs::write(files.join(FOLDER_LINUX).join(MARKER), "{}").expect("written");
-        assert_eq!(made(), [true, true]);
-    }
-
     fn puts(root: &DataRoot, path: &str, words: &str) {
         root.create_dir(path.rsplit_once('/').map_or("ai", |(dir, _)| dir)).expect("a folder");
         root.write(path, words.as_bytes()).expect("written");
@@ -187,7 +159,7 @@ mod tests {
         "present/remote/talk.json",
     ];
 
-    const KEYS: [&str; 17] = [
+    const KEYS: [&str; 18] = [
         "secrets/credentials.bin",
         "secrets/anything/else.txt",
         "cli-run/one/mcp.json",
@@ -198,6 +170,7 @@ mod tests {
         "ai/remote/phones.json",
         "lounge/members.json",
         "lounge/credentials.old",
+        "lounge/rooms/r1-made-up.room",
         "backups/old/site.pem",
         "backups/upload.JKS",
         "Secrets/copy.txt",

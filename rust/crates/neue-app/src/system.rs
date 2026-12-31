@@ -122,25 +122,9 @@ fn name_of(path: &Path) -> String {
     path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// `program` as it is started with `arguments`. Windows' Explorer reads its own command line, and ends a path at a comma that stands in no
-/// quotation marks, which are only put about one with a blank in it: a folder called `main,side` is some other one to it. So the
-/// path it is handed always stands in them (B1587); no name on Windows has one in it.
-fn handed(program: &str, arguments: &[&str]) -> Command {
-    let mut command = Command::new(program);
-    #[cfg(windows)]
-    if program == EXPLORER {
-        for path in arguments {
-            std::os::windows::process::CommandExt::raw_arg(&mut command, format!("\"{}\"", path.replace('"', "")));
-        }
-        return command;
-    }
-    command.args(arguments);
-    command
-}
-
 /// `program` started with `arguments`, and waited for on a thread of its own so nothing of it is left behind.
 fn start(program: &str, arguments: &[&str]) -> Result<(), String> {
-    let mut started = handed(program, arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let mut started = Command::new(program).args(arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
     let wait = move || {
         let _ = started.wait();
     };
@@ -153,7 +137,7 @@ const JUDGED: Duration = Duration::from_secs(10);
 /// [`start`], for the file or the folder at `path`: `failed` is told where what was started ends within [`JUDGED`] and says that it
 /// failed, as `xdg-open` does with no file manager (B1191). Windows' own ends so whether it opened one or not.
 fn opens(program: &str, arguments: &[&str], failed: impl FnOnce() + Send + 'static) -> Result<(), String> {
-    let mut started = handed(program, arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
+    let mut started = Command::new(program).args(arguments).spawn().map_err(|why| format!("{program}: {why}"))?;
     let began = Instant::now();
     let wait = move || {
         let ended = started.wait();
@@ -164,9 +148,6 @@ fn opens(program: &str, arguments: &[&str], failed: impl FnOnce() + Send + 'stat
     thread::Builder::new().name("opener".into()).spawn(wait).map(|_| ()).map_err(|why| why.to_string())
 }
 
-/// Windows' file manager.
-const EXPLORER: &str = "explorer";
-
 /// What this system opens a page and a folder with.
 fn opener(what: &str) -> (&'static str, Vec<&str>) {
     if cfg!(target_os = "windows") {
@@ -174,7 +155,7 @@ fn opener(what: &str) -> (&'static str, Vec<&str>) {
         if what.starts_with("https://") {
             ("rundll32", vec!["url.dll,FileProtocolHandler", what])
         } else {
-            (EXPLORER, vec![what])
+            ("explorer", vec![what])
         }
     } else if cfg!(target_os = "macos") {
         ("open", vec![what])
@@ -202,42 +183,6 @@ pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|why| why.to_string())
 }
 
-/// JPEGs by other endings than `.jpg`: a browser on Windows saves one as `.jfif`.
-const JPEGS: [&str; 2] = ["jfif", "jpe"];
-
-/// The endings a dialog shows for `kinds` (B1600): a JPEG's others with `.jpg`, and on Linux, whose dialogs tell capitals apart, each
-/// in capitals as well.
-fn shown(kinds: &[&str]) -> Vec<String> {
-    let others = JPEGS.iter().filter(|_| kinds.contains(&"jpg"));
-    let small: Vec<String> = kinds.iter().chain(others).map(ToString::to_string).collect();
-    let capitals: Vec<String> =
-        if cfg!(target_os = "linux") { small.iter().map(|kind| kind.to_uppercase()).collect() } else { Vec::new() };
-    small.into_iter().chain(capitals).collect()
-}
-
-/// What the file at `path` is handed on as: a JPEG by one of its other endings as a `.jpg`, for artwork is told apart by its name.
-fn handed_on(path: &Path) -> String {
-    let name = name_of(path);
-    match name.rsplit_once('.') {
-        Some((bare, kind)) if JPEGS.iter().any(|other| kind.eq_ignore_ascii_case(other)) => format!("{bare}.jpg"),
-        _ => name,
-    }
-}
-
-/// Whether the file at `path` is a picture by its name, copied in a folder to be pasted.
-fn a_picture(path: &Path) -> bool {
-    let kind = path.extension().map(|kind| kind.to_string_lossy().to_lowercase());
-    kind.is_some_and(|kind| shown(Opens::Picture.kinds()).contains(&kind))
-}
-
-/// What is said of a file written beside `chosen` under `name`: where it lies, or why it was not.
-fn saved(what: Saves, name: String, chosen: &Path, wrote: Result<(), String>) -> Answer {
-    match (wrote, chosen.parent()) {
-        (Ok(()), Some(folder)) => Answer::SavedIn(what, name, folder.to_path_buf()),
-        (wrote, _) => Answer::Saved(what, name, wrote),
-    }
-}
-
 /// The file `from` copied to `to`: over what was there only once it is whole, and never over itself.
 fn copied(from: &Path, to: &Path) -> Result<(), String> {
     let same = |one: &Path| one.canonicalize().ok();
@@ -246,7 +191,7 @@ fn copied(from: &Path, to: &Path) -> Result<(), String> {
     }
     let mut part = to.as_os_str().to_owned();
     part.push(".part");
-    let whole = |_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|file| neue_profile::settled(&file));
+    let whole = |_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|file| file.sync_all());
     let done = std::fs::copy(from, &part).and_then(whole).and_then(|()| std::fs::rename(&part, to));
     done.map_err(|why| {
         let _ = std::fs::remove_file(&part);
@@ -265,8 +210,8 @@ impl System for Desk {
             Opens::Findings => "Findings",
         };
         let most = what.most();
-        let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, &shown(what.kinds())).pick_file();
-        self.wait(dialog, move |path| Answer::Opened(what, handed_on(&path), read(&path, most)));
+        let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, what.kinds()).pick_file();
+        self.wait(dialog, move |path| Answer::Opened(what, name_of(&path), read(&path, most)));
     }
 
     fn folder(&mut self, title: &str) {
@@ -279,7 +224,7 @@ impl System for Desk {
         self.wait(dialog, move |path| {
             let name = what.named(&offered, &name_of(&path), |name| path.with_file_name(name).exists());
             let wrote = std::fs::write(path.with_file_name(&name), bytes);
-            saved(what, name, &path, wrote.map_err(|why| why.to_string()))
+            Answer::Saved(what, name, wrote.map_err(|why| why.to_string()))
         });
     }
 
@@ -289,8 +234,7 @@ impl System for Desk {
         let offered = name.to_string();
         self.wait(dialog, move |path| {
             let name = what.named(&offered, &name_of(&path), |name| path.with_file_name(name).exists());
-            let wrote = copied(&from, &path.with_file_name(&name));
-            saved(what, name, &path, wrote)
+            Answer::Saved(what, name.clone(), copied(&from, &path.with_file_name(name)))
         });
     }
 
@@ -310,7 +254,11 @@ impl System for Desk {
         let clipboard = self.clipboard()?;
         // A picture's file copied in a folder, before a picture itself.
         let files = clipboard.get().file_list().unwrap_or_default();
-        if let Some(file) = files.iter().find(|file| a_picture(file)) {
+        let picture = |path: &&PathBuf| {
+            let kind = path.extension().map(|kind| kind.to_string_lossy().to_lowercase());
+            kind.is_some_and(|kind| Opens::Picture.kinds().contains(&&*kind))
+        };
+        if let Some(file) = files.iter().find(picture) {
             return read(file, Opens::Picture.most()).map(|bytes| Some(Pasted::File(bytes)));
         }
         match clipboard.get_image() {
@@ -381,36 +329,6 @@ mod tests {
         assert!(Opens::Backup.most() > most, "a backup holds every picture there is");
     }
 
-    /// B1600: a JPEG is offered by every ending it is saved under, and on Linux whatever its capitals are.
-    #[test]
-    fn a_dialog_shows_a_jpeg_by_any_ending_and_a_file_in_capitals() {
-        let has = |what: &Opens, kind: &str| shown(what.kinds()).iter().any(|one| one == kind);
-        for what in [Opens::Picture, Opens::Art] {
-            assert!(has(&what, "jpg") && has(&what, "jfif") && has(&what, "jpe"), "{what:?}");
-        }
-        assert!(!has(&Opens::Deck, "jfif") && !has(&Opens::Findings, "jpe"));
-        for what in [Opens::Deck, Opens::Picture, Opens::Talk, Opens::Backup, Opens::Art, Opens::Findings] {
-            let all = shown(what.kinds());
-            assert_eq!(
-                all[..what.kinds().len()],
-                *what.kinds(),
-                "its own first: Windows writes the first one to a bare name"
-            );
-            let capitals = all.iter().filter(|kind| **kind == kind.to_uppercase()).count();
-            assert_eq!(capitals, if cfg!(target_os = "linux") { all.len() / 2 } else { 0 }, "{what:?}");
-        }
-        assert!(["a.jfif", "a.JPG", "a.JPE", "a.png"].iter().all(|name| a_picture(Path::new(name))));
-        assert!(!a_picture(Path::new("jfif")) && !a_picture(Path::new("a.ydk")));
-    }
-
-    /// Artwork goes by its name, and `.jfif` is none that it knows.
-    #[test]
-    fn a_jpeg_by_another_ending_is_handed_on_as_a_jpg() {
-        let named = |name: &str| handed_on(&Path::new("/made-up").join(name));
-        assert_eq!(["reed.boat.JFIF", "a.jpe"].map(named), ["reed.boat.jpg", "a.jpg"]);
-        assert_eq!(["a.JPG", "b.ydk", "jfif", "none."].map(named), ["a.JPG", "b.ydk", "jfif", "none."]);
-    }
-
     #[cfg(target_os = "linux")]
     #[test]
     fn a_dialog_that_never_stood_is_told_from_one_put_away() {
@@ -429,18 +347,6 @@ mod tests {
     }
 
     #[test]
-    fn what_is_saved_is_said_with_its_folder_and_what_is_not_with_why() {
-        let (what, at) = (Saves::Document(0), Path::new("/made-up/Reed Boat/mine"));
-        let folder = PathBuf::from("/made-up/Reed Boat");
-        assert_eq!(saved(what, "mine.pdf".into(), at, Ok(())), Answer::SavedIn(what, "mine.pdf".into(), folder));
-        let refused = Err("no room".to_string());
-        assert_eq!(
-            saved(what, "mine.pdf".into(), at, refused.clone()),
-            Answer::Saved(what, "mine.pdf".into(), refused)
-        );
-    }
-
-    #[test]
     fn a_copy_is_whole_or_is_not_there() {
         let folder = std::env::temp_dir().join(format!("neue-copied-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
@@ -454,14 +360,6 @@ mod tests {
         assert!(copied(&folder.join("none.mp4"), &to).is_err());
         assert_eq!(std::fs::read(&to).expect("read").len(), 100_000, "what was there stays");
         assert_eq!(std::fs::read_dir(&folder).expect("read").count(), 2);
-        // On a drive with no full wait, as a Mac's over the network, it is copied all the same (B1599).
-        #[cfg(unix)]
-        {
-            std::fs::write(&to, "older").expect("written");
-            // ENOTTY, which has one number on every system.
-            assert_eq!(neue_profile::refusing(25, || copied(&from, &to)), Ok(()));
-            assert_eq!(std::fs::read(&to).expect("read").len(), 100_000);
-        }
         std::fs::remove_dir_all(&folder).expect("cleared");
     }
 
@@ -494,19 +392,6 @@ mod tests {
         assert_eq!(arguments.last(), Some(&page));
         assert_eq!(opener("/a folder").1, ["/a folder"]);
         assert!(start("no-such-program-anywhere", &[]).is_err());
-    }
-
-    /// What is handed over as it is written, which is all that Explorer reads.
-    #[cfg(windows)]
-    #[test]
-    fn explorer_is_handed_a_path_in_quotation_marks_whatever_is_in_it() {
-        for path in [r"C:\Decks\main,side", r"C:\My Decks", r"C:\Decks"] {
-            let (program, arguments) = opener(path);
-            let written = format!("{:?}", handed(program, &arguments));
-            assert_eq!(written, format!("\"explorer\" \"{path}\""));
-        }
-        // Any other program is handed its words as they are read back.
-        assert_eq!(format!("{:?}", handed("msiexec", &["/i", "a b"])), r#""msiexec" "/i" "a b""#);
     }
 
     /// Another holder of the clipboard is given what was copied, and what it copies is pasted. Windows has a clipboard

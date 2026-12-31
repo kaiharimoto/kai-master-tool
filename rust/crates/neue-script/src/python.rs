@@ -139,12 +139,10 @@ mod desk {
             return ended("Python could not start: it has no name".to_string());
         };
         let mut command = Command::new(program);
-        // `-I` passes over whatever the environment says of Python, so that it speaks UTF-8 is said here: on Windows it would speak
-        // the computer's old code page (B1582).
-        command.args(before).args(["-I", "-u", "-X", "utf8"]).args(job.args).current_dir(job.dir).env_clear();
+        command.args(before).args(["-I", "-u"]).args(job.args).current_dir(job.dir).env_clear();
         let kept = std::env::vars_os().filter(|(name, _)| name.to_str().is_some_and(keeps));
         command.envs(kept).env("HOME", job.dir).env("USERPROFILE", job.dir);
-        command.env("MPLBACKEND", "Agg");
+        command.env("PYTHONIOENCODING", "utf-8").env("MPLBACKEND", "Agg");
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = match quiet(&mut command).spawn() {
             Ok(child) => child,

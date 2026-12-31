@@ -12,7 +12,7 @@ begins **now** and goes on through Friday 1 January (kai, 31 December, 15:22 UTC
 3. **Where it stands**: your own branch, laid on the joined tree (`rust-work/r710a-sync`, at `3903b9609f` or a later tip the lead names). Nothing goes onto that
    tree itself but the mends of its runs. What is made here is the second tree, joined after the first one; so one commit a thing, each with its test
    seen to fall, kept answers alone and last.
-4. **What a person would see anew is shown to kai before it joins.** kai said yes to all 27 questions on 31 December ([who builds what](#what-kai-said-yes-to)); anything beyond them is asked again.
+4. **What a person would see anew is shown to kai before it joins.** The 27 questions are with kai since 31 December; what hangs on one of them waits.
 5. As ever: no paid run of Ai, no new session, no workflow started by anybody but the lead, made-up cards alone, and a hole somebody could use goes to
    the lead by message. Push after every step.
 
@@ -29,8 +29,8 @@ begins **now** and goes on through Friday 1 January (kai, 31 December, 15:22 UTC
 | r712 | The Lounge under what the internet does: a slow line, a lost one, two tabs, a phone that sleeps, a friend on the older page. LATER 47 | With r713, its page by ear | Reviewer C |
 | r67b-apps | LATER 54, 73 and 75 | `NOTICES` and the licences of what the joined tree brought, as `cargo xtask notices` and by hand | Reviewer B |
 | r68a | IMPROVEMENTS 2, 3, 7, 11, 15, 30, 33, 37 and 40: whether each still holds in the Rust app, then those that do and that ask nothing new of kai | LATER 62 | Critic A |
-| improve-a | 4, 5 and 6 of kai's yes, then every sentence Ai is told about siding and plays, read against what the code does today | LATER 79 | Reviewer B |
-| r67c | 7 of kai's yes, then the whole tray with a hundred questions of ten nights, by keys alone and on a phone | LATER 43 and 63 | Reviewer B |
+| improve-a | What kai says yes to among the questions about siding and the brain. Until then: every sentence Ai is told about siding and plays, read against what the code does today | LATER 79 | Reviewer B |
+| r67c | What kai says yes to among the questions about the night and the tray. Until then: the whole tray with a hundred questions of ten nights, by keys alone and on a phone | LATER 43 and 63 | Reviewer B |
 | r62-book | A guide's three forms held against each other: the reader, the HTML in three browsers and the PDF in three readers, one made-up book with every kind of block | What is wrong there | Reviewer A |
 | r64b | The course study over made-up courses that behave badly: a page that never ends, a login half way, a video with no sound, words in another alphabet | What is wrong there, then LATER 51 | Reviewer B |
 | hunt/platform | Planted mistakes in neue-script, neue-takes, neue-sound and neue-devices, then in neue-ai but for its swarm and crew folders (neue-operator and neue-core's operator rules are done: 4,999 asked, no fault, tests at `2ef789125e` with `2dd72ee43c`) | **The sync's merge with Kotlin's own engine as one of the devices**, the mixed play that has to pass before it joins | Reviewer A; neue-operator's and what a caller may do: release-prep/security |
@@ -69,31 +69,3 @@ added in the Rust lane's own test; Kotlin's answers are not written over.
 | release-prep/security | Every door that takes words from outside (web, sync, phone, Lounge, desk, files), a random-input run each, for an hour |
 
 Two sessions never have one file at a time: the lane's name says whose it is. Whoever finds their folder's name spelt otherwise takes what is meant.
-
-## What kai said yes to
-
-31 December, 15:58 UTC, all 27 of the page's picks, the seventh with a change. What is in the joined tree already stays there. Each owner looks whether theirs is
-as the page showed it, and builds what is not.
-
-| No. | What | Owner | Where it stands |
-| --- | --- | --- | --- |
-| 1, 2, 3 | Mute in a take; a campaign's amount for a day; a word beside Ai's face | r710a-sync | In the joined tree; their take-out patches go |
-| 4, 5, 6 | Where a line of the brain came from; the line over a duel's talk; siding rules | improve-a | In the joined tree |
-| 7 | One question for what a swarm wrote: **only for what the check cannot prove**. What it proves goes in by itself, with Undo, and the question's head says how many did | r67c | The question is built; the change is not |
-| 8 | Three short notes | r68a | In the joined tree |
-| 9 | Matches of three games | hunt/duel | In the joined tree |
-| 10 | An event's day on a phone, the list alone, the odds first | r78a | In the joined tree |
-| 11 | Answering a scheduled report (B477) | r68a, laid by r710a-sync | `7b42804d28`, `f02eaf5d8b` and the half of `bb91e984c5` that was left out, in one commit |
-| 12 | The gaps between groups, and a selected card, glide; the other eight stay at once | r72a-decks | To build |
-| 13 | Three for the keyboard and plain words | r713 | In the joined tree |
-| 14 | The filter "Special Summons" narrowed (B1469) | r68a | To build or to lay |
-| 15 | *Run it here instead*; *Ask again* (LATER 36); *Stop all* and the lead (LATER 67); a seminar that hears nothing; the Lounge's guests in Settings; a friend chooses when they are asked | r68a the first three, r64b the seminar, r712 the last two | Each looks which are laid |
-| 16 to 21 | The app as an opponent, with its sentence and the simple deck; (a) of two on one phone; the ground behind a card; the cover between turns, on from the start; the ✕ in the search with its sentence; what each page is for | usability | 16 `b048ae6cb`, 17 `46a151f1a` and 21 `5a66fbce0` are built and to be laid anew; 19 is a patch that wants its switch in a file of its own; 18 and 20 are drawings. After the redesigns and the strangers |
-| 22 | A stranger's Claude writes a note in their own app alone (LATER 78) | r68a | To build |
-| 23 | The privacy page | The lead | Up in both places |
-| 24, 25, 26 | "18 or older, or as your provider allows" where Ai is set up; help with installing goes to the public issues; the takeover's line in the guide to Ai stays | usability | 24 to build |
-| 27 | No switch for the update check now: one after the first public release | - | LATER 37's words stay as built |
-| 28 | Claude at the desk may change `model` and `effort` of a connection that is there, nothing else of it, and says so each time (IMPROVEMENTS 2; 31 December, 18:09 UTC) | r68a | To build |
-| 29 | A line in Settings: where Claude's asking is turned off. `desk_note` is no longer marked as destructive (IMPROVEMENTS 7) | r68a | To build |
-| 30 | YGOPRODeck's lists are read until they answer, and never put up. *Your site* asks before the guide of a deck that came whole from there | release-prep/security | To build; its words are shown to kai first |
-| - | Card pictures saved before the English one was out: looked at again about once a week, those cards alone, and *Get picture again* on each card (B1580; 31 December, 18:10 UTC) | r67b-apps | To build; kai sees the button first |

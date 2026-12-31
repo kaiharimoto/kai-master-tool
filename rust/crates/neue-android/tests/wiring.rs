@@ -104,8 +104,6 @@ fn the_data_folder_is_lent_to_the_system_alone_and_only_to_be_read() {
     for asks in ["Rust.lent(files(), id, inside)", "Rust.lentOpen(files(), documentId, mode)", "Rust.lentUnder("] {
         assert_eq!(java.matches(asks).count(), 1, "{asks}");
     }
-    // And in the app itself it is the app's own folder that is lent, not the one a preview made.
-    assert!(include_str!("../src/lent.rs").contains("if lent::is_made(files, SWITCHED) {"));
 }
 
 /// *Play* on a take's video opens it in the player the person chooses, as Kotlin's does (B1488): that one file is lent, only to be

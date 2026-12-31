@@ -118,27 +118,6 @@ fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
     assert!(host.tick().is_none(), "nothing is owed any more");
 }
 
-/// Over the row the tablet app of August left, with a key that no later version has, the format chosen lasted until the app closed.
-#[test]
-fn the_format_chosen_stands_after_a_restart_beside_a_key_no_later_version_has() {
-    use neue_core::model::card::Format;
-    use neue_core::stored::documents::CLASSIC_UI;
-    let (_dir, root) = root();
-    let library = neue_store::open(&root).expect("opened");
-    prefs::upsert(&library, CLASSIC_UI, r#"{"cardBack":"OVAL","format":"TCG"}"#).expect("stored");
-    drop(library);
-    let (mut host, _said) = open(&root);
-    host.app.builder.format = Format::Ocg;
-    host.dispatch(neue_pages::desk::Input::Tick);
-    host.keep_settings();
-    assert!(!says(&mut host, "The settings kept here"), "nothing is wrong with them");
-    drop(host);
-    let (host, _said) = open(&root);
-    assert_eq!(host.app.builder.format, Format::Ocg);
-    let kept = prefs::get(host.app.library.as_deref().expect("one"), CLASSIC_UI).expect("read").expect("kept");
-    assert!(kept.contains(r#""cardBack":"OVAL""#), "{kept}");
-}
-
 /// Settings this version cannot read whole are never written over, so they are not tried for ever.
 #[test]
 fn settings_that_cannot_be_read_whole_are_not_tried_again_and_again() {

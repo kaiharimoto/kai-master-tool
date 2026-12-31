@@ -186,6 +186,18 @@ impl Same {
         }
     }
 
+    /// A deck's rules, with the plans Ai saved in the order their matchups were first told of: the file has them by their ids, which are new
+    /// each time.
+    pub fn rules(&self, raw: &str) -> String {
+        const WROTE: &str = "\"wrote\":{";
+        let Some((before, plans)) = raw.split_once(WROTE) else { return raw.to_string() };
+        let Some(plans) = plans.strip_suffix("}}") else { return raw.to_string() };
+        let mut all: Vec<&str> = plans.split_inclusive('}').map(|one| one.trim_start_matches(',')).collect();
+        let told = |one: &&str| self.ids.iter().position(|id| one[1..].starts_with(id.as_str())).unwrap_or(usize::MAX);
+        all.sort_by_key(told);
+        format!("{before}{WROTE}{}}}}}", all.join(","))
+    }
+
     pub fn text(&mut self, raw: &str) -> String {
         let mut out = String::new();
         let mut rest = raw;
@@ -215,8 +227,9 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        let out =
-            took(&hashed(&out)).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let out = took(&printed(&hashed(&out)))
+            .replace(&self.today, "<today>")
+            .replace(&legality::readable(&self.today), "<the day>");
         let out = weekday(&out);
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
@@ -254,6 +267,26 @@ fn hashed(text: &str) -> String {
         let hash = part.len() == 64 && part.bytes().all(|b| b.is_ascii_hexdigit());
         out.push('"');
         out += if of && hash { "<hash>" } else { part };
+    }
+    out
+}
+
+/// `text` with the prints of a skill's versions left out, in their files' names and beside them: each is of a file that says when it was written.
+fn printed(text: &str) -> String {
+    const NAME: &str = "/<ms>-";
+    let hex = |s: &str| s.bytes().all(|b| b.is_ascii_hexdigit());
+    let mut parts = text.split(NAME);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        out += NAME;
+        let whole = |rest: &str| rest.strip_prefix("\":\"").and_then(|hash| hash.get(..64)).is_some_and(hex);
+        match part.split_once(".json") {
+            Some((name, rest)) if name.len() == 12 && hex(name) => {
+                out += "<print>.json";
+                out += &if whole(rest) { format!("\":\"<print>{}", &rest[67..]) } else { rest.to_string() };
+            }
+            _ => out += part,
+        }
     }
     out
 }

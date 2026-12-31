@@ -740,7 +740,7 @@ fn state_said(state: ChapterState) -> &'static str {
 /// `state(course)`: the course in words.
 fn state(course: &Course) -> String {
     let by = if kotlin::is_blank(&course.author) { String::new() } else { format!(" by {}", course.author) };
-    let mut out = format!("Course: {}{by}\nFor the deck: {}\n", course.label(), course.deck_name);
+    let mut out = format!("Course: {}{by}\nFor the deck: {}\n", course.label(), course.deck_or(""));
     let next = study_queue::next(course, false);
     out += &format!("Now: {}\n", study_queue::line(course, &next));
     for c in &course.chapters {

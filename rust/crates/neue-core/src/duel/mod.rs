@@ -14,6 +14,7 @@
 pub mod action;
 pub mod ai;
 pub mod battle;
+pub mod battle_sent;
 pub mod card_map;
 pub mod coach;
 pub mod dice;

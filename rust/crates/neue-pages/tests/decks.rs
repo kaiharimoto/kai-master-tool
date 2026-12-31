@@ -1510,23 +1510,6 @@ fn kept_art(shelf: &Shelf) -> Vec<String> {
     shelf.hands.app.folder.as_ref().expect("a folder").files("custom-art").unwrap_or_default()
 }
 
-/// A picture another app lets go of over a phone's page goes where a desk's drop does; a deck's file, which a desk takes, does not
-/// come this way (B1555).
-#[test]
-fn what_another_app_lets_go_of_here_is_a_picture_or_nothing() {
-    let (mut shelf, _) = reading();
-    let deck = shelf.hands.app.builder.deck.clone();
-    neue_pages::brought::dropped(&mut shelf.hands.app, "Brought.ydk", b"#main\n900000001\n");
-    assert_eq!(
-        shelf.hands.app.notes.said().map(neue_pages::shell::Note::words),
-        Some("That is not a picture Neue can read.")
-    );
-    assert!(shelf.hands.app.builder.deck == deck && !shelf.hands.app.dialog_open());
-    neue_pages::brought::dropped(&mut shelf.hands.app, "art.png", &two_colours(800, 400));
-    shelf.hands.lay_out();
-    assert!(shelf.says("Your own art"), "{:?}", shelf.said());
-}
-
 #[test]
 fn a_picture_dropped_is_cropped_into_the_cards_art_box_and_kept_as_its_own() {
     let (mut shelf, card) = reading();

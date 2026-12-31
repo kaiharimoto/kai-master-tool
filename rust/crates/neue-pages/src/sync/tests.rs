@@ -5,9 +5,11 @@
 mod fortnight;
 mod gone;
 mod lost_file;
+mod nights;
 mod open;
 mod over_the_switch;
 mod own_list;
+mod questions;
 mod stripped;
 mod talk;
 mod three_versions;
@@ -65,8 +67,6 @@ struct Device {
     windows: bool,
     /// Whether its disk is taken for one that does not tell capitals apart.
     folds: bool,
-    /// How often its window was asked for all it holds.
-    looks: Cell<usize>,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
     /// Its library cannot be marked, or the app is ended before it is.
@@ -87,7 +87,6 @@ impl Window for Device {
         Names::new(self.folds)
     }
     fn here(&self) -> Result<Here, SyncError> {
-        self.looks.set(self.looks.get() + 1);
         let here = window::here(&mut self.app.borrow_mut());
         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
             meanwhile(self);
@@ -103,7 +102,7 @@ impl Window for Device {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
-    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
+    fn copy(&self, deck: SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
@@ -152,7 +151,6 @@ impl Device {
             version: "1".into(),
             switched: false,
             folds: false,
-            looks: Cell::default(),
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
@@ -332,49 +330,6 @@ fn what_one_device_has_the_other_gets() {
     assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
 }
 
-/// The row the tablet app of August left, with a key that no later version has: a sync that brings another format keeps it here for good,
-/// and the key beside it.
-#[test]
-fn a_format_that_comes_is_kept_beside_a_key_no_later_version_has() {
-    use neue_core::stored::documents::CLASSIC_UI;
-    let mut pair = Pair::new();
-    let row = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG"}"#;
-    prefs::upsert(pair.phone.app.borrow().library.as_deref().expect("a library"), CLASSIC_UI, row).expect("written");
-    // The app itself, as after the switch: both choices go between devices.
-    (pair.desk.switched, pair.phone.switched) = (true, true);
-    pair.phone.restart();
-    pair.settle();
-    pair.desk.app.borrow_mut().builder.format = Format::Ocg;
-    pair.desk.deck("a", "Moss", &[1]);
-    pair.settle();
-    pair.phone.restart();
-    assert_eq!(pair.phone.decks(), ["Moss"], "the rest came too");
-    let phone = pair.phone.app.borrow();
-    let library = phone.library.as_deref().expect("a library");
-    assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
-    let kept = prefs::get(library, CLASSIC_UI).expect("read").expect("kept");
-    assert!(kept.contains(r#""cardBack":"OVAL""#), "{kept}");
-}
-
-/// The window reads the whole library each time, so a first sync of two hundred decks and their versions took ten times as long as
-/// it had to, and the window stood for each.
-#[test]
-fn the_window_is_not_asked_for_all_it_holds_for_each_deck_and_file_that_comes() {
-    let looks = |many: i32| {
-        let pair = Pair::new();
-        for n in 0..many {
-            pair.desk.deck(&format!("d{n}"), &format!("Moss {n}"), &[n + 1]);
-            pair.desk.write(&format!("deckversions/d{n}/v.json"), &format!("[{n}]"));
-        }
-        pair.sync(&pair.desk);
-        let sends = pair.desk.looks.get();
-        pair.sync(&pair.phone);
-        assert_eq!(pair.phone.decks().len(), pair.desk.decks().len());
-        (sends, pair.phone.looks.get())
-    };
-    assert_eq!(looks(20), looks(1));
-}
-
 #[test]
 fn what_is_this_devices_own_never_leaves_it() {
     let pair = Pair::new();
@@ -397,6 +352,7 @@ fn what_is_this_devices_own_never_leaves_it() {
         "crashes/x.json",
         "duel/current.json",
         "duel/logged.txt",
+        "duel/net/seat-7.txt",
         "present/p/takes/t.json",
         "world/w/.py/ygo.py",
         "fxcache/x",
@@ -1127,6 +1083,34 @@ fn unseen(pair: &Pair, one: impl FnOnce(&Device), other: impl FnOnce(&Device)) {
     carried(copy.path(), pair.folder.path(), &desks);
 }
 
+/// The copy a sync keeps of a clash is sent with it: deleted before the other device settles the same clash, it does not come back from there,
+/// and changed it is one deck (B1236).
+#[test]
+fn a_copy_deleted_or_changed_at_once_stays_so() {
+    for change in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.settle();
+        unseen(&pair, |desk| desk.deck("a", "Moss", &[1, 2]), |phone| phone.deck("a", "Moss", &[1, 3]));
+        assert_eq!(pair.sync(&pair.desk).copies, 1);
+        let holds = pair.desk.holds();
+        let copy = holds.keys().find_map(|path| path.strip_prefix("decks/copy-")?.strip_suffix(".json"));
+        let copy = format!("copy-{}", copy.expect("a copy"));
+        if change {
+            pair.desk.deck(&copy, "Moss (from Desk)", &[1, 9]);
+        } else {
+            pair.desk.drop_deck(&copy);
+        }
+        pair.settle();
+        let wanted: &[&str] = if change { &["Moss", "Moss (from Desk)"] } else { &["Moss"] };
+        assert_eq!((pair.desk.decks(), pair.phone.decks()), (strings(wanted), strings(wanted)), "changed: {change}");
+    }
+}
+
+fn strings(of: &[&str]) -> Vec<String> {
+    of.iter().map(ToString::to_string).collect()
+}
+
 #[test]
 fn two_versions_neither_had_seen_are_both_kept() {
     let pair = Pair::new();
@@ -1334,6 +1318,44 @@ fn what_a_person_cleared_stays_cleared() {
     }
 }
 
+/// A skill two devices changed stays whole, so one of the two texts stands on both: the other is kept beside it on both, and so is one that
+/// was there before anything of it was written down (improvement 133).
+#[test]
+fn a_skill_changed_on_both_keeps_both_texts() {
+    use neue_core::ai::better::skill_versions;
+    let (pair, at) = (Pair::new(), "ai/skills/pond-folding/SKILL.md");
+    pair.desk.write(at, "As it was.\n");
+    pair.settle();
+    for (device, text) in [(&pair.desk, "The desk's.\n"), (&pair.phone, "The phone's.\n")] {
+        // As an app that writes nothing down would leave it.
+        device.write(at, text);
+        NOW.with(|now| now.set(now.get() + 60_000));
+    }
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        assert_eq!(device.read(at).as_deref(), Some("The phone's.\n"), "the newer stands");
+        let (kept, unread) = crate::ai::skill_files::kept(&device.root, "pond-folding").expect("read");
+        let texts: Vec<_> = kept.versions().into_iter().filter_map(|(_, v)| v.text).collect();
+        assert_eq!(unread, 0);
+        for text in ["As it was.\n", "The desk's.\n", "The phone's.\n"] {
+            assert_eq!(texts.iter().filter(|kept| *kept == text).count(), 1, "{text} on {}: {texts:?}", device.name);
+        }
+        assert!(kept.versions().iter().all(|(_, v)| v.how == skill_versions::FOUND));
+        // Which of them this device wrote is its own to know, and goes to no other.
+        let own = kept.versions().iter().filter(|(id, _)| kept.is_here(id)).count();
+        assert!((1..3).contains(&own), "{own} on {}", device.name);
+    }
+    assert_ne!(pair.desk.read("ai/run/skill-versions.json"), pair.phone.read("ai/run/skill-versions.json"));
+    // A version is written once: another text under its name stays where it was written.
+    let one = pair.desk.root.files("ai/better/skills/pond-folding").expect("listed").remove(0);
+    let was = pair.desk.read(&one).expect("there");
+    NOW.with(|now| now.set(now.get() + 60_000));
+    pair.phone.write(&one, &was.replacen("\"text\":\"", "\"text\":\"Never said. ", 1));
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    assert_eq!(pair.desk.read(&one), Some(was));
+}
+
 /// The voice open in its editor while a sync brings another device's: what each changed stays, and two changes of the words above the
 /// entries are not laid together.
 #[test]
@@ -1445,6 +1467,37 @@ fn the_page_says_what_every_other_device_runs() {
 
 fn pair_sync(device: &Device, place: &FolderPlace) -> SyncReport {
     device.sync(place).expect("synced")
+}
+
+/// A deck's rules made of Ai's mistakes, changed on two devices at once: each comes to hold what the other did, to the byte, and
+/// nothing more goes between them.
+#[test]
+fn two_devices_changed_a_decks_rules() {
+    use neue_core::ai::lint::rule::{self, OFF};
+    const AT: &str = "ai/rules/d.json";
+    let pair = Pair::new();
+    let one =
+        |id: &str| format!(r#""{id}":{{"says":{{"form":"never_words","words":"the loop"}},"from":"person","made":1}}"#);
+    pair.desk.write(AT, &format!(r#"{{"rules":{{{}}}}}"#, one("rule-1")));
+    pair.settle();
+    let change = |device: &Device, id: &str, does: &dyn Fn(&mut rule::Rule)| {
+        let mut rules = rule::read(device.read(AT).as_deref()).expect("they read");
+        let mut r = rules.rule("rule-1").expect("it").clone();
+        does(&mut r);
+        rules.put(id, r);
+        device.write(AT, &rule::write(&rules).expect("written"));
+    };
+    change(&pair.desk, "rule-1", &|r| r.refuse(false, "siding", "a plan", true, 20));
+    change(&pair.phone, "rule-1", &|r| (r.hand, r.hand_at) = (OFF.into(), 30));
+    change(&pair.phone, "rule-2", &|r| r.made = 25);
+    pair.settle();
+    let held = pair.desk.read(AT).expect("there");
+    assert_eq!(pair.phone.read(AT).as_deref(), Some(held.as_str()));
+    let rules = rule::read(Some(&held)).expect("they read");
+    let first = rules.rule("rule-1").expect("it");
+    assert_eq!((rules.rules.len(), first.times(), first.hand.as_str()), (2, 1, OFF));
+    let report = pair.sync(&pair.desk);
+    assert!(report.nothing(), "{report:?}");
 }
 
 #[test]
@@ -2186,14 +2239,6 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     pair.settle();
     broken(&pair);
     assert_eq!((kept(&pair), groups(&pair.desk)), (vec!["{\"groups\":".to_string()], 0));
-    // Said this once, so it stands long enough to be read (B1525).
-    let stands = |device: &Device| {
-        let app = device.app.borrow();
-        let note = app.notes.said().expect("said");
-        (note.words().split(" could not be read").next().unwrap_or_default().to_string(), note.lasts())
-    };
-    let said = ("The groups and siding of \u{201c}Moss\u{201d}".to_string(), 30_000);
-    assert_eq!(stands(&pair.desk), said);
     pair.settle();
     assert_eq!((groups(&pair.desk), groups(&pair.phone)), (1, 1), "back here, and never gone there");
     // With no other device it is a deck like any other: an edit of it is saved.
@@ -2207,7 +2252,6 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     full.desk.deck("a", "Moss", &[1]);
     full.desk.root.write("backups", b"in the way").expect("written");
     broken(&full);
-    assert_eq!(stands(&full.desk), said);
     let app = full.desk.app.borrow();
     assert_eq!(decks::unread(app.library.as_deref().expect("a library")).expect("read").len(), 1);
 }
@@ -2430,7 +2474,7 @@ fn a_shelf_that_cannot_be_read_stops_a_sync() {
 struct Nowhere;
 
 impl Ways for Nowhere {
-    fn folder(&self, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, _: &str, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         panic!("nothing is to be synced here")
     }
     fn folder_label(&self, folder: &str) -> String {
@@ -2500,6 +2544,21 @@ fn as_sync_is_opened_what_was_deleted_is_said() {
         sync::decode(neue_core::kotlin::trim(now.strip_prefix(&lines).expect("after what was there"))).expect("a line");
     let gone = paths[..3].iter().map(|path| ((*path).to_string(), goes.clone())).collect();
     assert_eq!(said, Taken { device: "made-up".into(), items: Map(gone), last_sync: 5, was: Map::default() });
+
+    // Held by another program as the app opens, the journal is looked at once it is free: by what was here as it opened, for what is
+    // there since was put back (B1425).
+    root.write("sync/taken.jsonl", lines.as_bytes()).expect("as it was");
+    let (at, aside) = (root.file_path("sync/taken.jsonl").expect("it"), root.file_path("sync/aside").expect("beside"));
+    std::fs::rename(&at, &aside).expect("aside");
+    std::fs::create_dir(&at).expect("held");
+    reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
+    root.write("effects/900000778.js", b"// put back").expect("written");
+    super::follow(&mut app);
+    std::fs::remove_dir(&at).expect("free");
+    std::fs::rename(&aside, &at).expect("back");
+    super::follow(&mut app);
+    super::follow(&mut app);
+    assert_eq!(String::from_utf8(root.read("sync/taken.jsonl").expect("there")).expect("words"), now);
 }
 
 /// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.
@@ -3006,4 +3065,22 @@ fn a_sync_that_ends_anywhere_in_a_folder_here_keeps_the_last_word_and_makes_no_c
         }
     }
     assert!(early > 0 && ahead_deleted > 0 && undone > 0);
+}
+
+/// What this device was to work on for a deck is let go of where the deck was deleted elsewhere, and another deck's stays.
+#[test]
+fn the_goals_set_here_for_a_deck_deleted_there_are_let_go() {
+    use neue_core::ai::goal::asked::{self, AskedHere};
+    let pair = Pair::new();
+    for id in ["one", "two"] {
+        pair.desk.deck(id, id, &[1]);
+    }
+    pair.settle();
+    let at = format!("ai/{}", asked::PATH);
+    let two = AskedHere::default().with("two", "g1", "Ring the bell");
+    pair.phone.write(&at, &asked::write(&two.with("one", "g1", "Mend the net")));
+    pair.desk.drop_deck("one");
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["two"]);
+    assert_eq!(pair.phone.read(&at).and_then(|text| asked::read(&text)), Some(two));
 }

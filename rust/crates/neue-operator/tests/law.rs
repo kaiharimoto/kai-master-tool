@@ -80,8 +80,8 @@ fn its_tools_are_not_ais() {
     assert!(names::served().iter().all(|t| !ai.contains(&t.name.as_str())), "an operator tool is one of Ai's");
     assert!(names::all().iter().all(|t| t.read_only && !t.destructive), "the read side only reads");
     assert!(
-        names::operate().iter().all(|t| t.destructive && !t.read_only),
-        "every operate tool says it changes things"
+        names::operate().iter().all(|t| t.destructive != (t.name == names::NOTE) && !t.read_only),
+        "every operate tool says it changes things, but a note, which changes nothing"
     );
     // Those of this version, in Kotlin's order, each as Kotlin says it.
     let acts = served().into_iter().filter(|t| !t.read_only).collect::<Vec<_>>();
@@ -95,6 +95,8 @@ fn its_tools_are_not_ais() {
         names::AI_SAY,
         names::RESTART,
         names::LAB,
+        names::CAMPAIGN,
+        names::GOAL,
     ];
     assert_eq!(acts.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), named);
     assert!(acts.iter().all(|t| names::operate().contains(t)));
@@ -173,6 +175,27 @@ fn only_desk_crew_works_the_crews() {
     let crew = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/crew.rs").expect("it").1;
     assert_eq!(crew.matches(".start(").count(), 1);
     assert!(crew.contains("crews.start(&brief, &profile, operator_words::BY)"));
+}
+
+/// The campaigns are worked by `desk_campaign` alone, each word of it Claude's; and nothing there turns Heavy Swarm on.
+#[test]
+fn only_desk_campaign_works_the_campaigns_and_never_turns_them_on() {
+    let hands = holding(&["neue-operator/src/desk.rs"], &["CampaignRuns"]);
+    assert_eq!(hands, ["neue-operator/src/operate/campaign.rs", "neue-runs/src/desk_crews.rs"]);
+    let all = shipped();
+    let own = &all.iter().find(|(name, _)| name == "neue-operator/src/operate/campaign.rs").expect("it").1;
+    assert!(!own.contains("heavy_swarm =") && !own.contains("update_settings"));
+    // What it does is led as Claude's, so that no line of its own reads as the person's.
+    for does in ["runs.pause(id, &led)", "runs.go_on(id, &led)", "runs.end(id, &led)", "runs.mark(c, part, mark, &led)"]
+    {
+        assert_eq!(own.matches(does).count(), 1, "{does}");
+    }
+    for does in ["runs.pause(", "runs.go_on(", "runs.end(", "runs.mark(", "runs.start("] {
+        assert_eq!(own.matches(does).count(), 1, "{does}");
+    }
+    // Their own functions, asked with a reason, are asked from there alone.
+    let asked = holding(&["neue-ai/src/swarm/"], &["pause_as(", "go_on_as(", "stop_as(", "start_as("]);
+    assert_eq!(asked, ["neue-runs/src/desk_crews.rs"]);
 }
 
 #[test]
@@ -552,6 +575,6 @@ fn only_a_chat_tells_claude_and_only_the_runs_starter_says_so() {
     let gives = holding(&["neue-pages/src/tools/mod.rs"], &["claude_line: ", "claude_line = Some", ".claude_line ="]);
     assert_eq!(gives, ["neue-runs/src/talk.rs"]);
     let run = source("neue-runs/src/talk.rs");
-    assert_eq!((run.matches("lined(").count(), run.matches("lined(calls, stop, None)").count()), (4, 1));
+    assert_eq!((run.matches("lined(").count(), run.matches("lined(calls, stop, None, None)").count()), (4, 1));
     assert!(source("neue-pages/src/tools/claude.rs").contains("caller.claude_line.as_ref()"));
 }

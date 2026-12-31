@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, MODE_DUEL, MODE_MATCH, MODE_PRINCIPLES, Part, Role, ToolResult, ToolUse};
-use neue_core::ai::compaction::SUMMARY_ASK;
 use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED, OFF};
 use neue_core::json;
 use neue_core::kotlinx;
@@ -492,68 +491,4 @@ fn a_summary_keeps_the_guide_beside_it() {
     room.until("the seventh", |room| (room.answered().turns.len() == 14).then_some(()));
     let last = asked.lock().expect("held").last().cloned().expect("asked");
     assert!(last.contains("They spoke of lamps.") && last.contains("Hang four before anything."), "{last}");
-}
-
-/// A summary Ai asked for is made once its answer is done, and in no other conversation; an answer that was stopped, or failed, takes it along
-/// (B1533).
-#[test]
-fn a_summary_ai_asked_for_goes_with_the_answer_it_was_asked_in() {
-    for case in ["done", "stopped", "stopped, and the same", "failed", "failed, and the same", "off"] {
-        let (same, stopped) = (case == "done" || case.ends_with("same"), case.starts_with("stopped") || case == "off");
-        let (mut room, asked) = Room::new(move |body| {
-            if body.contains(&SUMMARY_ASK[..24]) {
-                return Says::Words("A summary.");
-            }
-            if !body.contains("Go on") || body.contains("Seven") {
-                return Says::Words("So.");
-            }
-            match heard(body) {
-                0 => Says::Calls("compact", r#"{"focus":"lamps"}"#),
-                _ if stopped => PAGE,
-                _ if case.starts_with("failed") => Says::Refused,
-                _ => Says::Words("Done."),
-            }
-        });
-        tiers(&mut room, ALLOW, ALLOW, ALLOW);
-        for (at, words) in ["One", "Two", "Three", "Four", "Five", "Six"].into_iter().enumerate() {
-            room.says(words);
-            room.until("an answer", |room| (room.answered().turns.len() == 2 * at + 2).then_some(()));
-        }
-        let first = room.talk();
-        let (reads, go) = slow_web(&mut room);
-        if !same {
-            room.host.app.with(|ai: &mut AiState, _| ai.show(None));
-        }
-        room.says("Go on");
-        if stopped {
-            room.until("a tool at work", |_| reads.load(Ordering::Acquire).then_some(()));
-            if case == "off" {
-                room.host.app.update_settings(|s| s.ai.enabled = false);
-                room.host.dispatch(Input::Tick);
-                room.host.app.update_settings(|s| s.ai.enabled = true);
-            } else {
-                hands::stops(&mut room.host.app);
-            }
-            let _ = go.send(());
-        }
-        let quiet = |room: &mut Room| {
-            for _ in 0..60 {
-                room.host.dispatch(Input::Tick);
-                thread::sleep(Duration::from_millis(3));
-            }
-            room.until("it is over", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
-        };
-        quiet(&mut room);
-        if !same {
-            room.host.app.with(|ai: &mut AiState, _| ai.show(first));
-        }
-        if case != "done" {
-            room.says("Seven");
-            quiet(&mut room);
-            assert_eq!(room.talk().and_then(|talk| Some(talk.turns.last()?.text())).as_deref(), Some("So."), "{case}");
-        }
-        let sums = asked.lock().expect("held").iter().filter(|body| body.contains(&SUMMARY_ASK[..24])).count();
-        let summed = room.talk().expect("it").summarized;
-        assert_eq!((sums, summed > 0), if case == "done" { (1, true) } else { (0, false) }, "{case}");
-    }
 }

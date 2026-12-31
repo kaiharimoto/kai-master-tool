@@ -371,6 +371,32 @@ class Evening:
                 self.does(who, line, lambda left=left: self.table(who)["hands"][at] == left, f"saw {who}'s “{line}” done")
             self.does(who, "end", lambda: self.table(two[0])["turn"] > turn, f"saw {who}'s turn end")
 
+    def fights(self, two):
+        """One monster attacks another as strong: both are destroyed, and each player settles their own by the box's first line."""
+        table = self.table(two[0])
+        at, turn = table["active"], table["turn"]
+        who, zones = two[at], [next((i for i, up in enumerate(row) if up), None) for row in table["monsters"]]
+        if self.given.kotlin or None in zones:
+            return
+        had = table["gys"]
+        self.does(who, "bp", lambda: "BATTLE" in self.table(who)["phase"].upper(), f"saw {who} go to battle")
+        line = f"a m{zones[at] + 1} om{zones[1 - at] + 1}"
+        self.does(who, line, lambda: self.table(who)["attacks"], f"heard {who}'s “{line}”")
+        # Whoever is attacked first: neither press does the other's part, nor does one done twice.
+        for seat in (1 - at, at):
+            def gone(seat=seat):
+                now = self.table(two[seat])["gys"]
+                if now[seat] == had[seat]:
+                    self.friends("takes", two[seat], f"g m{zones[seat] + 1}")
+                    time.sleep(1.5)
+                return self.table(two[seat])["gys"][seat] > had[seat]
+
+            self.until(gone, f"let {two[seat]} settle their part of the battle", 30)
+        now = self.table(two[0])
+        if [b - a for a, b in zip(had, now["gys"])] != [1, 1] or now["turn"] != turn or now["lp"] != table["lp"]:
+            self.wrong(f"a battle of two as strong left {now['gys']} in the Graveyards, of {had} before, and {now['lp']} life points")
+        self.saw.add("a battle was settled, each side's part by its own player")
+
     def ends(self, name, two, waits):
         """Conceded, and the table put away: at once, or once the end was written down by itself."""
         self.stands()
@@ -494,15 +520,22 @@ class Evening:
 
     def makes_the_rooms(self):
         """The Harbour, where watchers see only what is face-up, and the Quarry, where Ai may play: kai says both, at the window."""
-        for nth, (who, name, switch) in enumerate((("Mira", "Harbour", 1), ("Tam", "Quarry", 0))):
+        for who, name, switch in (("Mira", "Harbour", 1), ("Tam", "Quarry", 0)):
+            key = ("ai", "publicOnly")[switch]
+            rooms = self.tells(who)["lounge"].get("rooms", [])
+            if any(room["name"] == name and room.get(key) for room in rooms):
+                # It stood through the app's end, as it was set.
+                continue
             self.goes_in(who, name)
-            self.presses("Go in", nth)
+            # Only a room with a seat free is gone into; the others are watched.
+            free = [room["name"] for room in self.tells(who)["lounge"]["rooms"]
+                    if not room.get("playing") and any(not seat.get("member") and not seat.get("ai") for seat in seats(room))]
+            self.presses("Go in", free.index(name))
             # A room's switches: Ai in it, and watchers who see only what is face-up.
             if self.given.kotlin:
                 self.presses(("Ai in this room", "Watchers see only what is face-up")[switch], box=True)
             else:
                 self.presses("On", switch)
-            key = ("ai", "publicOnly")[switch]
             self.until(lambda who=who, key=key: self.room(who).get(key), f"let kai set {name}'s ways", 20)
             self.presses("Back to the lobby")
 
@@ -534,7 +567,10 @@ class Evening:
             if row[1] > HOLDS and not self.given.kotlin:
                 self.wrong(f"the app held {row[1]:.0f} MB")
         for who, pages in self.pages.items():
-            if len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
+            if len(pages) > 2:
+                self.says(f"{who}'s page, as often as it was looked into: {' '.join(f'{p[0]:.0f}' for p in pages)} MB")
+            # A page that lives all evening fills the words it keeps set, some 20 MB of them, and is held to nothing here.
+            if not self.given.stays and len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
                 self.wrong(f"{who}'s page grew from {pages[0][0]:.0f} MB to {max(p[0] for p in pages):.0f}")
         self.says("pages were looked into {2} times: {0} cards were found that were another's and never shown, and {1} that nobody has".format(*self.strays))
         for words in sorted(self.saw):
@@ -616,6 +652,10 @@ def lays(app, port, faster):
     keys.write_text(json.dumps(kept | {"lounge:passcode": f"pbkdf2-sha256$1000${salt.hex()}${made.hex()}"}))
 
 
+# Who sits at which table; Ai is across from Tam.
+PLAYERS = {"Lanterns": ("Rin", "Ash"), "Harbour": ("Mira", "Noa"), "Quarry": ("Tam",)}
+
+
 def night(of, name, at, one):
     """One duel at the table `name` after another, each begun when its time has come (in minutes), and none while the app is away."""
     tried = 0
@@ -644,6 +684,7 @@ def lanterns(of, n):
     for who in ("Kim", "Lee"):
         of.goes_in(who, "Lanterns")
     of.turns(two, 4)
+    of.fights(two)
     of.looks_in("Rin", "Ash", "Kim", "Lee", tell=n in (0, of.given.duels - 1))
     of.ends("Lanterns", two, n % 2)
 
@@ -698,6 +739,7 @@ def harbour(of, n):
             of.sits("Noa", 1, False)
             of.saw.add(f"a phone locked for {minutes} minutes sat down again by hand")
         of.turns(two, 2)
+    of.fights(two)
     of.looks_in("Mira", "Noa", "Ivo", tell=n == 0)
     of.ends("Harbour", two, 1)
 
@@ -776,6 +818,7 @@ def main():
     ask.add_argument("--faster", type=int, default=20)
     ask.add_argument("--duels", type=int, default=20)
     ask.add_argument("--engines", default="chromium,firefox,webkit")
+    ask.add_argument("--stays", action="store_true", help="nobody closes the app nor ends it, so that every page lives the whole evening")
     ask.add_argument("--show", action="store_true")
     given = ask.parse_args()
     given.engines, given.port = given.engines.split(","), free()
@@ -854,6 +897,8 @@ def evening(of):
                (0.45, "the app is closed and opened", lambda of: the_app_goes(of, True)), (0.55, "two friends of one name", two_of_a_name),
                (0.62, "the app is ended by force", lambda of: the_app_goes(of, False)), (0.75, "the tunnel ends", the_tunnel_ends),
                (0.80, "a second tab", a_second_tab)]
+    if given.stays:
+        happens = [one for one in happens if not one[1].startswith("the app is")]
     wrote = -1
     while of.minutes() < most or any(table.is_alive() for table in tables):
         if happens and of.minutes() - begun > left * happens[0][0]:
@@ -949,6 +994,8 @@ def goes_and_comes(of, kindly):
     of.until(lambda: all(of.tells(who)["joined"] for who in of.here()), "had everybody's line up before the app went", 60)
     on = of.under_way()
     were = {name: of.replays(name) for name in on}
+    # A phone that slept past its seat's time has no table to come back to.
+    tables = {name: {who: table for who in PLAYERS[name] if (table := of.tells(who)["table"])} for name in on}
     began = time.monotonic()
     if kindly:
         of.app.closes()
@@ -965,8 +1012,9 @@ def goes_and_comes(of, kindly):
         more = {file: moves for file, moves in of.replays(name).items() if file not in were[name]}
         if kindly and (len(more) != 1 or min(more.values()) <= turn):
             of.wrong(f"{name}'s duel was in turn {turn} as the app closed, and among the replays is {more}")
-        # Ended by force, what is on at a room's table is in memory alone.
-        of.saw.add(f"a room's duel cut off as the app was {'closed' if kindly else 'ended by force'} is {'among the replays' if more else 'lost'}")
+        # Ended by force, Kotlin's has it in memory alone; ours keeps it, and has the table again (`goes_on`).
+        if kindly or of.given.kotlin:
+            of.saw.add(f"a room's duel cut off as the app was {'closed' if kindly else 'ended by force'} is {'among the replays' if more else 'lost'}")
     of.says(f"cut off: {', '.join(f'{name} in turn {turn}' for name, turn in on.items())}")
     here = of.here()
     knocked = {who: of.tells(who)["knocks"] for who in here}
@@ -995,7 +1043,29 @@ def goes_and_comes(of, kindly):
         of.saw.add("a page " + (f"{'joined again by hand' if told or t['away'] else 'asked for the passcode at once'} after the app was {'closed' if kindly else 'ended by force'}"))
 
     of.each(here, finds)
+    if not kindly and not of.given.kotlin:
+        for name in on:
+            goes_on(of, name, tables[name])
     of.makes_the_rooms()
+
+
+def goes_on(of, name, tables):
+    """The table that was cut off, to its last move, before the same players; who then end it, so the evening deals the next."""
+    for who, was in tables.items():
+        def back(who=who):
+            room = of.room(who)
+            return room and room["name"] == name and any(seat.get("member") == of.tells(who)["me"] for seat in seats(room))
+        if not of.tries(f"{name} after the app was ended by force", lambda: of.until(back, f"had {who} back at the seat", 30) or True):
+            return
+        now = of.table(who)
+        if now != was:
+            of.wrong(f"{who}'s table at {name} was {was} as the app was ended by force, and is {now}")
+    of.saw.add("a room's duel cut off as the app was ended by force goes on, with the same players at it")
+    before = of.replays(name)
+    of.friends("asks", next(iter(tables)), {"t": "end"})
+    of.until(lambda: len(of.replays(name)) > len(before), f"had {name}'s duel among the replays once it was ended", 20)
+    if left := [path.name for path in (of.app.data / "lounge/rooms").glob("*") if path.stat().st_size and len(of.under_way()) == 0]:
+        of.until(lambda: not list((of.app.data / "lounge/rooms").glob("*")), f"took {left} away with the last duel", 20)
 
 
 if __name__ == "__main__":

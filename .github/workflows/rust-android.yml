@@ -79,15 +79,13 @@ jobs:
           cargo ndk --platform 26 -t x86_64 -t arm64-v8a clippy --release --locked -p neue-android -- -D warnings 2>&1 | tee clippy.log
           grep -q 'Finished' clippy.log
 
-      # What uses nothing of Android's, on this JVM: the reader of its own trace of a native crash, a file read whole, and a picture's kind.
+      # The reader of Android's own trace of a native crash, on this JVM: it uses nothing of Android's.
       - name: Hold the tombstone reader
         working-directory: rust/crates/neue-android
         shell: bash
         run: |
-          for one in Tombstone Whole PictureKind; do
-            javac -d "$RUNNER_TEMP/checks" "apk/src/main/java/rs/neue/preview/$one.java" "apk/checks/rs/neue/preview/${one}Check.java"
-            java -cp "$RUNNER_TEMP/checks" "rs.neue.preview.${one}Check"
-          done
+          javac -d "$RUNNER_TEMP/checks" apk/src/main/java/rs/neue/preview/Tombstone.java apk/checks/rs/neue/preview/TombstoneCheck.java
+          java -cp "$RUNNER_TEMP/checks" rs.neue.preview.TombstoneCheck
 
       # cargo-ndk builds the library for x86_64 and arm64-v8a inside Gradle's build (apk/build.gradle.kts).
       - name: Build the APK

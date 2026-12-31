@@ -8,12 +8,11 @@
 set -uo pipefail
 : "${ANDROID_SERIAL:?emulator-only.sh is asked first}"
 if [ "${1:-}" = back ]; then
-  adb shell 'svc wifi enable; svc data enable; su 0 svc wifi enable; su 0 svc data enable' > /dev/null 2>&1
+  adb shell 'svc wifi enable; svc data enable' > /dev/null 2>&1
   exit 0
 fi
+adb shell 'svc wifi disable; svc data disable' > /dev/null 2>&1
 for _ in $(seq 15); do
-  # Android 8's shell may not switch Wi-Fi off (CHANGE_WIFI_STATE, runs 52994907657 and 53005370780): there it is the emulator's own root.
-  adb shell 'svc wifi disable; svc data disable; su 0 svc wifi disable; su 0 svc data disable' > /dev/null 2>&1
   if adb shell dumpsys connectivity 2> /dev/null | tr -d '\r' | grep -q '^ *Active default network: none *$'; then echo "no network"; exit 0; fi
   sleep 2
 done

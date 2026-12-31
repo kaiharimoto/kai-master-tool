@@ -60,7 +60,7 @@ fn waited(path: &Path, waits: impl FnOnce() -> io::Result<()>) -> io::Result<()>
 /// The system's.
 pub fn written(beside: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = File::options().write(true).create_new(true).open(beside)?;
-    let done = file.write_all(bytes).and_then(|()| waited(beside, || crate::settled(&file)));
+    let done = file.write_all(bytes).and_then(|()| waited(beside, || file.sync_all()));
     drop(file);
     done.inspect_err(|_| drop(fs::remove_file(beside)))
 }

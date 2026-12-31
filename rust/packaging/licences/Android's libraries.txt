@@ -1,9 +1,0 @@
-The APK holds these too, each under the Apache License, Version 2.0, whose words stand in this file below Permanent Marker's name:
-
-- AndroidX, with CameraX and the Games Activity library. Copyright The Android Open Source Project.
-- Kotlin's standard library and its coroutines. Copyright JetBrains s.r.o. and Kotlin Programming Language contributors.
-- ZXing. Copyright The ZXing Authors.
-- ZXing Android Embedded. Copyright ZXing authors, Journey Mobile.
-- Guava's ListenableFuture. Copyright The Guava Authors.
-- JSpecify's annotations. Copyright The JSpecify Authors.
-- AutoValue's annotations. Copyright Google LLC. JetBrains' annotations. Copyright JetBrains s.r.o.

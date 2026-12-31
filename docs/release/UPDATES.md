@@ -26,5 +26,5 @@ The live check: `cargo test -p neue-net -- --ignored`. It passed on 23 December 
 ## Still open
 
 - **Android** installs its own updates in the switch's build alone (`v*` tags; `NeueActivity.install`): fetched and checked as on a desk, then
-  handed to the system's installer. The first time, Android has to be told that the app may. Whole on Android 14 and 16, on phone and tablet, with six mistakes
-  made on purpose each found (`update-on-android.py`, run 52941358084). From GitHub's real release it has not run: the first is 2.0.0 ([the plan](updates-plan.md)).
+  handed to the system's installer. The first time, Android has to be told that the app may. **It has not run**: an emulator has to show it.
+- **B108**: one release with a number too long to read stops the look for updates, in both apps.

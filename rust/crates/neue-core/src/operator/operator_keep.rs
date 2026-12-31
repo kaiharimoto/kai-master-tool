@@ -60,7 +60,7 @@ impl Verdict {
         judged.map_or_else(
             |what| Self {
                 why: format!(
-                    "This write read from outside the app ({}), so Claude keeps it only when the app has verified it, and {what}. It is kai's own Keep until then. Undo stays open.",
+                    "This write read from outside the app ({}), so Claude keeps it only when the app has verified it, and {what}. It is the owner's own Keep until then. Undo stays open.",
                     taint::words(sources)
                 ),
                 ..Self::default()

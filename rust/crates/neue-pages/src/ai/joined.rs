@@ -3,8 +3,9 @@
 
 use neue_core::ai::asked::Said;
 
+use super::apart;
 use super::run::{Answer, Asked};
-use super::state::{AiState, Ask};
+use super::state::{AiState, Ask, Compact, SETTLES};
 use crate::shell::{App, Field};
 use crate::tools::Host;
 use crate::world::Worlds;
@@ -22,9 +23,13 @@ pub fn hear(app: &mut App) -> bool {
     let heard = super::hands::hear(app);
     if app.held::<AiState>().is_some() {
         gives(app);
+        apart::hear(app);
     }
     let page = app.page();
     let did = crate::tools::hear(app);
+    if app.held::<AiState>().is_some() {
+        apart::tells(app);
+    }
     // One asked with no conversation yet opens the panel, which makes its own, and stands in it from the next tick on.
     if app.held::<AiState>().is_some() {
         return takes(app, page != app.page()) || did || heard;
@@ -33,7 +38,7 @@ pub fn hear(app: &mut App) -> bool {
 }
 
 /// The conversation as the tools read it.
-fn gives(app: &mut App) {
+pub(super) fn gives(app: &mut App) {
     let over = app.with(|host: &mut Host, app| {
         let Some(ai) = app.held::<AiState>() else { return false };
         let talk = &mut host.talk;
@@ -56,7 +61,7 @@ fn gives(app: &mut App) {
         if talk.served != served {
             talk.served = served;
         }
-        over
+        over && !host.is_aside()
     });
     // Nobody works in Ai World now: its "Ai is here" comes off, and what it opened is put away.
     if over && app.held::<Worlds>().is_some() {
@@ -65,7 +70,7 @@ fn gives(app: &mut App) {
 }
 
 /// What the tools told of it. Whether a question came or went.
-fn takes(app: &mut App, turned: bool) -> bool {
+pub(super) fn takes(app: &mut App, turned: bool) -> bool {
     let (told, asking) = app.with(|host: &mut Host, _| {
         let talk = &mut host.talk;
         let told = (
@@ -79,6 +84,7 @@ fn takes(app: &mut App, turned: bool) -> bool {
         (told, host.asking().map(|(id, asked)| (id, asked.clone())))
     });
     let (working, activity, todos, compact, renamed, filled) = told;
+    let time = app.time;
     app.with(|ai: &mut AiState, _| {
         if turned {
             // A tool that turns to a page is not talking to somebody in the setup.
@@ -89,9 +95,7 @@ fn takes(app: &mut App, turned: bool) -> bool {
             ai.live.activity.extend(activity);
         }
         ai.todos = todos;
-        if let Some(focus) = compact {
-            ai.compacts_after(focus);
-        }
+        ai.compacts = compact.map(Compact).or(ai.compacts.take());
         ai.renamed = renamed.or(ai.renamed.take());
         if let Some(words) = filled {
             // Told now, and again as the lesson ends, whose conversation is then no longer on screen.
@@ -103,8 +107,10 @@ fn takes(app: &mut App, turned: bool) -> bool {
         let on = ai.asks.as_ref().filter(|ask| ask.of_tool).map(|ask| ask.id);
         match asking {
             Some((id, what)) if on != Some(id) => {
+                // Answered, the one before it is gone by now: this one stood there still.
+                let settles = on.map(|_| time + SETTLES);
                 ai.close_question();
-                ai.asks = Some(Ask { id, what, of_tool: true, picked: Vec::new(), own: Field::default() });
+                ai.asks = Some(Ask { id, what, of_tool: true, picked: Vec::new(), own: Field::default(), settles });
                 true
             }
             // Nobody waits for it any more: what was typed for it goes to the box.
@@ -112,9 +118,15 @@ fn takes(app: &mut App, turned: bool) -> bool {
                 ai.close_question();
                 true
             }
-            _ => false,
+            _ => ai.asks.as_mut().is_some_and(|ask| ask.settles.take_if(|until| *until <= time).is_some()),
         }
     })
+}
+
+/// When what is asked takes an answer, where it does not yet, or another minute of the model's silence is over.
+pub(super) fn wakes(app: &App) -> Option<i64> {
+    let ai = app.held::<AiState>()?;
+    ai.asks.as_ref().and_then(|ask| ask.settles).into_iter().chain(ai.silent_until()).min()
 }
 
 /// The person's answer to what a tool or the run waits on.

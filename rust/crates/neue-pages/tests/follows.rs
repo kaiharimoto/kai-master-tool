@@ -5,7 +5,6 @@ use std::borrow::Cow;
 use neue_pages_common as common;
 
 use common::hands::Hands;
-use common::window::Window;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -87,30 +86,4 @@ fn a_page_is_read_away_from_the_field_typed_in_whatever_its_boxes_show() {
     hands.app.ime = 600;
     settle(&mut hands);
     assert_eq!(hands.app.scrolled(OUTER), brought);
-}
-
-/// A page is read on past a field that has the keys and no soft keyboard, as with a tablet's own keyboard and at a desk: its caret's
-/// place was cut to whole pixels towards nought, another one as it passed the window's top, and the page sprang back to it.
-#[test]
-fn a_page_is_read_on_past_the_caret_of_a_field() {
-    for (form, size, density) in [
-        (Form::Tablet, (2560, 1440), 2.0),
-        (Form::Desk, (1280, 640), 1.0),
-        (Form::Desk, (1920, 960), 1.5),
-        (Form::Phone { tall: true }, (1080, 2000), 2.625),
-    ] {
-        let mut w = Window::over(form, size, density, PageId::Prep);
-        w.click("prep:new");
-        w.settled();
-        w.click("prep:in:name");
-        w.typed("lantern");
-        w.settled();
-        for at in (0..900).step_by(13) {
-            w.hands.app.scrolls.insert("scroll:prep".into(), at as f32);
-            w.settled();
-            let now = w.hands.app.scrolled("scroll:prep");
-            let (_, most) = w.hands.page.scroll("scroll:prep").expect("it scrolls");
-            assert_eq!(now, at.min(most), "{form:?} x{density}: read on to {at}, and drawn back");
-        }
-    }
 }

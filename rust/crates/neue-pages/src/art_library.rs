@@ -636,12 +636,7 @@ pub fn download_all(app: &mut App) {
 
 /// Their folder opened by the system (`Open folder`): a desk's alone.
 pub(crate) fn shows_folder(app: &mut App) {
-    shows(app, FOLDER);
-}
-
-/// The app's own folder at `path`, made where it is not there yet, opened by the system.
-pub(crate) fn shows(app: &mut App, path: &str) {
-    match app.folder.as_ref().map(|root| root.create_dir(path).and_then(|()| root.file_path(path))) {
+    match app.folder.as_ref().map(|root| root.create_dir(FOLDER).and_then(|()| root.file_path(FOLDER))) {
         Some(Ok(path)) => app.asked.push(Ask::Show(path)),
         Some(Err(why)) => app.note(format!("The folder could not be opened: {why}")),
         None => {}

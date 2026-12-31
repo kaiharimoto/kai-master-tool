@@ -239,7 +239,7 @@ impl Stage {
 fn named(order: &Order, half: &std::path::Path, container: &str) -> Result<String, String> {
     let mut why = String::new();
     // On the disk before it is given the name of a whole one. A disk that will not say so is no reason to lose the video.
-    let _ = std::fs::OpenOptions::new().write(true).open(half).and_then(|file| neue_profile::settled(&file));
+    let _ = std::fs::OpenOptions::new().write(true).open(half).and_then(|file| file.sync_all());
     for n in 1..=9 {
         let numbered = if n == 1 { String::new() } else { format!(" ({n})") };
         let whole = take_paths::file_name(&order.take.name, container);
