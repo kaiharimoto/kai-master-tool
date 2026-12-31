@@ -22,6 +22,8 @@ below.
   crew-schedules, duel-host, harness-lab, lounge-gate, lounge-rules, lounge-table, match-prompt, operator-decisions,
   operator-digest, operator-door, operator-inbox, operator-keep, operator-lock, operator-reach, operator-scripts,
   operator-tools, settings-catalogue, site-publish, swarm-keep, sync-cloud. Written here to look, all of them agreed.
+  **Since `c81b8f0ef3` lounge-rules moves by more than words**: some of its guests are called *Host*, and are refused now, so
+  what follows from them moves too. That lane was compared again after it, and not written.
 - **Tests that fail till they are written.** `neue-pages`: pictures in `ai_shots` (desk, desk-tall), `duel_shots`
   (lounge-open), `settings_shots` (site, updates, start, and their dark and phone ones) and `world_shots` (thoughts-off);
   answers in `tools` (the_brain, the_effects, the_world, the_decks_the_cards_and_the_app), `lab` (a trial), `world_asked` and
