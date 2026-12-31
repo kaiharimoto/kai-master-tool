@@ -1,5 +1,6 @@
 //! A deck's brain read, checked by running it, and what the app finds in the person's own games (`AiBrainTools`).
 
+use neue_core::ai::web::one_line;
 use std::collections::HashMap;
 
 use neue_core::ai::brain::brain_checks::BrainCheck;
@@ -362,7 +363,7 @@ fn misplays(app: &mut App, deck: &str) -> Vec<miners::Decision> {
             if misplay_rate::judged(j) && j.by.as_deref() == Some(Provenance::PERSON) && mine {
                 out.push(miners::Decision {
                     phase: j.phase.clone(),
-                    against: seat(1 - j.seat).map(|s| s.deck_name.clone()).unwrap_or_default(),
+                    against: seat(1 - j.seat).map(|s| one_line::joined(&s.deck_name)).unwrap_or_default(),
                     mark: j.mark.clone(),
                     ref_: format!("{}:{}", b.replay, j.at),
                 });

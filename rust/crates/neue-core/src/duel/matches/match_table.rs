@@ -4,6 +4,7 @@
 //!
 //! Parity lane: `match-table`.
 
+use crate::ai::web::one_line;
 use std::rc::Rc;
 
 use crate::ai::learn_tools;
@@ -465,8 +466,9 @@ impl MatchTable {
     pub fn brief(&self, seat: i32) -> Result<String, Thrown> {
         let g = &self.game;
         let s = &g.state;
-        let deck = usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i)).map(|h| h.deck_name.as_str());
-        let deck = deck.filter(|n| !kotlin::is_blank(n)).unwrap_or("your deck");
+        let deck =
+            usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i)).map(|h| one_line::joined(&h.deck_name));
+        let deck = deck.filter(|n| !kotlin::is_blank(n)).unwrap_or_else(|| "your deck".into());
         let head = format!(
             "Ai vs Ai \u{2014} you play {} with \u{201c}{deck}\u{201d}. Turn {} of at most {}.",
             seat_label(s, seat),

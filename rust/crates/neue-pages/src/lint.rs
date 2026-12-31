@@ -6,6 +6,7 @@
 pub(crate) mod by_hand;
 pub(crate) mod drafted;
 
+use neue_core::ai::web::one_line;
 use std::cell::RefCell;
 
 use neue_core::ai::brain::brain_items;
@@ -86,7 +87,11 @@ fn held(app: &App, deck: &str) -> Held {
         let text = files::read(app, &format!("{folder}/{name}"));
         let Some(s) = seminar_codec::read(text.as_deref()) else { continue };
         said.extend(s.speech.iter().map(|part| Kept {
-            name: format!("your seminar {}: \u{201c}{}\u{201d}", s.deck_name, crate::tools::units(&part.text, 80)),
+            name: format!(
+                "your seminar {}: \u{201c}{}\u{201d}",
+                one_line::joined(&s.deck_name),
+                crate::tools::units(&part.text, 80)
+            ),
             claim: claim::of_speech(&part.text),
             place: String::new(),
             when: s.started_at.saturating_add(part.from),

@@ -306,18 +306,15 @@ pub(crate) fn standing(
     }
     let builder = &app.builder;
     let deck = session.deck_id.clone().filter(|_| session.pins_guide()).or_else(|| session.guide_shown.clone());
-    let named = session
-        .deck_name
-        .as_deref()
-        .map(one_line::joined)
-        .or_else(|| (deck == builder.deck_id).then(|| builder.named()));
+    let pinned = session.deck_name.as_deref().map(one_line::joined);
+    let named = pinned.or_else(|| (deck == builder.deck_id).then(|| builder.named()));
     let named = named.unwrap_or_else(|| "the deck".into());
     let last =
         session.turns.iter().rev().find(|t| t.role == chat::Role::User && !kotlin::trim(&t.person_text()).is_empty());
     let last = last.map(chat::ChatTurn::person_text).unwrap_or_default();
     let against = session.against_id.as_ref().filter(|_| chat::DECK_MODES.contains(&session.mode.as_str()));
     let matchup = against.map(|id| {
-        let name = session.against_name.as_deref().unwrap_or_default();
+        let name = session.against_name.as_deref().map(one_line::joined).unwrap_or_default();
         format!(
             "This run also studies the matchup against \u{201c}{name}\u{201d} (deck_id {id}); entries about it say against: \
              \u{201c}{name}\u{201d}. The skill's section on it:\n{}",
