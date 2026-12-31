@@ -29,8 +29,6 @@ const SHOT_EVERY: i64 = 4_000;
 const STALL: i64 = 60_000;
 /// The most a recording may weigh, in bytes: two hours of the best sound a browser records are half of it. A page may hand over anything.
 const SOUND: usize = 256 * 1024 * 1024;
-/// What is said of a video whose sound the browser may not record.
-const KEPT_BACK: &str = "The video's player keeps its sound to itself, so it could not be listened to.";
 /// How long a line of the transcript is, about (`Transcript.of`'s own).
 const LINE: usize = 240;
 /// How different two scenes are (`KeyFrames.pick`'s own).
@@ -90,8 +88,46 @@ fn site(url: &str) -> String {
     host.strip_prefix("www.").unwrap_or(&host).to_string()
 }
 
+/// What a person and Ai are told of a video whose sound did not read: of which chapters, and whether `part` of each was heard. What went
+/// wrong exactly is in the log.
+fn not_heard(chapters: &[i32], part: bool) -> String {
+    match (chapters, part) {
+        ([], _) => String::new(),
+        ([n], false) => format!(
+            "Chapter {n}'s video was not heard, so its notes come from the page alone. Its sound could not be read."
+        ),
+        ([n], true) => format!(
+            "Part of chapter {n}'s video was not heard, so its notes may miss something. Its sound could not be read."
+        ),
+        ([many @ .., last], part) => {
+            let many: Vec<String> = many.iter().map(i32::to_string).collect();
+            let those = format!("he videos of chapters {} and {last}", many.join(", "));
+            if part {
+                format!(
+                    "Part of t{those} was not heard, so their notes may miss something. Their sound could not be read."
+                )
+            } else {
+                format!(
+                    "T{those} were not heard, so their notes come from the page alone. Their sound could not be read."
+                )
+            }
+        }
+    }
+}
+
+/// What the course's own strip says of its videos that were not heard, or not whole.
+pub(crate) fn unheard(course: &Course) -> Vec<String> {
+    let mut said = Vec::new();
+    for part in [false, true] {
+        let its = |c: &&Chapter| c.watched && c.video_note == not_heard(&[c.n], part);
+        let chapters: Vec<i32> = course.chapters.iter().filter(its).map(|c| c.n).collect();
+        said.extend((!chapters.is_empty()).then(|| not_heard(&chapters, part)));
+    }
+    said
+}
+
 /// What could not be had of a video, each in a sentence of its own: how far it was played, why it was not heard, and that nobody spoke.
-fn missing(video: &Video, played: &Played, unheard: Option<&str>, silent: bool) -> Vec<String> {
+fn missing(video: &Video, played: &Played, unheard: &str, silent: bool) -> Vec<String> {
     let mut notes = Vec::new();
     let reached = clock(ms(played.reached));
     if video.duration > 0.0 {
@@ -101,8 +137,8 @@ fn missing(video: &Video, played: &Played, unheard: Option<&str>, silent: bool) 
     } else if !played.ended {
         notes.push(format!("(Only the first {reached} was played: its player does not say how long the video is.)"));
     }
-    if let Some(why) = unheard {
-        notes.push(format!("({why})"));
+    if !unheard.is_empty() {
+        notes.push(format!("({unheard})"));
     } else if silent {
         notes.push("(No speech was heard in the video: its pictures are what it shows.)".into());
     }
@@ -249,17 +285,17 @@ impl Engine {
                 }
             }
         }
-        let mut unheard = (kept_back && listen).then(|| KEPT_BACK.to_string());
+        let mut unheard = kept_back && listen;
         if listen && !played.sound.is_empty() {
             let (heard, why) = self.written_out(chapter, &spot, &played)?;
             // Sound that does not read is no reason to play it again: it is said, and the study goes on. A voice model gone is the person's.
-            if let Some(why) = why {
+            if why.is_some() {
                 if heard.words() == 0
                     && let Some(deaf) = self.ways.deaf(&self.voice())
                 {
                     return Ok(Watched::Waiting(deaf));
                 }
-                unheard = Some(why);
+                unheard = true;
             }
             if heard.words() > said.words() {
                 said = heard;
@@ -271,16 +307,19 @@ impl Engine {
         }
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {
-            return Ok(Watched::Failed(unheard.unwrap_or_else(|| match started.as_str() {
+            return Ok(Watched::Failed(match started.as_str() {
+                _ if unheard && chapters::words(page_words) > 0 => not_heard(&[n], false),
+                _ if unheard => "Its video was not heard, and the page has no words.".into(),
                 "ok" | "silent" => "Nothing could be heard or seen in the video.".into(),
                 _ => format!("The video would not play: {started}"),
-            })));
+            }));
         }
+        let unheard = if unheard { not_heard(&[n], said.words() > 0) } else { String::new() };
         let mut out = said.render(&chapter.title);
         self.reads(&format!("Chapter {n}'s video, heard: {}", chapter.title), &out, &spot);
         // What could not be had is said, never passed off as the whole.
         let silent = listen && said.words() == 0;
-        let notes = missing(&video, &played, unheard.as_deref(), silent);
+        let notes = missing(&video, &played, &unheard, silent);
         if !notes.is_empty() {
             out += &format!("\n{}\n", notes.join("\n"));
         }
@@ -291,7 +330,7 @@ impl Engine {
         if chapters::words(page_words) > 20 {
             out += &format!("\n## On the page\n\n{page_words}");
         }
-        Ok(Watched::Done(out, unheard.unwrap_or_default()))
+        Ok(Watched::Done(out, unheard))
     }
 
     /// What was said in the sound that was played, and why that is not all of it, where it is not. One of which nothing was had is written
@@ -309,7 +348,8 @@ impl Engine {
         let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
         self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
         if played.sound.len() > SOUND {
-            let why = "The video's sound could not be read: the page gave more of it than any video has.";
+            let why = "the page gave more of its sound than any video has";
+            self.event(&format!("chapter {n} was not transcribed: {why}"));
             return Ok((Transcript::of(&[], LINE), Some(why.into())));
         }
         let writes = || {
@@ -318,10 +358,7 @@ impl Engine {
             let heard = Transcript::of(&lines, LINE);
             let end = why.as_ref().map_or_else(String::new, |why| format!(", and then not: {why}"));
             self.event(&format!("transcribed chapter {n}: {} words{end}", heard.words()));
-            // What was heard before it broke off is kept, and said to be no more than that.
-            let until = heard.lines.iter().map(|l| l.at_ms).max().map(clock);
-            let ends = until.map(|until| format!("What was heard ends soon after {until}. ")).unwrap_or_default();
-            Ok((heard, why.map(|why| ends + &why)))
+            Ok((heard, why))
         };
         let first = writes()?;
         if first.1.is_none() || first.0.words() > 0 || self.ways.deaf(&self.voice()).is_some() {
@@ -524,6 +561,27 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_not_heard_is_said_of_each_kind_once() {
+        let chapter = |n: i32, note: String| Chapter { watched: true, video_note: note, ..Chapter::new(n, "Two", "") };
+        let course: Course = neue_core::kotlinx::constant(r#"{"id":"c","start":"https://guides.example/x"}"#);
+        let given = |chapters: Vec<Chapter>| unheard(&Course { chapters, ..course.clone() });
+        let (none, part) = (not_heard(&[3], false), not_heard(&[3], true));
+        assert_eq!(given(vec![chapter(3, none.clone())]), [none]);
+        assert_eq!(given(vec![chapter(3, part.clone())]), [part]);
+        let all = [(2, false), (3, false), (5, false), (6, true), (7, true)];
+        let mut all: Vec<_> = all.into_iter().map(|(n, part)| chapter(n, not_heard(&[n], part))).collect();
+        all.push(chapter(8, "The video is protected (DRM).".into()));
+        all.push(Chapter { watched: false, ..chapter(9, not_heard(&[9], false)) });
+        assert_eq!(
+            given(all),
+            [
+                "The videos of chapters 2, 3 and 5 were not heard, so their notes come from the page alone. Their sound could not be read.",
+                "Part of the videos of chapters 6 and 7 was not heard, so their notes may miss something. Their sound could not be read.",
+            ]
+        );
+    }
 
     #[test]
     fn a_page_that_never_stops_giving_sound_is_not_held_for_ever() {
