@@ -683,11 +683,50 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 # Where this stands (31 December, 04:20 UTC)
 
 - **Done**: LATER 60, 65, 38 and 44, IMPROVEMENTS 121 and 120, and a step of the setup met from its top. Rust alone; nothing in `app/`.
-- **Whose yes**: reviewer C's to everything from f2649309d2 up to and with a62c6c771a. Not read yet: the choices wrapping in the room alone (one
-  commit), and the kept answers, the last commit, alone: the lanes `duel-host`, `lounge-rules`, `match-prompt`, and three pictures of the setup's step.
+- **Whose yes**: reviewer C's to everything from f2649309d2 up to and with a62c6c771a. And to the choices wrapping in the room alone, and to
+  the kept answers, 200d9f2b3f, which go with the switch and not before: the lanes `duel-host`, `lounge-rules`, `match-prompt`, and three pictures of the setup's step.
 - **Run**: the pages' lounge, duel, settings, setup and picture tests; the lanes' coverage, pins, stale and hidden tests; whole parity green.
   Seventeen planted mistakes, each caught by the test meant for it. The page is 4,496,616 bytes as sent, of 5,000,000.
-- **Not run**: Windows, Mac, Android, WebKit; the page of this tree in a browser.
-- **In hand**: the evening with a forced end once more, on this tree; it went well on f2649309d2, before the rooms' key was one opening's.
+- **Not run**: Windows, Mac, Android.
+- **The evening** with a forced end once more, on 200d9f2b3f, in Chromium: it went well, with both tables gone on with. In all three browsers it runs
+  on GitHub's machine (52899833090).
 - **At the join**: hunt/duel moves the siding strip out of `lounge/lobby.rs` to `lounge/sides.rs`; both touch `net.rs` and `duels.rs`.
-- **Next**: nothing begun. New duel still cuts off its fourth choice, *Every move waits*, on a phone (as Kotlin's does): one line if it is wanted.
+- **Next**: B1474's form is with reviewer C (below); the evening's friends meet what is new; then B1470, whose four pictures come last of all.
+
+# The page on a phone with Safari 15 (B1473, 31 December)
+
+- **The fault**: `page.js` called `AbortSignal.timeout`, of Safari 16 and Chrome 103, as the passcode was sent, and the page stopped. No iPhone 6s, 7 or
+  first SE can have a newer Safari than 15. Seen in Chromium with what came after 15.2 taken away; not on such a phone. The compiled part uses nothing
+  newer than 15.2 (its instructions counted), nor does its script.
+- **By reading, the rest of it**: the module is asked for once more and read whole where it cannot be read as it comes; the chooser and a saved file
+  wait for the end of the touch, which is what Safari takes for a tap, as the keyboard did already; a saved deck is there for ten minutes, for an iPhone
+  asks first; a phone's chooser offers every file, since it would show a `.ydk` in grey; the key that ends a word written by its sound is not ours.
+- **Nothing to mend found in**: the canvas (no OffscreenCanvas or WebGL; an iPad's is 5.6 million pixels of the 16.7 Safari allows), sound (the page has
+  none), the soft keyboard and `visualViewport`, sockets closed in sleep (`slept`, `pageshow`).
+- **The walk** (`tools/lounge/walk-phones.sh`) has four phones: an iPhone 15 and an iPhone 7 in WebKit, the second without what is newer than 15.2, and
+  a Pixel 7 in Chromium and in Firefox. New in it: the chooser, a saved deck, a card carried by a finger, a draw, the turn's end, and half a minute
+  without a network. All of it passed here in Chromium. `rust.yml` needs no new line. In Firefox and WebKit the new parts are not run yet.
+- **One thing to know**: after half a minute without a network the page tries every fifteen seconds, or at once when it is looked at.
+
+# B1474: a friend whom Safari forgot (31 December). The form
+
+- **What happens**: Safari, on iPhone, iPad and Mac, deletes everything a site's script kept once seven days of using it pass without a visit
+  (webkit.org/tracking-prevention). The page keeps the friend's token so. They come back as somebody new, and their decks at the host are out of reach.
+- **The way out**: the door itself sets the same token as a cookie, which that rule leaves alone. The page's own copy stays, and goes first.
+- **Set**: once somebody is in, the page sends its token to `POST /api/keep`; the door answers with the cookie and keeps nothing. Only from a browser that
+  has shown the passcode, only as JSON, and only with this door's own `Origin`, as the passcode is taken.
+- **What it is**: `lounge_me`; `HttpOnly`, so no script reads it, ours neither; `SameSite=Strict`; this host alone, with no `Domain`; `Secure` through
+  the tunnel, as the passcode's is; ninety days from the last visit.
+- **Read** in one place: as a socket is opened, the door hands it to the Lounge beside the connection. It counts only where the page's own hello has no
+  token. `/api/me` says whether one came, never which, so the page does not ask a name of somebody who has one; their name comes from the host.
+- **A stolen one** gives what the token gives now: that friend's seat, name and decks, and only behind the passcode. It is harder to steal than today's,
+  which a script can read. The host's list keeps its hash alone, as now. It is in no log and in no answer.
+- **At a changed passcode** nothing of it changes: everybody types the new one, and is who they were. That is so today.
+- **Gone**: let go of from the host's list, its hash is gone and it opens nobody; the door then takes the cookie back. A Lounge closed for good cannot tell
+  a browser anything: the cookie means nothing by then, and goes after its ninety days, or with the site's data.
+- **A page of before** never sends its token, and an app of before has no `/api/keep`: both go on as they are. Kotlin's app is not changed.
+- **Tests**: the door's (who may ask, the cookie's words, plain on the local network); the Lounge's (a hello without a token but with a cookie, one with
+  both, one let go of); the page's (no name asked); and the walk, with the page's storage emptied between two visits.
+- **For `docs/release/privacy.md`** (the lead's): "A friend's browser keeps a cookie that says the passcode was given, for thirty days; a number the
+  host's computer knows them by, in the page's storage and in a cookie, for ninety days after their last visit; their nickname; and how they like the
+  table. Only the host's computer is sent them. Clearing the site's data takes them away, and the host can let a guest go."
