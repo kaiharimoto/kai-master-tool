@@ -73,13 +73,13 @@ fn deck_of(resource: &str) -> &str {
     }
 }
 
-/// How many of the writes of the crew `of` wait here as a question of the tray.
-pub(crate) fn asked(app: &App, of: &str) -> usize {
-    let mine = |trays: &super::Trays| {
-        let open = trays.all.iter().flat_map(|one| super::mine(app, one));
-        open.filter(|q| q.does.as_ref().is_some_and(|d| d.kind == KIND) && data(q).is_some_and(|d| d.of == of)).count()
-    };
-    app.held::<super::Trays>().map_or(0, mine)
+/// The writes that wait here as a question of the tray, each by its crew's conversation and its number there. It reads every such question: it is
+/// asked for once where many are looked for.
+pub(crate) fn asked(app: &App) -> HashSet<(String, i32)> {
+    let Some(trays) = app.held::<super::Trays>() else { return HashSet::new() };
+    let open = trays.all.iter().flat_map(|one| super::mine(app, one));
+    let of = open.filter(|q| q.does.as_ref().is_some_and(|d| d.kind == KIND)).filter_map(data);
+    of.map(|d| (d.of, d.n)).collect()
 }
 
 /// What a write is known by from now until it is decided.
