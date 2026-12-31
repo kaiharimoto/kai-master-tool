@@ -877,5 +877,8 @@ operator's tests were not run. Two *shoulds* on B1494, before a real night: a no
 same task's next (tried, with a full disk), and a tool that fails after it wrote drops its note (read, not tried). Joining: `restore` in
 `crews/asked.rs` is changed here and by LATER 55; run neue-ai's `crews` with both in.
 
+**`32ff77abdb` (`improve/a`) has a yes** and joins with `7ac7d98beb`, which alone turns neue-operator's `law` red over a pattern that only
+reads (missed here when that one was read). `law` 19 and neue-pages `lint` 33, green.
+
 Expected: `hunt/ai`'s small commit on B1494. Nothing else waits.
 B477 is right as built and waits for kai's own yes.
