@@ -604,6 +604,11 @@ impl App {
         self.notes.say(Note::new(words).lasting(milliseconds));
     }
 
+    /// Says `words` in a note that stands for `milliseconds`: one with something to read, or said only once (`lastsMs`).
+    pub fn note_lasting(&mut self, words: impl Into<String>, milliseconds: i64) {
+        self.notes.say(Note::new(words).lasting(milliseconds));
+    }
+
     /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
     /// the rest (`touchIntroSeen`). Whether it was said now.
     pub fn introduce(&mut self) -> bool {

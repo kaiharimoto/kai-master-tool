@@ -334,6 +334,30 @@ fn what_one_device_has_the_other_gets() {
     assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].name.clone()), "A field");
 }
 
+/// The row the tablet app of August left, with a key that no later version has: a sync that brings another format keeps it here for good,
+/// and the key beside it.
+#[test]
+fn a_format_that_comes_is_kept_beside_a_key_no_later_version_has() {
+    use neue_core::stored::documents::CLASSIC_UI;
+    let mut pair = Pair::new();
+    let row = r#"{"themeMode":"SYSTEM","cardBack":"OVAL","format":"TCG"}"#;
+    prefs::upsert(pair.phone.app.borrow().library.as_deref().expect("a library"), CLASSIC_UI, row).expect("written");
+    // The app itself, as after the switch: both choices go between devices.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    pair.phone.restart();
+    pair.settle();
+    pair.desk.app.borrow_mut().builder.format = Format::Ocg;
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.phone.restart();
+    assert_eq!(pair.phone.decks(), ["Moss"], "the rest came too");
+    let phone = pair.phone.app.borrow();
+    let library = phone.library.as_deref().expect("a library");
+    assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
+    let kept = prefs::get(library, CLASSIC_UI).expect("read").expect("kept");
+    assert!(kept.contains(r#""cardBack":"OVAL""#), "{kept}");
+}
+
 /// The window reads the whole library each time, so a first sync of two hundred decks and their versions took ten times as long as
 /// it had to, and the window stood for each.
 #[test]

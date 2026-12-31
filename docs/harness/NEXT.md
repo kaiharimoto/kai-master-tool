@@ -88,7 +88,7 @@ as the page showed it, and builds what is not.
 | 13 | Three for the keyboard and plain words | r713 | In the joined tree |
 | 14 | The filter "Special Summons" narrowed (B1469) | r68a | To build or to lay |
 | 15 | *Run it here instead*; *Ask again* (LATER 36); *Stop all* and the lead (LATER 67); a seminar that hears nothing; the Lounge's guests in Settings; a friend chooses when they are asked | r68a the first three, r64b the seminar, r712 the last two | Each looks which are laid |
-| 16 to 21 | The app as an opponent, with its sentence and the simple deck; (a) of two on one phone; the ground behind a card; the cover between turns, on from the start; the ✕ in the search with its sentence; what each page is for | usability | Some built, some drawn |
+| 16 to 21 | The app as an opponent, with its sentence and the simple deck; (a) of two on one phone; the ground behind a card; the cover between turns, on from the start; the ✕ in the search with its sentence; what each page is for | usability | 16 `b048ae6cb`, 17 `46a151f1a` and 21 `5a66fbce0` are built and to be laid anew; 19 is a patch that wants its switch in a file of its own; 18 and 20 are drawings. After the redesigns and the strangers |
 | 22 | A stranger's Claude writes a note in their own app alone (LATER 78) | r68a | To build |
 | 23 | The privacy page | The lead | Up in both places |
 | 24, 25, 26 | "18 or older, or as your provider allows" where Ai is set up; help with installing goes to the public issues; the takeover's line in the guide to Ai stays | usability | 24 to build |

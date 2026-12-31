@@ -262,9 +262,8 @@ mod tests {
     fn every_font_that_is_built_in_has_its_words() {
         let kept = repository().join("rust/packaging/licences");
         let mut read = 0;
-        for of in ["app/table", "app/neue"] {
-            let folder = repository().join(of).join("src/commonMain/composeResources/font");
-            for entry in fs::read_dir(folder).expect("the fonts") {
+        for of in ["app/table/src/commonMain/composeResources/font", "app/neue/src/commonMain/composeResources/font"] {
+            for entry in fs::read_dir(repository().join(of)).expect("the fonts") {
                 let file = entry.expect("one").file_name().to_string_lossy().into_owned();
                 let family = file.trim_start_matches("slide_").trim_start_matches("guide_");
                 let name = match family.split('_').next().expect("a family") {
@@ -287,11 +286,14 @@ mod tests {
     /// Every package of the desktop's carries them.
     #[test]
     fn the_desktops_packages_carry_the_notices() {
-        let packaging =
-            ["app/linux/package.sh", "app/macos/package.sh", "app/windows/package.ps1", "app/windows/neue.wxs"];
-        let packaging = packaging.map(|of| format!("rust/packaging/{of}"));
+        let packaging = [
+            "rust/packaging/app/linux/package.sh",
+            "rust/packaging/app/macos/package.sh",
+            "rust/packaging/app/windows/package.ps1",
+            "rust/packaging/app/windows/neue.wxs",
+        ];
         for of in packaging {
-            let text = fs::read_to_string(repository().join(&of)).expect("a script");
+            let text = fs::read_to_string(repository().join(of)).expect("a script");
             assert!(text.contains("THIRD-PARTY.txt"), "{of}");
         }
     }
