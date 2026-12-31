@@ -528,4 +528,18 @@ tray's `against` is the nearest), what works differently now (133). Each is a ne
 neue-lanes and neue-pages that read these files, clippy over the crates touched, 26 planted mistakes in what was built after the form: 22 noticed at first, the other 4 once tests were added. The pictures were looked at, desk and phone.
 **Then, on the last commit**: the whole of parity (407 lanes, 71,714 cases, none differing), `neue-pages` its library's tests, `tools`, `ai_shots` and `nights`, and the laws of neue-lanes. Every other picture and
 script of the pages was run just before it and agreed.
-**Not run**: Windows, Mac, Android.
+**After hunt/ai's scripted night** (31 December), three things more on the page:
+
+- A line the orchestrator's own run proved is said to be proven: that run is on no record of the crew's, so each deck's playbook is read as it
+  stands (`Records::books`). Only where the entry reads as it was written, and on this version of the deck.
+- What a write changed or took out after reading outside has the name it had before, and says so. Not where that name came of such a write
+  itself, in any crew or campaign there is a record of, and not while one of those does not read.
+- A run that ended because nothing worthwhile was left says that (`judge::is_over`: the app's own words, letter for letter).
+
+Laid under the scripted night: the three hold in the full night. In the short one its `proven` looks a line up by name, and that line has none, being
+written after a page was read; the page does say that it is proven.
+
+**Red here until 126's branch (`rust-work/r67c`) is joined**: `ai_settings`, `lab`, `two_at_once`, and `whole_crews_run_as_kotlin_ran_them`, which now
+names the report's own files and asks for the seven files of the tray that its code there leaves.
+
+**Not run**: Windows, Mac, Android; the two branches joined.
