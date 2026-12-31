@@ -973,5 +973,7 @@ cannot be read stays in the app's folder until the next.
 **23:00 UTC.** YES: hunt/platform `d2051f2c52`. `507b817d86`: its door and its made-up desk yes, the walk not yet: it can end green with no
 finger let in, and with five wrong fingers that nobody felt.
 
+**23:05 UTC.** YES: hunt/platform `4310d0c524`, `b67470a96e` (no finger let in ends red now). The five wrong fingers stand open.
+
 Expected: hunt/platform's walk mended; what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
