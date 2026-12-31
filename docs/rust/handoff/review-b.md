@@ -254,5 +254,8 @@
   Right: the root's own calls and summaries, agents, helpers, advisors, course studies, a campaign's amount a day, Sleep with Ai.
 - **The nights' reports and what runs beside the panel** (`neue-ai/src/nights.rs`, `ai/apart.rs` in both crates): read, nothing wrong found.
   `night/taking.rs` is read to its middle. Nothing waits for me.
+- **hunt/platform's tests of `neue-ai`** to `c6f6ed3169`: yes, all of `neue-ai` run (624), and what they ask held against Kotlin.
+- **r67c's `b499f4caad`** (the words over a swarm's question): no yes yet. Where a write took something out or changed it, "No takes it out again" is not
+  what No does.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
