@@ -2,6 +2,21 @@
 
 The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 
+## The early builds, 31 December 2026: read this first
+
+- **Done.** The release that refuses itself (`tools/release/passed.py`), read by critic A and taken by the lead at `5affbdc6da`.
+- **Done, with critic A to read.** IMPROVEMENTS 122, an amount a day at which a campaign stops, off as it comes: `450c78d605`
+  (the form), `141ff1a957` (the engine), `cedf4b40bb` (the pages), `17de415622` and `177830bbf5`, on the lead's `293b4e8913`.
+- **Its kept pictures** are `54b4d0abd6` alone, the last commit of code: at the join it is left out and they are written anew.
+- **Whose yes.** Nobody's yet. It is new for the person, so kai sees the card before it joins.
+- **Run.** The whole tests of `neue-runs`, `neue-store` and `xtask`; the campaign tests of `neue-ai` and `neue-pages`; clippy.
+  **Not run**: `cargo xtask parity` whole, Windows and the Mac.
+- **In hand.** Reading the early builds' mends, one point each, with their builders. Yes given: `e27eeee8c8` (126).
+- **Next.** The lead's commit on the names of paths, then the joined tree on `rust-work/r710a-sync` when it stands.
+- **Waiting for kai**: the checklist's K5, K13 and K14, and the half sentence of the public privacy page.
+
+## Before that
+
 - **Done.** [The checklist](../../release/checklist-security.md) and [what the app does with data](../../release/privacy.md).
   In Rust, one a commit: the data folder closed to other users, and a new Linux home accepted (`neue-profile`); the
   person's folders out of the issue a crash begins; a backup far larger inside than its file refused; SQLite and `zip`
