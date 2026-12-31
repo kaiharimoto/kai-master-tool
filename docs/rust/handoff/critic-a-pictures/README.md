@@ -2,7 +2,7 @@
 
 243 pictures of 485 files, against their parent: 116 boxes in which they differ ([by-box.txt](by-box.txt), made by `sort.py`), 14 kinds. The words
 beside each were compared by `sem.py`; `sheet.py` lays before and after side by side. Opened by eye: one or more of each kind and most that stand
-alone, 57 in all. The rest were judged by their box and their words.
+alone, 69 in all. The rest were judged by their box and their words.
 
 | Kind | Which | From |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ alone, 57 in all. The rest were judged by their box and their words.
 1. **Ai's face has no eyes**: `world/status-waiting.png` and `world/status-running-phone.png`. The pictures' app has Ai turned off, and
    `ai/face.rs` `follow` steps no face then, so it is drawn as it is before its first step. All eight `status-` shots drawn by the Rust app are so
    (tried, after 0, 1 and 2 ticks); the other six in the tree are still Kotlin's. No test sees it, for a face is left out of what is compared.
-   A fault of the pictures, unless the World's figure may walk with Ai off; that was not followed further.
+   A fault of the pictures, by reading: in the app the figure wakes with a turn of Ai's, and then Ai is on and its face is stepped.
 2. **Two names for one thing**: More on a phone says *Ink, the dark theme* (`shell/commands.rs:317`; in the words of `frame/phone-menu`, below what is
    seen), and the setup and Settings say *Light* and *Dark* now.
 3. *Should*: a mouse's pointer stands in a phone's picture, `settings/sync-webdav-phone.png`, for it was pressed with a mouse.
