@@ -1,7 +1,7 @@
 # Known faults of what the app is built with
 
-Looked up on 31 December 2026 for the new Neue, 2.0.0 as it stands at `fc173d07f9`. **Nothing on the public lists gives a stranger a way in, and nothing has
-to be mended before 2.0.0.** One thing was raised all the same, for Linux.
+Looked up on 31 December 2026 for the new Neue, 2.0.0 as it stands at `fc173d07f9`. **We found nothing that gives a stranger a way in, and nothing that has
+to be mended before 2.0.0.** One list, Skia's, could not be checked one by one (below). One thing was raised all the same, for Linux.
 
 Again before every release: `tools/release/known-faults.py`. It asks the public list ([osv.dev](https://osv.dev), which holds RustSec's and GitHub's) about every library,
 says what is new since this page, and ends with an error where it could not ask. What stands under *By hand* it cannot know.
@@ -16,8 +16,8 @@ says what is new since this page, and ends with an error where it could not ask.
 | Google's build tool for the APK (AGP 8.13.0) | 124 | Some fifty, in Netty, Bouncy Castle, Commons Compress, jose4j and JDOM. They run on the machine that builds, talk to nobody but Google's servers, and are in no file a person gets |
 | The Kotlin desktop app as it is on the joined tree | 189 | Nothing: Jackson, the only one named on 28 December, was raised since. Its APK was not asked again here |
 
-**`zbus` and `zvariant`** (RUSTSEC-2026-0724, -0740, -0741; Linux alone). They carry the file dialog and the screen reader. Another program of the same person, on the same desktop, could cut Neue off from
-both, or make it use much memory. Nothing from the network gets there, and nothing is read or lost. Raised to 5.19.2 and 5.15.2, which mend it.
+**`zbus` and `zvariant`** (RUSTSEC-2026-0724, -0740, -0741; Linux alone). They carry what a screen reader reads. Another program of the same person, on the same desktop, could cut Neue off from
+it, or make it use much memory. Nothing from the network gets there, and nothing is read or lost. Raised to 5.19.2 and 5.15.2, which mend it.
 
 **No longer kept up**, with no fault named: `chrono` (the clock and calendar of the desktop app), `zbus_names`, `zvariant` and `zvariant_derive`. Their next home is `zbus` 6, once what draws the screen reader's tree goes there.
 
@@ -46,4 +46,4 @@ It waits until after 2.0.0 because another Skia draws some edges and letters dif
 
 ## Not covered
 
-What each system brings itself (Windows' and the Mac's own libraries, a phone's Java), the tools of GitHub's machines, `cloudflared`, which the host of a Lounge installs, and the person's own Python.
+What each system brings itself (Windows' and the Mac's own libraries, a phone's Java, and on Linux `libdbus`, which the file dialog goes through), the tools of GitHub's machines, `cloudflared`, which the host of a Lounge installs, and the person's own Python.
