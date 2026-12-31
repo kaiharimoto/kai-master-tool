@@ -9,6 +9,7 @@
 
 use std::sync::LazyLock;
 
+use crate::ai::calc::calc;
 use crate::ai::chat::{ChatTurn, Role};
 use crate::ai::crew::knowledge_reach;
 use crate::ai::report::book::{book_style, reader_guide_tool, suggestions_tool};
@@ -556,7 +557,7 @@ pub(crate) fn judged(
             proofs.push(Proof {
                 tool: s.tool.clone(),
                 input: s.input.clone(),
-                excerpt: excerpt(&s.content, c),
+                excerpt: excerpt(&s.tool, &s.content, c),
                 at: now,
                 deck: deck_of.to_string(),
                 library: if simulated(s) { library_of(&s.content) } else { String::new() },
@@ -703,8 +704,11 @@ pub fn values_of(s: &Source) -> Vec<f64> {
     numbers::values(numbers::answer(&s.tool, &s.content), numbers::BARE_TOOLS.contains(&s.tool.as_str()))
 }
 
-/// The few lines of `content` around where `claim`'s number stands.
-fn excerpt(content: &str, claim: &Claimed) -> String {
+/// The few lines of `content` around where `claim`'s number stands. A calculation is kept whole, for its answer comes last.
+fn excerpt(tool: &str, content: &str, claim: &Claimed) -> String {
+    if tool == "calculate" {
+        return take(content, calc::MAX_LENGTH + 100);
+    }
     let lines = kotlin::lines(content);
     let at = lines
         .iter()

@@ -201,10 +201,14 @@ fn judged(p: &Proven, again: &[String], print: &str, now: i64) -> Proven {
     // What never hung on the deck (the person's words, a sum) is as it was.
     let kept = p.proofs.iter().filter(|x| x.deck.is_empty());
     let (bare, said): (Vec<&Proof>, Vec<&Proof>) = kept.partition(|x| numbers::BARE_TOOLS.contains(&x.tool.as_str()));
-    let excerpts =
-        |of: Vec<&Proof>| of.into_iter().map(|x| numbers::answer(&x.tool, &x.excerpt).to_string()).collect::<Vec<_>>();
-    let sources: Vec<String> = again.iter().cloned().chain(excerpts(said)).collect();
-    if numbers::unsourced(&p.entry, &sources, &excerpts(bare)).is_empty() {
+    // An older version cut a long sum short, and its answer went with the end of it.
+    let answer = |x: &&Proof| match x.tool.as_str() {
+        "calculate" if !x.excerpt.contains('=') => String::new(),
+        tool => numbers::answer(tool, &x.excerpt).to_string(),
+    };
+    let excerpts = |of: &[&Proof]| of.iter().map(answer).collect::<Vec<_>>();
+    let sources: Vec<String> = again.iter().cloned().chain(excerpts(&said)).collect();
+    if numbers::unsourced(&p.entry, &sources, &excerpts(&bare)).is_empty() {
         let mut answers = again.iter();
         let proof = |x: &Proof| {
             if x.deck.is_empty() {
@@ -220,6 +224,12 @@ fn judged(p: &Proven, again: &[String], print: &str, now: i64) -> Proven {
         };
         let proofs = p.proofs.iter().map(proof).collect();
         return Proven { status: Status::Checked, checked_at: now, note: String::new(), proofs, ..p.clone() };
+    }
+    // Kept before a sum's own numbers were told from its answer: it proved what was only put into it.
+    let whole: Vec<String> = bare.iter().map(|x| x.excerpt.clone()).collect();
+    if numbers::unsourced(&p.entry, &sources, &whole).is_empty() {
+        let note = "the number was put into a sum, which does not work it out".to_string();
+        return Proven { status: Status::Contradicted, checked_at: now, note, ..p.clone() };
     }
     let line = |said: &String| {
         let line = said.lines().find(|l| !numbers::values(l, false).is_empty()).unwrap_or_default();
