@@ -1,5 +1,5 @@
 //! Damaged requests, frames and messages at the doors this computer opens: the app's own, the Lounge's with a browser's socket
-//! behind it, and a table between two people. Whatever comes, nothing falls on a thread of the app's, each request has one answer
+//! behind it, a table between two people, and a paired phone's. Whatever comes, nothing falls on a thread of the app's, each request has one answer
 //! at most, nobody without the key or the passcode hears more, and a whole request is answered afterwards as before.
 //!
 //! A short round runs with the tests. `NEUE_DOORS=<seconds a door> cargo test -p neue-net --test doors -- --ignored --nocapture`
@@ -20,6 +20,9 @@ use neue_core::kotlin::random::Random;
 use neue_net::door::{self, Answer, Bounds, Head, Plain, Serves, There};
 use neue_net::lounge_door::{self, Art, Behind};
 use neue_net::{table, ws};
+
+#[path = "doors/phone.rs"]
+mod phone;
 
 const SOON: Duration = Duration::from_secs(20);
 /// The most the app's own door takes of a body, here.
@@ -306,6 +309,11 @@ fn message(words: &[u8]) -> Vec<u8> {
     [&u32::try_from(words.len()).expect("short").to_be_bytes(), words].concat()
 }
 
+fn nothing_fell(name: &str, at: &str) {
+    let fell = FELL.lock().unwrap_or_else(PoisonError::into_inner).join("\n");
+    assert!(fell.is_empty(), "{name}: {fell}\n  {at}");
+}
+
 /// `tries` with damaged words made of `all`, for as long as `lasts` and at least `least` times.
 fn knocks(name: &str, all: &[Vec<u8>], (seed, lasts, least): (i64, Duration, usize), tries: impl Fn(&[u8])) {
     let mut dice = Random::new(seed);
@@ -316,11 +324,10 @@ fn knocks(name: &str, all: &[Vec<u8>], (seed, lasts, least): (i64, Duration, usi
             s = spoilt(&s, all, &mut dice);
         }
         tries(&s);
-        let fell = FELL.lock().unwrap_or_else(PoisonError::into_inner).join("\n");
-        assert!(fell.is_empty(), "{name}: {fell}\n  {}", shown(&s));
+        nothing_fell(name, &shown(&s));
         times += 1;
     }
-    println!("{name}: {times} times");
+    println!("{name}: {times} times, {:?}", began.elapsed());
 }
 
 fn all_of_them(how: (i64, Duration, usize)) {
@@ -424,6 +431,8 @@ fn all_of_them(how: (i64, Duration, usize)) {
         link_hears(s);
     });
     assert_eq!(link_hears(&messages[1]), 2);
+
+    phone::knocked(how);
 }
 
 #[test]
