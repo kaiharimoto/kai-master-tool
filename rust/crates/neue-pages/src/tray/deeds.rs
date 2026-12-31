@@ -1,6 +1,7 @@
 //! What a yes does by itself, a row for each kind of [`Deed`](neue_core::ai::questions::tray::Deed): whoever has a question of theirs
 //! change something adds a row. The tray calls it as the person answers, and its undoing as they take the answer back.
 
+use neue_core::ai::questions::cards;
 use neue_core::ai::questions::reading::Reading;
 use neue_core::ai::questions::tray::{self, Question};
 
@@ -63,9 +64,20 @@ pub(crate) const UNKNOWN: &str = "This version of the app does not know how to d
 
 /// `q`'s change as the app reads it, never as anybody put it; none where it makes none.
 pub(crate) fn says(app: &App, q: &Question) -> Option<String> {
-    q.does.as_ref()?;
-    let said = of(q).map_or_else(|| Reading::says(UNKNOWN), |kind| (kind.says)(app, q));
+    let deed = q.does.as_ref()?;
+    let said = match of(q) {
+        Some(kind) => (kind.says)(app, q),
+        // Another version's, or a file's own.
+        None => {
+            cards::read(deed).map_or_else(|| Reading::says(UNKNOWN), |moved| cards::says(&moved, &app.builder.cards))
+        }
+    };
     Some(said.text().to_string())
+}
+
+/// Whether a yes to `q` is the person's word and no more: a change of a deck's cards, which is proposed then and applied by them.
+pub(crate) fn is_word(q: &Question) -> bool {
+    q.does.as_ref().is_some_and(|deed| deed.kind == cards::KIND)
 }
 
 /// Where else `q` is answered; none where it can be here.

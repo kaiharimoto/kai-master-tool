@@ -446,7 +446,15 @@ pub fn join(mine: &Tray, theirs: &Tray) -> Tray {
 fn one(key: &str, a: &Question, b: &Question) -> Question {
     let asked = |q: &Question| {
         kotlinx::encode(
-            &Question { pro: Vec::new(), con: Vec::new(), events: Vec::new(), outside: Vec::new(), ..q.clone() },
+            &Question {
+                pro: Vec::new(),
+                con: Vec::new(),
+                events: Vec::new(),
+                outside: Vec::new(),
+                like: Vec::new(),
+                unlike: String::new(),
+                ..q.clone()
+            },
             &JSON,
         )
         .unwrap_or_default()
@@ -474,7 +482,12 @@ fn one(key: &str, a: &Question, b: &Question) -> Question {
     };
     events.sort_by(by);
     let outside = places(a.outside.iter().chain(&b.outside).cloned());
-    Question { pro: points(|q| &q.pro), con: points(|q| &q.con), outside, events, ..first.clone() }
+    let like = places(a.like.iter().chain(&b.like).cloned());
+    // Ai's word on how it is another may have come on one of them alone.
+    let mut said: Vec<&String> = [&a.unlike, &b.unlike].into_iter().filter(|w| !kotlin::is_blank(w)).collect();
+    said.sort_by(|x, y| kotlin::compare(x, y));
+    let unlike = said.first().map(|w| (*w).clone()).unwrap_or_default();
+    Question { pro: points(|q| &q.pro), con: points(|q| &q.con), outside, events, like, unlike, ..first.clone() }
 }
 
 /// Points as they are kept, wherever they were brought together: the same words once, as read outside the app where they were anywhere, then as
@@ -486,7 +499,7 @@ pub(super) fn laid(mut all: Vec<Point>) -> Vec<Point> {
     once
 }
 
-/// The places outside the app, in an order of their own.
+/// The places outside the app, or the ids a question stands beside, in an order of their own: joined in any order they come to the same.
 pub(super) fn places(of: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut all = distinct(of);
     all.sort_by(|x, y| kotlin::compare(x, y));

@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 
+use neue_core::ai::questions::cards;
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{self, Point, Question, State};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
@@ -174,8 +175,9 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
         let earlier = shown.earlier.iter().map(|words| kit.words(words, false, false)).collect();
         parts.push(part(kit, "Like it, asked before", earlier));
     }
-    if !kotlin::is_blank(&q.unlike) {
-        parts.push(part(kit, &format!("How this is another, says {name}"), vec![kit.words(&q.unlike, false, false)]));
+    let unlike = if cards::says_nothing(q) { "It did not say." } else { &q.unlike };
+    if !kotlin::is_blank(unlike) {
+        parts.push(part(kit, &format!("How this is another, says {name}"), vec![kit.words(unlike, false, false)]));
     }
     if !q.outside.is_empty() {
         let from = format!("Asked after reading outside the app: {}.", q.outside.join("; "));

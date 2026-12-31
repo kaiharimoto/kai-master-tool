@@ -16,6 +16,7 @@ pub(crate) mod writes;
 use std::sync::Arc;
 
 use neue_core::ai::questions::asking::{self, Ask, Became, Held, Here};
+use neue_core::ai::questions::cards;
 use neue_core::ai::questions::doing::{self, Doing};
 use neue_core::ai::questions::reading;
 use neue_core::ai::questions::telling;
@@ -236,7 +237,9 @@ fn keep(app: &mut App, deck: &str, was: &Tray, next: &Tray) -> Result<(), String
 /// The tray does not read, or was not written: nothing is held then.
 pub(crate) fn hold(app: &mut App, deck: &str, ask: &Ask) -> Result<(Tray, Held), String> {
     let was = of(app, deck)?;
-    let held = asking::hold(&was, ask, now());
+    let beside: Vec<String> =
+        cards::noes(&was, &ask.claim, ask.does.as_ref(), &app.builder.cards).iter().map(|q| q.id.clone()).collect();
+    let held = asking::hold_beside(&was, ask, &beside, now());
     if let Held::New(next, _) | Held::Waits(next, ..) = &held {
         keep(app, deck, &was, next)?;
     }
@@ -282,7 +285,8 @@ pub(crate) fn answer(
     let next = asking::answer(&was, id, print, yes, why, &hand.now())?;
     // Known here before it is said anywhere: an app that closes between the two still knows what it was told to do.
     let before = doings(app)?;
-    let taken = next.get(id).map_or_else(|| before.clone(), |q| before.took(deck, q));
+    let does = next.get(id).filter(|q| !deeds::is_word(q));
+    let taken = does.map_or_else(|| before.clone(), |q| before.took(deck, q));
     if taken != before {
         keep_doings(app, &taken)?;
     }

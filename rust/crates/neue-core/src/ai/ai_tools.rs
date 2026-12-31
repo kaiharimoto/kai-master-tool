@@ -26,7 +26,7 @@ use crate::world::instruments;
 
 use super::ai_modes;
 use super::chat::{MODE_COURSE, MODE_PRINCIPLES};
-use super::tool_spec::{ToolGroup, ToolSpec, schema};
+use super::tool_spec::{SchemaBuilder, ToolGroup, ToolSpec, schema};
 use super::{
     brain_tools, claude_tools, course_tools, crew_tools, fx_tools, learn_tools, mapper_tools, question_tools,
     schedule_tools, seminar_tools, shootout_tools, train_tools, usage_tools,
@@ -303,6 +303,17 @@ fn new_deck() -> ToolSpec {
     )
 }
 
+/// Changes to a deck's cards, `what` they are for.
+pub(super) fn ops(b: &mut SchemaBuilder, what: &str, required: bool) {
+    b.objects("ops", what, required, |b| {
+        b.enumeration("op", "What to do", &["add", "remove", "set", "move"], true);
+        b.string("card", "The card", true);
+        b.integer("count", "How many copies", false, Some(0), Some(3));
+        b.enumeration("section", "Where (default: main, or extra for Extra Deck monsters)", SECTIONS, false);
+        b.enumeration("to_section", "For move: where to", SECTIONS, false);
+    });
+}
+
 fn edit_deck() -> ToolSpec {
     ToolSpec::new(
         "edit_deck",
@@ -315,13 +326,7 @@ fn edit_deck() -> ToolSpec {
         ]
         .concat(),
         schema(|b| {
-            b.objects("ops", "The changes, in order", true, |b| {
-                b.enumeration("op", "What to do", &["add", "remove", "set", "move"], true);
-                b.string("card", "The card", true);
-                b.integer("count", "How many copies", false, Some(0), Some(3));
-                b.enumeration("section", "Where (default: main, or extra for Extra Deck monsters)", SECTIONS, false);
-                b.enumeration("to_section", "For move: where to", SECTIONS, false);
-            });
+            ops(b, "The changes, in order", true);
         }),
         ToolGroup::Build,
     )
@@ -360,13 +365,7 @@ fn deck_propose() -> ToolSpec {
         schema(|b| {
             b.string("deck_id", "The deck (default: the builder's)", false);
             b.string("title", "The change in a few words, e.g. \"Ash over Droll\"", true);
-            b.objects("ops", "The changes, in order, as edit_deck takes them", true, |b| {
-                b.enumeration("op", "What to do", &["add", "remove", "set", "move"], true);
-                b.string("card", "The card", true);
-                b.integer("count", "How many copies", false, Some(0), Some(3));
-                b.enumeration("section", "Where (default: main, or extra for Extra Deck monsters)", SECTIONS, false);
-                b.enumeration("to_section", "For move: where to", SECTIONS, false);
-            });
+            ops(b, "The changes, in order, as edit_deck takes them", true);
             b.string("why", "Why, in a few sentences, with the numbers the evidence gave", true);
             b.strings("evidence", "What it rests on: each a tool and what it gave, e.g. \"hand_odds: Starters>=1 first 71.2% → 76.4%\"", false, None);
             b.objects("expect", "What the change should do", false, |b| {
@@ -379,6 +378,7 @@ fn deck_propose() -> ToolSpec {
                 b.enumeration("measured_by", "What measured it: series (simulated matches: give run, and the app fills the numbers from it), goldfish, shootout, games or exact", proposals::proposals::KINDS, false);
                 b.string("run", "With measured_by series: the comparison's id from match_results", false);
             });
+            b.string("unlike", "Only when you were told that they have said no about one of its cards: how this is another. They see it on the card", false);
         }),
         ToolGroup::Build,
     )
