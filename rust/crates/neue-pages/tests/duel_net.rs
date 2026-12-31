@@ -27,7 +27,7 @@ use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
 use neue_core::duel::dice::throw::DiceThrow;
 use neue_core::duel::lounge::lounge_wire::{Create, Enter, LoungeWire};
-use neue_core::duel::net::duel_wire::{self, Hello, Intent, Next, TakeBack, Wire};
+use neue_core::duel::net::duel_wire::{self, Hello, Intent, Next, Played, TakeBack, Wire};
 use neue_core::duel::net::{net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
@@ -1805,6 +1805,7 @@ fn a_match_is_played_between_two_devices() {
     assert!(!host.duels(|d, app| d.save_replay(app, "Mine")));
 
     guest.click("duel:games:side");
+    assert!(!guest.window.has("duel:games:say"), "what they play is asked of nobody while they play it");
     assert!(guest.window.says("Side for game 2"), "{:?}", guest.window.said());
     let into = guest.window.hands.app.builder.deck.side[0];
     guest.click("lounge:pile:0:0");
@@ -1834,7 +1835,12 @@ fn a_match_is_played_between_two_devices() {
     loses(&mut host, &mut guest, 1);
     assert!(guest.window.mentions("1\u{2013}1, game 3 of 3"), "{:?}", guest.window.said());
     assert!(guest.window.mentions("1 out, 1 in"), "the deck stays as it was last sided");
+    let read = guest.hand(1)[0];
+    let at = guest.card(read);
+    guest.click_at(at, Button::Primary);
+    assert!(guest.duel().inspected.is_some());
     goes_on(&mut host, &mut guest);
+    assert!(guest.duel().inspected.is_none(), "no hand of the guest's stays on a card of the game before");
     assert!(host.duel().records.results.is_empty(), "still two people's");
     loses(&mut host, &mut guest, 1);
     assert!(host.window.mentions("You won the match 2\u{2013}1"), "{:?}", host.window.said());
@@ -1868,6 +1874,19 @@ fn a_match_is_played_between_two_devices() {
 fn an_end_is_taken_back_and_a_table_left_between_games() {
     let (mut host, mut guest, _) = matched();
     loses(&mut host, &mut guest, 0);
+    // Life points set right on the table alone say nothing of how it ended, and that is told.
+    let told = "The game counts as it ended: only a move taken back changes that.";
+    assert!(!host.window.says(told));
+    both(&mut host, &mut guest, "the life points", |host, _| host.played("lp +700"));
+    for t in [&mut host, &mut guest] {
+        t.still();
+        assert!(t.window.says(told) && t.window.mentions("game 2 of 3"), "{:?}", t.window.said());
+    }
+    host.click("duel:bar:undo");
+    until(&mut [&mut host, &mut guest], "the ask", |two| two[1].duel().net.asked.is_some());
+    guest.duels(|d, app| d.answer_take_back(app, true));
+    until(&mut [&mut host, &mut guest], "the end again", |two| two[0].state().seats[0].lp == 0 && level(two));
+    assert!(!host.window.says(told) && host.window.mentions("game 2 of 3"));
     guest.click("duel:games:next");
     until(&mut [&mut host, &mut guest], "ready", |two| two[0].window.mentions("is ready for game 2"));
     host.click("duel:bar:undo");
@@ -1892,6 +1911,16 @@ fn an_end_is_taken_back_and_a_table_left_between_games() {
     assert_eq!((practised(&mut host).len(), practised(&mut guest).len()), (2, 2));
 }
 
+/// The app closed between two games: nothing of the games played waits any more, and the next start has them.
+#[test]
+fn an_app_that_closes_keeps_the_games_played() {
+    let (mut host, mut guest, _) = matched();
+    loses(&mut host, &mut guest, 0);
+    goes_on(&mut host, &mut guest);
+    host.duels(|d, app| d.gives_back_all(app));
+    assert_eq!((host.duel().records.results.len(), kept(&host)), (1, 1));
+}
+
 /// The line cut while the guest sides: it comes back by its token to the score, sides again, and the ready of the host still stands.
 #[test]
 fn a_guest_cut_off_between_games_comes_back_to_them() {
@@ -1909,6 +1938,17 @@ fn a_guest_cut_off_between_games_comes_back_to_them() {
     assert!(practised(&mut guest).len() <= 1, "a game that was over is counted once");
     guest.click("duel:games:next");
     until(&mut [&mut host, &mut guest], "game 2", dealt_anew);
+    // Ready, and then the line: the host's own ready deals nothing to nobody, and the next game is there as the guest is.
+    loses(&mut host, &mut guest, 1);
+    guest.click("duel:games:next");
+    until(&mut [&mut host, &mut guest], "ready", |two| two[0].window.mentions("is ready for game 3"));
+    let mut guest = starts_again(guest);
+    until(&mut [&mut host], "the line's end", |two| two[0].duel().net.gone);
+    host.click("duel:games:next");
+    assert!(host.window.has("duel:games:not-yet") && host.state().seats[1].lp == 0, "nobody is there to be dealt to");
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "game 3", dealt_anew);
+    assert!(guest.window.mentions("game 3 of 3"), "{:?}", guest.window.said());
 }
 
 /// An app of before knows nothing of a match: the host's press deals the next game at once, with what both came with.
@@ -1949,6 +1989,8 @@ fn a_card_that_was_not_brought_is_not_sided_in() {
     };
     // Before the game is over it is not heard; what is said after it is.
     stranger.says(&says(greets.main.clone(), side.clone()));
+    let played = |name: &str| Wire::Played(Played { name: name.into() });
+    stranger.says(&played("Tin Harbour"));
     let draws = DuelAction::Draw(action::Draw { seat: 1, n: 1 });
     stranger.says(&Wire::Intent(Intent::new(1, vec![draws], false)));
     until(&mut [&mut host], "the draw", |two| two[0].hand(1).len() == 6);
@@ -1964,8 +2006,17 @@ fn a_card_that_was_not_brought_is_not_sided_in() {
         host.window.mentions("Robin is not ready yet") && !host.window.mentions("none may come in"),
         "nor is the host told"
     );
-    stranger.says(&says(greets.main, side));
+    let brought = Next { game: 2, ready: true, main: greets.main, extra: Vec::new(), side, first: None };
+    stranger.says(&Wire::Next(brought.clone()));
     until(&mut [&mut host], "ready", |two| two[0].window.mentions("Robin is ready for game 2"));
+    // What they played is told once for a table, and nothing was made of the word before a game had ended.
+    assert!(!host.note().contains("Tin Harbour"));
+    stranger.says(&played("Glass Heron"));
+    until(&mut [&mut host], "its name", |two| two[0].note().contains("says they played Glass Heron"));
+    stranger.says(&played("Tin Harbour"));
+    stranger.says(&Wire::Next(Next { game: 2, ready: false, ..brought }));
+    until(&mut [&mut host], "not ready", |two| two[0].window.mentions("Robin is not ready yet"));
+    assert!(host.note().contains("Glass Heron"), "{}", host.note());
 }
 
 /// On a phone, by the plan its player wrote for the deck: laid on the board, taken off it, and ready with it; and not ready after all.

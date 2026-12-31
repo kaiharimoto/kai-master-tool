@@ -70,8 +70,6 @@ enum Named {
 pub struct Games {
     /// The match, which the host alone holds.
     host: Option<NetMatch>,
-    /// The guest's: the host said that it plays matches.
-    offered: bool,
     /// How the match stands, as the host counts it.
     score: Option<MatchScore>,
     /// This player's own seat, and the Side Deck they brought.
@@ -128,12 +126,7 @@ impl Games {
         let Some((mine, own)) = &self.mine else { return };
         let brought = [deck(&mine.main, &mine.extra, own), deck(&guest.main, &guest.extra, side.unwrap_or_default())];
         self.host = Some(NetMatch::new(brought, side.is_some()));
-        self.offered = true;
         self.deals(true);
-    }
-
-    pub(super) fn offers(&mut self, matches: bool) {
-        self.offered = matches;
     }
 
     pub(super) fn seat(&self) -> Option<&SeatSetup> {
@@ -199,7 +192,7 @@ impl Duels {
     /// The game this table waits to deal, by its number; none while one is played, or where no match is.
     pub(super) fn waits_to_deal(&self) -> Option<i32> {
         let games = &self.net.games;
-        if self.in_room() || !games.offered || games.end.is_none() || self.left() {
+        if self.in_room() || self.left() {
             return None;
         }
         match &games.host {

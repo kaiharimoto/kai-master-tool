@@ -321,10 +321,6 @@ fn an_app_of_before_reads_and_says_what_it_did() {
         return assert_eq!(text, "read");
     };
     assert_eq!(old.side, None, "it does not know of matches");
-    let Some(Wire::Welcome(old)) = duel_wire::decode(r#"{"t":"welcome","seat":1,"token":"t"}"#) else {
-        return assert_eq!(text, "read");
-    };
-    assert!(!old.matches);
     let next = Wire::Next(ready(1, 2, 1));
     let read = duel_wire::decode(&duel_wire::encode(&next).expect("written")).expect("read");
     assert!(matches!((read, next), (Wire::Next(a), Wire::Next(b)) if a == b));

@@ -132,8 +132,6 @@ kotlinx_class! {
         "proto" => pub proto: i32 = PROTO,
         /// `looks`: this host answers a [`Look`].
         "looks" => pub looks: bool = false,
-        /// `matches`: this host plays a match and takes a [`Next`].
-        "matches" => pub matches: bool = false,
     }
 }
 
@@ -168,7 +166,8 @@ kotlinx_class! {
         /// `deck`: what is in this seat's own Deck while it lies open on their screen, by name: never its order, a place in it
         /// or a uid. Empty where nothing is told; none when it is not open.
         "deck" => pub deck: Option<Vec<i32>> = None,
-        /// `match`: how the match stands; none before its first game has ended.
+        /// `match`: how the match stands; none before its first game has ended, and from a host that plays none. A guest that has one may
+        /// say a [`Next`].
         "match" => pub score: Option<MatchScore> = None,
     }
 }

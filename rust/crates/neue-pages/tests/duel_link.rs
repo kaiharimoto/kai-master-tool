@@ -14,6 +14,7 @@ use common::table::{MOMENT, Table, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction, Move, Zone};
 use neue_core::duel::log::{DuelCodec, DuelGame};
+use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::net::duel_wire::{
     self, Hello, Intent, Look, Rejected, SetWindows, TakeBack, Update, Welcome, Wire,
 };
@@ -665,7 +666,6 @@ fn welcome(name: &str) -> Wire {
         host_name: name.into(),
         proto: duel_wire::PROTO,
         looks: true,
-        matches: false,
     })
 }
 
@@ -731,6 +731,34 @@ fn a_host_of_before_offers_no_next_game() {
     say(&mut back, &welcome("Robin"));
     say(&mut back, &host.sends(0, None));
     assert!(back.note().contains("this game is over"), "{}", back.note());
+}
+
+/// The score is the host's to say, and this device's own table stands beside it where the two differ.
+#[test]
+fn a_score_that_is_not_the_tables_own_is_said_to_be_so() {
+    let mut host = Host::new();
+    let mut t = app();
+    joins(&mut t);
+    say(&mut t, &welcome("Robin"));
+    host.acts(0, lp(0, -8_000));
+    let says = |wins: [i32; 2]| {
+        let Wire::Update(update) = host.sends(0, None) else { panic!("a table") };
+        let stands = MatchScore {
+            best_of: 3,
+            wins: wins.to_vec(),
+            games: 1,
+            siding: true,
+            chooser: Some(0),
+            sided: vec![false, false],
+            first: None,
+        };
+        Wire::Update(Update { score: Some(stands), ..update })
+    };
+    say(&mut t, &says([0, 1]));
+    assert!(t.window.mentions("1\u{2013}0 to you, game 2 of 3") && !t.window.mentions("By your own table"));
+    say(&mut t, &says([1, 0]));
+    assert!(t.window.mentions("1\u{2013}0 to Robin"), "{:?}", t.window.said());
+    assert!(t.window.says("By your own table it is 1\u{2013}0 to you."), "{:?}", t.window.said());
 }
 
 /// The log the guest has is what it was sent: added to, sent again, and shorter when something is taken back.
