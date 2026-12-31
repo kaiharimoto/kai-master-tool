@@ -116,7 +116,7 @@ pub fn starting(deck: &str, all: &[Stands<'_>], now: i64) -> Option<Refusal> {
     let last = its().filter_map(|of| states(of).pop()).max_by_key(|d| d.at)?;
     let mine = last.outcome == ENDED && last.who == DecidedWho::Claude;
     (mine && now.wrapping_sub(last.at) < AGAIN_MS).then(|| {
-        no("You ended this deck's campaign less than six hours ago. A new one would only take up again what rested in it: wait, or ask kai (desk_note).".to_string())
+        no("You ended this deck's campaign less than six hours ago. A new one would only take up again what rested in it: wait, or ask the owner (desk_note).".to_string())
     })
 }
 
@@ -134,11 +134,11 @@ pub fn going_on(of: &Stands<'_>, desk: &str, now: i64) -> Option<Refusal> {
     let nobody = of.log.iter().rfind(|e| e.kind == kinds::PAUSED).is_some_and(|e| e.why.starts_with(NOBODY));
     let mine = states.iter().rfind(|d| d.outcome == GOES_ON && d.who == DecidedWho::Claude);
     if nobody && mine.is_some_and(|d| now.wrapping_sub(d.at) < AGAIN_MS) {
-        return Some(no("You went on with it less than six hours ago, and it came to the same: nobody could do its work. Look at why it paused (desk_runs), and tell kai (desk_note).".to_string()));
+        return Some(no("You went on with it less than six hours ago, and it came to the same: nobody could do its work. Look at why it paused (desk_runs), and tell the owner (desk_note).".to_string()));
     }
     let waits = last.who == DecidedWho::Code && !nobody;
     (waits || of.campaign.desk != desk).then(|| {
-        no("This campaign waits for kai's own Go on: it was made on another desk, or came back with a backup. Ask kai (desk_note)."
+        no("This campaign waits for the owner's own Go on: it was made on another desk, or came back with a backup. Ask the owner (desk_note)."
             .to_string())
     })
 }
@@ -157,7 +157,7 @@ pub fn ending(of: &Stands<'_>, now: i64) -> Option<Refusal> {
 pub fn marking(of: &Stands<'_>, target: &str, mark: &str, now: i64) -> Option<Refusal> {
     if !MARKS.contains(&mark) {
         return Some(no(format!(
-            "'{mark}' is no mark of yours: {}. That something in the playbook is wrong is kai's own word.",
+            "'{mark}' is no mark of yours: {}. That something in the playbook is wrong is the owner's own word.",
             MARKS.join(", ")
         )));
     }

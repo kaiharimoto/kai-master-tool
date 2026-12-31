@@ -30,7 +30,7 @@ const TOUCH_LINE: f32 = 48.0;
 pub const SETS: &str =
     "It changes a setting: set that by its path with desk_set_prefs, or with Ai's own tool for what is played.";
 /// Of a row that opens the system's own window for a file: nobody may be sitting there to answer it.
-pub const ASKS_WHERE: &str = "It opens the system's own window for a file, which stands there until kai answers it: Ai's tools read a deck without.";
+pub const ASKS_WHERE: &str = "It opens the system's own window for a file, which stands there until somebody answers it: Ai's tools read a deck without.";
 
 /// One row of the palette (`Command`): its group, its words, what else does it, and what it does.
 #[derive(Clone)]

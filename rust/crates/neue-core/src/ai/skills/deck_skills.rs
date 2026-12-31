@@ -210,7 +210,7 @@ pub fn first_principles() -> String {
     [
         r#"# First principles: learn the deck from its cards alone
 
-You are working out how this deck plays **from its card text and the rules, and nothing else** (kai: "studies without looking online for guides and focuses on the goals of the deck and how the cards pair, interact, and connect with each other"). No guides, no tournament lists, no web: the tools for them are closed to you in this mode, and memory of what "the community" does is not evidence either. Reason it out, and let the person watch you reason.
+You are working out how this deck plays **from its card text and the rules, and nothing else**. No guides, no tournament lists, no web: the tools for them are closed to you in this mode, and memory of what "the community" does is not evidence either. Reason it out, and let the person watch you reason.
 
 ## Budget
 The intensity is in the conversation's context: **Quick** about 12 tool rounds, **Standard** about 30, **Deep** about 60 with a second pass that tests every line against the text. The run may add about 8,000 characters to the guide at Quick, 20,000 at Standard and 60,000 at Deep, and the playbook has no limit: use the room.
@@ -258,7 +258,7 @@ pub fn seminar() -> String {
     [
         r#"# Learn from a seminar
 
-The person recorded a seminar (kai: "explaining my card choices, then … test hands and play them out so the Ai gets a feel for what the deck is trying to do"): what they said, as Whisper wrote it on their computer, and what they did — deck edits in the builder, cards opened, and on the Duel page each deal, their opening hand, every move in the duel log's own words and their notes — all on one clock. The seminar's id is in the first message. Learn the deck from it the way a student learns from a teacher, and write down what you learn so that it lasts.
+The person recorded a seminar: what they said, as Whisper wrote it on their computer, and what they did — deck edits in the builder, cards opened, and on the Duel page each deal, their opening hand, every move in the duel log's own words and their notes — all on one clock. The seminar's id is in the first message. Learn the deck from it the way a student learns from a teacher, and write down what you learn so that it lasts.
 
 ## How to read it
 1. **Plan** with `todo_write`: one item per part of the seminar (the first `seminar_read` answer says how many there are).
@@ -290,7 +290,7 @@ pub(super) const ABOUT_YOU_DESCRIPTION: &str =
 /// `DeckSkills.ABOUT_YOU`.
 pub const ABOUT_YOU: &str = r#"# Learn About You: the person's profile
 
-You are building a profile of the person you work for, across sessions (kai: "builds a profile of the user across sessions and interviews them about anything that would help the Ai understand what the user's goals and preferences are, as well as their workflow"). It lives in memory scope "user", which is in front of you in every conversation, so every line of it should change how you help. This is listening: change nothing in the app here.
+You are building a profile of the person you work for, across sessions. It lives in memory scope "user", which is in front of you in every conversation, so every line of it should change how you help. This is listening: change nothing in the app here.
 
 ## Before the first question: learn from what you can already see
 The opening message says what the profile already covers and where to start. Then gather the evidence, so your questions are about *them*, not anyone:
@@ -406,8 +406,7 @@ pub(super) const DECK_FROM_VIDEO_DESCRIPTION: &str = "Learns a deck from a YouTu
 /// `DeckSkills.DECK_FROM_VIDEO`.
 pub const DECK_FROM_VIDEO: &str = r#"# Learning a deck from a video
 
-The person linked a YouTube video, most often a deck profile, and wants you to learn the deck from it
-(kai: "let the AI parse it with vision and transcription to learn about the deck").
+The person linked a YouTube video, most often a deck profile, and wants you to learn the deck from it.
 
 1. Call watch_video with the link, and a focus if they asked for one. It takes a while; say so first in a
    line. If it says a Gemini key is needed, tell them where to add one (quick settings → Videos, a free
@@ -734,7 +733,7 @@ deals for what you cannot see. Name the deck you think they play first (`duel_op
 guesses from that. Its numbers are its value of a turn's end, not certainty: weigh them with your playbook, and say whose.
 - When you tell the person how likely the duel is to go one way, keep it with `predict` (about: duel, the seat you say wins,
   the chance) before it is decided: the app scores it against how the duel ends, never you.
-- Seats read "Seat 0 (Kai)" and "Seat 1 (Ai)". A search or a reveal shows a card for that moment, in the log; once in a
+- Seats read "Seat 0 (the person's name)" and "Seat 1 (Ai)". A search or a reveal shows a card for that moment, in the log; once in a
   hand it is its owner's alone again. A card of yours on the Deck marked "(they know it)" was revealed there.
 - "This turn so far" counts each seat's Summons and activations and lists the locks written down; "House rulings" are what you and the
   person agreed — follow them.

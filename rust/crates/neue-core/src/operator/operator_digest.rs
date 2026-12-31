@@ -144,7 +144,7 @@ pub fn of(d: &DigestInput, time: impl Fn(i64) -> String) -> String {
 #[must_use]
 pub fn waits(id: &str, name: &str, words: &str) -> String {
     let name = one_line::of(if kotlin::is_blank(name) { id } else { name }, 80, false);
-    format!("{name} ({id}) tells kai \u{201c}{words}\u{201d}")
+    format!("{name} ({id}) tells the owner \u{201c}{words}\u{201d}")
 }
 
 fn ran(out: &mut String, d: &DigestInput, runs: &[&RunTrace]) {

@@ -146,7 +146,7 @@ pub fn digest(taps: &[Tap], from: i64, to: i64) -> String {
         out += &format!("{n} tap{s} (good {good}, not good {not_good}, not now {not_now})");
     }
     match quiet_days(taps, to) {
-        None => out += ". kai has never tapped feedback",
+        None => out += ". The owner has never tapped feedback",
         Some(quiet) if quiet >= QUIET_DAYS => out += &format!(". The last tap was {quiet} days ago"),
         Some(_) => {}
     }

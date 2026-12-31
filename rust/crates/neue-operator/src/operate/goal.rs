@@ -60,7 +60,7 @@ impl Center {
         let on = one_line::quoted(&name, NAME);
         let (did, then) = match op.as_str() {
             "set" => {
-                ("set a goal", "An Overnight crew on this deck works on it, after kai's own and those set before it.")
+                ("set a goal", "An Overnight crew on this deck works on it, after the owner's own and those set before it.")
             }
             "say" => ("said more of a goal", "A run that works on it goes by this from its next answer on."),
             "drop" => (
