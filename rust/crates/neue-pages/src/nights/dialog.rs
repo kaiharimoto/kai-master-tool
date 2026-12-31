@@ -141,6 +141,12 @@ fn opens(line: &Line) -> bool {
     line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&line.row.line.from.kind.as_str())
 }
 
+/// Whether the tray asks about the write `line` is of: it is answered there.
+fn in_tray(app: &App, line: &Line) -> bool {
+    let (of, from) = (&line.row.line, &line.row.line.from);
+    of.part == WAITS && from.kind == CREW && of.what == "write" && opens(line) && tray::writes::asked(app, &from.of) > 0
+}
+
 /// Whether `line` stands under the sentence of `part`: what was taken back of a swarm's stays where it stood.
 fn stands_under(line: &Line, part: &str) -> bool {
     let back = line.row.line.part == UNDONE && line.row.line.from.kind == CREW;
@@ -244,11 +250,13 @@ impl Report {
         let mut ways: Vec<Node> = Vec::new();
         let mut out: Vec<Node> = Vec::new();
         let mut told: Vec<(String, String, String)> = Vec::new();
-        // The tray holds the questions of every deck; a swarm's writes stand in its own conversation.
+        // The tray holds the questions of every deck; a swarm's writes stand in its own conversation, but where the tray asks about them.
         let key = |line: &Line| {
             let from = &line.row.line.from;
-            let of = if from.kind == TRAY { String::new() } else { from.of.clone() };
-            (from.kind.clone(), line.row.line.what.clone(), of)
+            if from.kind == TRAY || in_tray(app, line) {
+                return (TRAY.to_string(), String::new(), String::new());
+            }
+            (from.kind.clone(), line.row.line.what.clone(), from.of.clone())
         };
         for line in its {
             let one = key(line);
@@ -256,8 +264,13 @@ impl Report {
             if !opens(line) || many == 1 {
                 out.push(thing(kit, app, line));
             } else if !told.contains(&one) {
-                let word = if one.0 == TRAY { "Answer" } else { "See" };
-                let words = format!("{word} {}", telling::some(many, &one.1));
+                let what = line.row.line.what.as_str();
+                let alike = its.iter().filter(|l| key(l) == one).all(|l| l.row.line.what == what);
+                let words = match one.0 == TRAY {
+                    true if alike => format!("Answer {}", telling::some(many, what)),
+                    true => format!("Answer all {many}"),
+                    false => format!("See {}", telling::some(many, what)),
+                };
                 ways.push(does(kit, &words, format!("{SEE}{}", keyed(line))));
                 told.push(one);
             }
@@ -437,6 +450,11 @@ impl Dialog for Report {
         }
         if let Some(line) = self.named(app, name, SEE) {
             let from = line.row.line.from.clone();
+            if in_tray(app, line) {
+                self.left = true;
+                tray::dialog::open(app);
+                return After::Stays;
+            }
             match from.kind.as_str() {
                 TRAY | SWARM => {
                     self.left = true;

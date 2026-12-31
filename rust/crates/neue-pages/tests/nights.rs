@@ -510,6 +510,32 @@ fn what_was_answered_waits_no_more_as_the_person_comes_back() {
     assert!(!w.mentions("Waits for you: 1 question."), "{:?}", w.said());
 }
 
+/// What a swarm wrote after reading outside the app is asked in the tray: the page leads there, by one press for all of it.
+#[test]
+fn what_the_tray_asks_about_is_answered_there() {
+    let (mut w, acts) = desk();
+    let outside = |n| CrewWrite { outside: vec!["web_fetch https://lamps.example.com".into()], ..write(n, "The Moth") };
+    let all = vec![outside(1), outside(2)];
+    // Where nothing asks about them they are seen where they stand.
+    there(&mut w, &acts, read(vec![("c1", 1_000, all.clone(), HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("See 2 changes"), "{:?}", w.said());
+    acts.changes(|kept| {
+        (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), vec![("c1".into(), all.clone())], 1);
+    });
+    settles(&mut w);
+    assert!(w.mentions("Answer 2 changes") && !w.mentions("See 2 changes"), "{:?}", w.said());
+    let presses = w.hands.page.presses();
+    let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("Answer");
+    w.click(&see);
+    settles(&mut w);
+    assert!(w.has("tray:close"), "{:?}", w.said());
+    w.click("tray:close");
+    settles(&mut w);
+    assert!(w.has("nights:close"), "the page stands where it stood");
+}
+
 /// What does not read is said, and is never said to be nothing.
 #[test]
 fn what_does_not_read_is_said() {
