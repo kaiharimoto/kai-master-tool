@@ -166,6 +166,8 @@ struct Shared {
     silenced: AtomicBool,
     /// Whether the person muted it: silence is written for as long.
     muted: AtomicBool,
+    /// Heard again just now: the piece on its way was begun before it was, and is silence too.
+    trails: AtomicBool,
     /// Whether somebody looks at how loud it is.
     metered: AtomicBool,
     /// Its samples a second; 0 until it is open.
@@ -194,6 +196,7 @@ impl Microphone {
             running: AtomicBool::new(true),
             silenced: AtomicBool::new(false),
             muted: AtomicBool::new(false),
+            trails: AtomicBool::new(false),
             metered: AtomicBool::new(false),
             rate: AtomicU32::new(0),
             level: AtomicU32::new(0),
@@ -220,6 +223,7 @@ impl Microphone {
 
     /// Muted from now on, or heard again: what is written meanwhile is silence, so the sound stays in step.
     pub fn mute(&self, on: bool) {
+        self.shared.trails.store(!on && self.muted(), Ordering::Release);
         self.shared.muted.store(on, Ordering::Release);
     }
 
@@ -332,11 +336,14 @@ impl Shared {
 
     /// Into the take's file. A write that fails ends the take's sound as it stands, and it is said; the meter goes on. Whether all is well.
     fn keep(&self, samples: &[i16]) -> bool {
+        // Muted is asked first: as it is heard again, what trails is set before it.
+        let muted = self.muted.load(Ordering::Acquire);
+        let trails = !muted && self.trails.swap(false, Ordering::AcqRel);
         let mut file = held(&self.file);
         let Some(own) = file.as_mut() else { return true };
         let Some(at) = (own.moment)() else { return true };
-        // A piece half heard as it is muted is silence whole.
-        let quiet = self.muted.load(Ordering::Acquire).then(|| vec![0; samples.len()]);
+        // A piece half heard as it is muted, or as it is heard again, is silence whole.
+        let quiet = (muted || trails).then(|| vec![0; samples.len()]);
         let sound = own.step.push(quiet.as_deref().unwrap_or(samples), at);
         if let Err(why) = own.writer.write(&sound) {
             *file = None;

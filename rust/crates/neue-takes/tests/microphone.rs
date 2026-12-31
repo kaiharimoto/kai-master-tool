@@ -180,7 +180,8 @@ fn one_another_app_has_says_so_until_it_is_let_go_of() {
     assert!(microphone.error().is_none(), "nothing went wrong with it");
 }
 
-/// The person coughs: what they say meanwhile is nowhere in the file, and what comes after is where it was said.
+/// The person coughs: what they say meanwhile is nowhere in the file, nor the end of it that was still on its way as they are
+/// heard again; and what comes after is where it was said.
 #[test]
 fn one_that_is_muted_writes_silence_as_long_as_it_is() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -192,7 +193,7 @@ fn one_that_is_muted_writes_silence_as_long_as_it_is() {
     let clock = Arc::new(AtomicI64::new(0));
     let own = Arc::clone(&clock);
     microphone.record(&path, Box::new(move || Some(own.load(Ordering::SeqCst)))).expect("begun");
-    for (voice, muted) in [(4_000, false), (7_000, true), (5_000, false)] {
+    for (voice, muted) in [(4_000, false), (7_000, true), (6_000, false), (5_000, false)] {
         microphone.mute(muted);
         assert_eq!(microphone.muted(), muted);
         clock.fetch_add(3, Ordering::SeqCst);
@@ -202,8 +203,8 @@ fn one_that_is_muted_writes_silence_as_long_as_it_is() {
         until("written", || (microphone.level() - level).abs() < 0.001);
     }
     drop(microphone);
-    let sound = Reader::open(&path).expect("read").expect("a WAV").take(9).expect("sound");
-    assert_eq!(sound, [4_000, 4_000, 4_000, 0, 0, 0, 5_000, 5_000, 5_000]);
+    let sound = Reader::open(&path).expect("read").expect("a WAV").take(12).expect("sound");
+    assert_eq!(sound, [4_000, 4_000, 4_000, 0, 0, 0, 0, 0, 0, 5_000, 5_000, 5_000]);
 }
 
 #[cfg(target_os = "linux")]
