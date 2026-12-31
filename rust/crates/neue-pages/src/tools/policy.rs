@@ -586,10 +586,9 @@ impl Host {
         let study = j.caller.study.as_ref();
         let deck = unit
             .or_else(|| study.and_then(|study| filled(&study.deck)))
-            // A crew started for one deck, or at work on its goals, is about that one, whichever is opened meanwhile.
-            .or_else(|| j.caller.about.as_ref().and_then(|(deck, _)| filled(deck)))
+            // A crew started for one deck is about that one, whichever is opened meanwhile.
             .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
-            .or_else(|| self.claim_deck(app, question_tools::HOLD));
+            .or_else(|| self.claim_deck(app, question_tools::HOLD, j));
         j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
     }
 

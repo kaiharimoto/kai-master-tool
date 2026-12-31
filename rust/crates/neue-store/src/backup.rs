@@ -695,11 +695,8 @@ fn with_now(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
     }
     let now = root.read(name).ok()?;
     let (now, was) = (text(&now)?, text(data)?);
-    let both = if rule == ConflictRule::Goals {
-        sync_merges::goals(now, was).ok()?
-    } else {
-        sync_merges::questions(now, was)
-    };
+    let both =
+        if rule == ConflictRule::Goals { sync_merges::goals(now, was).ok()? } else { sync_merges::questions(now, was) };
     both.map(String::into_bytes)
 }
 
