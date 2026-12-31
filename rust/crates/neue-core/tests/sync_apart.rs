@@ -38,6 +38,8 @@ struct Device {
     now: Cell<i64>,
     /// The app ends as the next thing is deleted here: before it is, or after.
     falls: Cell<Option<bool>>,
+    /// The copy it has just made.
+    copied: RefCell<Option<(String, Vec<u8>)>>,
 }
 
 impl SyncStore for Device {
@@ -86,7 +88,11 @@ impl SyncLocal for Device {
     fn keep_copy(&self, path: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
         let copy = format!("{path}.{}", &sha256::hex(bytes)[..8]);
         self.put(&copy, Some(std::str::from_utf8(bytes).expect("words")));
+        self.copied.replace(Some((copy, bytes.to_vec())));
         Ok(true)
+    }
+    fn copied(&self) -> Option<(String, Vec<u8>)> {
+        self.copied.take()
     }
     fn publishes(&self, at: i64) -> Result<(), SyncError> {
         self.sent.borrow_mut().push(at);
@@ -127,6 +133,7 @@ impl Device {
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
             falls: Cell::default(),
+            copied: RefCell::default(),
         }
     }
 
@@ -367,6 +374,39 @@ fn two_versions_of_a_deck_are_both_kept_and_once() {
     settled(&[&desk, &tablet]);
     let held: Vec<String> = desk.items.borrow().keys().map(|k| desk.holds(k).expect("there")).collect();
     assert_eq!(held, ["c", "b"], "the newer in its place, and one copy of the other");
+}
+
+/// Both settle one clash in the same moment, so each makes the same copy. What the person does with it before the other device is heard of again
+/// stands, whoever is asked first: deleted it stays deleted, and changed it is one, as they made it (B1236).
+#[test]
+fn a_copy_both_made_is_the_persons_from_its_first_moment() {
+    for (does, next) in [None, Some("d")].iter().flat_map(|does| [(does, 0), (does, 1), (does, 2)]) {
+        for mine in [0, 1] {
+            let (desk, tablet) = two(DECK, "a");
+            both(&desk, &tablet, DECK, Some("b"), Some("c"));
+            let all = [&desk, &tablet];
+            carried(&all);
+            for d in all {
+                d.sync().expect("a sync");
+            }
+            let copy = |d: &Device| d.items.borrow().keys().find(|k| *k != DECK).cloned();
+            let (at, other) = (copy(&desk).expect("a copy"), copy(&tablet).expect("a copy"));
+            assert_eq!(at, other);
+            let who = all[mine];
+            who.now.set(9_000);
+            who.put(&at, *does);
+            // The person's device again, the other, or neither, before what each has sent is with both.
+            if let Some(first) = all.get(next) {
+                first.sync().expect("a sync");
+            }
+            settled(&all);
+            for d in all {
+                let held: Vec<String> = d.items.borrow().keys().map(|k| d.holds(k).expect("there")).collect();
+                let wanted = if does.is_some() { vec!["c", "d"] } else { vec!["c"] };
+                assert_eq!(held, wanted, "{does:?} on {}, {next} first", who.name);
+            }
+        }
+    }
 }
 
 #[test]

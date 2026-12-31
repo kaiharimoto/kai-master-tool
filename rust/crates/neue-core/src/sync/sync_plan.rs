@@ -120,6 +120,13 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
         if !answers && !local_changed {
             return take(false);
         }
+        // Two devices each made the same thing, and on one it was deleted since: the other's is no change made without knowing of that (B1236).
+        if l.is_none() && guide_history::undoes_twin(path, b, r) {
+            return None;
+        }
+        if !local_changed && guide_history::undoes_twin(path, r, b) {
+            return take(false);
+        }
         // Sent out again as made here, it would say that the one taken is in it.
         let Some(l) = l else { return take(answers) };
         if remote_hash.is_none() {

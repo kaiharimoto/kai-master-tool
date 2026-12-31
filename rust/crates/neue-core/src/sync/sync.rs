@@ -362,6 +362,13 @@ pub trait SyncLocal {
         Ok(false)
     }
 
+    /// The copy that [`Self::keep_copy`] has just made, by its path and as the next snapshot will hold it; none where one was there already. It is
+    /// sent at once: not agreed until the next sync, one that the person deletes or changes before that comes back from the other device, which
+    /// made the same (`docs/rust/BUGS.md`, B1236). Not Kotlin's.
+    fn copied(&self) -> Option<(String, Vec<u8>)> {
+        None
+    }
+
     /// The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
     /// reads. Not Kotlin's, where it is gone (`docs/rust/BUGS.md`, B900).
     ///
