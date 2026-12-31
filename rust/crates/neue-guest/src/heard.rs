@@ -142,3 +142,77 @@ pub fn asked(page: &Said, numbers: &Numbers, number: u32, ask: &str) -> Option<(
     };
     Some((said.does.clone(), ask))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Numbers, Written, asked, page};
+    use neue_kit::reader::{Does, PAGE, Said, What};
+    use neue_pages::desk::Ask;
+    use serde_json::json;
+
+    fn a(id: u64, what: What, name: &str) -> Said {
+        Said { id, what, name: name.into(), ..Said::default() }
+    }
+
+    fn of(inside: Vec<Said>) -> Said {
+        Said { id: PAGE, inside, ..Said::default() }
+    }
+
+    /// What a thing is known by in the app is made of its name there: none of it reaches the browser, not in a number either.
+    #[test]
+    fn the_browser_is_told_the_words_and_no_name_or_number_of_the_apps_own() {
+        let does = Does::Hands("duel:card:900000077".into());
+        let also = Some("Target".to_string());
+        let hidden = Said { also, does, ..a(900_000_077, What::Item, "A hidden card, in their hand, 1 of 5") };
+        let mut numbers = Numbers::default();
+        let said = of(vec![a(7_000_000_001, What::Heading, "Log"), hidden]);
+        let told = page(&said, (Some(900_000_077), None), None, 1.0, &mut numbers);
+        let words = told.to_string();
+        assert!(!words.contains("900000077") && !words.contains("duel:") && !words.contains("7000000001"), "{words}");
+        assert_eq!(told["on"], told["in"][1]["id"]);
+        assert_eq!(
+            (&told["in"][0]["id"], &told["in"][1]["id"], &told["in"][1]["is"]),
+            (&json!(1), &json!(2), &json!("card"))
+        );
+        assert_eq!(asked(&said, &numbers, 2, "press"), Some((Does::Hands("duel:card:900000077".into()), Ask::Press)));
+        assert_eq!(asked(&said, &numbers, 2, "other").map(|(_, ask)| ask), Some(Ask::Other));
+        // Going over a card picks nothing out; a number nobody gave, and words, are nothing to press.
+        assert_eq!(asked(&said, &numbers, 2, "focus"), None);
+        assert_eq!((asked(&said, &numbers, 1, "press"), asked(&said, &numbers, 3, "press")), (None, None));
+        // The same thing keeps its number.
+        let again = page(&of(vec![said.inside[1].clone()]), (None, None), None, 1.0, &mut numbers);
+        assert_eq!((&again["in"][0]["id"], &again["on"]), (&json!(2), &json!(null)));
+    }
+
+    /// A field that hides its words says how many there are and not what they are; another says its own, with the caret as a script
+    /// counts letters.
+    #[test]
+    fn a_field_says_what_stands_in_it() {
+        let field = |value: &str| Said { value: Some(value.into()), ..a(5, What::Field, "Passcode") };
+        let told = |value: &str, text: &str, chosen, hides| {
+            let written = Written { id: 5, text: text.into(), chosen, hides };
+            page(&of(vec![field(value)]), (Some(5), None), Some(&written), 1.0, &mut Numbers::default())["in"][0]
+                .clone()
+        };
+        let hidden = told("\u{2022}\u{2022}\u{2022}", "abc", (0, 3), true);
+        assert!(!hidden.to_string().contains("abc") && hidden["hides"] == json!(true) && hidden["chosen"].is_null());
+        assert_eq!(told("a\u{1f600}b", "a\u{1f600}b", (1, 5), false)["chosen"], json!([1, 3]));
+    }
+
+    /// A note says its action after its words, and what has faded or is only what it is not is not said.
+    #[test]
+    fn what_is_said_of_a_thing_is_what_it_is() {
+        let note = Said { inside: vec![a(12, What::Button, "Undo")], ..a(11, What::Note, "Taken back.") };
+        let list = Said {
+            inside: vec![Said { on: Some(false), place: Some((0, 2)), ..a(14, What::Item, "One") }],
+            ..a(13, What::List, "")
+        };
+        let told = page(&of(vec![note, list]), (None, None), None, 2.0, &mut Numbers::default());
+        assert_eq!((&told["in"][0]["name"], &told["in"][0]["in"]), (&json!("Taken back. Undo"), &json!(null)));
+        let one = &told["in"][1]["in"][0];
+        assert_eq!(
+            (&told["in"][1]["is"], &one["is"], &one["place"], &one["on"]),
+            (&json!("items"), &json!("item"), &json!([1, 2]), &json!(null))
+        );
+    }
+}
