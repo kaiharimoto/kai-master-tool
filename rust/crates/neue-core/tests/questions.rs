@@ -1240,3 +1240,58 @@ fn a_question_is_told_in_words_the_person_has_said_yes_to_or_by_its_id() {
     assert!(words(&yes), "{}", told(&yes));
     assert!(!words(&asking::take_back(&yes, &id, &DESK).expect("taken back")));
 }
+
+/// What Ai wrote as its account of the person, and their yes to it.
+mod what_the_person_taught {
+    use neue_core::ai::playbook::playbook::{Confidence, Kind, Play, Source};
+    use neue_core::ai::questions::taught;
+
+    use super::*;
+
+    fn account() -> Play {
+        let source = |of: &str| Source { ref_: of.into(), note: String::new() };
+        Play {
+            sources: vec![source("Ai's account of the person, 2026-12-31"), source("course 3")],
+            confidence: Confidence::Inferred,
+            updated_at: 7,
+            ..Play::new("principle-1", Kind::Principle, "Hold the Lantern")
+        }
+    }
+
+    #[test]
+    fn a_yes_makes_an_account_their_own_word_and_taking_it_back_undoes_that() {
+        let p = account();
+        let deed = taught::deed(&p, "d1", "print").expect("an account");
+        assert_eq!(
+            (deed.kind.as_str(), deed.of.as_str(), taught::deck(&deed).as_deref()),
+            (taught::KIND, "principle-1", Some("d1"))
+        );
+        let theirs = taught::theirs(&p);
+        assert_eq!(theirs.sources[0].ref_, "the person, 2026-12-31");
+        assert_eq!((theirs.sources[1].ref_.as_str(), theirs.confidence), ("course 3", Confidence::Stated));
+        assert!(!taught::is_account(&theirs) && taught::deed(&theirs, "d1", "print").is_none());
+        assert_eq!(taught::undone(&deed, &theirs), Some(p.clone()));
+        // Its source, its day and how sure it is are no part of what they are asked about; its words are.
+        assert!(taught::is_same(&deed, &Play { updated_at: 9, ..theirs.clone() }));
+        assert!(!taught::is_same(&deed, &Play { body: "Never.".into(), ..p.clone() }));
+        assert_eq!(taught::undone(&deed, &Play { body: "Never.".into(), ..theirs.clone() }), None);
+        assert_eq!(taught::undone(&deed, &Play { sources: Vec::new(), ..theirs }), None, "changed since");
+        // What was surer or less for another reason stays so.
+        let shown = Play { confidence: Confidence::Shown, ..p };
+        assert_eq!(taught::theirs(&shown).confidence, Confidence::Shown);
+    }
+
+    #[test]
+    fn a_question_goes_where_its_entry_says_another_thing() {
+        let p = account();
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let state = |entries: &[Play]| taught::settled(&tray, entries, 9).get(&id).map(Question::state);
+        assert_eq!(state(&[Play { updated_at: 9, ..p.clone() }]), Some(State::Open));
+        assert_eq!(state(&[Play { title: "Hold two".into(), ..p.clone() }]), Some(State::Dropped));
+        assert_eq!(state(&[taught::theirs(&p)]), Some(State::Dropped), "it is theirs already");
+        assert_eq!(state(&[]), Some(State::Dropped));
+        let (other, id) = held(&tray, &ask(CLAIM), 2);
+        assert_eq!(taught::settled(&other, &[], 9).get(&id).map(Question::state), Some(State::Open));
+    }
+}

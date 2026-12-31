@@ -27,6 +27,7 @@ use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked};
 use neue_core::ai::swarm::keep::keep_gates::text;
+use neue_core::ai::questions::tray::Asker;
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -523,6 +524,8 @@ struct Asks {
     disputed: Vec<String>,
     /// What the person said here, with when.
     heard: Vec<(i64, String)>,
+    /// Who writes it.
+    by: Asker,
 }
 
 impl Asks {
@@ -541,6 +544,7 @@ impl Asks {
             said_by,
             disputed: disputed::open(desk.proof()),
             heard: lint::said_in(desk.proof()),
+            by: super::questions::asker(desk),
         };
         let reader = reader(desk, of, book)?;
         let word = |key: &str| tool_spec::string(i, key).is_some();
@@ -644,7 +648,7 @@ fn put(
         Err(why) => return Ok(Answer::fail(why)),
     };
     let mut said = out.message();
-    for note in asks.notes.into_iter().chain(broken) {
+    for note in asks.notes.iter().chain(&broken) {
         said += &format!("\n{note}");
     }
     if let Some(unit) = unit {
@@ -664,7 +668,19 @@ fn put(
         [one] => one.clone(),
         _ => format!("Playbook: {} entries written", out.changed.len()),
     };
-    Ok(Answer::ok(said, did))
+    Ok(Answer::ok(said + asked(app, caller, &asks, &out.changed), did))
+}
+
+/// What `playbook_write` adds where the person is asked about an account of them it has `changed`.
+///
+/// Only they can say whether it is fair, and only while they are there is it worth asking. What came after reading outside waits for them in the
+/// review whole, and what another's work wrote is not what they told anybody.
+fn asked(app: &mut App, caller: &Caller, asks: &Asks, changed: &[String]) -> &'static str {
+    let theirs = if caller.for_the_person && caller.outside.is_empty() { changed } else { &[] };
+    if crate::tray::taught::asks(app, &asks.of, theirs, &asks.by) == 0 {
+        return "";
+    }
+    "\nThey are asked, where they have it before them, whether that account is what they told you. Go on meanwhile."
 }
 
 /// Lines followed on the written effects before they are written: one whose run passes is written with the check on it, through every other

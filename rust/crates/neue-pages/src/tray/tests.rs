@@ -15,6 +15,8 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::SidePlan;
 use neue_profile::DataRoot;
 
+use neue_core::ai::questions::taught;
+
 use super::deeds::Kind;
 use super::*;
 use crate::operator::{AtDesk, View};
@@ -280,10 +282,10 @@ fn check() -> Check {
     neue_core::kotlinx::decode(text, &neue_core::kotlinx::Config::DEFAULT).expect("a check")
 }
 
-/// A write with [`FORGED`] in all that whoever wrote it chose.
-fn forged(added: bool) -> CrewWrite {
+/// An entry with [`FORGED`] in all that whoever wrote it chose.
+fn forged_play() -> Play {
     let (f, all) = (|| FORGED.to_string(), || vec![FORGED.to_string()]);
-    let play = Play {
+    Play {
         id: f(),
         body: f(),
         cards: all(),
@@ -300,7 +302,12 @@ fn forged(added: bool) -> CrewWrite {
         sources: vec![Source { ref_: f(), note: f() }],
         check: Some(Check { tool: f(), note: f(), ..check() }),
         ..Play::new("", playbook::Kind::Line, FORGED)
-    };
+    }
+}
+
+/// A write with [`FORGED`] in all that whoever wrote it chose.
+fn forged(added: bool) -> CrewWrite {
+    let play = forged_play();
     let text = |of: &Play| Some(neue_core::kotlinx::encode(of, &neue_core::kotlinx::Config::DEFAULT).expect("written"));
     let change = |before, after| EntryChange { id: FORGED.into(), before, after };
     let entries = [change(None, text(&play)), change(text(&play), text(&play)), change(text(&play), None)];
@@ -325,6 +332,7 @@ fn every() -> Vec<(&'static str, Reading, usize)> {
         (writes::KIND, writes::there(FORGED), 1),
         (super::ruling::KIND, super::ruling::reads(FORGED), 1),
         (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
+        (taught::KIND, writes::whole(&forged_play()), 1),
     ]
 }
 

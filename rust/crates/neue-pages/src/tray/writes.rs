@@ -262,7 +262,7 @@ fn records(app: &App, deck: &str, print: &str, again: &dyn Fn(&str, &Proof) -> b
 }
 
 /// A playbook's entry with every field that says anything: nothing of it is left for the person to find out later.
-fn whole(p: &Play) -> Reading {
+pub(super) fn whole(p: &Play) -> Reading {
     let steps = p.steps.iter().map(|s| format!("{}: {} {}", s.card, s.action, s.result)).collect::<Vec<_>>().join("; ");
     let sources = p.sources.iter().map(|s| format!("{} {}", s.ref_, s.note)).collect::<Vec<_>>().join("; ");
     let fields = [
