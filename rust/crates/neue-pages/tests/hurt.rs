@@ -89,7 +89,15 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
     let said = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&vast)).expect("its head reads");
     assert_eq!((said.width(), said.height()), (30_000, 30_000));
     assert!(faces::pixels(&vast).is_none());
-    let good: Vec<Vec<u8>> = good.into_iter().chain(drawn()).collect();
+    // WebP is read by another reader, in each of its ways: lossy and not, with something behind it and without, and one that moves.
+    let webp: [&[u8]; 5] = [
+        include_bytes!("answers/webp/lossy.webp"),
+        include_bytes!("answers/webp/lossless.webp"),
+        include_bytes!("answers/webp/lossy-alpha.webp"),
+        include_bytes!("answers/webp/lossless-alpha.webp"),
+        include_bytes!("answers/webp/moves.webp"),
+    ];
+    let good: Vec<Vec<u8>> = good.into_iter().chain(webp.map(<[u8]>::to_vec)).chain([detailed()]).chain(drawn()).collect();
     for n in 0..hurt::cases(1_200) {
         let file = checked(hurt::bytes(&mut dice, &good[n % good.len()]));
         if let Some(image) = soon("a picture", || faces::pixels(&file)) {
@@ -98,7 +106,7 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
     }
 }
 
-/// Pictures with something on them, half seen through, one of each kind that Skia reads here; of WebP, which it does not, `chessy::pictures` reads the app's own alone.
+/// Pictures with something on them, half seen through, one of each kind that Skia reads here.
 fn drawn() -> Vec<Vec<u8>> {
     let mut surface = surfaces::raster_n32_premul((64, 48)).expect("a surface");
     for n in 0..64_u8 {
@@ -139,6 +147,20 @@ fn checked(mut file: Vec<u8>) -> Vec<u8> {
         at = ends + 4;
     }
     file
+}
+
+/// A WebP with something on it all over, so that each part of its reader has work.
+fn detailed() -> Vec<u8> {
+    let points: Vec<u8> = (0..64_u32 * 48)
+        .flat_map(|n| {
+            let (x, y) = (n % 64, n / 64);
+            [x * 4, y * 5, (x * y) % 251, 255 - x * 3].map(|c| u8::try_from(c).unwrap_or(u8::MAX))
+        })
+        .collect();
+    let mut out = Vec::new();
+    let writes = image_webp::WebPEncoder::new(&mut out);
+    writes.encode(&points, 64, 48, image_webp::ColorType::Rgba8).expect("a picture");
+    out
 }
 
 /// PNG's own check.
