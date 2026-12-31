@@ -910,5 +910,8 @@ Asked by the lead, tried: without `21fad9e7e2` (reviewer B's fault) the short ni
 That line is in, and what is left for the join has a yes: `the-night-with-a-full-tray.patch` (`hunt/ai` `76cc685396`) on `dac002a1e4`. The
 night's files are then `b46cc7f579`'s and that one check, compared file by file; order 5, both nights green.
 
+**The joined tree's pictures** (`3903b9609f`), asked by the lead: read, 14 kinds, each from a joined piece. What is wrong, with its file, is in
+[critic-a-pictures](critic-a-pictures/README.md), with the scripts.
+
 Expected: nothing by name. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
