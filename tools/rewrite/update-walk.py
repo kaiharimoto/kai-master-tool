@@ -26,6 +26,7 @@ preview for this user, so it runs only on a machine made to be thrown away: NEUE
 """
 
 import argparse
+import faulthandler
 import hashlib
 import http.client
 import json
@@ -35,13 +36,14 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 from pathlib import Path
 
 import walk_pretends as pretends
 from walk_app import App, comes_back, fail, said
-from walk_press import Hand
+from walk_press import Hand, released
 from walk_systems import THIS, run
 
 # Longer than an update's script waits for a new version to be alive (`SERVER_SECONDS`), with two installers after it.
@@ -465,6 +467,55 @@ class Package:
         self.version = re.search(r"\d+\.\d+\.\d+", file.name)[0]
 
 
+# A whole walk takes five minutes. The app holds some 200 MB in it.
+LONGEST, MOST = 20 * 60, 3000
+
+
+def watched(app, to):
+    """Ends the walk where it stands still, or where the app takes the machine's memory, and says what was so: what the machine's own limit
+    ends leaves no word, and twice the machine itself was lost (runs 52918955371 and 53036534924)."""
+    began, most = time.monotonic(), 0
+
+    def looks():
+        nonlocal most
+        while True:
+            time.sleep(10)
+            held = 0
+            for pid in THIS.own(app):
+                try:
+                    held = max(held, round(THIS.holds(pid)[0]))
+                except (SystemExit, OSError, ValueError, TypeError, AttributeError):
+                    # It ended between the two questions.
+                    pass
+            if held > most + 100:
+                most = held
+                print(f"  the app holds {held} MB", flush=True)
+            if held > MOST:
+                ends(f"the app holds {held} MB")
+            if time.monotonic() - began > LONGEST:
+                ends(f"the walk stood still: it is not over after {LONGEST // 60} minutes")
+
+    def ends(why):
+        # From this thread nothing but the program's own end stops the walk.
+        threading.Timer(120, os._exit, (1,)).start()
+        print(f"FAILED: {why}\nWhere it stands:", flush=True)
+        faulthandler.dump_traceback(file=sys.stdout, all_threads=True)
+        try:
+            print(f"update.log: {app.reads('operator/update.log')[-2000:]}\n{app.log()[-3000:]}", flush=True)
+            if sys.platform == "win32":
+                print(run("tasklist", "/V", "/FO", "CSV", "/NH", fails=True).stdout, flush=True)
+            if to:
+                to.mkdir(parents=True, exist_ok=True)
+                released().HERE.shot(to / "stood-still.png")
+        except BaseException as also:
+            print(f"(and no more to show: {also})", flush=True)
+        for pid in THIS.own(app):
+            THIS.kills(pid)
+        os._exit(1)
+
+    threading.Thread(target=looks, daemon=True).start()
+
+
 def main():
     ask = argparse.ArgumentParser()
     for name in ("old", "new", "ends"):
@@ -490,6 +541,7 @@ def main():
 
     app = Installed("Rust", of["old"].version, "neue-rs-store.db", folder / "home", place)
     app.out = github
+    watched(app, given.data)
     try:
         app.process = app.start()
         app.pid = app.process.pid
