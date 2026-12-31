@@ -581,7 +581,7 @@ impl YourDesk {
         let a = *all.get(at)?;
         *self.asked.borrow_mut() = Some(key(a));
         let mut does: Vec<Node> = (all.len() > 1).then(|| pen.does(NEXT, "Another")).into_iter().collect();
-        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} of {}", at + 1, all.len()) };
+        let place = if all.len() == 1 { String::new() } else { format!(" \u{b7} {} left", all.len()) };
         let place = format!("{}{place}", a.deck_name);
         *self.drawn.borrow_mut() = Some((place.clone(), a.clone()));
         if let Some((parts, does)) = self.one(pen, name, (&place, a), std::mem::take(&mut does)) {
@@ -603,9 +603,15 @@ impl YourDesk {
         let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
         let all = Node::column(gap, Bias::START, dialog::question(pen.kit, name, a));
         let waits = self.told.is_none();
-        let said = if self.told == Some(true) { "You said yes." } else { "You said no." };
-        let over =
-            Node::column(0, Bias::START, vec![pen.words(said), pen.quiet("What came of it is said at the top.")]);
+        let said = a.question.as_ref().map(|q| {
+            let yes = dialog::yes(name, q);
+            dialog::roomy(pen.kit, name, q, if self.told == Some(true) { &yes } else { "You said no." })
+        });
+        let over = Node::column(
+            0,
+            Bias::START,
+            said.into_iter().chain([pen.quiet("What came of it is said at the top.")]).collect(),
+        );
         let field = pen.field(WHY, dialog::REASON, &self.why, "In your own words");
         let field =
             if waits { field } else { pen.kit.field_typed("", Some(dialog::REASON), "In your own words", None, None) };

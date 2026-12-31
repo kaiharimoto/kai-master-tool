@@ -747,7 +747,7 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
     opened(&mut window, &pocket);
     for words in [
         "Your yes or no",
-        "Lanterns \u{b7} 1 of 3",
+        "Lanterns \u{b7} 3 left",
         "The Harbour comes in",
         "It lost twice.",
         "Lost 3 of 3",
@@ -813,7 +813,7 @@ fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
     window.typed("Only the Harbour");
     held(&pocket.live).feed = Some(of(&[two.clone(), one]));
     settled(&mut window);
-    assert!(says(&window, "The Harbour comes in") && says(&window, "2 of 2") && !says(&window, "The Moth"));
+    assert!(says(&window, "The Harbour comes in") && says(&window, "2 left") && !says(&window, "The Moth"));
     held(&pocket.live).feed = Some(of(&[two]));
     settled(&mut window);
     assert!(says(&window, "needs no answer from you any more") && !says(&window, "The Moth"));
