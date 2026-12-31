@@ -163,24 +163,27 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 04:10 UTC
+## Where this stands, 31 December, 05:30 UTC
 
 **Yes**, each told to its builder and the lead:
 
-- On the line: a7c344a767, 146b0aa990, c1706216f7. r72a-decks 6df38011d1 (B1458).
-- hunt/pages, all of it to 5128d8118a but `7ad73a1464`. Asked for, and binding nobody: `every_picture.rs` should refuse `.skip(`, `.take(`, `.filter_map(` and
-  a `continue` over the shots as it does `.filter(`.
+- On the line, for the base before the week: a7c344a767, 146b0aa990, c1706216f7, 6df38011d1 (B1458), ea500abaa7 (B1459), 2029ab43cf (B1472, with its line of f1c8d71e8e).
+- usability/practice: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9 (alone), 381f167b4c, 73db8f366c. The rest of that branch is reviewer C's.
+- hunt/pages to 9657302655, but `7ad73a1464`. r72a-decks: 9a7809d7ff, 6712a28ed5.
+- r62-book: 1480c4dd45, 8254ffa2c4, 0bd9ac6607, ebb00c8fc9, 05f8f63417, 0fceac1b97, 0dea0c1cdb.
 - r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e: every clash. 133's two parts are in it and wait for rel-security's yes. Whole and green there:
   neue-core, neue-ai, neue-store, neue-net. **Not run there**: neue-app, neue-operator, neue-runs, neue-pages. What came after 4947e8ab3e is not read.
 
-**Read, no answer yet**, their tests on their way:
+**Not yet**, with its builder:
 
-- **usability/practice** 411082aa2b, 12042b57eb, 4a87f724fe, d5389b0fa9, and the guides in 381f167b4c. To settle: `nights/dialog.rs`, `waiting` asks the tray
-  about each write for each other one, so a night with many may draw slowly; it is being timed with 2, 25 and 100.
-- **r62-book** a8a117d94b..b7c937589a (IMPROVEMENTS 17, 23, 8, 19, 22). To settle: `chapter_past.rs` says that two devices' lists join, and a sync takes the newer
-  file whole; and a version the person took back in a review can be put back later by `restore_chapter` with nobody asked. Both by reading alone.
+- **r62-book** 9ba75f5836: a version the person took back can be put back by a later run with nobody asked, and two devices' lists do not join though it says so.
+  56d2c2fd76: a question with too many words is refused only after seconds, on the window's thread. `lab`, `guide-writer` and `ai-words` are red there; its builder
+  is asked whether that is the answers to be made anew and nothing else.
+- **r72a-decks** d585e54068 (B1462): a Stop as a cue ends can reach the next cue and end the match. A yes with that mended.
+- **hunt/platform** 303348e1b2, a sync's merge: the design is sound between new apps. Beside an older app the plays that newly lose something are to be told by their kind,
+  and played with Kotlin's own engine. 2137ec4a98 (B1475) reads right; its run is on its way.
 
-**Waiting**: r72a-decks' B1459 and B1460; hunt/platform's tests, then the design of a sync's merge before any code; r710a-sync after 4947e8ab3e.
+**Read by me and not run**: r72a-decks 3c8cf14c47 (B1460), which is reviewer B's.
 
 **Never run by me on these**: clippy, the parity lanes whole, Windows, a Mac, Android, a phone.
 
