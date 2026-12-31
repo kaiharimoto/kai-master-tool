@@ -1886,6 +1886,65 @@ fn a_draft_is_kept_after_a_word_of_ais_only_on_claudes_own_read_of_its_campaign(
     assert_eq!(h.ok(names::CREW, keep), "Decided.");
 }
 
+/// A call names what it decides, and one thing alone (B1517): with two it is refused before anything is read or decided, and with
+/// one it goes as it did.
+#[test]
+fn a_call_names_what_it_decides_and_one_thing_alone() {
+    let mut h = Seat::new();
+    h.write("ai/swarm/camp1/journal.jsonl", &row(1, "a", "KEPT"));
+    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    h.ai_says(1, "It is done.");
+    let before = stored(&h);
+    for op in ["keep", "undo", "hold"] {
+        let both = format!(r#"{{"op":"{op}","campaign":"camp1","conversation":"c1","n":1}}"#);
+        assert_eq!(h.no(names::CREW, &both), "name one: a campaign or a conversation");
+    }
+    assert!(
+        before == stored(&h) && h.read("operator/delivered.json").is_none(),
+        "nothing is read or decided"
+    );
+    assert_eq!(h.crew.told(), Vec::<String>::new());
+    assert_eq!(h.says.lock().expect("the log").len(), 0);
+
+    // With one name, or with the other left empty, each goes its own way.
+    let mut h = Seat::new();
+    h.write("ai/swarm/camp1/journal.jsonl", &row(1, "a", "KEPT"));
+    h.write("ai/swarm/camp1/drafts/a.json", &draft("a", ""));
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    assert_eq!(h.ok(names::CREW, r#"{"op":"keep","campaign":"camp1","conversation":" ","n":1}"#), "Decided.");
+    assert_eq!(h.ok(names::CREW, r#"{"op":"keep","campaign":"","conversation":"c1","n":1}"#), "Kept write 1 of c1.");
+    // What decides nothing takes a word it has no use for as it did.
+    let stop = r#"{"op":"stop","campaign":"camp1","conversation":"c1"}"#;
+    assert_eq!(h.no(names::CREW, stop), "No crew c1 is open in the app: nothing to stop.");
+}
+
+/// The app's log says of a call what that call does, and not what another word in it says.
+#[test]
+fn what_the_log_says_a_call_begins_is_what_it_does() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    for (name, input, says) in [
+        (
+            names::ACTION,
+            r#"{"action":"TOGGLE_KEYS","op":"stop","tool":"calculate"}"#,
+            "desk_action begins (TOGGLE_KEYS)",
+        ),
+        (
+            names::AI_TOOL,
+            r#"{"tool":"set_setting","input":{"key":"theme","value":"INK"},"op":"stop","action":"HELP"}"#,
+            "desk_ai_tool begins (set_setting)",
+        ),
+        (names::CREW, r#"{"op":"keep","n":1,"tool":"calculate","action":"HELP"}"#, "desk_crew begins (keep)"),
+    ] {
+        let _ = h.op(name, input);
+        let said = std::mem::take(&mut *h.says.lock().expect("the log"));
+        assert_eq!(said[0], format!("Claude at your desk: {says}"), "{input}");
+    }
+}
+
 #[test]
 fn a_decision_of_kais_that_waits_or_comes_meanwhile_is_not_reversed() {
     let mut h = Seat::new();
