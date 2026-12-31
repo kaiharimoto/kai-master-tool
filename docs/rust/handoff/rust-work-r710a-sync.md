@@ -56,26 +56,15 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 44 | **The kept answers, alone** | 0d213d2ea3 |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
-notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
+notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), which joins next. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
-**Waits for kai**: B477 (above). **Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
+**Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
 **Waits for its reader**: hunt/ai's `ad285024f6`. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
 Of the referee's steps, 5 (Kotlin's players go, in `.github/` too; the lead's) and 6 (the ladder's book) wait until kai's week has ended well.
 
-**kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
-a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
-
-| Name | What goes | Its commits |
-| --- | --- | --- |
-| `bar` | The word beside Ai's face in the bar that a report or a question waits | `106f6c8ef4` |
-| `prep` | The line at the top of an event's plan on a phone that leads to its odds. LATER 52, in the same commit, stays | `62413159ef` |
-| `amount` | 122, the amount a day at which a campaign stops, and what Claude is told of it | `12b6a9e9db` to `ac494e35dc` |
-| `crash` | The note that a crash keeps coming back (IMPROVEMENTS 24). What Claude reads of it stays, for others use it | of `8e3a480d43`, `626fbf5332` |
-| `judge` | The round's time on The day, and *Show the list alone* | `1ead73c422` and `cf4d9e1838` |
-| `day` | All of r78a's day on a phone, its order and Undo too, with what `judge` takes | those and the pick of `38db567d80` |
-
-Kept answers and pictures move with each: after the patch they are written again. `judge` and `day` are not both applied.
+**kai said yes to all 27 questions** (31 December, 15:58 UTC; `docs/harness/NEXT.md`), so nothing comes out of this tree and the patches that would have taken six pieces out are
+gone. B477 joins in the next round, whole.
 
 ## How the clashes were settled
 
@@ -146,7 +135,6 @@ Kept answers and pictures move with each: after the patch they are written again
 
 1. The pictures, in one commit, by usability/practice, and the picture tests after it.
 2. The lead starts `rust.yml` on this branch. hunt/pages' random runs and usability's walk play on it.
-3. Where a piece kai is asked about goes: its patch, then the kept answers and the pictures it moves, by *how they are written* below.
 
 **How the kept answers are written**, in the root, with nothing else changed: `touch fixtures/SWITCHED`; `cargo xtask parity`, then `--lane` with each lane it names and `--write`; then
 `NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages` with `--lib builder_asked` and with the tests `lab tools siding_asked shootout_asked world_asked decks_asked format_asked prep_asked present_asked
