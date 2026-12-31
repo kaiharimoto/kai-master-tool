@@ -3905,6 +3905,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    ("remote/real_lists.rs", "real_lists", "../neue-core/tests/real_lists.rs"),
     ("ai/check/disputed.rs", "disputed", "../neue-core/tests/disputed.rs"),
     ("ai/playbook/play_numbers.rs", "play_numbers", "../neue-core/tests/play_numbers.rs"),
 ];
