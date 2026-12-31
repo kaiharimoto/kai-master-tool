@@ -299,9 +299,9 @@ fn what_was_taken_back_is_not_read_back_nor_kept() {
     }
     let version = |of: &str, id: &str| format!(r#""{id}@5":{{"chapter":"{id}","at":5,"text":{of}}}"#);
     let kept = [version(&herons, "herons"), version(&lines, "lines")].join(",");
-    room.put("../chapters/d-1.json", &format!(r#"{{"version":1,"kept":{{{kept}}}}}"#));
+    room.put("../brain/d-1/chapters.json", &format!(r#"{{"version":1,"kept":{{{kept}}}}}"#));
     reviews.undo("s", 2, &Alone, 9).expect("undone");
-    let past = std::fs::read_to_string(room.path("../chapters/d-1.json")).expect("the versions");
+    let past = std::fs::read_to_string(room.path("../brain/d-1/chapters.json")).expect("the versions");
     assert!(!past.contains("herons") && past.contains("lines@5"), "{past}");
     // The person's own, word for word.
     room.put(path, &steps[2]);
