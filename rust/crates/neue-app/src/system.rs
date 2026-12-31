@@ -296,7 +296,11 @@ impl System for Desk {
             return Err("an update or a restart is already under way".to_string());
         }
         match self.launch.as_ref().map(|launch| launch.update(file)) {
-            Some(Ok(())) => return Ok(Installs::ByItself),
+            Some(Ok(())) => {
+                let name = file.file_name().unwrap_or_default().to_string_lossy();
+                crashes::event(&format!("closing for the person's own update: {name}"));
+                return Ok(Installs::ByItself);
+            }
             // By hand it may go all the same: the folder it is in may be another user's to write to.
             Some(Err(why)) => crashes::event(&format!("the update could not be put over this app by itself: {why}")),
             None => {}
