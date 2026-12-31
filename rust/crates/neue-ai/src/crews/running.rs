@@ -262,6 +262,8 @@ pub(super) struct Shared {
     pub claims_bell: Condvar,
     /// One question of the crews' at a time.
     asking: Mutex<()>,
+    /// The conversations whose run is over and whose last answer is still looked at.
+    pub settling: Mutex<BTreeSet<String>>,
     /// Each task's asking for an advisor, one at a time: by its conversation and its name.
     pub consulting: Mutex<BTreeMap<Asker, Arc<Mutex<()>>>>,
     pub tray: Tray,
@@ -568,6 +570,7 @@ impl Crews {
             claims_bell: Condvar::new(),
             asking: Mutex::default(),
             consulting: Mutex::default(),
+            settling: Mutex::default(),
             tray: Tray::default(),
             live: Mutex::default(),
             reopened: AtomicBool::new(false),

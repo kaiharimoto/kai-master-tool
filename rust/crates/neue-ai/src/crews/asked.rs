@@ -202,7 +202,12 @@ impl Crews {
     /// The conversation was stopped while the person was asked.
     pub fn root_spent(&self, conversation: &str, used: &Usage, on: &AiConnection, stop: &Stop) -> Result<(), Stopped> {
         self.answers(conversation);
-        self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
+        let used = priced(used, on);
+        if let Some(crew) = self.budgeted(conversation) {
+            return crew.root_spent(&used, stop);
+        }
+        self.settled_with(conversation, &used);
+        Ok(())
     }
 
     /// A model call of the root's that nobody took to its end, in the log of the crew the person started: also of one whose run is over,

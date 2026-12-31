@@ -91,7 +91,7 @@ fn called(at: usize, long: usize, (name, input): (&str, &str)) -> String {
 }
 
 /// A thread of the test's own.
-fn begun<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -> thread::JoinHandle<T> {
+pub fn begun<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -> thread::JoinHandle<T> {
     thread::Builder::new().name("a test's".into()).spawn(does).expect("a thread")
 }
 
