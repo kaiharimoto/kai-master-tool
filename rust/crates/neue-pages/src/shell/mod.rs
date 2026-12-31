@@ -308,7 +308,7 @@ impl Shell {
     }
 
     /// Whether what a hand moves now has the window's frames, and Material's ground holds still for it (`GroundRest`): a card
-    /// carried, a list run by a finger, a phone's dock on its way, zen's cards arranged.
+    /// carried, a list run by a finger, a phone's dock or the deck's size on its way, zen's cards arranged.
     pub fn moves_something(&self, app: &App) -> bool {
         app.builder.carry.is_some() || app.zen.held() || self.hands.runs() || app.desk.moving(&app.builder)
     }

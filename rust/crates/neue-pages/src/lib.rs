@@ -143,6 +143,7 @@ pub mod shot;
 pub mod showcase;
 pub mod siding_guide;
 pub mod site;
+pub mod sizing;
 pub mod slides;
 pub mod sound;
 pub mod start;

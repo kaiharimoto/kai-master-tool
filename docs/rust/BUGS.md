@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 66.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 65.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -90,7 +90,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1430** A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone
 - **B1453** In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at…
 - **B1454** (Rust alone) In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page
-- **B1460** (Rust alone) The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there
 - **B1462** (Rust alone) A seat of Ai against Ai is no task of a swarm
 
 *In tests, CI and tools*
@@ -1046,7 +1045,7 @@ These need odd input, or are only words.
 | B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Open in Kotlin alone, left there; mended in Rust. [More](bugs/B792.md) |
 | B1453 | In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at the table and can never be sided: in a best of three the match stops after game 1, and ending it is the way out. | `core/duel/lounge` `LoungeMatch.check`; `neue-core/src/duel/lounge/`, `neue-pages/src/lounge/host.rs` | Open in both. Read by reviewer C, not run. After the switch, with B176 |
 | B1454 | In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page. The Mapper's two rows of the phone were named the same way, as if they ran down. | The setup's dialog and the phone's Mapper | Open in Rust alone. Mended on rust-work/r67b-apps, for after the switch |
-| B1460 | The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there. | `neue-pages/src/`, `deck_zoom::approach`, which nothing calls | Open in Rust alone. By r72a-decks |
+| B1460 | The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there. | `neue-pages/src/`, `deck_zoom::approach`, which nothing called | Rust alone. Mended: `neue-pages/src/sizing.rs`. Test: `the_deck_glides_to_the_size_the_wheel_gave_it_and_rests` |
 | B1462 | A seat of Ai against Ai is no task of a swarm: it does not stand in the swarm's log nor in what `desk_runs` lists, takes no place in the lanes, and a swarm's *Stop* does not end it; the match's own does. The match is played the same, and a restart waits for it. | `neue-ai/src/crews/seat.rs`, `CrewSeat`, which nothing builds; `neue-pages/src/pages/duel/matches.rs` | Open in Rust alone. For after the switch, by r72a-decks |
 
 ## In tests, CI and tools
@@ -1070,6 +1069,7 @@ These need odd input, or are only words.
 | On Android, Neue offered itself for every file another app opens, not only for decks and webs (B608): the same as B547, and mended with it. | `AndroidManifest.xml` of both | In both, with B547: one filter by the name and one by the kinds a deck comes as, held by `neue-android/tests/wiring.rs` (release-prep/installs' reading, 31 December) |
 | When Ai asked something on its own page, World, while it worked there, its figure stayed where it was and nothing on the desktop said that it waited; Kotlin sends it to Thoughts and tells it (B1458). `Worlds::waiting` was written and tested, and nothing called it: [the list](handoff/uncalled.md). | `neue-pages/src/ai/in_world.rs` (`hear`); `ai_in_world.rs`, `a_question_is_told_on_the_page_once_and_again_to_whoever_comes_back_to_it` | 31 December, Rust alone |
 | Present kept each slide's picture for as long as its presentation was the same. A card's picture that came, was sharpened or was changed for another artwork since then did not show on it until the presentation was edited, or the app opened again (B1459). `Stands::forget` was to do it, and nothing called it. Kotlin draws the cards anew by itself. | `neue-pages/src/present/stand.rs` (`Worn`), `faces.rs` (`print`); `present_page.rs`, `a_slide_shows_the_picture_its_cards_have_now` | 31 December, Rust alone |
+| The wheel over the deck gave its cards their new size in one jump, where Kotlin's close on it in about a fifth of a second (B1460). `deck_zoom::approach` was held to Kotlin's by a lane, and nothing called it. | `neue-pages/src/sizing.rs`; `sizing.rs`, three tests | 31 December, Rust alone |
 | A test of a campaign with twenty drafts waited for its card to say nothing at all. Once the made-up models had brought nothing new often enough, the card says for good that a part rests, and the test never ended: seen on a Mac, where more of them had answered by then. A test's own fault (B1461). | `neue-ai/tests/swarm.rs`, `a_campaign_tells_of_twenty_drafts_held_for_the_person_and_goes_on` | 31 December |
 | A conversation deleted at the very moment its swarm was worked out for the panel stood in the list of those at work until the app was closed: whatever waits for a quiet moment (a restart, an update) would have waited for nobody (B1464). Found by a test that fell once on Windows. | `neue-ai/src/crews/running.rs`, `Hosting::tell`; `crews.rs`, `a_crew_deleted_as_it_is_worked_out_is_not_shown_again` | 31 December, Rust alone |
 | A name that comes from outside was held to the app's own spelling alone; it is now held to every spelling a disk may take for the same, and a folder of Ai's is taken in plain small letters only. A file that travelled by a name that no longer does stays where it is on every device, and is told as deleted by none (B1452). | `neue-core/src/backup/paths.rs`, `neue-pages/src/sync/items.rs` | 31 December, Rust. Kotlin's is left as it is, on purpose |
