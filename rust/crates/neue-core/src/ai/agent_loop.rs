@@ -222,6 +222,16 @@ impl<B: ModelBackend + ?Sized> ModelBackend for &mut B {
     ) -> ControlFlow<()> {
         (**self).turn(request, inbox, emit)
     }
+
+    fn turn_with(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        tools: &mut dyn ToolRunner,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        (**self).turn_with(request, inbox, tools, emit)
+    }
 }
 
 impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {

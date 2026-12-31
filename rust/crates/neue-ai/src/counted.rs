@@ -13,7 +13,7 @@
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use neue_core::ai::chat::Usage;
 use neue_core::ai::compaction;
 use neue_core::ai::providers::prices::{self, Price};
@@ -332,6 +332,10 @@ impl<M: ModelBackend> ModelBackend for Counted<'_, M> {
 
     fn takes_queue_mid_run(&self) -> bool {
         self.model.takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        self.model.held_to(spent);
     }
 
     fn turn(

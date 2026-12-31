@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, ToolRunner, TurnRequest};
@@ -516,7 +516,7 @@ impl ModelBackend for Timed {
         let (mut backend, ender) = self.model.open();
         self.clock.ender(Some(ender));
         if let Some(traces) = &self.traces {
-            backend = traces.borrow_mut().counts(backend);
+            backend = writing(traces).counts(backend);
         }
         let over = backend.turn(request, inbox, emit);
         self.clock.ender(None);
@@ -545,7 +545,12 @@ impl ModelBackend for Timed {
 /// How many calls a round of a seat's may hold, for one that goes round by itself.
 const CALLS_A_ROUND: usize = 4;
 
-type Tracing = Option<Rc<RefCell<Box<dyn Traces>>>>;
+/// Where a seat's runs are written down: asked for a moment at a time, by the match and by the thread its program works on.
+type Tracing = Option<Arc<Mutex<Box<dyn Traces>>>>;
+
+fn writing(traces: &Mutex<Box<dyn Traces>>) -> MutexGuard<'_, Box<dyn Traces>> {
+    traces.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A session at its seat, each cue under the clock and a run of its own in the traces.
 pub(crate) struct Seated {
@@ -557,13 +562,13 @@ pub(crate) struct Seated {
 impl MatchPlayer for Seated {
     fn cue(&mut self, text: &str, tools: &mut dyn ToolRunner) -> Result<CueResult, Cut> {
         if let Some(traces) = &self.traces {
-            traces.borrow_mut().begins();
+            writing(traces).begins();
         }
         self.clock.begins();
         let answered = self.player.cue(text, tools);
         self.clock.ends();
         if let Some(traces) = &self.traces {
-            traces.borrow_mut().ends(answered.is_err());
+            writing(traces).ends(answered.is_err());
         }
         answered
     }
@@ -610,13 +615,13 @@ fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
 /// A model's session at its seat, on the thread that asks it.
 pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seated, Learned) {
     let Seat { model, ask, session, keeps, traces, learned } = seat;
-    let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
+    let traces: Tracing = traces.map(|t| Arc::new(Mutex::new(t)));
     let calls = model.calls();
     let model = Box::new(Timed { model, clock: clock.clone(), traces: traces.clone(), calls });
     let mut player = AgentPlayer::new(model, ask, Rc::new(now), session);
     player.keep = Box::new(move |session| keeps(session));
     if let Some(traces) = traces.clone() {
-        player.trace = Box::new(move |event| traces.borrow_mut().hears(event));
+        player.trace = Box::new(move |event| writing(&traces).hears(event));
     }
     let over = clock.clone();
     player.cut = Box::new(move || over.cut());
