@@ -644,3 +644,21 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - It found one place about to go: *Paste* and *Add* on the wider phone were tapped 4 dp inside their upper edge. The words over them take three
   lines there too. Both are tapped in the middle now.
 - Walked in Chromium as both phones, with the page built from this tree: all of it held. Not walked in WebKit, which is not on this machine.
+
+# LATER 60: the Lounge's rooms through a crash (31 December). The form
+
+- **What is kept**: each room with a duel on, or between the games of a match, in a file of its own, `lounge/rooms/<room>.room`: the room (its
+  name, seats, score, who has watched), the names of who sits there, the match's decks, the duel's record as a replay has it, and whether its
+  result is written down. No token, no chat, nothing of Ai's talk. Sealed, with its key among the app's keys. A room without a duel is not kept.
+- **When**: after every change, by the writer that keeps the duel in play (`Saves`), away from the window: one at a time, the newest last. So a crash
+  loses the moves of the moment. A replay is kept before the room it came from is taken away.
+- **Whose**: this device's alone. `lounge/` is in no sync and no backup already. The copy made before the switch leaves the rooms out, the operator
+  opens none, and none is lent.
+- **Gone** with the duel: ended, put away, the room closed, the Lounge closed as a person closes it.
+- **At the next opening** of the Lounge, before anybody is let in: each room stands again, its players away and their seats held for fifteen
+  minutes. A friend's page knocks by itself; they type the passcode and come back to their seat by their token, which `members.json` knows by
+  its hash. The room's log says that the app was opened again and that the last moves may be missing. A seat whose guest is known no more is empty.
+- **Ai at a seat** moves again only once somebody of the room is back: nothing is spent on an empty room.
+- **Not taken up**: a room last written over twelve hours ago, or whose duel does not fold. Its duel goes among the replays, its result, if it had
+  ended, among the records, and the person is told. A file that does not read is left as it is, and that is said.
+- **The rules** are `neue-core`'s (`duel/lounge/room_kept.rs`), tested without a file; the files are `neue-pages/src/lounge/host/kept.rs`.
