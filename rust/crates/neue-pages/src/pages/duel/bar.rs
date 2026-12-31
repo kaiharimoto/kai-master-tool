@@ -16,7 +16,6 @@ use super::duels::{Drawer, Duels};
 use super::match_bar;
 use super::voice::{Phase, Voice};
 use crate::ai::hearing;
-use crate::builder::Form;
 use crate::lounge::client::Client;
 use crate::shell::{App, Menu, Row};
 
@@ -31,8 +30,6 @@ pub(super) const SPEAK: &str = "hold:duel:speak";
 pub(super) const LOG: &str = "duel:bar:log";
 pub(super) const FULL: &str = "duel:bar:full";
 
-/// How wide a phone lying down is that has its two rows in one, dp.
-const ONE_ROW: f32 = 720.0;
 /// A phone's two rows, dp: the actions, and the command line under them.
 pub(super) const PHONE_ROWS: (f32, f32) = (48.0, 44.0);
 
@@ -97,9 +94,6 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
                 .caption("Sit at the other seat")
                 .tip("Sit at the other seat", key(DeskAction::DuelSwap).as_deref());
             row.push(action(kit, &words, ActionStyle::default(), press));
-        }
-        if let Some(words) = duels.own_match_words().filter(|_| !phone && !crowded) {
-            row.push(super::table::line_of(kit, &words, false, true, 1));
         }
         if duels.networked() {
             let words = duels.who_is_there();
@@ -228,7 +222,7 @@ fn phone_log(kit: &Kit, duels: &Duels) -> Option<Node> {
 }
 
 /// `OwnDuelRows`: a phone's own rows under the window's bar; in a crowded window the second alone, what is typed or watched.
-pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>, width: i32) -> Vec<Node> {
+pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Node> {
     let phone = app.builder.form.phone();
     // In a window it stands on the bar's own margin.
     let side = kit.px(if phone { 12.0 } else { tokens().grid.margin as f32 });
@@ -245,18 +239,6 @@ pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>, width: i32) 
         // Log goes on a line of its own where larger letters leave it no room (B238); at another's table the words give way.
         let mut row = vec![Node::row(kit.px(8.0), Bias::CENTER, items(kit, app, duels, fit))];
         let own = duels.filter(|d| d.shown().is_some() && d.replay.is_none() && !d.networked());
-        // Lying down the height is the cards': one player's table has it all in one row, where that is wide enough. A table for two
-        // keeps its log beside it, which larger cards would leave no room.
-        let wide = width as f32 / kit.density >= ONE_ROW && kit.text_scale <= 1.0;
-        let lying = app.builder.form == (Form::Phone { tall: false });
-        if let Some(d) = own
-            .filter(|d| lying && wide && d.state().is_some_and(|s| s.solo) && match_bar::phone(kit, d, side).is_none())
-        {
-            let mut one = items(kit, app, duels, fit);
-            one.extend([command(kit, true).weighted(1.0, true), speak(kit, app, &d.voice, 36.0)]);
-            one.extend(phone_log(kit, d));
-            return vec![line(PHONE_ROWS.0, one)];
-        }
         row.extend(own.and_then(|d| phone_log(kit, d)));
         let flow = Node::flow(0, Along::Between, 0, row).with(Modifier::FillMaxWidth);
         rows.push(Node::stack((Bias::START, Bias::CENTER), vec![flow]).outside(vec![

@@ -1,7 +1,6 @@
 //! Ai on the slides: "Build with Ai" (`BuildWithAiDialog`), what the talk is to be before Ai fills it in, and "Restyle"
 //! (`RestyleDialog`), the look described and nothing but the look changed, with its way back when it is done.
 
-use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::present::ai::present_brief::{self, PresentBrief};
 use neue_core::present::ai::restyle_brief::{RestyleBrief, SUGGESTIONS};
@@ -120,7 +119,7 @@ impl Build {
         Some(PresentBrief {
             presentation_id: Some(p.id.clone()),
             deck_id: p.deck.as_ref().and_then(|deck| deck.deck_id.clone()),
-            deck_name: p.deck.as_ref().map(|deck| one_line::joined(&deck.name)).unwrap_or_default(),
+            deck_name: p.deck.as_ref().map(|deck| deck.name.clone()).unwrap_or_default(),
             style: p.style.clone(),
             length: self.length.to_string(),
             tone: self.tone.to_string(),

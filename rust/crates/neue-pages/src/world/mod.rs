@@ -1,7 +1,7 @@
 //! Ai World for the app's lifetime (`Worlds.kt`): the worlds in `world/<id>/` of the app's folder, the one open, and what a
 //! person watches there: the editor's text, the terminal as a run prints, the boards, the log. The page
 //! ([`crate::pages`]) draws it and presses it. What Ai does in a world comes in here too, by the methods that take who does
-//! it, once Ai is brought over (R6.7).
+//! it.
 //!
 //! A run goes on a thread of its own, one at a time, and what it prints comes back in order. A world or a desk that is there
 //! and cannot be read is left as it is, said, and never written over.
@@ -13,7 +13,6 @@ mod files;
 mod known;
 mod mount;
 mod opening;
-pub mod reading;
 mod runs;
 mod snapshot;
 mod talk;
@@ -251,8 +250,7 @@ impl Held for Worlds {
         let mut worlds = Worlds::new(app);
         // The library of effects is every world's, where the app reads it.
         worlds.mounts.extend(app.held::<Effects>().map(Effects::mount));
-        let read = reading::taken(app).unwrap_or_else(|| reading::read(&worlds.disk));
-        worlds.load(app, read);
+        worlds.load(app);
         worlds
     }
 }
@@ -344,10 +342,10 @@ impl Worlds {
     // ---- Loading, making and opening ----
 
     /// The worlds read from the folder, and the one open last opened when none is.
-    fn load(&mut self, app: &App, from: reading::Read) {
+    fn load(&mut self, app: &App) {
         let mut read = Vec::new();
-        for (id, kept) in from {
-            match kept {
+        for id in self.disk.worlds() {
+            match self.disk.world(&id) {
                 Kept::Read(w) => read.push(w),
                 Kept::None => {}
                 Kept::Unread => {
@@ -375,7 +373,7 @@ impl Worlds {
     /// A change the disk refused stays.
     pub fn reload(&mut self, app: &App) {
         let held: Vec<World> = self.list.iter().filter(|w| self.owed.contains(&w.id)).cloned().collect();
-        self.load(app, reading::read(&self.disk));
+        self.load(app);
         for w in held {
             if let Some(place) = self.list.iter_mut().find(|there| there.id == w.id) {
                 *place = w;

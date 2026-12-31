@@ -12,7 +12,7 @@ use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, RunBudget};
 use neue_core::ai::crew::{claim_scope, scope_targets};
 use neue_core::ai::tool_tiers::{self, ToolTier};
-use neue_core::ai::{ai_tools, crew_tools, question_tools};
+use neue_core::ai::{ai_tools, crew_tools};
 use neue_core::json::{Element, Object};
 
 fn changes(tiers: &[ToolTier]) -> bool {
@@ -61,9 +61,7 @@ fn the_worker_is_headless_and_every_write_it_holds_is_claimable() {
 fn scouts_and_advisors_only_look_and_no_helper_starts_agents() {
     let reads = |t: &String| ai_tools::read_only().contains(t);
     let scout = agent_role::scout();
-    // A question is held for the person, and changes nothing of theirs.
-    let asks = |t: &String| *t == question_tools::HOLD;
-    assert!(scout.tools.iter().all(|t| reads(t) || asks(t) || agent_role::TALK.contains(&t.as_str())));
+    assert!(scout.tools.iter().all(|t| reads(t) || agent_role::TALK.contains(&t.as_str())));
     assert!(agent_role::advisor().tools.iter().all(reads));
     assert!(!agent_role::advisor().tools.iter().any(|t| crew_tools::names().contains(t)));
     assert!(!crew_tools::names().iter().any(reads), "no helper holds the crew's tools");

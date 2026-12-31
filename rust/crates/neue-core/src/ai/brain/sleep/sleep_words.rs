@@ -7,7 +7,6 @@ use std::fmt::Write as _;
 
 use crate::ai::providers::prices;
 use crate::ai::take;
-use crate::ai::web::one_line;
 use crate::kotlin;
 
 use super::sleep::{
@@ -91,14 +90,14 @@ pub fn summary(r: &SleepRecord) -> String {
 pub fn op(op: &SleepOp) -> String {
     let ids = op.ids.iter().map(|id| raw(id)).collect::<Vec<_>>().join(", ");
     let why = &op.why;
-    let title = op.before.first().map_or_else(String::new, |p| one_line::joined(&p.title));
+    let title = op.before.first().map_or("", |p| p.title.as_str());
     match op.kind.as_str() {
         MERGE => {
             let who = if op.by == AI { "Ai: " } else { "" };
             let content = op.content.as_ref().map_or_else(String::new, |c| {
                 let body =
                     if kotlin::is_blank(&c.body) { String::new() } else { format!(" — {}", take(&c.body, 300)) };
-                format!("\nAs: {}{body}", one_line::joined(&c.title))
+                format!("\nAs: {}{body}", c.title)
             });
             format!("{who}One entry: {ids} — {why}{content}")
         }

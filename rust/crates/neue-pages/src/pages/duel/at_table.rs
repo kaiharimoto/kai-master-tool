@@ -145,12 +145,6 @@ impl Duels {
         session.is_some_and(|s| s.mode == MODE_DUEL && self.ai.session.as_ref() == Some(&s.id))
     }
 
-    /// Whether the conversation open is Ai's own of a duel for two at this table: written as Ai sees it, where the log says it as the player
-    /// across may read it.
-    pub(crate) fn its_own_words(&self, app: &App) -> bool {
-        self.talking(app) && self.game.as_ref().is_some_and(|g| !g.state.solo)
-    }
-
     /// The seat Ai takes the turns of (`aiRolls`), whoever plays it.
     pub(super) fn ais_turns(&self, app: &App) -> Option<i32> {
         let prefs = &app.settings().duel;

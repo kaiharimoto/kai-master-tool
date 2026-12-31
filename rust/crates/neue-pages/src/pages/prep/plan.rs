@@ -19,7 +19,7 @@ use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
-use super::{BODY, PLAIN, Sheet, WIDE, number};
+use super::{PLAIN, Sheet, number};
 use crate::parts;
 use crate::prep::{self, ALL_VERSIONS, Prep as Kept};
 use crate::rules;
@@ -40,9 +40,6 @@ const METHOD: &str = "prep:method:";
 const WEB: &str = "prep:field";
 const DECK: &str = "prep:deck";
 const REMOVE: &str = "prep:remove";
-/// Down to the odds and the rounds on a phone, which has them under the form, and where they stand.
-const DOWN: &str = "prep:down";
-const ODDS: &str = "prep:odds";
 
 const TIERS: [&str; 4] = ["1 \u{b7} Locals", "2 \u{b7} Regional", "3 \u{b7} YCS", "4 \u{b7} Worlds"];
 const METHODS: [(&str, &str); 3] =
@@ -112,7 +109,6 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         match name {
             WEB => app.menu = web_menu(app, drawn.under_choice(WEB)),
             DECK => app.menu = deck_menu(app, drawn.under_choice(DECK)),
-            DOWN => down(app, drawn),
             REMOVE => app.with(|prep: &mut Kept, app| {
                 let Some(id) = prep.active().map(|e| e.id.clone()) else { return };
                 prep.remove_event(app, &id);
@@ -121,14 +117,6 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         }
     }
     true
-}
-
-/// The page drawn up until the odds stand at its top, or as far as it goes.
-fn down(app: &mut App, drawn: &Drawn<'_>) {
-    let (Some(odds), Some(page)) = (drawn.placed.whole(ODDS), drawn.placed.whole(BODY)) else { return };
-    let Some((_, most)) = drawn.placed.scroll(BODY) else { return };
-    let to = app.scrolled(BODY) as f32 + odds[1] - page[1];
-    app.scrolls.insert(BODY.to_string(), to.clamp(0.0, most.max(0) as f32));
 }
 
 /// The web made the event's field, and its starred deck the event's (`chooseField`). That one is a copy of the person's own,
@@ -218,16 +206,7 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     let mut side = vec![odds_box(sheet, &odds)];
     side.extend(readings(sheet));
     side.extend([countdown(sheet), policy_box(sheet), ready(sheet)]);
-    let side = sheet.column(20.0, side).named(ODDS);
-    if !sheet.app.builder.form.phone() || width as f32 / sheet.kit.density >= WIDE {
-        return sheet.two(width, form(sheet), side);
-    }
-    // They stood two screens under the form, and nothing at its top said so (B182).
-    let words =
-        odds.interval.map_or_else(|| "Odds and rounds".to_string(), |i| format!("Odds {} and rounds", pct(i.point)));
-    let press = Press::new(DOWN).caption("Further down this page");
-    let down = sheet.kit.action(&words, PLAIN).pressing(press).outside(vec![sheet.kit.flush_start()]);
-    sheet.two(width, sheet.column(10.0, vec![down, form(sheet)]), side)
+    sheet.two(width, form(sheet), sheet.column(20.0, side))
 }
 
 fn form(sheet: &Sheet<'_>) -> Node {
@@ -286,10 +265,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
         sheet.head("Check-in", None),
         sheet.field(CHECK_IN, "Check-in", "Saturday 9:00, closes 9:45"),
         sheet.head("Notes", None),
-        parts::called(
-            parts::notes(kit, sheet.app, NOTES, notes, "The venue, the prize support, who you are going with."),
-            "Notes",
-        ),
+        parts::notes(kit, sheet.app, NOTES, notes, "The venue, the prize support, who you are going with."),
         Node::row(
             sheet.unit(3),
             Bias::CENTER,
@@ -431,7 +407,7 @@ pub(super) fn not_legal(app: &App, e: &PrepEvent, mine: &StoredDeck) -> Option<I
         return None;
     }
     let (validation, _) = checked(app, e, deck);
-    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, None);
+    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, None);
     items.into_iter().next().filter(|legal| !legal.ok)
 }
 
@@ -448,7 +424,7 @@ fn ready(sheet: &Sheet<'_>) -> Node {
     let deck = webs::deck_of(app, mine);
     let (validation, rules) = checked(app, e, deck);
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
     let mut items = prep::waiting(items, app.builder.unjudged_of(deck));
     let name = |id: neue_core::model::card::CardId| find(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());
     items.extend(prep_plan::coverage(&sheet.webs.coverage(app, mine), name));

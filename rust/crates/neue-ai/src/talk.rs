@@ -24,7 +24,6 @@ use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, 
 use neue_core::ai::cli::{self, CliWeb};
 use neue_core::ai::course::study_chunks::{self, RetryKind};
 use neue_core::ai::crew::crew_log::ROOT;
-use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::{crew_carry_on, study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
 use neue_core::ai::queued::Queued;
@@ -37,7 +36,6 @@ use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 
-use crate::counted::{Calls, Counted};
 use crate::crews::carry_on::Answered;
 use crate::crews::running::Crews;
 use crate::helper::Looking;
@@ -176,8 +174,6 @@ struct Shared {
     wake: Arc<dyn Fn() + Send + Sync>,
     inbox: Arc<dyn Inbox>,
     heard: Mutex<Heard>,
-    /// Its calls to the model. Locked after what was heard, never before it.
-    calls: Calls,
 }
 
 /// What was heard of a run so far: enough to settle it at any moment.
@@ -250,7 +246,6 @@ impl Talker {
             wake: begin.wake.clone(),
             inbox: begin.inbox.clone(),
             heard: Mutex::new(Heard { root: root.is_some(), ..Heard::new(begin.session.clone()) }),
-            calls: Calls::default(),
         });
         // As it was begun it is kept, so that the person's words are on the disk before anybody is asked.
         self.talks.save(&begin.session);
@@ -312,9 +307,6 @@ impl Talk {
             cut.then(|| {
                 heard.over = true;
                 heard.told.clear();
-                if self.shared.counts_left(&mut heard) {
-                    self.shared.talks.save(&heard.session);
-                }
                 if let Some(trace) = heard.trace.take() {
                     trace.end(true);
                 }
@@ -379,18 +371,6 @@ impl Heard {
 }
 
 impl Shared {
-    /// What the call under way used, or one whose use nobody took yet, put into the trace and into the conversation's own count; whether
-    /// there was any. Never twice: [`Calls`] hands it out once.
-    fn counts_left(&self, heard: &mut Heard) -> bool {
-        let Some(left) = self.calls.left() else { return false };
-        if let Some(trace) = &heard.trace {
-            trace.cut(left.clone());
-        }
-        let costed = heard.session.usage.cost_usd.is_some();
-        heard.session.usage = heard.session.usage.plus(&left.beside(costed));
-        true
-    }
-
     fn heard(&self) -> MutexGuard<'_, Heard> {
         self.heard.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -450,9 +430,7 @@ impl Shared {
             let answered = ChatTurn::new(Role::User, answered.collect(), 0);
             turns.push(answered);
         }
-        // One stopped before its first word is counted, and has nothing else to keep.
-        let counted = self.counts_left(heard);
-        if counted || !turns.is_empty() || !partial.is_empty() {
+        if !turns.is_empty() || !partial.is_empty() {
             heard.session.turns.extend(turns);
             self.commit(heard);
         }
@@ -698,13 +676,6 @@ pub fn offered(
     tool_tiers::offered(&open, prefs, Some(connection)).into_iter().cloned().collect()
 }
 
-/// The rounds the profile of `conversation`'s crew gives its root: for a run that counts them.
-fn of_its_profile(crews: Option<&Crews>, conversation: &str, profile: Option<&RunProfile>) -> Option<usize> {
-    let counted = |crews: &Crews| crews.budgeted(conversation).is_some_and(|crew| crew.limited().is_none());
-    let profile = profile.filter(|_| crews.is_some_and(counted))?;
-    Some(usize::try_from(profile.sanitised().root_rounds()).unwrap_or(0))
-}
-
 impl Running {
     fn all(self, begin: Begin) {
         // Whether it was stopped is known by its end: nothing is told after a stop.
@@ -748,11 +719,13 @@ impl Running {
             // Working time on its crew's clock.
             crews.root_busy(&session.id);
         }
-        let rounds = of_its_profile(crews.as_ref(), &session.id, profile.as_ref()).or(rounds);
+        // Its profile's rounds are for a run that counts them.
+        let counted = |crews: &Crews| crews.budgeted(&session.id).is_some_and(|crew| crew.limited().is_none());
+        let counted = profile.as_ref().filter(|_| crews.as_ref().is_some_and(counted));
+        let rounds = counted.map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
         if budget > 0 {
-            let mut model = self.counted(&mut *model, (crews.as_ref(), &session.id, &connection));
-            self.summarised(&connection, &mut model, &*desk, &tools, budget, None)?;
+            self.summarised(&connection, &mut *model, &*desk, &tools, budget, None)?;
         }
         // Set once: the same advisor on every later request of the conversation.
         let answered = session.turns.iter().any(|t| t.role == Role::Assistant);
@@ -814,8 +787,7 @@ impl Running {
             })),
             ..AgentLoop::default()
         };
-        let mut counted = self.counted(&mut *model, (crews.as_ref(), &session.id, &connection));
-        let mut model = Unstopped { model: &mut counted, shared: &self.shared };
+        let mut model = Unstopped { model: &mut *model, shared: &self.shared };
         let root = (crews.as_ref(), session.id.as_str(), &connection);
         let mut emit = |event| self.root_event(root, event);
         if words_only {
@@ -826,25 +798,6 @@ impl Running {
             return agent.run(&mut model, &mut runner, &request, &mut emit);
         }
         agent.run(&mut model, &mut *runner, &request, &mut emit)
-    }
-
-    /// `model`, its calls counted for the crew it is the root of though the run is stopped under them.
-    fn counted<'a>(
-        &'a self,
-        model: &'a mut dyn ModelBackend,
-        (crews, session, connection): (Option<&'a Crews>, &'a str, &'a AiConnection),
-    ) -> Counted<'a, &'a mut dyn ModelBackend> {
-        let counted = Counted::new(model, connection, self.shared.traces.clock(), self.shared.calls.clone());
-        let counted = counted.telling(|| {
-            // Stopped, it is counted already.
-            let _ = self.shared.on(|shared, heard| {
-                if shared.counts_left(heard) {
-                    shared.commit(heard);
-                }
-            });
-        });
-        let Some(crews) = crews else { return counted };
-        counted.for_a_crew(move |used, words| crews.root_cut(session, used, words))
     }
 
     /// An event of a conversation's own run, with what its crew hears of it.
@@ -864,13 +817,7 @@ impl Running {
             AgentEvent::Round { usage, .. } => spent = Some(usage.clone()),
             _ => {}
         }
-        if self.shared.event(event).is_break() {
-            // Stopped in the moment it was answered: it is paid for all the same.
-            if let Some(spent) = spent {
-                crews.root_cut(session, &crate::crews::running::priced(&spent, connection), "");
-            }
-            return ControlFlow::Break(());
-        }
+        self.shared.event(event)?;
         // It spends from its crew's budget, read before its next tool: here, never on a thread of its own.
         match spent.map(|spent| crews.root_spent(session, &spent, connection, &self.stop)) {
             Some(Err(_)) => ControlFlow::Break(()),
@@ -888,7 +835,7 @@ impl Running {
     }
 
     fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {
-        let trace = self.shared.traces.begin(mode, session, connection).of(&self.shared.calls);
+        let trace = self.shared.traces.begin(mode, session, connection);
         self.shared.on(|_, heard| heard.trace = Some(trace))
     }
 
@@ -899,10 +846,7 @@ impl Running {
             None
         } else {
             let from = usize::try_from(session.summarized).unwrap_or(0);
-            {
-                let mut model = self.counted(&mut *model, (None, &session.id, &connection));
-                self.summary(&session, &connection, &mut model, (from, session.turns.len()), None, false)?
-            }
+            self.summary(&session, &connection, &mut *model, (from, session.turns.len()), None, false)?
         };
         self.shared.on(|_, heard| heard.told.push_back(Told::Summed(summary)))
     }
@@ -916,8 +860,14 @@ impl Running {
                 .shared
                 .tell(AgentEvent::Notice(format!("{provider} keeps its own history and compacts it itself.")));
         }
-        let mut model = self.counted(&mut *model, (None, &session.id, &connection));
-        self.summarised(&connection, &mut model, &*desk, &tools, window(&connection), Some(focus.unwrap_or_default()))?;
+        self.summarised(
+            &connection,
+            &mut *model,
+            &*desk,
+            &tools,
+            window(&connection),
+            Some(focus.unwrap_or_default()),
+        )?;
         let summarised = self.shared.heard().session.summarized;
         self.shared.tell(AgentEvent::Notice(if summarised > session.summarized {
             format!("The start of the conversation was summarised: {summarised} messages in a few paragraphs.")
@@ -1001,12 +951,8 @@ impl Running {
             request.effort = "low".to_string();
             // A run of its own in the traces: a summary costs time and tokens too.
             self.traced("compact", &session.id, connection)?;
-            let (mut said, mut spent) = (String::new(), None::<Usage>);
-            let mut over = model.turn(&request, None, &mut |event| {
-                // Told of before its answer, it is this one's to count, stopped in the same moment or not.
-                if let BackendEvent::Spent(usage) | BackendEvent::Lost { usage: Some(usage), .. } = &event {
-                    spent = Some(spent.take().unwrap_or_default().plus(usage));
-                }
+            let (mut said, mut spent) = (String::new(), None);
+            model.turn(&request, None, &mut |event| {
                 self.shared.on(|shared, heard| {
                     if let Some(trace) = &heard.trace {
                         trace.turn_event(&event);
@@ -1015,9 +961,6 @@ impl Running {
                     let usage = match event {
                         BackendEvent::Finished { turn, usage, text, .. } => {
                             said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
-                            if let Some(usage) = &usage {
-                                spent = Some(spent.take().unwrap_or_default().plus(usage));
-                            }
                             usage
                         }
                         BackendEvent::Spent(usage) => Some(usage),
@@ -1025,26 +968,18 @@ impl Running {
                         _ => None,
                     };
                     if let Some(usage) = usage {
-                        heard.session.usage =
-                            heard.session.usage.plus(&prices::beside(usage, &heard.session.usage, connection));
+                        spent = Some(usage.clone());
+                        heard.session.usage = heard.session.usage.plus(&priced(usage, &heard.session, connection));
                         shared.commit(heard);
                     }
                 })
-            });
-            if over.is_continue() {
-                over = self.shared.on(|_, heard| {
-                    if let Some(trace) = heard.trace.take() {
-                        trace.end(false);
-                    }
-                });
-            }
-            let spent = spent.filter(|_| root).zip(self.shared.crews.as_ref());
-            if over.is_break() {
-                if let Some((spent, crews)) = spent {
-                    crews.root_cut(&session.id, &crate::crews::running::priced(&spent, connection), "");
+            })?;
+            self.shared.on(|_, heard| {
+                if let Some(trace) = heard.trace.take() {
+                    trace.end(false);
                 }
-                return over.map_continue(|()| None);
-            }
+            })?;
+            let spent = spent.filter(|_| root).zip(self.shared.crews.as_ref());
             if let Some(Err(_)) =
                 spent.map(|(spent, crews)| crews.root_spent(&session.id, &spent, connection, &self.stop))
             {
@@ -1091,4 +1026,13 @@ impl ModelBackend for Unstopped<'_> {
         }
         self.model.turn(request, inbox, emit)
     }
+}
+
+/// What a summary spent, priced when the conversation's own rounds are: unpriced beside them it would count as nothing.
+fn priced(mut usage: Usage, session: &AiSession, connection: &AiConnection) -> Usage {
+    if usage.cost_usd.is_none() && session.usage.cost_usd.is_some() {
+        let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
+        usage.cost_usd = price.map(|p| prices::cost(p, &usage));
+    }
+    usage
 }

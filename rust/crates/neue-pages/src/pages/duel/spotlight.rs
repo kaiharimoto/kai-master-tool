@@ -196,12 +196,7 @@ impl Duels {
         }
         let pool = self.pool(app);
         let eyes = Eyes { seat: self.bottom, catalog: &pool, secret: g.header.seed };
-        // At a room's table it is this player's part, and the log is the host's to read.
-        let battle = if self.in_room() {
-            self.battle_owed(app)
-        } else {
-            DuelBattle::pending(g, &pool).filter(|b| b.attack.seat == self.bottom || g.state.solo)
-        };
+        let battle = DuelBattle::pending(g, &pool).filter(|b| b.attack.seat == self.bottom || g.state.solo);
         let view = spotlight::view(&st.text, st.cursor, &g.state, eyes, self.line_history(), MOST, battle.as_ref());
         let view = Rc::new(view.unwrap_or_else(|thrown| spotlight::View {
             label: spotlight::DO,

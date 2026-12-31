@@ -70,7 +70,7 @@ use crate::fingers::FingerPhase;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Command, Drawn, Field, Menu, More, Note, Page, PageId, Room, Row, WALL, keys};
 use crate::world::desk::STRIP_AFTER_MS;
-use crate::world::{Worlds, on_worlds, reading};
+use crate::world::{Worlds, on_worlds};
 use hands::{Hands, Place};
 use view::View;
 
@@ -142,9 +142,6 @@ const ASK_FIELD: &str = "world:field:ask";
 const CODE: &str = "world:field:code";
 const PROMPT: &str = "world:field:prompt";
 
-/// What stands on the page while its worlds are read from a slow disk.
-const READING: &str = "Reading your worlds\u{2026}";
-
 /// What the page is asked to open with to make a world.
 const ASK_NEW: &str = "new";
 /// Under this many dp the bar's words take less room (`narrow`).
@@ -158,8 +155,6 @@ const BREATH_STEP: i64 = 50;
 pub(super) struct World {
     /// It is the page on show.
     on: bool,
-    /// The worlds are still read, and what the page is asked to open with once they are; empty for nothing.
-    waits: Option<String>,
     /// How far the window's clock is ahead of the wall's.
     ahead: Option<i64>,
     /// The wall's clock when it was last looked at.
@@ -218,7 +213,6 @@ impl Default for World {
     fn default() -> Self {
         World {
             on: false,
-            waits: None,
             ahead: None,
             seen: 0,
             hands: Hands::default(),
@@ -440,14 +434,6 @@ impl World {
     /// The field that has the keys, the desktop's or a program's.
     fn written(&self) -> Option<&Writing> {
         self.writing.as_ref().or(self.effects.writing.as_ref())
-    }
-
-    /// Something is asked while the worlds are still read: a new one is made once they are, and nothing else is here to be asked of.
-    fn asked_early(&mut self, new: bool) -> Outcome {
-        if new {
-            self.waits = Some(ASK_NEW.into());
-        }
-        Outcome::default()
     }
 
     /// The page with the worlds beside it, then what follows from either.
@@ -954,10 +940,7 @@ impl Page for World {
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
-        let Some(worlds) = app.held::<Worlds>() else {
-            let words = if self.waits.is_some() { kit.label(READING, true) } else { Node::space() };
-            return Node::stack((Bias::CENTER, Bias::CENTER), vec![words]).with(Modifier::FillMaxSize);
-        };
+        let Some(worlds) = app.held::<Worlds>() else { return Node::space().with(Modifier::FillMaxSize) };
         let view = View { kit, app, page: self, worlds };
         let page = if app.builder.form.phone() { view.phone_page(room) } else { view.desk(room) };
         page.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)]).named(PAGE)
@@ -1034,9 +1017,6 @@ impl Page for World {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
-        if self.waits.is_some() {
-            return self.asked_early(name == BAR_NEW);
-        }
         self.effects.writing = None;
         if effects::owns(name) {
             self.with(app, |page, app, w| page.write(app, w, None));
@@ -1048,9 +1028,6 @@ impl Page for World {
     }
 
     fn menu(&mut self, app: &mut App, _drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
-        if self.waits.is_some() {
-            return Outcome::default();
-        }
         self.with(app, |page, app, w| {
             page.hands.cancel(w);
             let app_named = |prefix: &str| name.strip_prefix(prefix).and_then(AppRef::parse);
@@ -1086,9 +1063,6 @@ impl Page for World {
     }
 
     fn middle(&mut self, app: &mut App, name: &str) -> Outcome {
-        if self.waits.is_some() {
-            return Outcome::default();
-        }
         let did = self.with(app, |_, _, w| match name.strip_prefix(CELL) {
             Some(key) => {
                 w.desk.close(key);
@@ -1103,9 +1077,6 @@ impl Page for World {
         let Some(on) = on.filter(|on| (on.starts_with("world:") || effects::owns(on)) && *on != AVATAR) else {
             return Outcome::default();
         };
-        if self.waits.is_some() {
-            return Outcome::default();
-        }
         let phone = app.builder.form.phone();
         let window = drawn.placed.hit(WALL, at.0, at.1);
         self.with(app, |page, app, w| {
@@ -1125,11 +1096,6 @@ impl Page for World {
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
-        if self.waits.is_some() && reading::ready(app) {
-            let about = self.waits.take().filter(|about| !about.is_empty());
-            self.open(app, about.as_deref());
-            return Outcome::done();
-        }
         if app.held::<Worlds>().is_none() {
             return Outcome::default();
         }
@@ -1334,9 +1300,6 @@ impl Page for World {
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
-        if self.waits.is_some() {
-            return;
-        }
         self.with(app, |page, app, w| match what {
             Unwind::Focus => {
                 page.effects.writing = None;
@@ -1347,9 +1310,6 @@ impl Page for World {
     }
 
     fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
-        if self.waits.is_some() {
-            return self.asked_early(action == DeskAction::WorldNew);
-        }
         if action == DeskAction::WorldNew {
             new_world(app);
             return Outcome::done();
@@ -1371,10 +1331,6 @@ impl Page for World {
     fn open(&mut self, app: &mut App, about: Option<&str>) {
         self.on = true;
         (self.ahead, self.stepped) = (None, None);
-        if !reading::ready(app) {
-            self.waits = Some(about.unwrap_or_default().to_string());
-            return;
-        }
         self.with(app, |_, _, w| w.desk.avatar.shown = true);
         if about == Some(ASK_NEW) {
             new_world(app);
@@ -1382,10 +1338,6 @@ impl Page for World {
     }
 
     fn close(&mut self, app: &mut App) {
-        if self.waits.take().is_some() {
-            self.on = false;
-            return;
-        }
         self.with(app, |page, app, w| {
             if !page.writes(CODE) {
                 // What could not be saved as the keys left it is tried again.

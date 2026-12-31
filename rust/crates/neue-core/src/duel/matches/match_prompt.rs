@@ -6,7 +6,6 @@
 
 use crate::ai::rules::rules_primer;
 use crate::ai::tool_spec::{ToolSpec, schema};
-use crate::ai::web::one_line;
 use crate::duel::Thrown;
 use crate::duel::ai::brief;
 use crate::duel::log::DuelGame;
@@ -39,14 +38,13 @@ pub struct Playing<'a> {
 #[must_use]
 pub fn system(who: &Playing<'_>, rules: &MatchRules) -> String {
     let Playing { name, seat, seat_name, deck_name, guide, against } = *who;
-    let deck = if kotlin::is_blank(deck_name) { "your deck".to_string() } else { one_line::joined(deck_name) };
-    let seat_name = one_line::joined(seat_name);
+    let deck = if kotlin::is_blank(deck_name) { "your deck" } else { deck_name };
     let windows = windows(&rules.windows);
     let (moves, cap) = (rules.cue_moves, rules.turn_cap);
     let mut out = vec![
         match against {
             None => format!("You are {name}, playing one seat of a Yu-Gi-Oh! duel against another Ai: a separate session with its own deck that sees only its own seat, as you see only yours. A referee keeps the turn and cues each of you when it is your move. This is a match the person watches; they do not take part."),
-            Some(against) => format!("You are {name}, playing one seat of a Yu-Gi-Oh! duel against {against}, a person, at a table in the Lounge where friends play and watch from their browsers. You see only your own seat. The table cues you when it is your move; the person moves at their own pace, and you wait for them. Play to give them a real game."),
+            Some(against) => format!("You are {name}, playing one seat of a Yu-Gi-Oh! duel against {against}, a person, at a table in kai's Lounge where friends play and watch from their browsers. You see only your own seat. The table cues you when it is your move; the person moves at their own pace, and you wait for them. Play to give them a real game."),
         },
         String::new(),
         "## You".to_string(),

@@ -335,16 +335,6 @@ mod tests {
         let adopted = PoolCheck::Current { version: Some("147.20".into()), cards: 2, checked_at: at };
         assert_eq!(check(&connection, &MadeUp::new("147.20", 0), at).expect("asked"), adopted);
         assert_eq!(prefs::pool_record(&connection).expect("read").expect("kept").version.as_deref(), Some("147.20"));
-        assert_eq!(prefs::pool_record(&connection).expect("read").map(|is| (is.bytes, is.misc)), Some((9, true)));
-        // A pool that is gone is behind, whatever its record says and however new it was.
-        let gone =
-            PoolCheck::Behind { local: Some("147.20".into()), remote: "147.20".into(), cards: 0, checked_at: at };
-        connection.execute("DELETE FROM cardEntity", []).expect("gone");
-        connection.execute("UPDATE cardSyncState SET cardCount = 0", []).expect("gone");
-        assert_eq!(check(&connection, &MadeUp::new("147.20", 0), at).expect("asked"), gone);
-        assert!(matches!(run(&mut connection, &MadeUp::new("147.20", 2), at, false).0, SyncResult::Updated { .. }));
-        let unreachable = MadeUp { version: Err("no answer".into()), ..MadeUp::new("", 0) };
-        assert!(matches!(check(&connection, &unreachable, at), Ok(PoolCheck::Unreachable { cards: 2, .. })));
 
         // Without release data its version vouches for nothing.
         prefs::save_pool_record(&connection, &PoolRecord { version: Some("147.20".into()), bytes: 9, misc: false })

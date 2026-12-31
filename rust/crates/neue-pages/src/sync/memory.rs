@@ -8,8 +8,6 @@
 //! nothing. So it is where a library or a document was set aside that the agreement does not know of: the Kotlin app sets one aside
 //! and leaves the mark. That app keeps the same files and the same row by the same rule (`SyncMemory.kt`).
 
-use std::collections::HashSet;
-
 use neue_core::kotlin;
 use neue_core::kotlinx::Map;
 use neue_core::sync::own_place;
@@ -74,11 +72,8 @@ fn stored(root: &DataRoot) -> Result<Option<SyncState>, String> {
 
 /// The lines of what came, each that reads: one cut off in the middle is passed over.
 fn lines(root: &DataRoot) -> Result<Vec<Taken>, String> {
-    Ok(each(&held_text(root, TAKEN)?.unwrap_or_default()))
-}
-
-fn each(text: &str) -> Vec<Taken> {
-    text.lines().filter_map(|line| sync::decode(line).ok()).collect()
+    let text = held_text(root, TAKEN)?.unwrap_or_default();
+    Ok(text.lines().filter_map(|line| sync::decode(line).ok()).collect())
 }
 
 /// `lastSynced(dir)`: the versions this device and its place had last, by its files alone, what came in a sync that has not ended with
@@ -218,35 +213,8 @@ fn line(
 
 /// As the app opens, before the person can put anything back: of what was about to go as it ended, all that is not `here` any more did go,
 /// and that is written down. What is found there after this was made or put back since, whatever its sum and its time (B1285).
-/// Another program may hold the journal: then what is not here as the app opens comes back, to be looked at again ([`Unread::again`]).
-pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) -> bool) -> Option<Unread> {
-    if let Ok(lines) = lines(root) {
-        return looks(root, library, lines, here).and(None);
-    }
-    let known = on_disk(root)?.items.0.into_iter().map(|(path, _)| path);
-    Some(Unread { gone: known.filter(|path| !here(path)).collect() })
-}
-
-/// What was not here as the app opened, while the journal could not be read (B1425).
-#[derive(Debug)]
-pub(super) struct Unread {
-    gone: HashSet<String>,
-}
-
-impl Unread {
-    /// The journal looked at now, by what was here then. Whether it could be read.
-    pub fn again(&self, root: &DataRoot, library: &Database) -> bool {
-        let text = if root.is_none(TAKEN) { Some(Vec::new()) } else { root.read(TAKEN).ok() };
-        let Some(text) = text.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()) else { return false };
-        let _ = looks(root, library, each(&text), |path| !self.gone.contains(path));
-        true
-    }
-}
-
-fn looks(root: &DataRoot, library: &Database, lines: Vec<Taken>, here: impl Fn(&str) -> bool) -> Option<()> {
-    if lines.is_empty() {
-        return None;
-    }
+pub(super) fn began(root: &DataRoot, library: &Database, here: impl Fn(&str) -> bool) -> Option<()> {
+    let lines = lines(root).ok().filter(|lines| !lines.is_empty())?;
     let mark = prefs::get(library, ROW).ok()?.filter(|mark| !mark.is_empty())?;
     let mut state = on_disk(root)?;
     let over = (mark, state.last_sync);

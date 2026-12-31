@@ -84,15 +84,6 @@ fn seeds_for(share: f64, seeds: i32) -> i32 {
     crate::ai::double_to_int((f64::from(seeds) * share).round_ties_even()).max(1)
 }
 
-/// `seeds` shared out by the field's shares, each opponent at least one.
-#[must_use]
-pub(super) fn shared_out(opponents: &[Opponent], seeds: i32) -> Vec<i32> {
-    let share = |o: &Opponent| o.share.max(0.0);
-    let total: f64 = opponents.iter().map(share).sum();
-    let even = 1.0 / f64::from(i32::try_from(opponents.len()).unwrap_or(i32::MAX));
-    opponents.iter().map(|o| seeds_for(if total > 0.0 { share(o) / total } else { even }, seeds)).collect()
-}
-
 /// `plan(opponents, seeds, attempts, candidate)`: the seeds shared out by the field's shares, each opponent at least
 /// one.
 ///
@@ -103,7 +94,11 @@ pub fn plan(opponents: &[Opponent], seeds: i32, attempts: i32, candidate: &str) 
     if opponents.is_empty() {
         return Err("a series needs the field's decks");
     }
-    let counts = shared_out(opponents, seeds);
+    let share = |o: &Opponent| o.share.max(0.0);
+    let total: f64 = opponents.iter().map(share).sum();
+    let even = 1.0 / f64::from(i32::try_from(opponents.len()).unwrap_or(i32::MAX));
+    let counts: Vec<i32> =
+        opponents.iter().map(|o| seeds_for(if total > 0.0 { share(o) / total } else { even }, seeds)).collect();
     let mut deals = Vec::new();
     for (opponent, (n, base)) in counts.iter().zip((1_i64..).map(|i| SEED + 7_919 * i)).enumerate() {
         let of = match_series::seeds(*n, base);

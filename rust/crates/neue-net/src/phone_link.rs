@@ -249,7 +249,6 @@ fn approve(message: &mut RemoteMessage, approval: Approval) {
         RemoteMessage::SwarmRoute(m) => &mut m.approval,
         RemoteMessage::SwarmClass(m) => &mut m.approval,
         RemoteMessage::SwarmStart(m) => &mut m.approval,
-        RemoteMessage::Decide(m) => &mut m.approval,
     };
     *its = Some(approval);
 }

@@ -32,9 +32,8 @@ pub fn resolving(s: &DuelState, seat: i32, kind: Option<CueKind>) -> bool {
     kind == Some(CueKind::Resolve) && s.chain.last().is_some_and(|l| l.seat == seat)
 }
 
-/// `refusal(s, seat, kind, actions, fought)`: why these moves may not be made, each on the table the one before left; none
-/// where they may. `destroyed`: the monsters a battle still destroys though its attacker has left the field, and the table's own memory
-/// of the attack with it (B1069).
+/// `refusal(s, seat, kind, actions)`: why these moves may not be made, each on the table the one before left; none where
+/// they may.
 ///
 /// # Errors
 ///
@@ -44,11 +43,10 @@ pub fn refusal(
     seat: i32,
     kind: Option<CueKind>,
     actions: &[DuelAction],
-    destroyed: &[i32],
 ) -> Result<Option<String>, Thrown> {
     let mut state = s.clone();
     for a in actions {
-        let law = Law { s: &state, seat, resolving: resolving(&state, seat, kind), destroyed };
+        let law = Law { s: &state, seat, resolving: resolving(&state, seat, kind) };
         if let Some(why) = law.refusal(a) {
             return Ok(Some(why));
         }
@@ -64,7 +62,6 @@ struct Law<'a> {
     s: &'a DuelState,
     seat: i32,
     resolving: bool,
-    destroyed: &'a [i32],
 }
 
 impl Law<'_> {
@@ -87,8 +84,7 @@ impl Law<'_> {
         self.battle()
             && to.is_pile(PileKind::Gy)
             && monster
-            && (self.destroyed.contains(&uid)
-                || self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid)))
+            && self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid))
     }
 
     fn battle(&self) -> bool {

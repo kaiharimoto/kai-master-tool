@@ -1,7 +1,7 @@
 //! Words as they were last set, kept with their fonts: a page is laid out anew for every change of it, and nearly all of its words
 //! are what they were. Setting them is half of what laying a page out costs a slow processor.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -19,11 +19,7 @@ pub(crate) struct Set {
     pub width: i32,
     /// How tall they are.
     pub tall: i32,
-    pub ink: Ink,
 }
-
-/// How far what is drawn of some words reaches from where they are drawn from: asked of Skia once, however often they are laid out.
-pub(crate) type Ink = Rc<OnceCell<skia_safe::Rect>>;
 
 /// Everything that how words are set depends on. Where the caret stands and what is chosen are found in them afterwards.
 #[derive(PartialEq, Eq, Hash)]
@@ -212,7 +208,7 @@ mod tests {
         let foreign = words(&fonts, "Lantern \u{30fb}\u{30fb}\u{30fb}");
         let widened = Words { fonts: fonts.clone().widened(), ..foreign.clone() };
         let look = Look { medium: true, ..Look::default() };
-        let run = Words { spans: vec![Span { of: 0..20, look, ..Span::default() }], ..plain.clone() };
+        let run = Words { spans: vec![Span { of: 0..20, look, press: None }], ..plain.clone() };
         let line = drawn(&words(&fonts, "What"), Constraints::up_to(400, 200)).1;
         let narrow = |tall: i32| Constraints::up_to(150, tall);
         let pairs = [
@@ -266,22 +262,10 @@ mod tests {
         for i in 0..MOST * 3 {
             let sets = || {
                 stays += 1;
-                Set {
-                    paragraph: Rc::new(words(&fonts, "").paragraph()),
-                    laid: 0.0,
-                    width: 0,
-                    tall: 0,
-                    ink: Ink::default(),
-                }
+                Set { paragraph: Rc::new(words(&fonts, "").paragraph()), laid: 0.0, width: 0, tall: 0 }
             };
             fonts.sets().of(Key::of(&words(&fonts, "on the page"), within).expect("plain"), sets);
-            let gone = Set {
-                paragraph: Rc::new(words(&fonts, "").paragraph()),
-                laid: 0.0,
-                width: 0,
-                tall: 0,
-                ink: Ink::default(),
-            };
+            let gone = Set { paragraph: Rc::new(words(&fonts, "").paragraph()), laid: 0.0, width: 0, tall: 0 };
             fonts.sets().of(Key::of(&words(&fonts, &i.to_string()), within).expect("plain"), || gone);
             assert!(fonts.sets().held() <= MOST * 2);
         }

@@ -3,8 +3,8 @@
 //! cue's words and its own seat's tools, and nothing else. The task claims nothing, runs under no profile, and a match's crew
 //! is never kept as history, so a seat's reasoning reaches neither the other seat nor another device.
 
+use std::sync::Arc;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use neue_core::ai::agent_loop::ToolRunner;
@@ -76,17 +76,9 @@ impl MatchPlayer for CrewSeat {
         let Ok(stopped) = begins.recv() else {
             return failed(ran().err().unwrap_or_else(|| "the seat's task did not run".to_string()));
         };
-        // The crew's Stop may come as this cue ends by itself: it then ends nothing, and above all not the next one.
-        let plays = Arc::new(Mutex::new(true));
-        let (end, still) = (self.ends.clone(), plays.clone());
-        let also = stopped.also(move || {
-            let still = still.lock().unwrap_or_else(PoisonError::into_inner);
-            if *still {
-                end();
-            }
-        });
+        let end = self.ends.clone();
+        let also = stopped.also(move || end());
         let result = self.inner.cue(text, tools);
-        *plays.lock().unwrap_or_else(PoisonError::into_inner) = false;
         drop(also);
         if stopped.stopped() {
             return failed(ran().err().unwrap_or_else(|| "The check was stopped.".to_string()));

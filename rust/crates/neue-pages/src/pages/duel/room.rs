@@ -3,9 +3,6 @@
 //! app's own window: the host is a guest of the room too. With no seat it is watched: the table is drawn as it was sent, and
 //! every move is refused.
 
-use std::rc::Rc;
-
-use neue_core::duel::battle_sent::BattleSent;
 use neue_core::duel::lounge::lounge_wire::{AskAi, Enter, LoungeWire, Say, Table, TalkEntry};
 use neue_core::duel::net::duel_wire::{SetWindows, Wire};
 use neue_core::kotlin;
@@ -243,12 +240,7 @@ impl Duels {
         }
         match wire {
             Wire::Update(update) => {
-                let before = self.net.remote.as_ref().map(|g| Rc::clone(&g.state));
                 self.shown_by_the_host(update);
-                let now = self.net.remote.as_ref().map(|g| Rc::clone(&g.state));
-                let was = self.net.battle.take();
-                let pool = self.pool(app);
-                self.net.battle = now.and_then(|now| BattleSent::at(before.as_deref(), &now, was.as_ref(), &pool));
                 // The other player's to answer, never the asker's or a watcher's.
                 let seat = self.net.room.as_ref().and_then(|room| room.seat);
                 self.net.asked = self.net.asked.filter(|asker| seat.is_some_and(|seat| seat != *asker));

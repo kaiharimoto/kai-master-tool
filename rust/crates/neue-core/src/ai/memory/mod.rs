@@ -15,4 +15,3 @@ pub mod memory_scope;
 pub mod persona;
 pub mod profile_coverage;
 pub mod reflection;
-pub mod remembered;

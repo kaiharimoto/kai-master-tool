@@ -53,22 +53,6 @@ kotlinx_class! {
         "toPrint" => pub to_print: Option<String> = None,
         /// The shape's version.
         "version" => pub version: i32 = VERSION,
-        /// What the person has said no to about its cards. Kotlin knows no such field: it reads past it, and writes the proposal without it.
-        "beside" => pub beside: Option<Beside> = None,
-    }
-}
-
-kotlinx_class! {
-    /// The person's noes that a proposal's card shows beside it (`questions::cards`): nothing is refused for them.
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct Beside {
-        /// The questions they said no to, by their ids in the deck's tray.
-        "noes" => pub noes: Vec<String> = Vec::new(),
-        /// Ai's word on how this is another. Empty where it gave none, which is shown.
-        "unlike" => pub unlike: String = String::new(),
-        /// One of them is to this very change, and it was proposed all the same in answer to a turn of the person's. **No more than that**: what they
-        /// asked for in it code does not know, and the card does not say.
-        "inAnswer" => pub in_answer: bool = false,
     }
 }
 

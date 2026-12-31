@@ -9,7 +9,6 @@ use common::table::Table;
 use neue_core::ai::chat::{ChatTurn, ToolUse};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::DuelGame;
-use neue_pages::ai::hands;
 use neue_pages::ai::run::Told;
 use neue_pages::builder::Form;
 use neue_pages::tools::{Caller, Host};
@@ -222,32 +221,6 @@ fn ai_is_cued_only_once_the_person_has_moved() {
 }
 
 /// An answer under way as Undo is pressed is stopped, and its button asks for the move again, once.
-/// Its conversation at the table, opened in the panel, says whose words they are (LATER 56); another conversation says nothing of it.
-#[test]
-fn the_duel_s_own_conversation_says_that_it_is_ai_s() {
-    says_whose_words_they_are(seated("model"));
-    // As it opens on a phone, with its keyboard up.
-    says_whose_words_they_are(plays(bench::dealt(7, Form::Phone { tall: true }, (945, 2100), 2.625), "model"));
-}
-
-fn says_whose_words_they_are(mut t: Table) {
-    const OWN: &str = "Ai talks to itself here, and may name its hidden cards. The log at the table does not.";
-    let made = connected(&mut t.window.hands.app);
-    hands::set_open(&mut t.window.hands.app, true);
-    t.window.settled();
-    assert!(!t.window.says(OWN), "nothing was said yet");
-    end(&mut t);
-    until(&mut t, "it is cued", |_| begun(&made) == 1);
-    let said = made.0.borrow().begun[0].session.clone();
-    made.0.borrow_mut().tells.push_back(Told::Session(Box::new(said)));
-    until(&mut t, "it says whose words they are", |t| t.window.says(OWN));
-    made.0.borrow_mut().tells.push_back(Told::Over { problem: None, out_of_steps: false });
-    t.window.settled();
-    hands::new_chat(&mut t.window.hands.app);
-    t.window.settled();
-    assert!(!t.window.says(OWN), "{:?}", t.window.said());
-}
-
 #[test]
 fn an_answer_of_ai_s_under_way_ends_with_undo() {
     let mut t = seated("model");

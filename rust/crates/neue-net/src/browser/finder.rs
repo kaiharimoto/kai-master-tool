@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 /// `WebSurfaces.missing`'s words.
 pub const MISSING: &str =
-    "No Chrome, Edge or Chromium was found on this computer. Install one of them, then try again.";
+    "No Chrome, Edge or Chromium was found on this computer. Install one, or name yours in Settings.";
 
 /// `ChromeFinder.find(custom)`: the person's own choice alone, when there is one.
 pub fn find(custom: &str) -> Option<PathBuf> {

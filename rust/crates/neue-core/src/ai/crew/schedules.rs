@@ -62,12 +62,6 @@ pub fn owed(run: &AiSession) -> bool {
     run.turns.last().is_some_and(|t| t.by == BY)
 }
 
-/// Whether `run` is a scheduled run's conversation.
-#[must_use]
-pub fn is_run(run: &AiSession) -> bool {
-    run.turns.iter().any(|t| t.by == BY)
-}
-
 /// `Schedules.report(crew)`: what a scheduled run's swarm came to: its agent's report, or why it ended. None while it works, and
 /// while it stands as the app closed under it and may still go on: its report comes then.
 #[must_use]
@@ -312,6 +306,6 @@ pub fn card(s: &Schedule) -> String {
         out.push('\n');
     }
     out.push_str("Each run is a new conversation, while the app is open on that computer.\n");
-    out.push_str("It never goes past Settings \u{203a} Assistant \u{203a} Permissions as they are at each run. Pause or delete it in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Schedules.\n");
+    out.push_str("It never goes past Settings \u{203a} Ai as they are at each run. Pause or delete it in Settings \u{203a} Ai \u{203a} Schedules.\n");
     out + &line(BRIEF, &s.brief)
 }

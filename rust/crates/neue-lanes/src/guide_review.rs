@@ -211,7 +211,6 @@ fn queue(input: &Value) -> Value {
         app_version: "",
         review_deck: deck.as_ref(),
         sided: None,
-        ruled: None,
     };
     let ask = |i: &str, notes: Option<&BookNotes>| {
         let proofs = Proofs { review_notes: notes, ..Proofs::default() };

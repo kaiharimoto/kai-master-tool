@@ -38,7 +38,6 @@ pub fn rule_name(r: ConflictRule) -> &'static str {
         ConflictRule::Playbook => "PLAYBOOK",
         ConflictRule::Ledger => "LEDGER",
         ConflictRule::Schedules => "SCHEDULES",
-        ConflictRule::Rules => "RULES",
         ConflictRule::BrainMarks => "BRAIN_MARKS",
         ConflictRule::BrainArchive => "BRAIN_ARCHIVE",
         ConflictRule::Feedback => "FEEDBACK",
@@ -46,9 +45,6 @@ pub fn rule_name(r: ConflictRule) -> &'static str {
         ConflictRule::Shootout => "SHOOTOUT",
         ConflictRule::GuideBook => "GUIDE_BOOK",
         ConflictRule::GuideNotes => "GUIDE_NOTES",
-        ConflictRule::Questions => "QUESTIONS",
-        ConflictRule::Goals => "GOALS",
-        ConflictRule::Remembered => "REMEMBERED",
     }
 }
 

@@ -16,11 +16,11 @@ pub const ON_ITS_WAY: &str = "That is on its way: the table has not answered yet
 pub const MAY_BE_LOST: &str = " Your last move may not have reached it.";
 
 /// `Asked.LOST`: said once a line is back whose other end never heard what was asked last.
-pub const LOST: &str = "What you did last did not reach the host's computer. Do it again if you still mean to.";
+pub const LOST: &str = "What you did last did not reach kai's computer. Do it again if you still mean to.";
 
 /// `Asked.LOOK`: the same, where that end does not know what it had heard before.
 pub const LOOK: &str =
-    "What you did last may not have reached the host's computer. Look, and do it again if it is not there.";
+    "What you did last may not have reached kai's computer. Look, and do it again if it is not there.";
 
 /// `Asked`.
 #[derive(Debug, Clone, Default)]
@@ -32,8 +32,6 @@ pub struct Asked {
     waits: Vec<(i32, Vec<DuelAction>)>,
     /// The table a move was last asked to be taken back at, by its cursor.
     back_at: Option<i32>,
-    /// Which game that table was of: in the next, a log as long is another table.
-    game: Option<i32>,
     seen: Option<i32>,
     /// The line is another since the last thing was asked, and the host has not said yet what it had heard.
     back: bool,
@@ -85,9 +83,6 @@ impl Asked {
                 }
                 // A move taken back and another made leave the log as long as it was.
                 self.back_at = self.back_at.filter(|at| *at == u.cursor);
-                if std::mem::replace(&mut self.game, u.game) != u.game {
-                    self.back_at = None;
-                }
                 (self.seen, self.heard) = (Some(u.cursor), u.heard.map(|h| h.max(self.heard.unwrap_or(0))));
                 // A page opened anew counts on from what was heard of the one before it.
                 self.seq = self.seq.max(self.heard.unwrap_or(0));

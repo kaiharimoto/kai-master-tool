@@ -60,26 +60,3 @@ fn a_thread_that_breaks_down_is_said_in_a_note_and_the_app_carries_on() {
     assert_eq!(log.lock().unwrap().len(), 2);
     let _ = std::panic::take_hook();
 }
-
-/// What another thread has to say before there is a window waits for the first, and joins the note of the last crash, whose press stays.
-#[test]
-fn a_word_of_another_thread_waits_for_the_window_and_stands_beside_the_crash() {
-    let own = neue_host::background::Background::new();
-    own.says("It has closed 3 times.".to_string());
-    let (woke, woken) = std::sync::mpsc::channel();
-    let waker = neue_pages::shell::Waker::default();
-    waker.bind(move || _ = woke.send(()));
-    own.wakes(waker);
-    assert!(woken.try_recv().is_ok());
-    let dir = tempfile::tempdir().expect("a folder");
-    let root = Arc::new(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
-    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
-    host.app.notes.say(neue_host::crash::note("Neue\n\nboom"));
-    assert!(own.follow(&mut host.app) && !own.follow(&mut host.app));
-    let note = host.app.notes.said().expect("a note");
-    assert!(
-        note.words().contains("boom") && note.words().ends_with("It has closed 3 times.") && note.acts(),
-        "{}",
-        note.words()
-    );
-}

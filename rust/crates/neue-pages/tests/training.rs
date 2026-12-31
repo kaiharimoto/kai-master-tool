@@ -411,32 +411,6 @@ fn a_round_is_paused_between_two_steps_gone_on_with_and_ends_at_the_gate() {
     assert!(train(&w).join("rounds/1/checkpoint.pt").exists(), "the newest round's is kept");
 }
 
-/// Its switch turned off as it trains stops it as its own Stop does: it can be gone on with, and nothing begins meanwhile (LATER 58).
-#[test]
-fn switched_off_it_pauses_the_round() {
-    let made = Made::default();
-    made.0.slow.store(true, Ordering::SeqCst);
-    let mut w = on_switched(&made);
-    small(&mut w);
-    w.click("mapper:train:start");
-    until(&mut w, "its first steps", |w| training(w).curves.steps.len() == 2);
-    w.click("mapper:train:off");
-    rested(&mut w);
-    let kept = state(&w).expect("kept");
-    assert_eq!((kept.round, kept.phase.as_str(), kept.trained), (1, "training", true));
-    let log: Vec<(&str, &str)> = kept.log.iter().map(|n| (n.by.as_str(), n.what.as_str())).collect();
-    assert!(log.contains(&("person", "Paused the round")), "{log:?}");
-    assert!(training(&w).refusal(&w.hands.app).is_some_and(|why| why.starts_with("The trainer is off.")));
-    made.0.slow.store(false, Ordering::SeqCst);
-    w.click("mapper:train:on");
-    looked(&mut w);
-    w.click("mapper:train:start");
-    rested(&mut w);
-    let said = made.0.said.lock().expect("said").clone();
-    let trained: Vec<&String> = said.iter().filter(|s| s.starts_with("train")).collect();
-    assert!(trained.len() == 2 && trained[1].ends_with("resume true"), "{trained:?}");
-}
-
 /// A network that waited at the gate as the app closed is judged when the person asks, and nothing else is.
 /// The plan's workers map a round's hands and its gate, and what they write is the same with one of them, two or seven: the
 /// second round here is ordered by the first one's network, which each worker loads for itself.

@@ -26,7 +26,7 @@ pub(super) type Against = (String, String);
 pub(super) fn start(app: &mut App, mode: &str, intensity: TuneIntensity, against: Option<Against>) {
     let Some(id) = app.builder.deck_id.clone() else { return begins(app, mode, intensity, None, |_, _| String::new()) };
     let read = |path: &str| app.folder.as_ref().and_then(|root| on_disk(root, path).ok().flatten());
-    let deck = app.builder.named();
+    let deck = app.builder.name.clone();
     let brief = match mode {
         MODE_REFACTOR => refactor(&deck, read(&ai_memory::path(MemoryKind::Guide, Some(&id))).as_deref(), intensity),
         MODE_WRITE => {
@@ -72,7 +72,7 @@ pub(super) fn begins(
         super::setup::open(app, false);
         return;
     }
-    let deck = app.builder.named();
+    let deck = app.builder.name.clone();
     let Some(id) = app.builder.deck_id.clone() else {
         app.note("Save the deck first: Fine Tuning writes a guide to a saved deck");
         return;
@@ -177,7 +177,7 @@ fn complete(app: &mut App) {
         .map(|s| s.created_at);
     let report = app.with(|host: &mut Host, _| host.talk.report.take());
     review::ends(app, report.filter(|r| since.is_some_and(|since| r.at >= since)));
-    app.with(|ai: &mut AiState, app| ai.new_chat(app));
+    app.with(|ai: &mut AiState, _| ai.new_chat());
 }
 
 /// The answer that Finish asked for has come, or was stopped: the lesson ends. Whether it did.

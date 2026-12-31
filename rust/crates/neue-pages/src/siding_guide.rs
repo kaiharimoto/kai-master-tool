@@ -80,8 +80,7 @@ fn write(
 pub fn content(app: &App, me: &str, linked: bool) -> Option<GuideContent> {
     let webs = app.held::<Webs>()?;
     let (web, me) = (webs.library().web_of(Some(me)), webs.deck(me)?);
-    // One plan for each opponent: a second one that nobody sides by is not printed beside it.
-    let siding = webs.in_use(app, me).0;
+    let siding = webs::siding_of(app, me);
     let mut opponents = web.map(|web| webs.decks_of(web)).unwrap_or_default();
     if linked {
         let named = |deck: &&StoredDeck| siding.matchups.iter().any(|m| m.deck_id.as_ref() == Some(&deck.entry.id));

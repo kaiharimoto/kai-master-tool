@@ -589,7 +589,7 @@ pub extern "system" fn Java_rs_neue_preview_Rust_takes<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
-/// `Rust.picture(number, bytes, length, taken)`: a camera's picture, a JPEG, and when it was taken, in ns by its own clock.
+/// `Rust.picture(number, bytes, length)`: a camera's picture, a JPEG.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_picture<'local>(
     mut env: EnvUnowned<'local>,
@@ -597,13 +597,12 @@ pub extern "system" fn Java_rs_neue_preview_Rust_picture<'local>(
     number: i64,
     bytes: JByteArray<'local>,
     length: i32,
-    taken: i64,
 ) {
     env.with_env(|env| -> jni::errors::Result<()> {
         let mut read = vec![0i8; usize::try_from(length).unwrap_or_default()];
         bytes.get_region(env, 0, &mut read)?;
         if let Some((number, phone)) = numbered(number) {
-            phone.told(number, Told::Picture(read.into_iter().map(i8::cast_unsigned).collect(), taken));
+            phone.told(number, Told::Picture(read.into_iter().map(i8::cast_unsigned).collect()));
         }
         Ok(())
     })

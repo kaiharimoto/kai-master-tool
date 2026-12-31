@@ -12,14 +12,12 @@
 //! the field's effects ([`effects_plan`]), what is checked again and when ([`swarm_recheck`], [`check_backoff`]) and where
 //! it is kept ([`swarm_paths`]).
 //!
-//! The amount a day at which a campaign stops, where the person set one, is [`day_stop`]. Running a unit is R6.7's.
+//! Running a unit is R6.7's.
 
-pub mod brief;
 pub mod campaign;
 pub mod campaign_decisions;
 pub mod campaign_log;
 pub mod check_backoff;
-pub mod day_stop;
 pub mod effects_plan;
 pub mod failover;
 pub mod gap_board;

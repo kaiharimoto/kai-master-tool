@@ -1,8 +1,8 @@
 //! A deck's playbook as the person adds to it (`ai/AiLearn.kt`'s `keep`, `refs` and `words`): `<data>/ai/playbooks/<deck>.json`,
 //! with the same in words beside it. One this version cannot read is left as it is, and that is said.
 
-use neue_core::ai::playbook::playbook::{self, Check, Confidence, Kind, Play, Playbook};
-use neue_core::ai::playbook::playbook_edits::{self, Draft, Outcome};
+use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
+use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_search;
 use neue_core::kotlin;
 use neue_profile::DataRoot;
@@ -72,9 +72,6 @@ fn words(book: &Playbook, name: &str) -> String {
 pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft], prove: Option<&dyn Fn(&Play) -> Check>) -> String {
     let Some(book) = book(app, deck) else { return UNREADABLE.to_string() };
     let mut out = playbook_edits::add(&book, drafts, now(), true);
-    if let Some(prove) = prove {
-        proven_there(&mut out, deck, drafts, prove);
-    }
     if out.changed.is_empty() {
         return out.message();
     }
@@ -89,27 +86,6 @@ pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft], prove: Option<&dyn F
     match save(app, &out.book) {
         Ok(()) => out.message(),
         Err(why) => format!("The playbook could not be written: {why}"),
-    }
-}
-
-/// Drafts that are the very lines entries hold already, under other titles: the proof goes to those that have none.
-fn proven_there(out: &mut Outcome, deck: &str, drafts: &[Draft], prove: &dyn Fn(&Play) -> Check) {
-    for draft in drafts {
-        let own = playbook_edits::add(&Playbook::new(deck), std::slice::from_ref(draft), now(), true).book;
-        let Some(there) = own.entries.first().and_then(|play| {
-            playbook_edits::same_line(&out.book, play).filter(|e| !e.checked() && !out.changed.contains(&e.id)).cloned()
-        }) else {
-            continue;
-        };
-        let updated_at = (there.updated_at + 1).max(now());
-        let mut sources = there.sources.clone();
-        let more = own.entries.iter().flat_map(|play| &play.sources).filter(|s| !there.sources.contains(s));
-        sources.extend(more.cloned());
-        let proven =
-            Play { check: Some(prove(&there)), confidence: Confidence::Verified, updated_at, sources, ..there };
-        out.book = out.book.with(&proven);
-        out.said.insert(0, format!("The playbook has that line as {}: its proof is kept there.", proven.id));
-        out.changed.push(proven.id);
     }
 }
 
@@ -140,51 +116,4 @@ pub fn save_in(root: &DataRoot, book: &Playbook, name: &str) -> Result<(), Strin
     root.write(&file, text.as_bytes()).map_err(|why| why.to_string())?;
     let beside = format!("{}.md", file.trim_end_matches(".json"));
     root.write(&beside, words(book, name).as_bytes()).map_err(|why| why.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use neue_core::ai::playbook::playbook::{Source, Step, line_print};
-
-    /// A line the Mapper proved, taught where the playbook has it under another title: that entry is proven, and none is added.
-    #[test]
-    fn a_proof_goes_to_the_entry_that_has_the_line() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-        let app = crate::sync::app_in(&root);
-        let step = |card: &str| Step { card: card.into(), action: "Normal Summon".into(), result: String::new() };
-        let draft = |title: &str, source: &str| Draft {
-            kind: Some(Kind::Line),
-            title: Some(title.into()),
-            needs: Some(vec!["Paper Kite".into(), "Quiet Reed".into()]),
-            steps: Some(vec![step("Paper Kite"), step("Quiet Reed")]),
-            end_board: Some("Paper Kite on the field".into()),
-            sources: Some(vec![Source { ref_: source.into(), note: String::new() }]),
-            ..Draft::default()
-        };
-        keep(&app, "d", &[draft("The kite first", "ch. 1")], None);
-        let prove = |play: &Play| Check {
-            tool: "mapper".into(),
-            at: 1,
-            seed: None,
-            note: String::new(),
-            entry: line_print(play),
-            deck: String::new(),
-            library: String::new(),
-            first: None,
-            cards: Vec::new(),
-        };
-        let said = keep(&app, "d", &[draft("Mapped", "the Mapper, board 1")], Some(&prove));
-        let book = book(&app, "d").expect("it reads");
-        let [one] = book.entries.as_slice() else { panic!("{book:?}") };
-        assert!(
-            one.checked() && one.title == "The kite first" && said.starts_with("The playbook has that line as"),
-            "{said}"
-        );
-        assert_eq!(one.sources.iter().map(|s| s.ref_.as_str()).collect::<Vec<_>>(), ["ch. 1", "the Mapper, board 1"]);
-        // Proven already, it is left as it is, and it is said which entry has it.
-        let said = keep(&app, "d", &[draft("Mapped again", "the Mapper, board 2")], Some(&prove));
-        assert!(said.contains("is the very line") && self::book(&app, "d").expect("it reads") == book, "{said}");
-    }
 }

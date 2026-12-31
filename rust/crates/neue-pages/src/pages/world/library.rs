@@ -581,7 +581,7 @@ impl View<'_> {
             hit.ranges.iter().filter_map(|(from, to)| Some(*byte.get(*from)?..*byte.get(*to)?)).collect();
         found.sort_by_key(|of| of.start);
         if let Kind::Text(words) = &mut words.kind {
-            words.spans = found.into_iter().map(|of| Span { of, look, ..Span::default() }).collect();
+            words.spans = found.into_iter().map(|of| Span { of, look, press: None }).collect();
         }
         words
     }

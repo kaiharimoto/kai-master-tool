@@ -10,7 +10,6 @@ use neue_core::model::hsb;
 use neue_core::motion::zen_labels;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
-use neue_kit::part;
 use neue_kit::text::Words;
 use neue_kit::tokens::{TypeRole, tokens};
 use skia_safe::textlayout::TextAlign;
@@ -101,7 +100,7 @@ pub fn lettering(colour: Color) -> Color {
 /// `GroupSwatch`: a group's colour as a square `size` dp wide.
 pub fn swatch(kit: &Kit, colour: Color, size: f32) -> Node {
     let square = kit.px(size);
-    let fill = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let fill = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(colour);
         paint.set_anti_alias(true);
@@ -120,7 +119,7 @@ pub fn swatch_of(kit: &Kit, colour: Color, size: f32, chosen: bool) -> Node {
         return square;
     }
     let (ink, line) = (kit.colors.ink, 2.0 * kit.density);
-    let ring = Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let ring = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(ink);
         paint.set_anti_alias(true);
@@ -146,7 +145,7 @@ struct Strip {
 }
 
 /// A group's name on its tab: where its words are drawn from, the width they are laid out in, and how.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct Tab {
     at: (f32, f32),
     width: f32,
@@ -154,7 +153,7 @@ struct Tab {
 }
 
 /// One group's marks: its colour, the strips round its pieces, and its tab.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct Marks {
     colour: Color,
     strips: Vec<Strip>,
@@ -234,10 +233,10 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
         let seen = if o.alone.is_some_and(|alone| alone != key) { COVERED } else { 1.0 };
         groups.push(Marks { colour, strips, tab, seen });
     }
-    Some(Painter::made((frame, groups), |canvas, bounds, &(frame, ref groups)| {
+    Some(Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let (ox, oy) = (bounds.x as f32, bounds.y as f32);
         let (w, h) = (bounds.width as f32, bounds.height as f32);
-        for group in groups {
+        for group in &groups {
             // `saveLayer` over the grid and four frames round it, laid down whole.
             let layer =
                 skia_safe::Rect::from_xywh(ox - frame * 4.0, oy - frame * 4.0, w + frame * 8.0, h + frame * 8.0);
@@ -256,7 +255,7 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
             }
             canvas.restore_to_count(saved);
         }
-    }))
+    })))
 }
 
 /// `drawGroupLabel` as the builder draws it: `key`'s `name` on a tab `tab` high over the longest top edge of its pieces
@@ -381,9 +380,7 @@ pub(crate) fn afloat(kit: &Kit, f: Floating) -> Painter {
             names.push((id.clone(), colour, name_words(&kit, &tokens().types.label, &key.label, colour)));
         }
     }
-    let rests = Rc::clone(&f.zen);
-    let says = move || (rests.deep() > 0.0).then(part::another);
-    let draws = move |canvas: &skia_safe::Canvas, bounds: Rect, _: &Option<u64>| {
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let (zen, deep) = (&f.zen, f.zen.deep());
         if deep <= 0.0 {
             return;
@@ -443,15 +440,14 @@ pub(crate) fn afloat(kit: &Kit, f: Floating) -> Painter {
             paragraph.layout(tab.width);
             paragraph.paint(canvas, (ox + tab.at.0, oy + tab.at.1));
         }
-    };
-    Painter::tells(says, draws)
+    }))
 }
 
 /// A box of the page's own that is drawn while there is one (`ZenMarquee`): a line of ink a dp wide on its edge.
 pub(crate) fn boxed(kit: &Kit, of: impl Fn() -> Option<[f32; 4]> + 'static) -> Painter {
     let (ink, line) = (kit.colors.ink, kit.density.ceil());
-    let draws = move |canvas: &skia_safe::Canvas, at: Rect, of: &Option<[f32; 4]>| {
-        let Some([left, top, right, bottom]) = *of else { return };
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+        let Some([left, top, right, bottom]) = of() else { return };
         let (ox, oy, half) = (at.x as f32, at.y as f32, line / 2.0);
         let mut paint = Paint::default();
         paint.set_color(ink);
@@ -459,14 +455,13 @@ pub(crate) fn boxed(kit: &Kit, of: impl Fn() -> Option<[f32; 4]> + 'static) -> P
         paint.set_stroke_width(line);
         let edge = skia_safe::Rect::new(ox + left + half, oy + top + half, ox + right - half, oy + bottom - half);
         canvas.draw_rect(edge, &paint);
-    };
-    Painter::tells(of, draws)
+    }))
 }
 
 /// Where a card would land (`landingRing`): the section's edge ruled a dp wide, in ink, or quiet for the one the pool adds to.
 pub(crate) fn landing_ring(kit: &Kit, ink: bool) -> Painter {
     let (colour, line) = (if ink { kit.colors.ink } else { kit.colors.quiet }, kit.density.ceil());
-    Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
         let mut paint = Paint::default();
         paint.set_color(colour);
         paint.set_style(skia_safe::PaintStyle::Stroke);
@@ -485,7 +480,7 @@ pub(crate) fn landing_ring(kit: &Kit, ink: bool) -> Painter {
 /// The insertion edge (`DropBar`): ink on paper, read over any card's art.
 pub(crate) fn drop_bar(kit: &Kit) -> Painter {
     let (ink, paper) = (kit.colors.ink, kit.colors.paper);
-    Painter::still(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, at: Rect| {
         let (x, y, w, h) = (at.x as f32, at.y as f32, at.width as f32, at.height as f32);
         let mut paint = Paint::default();
         paint.set_anti_alias(true);

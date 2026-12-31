@@ -10,14 +10,11 @@ use common::mapper::{asked, asking, came, until};
 use common::table::{Table, header};
 use common::window::Window;
 use neue_core::ai::asked::Said;
-use neue_core::ai::compaction::RESULT_CAP;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::builder::Form;
-use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_pages::tools::Host;
-use neue_pages::webs::Webs;
 
 const MINE: &str = "deck-of-ai";
 const THEIRS: &str = "deck-of-the-person";
@@ -115,45 +112,6 @@ fn ai_moves_nothing_while_a_replay_is_open_over_the_table() {
     assert_eq!((t.pile(1, PileKind::Deck).len(), t.entries()), (deck, entries));
 }
 
-/// Notes too long for one answer would lose their middle in it, and there is no Undo for them: they are not written over, unless all of them
-/// stand in what is written (LATER 61).
-#[test]
-fn notes_too_long_to_be_told_whole_are_not_written_over() {
-    let mut w = table().window;
-    let written = |tool: &str, id: (&str, &str), notes: &str| {
-        (tool.to_string(), serde_json::json!({ id.0: id.1, "notes": notes }).to_string())
-    };
-    let web = w.hands.app.with(|webs: &mut Webs, app| webs.create(app, "Lanterns"));
-    w.hands.app.with(|prep: &mut Prep, app| prep.new_event(app));
-    let event = w.hands.app.held::<Prep>().expect("Prep").doc().events[0].id.clone();
-    for (tool, id) in [("set_web_notes", ("web_id", web.as_str())), ("set_event", ("event_id", event.as_str()))] {
-        let kept = |w: &Window| {
-            let app = &w.hands.app;
-            if tool == "set_event" {
-                return app.held::<Prep>().expect("Prep").doc().events[0].notes.clone();
-            }
-            app.held::<Webs>().expect("the webs").library().by_id(Some(&web)).expect("it").notes.clone()
-        };
-        let ask = |w: &mut Window, notes: &str| {
-            let (tool, input) = written(tool, id, notes);
-            asked(w, &tool, &input)
-        };
-        let short = "a lantern ".repeat(1_400);
-        assert!(!ask(&mut w, &short).0);
-        // As long as an answer holds: written over, and told whole.
-        let (refused, said) = ask(&mut w, "Short.");
-        assert!(!refused && said.contains(&short) && said.encode_utf16().count() <= RESULT_CAP, "{tool}");
-        let long = "a lantern ".repeat(1_700);
-        assert!(!ask(&mut w, &long).0);
-        let (refused, said) = ask(&mut w, "Short.");
-        assert!(refused && said.contains("17000 characters") && said.contains("Nothing was changed"), "{tool}: {said}");
-        assert_eq!(kept(&w), long, "{tool}");
-        let more = format!("{long}\nAnd one more.");
-        assert!(!ask(&mut w, &more).0, "{tool}: all of it stands");
-        assert_eq!(kept(&w), more);
-    }
-}
-
 #[test]
 fn a_change_is_proposed_on_a_number_or_on_a_judgment_said_to_be_one() {
     let mut w = Window::desk(PageId::Builder);
@@ -249,63 +207,4 @@ fn groups_sorted_anew_keep_the_order_the_person_gave_the_fitted_deck() {
     assert!(!refused, "{said}");
     let groups = &w.hands.app.builder.groups.groups;
     assert_eq!((groups.groups.len(), groups.fitted.as_slice()), (1, &[first][..]));
-}
-
-/// A chapter Ai wrote over is had again, from a file of its own beside the book; and a file of a later version is left as it is, and said.
-#[test]
-fn a_chapter_written_over_can_be_put_back() {
-    let mut w = Window::desk(PageId::Builder);
-    let id = w.kept()[0].entry.id.clone();
-    assert!(!asked(&mut w, "open_deck", &format!(r#"{{"deck_id":"{id}"}}"#)).0);
-    let text = |w: &Window, path: &str| fs::read_to_string(data(w, path)).unwrap_or_default();
-    let (book, past) = (format!("ai/guides/{id}.book.json"), format!("ai/chapters/{id}.json"));
-    let words =
-        |first: &str| format!(r#"{{"type":"text","text":"{first}, then lead with whatever they have not seen yet."}}"#);
-    let chapter =
-        format!(r#"{{"title":"High water","sections":[{{"title":"How","blocks":[{}]}}]}}"#, words("Hold the lantern"));
-    let (refused, said) =
-        asked(&mut w, "reader_guide", &format!(r#"{{"action":"write_chapter","chapter":{chapter}}}"#));
-    assert!(!refused, "{said}");
-    assert!(!data(&w, &past).exists(), "a first writing replaces nothing");
-    let mend = |with: &str| {
-        format!(r#"{{"action":"replace_block","id":"high-water","block":"high-water/how/1","with":{}}}"#, words(with))
-    };
-    let (refused, said) = asked(&mut w, "reader_guide", &mend("Throw the lantern away"));
-    assert!(!refused, "{said}");
-    assert!(text(&w, &book).contains("Throw the lantern away") && text(&w, &past).contains("Hold the lantern"));
-    let (_, read) = asked(&mut w, "reader_guide", r#"{"action":"read_chapter","id":"high-water"}"#);
-    let base = read.split(r#""base":""#).nth(1).and_then(|rest| rest.split('"').next()).expect("its base").to_string();
-    let back = format!(r#"{{"action":"restore_chapter","id":"high-water","version":1,"base":"{base}"}}"#);
-    let (refused, said) = asked(&mut w, "reader_guide", &back);
-    assert!(!refused && said.contains("Put back"), "{said}");
-    assert!(text(&w, &book).contains("Hold the lantern") && text(&w, &past).contains("Throw the lantern away"));
-    let later = r#"{"version":9,"kept":{}}"#;
-    put(&w, &past, later);
-    let (refused, said) = asked(&mut w, "reader_guide", &mend("Keep the lantern"));
-    assert!(!refused && said.contains("could not be kept beside it"), "{said}");
-    assert_eq!(text(&w, &past), later);
-}
-
-/// What comes after the hand is asked of in the same count, and said: how many cards are drawn and looked at.
-#[test]
-fn a_hand_is_asked_with_what_is_drawn_and_looked_at_after_it() {
-    let mut w = Window::desk(PageId::Builder);
-    let first = w.hands.app.builder.deck.main[0];
-    let name = w.hands.app.builder.cards.by_id(first).expect("a card").name.clone();
-    let odds = |w: &mut Window, more: &str, condition: &str| {
-        asked(w, "hand_odds", &format!(r#"{{"condition":"{condition}","turn":"first"{more}}}"#))
-    };
-    let (refused, said) = odds(&mut w, r#","draws":1,"look":3"#, &format!("seen({name})>=1 | look({name})>=1"));
-    assert!(!refused && said.contains("1 drawn after it, 3 looked at next:"), "{said}");
-    // Any of nine cards, however they came to be seen, is the chance of nine cards.
-    let share = |said: &str| {
-        let words = said.split("(5 cards): ").nth(1).expect("the odds").split('%').next().expect("a share");
-        words.parse::<f64>().expect("a number")
-    };
-    let deck = w.hands.app.builder.deck.main.clone();
-    let mine = deck.iter().filter(|id| w.hands.app.builder.cards.by_id(**id).is_some_and(|c| c.name == name)).count();
-    let none: f64 = (0..9).map(|n| ((deck.len() - mine - n) as f64) / ((deck.len() - n) as f64)).product();
-    assert!((share(&said) - (1.0 - none) * 100.0).abs() < 0.01, "{said}");
-    let (refused, said) = odds(&mut w, "", &format!("look({name})>=1"));
-    assert!(refused && said.contains("look does not say how many cards"), "{said}");
 }

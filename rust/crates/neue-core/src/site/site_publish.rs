@@ -78,7 +78,7 @@ pub fn repo_problem(repo: &str) -> Option<&'static str> {
     }
     let shape = Regex::new("[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}", false);
     let whole = shape.matches(repo) && !repo.ends_with("/.") && !repo.ends_with("/..");
-    (!whole).then_some("The repository is owner/name, like your-name/my-site.")
+    (!whole).then_some("The repository is owner/name, like kai/my-site.")
 }
 
 /// `SitePublish.repoOf(typed)`: a pasted address as its `owner/name`.
@@ -190,8 +190,7 @@ pub fn failure(status: i32, body: &str, state: &SiteState) -> String {
     let said = field(body, "message").unwrap_or_default();
     let its_words = if kotlin::is_blank(&said) { ".".to_string() } else { format!(": {said}") };
     match status {
-        401 => "GitHub refused the token: make a new one (Settings › Sharing & integrations › Published guide)."
-            .to_string(),
+        401 => "GitHub refused the token: make a new one (Settings › Your site).".to_string(),
         403 if kotlin::lowercase(&said).contains("rate limit") => {
             "GitHub's limit on calls was reached: try again in an hour.".to_string()
         }

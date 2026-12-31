@@ -20,7 +20,7 @@ use neue_kit::text::Raster;
 use super::asked::{self, Asked, Asks, Foot, Kept};
 use super::export::job;
 use super::form::{Choice, Form, Hold, Voice, Wide, Word};
-use super::{Start, export, reasons, said};
+use super::{Start, export, reasons};
 use crate::present::holder::Presentations;
 use crate::present::paint::faces::SlideFaces;
 use crate::present::paint::words::Setting;
@@ -81,7 +81,6 @@ fn check(p: &Presentation, live: Option<Arc<Live>>, intact: &dyn Fn(&str) -> boo
             findings.extend(type_check::findings(&type_check::measure(set, &show, i), i));
         }
     }
-    findings = findings.iter().map(|finding| said::said(p, finding)).collect();
     findings.sort_by_key(|finding| finding.slide.unwrap_or(-1));
     Ok(Found { findings, missing, live: now })
 }

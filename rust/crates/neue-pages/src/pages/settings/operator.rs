@@ -212,9 +212,9 @@ impl Sheet<'_> {
         let help = format!(
             "In Cloudflare, Networking \u{203a} Tunnels \u{203a} your tunnel \u{203a} Routes \u{203a} Add route \u{203a} \
              Published application: a subdomain such as desk, your domain, and the Service URL http://localhost:{port}. Type \
-             the whole name here: desk.example.com."
+             the whole name here: desk.labrynth.info."
         );
-        let field = self.forms.draw(kit, app, &HOSTNAME, "desk.example.com", true);
+        let field = self.forms.draw(kit, app, &HOSTNAME, "desk.labrynth.info", true);
         let field = field.outside(vec![Modifier::WidthIn(self.px(200.0), self.px(300.0))]);
         self.row("Hostname", &help, None, field);
         let help = format!(

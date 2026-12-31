@@ -40,10 +40,9 @@ fn link(t: &mut Table, seat: i32, uid: i32) {
 
 /// A phone lying down, where a Deck laid open is longer than the table: its rows turn.
 fn long_pile() -> Table {
-    let mut t = Table::new(Form::Phone { tall: false }, (1920, 1080), 3.0);
+    let mut t = Table::new(Form::Phone { tall: false }, (2400, 1080), 2.625);
     t.duels(|d, _| d.open_pile(0, PileKind::Deck));
     t.still();
-    assert!(t.window.has("duel:strip:later"), "more rows than are in sight");
     t
 }
 
@@ -928,60 +927,6 @@ fn a_battle_left_unapplied_is_said_as_its_phase_ends() {
                 if way.contains("ep") { 1 } else { 2 },
                 "{way}: its own step, and the next turn's opening"
             );
-        }
-    }
-}
-
-/// On a phone the word on the Deck's foot, and the one over the open Deck, are whole at every size of letters, and in the window: they
-/// read "S…", or nothing (B1403).
-#[test]
-fn a_phone_reads_shuffle_whole() {
-    let small = [
-        (true, (1080, 2400), 2.625),
-        (true, (945, 1680), 2.625),
-        (false, (2400, 985), 2.625),
-        (false, (1680, 945), 2.625),
-    ];
-    for (tall, size, density) in small {
-        for letters in [1.0, 1.3, 2.0] {
-            let mut t = Table::new(Form::Phone { tall }, size, density);
-            t.window.hands.app.font_scale = letters;
-            t.still();
-            t.duels(|d, _| d.open_pile(0, PileKind::Deck));
-            t.still();
-            let whole = |t: &Table, name: &str, words: &[&str]| {
-                let at = t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
-                let read = t.window.hands.page.readings().into_iter().find(|r| {
-                    words.contains(&&*r.value)
-                        && r.exact[0] >= at[0] - 1.0
-                        && r.exact[2] <= at[2] + 1.0
-                        && r.exact[1] < at[3]
-                        && r.exact[3] > at[1]
-                });
-                let read = read.unwrap_or_else(|| panic!("{size:?} x{letters}: no words in {name} at {at:?}"));
-                // At the size it is set, which a narrow place may keep under the letters asked for.
-                let kit = &t.window.hands.kit;
-                let set = kit.clone().with_text((read.exact[3] - read.exact[1]) / kit.density / 20.0);
-                let wide = set.width_of(&read.value, Role::Text) as f32;
-                assert!(
-                    read.exact[2] - read.exact[0] + 2.0 >= wide * 0.97,
-                    "{size:?} x{letters}: {} has {:?} of {wide}",
-                    read.value,
-                    read.exact
-                );
-                assert!(
-                    at[0] >= 0.0 && at[2] <= size.0 as f32 && at[3] <= size.1 as f32,
-                    "{size:?} x{letters}: {at:?}"
-                );
-            };
-            whole(&t, "duel:strip:shuffle", &["Shuffle and close", "Shuffle"]);
-            assert!(t.window.has("duel:strip:close"));
-            t.tap("duel:strip:close");
-            t.still();
-            whole(&t, "duel:shuffle", &["Shuffle"]);
-            let deck = t.pile(0, PileKind::Deck);
-            t.tap("duel:shuffle");
-            assert_ne!(t.pile(0, PileKind::Deck), deck);
         }
     }
 }

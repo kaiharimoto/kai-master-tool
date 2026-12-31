@@ -111,7 +111,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "effect-kinds",
         file: KINDS,
-        from: "lit(s, at, \"cannot be \")",
+        from: "lit(s, at, \"cannot be\")",
         to: "lit(s, at, \"cannot\")",
         what: "\"cannot be Special Summoned\" read as a card that Special Summons",
     },
@@ -226,8 +226,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "card-likeness",
         file: LIKENESS,
-        from: ".split('\"').skip(1).step_by(2)",
-        to: ".split('\"')",
+        from: "text.split('\"').skip(1).step_by(2)",
+        to: "text.split('\"')",
         what: "an archetype met in what a text does not say in quotation marks",
     },
     Mutant {

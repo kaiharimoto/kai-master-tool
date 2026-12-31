@@ -4,7 +4,6 @@
 use neue_pages_common as common;
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 
 use neue_core::ai::text::chat_markdown::{self, Block};
 use neue_core::model::card::CardId;
@@ -44,7 +43,6 @@ impl Desk {
             faces: &app.faces,
             corner: &|_| None,
             phone: false,
-            pictured: false,
         };
         measure(
             &sheet.blocks(blocks, width),
@@ -291,46 +289,30 @@ fn a_card_going_out_is_fainter_and_an_empty_zone_stands_where_a_card_would() {
     assert_eq!(presses(&placed).len(), 3);
 }
 
-/// The words read in the panel of the picture whose words `file` keeps, from the first of an answer's blocks to the last, and where
-/// each stands from the answer's own corner, in tenths of a pixel.
-fn studios(file: &Path, (left, top): (i64, i64), last: &str) -> Vec<(String, [i64; 4])> {
+/// The words the studio reads in the panel of the picture `name`, from the first of an answer's blocks to the last, and
+/// where each stands from the answer's own corner.
+fn studios(name: &str, (left, top): (f32, f32), last: &str) -> Vec<(String, [i64; 4])> {
+    let file = common::folder().join(format!("../ai/{name}.semantics.jsonl"));
+    let whole = |v: f64| (v * 10.0).round() as i64;
     let mut out = Vec::new();
-    for (property, words, at) in common::semantics_in_order(file) {
-        if property != "Text" || at[0] < left * 1_000 || at[1] < top * 1_000 || at[3] <= at[1] {
+    for line in std::fs::read_to_string(file).expect("the studio's words").lines() {
+        let node: serde_json::Value = serde_json::from_str(line).expect("a node");
+        let at: Vec<f64> =
+            node["bounds"].as_array().expect("bounds").iter().filter_map(serde_json::Value::as_f64).collect();
+        let Some(words) = node["props"]["Text"].as_str() else { continue };
+        if at[0] < f64::from(left) || at[1] < f64::from(top) || at[3] <= at[1] {
             continue;
         }
-        let from = [left, top, left, top];
+        let words = words.trim_start_matches('[').trim_end_matches(']').to_string();
         let done = words == last;
-        out.push((words, [0, 1, 2, 3].map(|i| (at[i] - from[i] * 1_000 + 50).div_euclid(100))));
+        let from = [f64::from(left), f64::from(top), f64::from(left), f64::from(top)];
+        out.push((words, [0, 1, 2, 3].map(|i| whole(at[i] - from[i]))));
         if done {
             return out;
         }
     }
-    panic!("{}: nothing says {last:?}", file.display());
+    panic!("{name}: nothing says {last:?}");
 }
-
-/// The same as the studio said it, kept apart from the picture: one written anew says whole pixels, and an answer is held to a tenth.
-fn studios_own(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/answers/{name}.jsonl"))
-}
-
-fn words_of(name: &str) -> PathBuf {
-    common::folder().join(format!("../ai/{name}.semantics.jsonl"))
-}
-
-/// B1432: a picture of Ai's the Rust app writes anew is read as Kotlin's is.
-#[test]
-fn a_picture_written_anew_is_read_as_the_studio_s_is() {
-    let dir = tempfile::tempdir().expect("a folder");
-    let (kept, anew) = (words_of("words"), dir.path().join("words.semantics.jsonl"));
-    std::fs::write(&anew, common::answers::said(&common::semantics_in_order(&kept))).expect("written");
-    let read = |file: &Path| studios(file, CORNER, LAST);
-    assert_eq!(read(&anew), read(&kept));
-}
-
-/// Where the panel's answers begin in a window of the studio's size, and the last words of the first of them.
-const CORNER: (i64, i64) = (1_448, 212);
-const LAST: &str = "The last words stand after the code.";
 
 #[test]
 #[cfg_attr(
@@ -338,9 +320,13 @@ const LAST: &str = "The last words stand after the code.";
     ignore = "measured against a picture drawn on Linux, whose letters another system draws otherwise"
 )]
 fn every_word_stands_where_the_studio_has_it() {
-    let width = 432;
+    // The panel's answers begin here in a window of the studio's size, and are this wide.
+    let (corner, width) = ((1_448.0, 212.0), 432);
     let desk = Desk::new();
-    for (name, last) in [("words", LAST), ("tables", "The last is too wide, so it reads a row at a time.")] {
+    for (name, last) in [
+        ("words", "The last words stand after the code."),
+        ("tables", "The last is too wide, so it reads a row at a time."),
+    ] {
         let talk = std::fs::read_to_string(common::folder().join(format!("../ai/{name}.talk.json"))).expect("the talk");
         let talk: serde_json::Value = serde_json::from_str(&talk).expect("json");
         let text = talk["session"]["turns"][1]["parts"][0]["text"].as_str().expect("an answer");
@@ -351,6 +337,6 @@ fn every_word_stands_where_the_studio_has_it() {
             .filter(|r| r.property == neue_kit::layout::Property::Text)
             .map(|r| (r.value, r.exact.map(|v| (f64::from(v) * 10.0).round() as i64)))
             .collect();
-        assert_eq!(ours, studios(&studios_own(name), CORNER, last), "{name}");
+        assert_eq!(ours, studios(name, corner, last), "{name}");
     }
 }

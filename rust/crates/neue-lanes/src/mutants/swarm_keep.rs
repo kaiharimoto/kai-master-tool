@@ -15,7 +15,6 @@ const PICK: &str = "crates/neue-core/src/ai/swarm/keep/keeper_pick.rs";
 const SIGNS: &str = "crates/neue-core/src/ai/swarm/keep/injection_signs.rs";
 const VERDICT: &str = "crates/neue-core/src/ai/swarm/keep/keeper_verdict.rs";
 const MATCHUP: &str = "crates/neue-core/src/ai/playbook/matchup_words.rs";
-const WORDINGS: &str = "crates/neue-core/src/ai/playbook/siding_words.rs";
 const SIDING: &str = "crates/neue-core/src/ai/siding_judge.rs";
 const UNIT: &str = "crates/neue-core/src/ai/swarm/keep/unit_job.rs";
 
@@ -122,8 +121,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: KEEP,
-        from: "play_numbers::judge(p, play(op.before.as_deref()).as_ref(),",
-        to: "play_numbers::judge(p, None,",
+        from: "if play(op.before.as_deref()).is_some_and(|was| text(&was) == words) {\n        return None;\n    }",
+        to: "",
         what: "a kept entry's old number asked for its proof again",
     },
     Mutant {
@@ -227,8 +226,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: MATCHUP,
-        from: "moves && !others(i) && !w[",
-        to: "moves || !others(i) && !w[",
+        from: "moves && !w[",
+        to: "moves || !w[",
         what: "an opponent's siding taken for a plan",
     },
     Mutant {
@@ -359,9 +358,9 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "swarm-keep",
-        file: WORDINGS,
-        from: "word.strip_prefix('x').or_else(|| word.strip_suffix('x')).unwrap_or(word)",
-        to: "word",
+        file: MATCHUP,
+        from: "n.strip_suffix('x').unwrap_or(n)",
+        to: "n",
         what: "a count written 3x taken for a word",
     },
     Mutant {

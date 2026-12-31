@@ -153,17 +153,6 @@ const HINT_LEAST: f32 = 40.0;
 const LARGE: f32 = 1.3;
 
 impl Kit {
-    /// Whether what `other` makes looks as what this one makes. The words that are being made at the caret are the page's, not the kit's.
-    pub fn is_as(&self, other: &Self) -> bool {
-        let Kit { fonts, colors, density, raster, touch, keyboard, text_scale, curved, making: _ } = self;
-        fonts.is_widened() == other.fonts.is_widened()
-            && colors == &other.colors
-            && density.to_bits() == other.density.to_bits()
-            && raster == &other.raster
-            && (*touch, *keyboard, *curved) == (other.touch, other.keyboard, other.curved)
-            && text_scale.to_bits() == other.text_scale.to_bits()
-    }
-
     /// The kit in a look, at a density, with Compose's raster settings for this system.
     pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
         Kit {
@@ -289,11 +278,6 @@ impl Kit {
             least: self.large().then_some(self.density),
             spans: Vec::new(),
         })
-    }
-
-    /// How large words in `role` are set, in pixels.
-    pub fn size_of(&self, role: Role) -> f32 {
-        role.of().size * self.sp(role)
     }
 
     /// Words with runs of them set another way or pressed (`AnnotatedString`), wrapping.

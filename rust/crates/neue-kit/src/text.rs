@@ -4,8 +4,8 @@
 use skia_safe::font::Edging;
 use skia_safe::font_style::{Slant, Weight, Width};
 use skia_safe::textlayout::{
-    Paragraph, ParagraphBuilder, ParagraphStyle, PlaceholderAlignment, PlaceholderStyle, RectHeightStyle,
-    RectWidthStyle, TextAlign, TextBaseline, TextDecoration, TextDirection, TextHeightBehavior, TextStyle,
+    Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, TextAlign, TextDecoration,
+    TextDirection, TextHeightBehavior, TextStyle,
 };
 use skia_safe::{Color, Font, FontHinting, FontStyle, Paint, PaintStyle};
 
@@ -183,7 +183,7 @@ pub struct Look {
 }
 
 /// A run of words within others: the bytes it holds, how it is set, and what a press on it does.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Span {
     /// The bytes of the text it holds.
     pub of: std::ops::Range<usize>,
@@ -191,16 +191,10 @@ pub struct Span {
     pub look: Look,
     /// What a press on it does, for a link.
     pub press: Option<Press>,
-    /// The room it keeps for something that stands in the line, in pixels across and down: it is [`HELD`] then, which is neither drawn nor
-    /// read, and the words' own children stand in these rooms, one each and in their order.
-    pub room: Option<[f32; 2]>,
 }
 
-/// What stands in the words for something that is held in a line of them (`appendInlineContent`): one sign, as Skia counts it.
-pub const HELD: &str = "\u{2022}";
-
 /// Words as the kit's text node holds them: what they say and how, laid out at whatever width a layout gives.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub struct Words {
     /// The fonts.
     pub fonts: Fonts,
@@ -453,28 +447,13 @@ impl Words {
         for span in &self.spans {
             let Some(words) = self.text.get(span.of.clone()).filter(|_| span.of.start >= at) else { continue };
             builder.add_text(&self.text[at..span.of.start]);
-            at = span.of.end;
-            if let Some([wide, tall]) = span.room {
-                let middle = PlaceholderAlignment::Middle;
-                builder.add_placeholder(&PlaceholderStyle::new(wide, tall, middle, TextBaseline::Alphabetic, 0.0));
-                continue;
-            }
             builder.push_style(&self.run(span.look));
             builder.add_text(words);
             builder.pop();
+            at = span.of.end;
         }
         builder.add_text(&self.text[at..]);
         builder.build()
-    }
-
-    /// What they say to who reads or hears them: all but the signs of what is held in them.
-    pub(crate) fn said(&self) -> String {
-        let (mut said, mut at) = (String::new(), 0);
-        for held in self.spans.iter().filter(|span| span.room.is_some()).map(|span| &span.of) {
-            said.push_str(self.text.get(at..held.start).unwrap_or_default());
-            at = held.end;
-        }
-        said + self.text.get(at..).unwrap_or_default()
     }
 
     /// Where each run that can be pressed stands in `paragraph`, a rectangle a line: left, top, right and bottom.
@@ -901,55 +880,6 @@ mod tests {
             assert_eq!((set(&own, "\u{436}").2, set(&persons, "\u{436}").2), (false, true));
             assert_eq!(set(&own, "\u{436}").1, set(&persons, "\u{436}").1, "a line is as tall");
         }
-    }
-
-    /// What is held in a line stands in the room kept for it, goes on to the next line with the words, and leaves no sign in what is said.
-    #[test]
-    fn what_is_held_among_words_has_its_room_in_the_line() {
-        use crate::layout::{Constraints, INFINITY, Kind, Modifier, Node, measure};
-        let fonts = Fonts::new().expect("the fonts");
-        let role = &tokens().types.text;
-        let text = format!("Willow and {HELD}Lantern");
-        let from = "Willow and ".len();
-        let words = |room: Option<[f32; 2]>| {
-            let of = from..from + HELD.len();
-            let mut node = Node::text(Words {
-                spans: vec![Span { of, room, ..Span::default() }],
-                fonts: fonts.clone(),
-                role: role.clone(),
-                colour: Color::BLACK,
-                density: 1.0,
-                raster: Raster::compose(),
-                text: text.clone(),
-                align: TextAlign::Left,
-                max_lines: None,
-                composing: None,
-                struck: false,
-                first: 0,
-                caret: None,
-                chosen: None,
-                field: false,
-                least: None,
-            });
-            node.children = vec![Node::space().with(Modifier::Width(13)).with(Modifier::Height(19))];
-            node
-        };
-        let within = |wide: i32| Constraints::up_to(wide, INFINITY);
-        let one = measure(&words(Some([17.0, 19.6])), within(400));
-        assert_eq!(one.text.as_deref(), Some("Willow and Lantern"));
-        let held = one.children[0].bounds;
-        assert_eq!((held.width, held.height), (13, 19));
-        assert!(held.x > 60 && held.x + 17 < one.bounds.width, "between the words: {held:?} in {:?}", one.bounds);
-        let wider = measure(&words(Some([37.0, 19.6])), within(400));
-        assert_eq!(wider.bounds.width, one.bounds.width + 20);
-        // Where there is no room after the words before it, it is on the line under them.
-        let two = measure(&words(Some([17.0, 19.6])), within(held.x + 10));
-        assert_eq!((two.children[0].bounds.x, two.bounds.height), (0, 2 * one.bounds.height));
-        // A sign with no room is a sign, and nothing stands in it.
-        let none = measure(&words(None), within(400));
-        assert!(none.children.is_empty() && none.text.is_some_and(|said| said.contains(HELD)));
-        let Kind::Text(own) = &words(Some([17.0, 19.6])).kind else { panic!("words") };
-        assert_eq!(own.said(), "Willow and Lantern");
     }
 
     /// Compose has Skia set a tab as a space (`ParagraphBuilder`, `replaceTabCharacters`): no face here has a glyph for one.

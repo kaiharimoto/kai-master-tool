@@ -79,8 +79,6 @@ pub struct About {
     pub ran: i64,
     /// Its memory, in words.
     pub memory: String,
-    /// The computer, in words: what it has to run on.
-    pub machine: String,
     /// The doors the tunnel runs for; none while it does not.
     pub tunnel: Option<Vec<String>>,
 }
@@ -301,15 +299,13 @@ fn live(host: &Host, about: &About, runs: &Runs) -> String {
     let ai = &settings.ai;
     let or = |words: &str, none: &str| if kotlin::is_blank(words) { none.to_string() } else { words.to_string() };
     let mut out = format!(
-        "App: {} {} on {}\nRunning for: {} \u{b7} {}\nMachine: {} \u{b7} {}\nData folder: {folder}\nLast update: {last} \u{b7} Keep Neue running: \
+        "App: {} {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nLast update: {last} \u{b7} Keep Neue running: \
          {}\nPage in view: {page}{menu}{setup}\n\nAi: {}, named {}, effort {}\n",
         neue_core::edition::NAME,
         about.version,
         about.system,
         minutes(about.ran),
         about.memory,
-        about.machine,
-        host.screen().map_or_else(|| "its screen's rate is not known".to_string(), |hz| format!("screen {hz:.0} Hz")),
         if settings.operator.keep_running { "on" } else { "off" },
         if ai.enabled { "on" } else { "off" },
         ai.name,

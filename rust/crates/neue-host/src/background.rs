@@ -12,7 +12,7 @@ use crate::panics;
 /// How long the note stands, in milliseconds.
 const LASTS_MS: i64 = 9_000;
 
-/// The newest failure, or word of another thread, not said yet, and what wakes the window to say it.
+/// The newest failure not said yet, and what wakes the window to say it.
 pub struct Background {
     words: Mutex<Option<String>>,
     waker: Mutex<Option<Waker>>,
@@ -28,19 +28,8 @@ impl Background {
         Background { words: Mutex::new(None), waker: Mutex::new(None) }
     }
 
-    /// `words` said in a note, from whichever thread: at the window's next turn, or its first where there is none yet.
-    pub fn says(&self, words: String) {
-        *self.words.lock().unwrap_or_else(PoisonError::into_inner) = Some(words);
-        if let Some(waker) = self.waker.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
-            waker.wake();
-        }
-    }
-
     /// The window to wake from now on: Android makes another in the same process.
     pub fn wakes(&self, waker: Waker) {
-        if self.words.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
-            waker.wake();
-        }
         *self.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
     }
 
@@ -71,7 +60,7 @@ impl Background {
     /// The newest failure said in a note of `app`'s, once. Whether there was one.
     pub fn follow(&self, app: &mut App) -> bool {
         let Some(words) = self.words.lock().unwrap_or_else(PoisonError::into_inner).take() else { return false };
-        app.notes.beside(Note::new(words).lasting(LASTS_MS));
+        app.notes.say(Note::new(words).lasting(LASTS_MS));
         true
     }
 }

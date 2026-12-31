@@ -8,7 +8,7 @@ use neue_pages_common as common;
 use common::table::{Table, onto, zone};
 use common::window::Window;
 use neue_core::board::board_card::CardPosition;
-use neue_core::duel::action::{Draw, DuelAction, Move, Place};
+use neue_core::duel::action::{DuelAction, Move, Place};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_kit::reader::{Does, Said, What};
 use neue_pages::builder::Form;
@@ -125,54 +125,6 @@ fn what_one_seat_cannot_see_is_hidden_from_its_ears_too() {
         return;
     }
     assert!(heard.iter().all(|name| name.starts_with("A hidden card, ")), "{heard:?}");
-}
-
-/// What the other seat draws and Sets is said to one seat with no name of theirs, and sitting at the other seat says the moves
-/// there were to nobody again.
-#[test]
-fn what_is_said_of_the_other_seats_moves_names_none_of_their_cards() {
-    let mut t = Table::desk();
-    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
-    t.window.hands.app.listened = true;
-    t.window.settled();
-    t.still();
-    t.pass(5_000);
-    let me = t.duel().bottom;
-    let them = 1 - me;
-    assert_eq!(t.duel().viewers(&t.window.hands.app), [me], "one seat's eyes");
-    assert!(said(&t.window).is_empty(), "{:?}", said(&t.window));
-    let held = t.hand(them);
-    let drew = t.duels(|d, app| d.act(app, &[DuelAction::Draw(Draw { seat: them, n: 1 })], Some(them)));
-    assert!(drew);
-    t.window.settled();
-    let drawn = t.hand(them).into_iter().find(|uid| !held.contains(uid)).expect("a card drawn");
-    let set = Move {
-        uid: drawn,
-        to: zone(them, ZoneKind::Monster, 2),
-        pos: Some(CardPosition::FaceDownDef),
-        how: Some("set".into()),
-        over: false,
-    };
-    assert!(t.duels(|d, app| d.act(app, &[DuelAction::Move(set)], Some(them))));
-    t.window.settled();
-    let heard = said(&t.window);
-    let name = t.name(drawn);
-    assert!(heard.len() == 2 && heard[0].contains(" draws ") && heard[1].contains(" sets "), "{heard:?}");
-    assert!(heard.iter().all(|words| !words.contains(&name)), "{name}: {heard:?}");
-    t.pass(5_000);
-    assert!(said(&t.window).is_empty());
-    // The other seat, and back.
-    for _ in 0..2 {
-        key(&mut t.window, "tab");
-        let heard = said(&t.window);
-        assert!(matches!(&heard[..], [one] if one.ends_with("'s seat")), "{heard:?}");
-        t.pass(5_000);
-    }
-}
-
-/// What is said to a listener that their keys are not on.
-fn said(w: &Window) -> Vec<String> {
-    w.hands.app.aloud.said().into_iter().map(|said| said.name).collect()
 }
 
 #[test]

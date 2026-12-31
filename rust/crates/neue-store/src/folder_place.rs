@@ -9,13 +9,13 @@
 //!
 //! Rust's own shape, held by `tests/folder_place.rs`.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use neue_core::sync::sync::{BLOBS, DEVICES, SyncError, SyncStore};
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::sync::web_dav_store::ROOT;
 use neue_profile::together::{Ahead, written};
 use neue_profile::{in_its_place, system_words};
@@ -28,10 +28,6 @@ const GONE: &str = "The sync folder is not there any more. Choose it again in Se
 /// `FileFolderStore`.
 pub struct FolderPlace {
     folder: PathBuf,
-    /// Whether what was chosen is the app's own folder and not the one it lies in; none until it was looked at.
-    itself: Cell<Option<bool>>,
-    /// The file of this device's own list, where it is known.
-    list: Option<String>,
     ahead: RefCell<Ahead>,
     /// A word no other device has: of the files it writes ahead there.
     own: String,
@@ -47,47 +43,13 @@ impl FolderPlace {
     /// The place in `folder`, which the person chose.
     #[must_use]
     pub fn new(folder: &Path) -> Self {
-        Self {
-            folder: folder.to_path_buf(),
-            itself: Cell::new(None),
-            list: None,
-            ahead: RefCell::default(),
-            own: own(),
-        }
-    }
-
-    /// The same, looked at by `device`, which stays in the set its own list is in.
-    #[must_use]
-    pub fn of(self, device: &str) -> Self {
-        Self { list: list_of(device), ..self }
+        Self { folder: folder.to_path_buf(), ahead: RefCell::default(), own: own() }
     }
 
     /// Where a file is written before it takes `path`'s place, under a name no other device writes to: another may be at the same
     /// content in the same folder, on a share, and one of two took the other's half-written file.
     fn beside(&self, path: &Path) -> Option<PathBuf> {
         Some(path.with_file_name(format!(".{}.{}{LEFT}", path.file_name()?.to_str()?, self.own)))
-    }
-
-    /// On another device the app's own folder is what the shared one shows, and whoever chose that got a second set inside it, which no other
-    /// device ever met (LATER 66). One that is of a second set by now goes on with it.
-    fn is_ours(&self) -> bool {
-        self.itself.get().unwrap_or_else(|| {
-            let has = |name: &str| self.folder.join(name).is_dir();
-            let ours = self.chosen_is_set()
-                && (!has(ROOT)
-                    || self.list.as_ref().is_some_and(|list| {
-                        let listed = |folder: &Path| folder.join(DEVICES).join(list).is_file();
-                        listed(&self.folder) && !listed(&self.folder.join(ROOT))
-                    }));
-            self.itself.set(Some(ours));
-            ours
-        })
-    }
-
-    /// Whether the folder that was chosen is a set of the app's by what is in it, whatever lies in it besides.
-    fn chosen_is_set(&self) -> bool {
-        let named = self.folder.file_name().is_some_and(|name| name == ROOT);
-        is_set(named, &|name| self.folder.join(name).is_dir())
     }
 
     /// Where `name`'s file is, its parts plain names. Each folder on the way down from the person's own is a real one.
@@ -97,8 +59,7 @@ impl FolderPlace {
             return Err(SyncError::said(GONE));
         }
         let mut at = self.folder.clone();
-        let root = (!self.is_ours()).then_some(ROOT);
-        for part in root.into_iter().chain(name.split('/')) {
+        for part in std::iter::once(ROOT).chain(name.split('/')) {
             if at != self.folder && is_link(&at)? {
                 return Err(SyncError::said(
                     "The app's folder in the sync folder is a link to another place. Remove it.",
@@ -108,23 +69,6 @@ impl FolderPlace {
         }
         Ok(at)
     }
-}
-
-/// This device is of a set that has another inside it ([`SyncStore::beside`]).
-pub(crate) const OUTER: &str = "outer";
-/// Or of the one inside.
-pub(crate) const INNER: &str = "inner";
-
-/// Whether a folder is the app's own, by its name, or, called otherwise, by what is in it: the devices' lists and what they name. Where another
-/// set lies in it, it is so only to a device whose own list is in this one and not in that: an older app makes such a second one.
-pub(crate) fn is_set(named: bool, has: &dyn Fn(&str) -> bool) -> bool {
-    has(DEVICES) && (named || has(BLOBS))
-}
-
-/// What `device`'s own list is called, where it has a name.
-pub(crate) fn list_of(device: &str) -> Option<String> {
-    let list = format!("{device}.json");
-    (!device.is_empty() && !device.contains('/') && plain(&list).is_ok()).then_some(list)
 }
 
 /// Refuses a name whose parts are not all plain ones.
@@ -242,13 +186,6 @@ impl SyncStore for FolderPlace {
 
     fn near(&self) -> bool {
         true
-    }
-
-    fn beside(&self) -> Option<&'static str> {
-        let holds_one = |folder: &Path| folder.join(ROOT).join(DEVICES).is_dir();
-        let ours = self.is_ours();
-        let outer = if ours { holds_one(&self.folder) } else { holds_one(&self.folder.join(ROOT)) };
-        if outer { Some(OUTER) } else { (!ours && self.chosen_is_set()).then_some(INNER) }
     }
 
     fn ahead(&self, files: Vec<(String, Vec<u8>)>) {

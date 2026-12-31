@@ -15,24 +15,16 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-const TRAY: &str = "tray/writes.rs";
 const BLOCK: &str = "ai/crews/block.rs";
 const RUNS: &str = "pages/settings/running.rs";
 const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 29] = [
+const LAW: [(&str, &[&str]); 25] = [
     ("engine.start(", &["ai/crew/start.rs"]),
-    // The review's own controls, and the person's yes and no in the tray (`tray.rs` holds who gives those).
-    ("engine.keep(", &[BLOCK, TRAY]),
-    ("engine.undo(", &[BLOCK, TRAY]),
-    // The person's yes in the tray taken back.
-    ("engine.takes_out(", &[TRAY]),
-    // What goes in with nobody's Keep: the app's own judge of what it would have written itself, and no other.
-    ("engine.proves(", &[TRAY]),
-    // A night's page has the block's own Undo.
-    ("block::undoes(", &["nights/dialog.rs"]),
+    ("engine.keep(", &[BLOCK]),
+    ("engine.undo(", &[BLOCK]),
     ("engine.reply(", &[BLOCK]),
     ("engine.resume(", &[BLOCK]),
     ("engine.confirm(", &[RUNS]),
@@ -47,7 +39,6 @@ const LAW: [(&str, &[&str]); 29] = [
     // Forget everything, asked on a card of its own.
     ("engine.forget(", &["ai/memory.rs"]),
     ("swarm.start(", &["ai/swarm/start.rs"]),
-    ("swarm.stops_at(", &["ai/swarm/amount.rs"]),
     ("swarm.reverse(", &["ai/swarm/journal.rs"]),
     ("swarm.agree(", &["ai/swarm/journal.rs"]),
     ("swarm.study_line(", &[SWARM]),
@@ -62,14 +53,13 @@ const LAW: [(&str, &[&str]); 29] = [
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 15] = [
+const HOLDS: [&str; 13] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
     "ai/crews/mod.rs",
     "ai/hands.rs",
     "ai/memory.rs",
-    "ai/swarm/amount.rs",
     "ai/swarm/journal.rs",
     // A deck that is deleted, here or on another device, ends what studies it, and decides nothing else.
     "ai/swarm/mod.rs",
@@ -78,7 +68,6 @@ const HOLDS: [&str; 15] = [
     RUNS,
     SLEEP,
     SWARM,
-    TRAY,
 ];
 
 #[test]
@@ -115,35 +104,17 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
     assert!(never.is_empty(), "nothing asks these any more: {never:?}");
 }
 
-/// A line of code without what stands between its quotes: a sentence may say *Campaigns*.
-fn past_strings(line: &str) -> String {
-    let (mut inside, mut escaped) = (false, false);
-    // A quote written as a character begins none.
-    let line = line.replace("'\"'", "");
-    line.chars()
-        .filter(|c| {
-            let quote = *c == '"' && !escaped;
-            escaped = *c == '\\' && !escaped;
-            inside ^= quote;
-            !inside && !quote
-        })
-        .collect()
-}
-
 /// Beside the page, only what answers its presses has the traits they are asked through: a tool that brought one in could keep
 /// or start as the person does, by a name neither law looks for.
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
-    const ANSWERS: [&str; 11] = [
+    const ANSWERS: [&str; 8] = [
         "neue-runs/src/brains.rs",
         "neue-runs/src/crews.rs",
         "neue-runs/src/crews_played_tests.rs",
         "neue-runs/src/crews_tests.rs",
         "neue-runs/src/evening_tests.rs",
-        "neue-runs/src/evening_tests/whole_night_tests.rs",
-        "neue-runs/src/goals_tests.rs",
         "neue-runs/src/learning_tests.rs",
-        "neue-runs/src/proving_tests.rs",
         "neue-runs/src/swarm_tests.rs",
         "neue-runs/src/whole_tests.rs",
     ];
@@ -158,7 +129,6 @@ fn nothing_else_of_the_app_can_ask_as_the_page_does() {
             let name = file.strip_prefix(&crates).expect("beneath").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&file).expect("read");
             let words = |line: &str| {
-                let line = past_strings(line);
                 let mut words = line.split(|c: char| !c.is_alphanumeric() && c != '_');
                 words.any(|word| ["Engine", "Campaigns", "Sleeps"].contains(&word))
             };
