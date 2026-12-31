@@ -10,6 +10,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, Card, CardCategory};
+use neue_core::model::card_art;
 use neue_core::model::card_identity;
 use neue_core::model::deck::DeckSection;
 use neue_core::model::unknown_card;
@@ -24,6 +25,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::art_crop::ArtCrop;
+use crate::art_library;
 use crate::builder::{BuilderState, CARD_RATIO, CARD_SCROLL, SCROLL_REACH, flow, section_word};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
@@ -307,7 +309,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         says.push(lines(kit, &numbers.join("  "), Role::Text, false, 1));
     }
     let text = if kotlin::is_blank(&card.description) { "No card text." } else { &card.description };
-    let art = art_switch(kit, art, state.form.touch());
+    let art = artwork(kit, state, card, art);
     let mut folds = vec![
         fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
         fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
@@ -389,6 +391,10 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str),
     let part = match (name, name.strip_prefix(own)) {
         (ART_REMOVE, _) => {
             own_art::ask_remove(app, card);
+            return true;
+        }
+        (ART_AGAIN, _) => {
+            art_library::again(app, card);
             return true;
         }
         (ART_OWN, _) => {
@@ -567,6 +573,24 @@ pub const ART_ON: &str = "art:on";
 pub const ART_REMOVE: &str = "art:remove";
 /// A picture of the person's own added.
 pub const ART_OWN: &str = "art:own";
+/// The picture shown asked for again.
+pub const ART_AGAIN: &str = "art:again";
+
+/// All there is to do to the picture `card` is drawn with: [`art_switch`], and the way to a newer one of the same (B1580), where there is
+/// anybody to ask.
+pub(crate) fn artwork(kit: &Kit, state: &BuilderState, card: &Card, art: Artwork) -> Node {
+    let switch = art_switch(kit, art, state.form.touch());
+    let Some(asked) = &state.asks_again else { return switch };
+    let shown = card_art::arts(card).get(art.at - 1).map(|id| id.0);
+    let why = if art.own {
+        Some("This picture is your own")
+    } else {
+        shown.is_some_and(|id| asked.contains(&id)).then_some("Asking for it")
+    };
+    let press = Press::new(ART_AGAIN).unless(why.is_some(), why);
+    let again = kit.action("Get picture again", ActionStyle::default()).pressing(press);
+    Node::column(0, Bias::START, vec![switch, again])
+}
 
 /// Which of a card's artworks is drawn, and a step either way (`ArtSwitch`). On a finger's screen taking a picture off is
 /// not beside the arrows.

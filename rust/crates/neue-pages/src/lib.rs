@@ -56,6 +56,7 @@ pub(crate) const GUESTS_ALONE: bool = cfg!(any(target_family = "wasm", guests_al
 pub mod above;
 pub mod ai;
 pub mod ai_face;
+pub mod art_again;
 pub mod art_crop;
 pub mod art_library;
 pub mod assistant;

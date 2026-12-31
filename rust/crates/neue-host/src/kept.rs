@@ -8,9 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use neue_profile::{DataRoot, Refusal};
 
-/// Where the pictures are kept in the preview's folder: under the folder and file name of their address
-/// (`pictures/cards_small/<passcode>.jpg`).
-pub const FOLDER: &str = "pictures";
+pub use neue_pages::art_library::{PICTURES as FOLDER, kept_as};
 
 /// The most the pictures may hold together, in bytes: what Kotlin gives its loader's disk cache (`maxSizeBytes`,
 /// `ImageLoading.kt`). Every card's small render is under half of it.
@@ -72,24 +70,6 @@ pub fn hold(root: &DataRoot, most: u64) -> usize {
         }
     }
     went
-}
-
-/// Where the picture at `url` is kept in the preview's folder, and the folder it is in: [`FOLDER`], then its address's
-/// last folder and file (`pictures/cards_small/<passcode>.jpg`), each a plain name; none for an address that has no such
-/// names, which is fetched and not kept.
-pub fn kept_as(url: &str) -> Option<(String, String)> {
-    let path = url.split(['?', '#']).next()?;
-    let mut parts = path.rsplit('/');
-    let (file, folder) = (parts.next()?, parts.next()?);
-    let plain = |name: &str| {
-        !name.is_empty()
-            && !name.starts_with('.')
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-    };
-    if !plain(file) || !plain(folder) {
-        return None;
-    }
-    Some((format!("{FOLDER}/{folder}"), format!("{FOLDER}/{folder}/{file}")))
 }
 
 /// How long after one picture is fetched the next may be (`ArtLibrary.MIN_INTERVAL_MS`).
