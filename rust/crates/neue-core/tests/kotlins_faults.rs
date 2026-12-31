@@ -1,0 +1,33 @@
+//! What the port copied from Kotlin on purpose and answers otherwise now (improvements 89 and 91): Kotlin's own answers stay in the lanes.
+
+use neue_core::model::card::Card;
+use neue_core::search::effect_kinds::{self, EffectKind};
+
+fn summons(text: &str) -> bool {
+    let card = Card { type_name: "Effect Monster".into(), description: text.into(), ..Card::default() };
+    effect_kinds::of(&card).contains(&EffectKind::SpecialSummon)
+}
+
+/// A card that keeps players from Special Summoning does not Special Summon.
+#[test]
+fn a_lock_on_special_summons_is_none() {
+    for text in [
+        "You cannot Special Summon monsters, except LIGHT monsters, the turn you activate this card.",
+        "Cannot be Normal or Special Summoned.",
+        "Cannot be Normal Summoned/Set or Special Summoned while a Lantern is on the field.",
+        "Neither player can Special Summon monsters.",
+        "Your opponent cannot Normal Summon or Special Summon monsters.",
+        "You can only Special Summon \"Lantern Keeper(s)\" once per turn.",
+        "Cannot be Special Summoned.",
+    ] {
+        assert!(!summons(text), "{text}");
+    }
+    for text in [
+        "You can Special Summon this card from your hand. You cannot Special Summon monsters this turn, except LIGHT monsters.",
+        "Cannot be Normal Summoned/Set. When a Lantern is sent to the GY: Special Summon this card.",
+        "You cannot Normal Summon this turn, also Special Summon 1 Lantern from your Deck.",
+        "Special Summon 1 Lantern, but it cannot be Tributed.",
+    ] {
+        assert!(summons(text), "{text}");
+    }
+}
