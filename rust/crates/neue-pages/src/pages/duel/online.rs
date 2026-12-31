@@ -161,15 +161,13 @@ fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
     Node::column(0, Bias::START, said)
 }
 
-fn words(kit: &Kit, name: &str, now: usize, options: &[String]) -> Vec<Node> {
+/// Words to choose from; what does not fit a phone's width goes on to another line (B1470).
+fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
     let word = |(i, words): (usize, &String)| {
         kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}")))
     };
-    options.iter().enumerate().map(word).collect()
-}
-
-fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
-    kit.across(0, words(kit, name, now, options)).outside(vec![kit.flush_start()])
+    let words = options.iter().enumerate().map(word).collect();
+    Node::flow_across(0, Bias::CENTER, 0, words).outside(vec![kit.flush_start()])
 }
 
 /// How much of the other player's moves waits for this one, and the choices there are.
@@ -178,11 +176,10 @@ fn waits(app: &App) -> (usize, [String; 4]) {
     (now, WAITS.map(|(_, words)| words.to_string()))
 }
 
-/// The same to choose from in a room's page, each called `name` and its place: what does not fit a phone's width goes on to another
-/// line.
+/// The same to choose from in a room's page, each called `name` and its place.
 pub(crate) fn waits_in_a_room(kit: &Kit, app: &App, name: &str) -> Node {
     let (now, options) = waits(app);
-    Node::flow_across(0, Bias::CENTER, 0, words(kit, name, now, &options)).outside(vec![kit.flush_start()])
+    choices(kit, name, now, &options)
 }
 
 /// The one at a place chosen. Whether there is one there.
