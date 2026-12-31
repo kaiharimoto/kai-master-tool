@@ -2322,6 +2322,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "DONE", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "STOPPED", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "FAILED", "next answers with it, which crew-words asks"),
+    (
+        "ai/crew/crew_carry_on.rs",
+        "EMPTY",
+        "Kotlin says only that its answer ended in an error; neue-ai's crews and neue-runs' week play it",
+    ),
+    (
+        "ai/crew/crew_carry_on.rs",
+        "LOCKED_OUT",
+        "Kotlin says only that its answer ended in an error; neue-ai's crews play it",
+    ),
     ("ai/crew/crew_carry_on.rs", "SPENT", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
     (
@@ -4337,6 +4347,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-net/src", "phone_link.rs"),
         ("neue-ai/src", "remote/phone_remote.rs"),
         // A night's run that goes on by itself, which `evening_tests` plays and `NobodyAnswersTest` in `:neue`.
+        ("neue-ai/src", "talk.rs"),
         ("neue-ai/src", "crews/carry_on.rs"),
         ("neue-ai/src", "crews/running.rs"),
         // What a unit of Heavy Swarm is run as, which `neue-ai`'s swarm plays whole.

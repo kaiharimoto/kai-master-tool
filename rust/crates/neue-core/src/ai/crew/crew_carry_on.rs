@@ -54,6 +54,10 @@ pub fn waits_out(profile: &RunProfile, passes: bool, stopped: bool, budget_left:
 
 /// `CrewCarryOn.FAILED`.
 pub const FAILED: &str = "its answer ended in an error";
+/// The same, where the error was that nothing is left to pay with: another night will end so too until somebody fills it.
+pub const EMPTY: &str = "the account of its connection has no credit left";
+/// And where the provider takes the key no more.
+pub const LOCKED_OUT: &str = "its connection refused its key";
 /// `CrewCarryOn.SPENT`.
 pub const SPENT: &str = "its budget is spent";
 
