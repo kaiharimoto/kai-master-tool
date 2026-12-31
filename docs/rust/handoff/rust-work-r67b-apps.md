@@ -3,17 +3,18 @@
 On `rust-work/r67b-apps`, laid on the lead's line at b3b2d4d0e8, in Rust alone. The slice this page was first written for is
 below.
 
-- **Done.** 107: the Lounge calls its host by the name they gave, or "the host" (`ea75d13238`); what Claude and Ai are told
+- **Done.** 107: the Lounge calls its host by the name they gave, or "the host" (`ea75d13238`, then as r712 has it); what Claude and Ai are told
   says "the owner", and a law holds it, `owner_words.rs` (`710cb80d73`); examples are `example.com`. B950: every sentence that
   sends to Settings says a place that is there, `settings_places.rs` (`bd44604966`; its test wants the next commit's words
   too). B1454: a finger pans the row it is on, on Sync's page and the Mapper's (`b1c7da61dc`). LATER 37: *What Neue asks for
   by itself*, in Settings above Version and on a fresh setup's first page, with *Privacy →* (`8654347469`).
-- **Whose yes.** Reviewer B's to B950, B1454 and LATER 37, at `158ce63304` on 31 December. To 107 not yet: a guest could take the
-  name *Host*, and the host who gave none bears no mark. Mended: no guest is let in under a name that reads as the host's
-  (`hosts_name::reads_as_host`), and one let in under it before comes back as *Guest 2*. LATER 74 is not read yet.
-- **For kai: the name.** Every install has "kai" stored as the Lounge's name by default, so it is read as no name given. Until
-  kai types it in Settings › Sharing & integrations › Lounge hosting › Port and name, friends read in the room and the lobby
-  "Ai is not in this room: the host can let it in.", where they read kai's name before. Typed there, it is used.
+- **Whose yes.** Reviewer B's to all of it on 31 December, 107 as mended and LATER 74 among it. Not yet read by them: the commits
+  that say the host as r712 does, below.
+- **107 where it meets r712.** Both had given the Lounge's host their name, each its own way. r712's is kept whole (`83a3cfe08c`,
+  `cd176a4f35`): a *new* install has no name, the setup asks for one, and what is stored already stays as it is. So kai is called
+  kai as ever and has nothing to type, and **the question of the name falls away**. What it does not do: somebody else whose
+  Neue was there before is called kai to their friends until they type a name. Mine is only that no guest is let in under a
+  name that reads as the host's (`hosts_name::reads_as_host`); one let in before comes back as *Guest 2*.
 - **For kai: a switch.** The app looks for a new version by itself and the words say so; there is no switch to stop it. Not
   built; I would add one after the first release, since it is a new stored setting.
 - **What did not change.** Nothing stored: `claude for kai`, the decided-by value `kai`, the files' own header. No guard asks
@@ -44,8 +45,16 @@ below.
   - *What it does not see*: two devices of one name. A backup of the other is taken for one's own.
 - **Checks.** Every crate's tests run whole once on 31 December: nothing fails but what is to be written. `log_law` was red by the
   lead's line and is mended there (`491c613768`).
-- **Next.** Reviewer B's word on 107 as mended and on LATER 74. Then the joined tree is read where 107 meets r712's page of the
-  Lounge, and where LATER 74 meets 127 (hunt/ai) and 126 (r67c).
+- **The joins, read on 31 December.**
+  - *r712*: two places clash, down from fifteen files. In `coverage.rs` both sides' rows stay; in `lounge/host.rs` r712's line does.
+    Joined so with r712 at `4d1c7b84aa` in a copy that is kept nowhere, the Lounge's tests, the setup's, Settings', `neue-net`'s and five of
+    `neue-lanes` pass. r712 brings kept answers of its own for the host's name (`200d9f2b3f`), so the list above is to be asked again there.
+  - *r67c (126)*: `coverage.rs` and `neue-runs/src/lib.rs`, both sides' lines stay. It asks `is_known` of a conversation, which LATER 74's
+    mark answers with no more to do. What a yes sets going is kept in `ai/run/`, which no backup brings.
+  - *hunt/ai (127)*: `crews/carry_on.rs` asks of a run on a goal only what its root *read* from outside, not whether this desk knows
+    the conversation. So one that came by a sync or a backup counts there as having read nothing, and the titles of what it wrote
+    are told on. Once r67c is joined it wants `|| !self.reviews().is_known(conversation)` in that one line. For whoever joins.
+- **Next.** Reviewer B's word on the commits after `62a302afaf`. Nothing else is in hand.
 
 # R6.7b, the command-line apps and the app's own MCP server
 
