@@ -24,7 +24,7 @@ use super::client::{AWAY, Client};
 use super::guest_decks::Decks;
 use super::lobby::{Lobby, Went};
 use crate::builder::BuilderState;
-use crate::desk::{Input, Outcome};
+use crate::desk::{Ask, Input, Outcome};
 use crate::faces::Faces;
 use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
@@ -1151,6 +1151,18 @@ impl Page for GuestPage {
         let decks = || guest.shows(Screen::Decks).then(|| guest.decks.field_says()).flatten();
         let lobby = || guest.shows(Screen::Lobby).then(|| guest.lobby.field_says()).flatten();
         own.or_else(decks).or_else(lobby).or_else(table)
+    }
+
+    fn stands(&self, app: &App) -> Option<String> {
+        Self::at_table(app).then(|| self.duel.stands(app)).flatten()
+    }
+
+    fn among(&self, app: &App) -> Option<String> {
+        Self::at_table(app).then(|| self.duel.among(app)).flatten()
+    }
+
+    fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, ask: Ask) -> Option<Outcome> {
+        Self::at_table(app).then(|| self.duel.asked(app, drawn, name, ask)).flatten()
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {

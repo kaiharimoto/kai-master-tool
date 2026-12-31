@@ -14,11 +14,20 @@
   canvas { position: fixed; left: 0; top: 0; touch-action: none; outline: none; }
   /* What a soft keyboard types into: under the page, never seen, and never so small that a phone zooms to it. */
   #typed { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; font-size: 16px; border: 0; padding: 0; }
+  /* The page a second time, for a screen reader (heard.js): each thing where it is drawn, seen by nobody and in no hand's way. */
+  #hears { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #hears:focus { z-index: 1; left: 12px; top: 12px; width: auto; height: auto; padding: 8px 12px; clip-path: none; font: 13px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--paper); outline: 2px solid var(--ink); }
+  #heard { position: fixed; inset: 0; }
+  #heard, #heard * { pointer-events: none; outline: none; color: transparent; background: transparent; }
+  #heard * { position: fixed; margin: 0; border: 0; padding: 0; overflow: hidden; caret-color: transparent; font-size: 16px; resize: none; }
+  #heard ::selection { background: transparent; }
+  #notes { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #loading { font: 13px/1.4 system-ui, sans-serif; position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
   #loading[hidden] { display: none; }
 </style>
 </head>
 <body data-long="0">
+<button id="hears" type="button">Have the page read by a screen reader</button>
 <canvas id="page" tabindex="0" role="application" aria-label="The Lounge"></canvas>
 <input id="typed" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-label="What you type">
 <div id="loading" role="status">The Lounge</div>
@@ -42,6 +51,7 @@
     });
   })();
 </script>
+<script src="heard.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

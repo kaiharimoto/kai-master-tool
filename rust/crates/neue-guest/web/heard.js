@@ -1,0 +1,108 @@
+// The Lounge's page for a screen reader (docs/rust/LOUNGE-PAGE.md). The page is one picture, so what stands on it is kept here a
+// second time in elements nobody sees, each where its thing is drawn, as the app says them (heard.rs): a press on one goes back to
+// the app, and the keys stay the page's own. A browser tells no page that a reader is there, so it is turned on, by the first
+// button there is or by F2, and this browser remembers it.
+'use strict';
+window.hears = (tell, canvas, typed, touch, kept) => {
+  const NAME = 'lounge.hears', button = document.getElementById('hears'), words = canvas.getAttribute('aria-label');
+  const page = document.createElement('div'), notes = document.createElement('div');
+  page.id = 'heard'; page.tabIndex = -1;
+  // The page has keys of its own for all of it, as the app has: a reader is not to take them for its own.
+  page.setAttribute('role', 'application'); page.setAttribute('aria-label', 'The Lounge');
+  notes.id = 'notes'; notes.setAttribute('aria-live', 'polite'); notes.setAttribute('aria-relevant', 'additions text');
+  const roles = { heading: 'heading', picture: 'img', button: 'button', opens: 'button', switch: 'switch', choice: 'radio', line: 'menuitem',
+    item: 'option', card: 'button', items: 'listbox', list: 'group', dialog: 'dialog', menu: 'menu' };
+  // Every element by its number, with what it was last told.
+  let there = new Map(), on = false, moves = false;
+
+  const attribute = (e, name, value) => { if (value === undefined || value === null) e.removeAttribute(name); else if (e.getAttribute(name) !== String(value)) e.setAttribute(name, value); };
+  const made = node => {
+    const e = document.createElement(node.is === 'field' ? (/\n/.test(node.value) ? 'textarea' : 'input') : 'div');
+    e.dataset.id = node.id;
+    if (node.is !== 'words') e.tabIndex = -1;
+    if (node.is === 'field') { e.autocomplete = 'off'; e.spellcheck = false; }
+    return e;
+  };
+  const written = (e, node) => {
+    const kind = node.hides ? 'password' : 'text';
+    if (e.tagName === 'INPUT' && e.type !== kind) e.type = kind;
+    if (e.value !== node.value) e.value = node.value;
+    if (node.chosen && (e.selectionStart !== Math.min(...node.chosen) || e.selectionEnd !== Math.max(...node.chosen))) {
+      e.setSelectionRange(Math.min(...node.chosen), Math.max(...node.chosen), node.chosen[0] > node.chosen[1] ? 'backward' : 'forward');
+    }
+  };
+  const says = (e, node, among) => {
+    const [x, y, w, h] = node.at, box = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+    if (e.dataset.at !== box) { e.dataset.at = box; e.style.cssText = box; }
+    if (node.is === 'words') { if (e.textContent !== node.name) e.textContent = node.name; return; }
+    // A line of a menu that is on or off is one to tick.
+    attribute(e, 'role', node.is === 'line' && node.on !== undefined ? 'menuitemcheckbox' : roles[node.is]);
+    attribute(e, 'aria-label', node.name);
+    attribute(e, 'aria-description', node.more);
+    attribute(e, 'aria-level', node.is === 'heading' ? node.level || 2 : null);
+    attribute(e, 'aria-haspopup', node.is === 'opens' ? 'menu' : null);
+    attribute(e, 'aria-modal', node.is === 'dialog' ? true : null);
+    attribute(e, 'aria-disabled', node.off);
+    attribute(e, 'aria-pressed', node.is === 'button' || node.is === 'opens' ? node.on : null);
+    attribute(e, 'aria-checked', ['switch', 'choice', 'line'].includes(node.is) ? node.on : null);
+    attribute(e, 'aria-selected', node.is === 'item' ? node.on : null);
+    attribute(e, 'aria-posinset', node.place && node.place[0]);
+    attribute(e, 'aria-setsize', node.place && node.place[1]);
+    if (node.is === 'field') { written(e, node); attribute(e, 'aria-activedescendant', among && there.has(among) ? `h${among}` : null); }
+  };
+  // `nodes` in `parent`, in their order: what is there already stays the same element, for a reader stands on it.
+  const lays = (parent, nodes, all, among) => {
+    let at = parent.firstElementChild;
+    for (const node of nodes) {
+      const had = there.get(node.id), kind = node.is === 'field' ? 'field' : node.is === 'words' ? 'words' : 'thing';
+      const e = had && had.kind === kind ? had.e : made(node);
+      e.id = `h${node.id}`;
+      all.set(node.id, { e, kind });
+      if (e === at) at = at.nextElementSibling; else parent.insertBefore(e, at);
+      says(e, node, among);
+      if (kind === 'thing') lays(e, node.in || [], all, among);
+    }
+    while (at) { const next = at.nextElementSibling; at.remove(); at = next; }
+  };
+  const goes = e => {
+    // On a phone its own field has the keys while something is written: a keyboard comes for that one.
+    if (document.activeElement === e || (touch && document.activeElement === typed)) return;
+    moves = true; e.focus({ preventScroll: true }); moves = false;
+  };
+  const told = message => {
+    if (!on) return;
+    const all = new Map(), said = message.in.filter(node => node.is === 'note');
+    lays(page, message.in.filter(node => node.is !== 'note'), all, message.among);
+    there = all;
+    const stand = new Set(said.map(node => String(node.id)));
+    for (const e of [...notes.children]) if (!stand.has(e.dataset.id)) e.remove();
+    for (const node of said) {
+      let e = [...notes.children].find(own => own.dataset.id === String(node.id));
+      if (!e) { e = document.createElement('div'); e.dataset.id = node.id; notes.appendChild(e); }
+      if (e.textContent !== node.name) e.textContent = node.name;
+    }
+    const at = message.on && all.get(message.on);
+    if (touch) attribute(typed, 'aria-label', at && at.kind === 'field' ? at.e.getAttribute('aria-label') : 'What you type');
+    goes(at ? at.e : page);
+  };
+  const asks = (e, ask, more) => { const own = e.target.closest && e.target.closest('[data-id]'); if (own) tell({ is: 'asked', id: Number(own.dataset.id), ask, ...more }); };
+  page.addEventListener('click', e => { e.preventDefault(); asks(e, 'press'); });
+  page.addEventListener('contextmenu', e => { e.preventDefault(); asks(e, 'other'); });
+  // A reader took the keys to it, and not the app.
+  page.addEventListener('focusin', e => { if (!moves && e.target !== page) asks(e, 'focus'); });
+  // A reader or a keyboard of the system's own wrote in it: the page's keys come by themselves.
+  page.addEventListener('input', e => asks(e, 'focus', { says: e.target.value }));
+
+  const turned = to => {
+    on = to;
+    kept.put(NAME, on ? '1' : null);
+    button.hidden = on;
+    attribute(canvas, 'aria-hidden', on ? true : null);
+    if (on) document.body.append(page, notes);
+    else { page.remove(); notes.remove(); page.textContent = notes.textContent = ''; there = new Map(); canvas.focus({ preventScroll: true }); }
+    tell({ is: 'listens', on });
+  };
+  button.addEventListener('click', () => turned(true));
+  canvas.setAttribute('aria-label', `${words}. Press F2 to have the page read by a screen reader.`);
+  return { is: () => on, told, turns: () => turned(!on), begins: () => { if (kept.get(NAME) === '1') turned(true); } };
+};
