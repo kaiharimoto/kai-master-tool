@@ -97,10 +97,7 @@ fn proven_there(out: &mut Outcome, deck: &str, drafts: &[Draft], prove: &dyn Fn(
     for draft in drafts {
         let own = playbook_edits::add(&Playbook::new(deck), std::slice::from_ref(draft), now(), true).book;
         let Some(there) = own.entries.first().and_then(|play| {
-            let play = Play { id: String::new(), ..play.clone() };
-            playbook_edits::same_line(&out.book, &play)
-                .filter(|e| !e.checked() && !out.changed.contains(&e.id))
-                .cloned()
+            playbook_edits::same_line(&out.book, play).filter(|e| !e.checked() && !out.changed.contains(&e.id)).cloned()
         }) else {
             continue;
         };
