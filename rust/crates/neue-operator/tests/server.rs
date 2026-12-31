@@ -3,6 +3,7 @@
 mod desk;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use desk::{Came, FakeDesk, SECRET, failed, http, image, jpeg, number_after, parsed, rpc, text};
 use neue_core::duel::action::{self, DuelAction};
@@ -110,9 +111,13 @@ fn the_tunnel_is_refused_while_the_door_is_shut_and_outside_claudes_range() {
     assert_eq!(open.ping(&claude), 403, "door off, even with the token");
     open.desk.change(|p| p.door = true);
     assert_eq!(open.ping(&other), 403, "outside the range");
+    for _ in 0..6 {
+        assert_eq!(open.wrong(&other), 403);
+    }
     assert_eq!(open.ping(&claude), 200);
     assert_eq!(open.said(&rpc("ping", "{}"), None, &claude).status, 401);
     open.desk.change(|p| p.only_claude = false);
+    assert_eq!(open.wrong(&other), 401, "a knock the door was shut to tells no token, and counts as no wrong one");
     assert_eq!(open.ping(&other), 200);
     let calls = open.desk.logged();
     assert!(calls.iter().any(|c| c.door == "tunnel" && c.address == "160.79.104.20" && c.tool == "ping"), "{calls:?}");
@@ -218,9 +223,30 @@ fn every_tool_answers() {
     let calls = open.desk.logged();
     let reads: Vec<_> = calls.iter().filter(|c| c.tool == names::READ).collect();
     assert!(reads.iter().any(|c| c.ok) && reads.iter().any(|c| !c.ok), "each call is written down, ok or failed");
+    for call in &reads {
+        assert_eq!(call.ok, call.why.is_empty(), "why it failed, and nothing where it did not: {call:?}");
+        assert!(call.reach.is_empty() && (0..60_000).contains(&call.ms), "{call:?}");
+    }
     // What a read covered, and what one that failed did not.
     let of = |ok| calls.iter().filter(move |c| c.tool == names::RUNS && c.ok == ok).flat_map(|c| c.reads.clone());
     assert!(of(true).any(|r| r == "crew:c1") && of(false).next().is_none(), "{calls:?}");
+}
+
+/// What is no text is not sent as one, by its name or by what it holds, and neither is a folder.
+#[test]
+fn a_folder_and_what_is_no_text_are_refused_in_words() {
+    let open = Open::new();
+    open.desk.write("made up.bin", b"some words\0and more");
+    let file = std::fs::File::create(open.desk.path("pictures/vast.PNG")).expect("a file");
+    file.set_len(40 * 1024 * 1024 + 1).expect("so large");
+    for (path, says) in [
+        ("ai", "ai is a folder: list it with desk_files"),
+        ("made up.bin", "made up.bin is not text (19 B): not sent"),
+        ("pictures/vast.PNG", "pictures/vast.PNG is a picture of 40.0 MB: too large to send"),
+    ] {
+        let came = open.call(names::READ, &format!(r#"{{"path":"{path}"}}"#));
+        assert!(failed(&came) && text(&came).contains(says), "{path}: {}", text(&came));
+    }
 }
 
 #[test]
@@ -301,7 +327,7 @@ fn a_pages_get_is_answered_before_anything_is_counted() {
 
 #[test]
 fn the_tunnel_never_starves_this_computers_door() {
-    let open = Open::new();
+    let mut open = Open::new();
     let flood = [(VISITOR, "203.0.113.50")];
     // Four at once, as a flood is: the budget is a minute's, which a slow machine would pass with one after the other.
     let knocks = || (0..65).filter(|_| open.ping(&flood) == 429).count();
@@ -312,6 +338,12 @@ fn the_tunnel_never_starves_this_computers_door() {
     assert_eq!(throttled, 20, "the tunnel's own budget of 240 ran out");
     assert_eq!(open.ping(&[]), 200);
     assert!(open.desk.logged().len() < 5, "a flood is never written a line a knock");
+    open.close();
+    assert_eq!(
+        open.desk.knocks(Some("203.0.113.50")),
+        260,
+        "but each is counted: 240 with the door shut, and those past them"
+    );
 }
 
 #[test]
@@ -474,7 +506,7 @@ fn a_batch_is_answered_whole_and_each_of_it_written_down() {
 
 #[test]
 fn so_many_are_answered_at_once_and_the_next_is_told_to_come_back() {
-    let open = Open::new();
+    let mut open = Open::new();
     open.desk.change(|p| (p.door, p.only_claude) = (true, false));
     // The tree is read while nobody can: whoever asks for it waits for the lock this test holds.
     let tree = open.desk.tree.lock().expect("the tree");
@@ -513,6 +545,26 @@ fn so_many_are_answered_at_once_and_the_next_is_told_to_come_back() {
     // And once they are, there is room again.
     assert_eq!(one(None).join().expect("answered"), 200);
     assert_eq!(one(Some("203.0.113.1".to_string())).join().expect("answered"), 200);
+    open.close();
+    for from in ["203.0.113.1", "203.0.113.99", "127.0.0.1"] {
+        assert_eq!(open.desk.knocks(Some(from)), 1, "who was told to come back is counted: {from}");
+    }
+}
+
+/// Whoever knocks in vain is written down by the minute, by the next who comes in or is refused, and not only as it closes.
+#[test]
+fn the_knocks_of_a_minute_are_written_once_it_is_over() {
+    let open = Open::new();
+    let later = || open.desk.ahead.fetch_add(61_000, Ordering::SeqCst);
+    assert_eq!((open.wrong(&[]), open.wrong(&[]), open.ping(&[])), (401, 401, 200));
+    assert_eq!(open.desk.knocks(None), 0, "the minute is not over");
+    later();
+    open.ping(&[]);
+    assert_eq!(open.desk.knocks(None), 2);
+    open.wrong(&[]);
+    later();
+    open.wrong(&[]);
+    assert_eq!(open.desk.knocks(None), 3);
 }
 
 #[test]
@@ -603,13 +655,16 @@ fn the_probe_answers_its_own_nonce_through_the_tunnel_only() {
 /// A batch is one knock, so it holds no more calls than a few knocks would: one more is not begun, and none of it is.
 #[test]
 fn one_message_holds_so_many_calls_and_no_more() {
-    let open = Open::new();
+    let mut open = Open::new();
     let calls =
         |n: usize| format!("[{}]", vec![rpc("tools/call", r#"{"name":"desk_status","arguments":{}}"#); n].join(","));
     let made = || open.desk.logged().iter().filter(|c| c.tool == names::STATUS).count();
     assert_eq!((open.post(&calls(MOST_CALLS), &[]).status, made()), (200, MOST_CALLS));
     let refused = open.post(&calls(MOST_CALLS + 1), &[]);
     assert_eq!((refused.status, made()), (413, MOST_CALLS), "{}", refused.body);
+    assert_eq!(refused.body, "At most 50 calls in one message.");
+    open.close();
+    assert_eq!(open.desk.knocks(None), 1);
 }
 
 /// Whoever holds the token may still send anything at all, up to the largest: each is answered, however
