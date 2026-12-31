@@ -10,7 +10,7 @@ Four takes of a made-up presentation, each slide a colour of its own and the cam
   beats  over a minute, the camera's picture and the microphone's sound made up by the app: a flash and a click at one moment every two
          seconds, and how far apart they are in the video at its beginning and at its end
   full   refused with too little room; then begun with enough, and the room taken while it records, which ends it and keeps it
-Each is rendered, and its video held to what the take says: as long as it, each slide at its moment, the camera moving in its zone and
+Each is rendered (the first is played too, in a player over the app), and its video held to what the take says: as long as it, each slide at its moment, the camera moving in its zone and
 nowhere else, and the sound still where the microphone was off.
 
 It needs ffmpeg and ffprobe on this computer. What could not be tried is said, and is no yes: it ends red with it.
@@ -288,6 +288,21 @@ class Takes(day.Day):
             self.skip(f"one: the phone's microphone turned off, which this image does not do: {said[:160]}")
             kinds = ()
         self.renders("one", self.keeps("one", [0, 1, 2], *kinds))
+        self.plays("one")
+
+    def plays(self, name):
+        """Play, the first thing asked of a take that has its video: a player over the app, chosen or the only one there is."""
+        phone = self.phone
+        since = phone.mark()
+        phone.tap("present:asked:0", 3)
+        self.held(phone.says("NeueAsk", "play: the players were shown", since, 10), f"{name}: its video is handed to a player")
+        shown = phone.shell("dumpsys activity activities | grep -m1 ResumedActivity").strip()
+        phone.picture(f"{name}-played")
+        self.held(shown != "" and phone.pkg not in shown, f"{name}: it is opened over the app: {shown[:160]}")
+        phone.back()
+        phone.wait(1)
+        phone.front()
+        phone.wait(2)
 
     def goes_away(self):
         phone = self.phone

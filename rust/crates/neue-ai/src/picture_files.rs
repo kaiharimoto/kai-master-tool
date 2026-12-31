@@ -27,6 +27,6 @@ pub fn inside(folder: &Path, name: &str) -> Option<PathBuf> {
         return None;
     }
     let file = folder.join(name);
-    let (real, folder) = (file.canonicalize().ok()?, folder.canonicalize().ok()?);
+    let (real, folder) = (neue_profile::standing(&file).ok()?, neue_profile::standing(folder).ok()?);
     (real.starts_with(folder) && real.is_file()).then_some(file)
 }

@@ -417,7 +417,7 @@ impl Models for Reaching {
         (request.effort, request.max_turns) = ("low".to_string(), Some(1));
         let trace = self.traces.begin(asks.traced.0, asks.traced.1, connection);
         let mut came = Err("No draft was returned. Try again.".to_string());
-        let end = model.turn(&request, None, &mut |event| {
+        let end = trace.counted(&mut *model, connection).turn(&request, None, &mut |event| {
             trace.turn_event(&event);
             match event {
                 BackendEvent::Failed { message, .. } => came = Err(message),

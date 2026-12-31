@@ -172,9 +172,28 @@ impl Shot {
             }
             // Ai's settings beside its panel, which is `ai`'s to judge: all but its mark, and the controls whose part is not
             // here yet.
-            "ai-connections" => Some(vec![still([0, 0, 1512, 130]), still([0, 162, 1512, 1080])]),
+            // Its switch says a line more than Kotlin's (LATER 63), so what is under that stands a line lower.
+            "ai-connections" => Some(vec![
+                still([0, 0, 1512, 130]),
+                still([0, 162, 600, 1080]),
+                still([600, 162, 1512, 208]),
+                Part { at: [600, 232, 1512, 1060], moved: (0, 20) },
+            ]),
             "ai-permissions" | "ai-permissions-dark" => Some(vec![still([0, 0, 1512, 1080])]),
-            "ai-teaching" => Some(vec![still([0, 0, 984, 1080]), still([984, 316, 1512, 352])]),
+            // All but the words of one key, which Kotlin writes "PERIOD" (LATER 66).
+            "ai-teaching" => Some(vec![
+                still([0, 0, 984, 408]),
+                still([0, 408, 624, 508]),
+                still([0, 508, 984, 1080]),
+                still([984, 316, 1512, 352]),
+            ]),
+            // All but the words that say which keys reach the pages: Kotlin's say seven of the ten (LATER 66).
+            "navigation" => Some(vec![
+                still([0, 0, 1920, 256]),
+                still([0, 256, 1056, 316]),
+                still([1400, 256, 1920, 316]),
+                still([0, 316, 1920, 1080]),
+            ]),
             "ai-memory" => Some(vec![still([0, 0, 984, 1080]), still([984, 130, 1512, 632])]),
             // Its question stands over the page under the veil.
             "sets" => Some(vec![still([0, 0, 1550, 1080])]),
@@ -224,11 +243,8 @@ impl Shot {
             "takes-lying" => Some(vec![still([192, 124, 2208, 972])]),
             "setup" if self.page == "takes" => Some(vec![still([656, 72, 1264, 1008])]),
             "setup-lying" => Some(vec![still([402, 36, 1998, 1044])]),
-            // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
-            // line is not judged.
-            "records" | "records-dark" if self.page == "duel" => {
-                dialog(&[[656, 242, 1264, 452], [656, 480, 1264, 886]], -24)
-            }
+            // The library of replays stands so too.
+            "records" | "records-dark" if self.page == "duel" => dialog(&[[656, 242, 1264, 886]], -24),
             "solve" if self.page == "duel" => dialog(&[[656, 364, 1264, 764]], -24),
             "solve-phone" if self.page == "duel" => dialog(&[[0, 611, 1080, 1790]], -1),
             "lounge" if self.page == "duel" => dialog(&[[656, 460, 1264, 670]], -24),
@@ -241,7 +257,7 @@ impl Shot {
             "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], -1),
             "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], 0),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
-            "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
+            "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 2150]], -1),
             // Present's own dialogs stand in its page's column as well.
             "new" => dialog(&[[592, 236, 1328, 892]], -24),
             // Taller than the page has room for, so theirs shows less of its form: what both show, and what stands under it.
@@ -314,9 +330,6 @@ impl Shot {
             "drills-lying" => vec![[2240, 855, 2370, 949]],
             // "Practise next" named a deck no game was logged against by its id when this was shot, another at each start (B89).
             "event-unplayed" => vec![[512, 350, 1900, 378]],
-            // Where a control's part is not here yet, a line says so.
-            "cards" => vec![[1416, 216, 1896, 240]],
-            "start-art" => vec![[866, 236, 1370, 260]],
             // Its day is the one it was shot on.
             "library" if self.page == "present" => vec![[24, 364, 199, 384]],
             "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],
@@ -385,21 +398,13 @@ impl Shot {
             // Caught on its way along what is typed, wherever the studio's machine had got it to; "avatar-caret" is judged.
             aside.push([240, 190, 560, 250]);
         }
-        if self.arg("world-status") == Some("reading") {
-            // What the Library holds, which is not here yet and says so (R7.6c).
-            aside.push([193, 170, 1345, 985]);
+        if self.name == "status-reading" {
+            // How many documents there are, under Ai's own living face.
+            aside.push([1264, 184, 1338, 200]);
         }
         if self.name == "apps-launcher" {
             // The caret in its search, between two blinks when the studio's was made.
             aside.push([22, 612, 28, 640]);
-        }
-        if ["several", "launcher", "switcher", "notices"].contains(&self.arg("world-desk").unwrap_or_default()) {
-            // Thoughts, which is not here yet and says so: its window stands seven tenths of the way across.
-            let desk = (width, height - 48 * d - if self.says("touch", "true") { 48 * d } else { 44 * d });
-            let part = |of: i32, by: i32| of * by / 100;
-            let top = 48 * d + part(desk.1, 4);
-            let bar = 41 * d;
-            aside.push([part(desk.0, 70) + d, top + bar, part(desk.0, 98) - d, top + part(desk.1, 88) - d]);
         }
         aside
     }
@@ -425,16 +430,6 @@ impl Shot {
             || self.page == "effects"
             || self.name.starts_with("drills")
             || ["event-unplayed", "cards", "start-art"].contains(&self.name.as_str())
-    }
-
-    /// The studio's shot of what stands behind this one, whose words are read with it and are not judged here: a phone's
-    /// builder, which is not the studio's yet (R7.11).
-    pub fn behind(&self) -> Option<&'static str> {
-        match self.name.as_str() {
-            "start-phone" => Some("phone"),
-            "start-lying" => Some("phone-lying"),
-            _ => None,
-        }
     }
 
     /// Where Ai's face stands alive, as it moves by itself: the studio's was at another moment. Its marks beside its name are
@@ -1089,8 +1084,8 @@ pub fn settle(framed: &mut Framed) {
 struct ToFolder;
 
 impl Ways for ToFolder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder)).of(device)))
     }
     fn folder_label(&self, folder: &str) -> String {
         folder.to_string()

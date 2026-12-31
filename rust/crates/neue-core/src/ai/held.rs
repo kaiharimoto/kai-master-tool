@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use super::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use super::queued::Queued;
 use super::tool_tiers;
 use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
@@ -146,6 +146,10 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
         self.inner.takes_queue_mid_run()
     }
 
+    fn held_to(&mut self, spent: &Spent) {
+        self.inner.held_to(spent);
+    }
+
     fn turn(
         &mut self,
         request: &TurnRequest,
@@ -168,7 +172,8 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
                 | BackendEvent::Failed { .. }
                 | BackendEvent::Spent(_)
                 | BackendEvent::Lost { usage: Some(_), .. } => whole = true,
-                BackendEvent::TextDelta(_) | BackendEvent::ReasoningDelta(_) => began = true,
+                // Begun on by the provider, it is paid for before its first word.
+                BackendEvent::Begun(_) | BackendEvent::TextDelta(_) | BackendEvent::ReasoningDelta(_) => began = true,
                 // An app with a loop of its own has its web from its launch: it is ended where it reaches for it, and not before.
                 BackendEvent::ToolSeen { name, .. } => {
                     (began, reaches) = (true, given && own_loop && reaches_web(name));

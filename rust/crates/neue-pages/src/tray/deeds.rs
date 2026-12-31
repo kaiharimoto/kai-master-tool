@@ -1,10 +1,11 @@
 //! What a yes does by itself, a row for each kind of [`Deed`](neue_core::ai::questions::tray::Deed): whoever has a question of theirs
 //! change something adds a row. The tray calls it as the person answers, and its undoing as they take the answer back.
 
+use neue_core::ai::questions::cards;
 use neue_core::ai::questions::reading::Reading;
-use neue_core::ai::questions::tray::{self, Question};
+use neue_core::ai::questions::tray::{self, Question, State};
 
-use super::writes;
+use super::{taught, writes};
 use crate::shell::App;
 
 /// What a no does.
@@ -28,7 +29,7 @@ pub(crate) struct Kind {
     pub refuses: Option<Refuses>,
     /// Where else it has to be answered, in words, for a change that only one device can make; none where it can be here.
     pub elsewhere: fn(&App, &Question) -> Option<Reading>,
-    /// Whether what a yes or a no did stands for good, so that the answer cannot be taken back.
+    /// Whether what a no took out stays out, so that the no cannot be taken back.
     pub lasting: bool,
 }
 
@@ -45,6 +46,7 @@ const KINDS: &[Kind] = &[
     },
     super::siding::ROW,
     super::ruling::ROW,
+    taught::ROW,
 ];
 
 /// Their names, for the test that holds every row.
@@ -67,9 +69,25 @@ pub(crate) const UNKNOWN: &str = "This version of the app does not know how to d
 
 /// `q`'s change as the app reads it, never as anybody put it; none where it makes none.
 pub(crate) fn says(app: &App, q: &Question) -> Option<String> {
-    q.does.as_ref()?;
-    let said = of(q).map_or_else(|| Reading::says(UNKNOWN), |kind| (kind.says)(app, q));
+    let deed = q.does.as_ref()?;
+    let said = match of(q) {
+        Some(kind) => (kind.says)(app, q),
+        // Another version's, or a file's own.
+        None => {
+            cards::read(deed).map_or_else(|| Reading::says(UNKNOWN), |moved| cards::says(&moved, &app.builder.cards))
+        }
+    };
     Some(said.text().to_string())
+}
+
+/// Whether the app does nothing by itself for a yes to `q`: a question in words alone, or a change of a deck's cards. The person is told so.
+pub(crate) fn does_nothing(q: &Question) -> bool {
+    q.does.is_none() || is_word(q)
+}
+
+/// Whether a yes to `q` is the person's word and no more: a change of a deck's cards, which is proposed then and applied by them.
+pub(crate) fn is_word(q: &Question) -> bool {
+    q.does.as_ref().is_some_and(|deed| deed.kind == cards::KIND)
 }
 
 /// Where else `q` is answered; none where it can be here.
@@ -79,6 +97,6 @@ pub(crate) fn elsewhere(app: &App, q: &Question) -> Option<String> {
 
 /// Whether the person's answer to `q` stands for good: what it did was done, and cannot be undone from here.
 pub(crate) fn lasts(q: &Question) -> bool {
-    let done = q.became().is_some_and(|e| e.kind != tray::FAILED);
-    done && of(q).is_some_and(|kind| kind.lasting)
+    let out = q.became().is_some_and(|e| e.kind == tray::UNDONE);
+    out && q.state() != State::Yes && of(q).is_some_and(|kind| kind.lasting)
 }

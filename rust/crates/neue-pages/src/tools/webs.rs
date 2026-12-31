@@ -2,6 +2,7 @@
 //! field.
 
 use neue_core::ai::card_words;
+use neue_core::ai::compaction;
 use neue_core::ai::lint::claim::{self, Claim};
 use neue_core::ai::lint::rule;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
@@ -118,8 +119,24 @@ fn named(cards: &CardIndex, counts: &[(CardId, usize)]) -> String {
 }
 
 /// `names(ids).ifEmpty { "nothing" }`.
-fn names(cards: &CardIndex, ids: &[CardId]) -> String {
+pub(crate) fn names(cards: &CardIndex, ids: &[CardId]) -> String {
     if ids.is_empty() { "nothing".into() } else { named(cards, &counted(ids)) }
+}
+
+/// How long notes may be and still stand whole in an answer beside what else it says: longer, it is cut in its middle
+/// ([`compaction::RESULT_CAP`]).
+const TOLD_WHOLE: usize = compaction::RESULT_CAP - 1_000;
+
+/// Why `now` is not written over what notes say: they are too long for [`replaced`] to tell whole, and Ai has read them with their middle
+/// cut out too, so what it leaves out it may never have seen (LATER 61). None where they may be, or all of them stand in it.
+pub(super) fn too_long(was: &str, now: Option<&str>) -> Option<String> {
+    let long = kotlin::length(was);
+    now.filter(|now| long > TOLD_WHOLE && !now.contains(was)).map(|_| {
+        format!(
+            "Nothing was changed. The notes there are {long} characters, more than an answer can hold whole, and there is no Undo for them: \
+             what they say would be lost. Tell the person, who can shorten them or clear them first."
+        )
+    })
 }
 
 /// What notes said that `now` took the place of, for the answer: they may be the person's, and there is no Undo for them (B1312).
@@ -190,9 +207,13 @@ fn get_web(app: &mut App, id: &str) -> Answer {
     Answer::json(o, format!("Read the web \u{201c}{}\u{201d}", of.named()))
 }
 
+/// What is said of a plan kept beside the one that is sided by.
+const SECOND: &str = " \u{2014} a second plan, which no page sides by; the person can remove it on Siding";
+
 fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let siding = webs::siding_of(app, &s);
+    let second = webs(app, |w, app| w.in_use(app, &s).1);
     let asked = |m: &&Matchup| {
         against.is_none_or(|a| m.deck_id.as_deref() == Some(a) || kotlin::equals_ignore_case(&m.name, a))
     };
@@ -211,7 +232,8 @@ fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
     let said = |m: &&Matchup| {
         let linked = m.deck_id.as_ref().map(|id| format!(" (web deck {id})")).unwrap_or_default();
         let turns = Turn::ENTRIES.map(|t| turn(m, t)).join("\n");
-        format!("Against {}{linked}:\n{turns}", m.name)
+        let beside = if second.iter().any(|(_, s)| s.id == m.id) { SECOND } else { "" };
+        format!("Against {}{linked}{beside}:\n{turns}", m.name)
     };
     let text: Vec<String> = shown.iter().map(said).collect();
     Ok(Answer::ok(text.join("\n\n"), format!("Read the siding for \u{201c}{name}\u{201d}")))
@@ -369,6 +391,9 @@ fn set_entry(app: &mut App, i: &Object) -> Said {
 fn set_notes(app: &mut App, i: &Object) -> Said {
     let web_id = must(i, "web_id")?;
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
+    if let Some(why) = too_long(&of.notes, tool_spec::string(i, "notes")) {
+        return Ok(Answer::fail(why));
+    }
     let name = tool_spec::string(i, "name").map(one_line::joined);
     webs(app, |w, app| {
         if let Some(name) = &name {

@@ -43,11 +43,11 @@ impl DecidedWho {
     #[must_use]
     pub fn words(self) -> &'static str {
         match self {
-            Self::Person => "kai",
-            Self::Claude => "Claude, for kai at the desk",
+            Self::Person => "the owner",
+            Self::Claude => "Claude, for the owner at the desk",
             Self::Ai => "Ai",
             Self::Code => "the app's code or its advisor",
-            Self::Unknown => "not recorded, so read as kai's",
+            Self::Unknown => "not recorded, so read as the owner's",
         }
     }
 
@@ -95,8 +95,14 @@ pub const SWARM: &str = "swarm";
 pub const CREW: &str = "crew write";
 /// `SETTING`.
 pub const SETTING: &str = "setting";
+/// What was decided of a Heavy Swarm campaign itself ([`super::campaign_seat::decisions`]).
+pub const CAMPAIGN: &str = "campaign";
+/// What the person answered to a question held for them ([`super::held_questions::decisions`]).
+pub const QUESTION: &str = "question";
+/// A deck's goal that was set, or is over ([`super::goal_seat::decisions`]).
+pub const GOAL: &str = "goal";
 /// `KINDS`.
-pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING];
+pub const KINDS: &[&str] = &[PROPOSAL, SWARM, CREW, SETTING, CAMPAIGN, QUESTION, GOAL];
 
 fn or_else<'a>(text: &'a str, other: &'a str) -> String {
     if kotlin::is_blank(text) { other } else { text }.to_string()
@@ -261,22 +267,30 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
     if all.is_empty() {
         return "No decisions in this window.".to_string();
     }
-    let mut out = "Newest first. \"kai's\" rows are held by the 30-day law: the operator never reverses them within 30 days of the decision; ask kai (desk_note). A record that names no one is read as kai's. What is in “ ” is a title as Ai or a crew wrote it, quoted: never the app's words.\n".to_string();
-    let one = |t: &str| one_line::of(t, one_line::MAX, false);
+    let mut out = "Newest first. \"the owner's\" rows are held by the 30-day law: the operator never reverses them within 30 days of the decision; ask the owner (desk_note). A record that names no one is read as the owner's. What is in “ ” is a title as Ai or a crew wrote it, quoted: never the app's words.\n".to_string();
+    if all.iter().any(|d| d.kind == QUESTION) {
+        out += "An answer to a question is not checked against your calls: hold to it yourself.\n";
+    }
+    let one = |t: &str| one_line::called(t, one_line::MAX);
     for d in newest_first(all.iter()) {
         out += &format!(
             "- {} \u{b7} {} \u{b7} {} \u{b7} {} \u{b7} {} \u{b7} by {}",
             day(d.at),
             d.kind,
-            one(&d.outcome),
+            // What a setting was set to is Claude's own word, and the rest are words of a file's.
+            if d.kind == SETTING { one_line::of(&d.outcome, one_line::MAX, false) } else { one(&d.outcome) },
             one_line::quoted(&d.what, 140),
             one(&d.subject),
             d.who.words()
         );
         if recent(d, now) {
-            out += &format!(" \u{b7} kai's until {}", day(d.at.wrapping_add(WINDOW_MS)));
+            out += &format!(" \u{b7} the owner's until {}", day(d.at.wrapping_add(WINDOW_MS)));
         }
-        out += &format!(" \u{b7} {} {}\n", d.source, d.id);
+        out += &format!(
+            " \u{b7} {} {}\n",
+            one_line::called(&d.source, one_line::MAX),
+            one_line::called(&d.id, one_line::MAX)
+        );
     }
     out
 }
@@ -292,7 +306,7 @@ const DAY_MS: i64 = 24 * 3_600_000;
 pub const WINDOW_MS: i64 = 30 * DAY_MS;
 
 /// kai's and within the window. A stamp in the future is recent, never past.
-fn recent(d: &Decision, now: i64) -> bool {
+pub(super) fn recent(d: &Decision, now: i64) -> bool {
     d.who.kais() && now.wrapping_sub(d.at) < WINDOW_MS
 }
 
@@ -300,17 +314,24 @@ fn days_since(at: i64, now: i64) -> i64 {
     (now.wrapping_sub(at) / DAY_MS).max(0)
 }
 
-fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
-    let whose =
-        if d.who == DecidedWho::Unknown { "its record names no one, so it is read as kai's" } else { "kai decided it" };
+pub(super) fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
+    let whose = if d.who == DecidedWho::Unknown {
+        "its record names no one, so it is read as the owner's"
+    } else {
+        "the owner decided it"
+    };
     let words = format!(
-        "{doing} would reverse a decision of kai's: {} {} {} {} days ago ({} {}; {whose}). Within {} days only kai reverses it: ask kai (desk_note).",
+        "{doing} would reverse a decision of the owner's: {} {} {} {} days ago ({} {}; {whose}). Within {} days only the owner reverses it: ask the owner (desk_note).",
         d.kind,
         one_line::quoted(&d.what, 120),
-        one_line::of(&d.outcome, one_line::MAX, false),
+        if d.kind == SETTING {
+            one_line::of(&d.outcome, one_line::MAX, false)
+        } else {
+            one_line::called(&d.outcome, one_line::MAX)
+        },
         days_since(d.at, now),
-        d.source,
-        d.id,
+        one_line::called(&d.source, one_line::MAX),
+        one_line::called(&d.id, one_line::MAX),
         WINDOW_MS / DAY_MS
     );
     Refusal { code: operator_codes::LAW, words }
@@ -320,9 +341,9 @@ fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
 /// so `doing` is kai's until it reads. Never taken for a record that holds nothing.
 #[must_use]
 pub fn unread(source: &str, doing: &str) -> Refusal {
-    let source = one_line::of(source, one_line::MAX, false);
+    let source = one_line::called(source, one_line::MAX);
     let words = format!(
-        "Whether {doing} would reverse a decision of kai's is not known: {source} is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."
+        "Whether {doing} would reverse a decision of the owner's is not known: {source} is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only the owner does this: ask the owner (desk_note)."
     );
     Refusal { code: operator_codes::LAW, words }
 }
@@ -450,10 +471,10 @@ pub fn settings_refusal(
             return None;
         }
         let words = format!(
-            "Setting {path} again would reverse a decision of kai's: Claude set it {} days ago ({} {}) and it has been changed since, by a hand no record names, so it is read as kai's. Within {} days of Claude's change, only kai sets it again: ask kai (desk_note).",
+            "Setting {path} again would reverse a decision of the owner's: Claude set it {} days ago ({} {}) and it has been changed since, by a hand no record names, so it is read as the owner's. Within {} days of Claude's change, only the owner sets it again: ask the owner (desk_note).",
             days_since(last.at, now),
-            last.source,
-            last.id,
+            one_line::called(&last.source, one_line::MAX),
+            one_line::called(&last.id, one_line::MAX),
             WINDOW_MS / DAY_MS
         );
         Some(Refusal { code: operator_codes::LAW, words })

@@ -16,6 +16,7 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
+use neue_core::ai::goal_tools::GOAL;
 use neue_core::ai::held::{held_now, limited};
 use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
@@ -24,6 +25,8 @@ use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::memory::reflection;
 use neue_core::ai::question_tools;
+use neue_core::ai::questions::cards;
+use neue_core::ai::report::book::reader_guide_tool;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::web::one_line;
@@ -46,7 +49,7 @@ use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 pub(crate) const SWARM: &str = "swarm-";
-const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
+const DRAFTED: [&str; 3] = ["playbook_write", "playbook_check", "reader_guide"];
 
 /// `MoodTracker.finding`: tools whose answer is something found.
 const FINDING: [&str; 5] = ["search_cards", "web_search", "ygopro_tournament_decks", "ygopro_player", "list_decks"];
@@ -136,6 +139,16 @@ impl Judged {
     fn agent(&self) -> Option<&Agent> {
         self.caller.agent.as_ref().filter(|_| self.caller.study.is_none())
     }
+
+    /// Whose write is under way, where it is one that a crew's review holds.
+    pub(super) fn writes(&self) -> Option<Wrote<'_>> {
+        self.writer().filter(|_| !self.before.is_empty())
+    }
+
+    /// Whose write it is in a crew's review: an agent's, or its root's.
+    fn writer(&self) -> Option<Wrote<'_>> {
+        self.agent().map(Wrote::Agent).or_else(|| self.root.as_deref().map(Wrote::Root))
+    }
 }
 
 /// Across the table from the person, what is kept of a deck is read of its own seat's alone (`OF_A_DECK`): why `j` is refused, or
@@ -183,11 +196,16 @@ impl Host {
     /// `run(call)` up to its tool, from `at`.
     pub(super) fn judge(&mut self, app: &mut App, j: &mut Judged, at: At) -> Next {
         let name = j.call.name.clone();
-        let Some(spec) = self.tools(app).into_iter().find(|t| t.name == name) else {
+        // What a run says of its deck's goals no conversation is offered: its own run is given it, and the tool looks at whose it is.
+        let its_own = || Some(name.as_str()).filter(|n| *n == GOAL && j.caller.of.is_some()).and_then(ai_tools::named);
+        let Some(spec) = self.tools(app).into_iter().find(|t| t.name == name).or_else(its_own) else {
             return no(format!("There is no tool {name} in this version of the app."));
         };
         match at {
-            At::Start => self.start(app, j, spec),
+            At::Start => {
+                self.keeps_to_its_deck(app, j, spec);
+                self.start(app, j, spec)
+            }
             At::Budgeted => {
                 self.show(app, j, spec);
                 self.permit(app, j, spec)
@@ -233,18 +251,64 @@ impl Host {
                 if name == question_tools::HOLD || name == notice::DRAFT || lint::DOORS.contains(&&*name) {
                     j.caller.outside = self.told_by(app, j);
                 }
+                if name == GOAL {
+                    // What this desk does not know the whole of may have read anything.
+                    let of = j.writer().map(|by| match by {
+                        Wrote::Agent(agent) => agent.crew.clone(),
+                        Wrote::Root(crew) => crew.to_string(),
+                    });
+                    j.caller.within.read_outside = self.outside_of(app, j).is_some_and(|read| !read.is_empty())
+                        || of.is_some_and(|of| !self.crews.records(&of));
+                }
+                j.caller.for_the_person = self.for_the_person(j);
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
             }
         }
     }
 
-    /// What a reviewed call may change, as it stands now.
-    pub(super) fn pictured(&self, app: &App, j: &mut Judged) -> Result<(), String> {
+    /// What a reviewed call may change, as it stands now, put down before it is changed: a write the app is ended in the middle of is in the
+    /// review when it opens again.
+    pub(super) fn pictured(&mut self, app: &App, j: &mut Judged) -> Result<(), String> {
         if let Some(needs) = &j.needs {
+            let again = !j.before.is_empty();
             j.before = self.crews.snapshot(app, &j.call.name, needs)?;
+            if let Some(by) = j.writes() {
+                let (name, before) = (&j.call.name, &j.before);
+                if again {
+                    self.crews.writes_now(by, name, before)
+                } else {
+                    self.crews.begins_write(by, name, before)
+                }?;
+            }
         }
         Ok(())
+    }
+
+    /// The deck `conversation`'s swarm is about, where it keeps to that one whatever is open: its id and its name.
+    pub(crate) fn deck_kept_to(&self, app: &App, conversation: &str, agent: bool) -> Option<(String, String)> {
+        let (deck, always) = self.crews.deck_of(conversation)?;
+        if !(always || agent || self.is_aside()) {
+            return None;
+        }
+        let name = learn::known_name(app, &deck).unwrap_or_else(|| "this deck".to_string());
+        Some((deck, name))
+    }
+
+    /// A call of a swarm's is about the deck it was begun on: put in where it names none, or "open", which the person may have changed.
+    fn keeps_to_its_deck(&self, app: &App, j: &mut Judged, spec: &ToolSpec) {
+        let on = match (&j.caller.agent, &self.talk.session) {
+            _ if j.caller.study.is_some() || j.caller.of.is_none() && j.caller.agent.is_none() => None,
+            // A unit of a campaign's has its own.
+            (Some(agent), _) if agent.unit.is_some() => None,
+            (Some(agent), _) => self.deck_kept_to(app, &agent.crew, true),
+            (None, Some(session)) => self.deck_kept_to(app, &session.id, false),
+            (None, None) => None,
+        };
+        if let Some((deck, _)) = on.as_ref().filter(|_| !DECK_OF_ITS_OWN.contains(&spec.name.as_str())) {
+            given_deck(spec, &mut j.input, deck);
+        }
+        j.caller.about = on;
     }
 
     fn start(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
@@ -283,6 +347,11 @@ impl Host {
             }
             self.rooted(app, j, spec, &back.session.id);
             return self.permit(app, j, spec);
+        }
+        if self.is_aside()
+            && let Some(why) = Self::beside(spec)
+        {
+            return no(why);
         }
         let mode = self.talk.session.as_ref().map(|s| s.mode.clone());
         // At the duel table only the table's tools answer, whatever list a command-line app was given. A study's calls are its own,
@@ -329,6 +398,18 @@ impl Host {
         self.permit(app, j, spec)
     }
 
+    /// A call of a swarm's orchestrator that goes on outside the panel: why it is refused, or none. The screen is the person's, and the deck it
+    /// means where it names none is its swarm's own, whatever they have open.
+    fn beside(spec: &ToolSpec) -> Option<String> {
+        if claim_scope::HEADLESS.contains(&spec.name.as_str()) {
+            return Some(format!(
+                "{} moves the screen, and the person has another conversation there: work without it, and name the deck by its deck_id.",
+                spec.name
+            ));
+        }
+        None
+    }
+
     /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
     /// which the log shows only where its thinking is shown. The answer's steps say no more than that it was done, then
     /// (`cameOf`).
@@ -359,7 +440,7 @@ impl Host {
             && self.crews.profile_of(id).is_some()
             && writes(spec, &j.input)
         {
-            let claimed = self.claim_needs(app, &spec.name, &j.input);
+            let claimed = self.claim_needs(app, &spec.name, j);
             j.needs = Some(review_targets::resources(&spec.name, &j.input, claimed)).filter(|needs| !needs.is_empty());
         }
         j.root = Some(id.to_string());
@@ -374,7 +455,7 @@ impl Host {
         // One deck for the checks and the tool alike: a write naming none, or "open", is given the one it is judged on.
         match &agent.unit {
             Some(unit) => given_deck(spec, &mut j.input, unit.deck()),
-            None => self.with_deck(app, name, &mut j.input),
+            None => self.with_deck(app, name, j),
         }
         let input = &j.input;
         // An agent of Ai's code runs only the packages its recipe names, of the open deck.
@@ -386,7 +467,8 @@ impl Host {
                 return no(format!("This agent runs only the packages its recipe names: {names}."));
             }
             let deck = given(input, "deck_id").filter(|d| !d.is_empty() && *d != "open");
-            if deck.is_some_and(|d| app.builder.deck_id.as_deref() != Some(d)) {
+            let open = j.caller.about.as_ref().map(|(id, _)| id).or(app.builder.deck_id.as_ref());
+            if deck.is_some_and(|d| open.map(String::as_str) != Some(d)) {
                 return no("This agent runs the open deck's packages only.");
             }
         }
@@ -404,8 +486,17 @@ impl Host {
                 "{name} is not drafted in a Heavy Swarm unit: write to the playbook with playbook_write."
             ));
         }
+        // One store a unit: a chapter is written on what is proven already, and a study of the deck writes no guide.
+        let writes_a_chapter = agent.unit.as_ref().is_some_and(|unit| unit.chapter().is_some());
+        if writes && swarm && (name == "reader_guide") != writes_a_chapter && name != "playbook_check" {
+            return no(if writes_a_chapter {
+                "This unit writes its chapter with reader_guide, and the playbook stays as it is. Say in your report what it lacks."
+            } else {
+                "This unit studies for the playbook: the guide's chapters are other units' work."
+            });
+        }
         // A draft claims nothing, and is the advisor's to judge: only another write is claimed and reviewed here.
-        let needs = if writes && !swarm { self.claim_needs(app, name, input) } else { None };
+        let needs = if writes && !swarm { self.claim_needs(app, name, j) } else { None };
         if writes && !swarm {
             let claims = self.crews.claims_of(agent);
             if let Some(why) = claim_scope::write_refusal(name, needs.as_deref(), &claims) {
@@ -550,6 +641,13 @@ impl Host {
         }
     }
 
+    /// Whether this is the panel's own answer to a turn of the person's ([`Caller::for_the_person`]).
+    fn for_the_person(&self, j: &Judged) -> bool {
+        let Caller { agent, study, read_back, operator, lab, .. } = &j.caller;
+        let another = agent.is_some() || study.is_some() || read_back.is_some() || operator.is_some() || *lab;
+        !another && !j.profiled && self.talk.session.as_ref().is_some_and(cards::answers_the_person)
+    }
+
     /// Which deck a held question is about: the run's to say, whatever the model did.
     fn question_of(&self, app: &App, j: &mut Judged) {
         let filled = |deck: &str| Some(deck.to_string()).filter(|deck| !kotlin::is_blank(deck));
@@ -565,7 +663,7 @@ impl Host {
             .or_else(|| study.and_then(|study| filled(&study.deck)))
             // A crew started for one deck is about that one, whichever is opened meanwhile.
             .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
-            .or_else(|| self.claim_deck(app, question_tools::HOLD));
+            .or_else(|| self.claim_deck(app, question_tools::HOLD, j));
         j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
     }
 
@@ -679,11 +777,16 @@ impl Host {
 
     /// What is written down once a tool has answered, and what is said in its answer's place when that could not be.
     pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
-        match self.written_down(app, j, &answer) {
+        let mut answer = match self.written_down(app, j, &answer) {
             Ok(waits) if waits.is_empty() => answer,
             Ok(waits) => Answer { content: waits + &answer.content, ..answer },
             Err(why) => Answer::fail(why),
+        };
+        // A crew's root is told that Claude wrote to it, as an agent is of any note.
+        if let Some(root) = j.root.as_ref().filter(|_| j.caller.operator.is_none()) {
+            answer.content.push_str(&self.crews.claudes_note(root));
         }
+        answer
     }
 
     /// What the answer is to say of a write it gave that waits for the person, or nothing; the failure is said in its place.
@@ -710,6 +813,9 @@ impl Host {
         if name == "world_new" && !answer.is_error && j.caller.within.read_outside {
             world::made(app, &j.input);
         }
+        if let Some(by) = j.writes().filter(|_| answer.is_error) {
+            self.crews.failed(by);
+        }
         if answer.is_error && !outside {
             return Ok(String::new());
         }
@@ -725,6 +831,9 @@ impl Host {
         // taints what is written after it.
         let read = if outside || taint::reads_outside(name) {
             Some(Read::Outside(taint::source(name, &j.input)))
+        } else if name == "reader_guide" && given(&j.input, "action") == Some(reader_guide_tool::RESTORE) {
+            // Nobody knows any more who wrote what a chapter was, nor what they had read.
+            Some(Read::Outside("an earlier version of a chapter, whoever wrote it".to_string()))
         } else if REPORTS.contains(&name) {
             Some(Read::Reports)
         } else {
@@ -735,7 +844,7 @@ impl Host {
             (None, Some(root)) => (Wrote::Root(root), root.as_str(), crew_log::ROOT),
             (None, None) => return Ok(String::new()),
         };
-        let knowledge = if answer.is_error { None } else { self.reach(app, name, &j.input, crew).map(Read::Knowledge) };
+        let knowledge = if answer.is_error { None } else { self.reach(app, name, j, crew).map(Read::Knowledge) };
         // What Claude's own call reads goes to Claude, never into the panel's conversation.
         let into = j.agent().is_some() || j.caller.operator.is_none();
         let reads = read.iter().chain(&knowledge).filter(|_| into);
@@ -758,35 +867,41 @@ impl Host {
 
     /// What of Ai's knowledge a tool gave, or none: a deck not named may be the conversation's, the builder's or the
     /// one Ai plays, a swarm unit's any.
-    fn reach(&self, app: &mut App, name: &str, input: &Object, conversation: &str) -> Option<KnowledgeReach> {
+    fn reach(&self, app: &mut App, name: &str, j: &Judged, conversation: &str) -> Option<KnowledgeReach> {
         let pinned = self.talk.session.as_ref().filter(|s| s.pins_guide()).and_then(|s| s.deck_id.clone());
         let mode = self.talk.session.as_ref().map(|s| s.mode.as_str());
         let at_table = learn::deck_in_view(app, mode == Some(MODE_DUEL));
         let mut decks: BTreeSet<String> =
             pinned.into_iter().chain(app.builder.deck_id.clone()).chain(at_table).collect();
+        let about = j.caller.about.as_ref();
+        decks.extend(about.map(|(id, _)| id.clone()));
         if conversation.starts_with(SWARM) {
             decks.clear();
         }
-        let web = scope(app).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
-        KnowledgeReach::of(name, input, &decks, web.as_deref())
+        let web = scope_on(app, about).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
+        KnowledgeReach::of(name, &j.input, &decks, web.as_deref())
     }
 
     // ---- what a call touches ---------------------------------------------------------------------------------------
 
     /// `claimNeeds`: what a write needs a claim on. The memory tool's "deck" is the web's notes for a deck in a web.
-    fn claim_needs(&self, app: &mut App, name: &str, input: &Object) -> Option<Vec<String>> {
+    fn claim_needs(&self, app: &mut App, name: &str, j: &Judged) -> Option<Vec<String>> {
+        let (input, on) = (&j.input, j.caller.about.as_ref());
         if name == "memory" && given(input, "scope") == Some("deck") {
-            let scope = scope(app)?;
+            let scope = scope_on(app, on)?;
             let kind = if scope.kind == MemoryKind::Web { "web" } else { "notes" };
             return Some(vec![format!("{kind}:{}", scope.id)]);
         }
-        let web = web_in_view(app);
+        let web = web_in_view(app, on);
         let world = app.held::<Worlds>().and_then(|w| Some(w.open.as_ref()?.id.clone()));
-        claim_scope::needed(name, input, self.claim_deck(app, name).as_deref(), web.as_deref(), world.as_deref())
+        claim_scope::needed(name, input, self.claim_deck(app, name, j).as_deref(), web.as_deref(), world.as_deref())
     }
 
     /// `claimDeck`: the deck a call is about: the one a run writes the guide of, for the tools that write it.
-    fn claim_deck(&self, app: &App, name: &str) -> Option<String> {
+    fn claim_deck(&self, app: &App, name: &str, j: &Judged) -> Option<String> {
+        if let Some((deck, _)) = &j.caller.about {
+            return Some(deck.clone());
+        }
         let pinned = self.talk.session.as_ref().filter(|s| s.pins_guide()).filter(|s| {
             neue_core::ai::chat::DECK_MODES.contains(&s.mode.as_str())
                 || matches!(name, "reader_guide" | "memory" | "session_report")
@@ -795,13 +910,13 @@ impl Host {
     }
 
     /// `withDeck`: the deck a write is judged on, put in where it names none or the open one.
-    fn with_deck(&self, app: &App, name: &str, input: &mut Object) {
-        let named = given(input, "deck_id").is_some_and(|d| !d.is_empty() && d != "open");
+    fn with_deck(&self, app: &App, name: &str, j: &mut Judged) {
+        let named = given(&j.input, "deck_id").is_some_and(|d| !d.is_empty() && d != "open");
         if claim_scope::DECK_WRITES.contains(&name)
             && !named
-            && let Some(deck) = self.claim_deck(app, name)
+            && let Some(deck) = self.claim_deck(app, name, j)
         {
-            input.put("deck_id", Element::string(deck));
+            j.input.put("deck_id", Element::string(deck));
         }
     }
 
@@ -822,10 +937,10 @@ impl Host {
             let own = |t: String| if t == scope_targets::COURSE { scope_targets::course(&study.course) } else { t };
             return Some(targets.into_iter().map(own).collect());
         }
-        let deck = self.claim_deck(app, name);
+        let deck = self.claim_deck(app, name, j);
         match memory {
             Some("deck") => {
-                let target = scope(app).map_or_else(
+                let target = scope_on(app, j.caller.about.as_ref()).map_or_else(
                     || "deck:".to_string(),
                     |s| {
                         if s.kind == MemoryKind::Web { scope_targets::notes(&s.id) } else { format!("deck:{}", s.id) }
@@ -834,7 +949,7 @@ impl Host {
                 Some(vec![target])
             }
             Some("guide") => Some(vec![format!("deck:{}", deck.unwrap_or_default())]),
-            _ => scope_targets::of(name, input, deck.as_deref(), web_in_view(app).as_deref()),
+            _ => scope_targets::of(name, input, deck.as_deref(), web_in_view(app, j.caller.about.as_ref()).as_deref()),
         }
     }
 }
@@ -847,6 +962,18 @@ fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
         input.put("deck_id", Element::string(deck));
     }
 }
+
+/// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's.
+const DECK_OF_ITS_OWN: &[&str] = &[
+    "set_event",
+    "log_game",
+    "matchup_matrix",
+    "expected_winrate",
+    "present_edit",
+    "duel_setup",
+    "duel_combo",
+    "duel_opponent",
+];
 
 /// What a call is judged by.
 struct Judges {
@@ -894,8 +1021,19 @@ pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
     })
 }
 
+/// [`scope`] of a swarm's call: the deck it is `on`, or its web, whatever page is open; else as things stand.
+pub(crate) fn scope_on(app: &mut App, on: Option<&(String, String)>) -> Option<MemoryScope> {
+    let Some((deck, name)) = on else { return scope(app) };
+    app.with(|webs: &mut Webs, _| {
+        memory_scope::of(page_name(PageId::Builder), Some(deck.as_str()), name, None, webs.library())
+    })
+}
+
 /// The web a call that names none is about.
-fn web_in_view(app: &mut App) -> Option<String> {
+fn web_in_view(app: &mut App, on: Option<&(String, String)>) -> Option<String> {
+    if on.is_some() {
+        return scope_on(app, on).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
+    }
     let scoped = scope(app).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
     scoped.or_else(|| app.with(|webs: &mut Webs, _| webs.selected().map(|w| w.id.clone())))
 }
@@ -1009,6 +1147,6 @@ fn asking(app: &App, spec: &ToolSpec, input: &Object, tiers: &[ToolTier], deck: 
     };
     (
         format!("Let {} go ahead? {}", super::name(app), describe(name, input)),
-        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Ai."),
+        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Assistant \u{203a} Permissions."),
     )
 }

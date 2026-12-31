@@ -3,6 +3,8 @@
 //! (`neue-app/src/keys.rs`), so an unbound key is never taken for a bound one. A keyboard plugged into a tablet keeps the
 //! desk's idioms (`NEUE.md` §1b).
 
+use std::collections::VecDeque;
+
 /// `META_SHIFT_ON`, `META_ALT_ON`, `META_CTRL_ON` and `META_META_ON`: the modifiers in a key event's meta state.
 pub const SHIFT: u32 = 0x1;
 /// Alt.
@@ -11,6 +13,9 @@ pub const ALT: u32 = 0x2;
 pub const CTRL: u32 = 0x1000;
 /// Meta, which Kotlin's `DeskKeys.chord` reads as Control.
 pub const META: u32 = 0x1_0000;
+
+/// `META_ALT_RIGHT_ON`: `AltGr`, which many keyboards write `@` with.
+pub const ALT_RIGHT: u32 = 0x20;
 
 /// The key's name for Android's key `code`, or none for a key nothing binds.
 pub fn name(code: i32) -> Option<&'static str> {
@@ -57,9 +62,49 @@ pub fn modifiers(meta: u32) -> (bool, bool, bool) {
     (meta & (CTRL | META) != 0, meta & SHIFT != 0, meta & ALT != 0)
 }
 
+/// Whether a letter typed with `meta` is written, and is no shortcut's: `AltGr` makes another letter of the key.
+pub fn writes(meta: u32) -> bool {
+    meta & ALT_RIGHT != 0 && meta & (CTRL | META) == 0
+}
+
+/// Keys heard ahead of the fingers they came after. Android's glue hands over all the keys of a moment and then all its fingers, so a
+/// letter typed as a page was slow to draw would come before the tap that chose its field: each waits here for its turn, by its time.
+pub struct Waiting<T>(VecDeque<(i64, T)>);
+
+impl<T> Default for Waiting<T> {
+    fn default() -> Self {
+        Waiting(VecDeque::new())
+    }
+}
+
+impl<T> Waiting<T> {
+    /// `key`, which came at `time`, waits for the fingers before it.
+    pub fn waits(&mut self, time: i64, key: T) {
+        self.0.push_back((time, key));
+    }
+
+    /// The next key that came before `time`; with none, the next there is.
+    pub fn before(&mut self, time: Option<i64>) -> Option<T> {
+        let first = self.0.pop_front_if(|(at, _)| time.is_none_or(|time| *at < time))?;
+        Some(first.1)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A field tapped at 20 and written in at 30 and 31, another key before it, all heard at once and the keys first.
+    #[test]
+    fn a_letter_typed_after_a_tap_is_heard_after_it() {
+        let mut waiting = Waiting::default();
+        for (time, key) in [(10, 'a'), (30, 'h'), (31, 't')] {
+            waiting.waits(time, key);
+        }
+        assert_eq!((waiting.before(Some(20)), waiting.before(Some(20))), (Some('a'), None), "the tap's turn");
+        assert_eq!(waiting.before(Some(25)), None, "the finger lifted");
+        assert_eq!([(); 3].map(|()| waiting.before(None)), [Some('h'), Some('t'), None]);
+    }
 
     #[test]
     fn every_name_is_one_the_shortcut_table_or_the_window_knows() {
@@ -77,5 +122,6 @@ mod tests {
         assert_eq!(name(115), None, "Caps Lock binds nothing");
         assert_eq!(modifiers(CTRL | SHIFT), (true, true, false));
         assert_eq!(modifiers(META | ALT), (true, false, true));
+        assert!(writes(ALT | ALT_RIGHT) && !writes(ALT) && !writes(CTRL | ALT | ALT_RIGHT));
     }
 }

@@ -1,6 +1,9 @@
 //! The reader's guide (`AiMemoryTools.readerGuide`): a book about a deck, written a chapter at a time and checked as it goes, and
 //! the writer's side of what its editor suggested. A book this version cannot read is never written over.
 
+use std::sync::Arc;
+
+use neue_core::ai::check::disputed;
 use neue_core::ai::evidence::evidence::{self, Source};
 use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
@@ -8,6 +11,7 @@ use neue_core::ai::providers::model_names;
 use neue_core::ai::report::book::book_notes::{self, BookNotes};
 use neue_core::ai::report::book::book_suggestions::{self, Signed};
 use neue_core::ai::report::book::book_writer::Context;
+use neue_core::ai::report::book::chapter_past;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::lookups::CardStats;
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs, WRITES};
@@ -15,6 +19,7 @@ use neue_core::ai::report::book::said_again;
 use neue_core::ai::report::book::suggestions_tool;
 use neue_core::ai::report::reader_guide;
 use neue_core::ai::siding_judge;
+use neue_core::ai::swarm::keep::keep_gates;
 use neue_core::ai::tool_spec;
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -22,10 +27,10 @@ use neue_core::model::card::{Card, CardId};
 
 use super::decks::{print, stored};
 use super::memory::{about, admitted_source};
-use super::{Answer, Desk, Group, Reply, files};
+use super::{Answer, Desk, Group, Reply, crews, files};
 use crate::library::now;
 use crate::lint;
-use crate::remote;
+use crate::{brain_work, remote};
 
 /// The reader's guide.
 pub(crate) struct Guide;
@@ -33,11 +38,16 @@ pub(crate) struct Guide;
 /// `ReaderGuideTool.REVIEW_QUEUE`.
 const REVIEW_QUEUE: &str = "review_queue";
 
+/// What a Heavy Swarm unit may ask of the guide: to read it, and to write its one chapter.
+const CHAPTERS_OWN: [&str; 7] =
+    ["outline", "read_chapter", "facts", "write_chapter", "replace_block", "add_section", "revise_prose"];
+
 type Told = Result<Answer, String>;
 
 impl Group for Guide {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        (name == "reader_guide").then(|| write(desk, i).into())
+        let unit = desk.caller.agent.as_ref().and_then(|agent| agent.unit.clone());
+        (name == "reader_guide").then(|| write(desk, i, unit.as_ref()).into())
     }
 }
 
@@ -47,15 +57,29 @@ fn no(why: impl Into<String>) -> Told {
 }
 
 #[allow(clippy::too_many_lines)] // One path for every action, as Kotlin has it.
-fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
-    let (Some(id), name) = about(desk) else {
-        return no("Save the deck first: the guide belongs to a saved deck.");
+fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -> Told {
+    let (id, name) = if let Some(unit) = unit {
+        // A Heavy Swarm unit's deck is its own, whatever deck is open.
+        let of = unit.deck().to_string();
+        let name = super::learn::known_name(desk.app, &of).unwrap_or_default();
+        (of, name)
+    } else {
+        let (Some(id), name) = about(desk) else {
+            return no("Save the deck first: the guide belongs to a saved deck.");
+        };
+        (id, name)
     };
     if desk.book.as_ref().is_some_and(|book| book.deck != id) {
         return no(
             "Another deck was opened meanwhile: nothing is written. Say which deck's guide this is for, and try again.",
         );
     }
+    // The web's shares are the app's own numbers, as the person set them.
+    let field: Vec<(String, f64)> = brain_work::web_of(desk.app, &id)
+        .into_iter()
+        .filter(|d| !d.mine && d.share > 0.0)
+        .map(|d| (d.name, d.share * 100.0))
+        .collect();
     let action = tool_spec::string(i, "action").unwrap_or_default();
     // Only what writes is held to the deck's rules.
     let mut broken = lint::Deck::none();
@@ -80,14 +104,30 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
             "This deck's guide book cannot be read by this version: it may have been written by a newer one, or be damaged. Nothing is written over it. Update Neue on this device, or restore the book from a backup.",
         );
     };
+    if let Some(unit) = unit
+        && !CHAPTERS_OWN.contains(&action)
+    {
+        let id = unit.chapter().map(|(id, _)| id).unwrap_or_default();
+        return no(format!(
+            "A Heavy Swarm unit reads the guide and writes its own chapter, {id}: {action} is not for it."
+        ));
+    }
     // Nothing of a suggestion writes the book: it is done by the chapter's actions first, and "done" is taken only when seen.
     if suggestions_tool::ACTIONS.contains(&action) {
         return suggestions(desk, &id, &book, i);
     }
-    if WRITES.contains(&action) && remote::desk_writes(app, &id) {
+    // A unit reads what is kept with its own chapter on top, and what it writes is a draft.
+    let stored_book = book;
+    let book = unit.map_or_else(|| stored_book.clone(), |unit| unit.guide(&stored_book));
+    if unit.is_none() && WRITES.contains(&action) && remote::desk_writes(app, &id) {
         return no(
             "Heavy Swarm is studying this deck on your desk, which writes its guide book while it runs: write the book there, or pause the campaign.",
         );
+    }
+    if WRITES.contains(&action)
+        && let Some(why) = disputed::refusal(&disputed::texts(i), desk.ran())
+    {
+        return no(&why);
     }
     let builder = &app.builder;
     let list = if builder.deck_id.as_ref() == Some(&id) {
@@ -140,17 +180,37 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     let entries = ai_memory::parse(&notes).entries;
     let code = desk.prefs().code_proofs;
     let admitted = |s: &Source| code && admitted_source(app, &id, &s.content);
-    let held = evidence::for_book(&evidence::sources(desk.ran()), &entries, &admitted);
+    let mut held = evidence::for_book(&evidence::sources(desk.ran()), &entries, &admitted);
+    // The numbers of what a unit's chapter teaches are its own to say again.
+    if let Some((_, teaches)) = unit.and_then(|unit| unit.chapter()) {
+        let playbook = files::playbook(app, &id);
+        let of = |entry: &String| playbook.as_ref()?.entry(entry).map(keep_gates::text);
+        held.sources.extend(teaches.iter().filter_map(of));
+    }
+    let earlier = chapter_past::path(&id);
+    let earlier_text = files::read(app, &earlier);
+    let past = if earlier_text.is_none() && files::there(app, &earlier) {
+        None
+    } else {
+        chapter_past::read(earlier_text.as_deref())
+    };
     let proofs = Proofs {
         sources: &held.sources,
         calculated: &held.calculated,
         heard: &held.heard,
+        field: &field,
+        past: past.as_ref(),
         review_notes: review.as_ref(),
     };
     let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
     broken.keep(app, &format!("guide:{action}"), &lint::call(desk.caller, &id, "reader_guide", i))?;
     if !result.ok {
         return no(result.message);
+    }
+    if let Some(unit) = unit.filter(|_| result.book != book) {
+        unit.chaptered(&stored_book, &result.book, &evidence::sources(desk.ran()))?;
+        let said = format!("{}\n(A draft for the advisor's Keep: it is not in the guide until kept.)", result.message);
+        return Ok(Answer::ok(said, "Drafted a chapter of the guide"));
     }
     if result.book != book {
         let saved = if only_dressed(&book, &result.book) {
@@ -159,10 +219,18 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
             GuideBook { notes_hash: notes_hash.clone(), ..result.book.clone() }
         };
         let after = guide_book::write(&saved).map_err(|why| why.what)?;
+        // What it was is on the disk before it is written over. One a later app wrote is left as it is, and said.
+        let kept = past.as_ref().map(|past| chapter_past::remember(past, (&book, &saved), action, now()));
         // One that is wound up while something else writes it is read again and the write refused.
         let written = app.books.with(|| {
             let stands = files::read(app, &path) == text;
-            if stands { files::write(app, &path, &after).map(|()| true) } else { Ok(false) }
+            if !stands {
+                return Ok(false);
+            }
+            if let Some(kept) = kept.filter(|kept| Some(kept) != past.as_ref()) {
+                files::write(app, &chapter_past::path(&id), &chapter_past::write(&kept).map_err(|why| why.what)?)?;
+            }
+            files::write(app, &path, &after).map(|()| true)
         });
         if !written? {
             return no(
@@ -190,7 +258,12 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     } else {
         String::new()
     };
-    let parts = [result.message, marks, again];
+    let no_way_back = if result.book != book && past.is_none() {
+        "What the chapter was could not be kept beside it: this device cannot read the earlier versions."
+    } else {
+        ""
+    };
+    let parts = [result.message, marks, again, no_way_back.to_string()];
     let said = parts.into_iter().filter(|part| !kotlin::is_blank(part)).collect::<Vec<_>>().join("\n\n");
     Ok(Answer::ok(said, summary(action, &book, &result.book)))
 }
@@ -243,6 +316,7 @@ fn summary(action: &str, was: &GuideBook, is: &GuideBook) -> &'static str {
         REVIEW_QUEUE => "Read the guide review queue",
         "facts" => "Read the deck's numbers",
         "remove_chapter" => "Removed a chapter",
+        reader_guide_tool::RESTORE if was != is => "Put back an earlier version of a chapter",
         "plan_upgrade" => "Planned the guide's upgrade",
         _ => "Read the guide",
     }

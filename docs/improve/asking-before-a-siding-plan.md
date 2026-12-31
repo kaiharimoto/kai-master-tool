@@ -1,7 +1,8 @@
 # Asking before a siding plan is changed (132, kai's third answer)
 
 Ai asks before it changes a siding plan that already exists, and shows both plans side by side. **Built on
-30 December, by the form critic A passed with what they asked for written in; and critic A said yes to the build.** It stands on 126's question tray as reviewer B passed it (`9db699dd80` on `rust-work/r67c`), as one more kind of change in `tray/deeds.rs`, and adds no field to it, to the
+30 December, by the form critic A passed with what they asked for written in; critic A's first reading of the build is
+mended (a deck changed between the question and the yes, and a reason in the app's voice).** It stands on 126's question tray as reviewer B passed it (`bf28306bb3` on `rust-work/r67c`), as one more kind of change in `tray/deeds.rs`, and adds no field to it, to the
 webs or to a deck.
 
 ## When it asks
@@ -25,8 +26,7 @@ webs or to a deck.
 | `deck` | the deck's print as it was asked |
 
 - **What the person reads is made by code from `data` and `was`**: the deck across, the turn, the plan now and the plan Ai wants, each with its counts and its reason.
-  It is a `Reading` (`questions/reading.rs`): the app's words are fixed in its source, and a reason is one line inside quotation marks, as the matchup's name is, for whoever wrote either could
-  else go on in the app's voice. Ai's own words stand apart from it, as Ai's.
+  A reason is one line inside quotation marks there, for whoever wrote it could else go on in the app's voice. Ai's own words stand apart from it, as Ai's.
 - **Siding says so too**: over a plan that a question waits on stands *Ai asks to change this · See both*, which opens that question and no other.
 
 ## What an answer does

@@ -151,7 +151,7 @@ impl BuilderState {
 }
 
 /// The pool's own list of a format as a card wears it, with nothing else in force.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ListWorn {
     format: Format,
     /// Whether Limited and Semi-Limited cards wear their number too.

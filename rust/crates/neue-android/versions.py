@@ -668,12 +668,17 @@ class Versions(day.Day):
         phone.tap("ai:send", 2)
         self.asked.append("How many lanterns")
         if phone.api >= 33:
-            allow = phone.button("permission_allow_button")
+            # It may come later than two seconds after, on an emulator slow over its first question.
+            allow = next(filter(None, (phone.button("permission_allow_button") for _ in range(5))), None)
             phone.picture("10-notifications-asked")
             self.held(bool(allow), "the first work of Ai's asks for notifications" if allow else "Android did not ask for notifications")
             if allow:
-                phone.press(*allow)
-                phone.wait(1)
+                for _ in range(3):
+                    phone.press(*allow)
+                    phone.wait(1)
+                    # Asked still, the finger came before the question listened.
+                    if not phone.button("permission_allow_button"):
+                        break
         phone.home()
         phone.wait(5)
         services = phone.shell(f"dumpsys activity services {phone.pkg}")

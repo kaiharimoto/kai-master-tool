@@ -5,6 +5,7 @@ use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use common::window::Window;
 use neue_core::json::Element;
 use neue_core::model::card::{BanStatus, Card};
@@ -452,7 +453,8 @@ fn a_card_to_pick_is_picked_by_the_press_that_opens_it() {
 
 #[test]
 fn a_screen_that_goes_too_far_is_cut_and_said_and_the_page_goes_on() {
-    let hostile = r"
+    quick(Duration::from_secs(5), || {
+        let hostile = r"
 function init() { return { heard: [] }; }
 function view(s) {
   var deep = ui.text('the bottom');
@@ -469,18 +471,19 @@ function view(s) {
     ui.col(wide)
   ]);
 }";
-    let mut w = over(Form::Desk, (1366, 768), 1.0);
-    made(&mut w, "form", &format!("{hostile}{HEARS}"));
-    let from = Instant::now();
-    w.hands.lay_out();
-    let took = from.elapsed();
-    let nodes = on(&mut w, |x, _| x.apps.live("form").and_then(|h| h.tree.as_ref().map(|t| t.nodes)));
-    assert!(nodes.is_some_and(|n| n <= 3_001), "{nodes:?}");
-    let all: Vec<String> = w.hands.page.readings().into_iter().map(|r| r.value).collect();
-    assert!(all.iter().any(|s| s.contains("a widget from a newer version")), "the one nobody knows is named");
-    assert!(all.iter().all(|s| s.len() < 100_000 && !s.contains("root:")));
-    assert!(took < Duration::from_secs(5), "{took:?}");
-    println!("laid out in {took:?}");
+        let mut w = over(Form::Desk, (1366, 768), 1.0);
+        made(&mut w, "form", &format!("{hostile}{HEARS}"));
+        let from = Instant::now();
+        w.hands.lay_out();
+        let took = from.elapsed();
+        let nodes = on(&mut w, |x, _| x.apps.live("form").and_then(|h| h.tree.as_ref().map(|t| t.nodes)));
+        assert!(nodes.is_some_and(|n| n <= 3_001), "{nodes:?}");
+        let all: Vec<String> = w.hands.page.readings().into_iter().map(|r| r.value).collect();
+        assert!(all.iter().any(|s| s.contains("a widget from a newer version")), "the one nobody knows is named");
+        assert!(all.iter().all(|s| s.len() < 100_000 && !s.contains("root:")));
+        println!("laid out in {took:?}");
+        took
+    });
 }
 
 #[test]

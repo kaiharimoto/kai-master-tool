@@ -6,7 +6,7 @@
 //!
 //! Parity lane: `guide-writer`.
 
-use super::book_checks::{TYPES, check, dangling, repeated, ruled, ruled_front, version_guard};
+use super::book_checks::{TYPES, check, dangling, number_texts, repeated, ruled, ruled_front, version_guard};
 use super::guide_book::{self, Block, Chapter, GuideBook, Section, from_tree, guide_name_key, is_iso_control};
 use super::guide_facts;
 use super::guide_home::{self, GuideHome};
@@ -723,6 +723,63 @@ pub(crate) fn base_refusal(
         )),
         Some(_) => None,
     })
+}
+
+/// How many of the blocks a rewrite leaves out are shown with their words; the rest by their ids.
+const LOST_SHOWN: usize = 12;
+
+/// The blocks of `had` that `now` has neither under their id nor word for word, each by its id.
+#[must_use]
+pub fn lost<'a>(had: &'a Chapter, now: &Chapter) -> Vec<&'a Block> {
+    let bare = |b: &Block| b.with_id("");
+    let kept: Vec<Block> = now.blocks().map(bare).collect();
+    let there = |b: &Block| {
+        let id = b.id();
+        (!blank(&id) && now.blocks().any(|n| n.id() == id)) || kept.iter().any(|k| k.same(&bare(b)))
+    };
+    had.blocks().filter(|b| !there(b)).collect()
+}
+
+/// Why a whole rewrite of a written chapter is refused for the blocks it would take out; none where each is named in `drops`.
+///
+/// Whoever wrote it may have had its text cut short on the way, by a long result, by a full context or by its own summary, and then takes
+/// out what it never saw. No reading proves otherwise, so what would go is asked of what is written. Not Kotlin's.
+///
+/// # Errors
+///
+/// As [`base_refusal`].
+pub(crate) fn left_out(
+    book: &GuideBook,
+    chapter: Option<&Element>,
+    drops: &[String],
+) -> Result<Option<String>, Failure> {
+    let Some(o) = chapter.and_then(Element::as_object) else { return Ok(None) };
+    let id = primitive(o, "id")?.unwrap_or_default();
+    let title = primitive(o, "title")?.unwrap_or_default();
+    // One written before blocks had ids is given them, as its next write would.
+    let book = book.with_ids();
+    let had = chapter_at(&book, id, title).and_then(|at| book.chapters.get(at)).filter(|c| c.written());
+    // One that does not read is refused for that.
+    let Some((had, now)) = had.zip(chapter_of(chapter, "", "").ok().map(|(c, _)| c)) else { return Ok(None) };
+    let gone: Vec<&Block> =
+        lost(had, &now).into_iter().filter(|b| !drops.iter().any(|d| kotlin::trim(d) == b.id())).collect();
+    if gone.is_empty() {
+        return Ok(None);
+    }
+    let shown = gone.iter().take(LOST_SHOWN).map(|b| {
+        let mut words = guide_book::tree(*b).map(|t| number_texts(Some(&t))).unwrap_or_default();
+        words.retain(|w| *w != b.kind() && *w != b.id());
+        format!("{} ({}: \u{201c}{}\u{201d})", b.id(), b.kind(), one_line::flat(&words.join(" "), 70))
+    });
+    let mut each: Vec<String> = shown.collect();
+    each.extend(gone.iter().skip(LOST_SHOWN).map(|b| b.id()));
+    Ok(Some(format!(
+        "Not kept: this would take {} of the {} blocks out of \"{}\". If your read of it was cut short, read_chapter it again from the start and send them with the rest, each under its id, or use replace_block and add_section. Name in drops the ids of those that are meant to go.\n{}",
+        gone.len(),
+        had.blocks().count(),
+        had.title,
+        list(&each)
+    )))
 }
 
 /// `BookWriter.replaceBlock(book, chapterId, blockId, with, ctx)`: one block replaced, checked as a chapter write is.

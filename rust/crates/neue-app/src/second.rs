@@ -178,6 +178,17 @@ pub fn take(root: &DataRoot, wait: Duration, ask: impl FnMut() -> bool) -> Resul
     Ok(held.map_or_else(|shown| Taken::Open { shown }, Taken::Held))
 }
 
+/// Whether the app that is open on `root`'s folder showed its window, asked before the library is waited for, which that app may have in
+/// one long write (LATER 54); none where nobody answered, or whoever did has let the folder go since.
+pub fn open_already(root: &DataRoot, version: &str, wait: Duration) -> bool {
+    ask(root, version) && matches!(take(root, wait, || ask(root, version)), Ok(Taken::Open { shown: true }))
+}
+
+/// Whether another app has `root`'s folder. It is asked by one that has not taken it itself.
+pub fn is_open(root: &DataRoot) -> bool {
+    matches!(root.hold(Duration::ZERO), Ok(None))
+}
+
 /// What `hold` gives, tried for up to `wait`; else whether the app that has it showed its window.
 fn waited<T, E>(
     mut hold: impl FnMut() -> Result<Option<T>, E>,
@@ -207,6 +218,8 @@ fn waited<T, E>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read as _;
+    use std::process::{Command, Stdio};
     use std::sync::{Arc, Mutex};
 
     type Heard = Arc<Mutex<Vec<&'static str>>>;
@@ -262,6 +275,45 @@ mod tests {
         stopped.tidy();
         assert!(root.read(FILE).is_err(), "nothing says where to ask once it has closed");
         assert_eq!(heard.lock().expect("the record").len(), 5);
+    }
+
+    /// The folder another test holds from outside its own process.
+    const HOLDS: &str = "NEUE_TEST_HOLDS";
+
+    /// That process: it holds the folder until its input ends. Without one it does nothing.
+    #[test]
+    fn holds_the_folder_it_is_given() {
+        let Some(folder) = std::env::var_os(HOLDS) else { return };
+        let root = DataRoot::open_at(std::path::Path::new(&folder)).expect("the folder");
+        let _hold = root.hold(Duration::from_secs(30)).expect("a lock").expect("free");
+        let _ = std::io::stdin().read_to_end(&mut Vec::new());
+    }
+
+    /// LATER 54: the running app is found by its ear and its lock alone, whatever has the library; and one that answered and is gone, as
+    /// one does that an update replaces, is none.
+    #[test]
+    fn the_app_that_is_open_is_asked_before_the_library() {
+        let (dir, root) = folder();
+        let long = Duration::from_mins(1);
+        assert!(!open_already(&root, "1.2.3", long) && !is_open(&root), "nobody runs");
+        // The lock is a process's: another one has it.
+        let mut other = Command::new(std::env::current_exe().expect("this program"));
+        other.args(["--exact", "second::tests::holds_the_folder_it_is_given"]).env(HOLDS, dir.path().join("data"));
+        let mut other = other.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().expect("another process");
+        let end = Instant::now() + long;
+        while !is_open(&root) {
+            assert!(Instant::now() < end, "it takes the folder");
+            thread::sleep(STEP / 4);
+        }
+        assert!(!open_already(&root, "1.2.3", long), "one that does not answer is waited for as ever");
+        let (heard, send) = window(vec![Came::Front]);
+        let listens = Listens::begin(&root, "1.2.3", send).expect("an ear");
+        assert!(open_already(&root, "1.2.3", long) && !open_already(&root, "1.2.4", long));
+        assert!(heard.lock().expect("the record").contains(&"front"));
+        drop(other.stdin.take());
+        other.wait().expect("ended");
+        assert!(!open_already(&root, "1.2.3", long) && !is_open(&root), "it has let the folder go");
+        listens.stop().tidy();
     }
 
     #[test]

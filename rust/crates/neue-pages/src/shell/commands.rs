@@ -15,13 +15,13 @@ use super::app::App;
 use super::menu::{Menu, Row};
 use super::meter;
 use super::page::{Page, PageId};
-use super::palette::Command;
+use super::palette::{ASKS_WHERE, Command, SETS};
 use super::rail::turns;
 use crate::ai::hands;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
-use crate::{lists, offline, reader, rules, sets, tray, updates};
+use crate::{lists, nights, offline, reader, rules, sets, tray, updates};
 use neue_core::ai::chat::{MODE_PRINCIPLES, MODE_REFACTOR, MODE_WRITE};
 
 /// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
@@ -158,21 +158,24 @@ fn rest(app: &App) -> Vec<Command> {
         act("Deck", "New deck", DeskAction::NewDeck),
         act("Deck", "Import a .ydk or .ydkx", DeskAction::Import),
         act("Deck", "Export", DeskAction::Export),
-        writes("Export as a .ydk file", Format::Ydk),
-        writes("Export as a .ydkx file, with groups", Format::Ydkx),
+        writes("Export as a .ydk file", Format::Ydk).kais(ASKS_WHERE),
+        writes("Export as a .ydkx file, with groups", Format::Ydkx).kais(ASKS_WHERE),
         writes("Copy the YDKe code", Format::Ydke),
         writes("Copy the decklist as text", Format::Text),
         Command::new("Deck", "Read this deck's guide", |app: &mut App| reader::page::open(app, None)).also(GUIDE),
         writes("Show the deck as a QR code to scan", Format::Qr),
         Command::new("Deck", hide(settings.extra_visible, "extra"), |app: &mut App| {
             app.update_settings(|s| s.extra_visible = !s.extra_visible);
-        }),
+        })
+        .kais(SETS),
         Command::new("Deck", hide(settings.side_visible, "side"), |app: &mut App| {
             app.update_settings(|s| s.side_visible = !s.side_visible);
-        }),
+        })
+        .kais(SETS),
         Command::new("Deck", if state.prefs.foil { "Foil off" } else { "Foil on" }, |app: &mut App| {
             app.builder.prefs.foil = !app.builder.prefs.foil;
-        }),
+        })
+        .kais(SETS),
         act("Deck", "Undo", DeskAction::Undo),
         act("Deck", "Redo", DeskAction::Redo),
         act("Deck", "Legality", DeskAction::Issues).also(LEGALITY),
@@ -182,7 +185,8 @@ fn rest(app: &App) -> Vec<Command> {
             "App",
             if settings.auto_zen { "Zen by itself: off" } else { "Zen by itself: on" },
             |app: &mut App| app.update_settings(|s| s.auto_zen = !s.auto_zen),
-        ),
+        )
+        .kais(SETS),
         act("Card", "Next artwork", DeskAction::NextArt),
         act("Cards", "Advanced search", DeskAction::AdvancedSearch),
         act("Cards", "Put the card on the list, or take it off", DeskAction::ListCard),
@@ -203,7 +207,7 @@ fn rest(app: &App) -> Vec<Command> {
             PlayChoice::Genesys => GENESYS,
         };
         let label = format!("Play {}", choice.label());
-        Command::new("Deck", label, move |app: &mut App| rules::play(app, choice)).also(words)
+        Command::new("Deck", label, move |app: &mut App| rules::play(app, choice)).also(words).kais(SETS)
     }));
     let paper = settings.theme == NeueTheme::Paper;
     rows.extend([
@@ -230,16 +234,24 @@ fn rest(app: &App) -> Vec<Command> {
         ]);
     }
     rows.push(Command::new("App", "Refresh the card pool", |app: &mut App| offline::update(app)));
-    if !touch {
-        rows.extend(seminars(app));
+    rows.extend((!touch).then(|| seminars(app)).into_iter().flatten());
+    rows.extend(of_ais(app));
+    rows
+}
+
+/// What Ai keeps for the person to answer or to read, where it is on.
+fn of_ais(app: &App) -> Vec<Command> {
+    if !hands::enabled(app) {
+        return Vec::new();
     }
-    if hands::enabled(app) {
-        rows.push(Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS));
-        if let Some(deck) = state.deck_id.clone() {
-            let words = &["rule", "never again", "mistake", "refuse", "reminder"];
-            let opens = move |app: &mut App| hands::open_rules(app, &deck);
-            rows.push(Command::new("Ai", "Rules made of its mistakes on this deck", opens).also(words));
-        }
+    let mut rows = vec![
+        Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS),
+        Command::new("Ai", nights::dialog::TITLE, nights::dialog::open).also(nights::dialog::WORDS),
+    ];
+    if let Some(deck) = app.builder.deck_id.clone() {
+        let words = &["rule", "never again", "mistake", "refuse", "reminder"];
+        let opens = move |app: &mut App| hands::open_rules(app, &deck);
+        rows.push(Command::new("Ai", "Rules made of its mistakes on this deck", opens).also(words));
     }
     rows
 }
@@ -258,13 +270,16 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     }
     let state = &app.builder;
     let own = page.more(app, at);
-    let go = |key: &str, label: &str, hint: &str, page: PageId| {
-        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(hint)
+    let go = |key: &str, label: &str, page: PageId| {
+        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(page.does())
     };
     let act = |key: &str, label: &str, action: DeskAction| Row::new(key, label, move |app: &mut App| app.run(action));
     let now = orientation(state);
     let mut rows = own.first;
-    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(own.apart));
+    // What a deck begins and ends with, before the pages and the tools (`docs/usability/first-deck.md`).
+    rows.push(act("new", "New deck", DeskAction::NewDeck).apart(own.apart));
+    rows.extend(menus::files(app, at));
+    rows.push(act("search", "Search cards and commands", DeskAction::Palette).hint("Search").apart(true));
     rows.push(
         Row::new("companion", "Duel Companion", |app: &mut App| app.asked.push(Ask::Companion))
             .hint("Life points, timer and cards"),
@@ -275,20 +290,20 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
         rows.push(Row::new("ai-brain", format!("Look into {name}"), hands::look_into).hint("What it knows"));
         let waits = tray::dialog::line(app).unwrap_or_else(|| "What you answered".to_string());
         rows.push(Row::new("ai-tray", tray::dialog::TITLE, tray::dialog::open).hint(waits));
+        let new = if nights::waits(app) { "Not read yet" } else { "What Ai\u{2019}s work came to" };
+        rows.push(Row::new("ai-nights", nights::dialog::TITLE, nights::dialog::open).hint(new));
         rows.push(Row::new("ai-scores", format!("{name}'s test scores"), hands::open_scores).hint("Known answers"));
     }
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));
-    rows.push(go("present", "Present", "Deck profiles as slides", PageId::Present));
-    rows.push(go("duel", "Duel", "The duel simulator", PageId::Duel));
-    rows.push(go("world", "Ai World", "Ai's own computer, watched", PageId::World));
-    rows.push(go("shootout", "Shootout", "Hands judged, cards rated", PageId::Shootout));
-    rows.push(go("mapper", "Gameplay Mapper", "The end boards a deck can make", PageId::Mapper));
+    rows.push(go("present", "Present", PageId::Present));
+    rows.push(go("duel", "Duel", PageId::Duel));
+    rows.push(go("world", "Ai World", PageId::World));
+    rows.push(go("shootout", "Shootout", PageId::Shootout));
+    rows.push(go("mapper", "Gameplay Mapper", PageId::Mapper));
     rows.extend(own.then);
     rows.push(menus::save(app));
     rows.push(menus::auto_save(app));
-    rows.push(act("new", "New deck", DeskAction::NewDeck));
     rows.extend(own.last);
-    rows.extend(menus::files(app, at));
     rows.push(
         Row::new("rotate", format!("Rotate: {}", now.next().label()), |app: &mut App| app.asked.push(Ask::Rotate))
             .hint(format!("Now {}", now.label()))

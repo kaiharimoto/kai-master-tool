@@ -203,8 +203,17 @@ fn read(ctx: &Ctx<'_>, budget: &Budget, sources: &Sources<'_>) -> (Option<Fault>
         // With no memory left there is none for an error to say so, and the engine throws `null`. By now what the script held
         // is let go of, so how much is in use says little; but one that never throws did not throw it.
         _ if thrown.is_null() && !sources.iter().any(|(_, code)| code.contains("throw")) => (None, false),
+        // With room for the error alone it is one of the engine's own that says nothing, which no other of them does.
+        Some("") if no_room_for_words(&thrown) && !sources.iter().any(|(_, code)| code.contains("InternalError")) => {
+            (None, false)
+        }
         _ => (Some(fault), thrown.is_null()),
     }
+}
+
+/// Whether `thrown`, an error without a message, is of the kind the engine says of itself that it can go no further with.
+fn no_room_for_words(thrown: &Value<'_>) -> bool {
+    thrown.as_object().and_then(|error| error.get::<_, String>("name").ok()).is_some_and(|name| name == "InternalError")
 }
 
 /// `JsRuntime.describe(e)`: an error in words, with where: "… x is undefined (sim.js, line 12)". Found by the

@@ -1,6 +1,6 @@
 # What is left: the faults a person will meet
 
-For somebody who opens the new Neue every evening. Made on 26 December 2026 and read again the same day, 07:20 UTC, at the lead's base `c5d5475562`: the 39 rows under "Open today" in [BUGS](../rust/BUGS.md) and the open lines of [LATER](../rust/LATER.md).
+For somebody who opens the new Neue every evening. Made on 26 December 2026 and read again on 31 December: the 68 rows under "Open today" in [BUGS](../rust/BUGS.md) that are the new Neue's too, and the open lines of [LATER](../rust/LATER.md).
 **How far it was checked:** each row below was looked up in the Rust source, or is told by its row. Nothing was run for this page. "Read" means that the lines are there; "by its row" means that I take the row's word for how it shows. That 1.3.6 has the
 same is the rows' word too.
 
@@ -20,14 +20,12 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 7 | "My friend and I finished game one, and there is no game two." Between two devices both leave and join again. In the Lounge a match goes on | B176 | Read: only `lounge/host.rs` deals another game | The same |
 | 8 | "I made the letters larger, and the guide is as small as before." | B899 | Read: the page is laid out by its width. kai's to choose | The same |
 | 9 | "On my small phone the cards in Shootout are tiny", upright, on 360 dp and against an opponent | B789 | By its row, measured there | The same |
-| 11 | "Android wants to open every file with Neue." | B608 | Read: the manifest takes any host and any kind. To be tried on devices before it is narrowed | The same |
 | 12 | "It told me to look under Settings › Ai, and there is no such page." | B950 | Its list says that the app's own sentences are mended in Rust. Left: what Ai and some refusals say | The same, and more |
 | 13 | "I dragged a picture from the browser onto the card and nothing happened." Copy and paste it, or save it first | LATER 15 | By its line: the window's library hands on files alone | **It takes it** |
 | 15 | "I changed that on my tablet, and it is the old way again." When two devices change settings or notes before they have synced. Seldom | B1007, B901, B1006 | Read: a merge is sent with the time it was made at (`sync_engine.rs`); how often, by the rows | B901 the same. **The other two came with 1.3.7's mend**, which stopped worse: 1.3.6 takes the later device's settings whole |
 | 18 | "In the match of two Ai's both monsters should be gone, and one stayed." | B1069 | By its row | The same |
 | 19 | "Present's check says *e6sry7ug3 is a card slot with no cards in it*." | B944 | Read: `present_report.rs`, the same words | The same |
 | 20 | "In Chessy's film I can't read *Skip*." For half a second. And small parts of the picture flash | B667, B668 | By their rows. **The flashing is kai's to decide before strangers get the app** | The same |
-| 23 | "On my phone lying down the phases are cut through their letters" | B1075 | By its row | The same |
 | 25 | "In the Lounge I attacked, and nobody says what it comes to." Each takes off their own life points by hand | LATER 38 | By its line | The same |
 | 26 | "I answered the report of my scheduled run, and Ai knows nothing of it." | B477 | By its row. kai's to choose | The same |
 | 27 | "The deck I deleted is back." Where another device synced while the place looked empty to it: a server's disk not there, or a list that came short. Delete it again | B1164 | By its row | The same |
@@ -35,8 +33,19 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 29 | "Over a slow line I press, and nothing happens for two seconds." A friend in the Lounge. The move does arrive | LATER 44 | By its line | The same |
 | 30 | "One of the night's agents failed, since the provider was busy." A provider that stays busy for minutes ends an agent after two more tries | LATER 41 | By its line | The same |
 | 21 | "With the art full screen there is a strip of frame at the edge." | B887 | By its row | The same |
+| 31 | "On my phone *Shuffle* on the Deck reads *S…*" | B1403 | By its row | The same |
+| 32 | "The attack's arrow stays over my life points" | B1077 | By its row | The same |
+| 33 | "I cannot read what happens if I let go over their life points" | B1076 | By its row | The same |
+| 34 | "My app was gone for a moment in a duel at home, and we cannot go on with it" | B1341 | By its row | The same |
+| 35 | "Ai's undo took back my own change" | B1333 | By its row | The same |
+| 36 | "TalkBack does not read me the guide" | B1430 | By its row | The same |
+| 37 | "I cannot undo that line of the swarm's." Keep the line you proved, then delete the entry on the playbook's page | B1448 | By its row | The same |
+| 38 | "I opened Neue again, and what the swarm changed has no *Keep* and no *Undo* any more." The changes stand; Heavy Swarm's report still reaches its own | B1463 | By the walk of usability, 31 December | The same, by reading alone |
+| 39 | "At the event I brushed the ×, and round 3 was gone." Log it again: it gets the next number | B1486 | Read: `prep/practice.rs` | The same |
+| 40 | "My screen reader says nothing when Ai answers, or when I draw a card." A person who hears the app and does not see it | B1478 to B1485 | Heard with a real screen reader on Linux, 31 December | Not tried |
+| 41 | "The computer went off in the middle of the night, and one thing the swarm had just written stands there with no *Keep* and no *Undo*." Only if it ends in that very moment, some thousandths of a second. Delete it by hand | B1494 | By reading, both apps (hunt/ai). Mended for after the switch | The same |
 
-If you can only mend a few more: **23 and 30**, which need no choice. 4, 8, 9, 20 and 26 each wait for one.
+If you can only mend one more: **30**, which needs no choice. 4, 8, 9, 20 and 26 each wait for one.
 
 In LATER, **13 is mended too**: Windows ending the session is known by its own log at the next start, and is called no crash (`neue-host/src/session_end.rs`, asked in `neue-app/src/crashes.rs`). It has not been seen on a real Windows.
 
@@ -51,7 +60,7 @@ In LATER, **13 is mended too**: Windows ending the session is known by its own l
 - **Ai against Ai is held to fewer rules than a person reads into it**: B1068. A model that miscounts its Normal Summons wins by it, and the record counts it.
 - **A swarm can pass its budget** by one call for each agent at work, each time the app ends under it, and nothing says so: B1152 (LATER 39).
 - **Only at Android's very largest letters**: LATER 30 to 34, words cut on the bars.
-- **Nothing to see**: B696, a list asked for again. B40 is the preview's. B1194 is mended and joined, though its row is still among the open ones.
+- **Nothing to see**: B696, a list asked for again. B40 is the preview's.
 
 ## Worth a line in the notes of 2.0.0
 

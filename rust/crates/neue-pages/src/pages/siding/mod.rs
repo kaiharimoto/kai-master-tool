@@ -631,13 +631,20 @@ fn side_as(app: &mut App) {
     });
 }
 
-/// The web's decks, the person's own first, to side another.
+/// The web's decks, the person's own first, to side another. For a deck in no web, the library's by name, where Kotlin has its
+/// name alone: it looked as if it could be pressed.
 fn as_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     read(app, |m| {
-        let web = m.web?;
-        let mine = |d: &StoredDeck| web.entry(&d.entry.id).is_some_and(|e| e.mine);
-        let mut decks = m.webs.decks_of(web);
-        decks.sort_by_key(|d| !mine(d));
+        let mine = |d: &StoredDeck| m.web.is_some_and(|web| web.entry(&d.entry.id).is_some_and(|e| e.mine));
+        let decks = if let Some(web) = m.web {
+            let mut decks = m.webs.decks_of(web);
+            decks.sort_by_key(|d| !mine(d));
+            decks
+        } else {
+            let mut decks: Vec<&StoredDeck> = m.webs.loose().collect();
+            decks.sort_by(|a, b| kotlin::compare(&kotlin::lowercase(&a.entry.name), &kotlin::lowercase(&b.entry.name)));
+            decks
+        };
         let rows = decks.into_iter().map(|d| {
             let (id, star) = (d.entry.id.clone(), if mine(d) { "\u{2605} " } else { "" });
             Row::new(id.clone(), format!("{star}{}", d.entry.name), move |app: &mut App| {
@@ -707,16 +714,19 @@ fn marks(m: Option<&Matchup>) -> String {
     format!("{} {}", mark(Turn::First), mark(Turn::Second))
 }
 
-/// A matchup's name and what its marks mean, for who hears them.
+/// A matchup's name and what its marks mean, for who hears them; the row of the Side Deck's coverage says its own words.
 fn marked(name: &str, marks: &str) -> String {
     let word = |mark: &str| match mark {
-        "\u{2022}" => "sided with a reason",
-        "\u{b7}" => "sided",
-        _ => "not sided yet",
+        "\u{2022}" => Some("sided with a reason"),
+        "\u{b7}" => Some("sided"),
+        "\u{2013}" => Some("not sided yet"),
+        _ => None,
     };
-    match marks.split_once(' ') {
-        Some((first, second)) => format!("{name}, going first {}, going second {}", word(first), word(second)),
-        None => name.to_string(),
+    let turns = marks.split_once(' ').and_then(|(first, second)| Some((word(first)?, word(second)?)));
+    match turns {
+        Some((first, second)) => format!("{name}, going first {first}, going second {second}"),
+        None if marks.is_empty() => name.to_string(),
+        None => format!("{name}, {marks}"),
     }
 }
 
@@ -782,14 +792,10 @@ impl<'a> Sheet<'a> {
             items.push(back.pressing(Press::new(BACK)));
         }
         items.push(kit.label("Siding as", false));
-        items.push(match model.web {
-            Some(web) => {
-                let star = if web.entry(&me.id).is_some_and(|e| e.mine) { "\u{2605} " } else { "" };
-                let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-                kit.action(&format!("{star}{}", me.name), opens).pressing(Press::new(AS))
-            }
-            None => kit.nu_text(&me.name, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left),
-        });
+        let mine = model.web.is_some_and(|web| web.entry(&me.id).is_some_and(|e| e.mine));
+        let star = if mine { "\u{2605} " } else { "" };
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        items.push(kit.action(&format!("{star}{}", me.name), opens).pressing(Press::new(AS)));
         let views = [("Art", "art", self.art()), ("List", "list", !self.art())]
             .map(|(words, view, on)| kit.chosen_word(words, on, on).pressing(Press::new(format!("{VIEW}{view}"))));
         items.push(Node::row(0, Bias::CENTER, views.into()));
@@ -906,7 +912,8 @@ impl<'a> Sheet<'a> {
         let model = &self.model;
         let note = model.matchup().map(|m| m.note.clone()).unwrap_or_default();
         let note = parts::written(self.page.writing.as_ref(), NOTE, &note);
-        let mut out = vec![opponent::header(self), parts::notes(self.kit, self.app, NOTE, note, NOTE_SAYS)];
+        let note = parts::called(parts::notes(self.kit, self.app, NOTE, note, NOTE_SAYS), "The matchup");
+        let mut out = vec![opponent::header(self), note];
         if narrow {
             let turns = Turn::ENTRIES.iter().enumerate().map(|(i, t)| {
                 let on = *t == model.turn;

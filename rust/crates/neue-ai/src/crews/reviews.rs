@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::crew::crew_log::FOLDER;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
+use neue_core::ai::crew::crew_undo;
 use neue_core::ai::crew::knowledge_reach::{self, KnowledgeReach};
 use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::review_targets;
 use neue_core::ai::memory::ai_memory::safe_id;
 use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::ai::report::book::chapter_past;
 
 use super::outside::Outside;
 use crate::remote::{Files, kept, unknown};
@@ -65,6 +67,8 @@ pub struct BookWrite {
 fn folder(conversation: &str) -> String {
     format!("{FOLDER}/{}", safe_id(conversation))
 }
+
+mod under_way;
 
 /// `CrewReview.deleted(conversation)`: what says that the conversation was deleted, beside the writes of it that wait.
 fn mark(conversation: &str) -> String {
@@ -333,7 +337,9 @@ impl Reviews {
             all.extend(written);
         }
         let text = core::write(&all).map_err(|why| why.what)?;
-        self.put(by.crew, &text)
+        self.put(by.crew, &text)?;
+        self.ends(by);
+        Ok(())
     }
 
     /// `launder(conversation, task, reach)`: it was given what is in `reach` of Ai's knowledge: the sources of every tainted write
@@ -460,6 +466,22 @@ impl Reviews {
         self.outside.unknown_of(conversation).is_empty()
     }
 
+    /// What `w` wrote in the guide of `deck`, no longer kept among what its chapters were: a later run would put it back, and nobody
+    /// would be asked. Before the book, so that a failure undoes nothing.
+    fn forgotten(&self, w: &CrewWrite, deck: &str) -> Result<(), String> {
+        let path = chapter_past::path(deck);
+        let Some(past) = kept(&*self.files, &path)?.and_then(|text| chapter_past::read(Some(&text))) else {
+            return Ok(());
+        };
+        let wrote: Vec<(&str, &str)> =
+            w.entries.iter().filter_map(|e| Some((e.id.as_str(), e.after.as_deref()?))).collect();
+        let next = chapter_past::undone(&past, &wrote);
+        if next == past {
+            return Ok(());
+        }
+        self.files.write(&path, Some(&chapter_past::write(&next).map_err(|why| why.what)?))
+    }
+
     fn decide(&self, of: &str, all: &[CrewWrite], n: i32, (to, why): (&str, &str)) -> Result<(), String> {
         let text = core::write(&core::decide(all, n, to, why)).map_err(|why| why.what)?;
         self.put(of, &text)
@@ -472,10 +494,29 @@ impl Reviews {
     /// Why not: it is decided already, a later write to the same place waits, or what it wrote changed since, which is never
     /// written over.
     pub fn undo(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
+        // What the app kept by itself nobody has decided: the person takes that back too.
+        self.takes(conversation, n, (follows, now), &proven_alone::undoable)
+    }
+
+    /// What the person kept by their yes in the tray taken out again, their yes having been taken back.
+    ///
+    /// # Errors
+    ///
+    /// Why not, as [`Self::undo`]: what it wrote changed since, for one, and stands.
+    pub fn takes_out(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
+        self.takes(conversation, n, (follows, now), &|w| w.state == KEPT)
+    }
+
+    fn takes(
+        &self,
+        conversation: &str,
+        n: i32,
+        (follows, now): (&dyn Follows, i64),
+        may: &dyn Fn(&CrewWrite) -> bool,
+    ) -> Result<(), String> {
         let _turn = self.turn();
         let all = self.known(conversation)?;
-        // What the app kept by itself nobody has decided: the person takes that back too.
-        let found = all.iter().find(|w| w.n == n && (w.pending() || proven_alone::proved(w)));
+        let found = all.iter().find(|w| w.n == n && may(w));
         let w = found.ok_or(DECIDED)?;
         // Later writes to the same file go first: an undo takes back one write, as it was made.
         // Entries that were only added are taken out by themselves, whatever was added after them: a no to one waits for no other.
@@ -489,13 +530,16 @@ impl Reviews {
             return Err("A later write to the same place waits: decide it first.".to_string());
         }
         let stands = kept(&*self.files, &w.path)?;
+        let mut with_it = Vec::new();
         match w.kind.as_str() {
             MEMORY => self.files.write(&w.path, core::undo_memory(w, stands.as_deref()).as_deref())?,
             PLAYBOOK => {
                 let deck = w.resource.split_once(':').map_or(w.resource.as_str(), |(_, deck)| deck);
                 let book = playbook::read(stands.as_deref(), deck);
                 let book = book.ok_or("The playbook could not be read; nothing was undone.")?;
-                follows.playbook(&core::undo_playbook(w, &book)?)?;
+                let (left, checks) = crew_undo::playbook(&all, w, &book)?;
+                follows.playbook(&left)?;
+                with_it = checks;
             }
             // Read again under its own lock: a chapter anyone wrote meanwhile stays.
             BOOK => {
@@ -504,6 +548,7 @@ impl Reviews {
                 follows.with_book(deck, &mut || {
                     undone = kept(&*self.files, &w.path)
                         .and_then(|stands| core::undo_book(w, stands.as_deref(), now))
+                        .and_then(|next| self.forgotten(w, deck).map(|()| next))
                         .and_then(|next| self.files.write(&w.path, next.as_deref()));
                 });
                 undone?;
@@ -511,9 +556,11 @@ impl Reviews {
             _ => self.files.write(&w.path, core::undo_file(w, stands.as_deref())?.as_deref())?,
         }
         follows.undone(w);
+        // Whoever kept them, the app too: this is the person's own no.
         let mut next = all.clone();
-        for w in next.iter_mut().filter(|w| w.n == n) {
-            (w.state, w.why) = (UNDONE.to_string(), String::new());
+        for w in next.iter_mut().filter(|w| w.n == n || with_it.contains(&w.n)) {
+            let why = if w.n == n { String::new() } else { format!("taken back with write {n}, which it checked") };
+            (w.state, w.why) = (UNDONE.to_string(), why);
         }
         self.put(conversation, &core::write(&next).map_err(|why| why.what)?)
     }

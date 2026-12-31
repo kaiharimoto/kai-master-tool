@@ -15,6 +15,7 @@ use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
+use crate::builder::Form;
 use crate::covers::Covers;
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome};
@@ -403,8 +404,12 @@ impl Sheet<'_> {
         above.push(self.find());
         above.extend(self.strip());
         let above = Node::column(0, Bias::START, above).with(Modifier::FillMaxWidth);
+        // On a phone lying down they left the decks 80 dp of its height: they scroll away with them there (LATER 48).
+        if self.app.builder.form == (Form::Phone { tall: false }) && !self.library.found().is_empty() {
+            return self.list((room.width, room.height), Some(above)).with(Modifier::FillMaxSize);
+        }
         let taken = measure(&above, Constraints::up_to(room.width, INFINITY)).bounds.height;
-        let list = self.list((room.width, (room.height - taken).max(0)));
+        let list = self.list((room.width, (room.height - taken).max(0)), None);
         Node::column(0, Bias::START, vec![above, list.weighted(1.0, true)]).with(Modifier::FillMaxSize)
     }
 
@@ -457,8 +462,8 @@ impl Sheet<'_> {
         })
     }
 
-    /// The decks, or why there are none, in `room` pixels.
-    fn list(&self, room: (i32, i32)) -> Node {
+    /// The decks, or why there are none, in `room` pixels, under `above` where that scrolls with them.
+    fn list(&self, room: (i32, i32), above: Option<Node>) -> Node {
         let Some(decks) = self.library.decks() else { return Node::space() };
         if decks.is_empty() {
             let line = "Build a deck and save it, or import a .ydk file, and it is kept here.";
@@ -477,7 +482,7 @@ impl Sheet<'_> {
         }
         // Only the rows in sight are made, and their pictures with them; the rest are their height.
         let scrolled = self.app.scrolled(LIST);
-        let heads = (!self.phone).then(|| self.heads());
+        let heads = above.or_else(|| (!self.phone).then(|| self.heads()));
         let mut top =
             heads.as_ref().map_or(0, |heads| measure(heads, Constraints::up_to(room.0, INFINITY)).bounds.height);
         let wide = self.columns(room.0);

@@ -177,7 +177,7 @@ fn complete(app: &mut App) {
         .map(|s| s.created_at);
     let report = app.with(|host: &mut Host, _| host.talk.report.take());
     review::ends(app, report.filter(|r| since.is_some_and(|since| r.at >= since)));
-    app.with(|ai: &mut AiState, _| ai.new_chat());
+    app.with(|ai: &mut AiState, app| ai.new_chat(app));
 }
 
 /// The answer that Finish asked for has come, or was stopped: the lesson ends. Whether it did.

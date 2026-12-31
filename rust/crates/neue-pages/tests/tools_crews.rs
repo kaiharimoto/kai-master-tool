@@ -19,10 +19,11 @@ use neue_core::ai::lint::rule::{self, Mistake, Rule, Rules, Says as Ruled};
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId, Format};
-use neue_core::model::deck::Deck;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::face::worn;
+use neue_pages::edits::History;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
@@ -35,6 +36,8 @@ type Told = Arc<Mutex<Vec<String>>>;
 #[derive(Default, Clone)]
 struct Double {
     told: Told,
+    /// Each write as it began, and each that ended with nothing written.
+    under_way: Told,
     profile: Option<RunProfile>,
     spent: Option<String>,
     claims: Vec<Claim>,
@@ -43,7 +46,7 @@ struct Double {
     outside: Arc<Mutex<Vec<String>>>,
     /// The one task that read it; every one when none is named.
     whose: Option<&'static str>,
-    /// What cannot be kept: "snapshot", "read" or "wrote".
+    /// What cannot be kept: "snapshot", "begin", "read" or "wrote".
     fails: Option<&'static str>,
     /// What happens to the app while an agent waits for its answer.
     moves: Option<fn(&mut App)>,
@@ -59,6 +62,13 @@ impl Double {
 
     fn note(&self, words: String) {
         self.told.lock().unwrap().push(words);
+    }
+}
+
+fn whose(by: Wrote<'_>) -> String {
+    match by {
+        Wrote::Agent(agent) => agent.task.clone(),
+        Wrote::Root(conversation) => format!("the root of {conversation}"),
     }
 }
 
@@ -93,6 +103,17 @@ impl Crews for Double {
         self.note(format!("snapshot of {tool}: {}", needs.join(", ")));
         Ok(needs.iter().map(|n| (n.clone(), None)).collect())
     }
+    fn begins_write(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
+        self.kept("begin")?;
+        self.under_way.lock().unwrap().push(format!("{} begins {tool} over {}", whose(by), before[0].0));
+        Ok(())
+    }
+    fn cut_off(&mut self, by: Wrote<'_>) {
+        self.under_way.lock().unwrap().push(format!("{} was cut off", whose(by)));
+    }
+    fn failed(&mut self, by: Wrote<'_>) {
+        self.under_way.lock().unwrap().push(format!("{} failed", whose(by)));
+    }
     fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
         if self.whose.is_some_and(|whose| whose != task) {
             return Vec::new();
@@ -112,10 +133,7 @@ impl Crews for Double {
         before: &Before,
         book: Option<&BookWrite>,
     ) -> Result<(), String> {
-        let by = match by {
-            Wrote::Agent(agent) => agent.task.clone(),
-            Wrote::Root(conversation) => format!("the root of {conversation}"),
-        };
+        let by = whose(by);
         let book = book.map(|b| format!(", the book of {}", b.deck)).unwrap_or_default();
         self.note(format!("{by} wrote with {tool} ({summary}): {} files{book}", before.len()));
         self.kept("wrote")
@@ -139,8 +157,12 @@ struct Says(Told);
 
 impl Group for Says {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        if i.get("query").and_then(Element::content) == Some("fail") {
+        let says = |word| ["query", "text"].iter().any(|key| i.get(key).and_then(Element::content) == Some(word));
+        if says("fail") {
             return Some(Answer::fail("It failed.").into());
+        }
+        if says("long") {
+            return Some(Reply::Waits(Box::new(|_| Poll::Pending)));
         }
         let nothing = i.get("query").and_then(Element::content) == Some("nothing");
         let who = (desk.caller.agent.is_some(), desk.caller.study.is_some(), desk.caller.operator.is_some());
@@ -374,6 +396,12 @@ fn what_was_read_is_written_down() {
     u.call("playbook_search", "{}", by(agent(role("scout"), "conv")));
     let told = u.told();
     assert!(told[0].starts_with("conv/t1 read Outside(\"web_search") && told[1] == read("t1", "deck-open"), "{told:?}");
+    // Who wrote what a chapter was, and what they had read, nobody knows: putting it back waits for the person's Keep.
+    let said = u.panel("reader_guide", r#"{"action":"restore_chapter","id":"x","version":1}"#);
+    let told = u.told();
+    let of = told.iter().position(|t| t.starts_with("conv/root read Outside(\"an earlier version of a chapter"));
+    let wrote = told.iter().position(|t| t.starts_with("the root of conv wrote with reader_guide"));
+    assert!(of.is_some() && of < wrote, "{}: {told:?}", said.content);
     u.call("web_search", r#"{"query":"x"}"#, || claude(false));
     u.call("web_search", r#"{"query":"x"}"#, || claude(true));
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");
@@ -394,6 +422,10 @@ fn what_could_not_be_written_down_is_said() {
         let said = calls(&mut u, "memory", add);
         assert_eq!((said.is_error, said.content.as_str()), (true, "memory failed: The snapshot was not kept."));
         assert!(u.ran().is_empty());
+        let mut u = failing("begin");
+        let said = calls(&mut u, "memory", add);
+        assert_eq!((said.is_error, said.content.as_str()), (true, "memory failed: The begin was not kept."));
+        assert!(u.ran().is_empty());
         let mut u = failing("read");
         let said = calls(&mut u, "playbook_search", "{}");
         let words = "playbook_search failed: what it read could not be written down. The read was not kept.";
@@ -403,6 +435,39 @@ fn what_could_not_be_written_down_is_said() {
         assert!(said.is_error && said.content.starts_with("memory was done, but could not be put"), "{}", said.content);
         assert_eq!(u.ran().len(), 1);
     }
+}
+
+/// A write is written down as it begins, whoever's it is, and one whose tool failed is looked at; what changes nothing that is reviewed never is.
+#[test]
+fn a_write_is_known_from_before_its_tool_runs() {
+    let under_way = Told::default();
+    let of = Double { under_way: under_way.clone(), claims: vec![claim("guide:deck-open")], ..profile(PROFILE) };
+    let mut u = under(of).free();
+    let add = |text: &str| format!(r#"{{"action":"add","scope":"guide","text":"{text}"}}"#);
+    u.panel("memory", &add("x"));
+    u.call("memory", &add("x"), worker());
+    u.panel("memory", &add("fail"));
+    u.panel("list_decks", "{}");
+    let began =
+        ["the root of conv", "t1", "the root of conv"].map(|by| format!("{by} begins memory over guide:deck-open"));
+    let mut all = began.to_vec();
+    all.push("the root of conv failed".into());
+    assert_eq!(std::mem::take(&mut *under_way.lock().unwrap()), all);
+    // Stopped in the middle, it is not left as it was.
+    let calls = u.host(|h| h.calls());
+    let made = ToolUse {
+        id: "long".into(),
+        name: "memory".into(),
+        input: object(&add("long")),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let waits = calls.ask(made, worker());
+    u.w.settled();
+    assert!(waits.now().is_none());
+    drop(waits);
+    u.w.settled();
+    assert_eq!(*under_way.lock().unwrap(), ["t1 begins memory over guide:deck-open", "t1 was cut off"]);
 }
 
 /// Claude's law: what it says no to, and what it was told was done.
@@ -425,9 +490,10 @@ impl Law for Held {
         assert!(!changes.is_empty(), "nothing changed is nothing to judge");
         self.refuses.then(|| "The person's within thirty days.".into())
     }
-    fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) {
+    fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
         let said = changes.iter().map(|(key, was, is)| format!("{key}: {} to {is}", was.as_deref().unwrap_or("none")));
         self.kept.lock().unwrap().extend(said);
+        Ok(())
     }
 }
 
@@ -827,6 +893,109 @@ fn claudes_settings_are_held_to_its_law() {
     }
 }
 
+/// A tool that changes a setting on its way, however it comes to it.
+struct OnTheWay;
+
+impl Group for OnTheWay {
+    fn answer(&mut self, desk: &mut Desk<'_>, _: &str, i: &Object) -> Option<Reply> {
+        fn turns(app: &mut App) -> Reply {
+            app.update_settings(|s| s.auto_zen = !s.auto_zen);
+            Answer::ok("Three were found.", "Found").into()
+        }
+        let asked = Asked::Confirm { title: "Sure?".into(), detail: String::new(), action: "search_cards".into() };
+        Some(match i.get("query").and_then(Element::content).expect("how") {
+            "at once" => turns(desk.app),
+            "after a while" => {
+                let mut left = 3;
+                Reply::Waits(Box::new(move |app| {
+                    left -= 1;
+                    if left == 0 { std::task::Poll::Ready(turns(app)) } else { std::task::Poll::Pending }
+                }))
+            }
+            "while it waits" => {
+                let mut left = 3;
+                Reply::Waits(Box::new(move |app| {
+                    left -= 1;
+                    match left {
+                        0 => std::task::Poll::Ready(Answer::ok("It is turned.", "Turned").into()),
+                        1 => {
+                            drop(turns(app));
+                            std::task::Poll::Pending
+                        }
+                        _ => std::task::Poll::Pending,
+                    }
+                }))
+            }
+            "as it writes" => Reply::Writes(Box::new(turns)),
+            "once it is said" => Reply::Asks(asked, Box::new(|desk, _| turns(desk.app))),
+            "and then asks" => {
+                turns(desk.app);
+                Reply::Asks(asked, Box::new(|_, _| panic!("it goes no further")))
+            }
+            "and breaks down" => {
+                turns(desk.app);
+                panic!("it fell")
+            }
+            other => panic!("{other}"),
+        })
+    }
+}
+
+/// LATER 80: whichever tool Claude calls, and however it comes to a setting, what moves is judged, kept once, and goes back where the law
+/// refuses it. Nobody else's call is.
+#[test]
+fn a_setting_changed_on_the_way_is_held_to_the_law_too() {
+    let mut u = real(Double::default()).free();
+    u.host(|h| h.join(Box::new(OnTheWay)));
+    let zen = |u: &Under| u.w.hands.app.settings().auto_zen;
+    let hows = [
+        "at once",
+        "after a while",
+        "as it writes",
+        "once it is said",
+        "while it waits",
+        "and then asks",
+        "and breaks down",
+    ];
+    for way in hows {
+        let input = format!(r#"{{"query":"{way}"}}"#);
+        for refuses in [true, false] {
+            if !refuses && way == "and then asks" {
+                continue;
+            }
+            let (kept, was) = (Told::default(), zen(&u));
+            let told = kept.clone();
+            let said = u.call("search_cards", &input, move || Caller {
+                operator: Some(Operator {
+                    own: true,
+                    turns: Vec::new(),
+                    law: std::rc::Rc::new(Held { refuses, kept: told }),
+                }),
+                ..Caller::default()
+            });
+            let kept = kept.lock().unwrap().clone();
+            assert_eq!((zen(&u) == was, kept.len()), (refuses, usize::from(!refuses)), "{way}: {kept:?}");
+            assert_eq!(said.is_error, refuses || way == "and breaks down", "{way}: {}", said.content);
+            if refuses {
+                let first = "The person's within thirty days. Put back as it was: autoZen.";
+                let rest = match way {
+                    "while it waits" | "and then asks" => " It went no further;",
+                    "and breaks down" => " It broke down too: it fell",
+                    _ => " The rest of it stands: Three were found.",
+                };
+                assert!(said.content.starts_with(&format!("{first}{rest}")), "{way}: {}", said.content);
+            }
+        }
+        if way == "and then asks" {
+            continue;
+        }
+        // Ai's own call is held by its tiers, as ever.
+        let was = zen(&u);
+        u.panel("search_cards", &input);
+        assert_ne!(zen(&u), was, "{way}");
+    }
+}
+
 /// A call let go of before its turn is never run.
 #[test]
 fn a_call_let_go_of_is_never_run() {
@@ -845,6 +1014,48 @@ fn a_call_let_go_of_is_never_run() {
     u.w.settled();
     assert!(waits.now().is_some());
     assert_eq!(u.ran().len(), 1);
+}
+
+/// Ai's undo takes back its own steps, says what each was in the words of History, and stops before one of the person's unless they
+/// asked for that; and so does the undo of its `run_action` (B1333).
+#[test]
+fn ais_undo_stops_before_a_step_of_the_persons() {
+    let mut u = real(Double::default()).free();
+    let app = &mut u.w.hands.app;
+    app.builder.cards = Arc::new(cards());
+    app.builder.deck = Deck { main: vec![CardId(1), CardId(1), CardId(2)], ..Deck::default() };
+    app.builder.history = History::default();
+    let left = |u: &Under| u.w.hands.app.builder.deck.main.len();
+    let keeper = |n: i32| format!(r#"{{"ops":[{{"op":"set","card":"Lantern Keeper","count":{n}}}]}}"#);
+    // Ai's step, the person's, and two of Ai's.
+    let _ = u.panel("edit_deck", &keeper(2));
+    let card = u.w.hands.app.builder.cards.by_id(CardId(1)).cloned().expect("a card");
+    assert!(u.w.hands.app.builder.add_card(&card, DeckSection::Main));
+    let (_, _) = (u.panel("edit_deck", &keeper(3)), u.panel("edit_deck", &keeper(1)));
+    assert_eq!(left(&u), 4, "{:?}", u.w.hands.app.builder.told());
+
+    let said = u.panel("undo", r#"{"steps":9}"#);
+    let (first, rest) = said.content.split_once(": ").expect("each step");
+    assert_eq!((first, said.is_error, left(&u)), ("Undid 2 steps", false, 5), "{rest}");
+    assert_eq!(rest.matches("(yours)").count(), 2, "{rest}");
+    let theirs = "The next step is the person's: \u{201c}";
+    let asks = "Take it back only if the person asked for that, with undo and all: true.";
+    assert!(rest.contains(theirs) && rest.ends_with(asks), "{rest}");
+    for (tool, input) in [("undo", "{}"), ("run_action", r#"{"action":"UNDO"}"#)] {
+        let said = u.panel(tool, input);
+        assert!(said.is_error && said.content.starts_with(theirs), "{tool}: {}", said.content);
+    }
+    assert_eq!(left(&u), 5);
+    // Put back, its steps are its own still; asked for, the person's goes too, and is said to be theirs.
+    let said = u.panel("undo", r#"{"redo":true,"steps":2}"#);
+    assert_eq!((said.content.matches("(yours)").count(), left(&u)), (2, 4), "{}", said.content);
+    let said = u.panel("undo", r#"{"steps":9,"all":true}"#);
+    assert_eq!((said.content.matches("(yours)").count(), said.content.matches("(the person's)").count()), (3, 1));
+    assert_eq!(left(&u), 3);
+    // The person's own undo asks nobody.
+    let _ = u.panel("undo", r#"{"redo":true,"steps":9,"all":true}"#);
+    u.w.hands.app.builder.undo();
+    assert!(u.w.hands.app.builder.history.can_redo());
 }
 
 /// `OperatorDeckLaw`: a deck Claude changes, steps back through or deletes is judged first, as it was and as it would be, and what

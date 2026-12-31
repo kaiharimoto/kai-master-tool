@@ -251,7 +251,7 @@ impl LiveChessy {
         let side = kit.px(self.size);
         let mut own = vec![Modifier::Width(side), Modifier::Height(side), Modifier::Describes("Chessy".to_string())];
         if let Some(all) = all {
-            own.push(Modifier::Draw(Painter(self.paints(all))));
+            own.push(Modifier::Draw(Painter::unknown(self.paints(all))));
         }
         Node::space().outside(own)
     }

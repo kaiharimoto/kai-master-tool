@@ -2,8 +2,10 @@
 //! `AiMemoryRoom`). A course study keeps to its own deck's guide; an agent writes where its claim was judged.
 
 use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::brain::brain_checks;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Role, SESSION_JSON};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, MODE_AGENT, Role, SESSION_JSON};
+use neue_core::ai::check::disputed;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::context_windows;
 use neue_core::ai::crew::claim_scope;
@@ -30,6 +32,7 @@ use neue_core::stored::generated::DeckWeb;
 
 use super::decks::{DECK_IS_GONE, is_gone, print, stored};
 use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
+use crate::ai::skill_files;
 use crate::library::{day, fixed, now};
 use crate::lint;
 use crate::prep;
@@ -86,6 +89,9 @@ impl Group for Memory {
 /// The deck a guide, report or book write is about: a Fine Tuning run's own to its end, whatever the builder shows meanwhile;
 /// else the builder's.
 pub(super) fn about(desk: &Desk<'_>) -> (Option<String>, String) {
+    if let Some((deck, name)) = &desk.caller.about {
+        return (Some(deck.clone()), name.clone());
+    }
     let pinned = desk.talk.session.as_ref().filter(|s| s.pins_guide());
     let builder = &desk.app.builder;
     (
@@ -122,7 +128,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
             {
                 return Some((MemoryKind::Web, Some(id.into()), name));
             }
-            let here = policy::scope(app).filter(|s| s.kind == MemoryKind::Web)?;
+            let here = policy::scope_on(app, desk.caller.about.as_ref()).filter(|s| s.kind == MemoryKind::Web)?;
             let name = web_named(app, &here.id)?;
             Some((MemoryKind::Web, Some(here.id), name))
         }
@@ -131,7 +137,7 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
                 return Some((MemoryKind::Deck, Some(id.into()), desk.app.builder.named()));
             }
             // A deck in a web keeps its notes in the web's file.
-            let here = policy::scope(desk.app)?;
+            let here = policy::scope_on(desk.app, desk.caller.about.as_ref())?;
             let kind = if here.kind == MemoryKind::Web { MemoryKind::Web } else { MemoryKind::Deck };
             Some((kind, Some(here.id), here.name))
         }
@@ -219,6 +225,20 @@ pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     code_tools::hash(&text).get(..12) == Some(hash) && code_tools::vouches_here(&records, &text)
 }
 
+/// The deck's own print, on the builder or not: a proof made off another deck must still go stale when it changes.
+fn printed(app: &App, of: &str) -> Result<String, String> {
+    if app.builder.deck_id.as_deref() == Some(of) {
+        return Ok(print(&app.builder.cards, &app.builder.deck));
+    }
+    Ok(stored(app, of)?.map(|d| print(&app.builder.cards, &d.entry.deck)).unwrap_or_default())
+}
+
+/// The rates the app measured of a deck's lines, on the deck as it is.
+pub(super) fn measured(app: &App, of: &str) -> Result<Vec<Source>, String> {
+    let checks = brain_checks::read(files::read(app, &brain_checks::path(of)).as_deref());
+    Ok(brain_checks::sources(&checks, &printed(app, of)?))
+}
+
 /// The guide's ledger after a write: each new entry judged against what the conversation computed and what the person said; an
 /// entry that kept a number from the one it replaces, or from the guide as it was, keeps that number's proof. What is wrong is
 /// the refusal, in words for Ai.
@@ -230,16 +250,10 @@ fn prove(
 ) -> Result<Vec<Proven>, String> {
     let app = &*desk.app;
     let was = files::known_as(app, &ledger::path(of), ledger::read_or_none)?;
-    // The guide's own deck's print, on the builder or not: a proof made off another deck must still go stale when it changes.
-    let printed = if app.builder.deck_id.as_deref() == Some(of) {
-        print(&app.builder.cards, &app.builder.deck)
-    } else {
-        stored(app, of)?.map(|d| print(&app.builder.cards, &d.entry.deck)).unwrap_or_default()
-    };
+    let printed = printed(app, of)?;
     // What the guide already held is a source for the numbers it keeps, and so are the rates measured on this deck as it is.
     let mut sources = evidence::sources(desk.proof());
-    let checks = brain_checks::read(files::read(app, &brain_checks::path(of)).as_deref());
-    sources.extend(brain_checks::sources(&checks, &printed));
+    sources.extend(measured(app, of)?);
     sources.push(Source::new(evidence::CARRIED, "", &before.join("\n")));
     let held: std::collections::HashSet<&String> = before.iter().collect();
     // A number kept from the guide lends the proof and status its own record had, never more.
@@ -249,6 +263,9 @@ fn prove(
     let admitted = |s: &Source| code && admitted_source(app, of, &s.content);
     let mut next = ledger::prune(&was, after);
     for entry in after.iter().filter(|e| !held.contains(e)) {
+        if let Some(why) = disputed::refusal(entry, desk.proof()) {
+            return Err(why);
+        }
         match evidence::judge(entry, &sources, &printed, now(), &records, &admitted) {
             Verdict::Words => {}
             Verdict::Refused(why) => return Err(why),
@@ -581,20 +598,41 @@ fn skill_manage(desk: &mut Desk<'_>, i: &Object) -> Reply {
         let input = i.clone();
         let then = move |desk: &mut Desk<'_>, said: Said| {
             if said == Said::Confirmed(true) {
-                return manage(desk.app, &name, &input).into();
+                return manage(desk, &name, &input).into();
             }
             Answer::fail(format!("The person said no: {name} stays the app's. Don't change it unless they ask.")).into()
         };
         return Reply::Asks(asked, Box::new(then));
     }
-    manage(desk.app, &name, i).into()
+    manage(desk, &name, i).into()
 }
 
-fn manage(app: &App, name: &str, i: &Object) -> Told {
+/// In whose name a skill is changed, the kind of conversation it is in and which one.
+fn whose(desk: &Desk<'_>) -> (&'static str, String, String) {
+    if desk.caller.operator.is_some() {
+        return (skill_versions::CLAUDE, String::new(), String::new());
+    }
+    if let Some(agent) = &desk.caller.agent {
+        return (skill_versions::CREW, MODE_AGENT.to_string(), agent.crew.clone());
+    }
+    let session = desk.talk.session.as_ref().map(|s| (s.mode.clone(), s.id.clone()));
+    let (mode, id) = session.unwrap_or_default();
+    (skill_versions::AI, mode, id)
+}
+
+fn manage(desk: &Desk<'_>, name: &str, i: &Object) -> Told {
+    let app = &*desk.app;
+    let (by, mode, session) = whose(desk);
     let no = |why: &str| Ok(Answer::fail(why));
     let string = |key: &str| tool_spec::string(i, key);
     let own = own_skills(app).into_iter().find(|s| s.name == name);
-    let save = |skill: &Skill| files::write(app, &skills::path(&skill.name), &skill.render());
+    let why = string("why").unwrap_or_default();
+    let change = |how: &str, text: Option<&str>| {
+        let root = app.folder.as_ref().ok_or("there is no folder to keep it in")?;
+        let of = Change { at: now(), by, how, why, mode: &mode, session: &session, text };
+        skill_files::change(root, name, &of)
+    };
+    let save = |skill: &Skill| change(skill_versions::WROTE, Some(&skill.render()));
     match string("action") {
         Some("create") => {
             let Some(body) = string("body") else { return no("create needs body.") };
@@ -620,6 +658,7 @@ fn manage(app: &App, name: &str, i: &Object) -> Told {
             if own.is_none() {
                 return no(&format!("Only your own skills can be deleted; {name} is the app's."));
             }
+            change(skill_versions::DELETED, None)?;
             for file in files::names(app, &format!("skills/{name}")) {
                 files::delete(app, &format!("skills/{name}/{file}"));
             }
@@ -747,7 +786,7 @@ fn reach(desk: &Desk<'_>, label: &str, kind: MemoryKind, id: Option<&str>, scope
 
 /// `memoryReport()`: what memory is in reach.
 fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
-    let here = policy::scope(desk.app);
+    let here = policy::scope_on(desk.app, desk.caller.about.as_ref());
     let mut lines = vec![
         reach(desk, "Your profile (user)", MemoryKind::User, None, "user"),
         reach(desk, "Your notes (agent)", MemoryKind::Agent, None, "agent"),

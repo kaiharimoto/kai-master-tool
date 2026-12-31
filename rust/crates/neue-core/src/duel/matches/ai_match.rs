@@ -24,6 +24,7 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::log::DuelGame;
 use crate::duel::provenance::Provenance;
 use crate::duel::record::duel_results::{self, CONCEDE, DuelResult, Engine, LIMIT, LP};
+use crate::duel::record::hand_count::{self, HandCount};
 use crate::duel::search::seat_door::{CueKind, DoorPlayer};
 use crate::duel::text::words::seat_name;
 use crate::kotlin;
@@ -175,6 +176,8 @@ impl AgentPlayer {
             self.page = self.session.turns.len() - 1;
             let paged = ChatTurn::user(&format!("{NEW_PAGE}\n\n{text}"), None, (self.now)(), Vec::new());
             self.session.turns[self.page] = ChatTurn { by, ..paged };
+            // A program that keeps the conversation itself begins another with it.
+            self.session.resume = None;
         }
     }
 
@@ -209,6 +212,11 @@ impl MatchPlayer for AgentPlayer {
         let mut request = TurnRequest::new(&self.ask.system, self.sent().to_vec(), self.ask.specs.clone());
         request.model.clone_from(&self.ask.model);
         request.effort.clone_from(&self.ask.effort);
+        if self.backend.runs_own_loop() {
+            // It goes round by itself, no oftener than this loop would, and keeps the conversation: it is told the new words alone.
+            request.max_turns = i32::try_from(self.ask.steps).ok();
+            request.resume.clone_from(&self.session.resume);
+        }
         let (now, waits) = (self.now.clone(), self.waits.clone());
         let mut run = AgentLoop {
             max_steps: self.ask.steps,
@@ -236,6 +244,7 @@ impl MatchPlayer for AgentPlayer {
                     }
                 }
                 AgentEvent::Round { usage, .. } => *spent = spent.plus(&usage),
+                AgentEvent::Session(id) => session.resume = Some(id),
                 AgentEvent::Failed { message, .. } => failed = Some(message),
                 AgentEvent::Done { .. } => done = true,
                 _ => {}
@@ -507,20 +516,36 @@ impl AiMatch {
             noted.filter(|n| g.state.conceded.is_some() && (n.contains("forfeits") || n.contains("decked out")));
         let said = limit.map(|why| match_referee::limit_words(&g.state, why)).or(forfeit);
         let end = (Some(ending), said.as_deref());
-        let result = match &self.cards {
+        let mut result = match &self.cards {
             Some(cards) => {
                 let find = |id: CardId| cards.by_id(id);
                 duel_results::ai_vs_ai(g, (self.now)(), &g.header.id, &self.engines, end, Some(&find))
             }
             None => duel_results::ai_vs_ai(g, (self.now)(), &g.header.id, &self.engines, end, None),
         };
+        // Counted where a seat typed its moves: the engine makes an app's own player's, by the rules.
+        if let Some(r) = &mut result {
+            let counts = hand_count::of(g, &*self.table.catalog)?;
+            for ((seat, count), p) in r.seats.iter_mut().zip(counts).zip(&self.players) {
+                seat.by_hand = Some(count).filter(|c| matches!(p, Player::Told(_)) && !c.nothing());
+            }
+        }
         self.told("Over");
-        let words = result.as_ref().map_or_else(|| "The match ended.".to_string(), |r| end_words(r, g));
+        let words =
+            result.as_ref().map_or_else(|| "The match ended.".to_string(), |r| end_words(r, g) + &by_hand_words(r, g));
         if limit.is_none() {
             self.table.say(&words)?;
         }
         Ok(MatchEnd { result, words, stopped: false })
     }
+}
+
+/// What the seats typed past the rules' own, said after the end.
+fn by_hand_words(r: &DuelResult, g: &DuelGame) -> String {
+    let none = HandCount::default();
+    let names = [0, 1].map(|i| seat_name(&g.state, i));
+    let counts = r.seats.iter().map(|s| s.by_hand.as_ref().unwrap_or(&none));
+    HandCount::beside(&names.iter().map(String::as_str).zip(counts).collect::<Vec<_>>())
 }
 
 /// A match's end in words, its reason after.

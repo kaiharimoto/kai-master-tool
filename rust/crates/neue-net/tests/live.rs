@@ -226,6 +226,18 @@ fn an_error_keeps_its_status_and_its_words() {
     assert_eq!(live.rest(12).expect("some of them"), "{\"error\":");
 }
 
+/// With nothing to send it only asks, and how long to wait is told.
+#[test]
+fn what_sends_nothing_only_asks() {
+    let (at, asked) = server(|who, _| {
+        let _ = who.write_all(b"HTTP/1.1 503 Busy\r\nRetry-After: 7\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    });
+    let mut live = live::ask(Ask { body: None, ..model(&at) }, &Stop::new());
+    assert!(matches!(live.got(), Got::Head(Head { status: 503, retry_after, .. }) if retry_after == "7"));
+    let asked = asked.recv().expect("asked");
+    assert!(asked.starts_with("GET /v1/chat/completions HTTP/1.1\r\n") && asked.ends_with("\r\n\r\n"), "{asked}");
+}
+
 #[test]
 fn an_answer_that_breaks_off_goes_silent_or_never_ends_is_a_failure() {
     // Fewer bytes than were promised.
@@ -236,18 +248,24 @@ fn an_answer_that_breaks_off_goes_silent_or_never_ends_is_a_failure() {
     assert_eq!((&got[1], kind(got.last().expect("an end"))), (&line("data: one"), "IOException"));
     // Nothing for as long as it may be silent, before the first byte and after it.
     for begun in [false, true] {
-        let (at, _asked) = server(move |who, _| {
-            if begun {
-                let _ = who.write_all(STREAM.as_bytes());
+        quick(Duration::from_secs(2), || {
+            let (at, _asked) = server(move |who, _| {
+                if begun {
+                    let _ = who.write_all(STREAM.as_bytes());
+                }
+                thread::sleep(Duration::from_secs(3));
+            });
+            let mut ask = model(&at);
+            ask.silence = Duration::from_millis(300);
+            let from = Instant::now();
+            let got = all(&mut live::ask(ask, &Stop::new()));
+            let took = from.elapsed();
+            // One so late that the other had gone by itself says nothing.
+            if took < Duration::from_secs(2) {
+                assert_eq!(kind(got.last().expect("an end")), "SocketTimeoutException");
             }
-            thread::sleep(Duration::from_secs(3));
+            took
         });
-        let mut ask = model(&at);
-        ask.silence = Duration::from_millis(300);
-        let from = Instant::now();
-        let got = all(&mut live::ask(ask, &Stop::new()));
-        assert_eq!(kind(got.last().expect("an end")), "SocketTimeoutException");
-        assert!(from.elapsed() < Duration::from_secs(2));
     }
     // More than is read of one.
     let (at, _asked) = server(|who, _| {
@@ -298,23 +316,28 @@ fn a_page_on_this_device_is_never_asked_for_whatever_it_is_called() {
 #[test]
 fn an_answer_that_drips_ends_all_the_same() {
     for begun in [false, true] {
-        let (at, _asked) = server(move |who, _| {
-            let head = if begun { STREAM } else { "HTTP/1.1 200 OK\r\nX-Slow: " };
-            let _ = who.write_all(head.as_bytes());
-            for _ in 0..60 {
-                thread::sleep(Duration::from_millis(100));
-                if who.write_all(b"x").is_err() {
-                    return;
+        quick(Duration::from_secs(3), || {
+            let (at, _asked) = server(move |who, _| {
+                let head = if begun { STREAM } else { "HTTP/1.1 200 OK\r\nX-Slow: " };
+                let _ = who.write_all(head.as_bytes());
+                for _ in 0..60 {
+                    thread::sleep(Duration::from_millis(100));
+                    if who.write_all(b"x").is_err() {
+                        return;
+                    }
                 }
+            });
+            let mut ask = model(&at);
+            ask.silence = Duration::from_millis(400);
+            ask.whole = Duration::from_secs(1);
+            let from = Instant::now();
+            let got = all(&mut live::ask(ask, &Stop::new()));
+            let took = from.elapsed();
+            if took < Duration::from_secs(3) {
+                assert_eq!(kind(got.last().expect("an end")), "SocketTimeoutException");
             }
+            took
         });
-        let mut ask = model(&at);
-        ask.silence = Duration::from_millis(400);
-        ask.whole = Duration::from_secs(1);
-        let from = Instant::now();
-        let got = all(&mut live::ask(ask, &Stop::new()));
-        assert_eq!(kind(got.last().expect("an end")), "SocketTimeoutException");
-        assert!(from.elapsed() < Duration::from_secs(3), "{:?}", from.elapsed());
     }
 }
 

@@ -62,7 +62,7 @@ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetE
     if !a_file(url) {
         return Err(NetError::Refused(url.to_string()));
     }
-    let sent_on = match crate::asked(url, None, &mut |_, _| Ok(())) {
+    let sent_on = match crate::asked(url, None, &mut None, &mut |_, _| Ok(())) {
         Err(NetError::Moved(to)) => to,
         Err(why) => return Err(why),
         Ok(_) => return Err(NetError::Unreadable("GitHub did not say where the file is".to_string())),
@@ -70,7 +70,17 @@ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetE
     if !kept_at(&sent_on) {
         return Err(NetError::Refused(sent_on));
     }
-    crate::asked(&sent_on, Some(from), on_piece).map(|_| ())
+    crate::asked(&sent_on, Some(from), &mut None, on_piece).map(|_| ())
+}
+
+/// Where GitHub tells the tags of this app's own.
+fn tags_of_ours() -> String {
+    format!("{REPOSITORY}/git/matching-refs/tags/{}", TRACK.prefix)
+}
+
+/// Where GitHub tells the release of this app's `version`.
+fn release_of(version: &str) -> String {
+    format!("{REPOSITORY}/releases/tags/{}{version}", TRACK.prefix)
 }
 
 /// The newest release of the preview there is, older than this one or not; none when it has never had one.
@@ -79,7 +89,7 @@ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetE
 ///
 /// When GitHub is not reached, or answers what is no release.
 pub fn newest() -> Result<Option<Release>, NetError> {
-    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", TRACK.prefix))?;
+    let tags = crate::get(&tags_of_ours())?;
     let Some(tag) = newest_tag(&text(&tags)?).map_err(|why| NetError::Unreadable(why.to_string()))? else {
         return Ok(None);
     };
@@ -97,7 +107,7 @@ pub fn newest() -> Result<Option<Release>, NetError> {
 ///
 /// As [`newest`].
 pub fn of(version: &str) -> Result<Option<Release>, NetError> {
-    let url = format!("{REPOSITORY}/releases/tags/{}{version}", Track::PREVIEW.prefix);
+    let url = release_of(version);
     if !allowed(&url) {
         return Err(NetError::Refused(url));
     }
@@ -111,7 +121,7 @@ pub fn of(version: &str) -> Result<Option<Release>, NetError> {
 /// The release GitHub answered with, held to be `version`'s own.
 fn is_of(answer: &str, version: &str) -> Result<Release, NetError> {
     let release = one(answer).map_err(|why| NetError::Unreadable(why.to_string()))?;
-    if release.tag_name == format!("{}{version}", Track::PREVIEW.prefix) {
+    if release.tag_name == format!("{}{version}", TRACK.prefix) {
         Ok(release)
     } else {
         Err(NetError::Unreadable(format!("GitHub answered with another release than {version}'s")))
@@ -124,7 +134,7 @@ fn is_of(answer: &str, version: &str) -> Result<Release, NetError> {
 ///
 /// As [`newest`].
 pub fn after(current: &str) -> Result<Vec<String>, NetError> {
-    let tags = crate::get(&format!("{REPOSITORY}/git/matching-refs/tags/{}", Track::PREVIEW.prefix))?;
+    let tags = crate::get(&tags_of_ours())?;
     versions_after(&text(&tags)?, current).map_err(|why| NetError::Unreadable(why.to_string()))
 }
 
@@ -146,7 +156,7 @@ fn versions_after(answer: &str, current: &str) -> Result<Vec<String>, Failure> {
     let current = AppVersion::parse(current);
     all.retain(|(version, _)| version.compare(&current).is_gt());
     all.sort_by(|a, b| a.0.compare(&b.0));
-    Ok(all.into_iter().filter_map(|(_, tag)| Track::PREVIEW.version_of(&tag)).collect())
+    Ok(all.into_iter().filter_map(|(_, tag)| TRACK.version_of(&tag)).collect())
 }
 
 fn text(bytes: &[u8]) -> Result<String, NetError> {
@@ -249,6 +259,15 @@ mod tests {
         words.replace(Track::PREVIEW.prefix, TRACK.prefix)
     }
 
+    /// Claude's update at the desk asks after a version by these: in the app itself they were the preview's, which it may not ask for, so
+    /// that way to update never found anything there.
+    #[test]
+    fn what_is_asked_of_a_version_is_this_builds_own() {
+        assert!(tags_of_ours().ends_with(TRACK.prefix) && allowed(&tags_of_ours()), "{}", tags_of_ours());
+        let url = release_of("2.0.0");
+        assert!(url.ends_with(&format!("/{}2.0.0", TRACK.prefix)) && allowed(&url), "{url}");
+    }
+
     /// The tags of the tracks this build has nothing to do with.
     fn others() -> Vec<&'static str> {
         [Track::NEUE, Track::PHONE, Track::PREVIEW].iter().filter(|track| **track != TRACK).map(|t| t.prefix).collect()
@@ -267,13 +286,20 @@ mod tests {
         assert_eq!(tags(&["another-v9.9.9", "3ds-v9.9.9"]), None, "another track's is never the preview's");
         assert!(newest_tag("{}").is_err());
         // And those after one, the oldest first.
-        let all = ["neue-rs-v0.10.0", "neue-rs-v0.3.0", "neue-rs-vnext", "neue-rs-v0.4.0", "v9.9.9", "neue-rs-v0.3.1"];
-        let all: Vec<String> = all.iter().map(|name| format!(r#"{{"ref":"refs/tags/{name}"}}"#)).collect();
+        let all = [
+            "neue-rs-v0.10.0",
+            "neue-rs-v0.3.0",
+            "neue-rs-vnext",
+            "neue-rs-v0.4.0",
+            "another-v9.9.9",
+            "neue-rs-v0.3.1",
+        ];
+        let all: Vec<String> = all.iter().map(|name| format!(r#"{{"ref":"refs/tags/{}"}}"#, here(name))).collect();
         let after = |current: &str| versions_after(&format!("[{}]", all.join(",")), current).unwrap();
         assert_eq!(after("0.3.0"), ["0.3.1", "0.4.0", "0.10.0"]);
         assert!(after("0.10.0").is_empty());
         assert!(matches!(is_of(ANSWER, "1.2.3"), Err(NetError::Unreadable(why)) if why.contains("another release")));
-        assert_eq!(is_of(&ANSWER.replace("v1.2.3", "neue-rs-v1.2.3"), "1.2.3").unwrap().notes, "What is new.");
+        assert_eq!(is_of(&ANSWER.replace("v1.2.3", &here("neue-rs-v1.2.3")), "1.2.3").unwrap().notes, "What is new.");
         for other in ["../../v1.2.3", "0.3.0/x", "0.3.0?x"] {
             assert!(matches!(of(other), Err(NetError::Refused(_))), "{other}");
         }

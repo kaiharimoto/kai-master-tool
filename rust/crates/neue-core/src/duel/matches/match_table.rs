@@ -10,14 +10,15 @@ use std::rc::Rc;
 use crate::ai::learn_tools;
 use crate::ai::playbook::playbook::Playbook;
 use crate::ai::tool_spec;
-use crate::board::board_card::DuelPhase;
+use crate::board::board_card::{CardPosition, DuelPhase};
 use crate::duel::Thrown;
 use crate::duel::action::{self, DuelAction};
 use crate::duel::ai::brief::{self, Told};
 use crate::duel::ai::combos::{self, Playing};
 use crate::duel::ai::duel_moves::{self, Asked};
 use crate::duel::ai::{duel_guide, duel_position};
-use crate::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
+use crate::duel::battle::DuelBattle;
+use crate::duel::effects::fx_engine::{self, Chooser, Decision, Done, FxMove, FxPlay};
 use crate::duel::effects::fx_fold;
 use crate::duel::effects::fx_state::FxTable;
 use crate::duel::effects::goldfish::kit::GoldfishKit;
@@ -29,7 +30,7 @@ use crate::duel::record::duel_results;
 use crate::duel::search::deciders;
 use crate::duel::search::playbook_order::LineHint;
 use crate::duel::search::seat_door::{Choose, CueKind};
-use crate::duel::state::DuelState;
+use crate::duel::state::{DuelState, PileKind};
 use crate::duel::tally::DuelTally;
 use crate::duel::text::lookup::{Lookup, Search, Want, lookup};
 use crate::duel::text::words::{seat_label, seat_name};
@@ -37,6 +38,7 @@ use crate::duel::verbs::{self, DuelCatalog, name_of};
 use crate::duel::view::DuelSight;
 use crate::json::Object;
 use crate::kotlin;
+use crate::kotlin::random::Random;
 
 use super::match_law;
 use super::match_referee::MatchRules;
@@ -136,8 +138,9 @@ pub const WAIT: &str =
     "a response window is open for your opponent: wait for their answer. Stop here; you will be cued again.";
 /// `OVER`: what `duel_moves` says once the duel is over, when every move would be refused (B104).
 pub const OVER: &str = "The duel is over: there is nothing left to play.";
-/// `PAIRING`: how the seats of a series are named, so its versions are dealt the same games.
-pub const PAIRING: i32 = 2;
+/// `PAIRING`: how a series' games are played, so that only those played alike are read together. 2: its seats named by place,
+/// so that its versions are dealt the same games. 3: B1069 and the mends of the referee and the players that came with it.
+pub const PAIRING: i32 = 3;
 
 /// `seatName(i)`.
 #[must_use]
@@ -195,6 +198,62 @@ impl Chooser for Choosing<'_> {
             deciders::first(d)
         }
     }
+}
+
+/// How many answers the table tries where a seat's own do not make its move.
+const TRIES: i32 = 400;
+
+/// A seat's move made with answers the table finds: the first of every choice, then others in an order that is the same for the
+/// same table and tells nobody anything. None where no answer tried makes it.
+fn answered_again(t: &FxTable, s: &Rc<DuelState>, seat: i32, wanted: &FxMove) -> Option<(Done, i32)> {
+    struct Any {
+        random: Option<Random>,
+        s: Rc<DuelState>,
+        seat: i32,
+        theirs: i32,
+    }
+    impl Any {
+        fn below(&mut self, n: usize) -> i32 {
+            let n = i32::try_from(n).unwrap_or(i32::MAX);
+            self.random.as_mut().filter(|_| n > 1).map_or(0, |r| r.next_int_until(n))
+        }
+    }
+    impl Chooser for Any {
+        fn choose(&mut self, d: &Decision) -> Vec<i32> {
+            let own = deciders::of(d, &self.s, self.seat) == self.seat;
+            self.theirs += i32::from(!own);
+            if !own || self.random.is_none() {
+                return deciders::first(d);
+            }
+            match d {
+                Decision::Cards(c) => {
+                    let count = i32::try_from(c.among.len()).unwrap_or(i32::MAX);
+                    let (least, most) = (c.min.min(count), c.max.min(count));
+                    let size = least + self.below(usize::try_from(most - least + 1).unwrap_or(1));
+                    let mut left: Vec<i32> = (0..count).collect();
+                    let mut out = Vec::new();
+                    for _ in 0..size {
+                        let at = self.below(left.len());
+                        out.push(left.remove(usize::try_from(at).unwrap_or(0)));
+                    }
+                    out
+                }
+                Decision::Zone { among, .. } => vec![self.below(among.len())],
+                Decision::Position { among, .. } => vec![self.below(among.len())],
+                Decision::Option { among, .. } | Decision::Declare { among, .. } => vec![self.below(among.len())],
+                Decision::YesNo { .. } => vec![self.below(2)],
+                Decision::Order { .. } => deciders::first(d),
+            }
+        }
+    }
+    (0..TRIES).find_map(|k| {
+        let random = (k > 0).then(|| Random::new(i64::from(k)));
+        let mut any = Any { random, s: s.clone(), seat, theirs: 0 };
+        match fx_engine::play(t, seat, wanted, &mut any) {
+            FxPlay::Done(made) => Some((made, any.theirs)),
+            _ => None,
+        }
+    })
 }
 
 /// The codes of the cards a choice offers that the seat sees, or knows as its own Deck's; none for the rest.
@@ -318,13 +377,20 @@ impl MatchTable {
             seed: g.header.seed,
         }
         .current();
-        let mut chooser = Choosing { s, seat, choose, theirs: 0 };
-        let made = match fx_engine::play(&table, seat, wanted, &mut chooser) {
-            FxPlay::Done(made) => made,
-            FxPlay::Refused(why) => return Ok(Some(why)),
+        let mut chooser = Choosing { s: s.clone(), seat, choose, theirs: 0 };
+        let first = fx_engine::play(&table, seat, wanted, &mut chooser);
+        let (made, theirs) = match first {
+            FxPlay::Done(made) => (made, chooser.theirs),
+            FxPlay::Refused(why) => {
+                // Its own link is resolved all the same: an effect is not lost by cards that do not make what it Summons.
+                let resolves = match_law::resolving(&s, seat, self.cue.kind);
+                let again = resolves.then(|| answered_again(&table, &s, seat, wanted)).flatten();
+                let Some((made, theirs)) = again else { return Ok(Some(why)) };
+                self.say(&format!("{}'s cards did not make it: the table chose others that do.", seat_name(&s, seat)))?;
+                (made, theirs)
+            }
             FxPlay::Cancelled => return Ok(Some("It was not made.".to_string())),
         };
-        let theirs = chooser.theirs;
         let windows = self.windows(seat);
         let by = self.by(seat);
         let tags: Vec<_> = made.tags.into_iter().map(Some).collect();
@@ -344,6 +410,7 @@ impl MatchTable {
         if made.actions.iter().any(|a| !a.social()) {
             self.cue.moves += 1;
         }
+        self.turn_up()?;
         if theirs > 0 {
             let who = seat_name(self.state(), 1_i32.wrapping_sub(seat));
             self.say(&format!("{who}'s choice inside that effect was the table's: the first the effect allows."))?;
@@ -351,7 +418,8 @@ impl MatchTable {
         Ok(None)
     }
 
-    /// `table(seat, actions, note)`: the table's own move, said first; false where it could not be made.
+    /// `table(seat, actions, note)`: the table's own move, said first; false where it could not be made. A pass made for a player who
+    /// said nothing is one, and may be all an attack waited for.
     ///
     /// # Errors
     ///
@@ -368,6 +436,7 @@ impl MatchTable {
         let made = r.problem.is_none();
         if made {
             self.put(r.game);
+            self.turn_up()?;
         }
         Ok(made)
     }
@@ -392,6 +461,15 @@ impl MatchTable {
         self.table(Some(seat), &actions, note)
     }
 
+    /// The monster an attack finds face-down turned up, once the other seat has had its say: the rules do it and neither
+    /// player, so the table does (B1035). An app's own player and a model that types its moves are given the same.
+    fn turn_up(&mut self) -> Result<(), Thrown> {
+        let Some(uid) = DuelBattle::unturned(&self.game) else { return Ok(()) };
+        let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
+        let whose = self.state().card(uid).map(|c| c.controller);
+        self.table(whose, &[up], None).map(|_| ())
+    }
+
     /// `adopt(g)`: a game changed elsewhere.
     pub fn adopt(&mut self, game: DuelGame) {
         self.game = game;
@@ -409,7 +487,13 @@ impl MatchTable {
     }
 
     fn lawful(&self, s: &Rc<DuelState>, seat: i32, actions: &[DuelAction]) -> Result<Option<String>, Thrown> {
-        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions) } else { Ok(None) }
+        let sends = |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.to.is_pile(PileKind::Gy));
+        let destroyed = if self.rules.strict && actions.iter().any(sends) {
+            DuelBattle::destroyed(&self.game, &*self.catalog)
+        } else {
+            Vec::new()
+        };
+        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, &destroyed) } else { Ok(None) }
     }
 
     /// `movesSince(from, seat)`: the moves a seat's session has made since entry `from`, words apart.
@@ -597,6 +681,7 @@ impl MatchTable {
                 return Ok(call.refuse(op, &problem));
             }
             self.put(r.game);
+            self.turn_up()?;
             call.out
                 .push(format!("\u{2713} {op} \u{2192} you passed. Stop here: you will be cued when it is your move."));
             return Ok(Step::Stop);
@@ -646,7 +731,7 @@ impl MatchTable {
             secret: self.game.header.seed,
             shortcuts: None,
             guess: None,
-            over: false,
+            over: true,
         };
         combos::plan(s, seat, &[op.to_string()], playing)
     }
@@ -686,6 +771,7 @@ impl MatchTable {
             return Ok(call.refuse(text, &problem));
         }
         self.put(r.game);
+        self.turn_up()?;
         let said = self.said_since(before, seat)?;
         let said = if kotlin::is_blank(&said) { "no change on the table" } else { &said };
         call.out.push(format!("\u{2713} {text} \u{2192} {said}"));

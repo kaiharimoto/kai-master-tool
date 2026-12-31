@@ -20,8 +20,11 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_profile::{DataRoot, Scratch};
+use quick::quick;
 use scripted::{Model, Round, Ticking, Tools, answer, call, finished, hangs, says};
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 mod scripted;
 
 struct Room {
@@ -79,6 +82,7 @@ impl Room {
                 id if id.starts_with("ref-") => "Its text.",
                 _ => match call.name.as_str() {
                     "rulings" => "In 50% of them",
+                    "get_deck" => r#"{"main":["2 Pond Newt (900000001)"]}"#,
                     "search_cards" => &"word ".repeat(2_000),
                     _ => "34",
                 },
@@ -242,7 +246,7 @@ fn an_answers_claims_are_held_to_what_was_looked_up() {
     let room = Room::new();
     let index = cards();
     let rounds = vec![uses("calculate"), uses("rulings"), uses("duel_state"), uses("web_search"), answer(CLAIMS)];
-    let checked = room.with(rounds, |h| h.check(REPLY, &index, false)).expect("not stopped");
+    let checked = room.with(rounds, |h| h.check(REPLY, &index, false, None)).expect("not stopped");
     let verdicts: Vec<Verdict> = checked.claims.iter().map(|c| c.verdict).collect();
     assert_eq!(verdicts, [Verdict::Ok, Verdict::Unsure, Verdict::Wrong], "nothing computed the second");
     assert!(checked.complete && checked.spent.input == 50, "{checked:?}");
@@ -251,8 +255,20 @@ fn an_answers_claims_are_held_to_what_was_looked_up() {
     assert!(!asked[0].server_web && offered(&asked[0]) == ["calculate", "card_info", "rulings", "search_cards"]);
     assert!(asked[0].history[0].text().contains("- Pond Newt: Draw 1 card."));
     assert_eq!(room.ran(), ["calculate", "rulings"], "a look-up it was not given is refused");
+    // Told which deck it is about, it has that before it, asked for by the app and not by the model (IMPROVEMENTS 13).
+    let held = room.with(vec![answer(CLAIMS)], |h| h.check(REPLY, &index, false, Some("d-1"))).expect("not stopped");
+    assert_eq!(held.claims.len(), 3);
+    let last = room.asked().pop().expect("asked");
+    assert!(last.history[0].text().contains("2 Pond Newt (900000001)"));
+    assert_eq!(room.ran().last().map(String::as_str), Some("get_deck"));
+    // The deck it was handed is nothing it looked up: with no card named and no tool asked, its word alone settles nothing.
+    let bare = "You open on two of them in the deck more often than not, and that is what makes it quick going first.";
+    let word = r#"{"claims":[{"claim":"you open on two of them","verdict":"ok"}]}"#;
+    let held = room.with(vec![answer(word)], |h| h.check(bare, &index, false, Some("d-1"))).expect("not stopped");
+    assert_eq!(held.claims[0].verdict, Verdict::Unsure, "{held:?}");
     // At the table it reads the table too, by the coach's own instructions.
-    let table = room.with(vec![uses("duel_state"), answer("Not a word of JSON")], |h| h.check(REPLY, &index, true));
+    let table =
+        room.with(vec![uses("duel_state"), answer("Not a word of JSON")], |h| h.check(REPLY, &index, true, None));
     let table = table.expect("not stopped");
     assert_eq!(table.claims[0].claim, "The check itself could not be read");
     let asked = room.asked();
@@ -261,12 +277,12 @@ fn an_answers_claims_are_held_to_what_was_looked_up() {
     assert!(!offered(last).contains(&"duel_act") && room.ran().last().expect("ran") == "duel_state");
     // One that ran out of steps finishes nothing it did not reach.
     let before = room.asked().len();
-    let cut = room.with(vec![uses("calculate")], |h| h.check(REPLY, &index, false)).expect("not stopped");
+    let cut = room.with(vec![uses("calculate")], |h| h.check(REPLY, &index, false, None)).expect("not stopped");
     assert!(!cut.complete && cut.claims.iter().all(|c| !c.checked) && !cut.claims.is_empty(), "{cut:?}");
     assert_eq!(room.asked().len() - before, CHECKER_STEPS);
     // One that could not be asked leaves nothing, and is no fault of the answer's.
     let fails = || BackendEvent::Failed { message: "No.".to_string(), auth: false, retryable: false };
-    let none = room.with(vec![says(fails)], |h| h.check(REPLY, &index, false)).expect("not stopped");
+    let none = room.with(vec![says(fails)], |h| h.check(REPLY, &index, false, None)).expect("not stopped");
     assert_eq!(none, Checked { claims: Vec::new(), spent: Usage::default(), complete: true });
 }
 
@@ -285,17 +301,27 @@ fn a_helper_reads_within_its_window() {
 
 #[test]
 fn a_stopped_helper_says_nothing() {
-    let room = Room::new();
-    let (first, waiting) = hangs(Vec::new());
-    let stop = room.stop.clone();
-    let stopping = thread::spawn(move || {
-        waiting.recv().expect("asked");
-        stop.stop();
-        Instant::now()
+    quick(Duration::from_secs(1), || {
+        let room = Room::new();
+        let (first, waiting) = hangs(Vec::new());
+        let stop = room.stop.clone();
+        let stopping = thread::spawn(move || {
+            waiting.recv().expect("asked");
+            stop.stop();
+            Instant::now()
+        });
+        assert_eq!(room.with(vec![first], |h| h.delegate(AI, "x", 5)), None);
+        let took = stopping.join().expect("stopped").elapsed();
+        let trace = room.traces.recent().remove(0);
+        assert_eq!((trace.end.as_str(), trace.rounds.len()), ("stopped", 1));
+        assert!(trace.usage.read() > 0, "all that was sent: {trace:?}");
+        // And one that would begin after it asks nobody.
+        let index = cards();
+        assert_eq!(room.with(vec![answer("x")], |h| h.check(REPLY, &index, false, None)), None);
+        assert_eq!(room.with(vec![answer("x")], |h| h.consult(AI, "x", &[], None, &mut 0)), None);
+        assert_eq!(room.asked().len(), 1);
+        took
     });
-    assert_eq!(room.with(vec![first], |h| h.delegate(AI, "x", 5)), None);
-    assert!(stopping.join().expect("stopped").elapsed() < Duration::from_secs(1));
-    assert_eq!(room.traces.recent()[0].end, "stopped");
     // One stopped as its last word came says nothing either.
     let late = Room::new();
     let stop = late.stop.clone();
@@ -305,11 +331,8 @@ fn a_stopped_helper_says_nothing() {
         end
     });
     assert_eq!(late.with(vec![last_word], |h| h.delegate(AI, "x", 5)), None);
-    // And one that would begin after it asks nobody.
-    let index = cards();
-    assert_eq!(room.with(vec![answer("x")], |h| h.check(REPLY, &index, false)), None);
-    assert_eq!(room.with(vec![answer("x")], |h| h.consult(AI, "x", &[], None, &mut 0)), None);
-    assert_eq!(room.asked().len(), 1);
+    let trace = late.traces.recent().remove(0);
+    assert_eq!((trace.rounds.len(), trace.usage.input), (1, 10), "as it is, and once");
 }
 
 fn answered(mode: &str, words: &str) -> AiSession {

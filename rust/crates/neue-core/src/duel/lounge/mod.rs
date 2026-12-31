@@ -4,6 +4,7 @@
 //! ([`lounge_auth`], [`lounge_gate`]); and whether the address friends open is reached ([`lounge_probe`], [`tunnel_token`]).
 
 pub mod ai_spend;
+pub mod hosts_name;
 pub mod lounge_auth;
 pub mod lounge_decks;
 pub mod lounge_gate;
@@ -14,6 +15,7 @@ pub mod lounge_talk;
 pub mod lounge_wire;
 pub mod lounge_words;
 pub mod room_ai;
+pub mod room_kept;
 pub mod room_table;
 pub mod rooms;
 pub mod tunnel_token;

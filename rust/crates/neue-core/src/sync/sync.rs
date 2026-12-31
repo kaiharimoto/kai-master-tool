@@ -241,6 +241,12 @@ pub trait SyncStore {
     /// together. Only a help: each is still [`SyncStore::write`]'s to put in its place, and to say what went wrong.
     fn ahead(&self, _files: Vec<(String, Vec<u8>)>) {}
 
+    /// Whether a second set of the app's files lies in the one that is used here, or around it, whose devices are not met here: which of the
+    /// two this is, `inner` or `outer`. Nothing is moved from one to the other.
+    fn beside(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Everything written has its name on the disk, before a list says it is there: a folder's to wait for.
     fn settle(&self) {}
 
@@ -460,6 +466,8 @@ pub enum ConflictRule {
     GuideNotes,
     /// A deck's questions, and what became of each.
     Questions,
+    /// A deck's goals, which no Kotlin app knows: there the newer file stands.
+    Goals,
     /// What Ai wrote into a memory file by itself: every mark of either side.
     Remembered,
 }
@@ -492,10 +500,10 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::Playbook
     } else if within("ai/evidence/", ".json") {
         ConflictRule::Ledger
-    } else if within("ai/rules/", ".json") {
-        ConflictRule::Rules
     } else if within("ai/questions/", ".json") {
         ConflictRule::Questions
+    } else if within("ai/rules/", ".json") {
+        ConflictRule::Rules
     } else if within("ai/remembered/", ".json") {
         ConflictRule::Remembered
     } else if ai == Some(schedules::PATH) {
@@ -516,6 +524,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::BrainMarks
     } else if within("ai/brain/", "/archive.json") {
         ConflictRule::BrainArchive
+    } else if within("ai/goals/", ".json") {
+        ConflictRule::Goals
     } else {
         // The remote's letters too: each is one device's alone, so the newer is the one.
         ConflictRule::Newer

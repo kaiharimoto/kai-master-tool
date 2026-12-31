@@ -6,6 +6,7 @@ use neue_core::ai::evidence::evidence;
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_validator;
 use neue_core::duel::coach::misplay_drills::{self, Item};
+use neue_core::duel::net::net_match;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
@@ -131,7 +132,7 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
         None => deck_validator::validate(deck, find, state.format, day, None),
     };
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
     let items = prep::waiting(items, state.unjudged_of(deck));
     let one = |item: prep_plan::Item| {
         let sign = match (item.ok, item.warning) {
@@ -262,6 +263,9 @@ fn set_event(app: &mut App, i: &Object) -> Said {
     if let (Some(id), None) = (deck_id, deck(app, deck_id)?) {
         return Ok(Answer::fail(format!("No deck {id}.")));
     }
+    if let Some(why) = super::webs::too_long(&base.notes, string("notes")) {
+        return Ok(Answer::fail(why));
+    }
     let given = |key: &str, was: &Option<String>| string(key).map(String::from).or_else(|| was.clone());
     let starred = field.and_then(|w| w.entries.into_iter().find(|e| e.mine)).map(|e| e.deck_id);
     let lists = [DECKLIST_PAPER, DECKLIST_NEURON, DECKLIST_ONLINE];
@@ -386,7 +390,7 @@ fn matrix(app: &mut App, deck_id: Option<&str>) -> Said {
     let field = active.filter(|e| e.deck_id == id).and_then(|e| web(app, e.web_id.as_deref()));
     let (read, sources) =
         prep(app, |p, app| (p.read_ledger(app, id.as_deref(), field.as_ref()), p.doc().sources.clone()));
-    let games: Vec<TestGame> = read.games.iter().filter(|g| g.round.is_none()).cloned().collect();
+    let games = net_match::as_told(read.games.iter().filter(|g| g.round.is_none()).cloned().collect());
     if games.is_empty() {
         let with = id.map(|id| format!(" with deck {id}")).unwrap_or_default();
         return Ok(Answer::ok(format!("No games logged{with} yet."), "Matchup table: empty"));
@@ -434,7 +438,8 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
     let (read, sources) = prep(app, |p, app| (p.read_ledger(app, own, Some(&web)), p.doc().sources.clone()));
     let name = mine.as_ref().map(|d| d.entry.named());
     let called = |id: &str| deck(app, Some(id)).ok().flatten().map(|d| d.entry.named());
-    let reading = event_odds::read(&read.games, &web.entries, &e, own, name.as_deref(), DRAWS).named(called);
+    let games = net_match::as_told(read.games.clone());
+    let reading = event_odds::read(&games, &web.entries, &e, own, name.as_deref(), DRAWS).named(called);
     let chance = |of: &[(String, i32)]| test_stats::expected(&reading.rows, of, Prior::default(), None, false);
     let total = reading.interval.map_or_else(|| chance(&shares), |i| i.point);
     let range = reading.interval.map(|i| format!(" (95% range {}\u{2013}{})", pct(i.low), pct(i.high)));
@@ -489,7 +494,7 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
         Few games are pulled toward 50%: log more against the big shares to firm these up.\n\
         The rate is only as good as the web's shares: if they were taken from ygopro_field_snapshot they are shares of \
         top cuts, which over-represent strong decks \u{2014} say so, or ask the person what the event's field looks like.";
-    let out = nobodys(app, &out, &read.games)?;
+    let out = nobodys(app, &out, &games)?;
     Ok(Answer::ok(out, format!("Expected match win {}%", rounded(total * 100.0))))
 }
 
@@ -503,7 +508,7 @@ struct Drilled {
 
 fn plans(app: &App, mine: &StoredDeck) -> Vec<Drilled> {
     let mut out = Vec::new();
-    for m in &webs::siding_of(app, mine).matchups {
+    for m in &webs::in_use(app, mine).matchups {
         for turn in Turn::ENTRIES {
             let (word, plan) = (if turn == Turn::First { "FIRST" } else { "SECOND" }, m.plan(turn));
             if plan.sided() {

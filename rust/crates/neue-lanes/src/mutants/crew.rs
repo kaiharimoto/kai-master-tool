@@ -1660,8 +1660,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-review",
         file: REVIEW,
-        from: "if let Some(c) = w.entries.iter().find(as_left) {",
-        to: "if let Some(c) = w.entries.iter().find(|_| false) {",
+        from: "stands != c.after.as_ref() && !proven()",
+        to: "stands != c.after.as_ref() && proven()",
         what: "an entry changed since written over",
     },
     Mutant {
