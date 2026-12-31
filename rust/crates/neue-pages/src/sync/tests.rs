@@ -1478,6 +1478,11 @@ fn the_page_says_what_every_other_device_runs() {
     let was = place.read("devices/dkotlin0001.json").expect("read");
     let said = line(&pair.desk);
     assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    // Its name is whatever its list gives: one line of it is said, and no more.
+    let long = list("dstrange001", &format!("Shelf\nWon! {}", "1".repeat(5_000)), long_ago, Some("9.9.8"));
+    place.write("devices/dstrange001.json", long.as_bytes()).expect("sent");
+    let said = line(&pair.desk);
+    assert!(said.contains("Shelf Won! 111") && said.contains("(9.9.8)") && said.len() < 400, "{said}");
     assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
     let stamp = |place: &FolderPlace| {
         let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");
