@@ -389,6 +389,7 @@ fn no_summon(s: &[char], at: usize) -> Option<usize> {
                 .find_map(|from| past(s, from, "special summon"))
         })
         .or_else(|| waits(s, at))
+        .or_else(|| told(s, at))
 }
 
 /// `end` past the other summons that may stand before it: "cannot Normal Summon/Set or Special Summon".
@@ -400,6 +401,14 @@ fn past(s: &[char], from: usize, end: &str) -> Option<usize> {
         }
         at = any_of(s, at, &OTHER_SUMMONS).next()?;
     }
+}
+
+/// A monster only told of by how it came, which summons nothing (B1469): "1 Special Summoned monster your opponent controls", "a monster that was
+/// Special Summoned", "during the turn this card was Special Summoned".
+fn told(s: &[char], at: usize) -> Option<usize> {
+    const TELLS: [&str; 4] = ["was ", "were ", "that is ", "that are "];
+    let came = || any_of(s, at, &TELLS).find_map(|then| past(s, then, "special summoned"));
+    lit(s, at, "special summoned monster").or_else(|| came().filter(|_| boundary(s, at)))
 }
 
 /// What waits for a Special Summon and makes none (B1469): "If this card is Normal or Special Summoned", "When your opponent Special Summons
@@ -414,6 +423,7 @@ fn waits(s: &[char], at: usize) -> Option<usize> {
     clause.filter(|k| boundary(s, *k)).find_map(|k| {
         let is = any_of(s, k, &IS).find_map(|then| past(s, then, "special summoned"));
         is.or_else(|| any_of(s, k, &WHOSE).find_map(|then| past(s, then, "special summons")))
+            .or_else(|| lit(s, k, "you ").and_then(|then| past(s, then, "special summon ")))
     })
 }
 

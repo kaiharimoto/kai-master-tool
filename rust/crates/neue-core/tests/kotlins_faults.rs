@@ -49,6 +49,12 @@ fn what_waits_for_a_special_summon_makes_none() {
         "When a monster would be Special Summoned: You can banish this card; negate it.",
         "While a monster that was Special Summoned is on the field: Its ATK becomes 0.",
         "The turn after monsters were Special Summoned: Draw 1 card.",
+        "When you Special Summon a Lantern: Draw 1 card.",
+        "If you Normal or Special Summon a monster(s): You can target 1 card; destroy it.",
+        "Destroy 1 Special Summoned monster your opponent controls.",
+        "Target 1 monster that was Special Summoned from the Extra Deck; destroy it.",
+        "Monsters that are Special Summoned from the GY cannot attack.",
+        "During the turn this card was Special Summoned: It cannot be destroyed.",
     ] {
         assert!(!summons(text), "{text}");
     }
@@ -60,6 +66,9 @@ fn what_waits_for_a_special_summon_makes_none() {
         "If a Lantern is destroyed: This card is Special Summoned from your GY.",
         "1 Lantern is Special Summoned at the end of a turn. If it is, draw 1 card.",
         "The cliff is Special Summoned.",
+        "If you control no monsters, you can Special Summon this card from your hand.",
+        "If you do, Special Summon 1 Lantern.",
+        "Destroy 1 Special Summoned monster, and if you do, Special Summon 1 Lantern.",
     ] {
         assert!(summons(text), "{text}");
     }
