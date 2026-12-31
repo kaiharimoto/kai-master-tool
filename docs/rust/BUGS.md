@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 66.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 65.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -44,7 +44,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 - **B1203** Two desks on one place, each with a phone paired, write each other's `mail/desk/feed.json` over for ever
 - **B1341** The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight
-- **B1458** (Rust alone) When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on…
 - **B1459** (Rust alone) Present goes on showing a card's old picture after the person has chosen another for it, until something of the presentation is changed
 - **B1463** After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*
 
@@ -583,7 +582,6 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B1322 | In Kotlin, a room of the Lounge left from its second seat left kai's own table turned round, and what was picked or laid open in the one stayed so in the other. A replay left open lay over the room's table that was sat down at. | `lounge/LoungeClient.kt` | Kotlin only. Mended: as Rust has it. Tests: `theOwnTableIsSeenFromItsOwnSeatAgain`, `theTableSatDownAtIsTheOneShown` |
 | B1341 | The host's app ended in the middle of a duel over the local network, by a crash or by Android while it was out of sight: the duel is in its file, but nobody can go on with it. The host reads *You left this table*, though nobody left. The guest reads *Join again with the same code*, and that code leads nowhere. By reading, both apps. | `duel/DuelNetTable.kt` (`readBack`, `join`); `neue-pages/src/pages/duel/net.rs` (`read_back`) | Open in both, a row alone: the words are small. Going on needs the table opened again with the same seat, token and code, which is after the switch |
 | B1420 | A version of a deck made again over itself in the moment its file cannot be read loses the name, the date and the version before it that the file had. The cards are kept. By reading (hunt/platform). | `neue/versions/DeckVersionStore.kt` (`of`, `record`); Rust `neue-pages/src/library.rs` (`holds`, `versions_unless`) | Open in Kotlin alone, left there, for it asks that the same cards are saved again just then. Mended in Rust: the one that cannot be read is not made again, and any later one is made all the same. Test: `a_version_that_cannot_be_read_now_is_not_made_again` |
-| B1458 | When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
 | B1459 | Present goes on showing a card's old picture after the person has chosen another for it, until something of the presentation is changed. | `neue-pages/src/present/stand.rs`, `Stands::forget`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
 | B1463 | After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*: a new, empty swarm is begun in its place. The changes stand, and Heavy Swarm's report reaches its own. By reading alone for Kotlin. | `neue-pages/src/ai/crews/`, Kotlin's `Crews.kt` | Open in both. For after the switch, by hunt/ai |
 
@@ -1065,6 +1063,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. (B1458) | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | 31 December, Rust alone |
 | A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place. (B1456) | `neue-ai/src/crews/outside.rs`, `neue-pages/src/sync/` | 31 December, Rust alone |
 | In the app itself, not the preview, an update by Claude at the desk (`desk_update`) looks for the preview's releases, is refused, and so never installs one. The person's own button is right. (B1457) | `neue-net/src/releases.rs`, `neue-app/src/versions.rs` | 31 December, Rust alone |
 | On Windows and a Mac the Rust app's own *Download* fetches the new version, opens its installer and says "Close Neue, then go on in it". Kotlin's closes Neue, installs and opens it again by itself. The scripts for it are ported and held to Kotlin's; nothing in the app calls them. (B1455) | `neue-pages/src/updates.rs`, `neue-host/src/system.rs`, `neue-app/src/launch.rs` | 31 December, Rust alone. It says what goes on, if anything does, before it closes; elsewhere the installer is opened as before |
