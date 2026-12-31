@@ -687,6 +687,91 @@ fn only_what_is_wrong_with_the_file_is_damage() {
     assert_eq!(super::takes(super::Home { folder, library: &library }), 2 * long(&library) + files);
 }
 
+/// Two hundred files, eight of them at once, and one that is not there: it is the one named, and no more are begun for nothing.
+#[test]
+fn a_file_that_cannot_be_copied_stops_the_others_and_is_named() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (from, to) = (dir.path().join("data"), dir.path().join("copy"));
+    for n in 0..200_u32 {
+        put(&from, &format!("ai/{}/{n:03}.md", n % 7), &n.to_le_bytes().repeat(30_000));
+    }
+    let named = |n: u32| format!("ai/{}/{n:03}.md", n % 7);
+    let sources: Vec<_> = (0..200).map(|n| (from.join(named(n)), to.join(named(n)))).collect();
+    let watch = Watch::default();
+    super::all(&from, &sources, &watch).expect("every one copied");
+    assert_eq!((watch.far().done, watch.far().of), (200, 200));
+    assert_eq!(everything(&to), everything(&from));
+
+    fs::remove_dir_all(&to).expect("again");
+    fs::remove_file(from.join(named(60))).expect("gone");
+    let watch = Watch::default();
+    let why = super::all(&from, &sources, &watch).expect_err("one is gone");
+    let place = Path::new("ai/4/060.md").display().to_string();
+    assert!(matches!(&why, Stops::Io(said) if said.starts_with(&place)), "{why:?}");
+    assert!(watch.far().done < 150, "the rest was copied for nothing: {}", watch.far().done);
+}
+
+#[test]
+fn two_files_are_the_same_to_their_last_byte_or_not_at_all() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (one, other) = (dir.path().join("one"), dir.path().join("other"));
+    for long in [0, 1, 65_535, 65_536, 65_537, 200_000] {
+        let bytes = vec![7; long];
+        fs::write(&one, &bytes).expect("written");
+        fs::write(&other, &bytes).expect("written");
+        assert!(super::same(&one, &other).expect("read"), "{long} bytes");
+        for at in [0, long / 2, long.saturating_sub(1)] {
+            let mut off = bytes.clone();
+            let Some(byte) = off.get_mut(at) else { continue };
+            *byte = 8;
+            fs::write(&other, &off).expect("written");
+            assert!(!super::same(&one, &other).expect("read"), "{long} bytes, another at {at}");
+        }
+        fs::write(&other, [&bytes[..], &[7]].concat()).expect("written");
+        assert!(!super::same(&one, &other).expect("read"), "{long} bytes and one more");
+    }
+    fs::remove_file(&other).expect("gone");
+    assert!(super::same(&one, &other).is_err(), "one that is not there");
+}
+
+/// Two hundred short files and three long ones: a long one is never copied beside another file.
+#[test]
+fn a_long_file_is_copied_alone() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (from, to) = (dir.path().join("data"), dir.path().join("copy"));
+    let named = |n: usize| format!("world/w{}/{n:03}", n % 3);
+    for n in 0..203 {
+        let long = if n % 70 == 0 { usize::try_from(super::LONG).expect("small") } else { 5_000 };
+        put(&from, &named(n), &vec![7; long]);
+    }
+    let sources: Vec<_> = (0..203).map(|n| (from.join(named(n)), to.join(named(n)))).collect();
+    super::all(&from, &sources, &Watch::default()).expect("every one copied");
+    assert_eq!(everything(&to), everything(&from));
+    let written = |n: usize| fs::metadata(to.join(named(n))).and_then(|meta| meta.created());
+    let Ok(first_long) = written(0) else { return };
+    let last_short = (0..203).filter(|n| n % 70 != 0).map(|n| written(n).expect("a time")).max().expect("many");
+    assert!(last_short <= first_long, "the long ones come after all of the short ones");
+}
+
+/// The rest of a copy waited for while the app is open: its line is taken out and no other's.
+#[test]
+fn a_copy_waited_for_while_the_app_is_open_is_not_looked_at_again() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    home(folder);
+    let root = taken(folder);
+    let slow = Watch::on_a_slow_disk();
+    assert!(matches!(start::begin_watched(&root, "2.0.0", &slow), Ok(Began::Kept(_))));
+    super::relist(folder, "backups/before-1.3.2", Some(4)).expect("another");
+    let both = root.read(super::UNSETTLED).expect("both");
+    super::rest_settled(folder, "backups/before-1.3.1").expect_err("no such copy");
+    assert_eq!(root.read(super::UNSETTLED).expect("still"), both);
+    super::rest_settled(folder, "backups/before-1.3.3").expect("waited for");
+    assert_eq!(root.read(super::UNSETTLED).expect("the other"), b"backups/before-1.3.2\t4");
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    goes_back(folder, "waited for later");
+}
+
 /// A disk that never answers holds the first start no longer than it was given, or an update would take the app for one that does not open.
 #[test]
 fn a_disk_that_never_answers_is_not_waited_for() {
