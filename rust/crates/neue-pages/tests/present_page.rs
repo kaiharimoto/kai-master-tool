@@ -1278,3 +1278,80 @@ fn the_app_s_own_keys_take_nobody_s() {
     }
     assert!(left.is_empty(), "the help never says {left:?}");
 }
+
+/// Enter after a bracket is the slide's and not the button's that Tab was at, which has it again once the thing is let go of.
+#[test]
+fn enter_after_a_bracket_is_not_the_buttons() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.key("down");
+    w.key("tab");
+    let on = |w: &Window| w.hands.shell.reads_on(&w.hands.app, &w.hands.page).expect("the keys on something");
+    let (button, page) = (on(&w), w.hands.shell.on());
+    let words =
+        present(&w).slide().expect("a slide").elements.iter().position(|e| e.kind == Element::TEXT).expect("words");
+    for _ in 0..=words {
+        w.key("bracketright");
+    }
+    w.key("enter");
+    assert!(present(&w).writing.is_some() && w.hands.shell.on() == page && !w.hands.app.dialog_open());
+    w.key("escape");
+    w.key("escape");
+    assert!(present(&w).selection.is_empty());
+    assert_eq!(on(&w), button);
+}
+
+/// Every key of the app's own does what its line of the help says, pressed where that line is headed; one added here with nothing done by
+/// it falls.
+#[test]
+fn every_key_of_our_own_does_what_the_help_says() {
+    use neue_core::input::desk_shortcuts::{DeskScope, OURS};
+    for own in OURS {
+        let chord = own.chord;
+        let press = |w: &mut Window| {
+            w.hands.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt));
+            w.settled();
+        };
+        match own.scope {
+            DeskScope::Builder => {
+                let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Builder);
+                w.key("n");
+                let held = |w: &Window| w.hands.app.builder.draft.as_ref().expect("a group drawn up").selection.len();
+                if chord.key == "down" {
+                    press(&mut w);
+                    assert!(
+                        w.hands.app.builder.selection.is_some() && w.hands.shell.field(&w.hands.app).is_none(),
+                        "{own:?}"
+                    );
+                } else {
+                    w.key("down");
+                    press(&mut w);
+                    assert_eq!(held(&w), 1, "put in: {own:?}");
+                    press(&mut w);
+                    assert_eq!(held(&w), 0, "taken out: {own:?}");
+                }
+            }
+            DeskScope::PresentEdit => {
+                let mut w = desk();
+                w.click("present:new");
+                w.click("presentnew:make");
+                waited(&mut w);
+                w.key("down");
+                let all: Vec<String> =
+                    present(&w).slide().expect("a slide").elements.iter().map(|e| e.id.clone()).collect();
+                w.hands.app.with(|p: &mut Presentations, _| p.selection = vec![all[1].clone()]);
+                press(&mut w);
+                let p = present(&w);
+                match chord.key {
+                    "bracketright" => assert_eq!(p.selection, [all[2 % all.len()].clone()], "{own:?}"),
+                    "bracketleft" => assert_eq!(p.selection, [all[0].clone()], "{own:?}"),
+                    "enter" => assert_eq!(p.writing.as_ref(), Some(&all[1]), "{own:?}"),
+                    _ => panic!("nothing here presses {own:?}"),
+                }
+            }
+            _ => panic!("nothing here presses {own:?}"),
+        }
+    }
+}
