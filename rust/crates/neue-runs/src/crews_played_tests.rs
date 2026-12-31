@@ -75,6 +75,14 @@ const LEFT_HERE: [(&str, &str); 7] = [
     ("a self-study goes on beside a worker of the same deck", "ai/run/desk-id"),
 ];
 
+/// The scenes whose run comes to its end as the app looks for it, and so has a morning report (IMPROVEMENTS 129), which Kotlin never had.
+const REPORTED: [&str; 2] = [
+    "cut off in the night, its conversation opened at once",
+    "cut off in the night, its conversation opened after its agents ended",
+];
+/// What it leaves: itself, how far it told, and the name of the desk it is of.
+const REPORT_LEAVES: [&str; 3] = ["ai/nights/_general/", "ai/run/nights.json", "ai/run/desk-id"];
+
 /// A request without what only this app says in it.
 fn as_kotlin_asks(told: &mut serde_json::Map<String, Value>, left_out: &mut BTreeSet<String>) {
     for message in told["messages"].as_array_mut().into_iter().flatten().filter(|m| m["role"] == "system") {
@@ -619,7 +627,9 @@ impl Room {
             {
                 continue;
             }
-            if LEFT_HERE.contains(&(word(&self.scene.given, "name"), &file)) {
+            let scene = word(&self.scene.given, "name");
+            let of_report = REPORTED.contains(&scene) && REPORT_LEAVES.iter().any(|leaves| file.starts_with(leaves));
+            if of_report || LEFT_HERE.contains(&(scene, &file)) {
                 self.scene.left_out.lock().unwrap().insert(file);
                 continue;
             }
@@ -826,6 +836,11 @@ fn whole_crews_run_as_kotlin_ran_them() {
             LEFT_HERE.iter().filter(|(name, _)| *name == word(scene, "name")).map(|(_, file)| *file).collect();
         for file in of_scene.iter().filter(|file| !left_out.contains(**file)) {
             wrong.push(format!("{}: {file} is left out by name and is not there", word(scene, "name")));
+        }
+        for leaves in REPORT_LEAVES.iter().filter(|_| REPORTED.contains(&word(scene, "name"))) {
+            if !left_out.iter().any(|file| file.starts_with(leaves)) {
+                wrong.push(format!("{}: its report left no {leaves}", word(scene, "name")));
+            }
         }
         here.extend(left_out);
         differs(word(scene, "name"), theirs, &ours, &mut wrong);

@@ -19,6 +19,7 @@ use neue_core::ai::chat::{AiSession, Part};
 use neue_core::ai::crew::{crew_fold, crew_log, crew_review};
 use neue_core::ai::goal::record as goal;
 use neue_core::ai::memory::ai_memory::safe_id;
+use neue_core::ai::playbook::playbook;
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::tray;
 use neue_core::ai::report::night::own::{self, Own, Reach, Seen};
@@ -293,10 +294,16 @@ impl Nights {
             campaigns: files.list(swarm_paths::ROOT).iter().filter_map(|id| campaign_of(files, id)).collect(),
             traces: None,
             prints: Vec::new(),
+            books: Vec::new(),
         };
         // Of those alone that something is told of: each is a deck read whole.
-        let about = all.decks().into_iter().filter(|deck| decks.contains(deck));
-        all.prints = about.map(|deck| (deck.clone(), self.0.about.print(&deck))).collect();
+        let about: Vec<String> = all.decks().into_iter().filter(|deck| decks.contains(deck)).collect();
+        let book = |deck: &String| {
+            let text = files.read(&playbook::path(deck))?;
+            Some((deck.clone(), playbook::read(Some(&text), deck)?))
+        };
+        all.books = about.iter().filter_map(book).collect();
+        all.prints = about.into_iter().map(|deck| (deck.clone(), self.0.about.print(&deck))).collect();
         all
     }
 
