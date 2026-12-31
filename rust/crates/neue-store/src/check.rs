@@ -531,7 +531,7 @@ mod tests {
             write_back(&mut store, &before).expect("written");
             let back = Snapshot::of(&store).expect("read");
             assert_eq!((back.cards.len(), back.saved), (2, saved));
-            assert!(back.cards == before.cards);
+            assert_eq!(back.cards, before.cards);
         }
     }
 

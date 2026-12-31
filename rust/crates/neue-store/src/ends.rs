@@ -433,11 +433,15 @@ fn a_way_back_stopped_in_the_middle_is_gone_on_with_twice_and_then_left() {
         let folder = &dir.path().join("data");
         home(folder);
         let files: Vec<String> = (0..5).map(|n| format!("ai/decks/f{n}.md")).collect();
-        files.iter().for_each(|file| put(folder, file, b"kept"));
+        for file in &files {
+            put(folder, file, b"kept");
+        }
         let root = taken(folder);
         assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
         root.write("backups/last-version.txt", b"2.0.0").expect("used here");
-        files.iter().for_each(|file| put(folder, file, format!("since, {file}").as_bytes()));
+        for file in &files {
+            put(folder, file, format!("since, {file}").as_bytes());
+        }
         start::ask_back(&root, "backups/before-1.3.3").expect("asked");
         for start in 1..=3 {
             // One file has its name, and then none: neither the next nor the one before it, given back.

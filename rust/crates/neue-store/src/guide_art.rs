@@ -434,8 +434,9 @@ mod tests {
         };
         // Extended: three bytes a side, each one less.
         let extended = |w: u32, h: u32| {
-            let ([a, b, c, _], [d, e, f, _]) = ((w - 1).to_le_bytes(), (h - 1).to_le_bytes());
-            webp(b"VP8X", &[(24, a), (25, b), (26, c), (27, d), (28, e), (29, f)])
+            let (wide, high) = ((w - 1).to_le_bytes(), (h - 1).to_le_bytes());
+            let both = wide[..3].iter().chain(&high[..3]);
+            webp(b"VP8X", &both.enumerate().map(|(at, byte)| (24 + at, *byte)).collect::<Vec<_>>())
         };
         let framed = |w: u16, h: u16, fill: usize| {
             let mut out = vec![0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0];

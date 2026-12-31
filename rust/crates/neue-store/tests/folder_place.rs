@@ -84,7 +84,9 @@ fn what_is_written_ahead_is_nobodys_until_it_is_put_in_its_place() {
     left(1, ".syncthing.rs-1.json.tmp");
     // Nor what only looks like one.
     let near = [format!(".{}.tmp", &hash[1..]), format!(".{}g.tmp", &hash[1..]), "..json.tmp".to_string()];
-    near.iter().for_each(|name| left(1, name));
+    for name in &near {
+        left(1, name);
+    }
     assert_eq!(place.list("blobs").expect("listed"), ["0", "1", "2", "3", "4", "5"]);
     drop(place);
     let mut stay = names(&blobs);

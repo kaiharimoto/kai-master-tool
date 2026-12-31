@@ -148,7 +148,7 @@ fn what_was_asked_is_done_before_it_is_let_go_of() {
 
     let (_dir, mut shelf, _other) = shared();
     let (_never, sleeps) = channel::<()>();
-    shelf.ask_each(move |_| sleeps.recv_timeout(Duration::from_secs(60)));
+    shelf.ask_each(move |_| sleeps.recv_timeout(Duration::from_mins(1)));
     let began = Instant::now();
     drop(shelf);
     let took = began.elapsed();
