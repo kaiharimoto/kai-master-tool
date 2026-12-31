@@ -192,5 +192,7 @@
   their own Lounge; mended in `c3c0b0996f`, yes. What stands after it on the branch (Claude's hand on the settings) is not read by me.
 - **LATER 69, chapters read out as a reader reads them, and one question for all that one swarm wrote**, on `rust-work/r67c`: yes at `e9277b66d5`, after
   three rounds. A yes counts for the words shown and for no others; what speaks against a thing stands in the list while it is shut.
+- **`hunt/platform`**, run at `8466ba9642`: yes to B1475 (`2137ec4a98`, `f50505dac6`), B1476 (`59e99c2cf4`) and the tests of `neue-net` (`8b3b980eb8`).
+  Each mend was taken out and its test fell. The merge of a sync there is reviewer A's.
 - **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
