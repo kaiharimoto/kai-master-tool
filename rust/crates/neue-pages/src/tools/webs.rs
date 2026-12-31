@@ -9,6 +9,7 @@ use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::questions::siding;
 use neue_core::ai::siding_judge;
 use neue_core::ai::tool_spec;
+use neue_core::ai::web::one_line;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
@@ -70,7 +71,9 @@ impl Group for WebTools {
             "get_siding" => need("deck_id").and_then(|id| get_siding(app, id, tool_spec::string(i, "against"))),
             "side_coverage" => side_coverage(app, whose(app).as_deref()),
             "side_choose" => side_choose(app, whose(app).as_deref()),
-            "create_web" => need("name").map(|name| create_web(app, name, tool_spec::string(i, "notes"))),
+            "create_web" => {
+                need("name").map(|name| create_web(app, &one_line::joined(name), tool_spec::string(i, "notes")))
+            }
             "add_deck_to_web" => add_deck(app, i),
             "set_web_entry" => set_entry(app, i),
             "set_web_notes" => set_notes(app, i),
@@ -156,13 +159,13 @@ fn noted(notes: &[String]) -> String {
 fn list_webs(app: &mut App) -> Answer {
     let lines: Vec<String> = webs(app, |w, _| {
         let entry = |e: &neue_core::stored::generated::WebEntry| {
-            let name = w.deck(&e.deck_id).map_or("?", |d| d.entry.name.as_str());
+            let name = w.deck(&e.deck_id).map_or_else(|| "?".to_string(), |d| d.entry.named());
             let share = e.share.map(|s| format!(" {s}%")).unwrap_or_default();
             format!("{name}{share}{}", if e.mine { " \u{2605}" } else { "" })
         };
         let line = |of: &neue_core::stored::generated::DeckWeb| {
             let entries: Vec<String> = of.entries.iter().map(entry).collect();
-            format!("{} | {} | {} decks: {}", of.id, of.name, of.entries.len(), entries.join("; "))
+            format!("{} | {} | {} decks: {}", of.id, of.named(), of.entries.len(), entries.join("; "))
         };
         w.library().webs.iter().map(line).collect()
     });
@@ -180,7 +183,7 @@ fn get_web(app: &mut App, id: &str) -> Answer {
             let deck = w.deck(&e.deck_id)?;
             let mut o = Object::default();
             o.put("deck_id", Element::string(e.deck_id.as_str()));
-            o.put("name", Element::string(deck.entry.name.as_str()));
+            o.put("name", Element::string(deck.entry.named().as_str()));
             if let Some(share) = e.share {
                 o.put("share", Element::literal(share.to_string()));
             }
@@ -197,11 +200,11 @@ fn get_web(app: &mut App, id: &str) -> Answer {
     });
     let mut o = Object::default();
     o.put("id", Element::string(of.id.as_str()));
-    o.put("name", Element::string(of.name.as_str()));
+    o.put("name", Element::string(of.named().as_str()));
     o.put("notes", Element::string(of.notes.as_str()));
     o.put("decks", Element::Array(decks));
     o.put("total_share", Element::literal(of.total_share().to_string()));
-    Answer::json(o, format!("Read the web \u{201c}{}\u{201d}", of.name))
+    Answer::json(o, format!("Read the web \u{201c}{}\u{201d}", of.named()))
 }
 
 fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
@@ -211,7 +214,7 @@ fn get_siding(app: &mut App, id: &str, against: Option<&str>) -> Said {
         against.is_none_or(|a| m.deck_id.as_deref() == Some(a) || kotlin::equals_ignore_case(&m.name, a))
     };
     let shown: Vec<&Matchup> = siding.matchups.iter().filter(asked).collect();
-    let name = &s.entry.name;
+    let name = &s.entry.named();
     if shown.is_empty() {
         let of = against.map(|a| format!(" against {a}")).unwrap_or_default();
         return Ok(Answer::ok(format!("No siding plans for \u{201c}{name}\u{201d}{of} yet."), "No plans yet"));
@@ -235,7 +238,7 @@ fn side_coverage(app: &mut App, id: Option<&str>) -> Said {
     let s = id.map(|id| stored(app, id)).transpose()?.flatten();
     let Some(s) = s else { return Ok(no_deck_named()) };
     let c = webs(app, |w, app| w.coverage(app, &s));
-    let name = &s.entry.name;
+    let name = &s.entry.named();
     if c.cards.is_empty() && c.unplanned.is_empty() {
         let content = format!("\u{201c}{name}\u{201d} has no Side Deck and no matchups to read.");
         return Ok(Answer::ok(content, "Nothing to cover"));
@@ -252,7 +255,7 @@ fn side_choose(app: &mut App, id: Option<&str>) -> Said {
     let s = id.map(|id| stored(app, id)).transpose()?.flatten();
     let Some(s) = s else { return Ok(no_deck_named()) };
     prep::start(app);
-    let name = &s.entry.name;
+    let name = &s.entry.named();
     let Some((suggestion, opponents)) = pages::side_choice(app, &s) else {
         return Ok(Answer::fail(format!(
             "\u{201c}{name}\u{201d} is in no web: put it in one with the decks it expects to face (Format)."
@@ -300,11 +303,11 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
         // The builder's copy when it is open there: its unsaved edits go in too.
         let deck = if open(app, Some(id)) { app.builder.deck.clone() } else { s.entry.deck.clone() };
         let extended = webs::extended_of(app, &s);
-        let name = string("name").unwrap_or(&s.entry.name).to_string();
+        let name = string("name").map_or_else(|| s.entry.named(), one_line::joined);
         (name, YdkDocument { deck, extended, ..YdkDocument::default() })
     } else if let Some(text) = string("text") {
         let read = if let Some(read) = deck_exports::read_codes(text, &Miniz) {
-            let name = string("name").map(String::from).or(read.name).unwrap_or_else(|| "Deck".into());
+            let name = string("name").map(one_line::joined).or(read.name).unwrap_or_else(|| "Deck".into());
             (name, read.parsed.document)
         } else {
             let (deck, problems) = card_words::deck_list(text, &app.builder.cards);
@@ -336,7 +339,7 @@ fn add_deck(app: &mut App, i: &Object) -> Said {
         }
     });
     library::reread(app);
-    let said = format!("Added \u{201c}{name}\u{201d} to \u{201c}{}\u{201d}", of.name);
+    let said = format!("Added \u{201c}{name}\u{201d} to \u{201c}{}\u{201d}", of.named());
     Ok(Answer::ok(format!("{said} as deck {id}.{}", noted(&notes)), said))
 }
 
@@ -353,8 +356,10 @@ pub(crate) fn fold_into_web(
         return Ok(());
     }
     let path = ai_memory::path(MemoryKind::Web, Some(&of.id));
-    let held = files::known(app, &path)?
-        .map_or_else(|| MemoryDoc::blank(&ai_memory::title(MemoryKind::Web, &of.name)), |text| ai_memory::parse(&text));
+    let held = files::known(app, &path)?.map_or_else(
+        || MemoryDoc::blank(&ai_memory::title(MemoryKind::Web, &of.named())),
+        |text| ai_memory::parse(&text),
+    );
     files::write(app, &path, &ai_memory::fold(&held, &notes, name).render())
 }
 
@@ -362,7 +367,7 @@ fn set_entry(app: &mut App, i: &Object) -> Said {
     let (web_id, deck) = (must(i, "web_id")?, must(i, "deck_id")?);
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
     if !of.has(deck) {
-        return Ok(Answer::fail(format!("Deck {deck} is not in \u{201c}{}\u{201d}.", of.name)));
+        return Ok(Answer::fail(format!("Deck {deck} is not in \u{201c}{}\u{201d}.", of.named())));
     }
     webs(app, |w, app| {
         if let Some(share) = tool_spec::int(i, "share") {
@@ -375,7 +380,7 @@ fn set_entry(app: &mut App, i: &Object) -> Said {
             w.move_to(app, web_id, deck, position);
         }
     });
-    Ok(Answer::ok("Updated.", format!("Updated a deck in \u{201c}{}\u{201d}", of.name)))
+    Ok(Answer::ok("Updated.", format!("Updated a deck in \u{201c}{}\u{201d}", of.named())))
 }
 
 fn set_notes(app: &mut App, i: &Object) -> Said {
@@ -384,9 +389,9 @@ fn set_notes(app: &mut App, i: &Object) -> Said {
     if let Some(why) = too_long(&of.notes, tool_spec::string(i, "notes")) {
         return Ok(Answer::fail(why));
     }
-    let name = tool_spec::string(i, "name");
+    let name = tool_spec::string(i, "name").map(one_line::joined);
     webs(app, |w, app| {
-        if let Some(name) = name {
+        if let Some(name) = &name {
             w.rename(app, web_id, name);
         }
         if let Some(notes) = tool_spec::string(i, "notes") {
@@ -394,19 +399,19 @@ fn set_notes(app: &mut App, i: &Object) -> Said {
         }
     });
     Ok(Answer::ok(
-        format!("Updated \u{201c}{}\u{201d}.{}", of.name, replaced(&of.notes, tool_spec::string(i, "notes"))),
-        format!("Updated the web \u{201c}{}\u{201d}", name.unwrap_or(&of.name)),
+        format!("Updated \u{201c}{}\u{201d}.{}", of.named(), replaced(&of.notes, tool_spec::string(i, "notes"))),
+        format!("Updated the web \u{201c}{}\u{201d}", name.unwrap_or_else(|| of.named())),
     ))
 }
 
 fn remove(app: &mut App, web_id: &str, deck: &str) -> Said {
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
     if !of.has(deck) {
-        return Ok(Answer::fail(format!("Deck {deck} is not in \u{201c}{}\u{201d}.", of.name)));
+        return Ok(Answer::fail(format!("Deck {deck} is not in \u{201c}{}\u{201d}.", of.named())));
     }
     webs(app, |w, app| w.remove(app, web_id, deck))?;
     library::reread(app);
-    let name = of.name;
+    let name = of.named();
     Ok(Answer::ok(
         format!("Removed it from \u{201c}{name}\u{201d}."),
         format!("Removed a deck from \u{201c}{name}\u{201d}"),
@@ -417,7 +422,7 @@ fn delete(app: &mut App, web_id: &str) -> Said {
     let Some(of) = web(app, web_id) else { return Ok(Answer::fail(format!("No web {web_id}."))) };
     webs(app, |w, app| w.delete(app, web_id))?;
     library::reread(app);
-    let name = of.name;
+    let name = of.named();
     Ok(Answer::ok(format!("Deleted \u{201c}{name}\u{201d}."), format!("Deleted the web \u{201c}{name}\u{201d}")))
 }
 
@@ -436,12 +441,12 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
     }
     let mut called = Vec::new();
     for e in web.iter().flat_map(|of| &of.entries).filter(|e| e.deck_id != deck) {
-        if stored(app, &e.deck_id)?.is_some_and(|d| named(&d.entry.name)) {
+        if stored(app, &e.deck_id)?.is_some_and(|d| named(&d.entry.named())) {
             called.push(e.deck_id.clone());
         }
     }
     if called.len() > 1 {
-        let web = web.map(|of| of.name).unwrap_or_default();
+        let web = web.map(|of| of.named()).unwrap_or_default();
         return Ok(Err(format!(
             "{} decks of \u{201c}{web}\u{201d} are called \u{201c}{}\u{201d}: {}. Give the id of the one that is meant.",
             called.len(),
@@ -482,7 +487,7 @@ pub(super) fn across(app: &mut App, deck: &str, against: &str) -> Result<(String
     let id = opponent(app, deck, against, &siding)??;
     let there = siding.against(id.as_deref(), Some(against)).map(|m| m.name.clone());
     let name = match &id {
-        Some(id) => stored(app, id)?.map(|o| o.entry.name).or(there),
+        Some(id) => stored(app, id)?.map(|o| o.entry.named()).or(there),
         None => there,
     };
     let name = name.ok_or_else(|| {
@@ -531,7 +536,7 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     let name = match &opponent {
         Some(o) => {
             let linked = || siding.matchups.iter().find(|m| m.deck_id.as_ref() == Some(o)).map(|m| m.name.clone());
-            stored(app, o)?.map(|o| o.entry.name).or_else(linked)
+            stored(app, o)?.map(|o| o.entry.named()).or_else(linked)
         }
         None => None,
     };
@@ -579,10 +584,10 @@ fn set_plan(at: &mut Desk<'_>, i: &Object) -> Said {
     rules.saved(app, &lint::plan_at(&matchup.id, turn), &moves);
     let next = siding.with_matchup(matchup);
     webs(app, |w, app| w.save_siding(app, id, &next))?;
-    review::taught(app, caller, |lesson| lesson.sided(format!("{} against {name}", s.entry.name)));
+    review::taught(app, caller, |lesson| lesson.sided(format!("{} against {name}", s.entry.named())));
     let going = kotlin::lowercase(turn.title());
     Ok(Answer::ok(
-        format!("{} against {name}, {going}: out {out}; in {into}.", s.entry.name),
+        format!("{} against {name}, {going}: out {out}; in {into}.", s.entry.named()),
         format!("Siding vs {name} ({going}): \u{2212}{} +{}", counts.0, counts.1),
     ))
 }

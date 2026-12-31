@@ -50,7 +50,7 @@ pub(super) fn sees(app: &App) -> Seen {
     let session = ai.and_then(AiState::session);
     let host = app.held::<Host>();
     let builder = &app.builder;
-    let deck = builder.deck_id.clone().map(|id| (id, builder.name.clone()));
+    let deck = builder.deck_id.clone().map(|id| (id, builder.named()));
     let web = deck.as_ref().and_then(|(id, _)| Some(app.held::<Webs>()?.library().web_of(Some(id))?.id.clone()));
     Seen {
         prefs: Some(Arc::new(app.settings().ai.clone())),

@@ -14,6 +14,7 @@ use neue_core::ai::chat::Image;
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::tool_spec;
 use neue_core::ai::vision::sight::{self, Sight};
+use neue_core::ai::web::one_line;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::kotlin::{self, random::Random};
 use neue_core::kotlinx::Map;
@@ -160,7 +161,7 @@ fn sources(app: &App, id: &str) -> Result<Answer, String> {
             let cards = data.deck.section(zone);
             for (n, card) in cards.iter().enumerate().filter(|(n, card)| !cards[..*n].contains(card)) {
                 let group = data.deck.group_of(*card).and_then(|group| data.deck.group(group));
-                let group = group.filter(|_| zone == DeckSnapshot::SECTION_MAIN).map_or("", |group| &group.name);
+                let group = group.filter(|_| zone == DeckSnapshot::SECTION_MAIN).map_or_else(String::new, |group| one_line::joined(&group.name));
                 let copies = cards[n..].iter().filter(|it| *it == card).count();
                 let name = data.card(*card).map_or("missing print", |card| &card.name);
                 let said = format!("  {card}   {copies} \u{d7} {name}   {group}");
@@ -169,7 +170,7 @@ fn sources(app: &App, id: &str) -> Result<Answer, String> {
         }
         for chapter in data.book.iter().flat_map(|book| &book.chapters) {
             let stamp = data.stamps.0.iter().find(|(id, _)| *id == chapter.id).map_or("null", |(_, stamp)| stamp);
-            let _ = writeln!(out, "{}    {stamp}    {}", chapter.id, chapter.title);
+            let _ = writeln!(out, "{}    {stamp}    {}", chapter.id, one_line::joined(&chapter.title));
             for section in &chapter.sections {
                 let _ = writeln!(out, "    {}    {}", section.id, section.title);
             }
@@ -664,8 +665,7 @@ fn create(app: &mut App, op: &Object) -> Result<Making, String> {
     } else {
         let deck = &app.builder.deck;
         let empty = deck.main.is_empty() && deck.extra.is_empty();
-        (!empty)
-            .then(|| service::Source { name: app.builder.name.clone(), ..service::Source::builder(app) }.snapshot(app))
+        (!empty).then(|| service::Source { name: app.builder.named(), ..service::Source::builder(app) }.snapshot(app))
     };
     let settings = app.settings();
     let (prefs, dark) = (settings.present.clone(), settings.theme == NeueTheme::Ink);
