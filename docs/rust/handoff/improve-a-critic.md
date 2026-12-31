@@ -835,4 +835,7 @@ is not true: *Restore* puts every deck, note and setting of its day back, over w
 only what is new since stays. Run on made-up decks. For one wrong deck, *Versions...* in *Decks* leaves the others alone. Run besides, green:
 `stores.sh` whole and `backup.sh`. Not run: anything of Windows, and the page's day 2 as a second round.
 
+**improve/a, read at 92c4a24f57:** yes to `2b907656f3` (B1449 is whole), `6b11b17040` (LATER 40 is whole), `7ac7d98beb` and `20a682891c` (132).
+So of the "one must each" above only hunt/ai's two are open.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
