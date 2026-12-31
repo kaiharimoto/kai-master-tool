@@ -16,7 +16,7 @@ const MAX_ROOMS: usize = 8;
 /// `MAX_MEMBERS`.
 pub const MAX_MEMBERS: usize = 16;
 /// `NICK_MAX`.
-const NICK_MAX: usize = 20;
+pub(super) const NICK_MAX: usize = 20;
 /// `ROOM_NAME_MAX`.
 const ROOM_NAME_MAX: usize = 30;
 /// `STRENGTHS`: how hard Ai may think at a room's table.
@@ -149,9 +149,13 @@ fn no(why: impl Into<String>) -> Answer {
 #[must_use]
 pub fn nick(raw: &str) -> Option<String> {
     let n = lounge_words::plain(raw);
-    let plain = |u: u16| kotlin::is_letter_or_digit(u) || matches!(u8::try_from(u), Ok(b' ' | b'_' | b'-' | b'.'));
     let length = kotlin::length(&n);
-    ((1..=NICK_MAX).contains(&length) && n.encode_utf16().all(plain)).then_some(n)
+    ((1..=NICK_MAX).contains(&length) && n.encode_utf16().all(in_a_name)).then_some(n)
+}
+
+/// What a nickname is made of.
+pub(super) fn in_a_name(u: u16) -> bool {
+    kotlin::is_letter_or_digit(u) || matches!(u8::try_from(u), Ok(b' ' | b'_' | b'-' | b'.'))
 }
 
 /// `LoungeRules.again(l, id, raw)`: the name a guest known here comes back under: `raw`, unless it is one that was let through

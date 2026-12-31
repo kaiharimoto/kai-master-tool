@@ -16,6 +16,7 @@ mod ai;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_decks::{self, Kept as KeptDeck};
 use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk, SetRoom};
@@ -571,8 +572,12 @@ impl LoungeHost {
 
     /// `hostJoin(s, nick)`: the app's own window, let in as the host with no token or passcode: it is the person's computer.
     pub fn host_joins(&mut self, session: u64, nick: &str, around: &Around<'_>) {
-        let nick = if kotlin::is_blank(nick) { NAMELESS } else { nick };
-        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick: nick.into(), host: true }) {
+        // One typed before anybody saw to what fits, or on another device, too.
+        let mut nick = hosts_name::fitting(nick);
+        if nick.is_empty() {
+            nick = NAMELESS.into();
+        }
+        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick, host: true }) {
             self.sessions.retain(|(_, m)| m != HOST);
             self.sessions.push((session, HOST.into()));
             self.seen.remove(HOST);

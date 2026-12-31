@@ -565,7 +565,7 @@ fn the_lounges_passcode_is_kept_from_its_step_and_no_other_way() {
     window.is_set(&[("T", "Duel friends from their browsers"), ("l", "Your name"), ("l", "Passcode")]);
     // The name is kept as it is left, with no passcode yet; nobody has one they did not say.
     window.click("start:lounge:nick");
-    window.typed(" Rowan ");
+    window.typed(" Row'an! ");
     window.click(PASS);
     assert_eq!(window.hands.app.settings().lounge.nick, "Rowan");
     assert!(window.mentions("sit down at your tables") && window.mentions("At least eight characters"));
