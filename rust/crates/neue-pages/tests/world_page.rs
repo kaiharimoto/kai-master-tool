@@ -2936,3 +2936,49 @@ fn a_window_that_comes_to_the_front_and_what_the_terminal_answers_are_said() {
     let last = world(&mut w, |x, _| x.terminal.last().expect("a line").text.clone());
     assert!(!last.is_empty() && answer.ends_with(&last) && !answer.contains("window"), "{answer:?}, {last:?}");
 }
+
+/// Tab comes to the Terminal's line as a pointer does: what is typed is in it, and what it answers is said.
+#[test]
+fn the_terminal_is_typed_in_by_the_keys_alone() {
+    let mut w = desk();
+    w.hands.app.listened = true;
+    w.settled();
+    world(&mut w, |x, _| x.terminal = Vec::new());
+    w.alt("3");
+    let mut met = Vec::new();
+    for _ in 0..60 {
+        w.key("tab");
+        w.settled();
+        met.extend(w.hands.shell.reads_on(&w.hands.app, &w.hands.page));
+        if w.hands.shell.field(&w.hands.app).is_some() {
+            break;
+        }
+    }
+    // Nor to what only a pointer has a use for: the window itself, the bar and the edges it is dragged by.
+    let told: Vec<String> = w.hands.page.said().all().iter().map(|said| said.name.clone()).collect();
+    assert_eq!(
+        (met.last().map(String::as_str), told.iter().filter(|t| *t == "A command").count()),
+        (Some("world:field:prompt"), 1)
+    );
+    assert!(!told.contains(&"Resize".to_string()), "{told:?}");
+    w.key("escape");
+    for _ in 0..60 {
+        w.key("tab");
+        met.extend(w.hands.shell.reads_on(&w.hands.app, &w.hands.page));
+        if w.hands.shell.field(&w.hands.app).is_some() {
+            break;
+        }
+    }
+    let dragged =
+        met.iter().filter(|name| ["world:win:", "world:title:", "world:edge:"].iter().any(|p| name.starts_with(p)));
+    assert_eq!(dragged.count(), 0, "{met:?}");
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some(""));
+    w.typed("ls");
+    w.settled();
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("ls"));
+    w.key("enter");
+    w.settled();
+    let heard: Vec<String> = w.hands.app.aloud.said().into_iter().map(|said| said.name).collect();
+    let last = world(&mut w, |x, _| x.terminal.last().expect("a line").text.clone());
+    assert!(heard.iter().any(|said| said.ends_with(&last)), "{heard:?}, {last:?}");
+}

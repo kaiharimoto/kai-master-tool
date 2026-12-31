@@ -396,7 +396,11 @@ impl Placed {
             }
             return;
         }
-        if let Some(press) = self.press.as_ref().filter(|press| !press.holds() && !press.hands && !away) {
+        if let Some(press) = self
+            .press
+            .as_ref()
+            .filter(|press| !press.holds() && !press.hands && (press.menu || !press.dragged) && !away)
+        {
             let told = Told::of(self, way.taps);
             // The veil under a dialog, and what only holds other things to press, are nothing themselves.
             let only_holds = told.holds && told.words.is_empty() && press.label.is_none() && press.called.is_none();
