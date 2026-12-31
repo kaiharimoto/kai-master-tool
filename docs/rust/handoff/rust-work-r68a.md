@@ -870,3 +870,6 @@ where its Python is. The branch's tree is the joined one again; the two for 1.90
 **20:35 UTC**: critic A's yes to 4560e231d9, and with it to df1f0a32ac (never that one alone). rel-security's yes to a89befdf0f by reading, with one thing before it joins, which is the commit before this
 one: a model that reads the web by itself is refused where the present one does not. hunt/platform's yes to B1599 and B1600. For later, small: `rustix::fs::fsync` in `neue_profile::settled` does not ask
 again after EINTR, as `sync_all` does.
+
+**21:05 UTC**: B1599 and B1600 are in 1.90.3; rel-security's yes to d3b4dec9d9. Read for after the switch, a yes to each: 5ee2b3a50c (B1625), b6af94f5a1, and a06c0ea105 with 546b1fe2ea, which mends its test. Each run
+here, and the first two seen to fall with their mend taken out. B1601's page is `r68a/on-a-share.md` beside this one; nothing of it is built. **In hand: nothing.**
