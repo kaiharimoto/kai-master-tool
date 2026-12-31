@@ -753,7 +753,7 @@ pub fn began(app: &mut App, began: &Began) {
             let webs = app.library.as_ref().and_then(|library| prefs::webs(library).ok());
             let on_format = webs.map_or(0, |webs| held.iter().filter(|deck| webs.value.holds(&deck.entry.id)).count());
             let decks = decks_here(held.len(), on_format);
-            app.notes.say(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
+            app.notes.beside(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
             // One note takes the place of another, so this one says again where the copy is.
             begin(app, None, move |work| {
                 let unread = start::unread(&work.root);
@@ -776,7 +776,7 @@ pub fn began(app: &mut App, began: &Began) {
         ),
         Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
     };
-    app.notes.say(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN));
+    app.notes.beside(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN));
 }
 
 /// Said as the app opens where it ended while a backup was being put back (LATER 53): some of it is here and the rest is not. It is said

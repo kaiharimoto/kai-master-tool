@@ -174,8 +174,13 @@ pub struct Standing {
     pub notice: Option<String>,
 }
 
-/// A summary asked for, and what it must keep, in the words of whoever asked.
-pub(super) struct Compact(pub Option<String>);
+/// A summary asked for while an answer was on its way.
+struct Compact {
+    /// The conversation it was asked in: it sums up no other.
+    of: String,
+    /// What it must keep, in the words of whoever asked.
+    focus: Option<String>,
+}
 
 /// Which of the panel's fields has the keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -342,8 +347,9 @@ pub struct AiState {
     pub(crate) stopped: Option<String>,
     /// What the run under way is to do, and how many messages were summed up as it began.
     does: (Work, i32),
-    /// A summary asked for while it answered (`pendingCompact`), and what it must keep: made once the answer is done.
-    pub(super) compacts: Option<Compact>,
+    /// A summary asked for while it answered (`pendingCompact`), and what it must keep: made once the answer is done, and gone
+    /// with one that is stopped or fails.
+    compacts: Option<Compact>,
     /// The connection it is answered on and its setting, as they were when it began.
     answers_on: Option<(String, String)>,
     /// Conversations whose run was stopped where Claude had spoken, for Claude to be told of; without its words once
@@ -1248,6 +1254,7 @@ impl AiState {
 
     fn left(&mut self, left: Option<AiSession>) {
         let Some(id) = self.answering.take() else { return };
+        self.compacts = None;
         self.ended(true);
         self.passed.push(Passed::Stopped);
         if let Some(left) = left.filter(|s| s.id == id) {
@@ -1423,8 +1430,9 @@ impl AiState {
                         "There was not enough to summarise yet.".to_string()
                     });
                 }
-                if let Some(Compact(focus)) = self.compacts.take().filter(|_| !failed) {
-                    self.compacts_now(app, focus);
+                let on = self.session.as_ref().map(|s| s.id.clone());
+                if let Some(asked) = self.compacts.take().filter(|asked| !failed && Some(&asked.of) == on.as_ref()) {
+                    self.compacts_now(app, asked.focus);
                 }
                 if failed {
                     self.queue_to_box();
@@ -1577,10 +1585,18 @@ impl AiState {
         None
     }
 
+    /// The start of the conversation that is answered is to be summed up once its answer is done. Where none is, whoever asked was stopped,
+    /// and it is nobody's.
+    pub(super) fn compacts_after(&mut self, focus: Option<String>) {
+        if let Some(of) = self.answering.clone() {
+            self.compacts = Some(Compact { of, focus });
+        }
+    }
+
     /// `compactNow(focus)`: the start of the conversation summed up, once an answer under way is done.
     pub(super) fn compacts_now(&mut self, app: &mut App, focus: Option<String>) {
         if self.running() {
-            self.compacts = Some(Compact(focus));
+            self.compacts_after(focus);
             return;
         }
         let connection = app.settings().ai.connection().cloned();

@@ -7,6 +7,7 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -36,6 +37,8 @@ import android.util.Log;
 import android.text.Editable;
 import android.text.Selection;
 import android.view.Display;
+import android.view.DragAndDropPermissions;
+import android.view.DragEvent;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -172,6 +175,8 @@ public final class NeueActivity extends GameActivity {
     static final int HUSHED = 40;
     /** A video in the player the person chooses: where it is. */
     static final int PLAY = 41;
+    /** Not asked: a picture another app beside this one let go of over the page ({@link #dragged}). */
+    static final int DROPPED = 42;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -383,6 +388,7 @@ public final class NeueActivity extends GameActivity {
         // The page is one view, and shows what has the keys itself. Android would lay its own mark of that over all of it, 7 %
         // darker, wherever the last press was a key's and the page is given the keys anew (B999). Compose turns it off too.
         mSurfaceView.setDefaultFocusHighlightEnabled(false);
+        mSurfaceView.setOnDragListener((view, event) -> dragged(event));
         // Edge to edge as MainActivity asks for it, the bars clear over the page: paper by default, so their icons are dark.
         EdgeToEdge.enable(this, SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
                 SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT));
@@ -834,7 +840,7 @@ public final class NeueActivity extends GameActivity {
                     case PASTE:
                         // Read while the window has the keys, which is when Android lets it be.
                         ClipData clip = clipboard().getPrimaryClip();
-                        off(() -> pasted(clip));
+                        off(() -> brought(clip, PASTE));
                         break;
                     case PHOTO:
                         // Held by the manifest for the scanner, so it is asked for first: the camera's own app refuses without it.
@@ -1007,33 +1013,65 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    /** The first picture on the clipboard ({@code pictureIn}); none, said so. */
-    private void pasted(ClipData clip) {
+    /**
+     * What another app beside this one carries over the page: a picture is taken as it is let go of ({@code droppedPicture}), and
+     * nothing else. Android lets it be read by the grant asked for that one drop, which goes back once it is read.
+     */
+    private boolean dragged(DragEvent event) {
+        if (event.getAction() == DragEvent.ACTION_DRAG_STARTED) {
+            ClipDescription carried = event.getClipDescription();
+            return carried != null && carried.hasMimeType("image/*");
+        }
+        if (event.getAction() == DragEvent.ACTION_DROP) {
+            ClipData clip = event.getClipData();
+            DragAndDropPermissions grant = requestDragAndDropPermissions(event);
+            off(() -> {
+                try {
+                    brought(clip, DROPPED);
+                } finally {
+                    if (grant != null) {
+                        grant.release();
+                    }
+                }
+            });
+        }
+        return true;
+    }
+
+    /** The first picture on the clipboard, or in what was let go of here ({@code pictureIn}); none, said so. */
+    private void brought(ClipData clip, int what) {
         for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
             Uri uri = clip.getItemAt(i).getUri();
             String type = null;
             try {
                 type = uri != null ? getContentResolver().getType(uri) : null;
             } catch (RuntimeException e) {
-                Say.line(ASK, "the clipboard's type was not read: " + e);
+                Say.line(ASK, "a picture's type was not read: " + e.getClass().getSimpleName());
             }
             if (uri == null || type != null && !type.startsWith("image/")) {
+                continue;
+            }
+            // Another app's own words for where it lies are never the way to a file of this one's.
+            if (what == DROPPED && !"content".equals(uri.getScheme())) {
                 continue;
             }
             try {
                 byte[] bytes = bytes(uri, Rust.most(PICTURE));
                 if (bytes == null) {
-                    Rust.answered(PASTE, TOO_LARGE, "", "");
+                    Rust.answered(what, TOO_LARGE, "", "");
                     return;
                 }
                 String name = displayName(uri);
-                Rust.picked(PASTE, name != null ? name : "pasted.png", bytes);
+                Rust.picked(what, name != null ? name : what == PASTE ? "pasted.png" : "picture.png", bytes);
                 return;
             } catch (IOException e) {
-                Say.line(ASK, "the clipboard's picture was not read: " + e.getClass().getSimpleName());
+                Say.line(ASK, "a picture was not read: " + e.getClass().getSimpleName());
+            } catch (OutOfMemoryError e) {
+                Rust.answered(what, TOO_LARGE, "", NO_MEMORY);
+                return;
             }
         }
-        Rust.answered(PASTE, NOT_FOUND, "", "");
+        Rust.answered(what, NOT_FOUND, "", "");
     }
 
     /**

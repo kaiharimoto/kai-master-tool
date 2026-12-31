@@ -57,9 +57,15 @@ mod tests {
             assert!(takes.contains(&format!("case \"{what}\":")), "{what}");
         }
         let (activity, asks) = (read("NeueActivity.java"), include_str!("asks.rs"));
-        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41)] {
+        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26), ("PLAY", 41), ("DROPPED", 42)] {
             assert!(activity.contains(&format!("static final int {name} = {number};")), "{name}");
             assert!(asks.contains(&format!("pub const {name}: i32 = {number};")), "{name}");
+        }
+        // What another app lets go of here is read by the grant of that one drop, which goes back after it (B1555).
+        for line in
+            ["setOnDragListener(", "requestDragAndDropPermissions(event)", "brought(clip, DROPPED)", "grant.release()"]
+        {
+            assert_eq!(activity.matches(line).count(), 1, "{line}");
         }
     }
 }

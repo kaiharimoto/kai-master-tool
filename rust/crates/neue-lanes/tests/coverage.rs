@@ -2303,6 +2303,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("edition.rs", "THIS", "as PREVIEW"),
     ("edition.rs", "NAME", "as PREVIEW"),
     ("edition.rs", "track", "as PREVIEW"),
+    ("edition.rs", "says", "as PREVIEW"),
     // R6.5a, the crews.
     ("ai/brain/brain_measure.rs", "exam", "read says it, which lab-book asks"),
     ("ai/crew/agent_role.rs", "SCOUT", "a role crew-claims asks whole, by its name"),
