@@ -3,20 +3,18 @@
 Begun on 23 December 2026. "Read" is by reading the code, "run" is by trying it. Anything a stranger could use is told to the
 lead and kept off this page until it is mended.
 
-**What is left for kai, in plain words: [launch.md](launch.md).**
-
 ## 1. Secrets in the repository
 
 | | Item | How it was checked | Found |
 | --- | --- | --- | --- |
-| ☑ | Every branch, tag and pull request, whole history | Run: gitleaks, and patterns of our own over all 23,218 files ever committed. The patterns again on 24 December over 38,244, and both on 28 December over every commit of all 129 branches since | One thing of the first tool's to retire, told to kai. **Open: K1**. Nothing since: what is new and looks like a key is made up, for the tests of what hides keys |
+| ☑ | Every branch, tag and pull request, whole history | Run: gitleaks, and patterns of our own over all 23,218 files ever committed. The patterns again on 24 December over 38,244, and both on 28 December over every commit of all 129 branches since | One old Google browser key, in 2025 and 2026 history only. **Open: K1**. Nothing since: what is new and looks like a key is made up, for the tests of what hides keys |
 | ☑ | Commit messages, pictures' hidden data | Run | Nothing. 1,391 pictures carry no place, camera or owner |
 | ☑ | The newest desktop, Android and preview files | Run on the `.deb`, the APK and the preview | Google's desktop client id and secret, which every installed copy must carry and Google does not treat as secret. No key of kai's |
 | ☑ | What else the five released files show somebody who unpacks them | Run on 1.3.6 / 1.5.12, 25 December, on 1.3.7 / 1.5.13, 28 December, and on 1.3.8 / 1.5.14, 29 December: every file, and every file in every package within them (143,280) | No path, address or e-mail of a person's: the paths are GitHub's machines' and the libraries' own makers', the e-mails are in the libraries' notices. No test, source, debug file or note is packed, and the APK cannot be debugged. The maker is "kaiharimoto". **Found**: a sample guide no page shows, with a real player's name and event, taken out by `968f462d1`. 1.3.7 and every release before still have it; **1.3.8 has not**; and some hundred sentences that say "kai" ([entry 107](../IMPROVEMENTS.md)). 1.3.8 shows no other key, address, path or test than those two did, and its five files are the ones GitHub built |
 | ☑ | Logs of the last three release builds | Run | Nothing |
 | ☐ | Older releases and logs, and 9,595 build artifacts | Not read one by one | |
 | ☐ | The workflows | Read, and `rust-release.yml` on 24 December | No secret reaches a pull request from outside. Release jobs that hold secrets run other people's actions by a movable tag: pin each to a commit. `main` is not protected: **K7** |
-| ☐ | The Rust release's workflow | Read | Started by hand alone, so no fork can. Google's registration is given to the two build steps only, and nothing but the installers, the Lounge's page and the sums is kept. One job may write. Its three outside actions and Emscripten's tools are pinned to a commit; what is left by a tag is GitHub's own. Left: let `publish` wait for kai's yes |
+| ☐ | The Rust release's workflow | Read | Started by hand alone, so no fork can. Google's registration is given to the two build steps only, and nothing but the installers, the Lounge's page and the sums is kept. One job may write. Left: pin its three outside actions and Emscripten's tools to a commit, and let `publish` wait for kai's yes |
 
 **Personal.** kai's name and Gmail address are the author of about 42 commits. kai's words, decks and working habits are all
 through `docs/`. No postal address, phone number or person's folder name was found.
@@ -58,7 +56,7 @@ registered name; several keys for one name are.
 | --- | --- | --- | --- |
 | ☑ | A first start, both apps | Run in a closed network with every request read | [The list](privacy.md#what-the-app-asks-for-by-itself), watched again on 25 December (Rust, and Kotlin 1.3.6 and 1.3.7), and the packages of 1.3.7 and 1.3.8 on 28 and 29 December: the four, and nothing else. `tools/release/network-watch.py` holds it at every release |
 | ☑ | Full-size pictures wait for a yes | Run on both | The Rust app asks first. Kotlin does from 1.3.7; 1.3.6 was seen to begin at once, and whoever pressed *Later* there is not asked again |
-| ☑ | The four things asked by themselves are said in the app | Read on the joined tree, 31 December | In the setup and in Settings, with a link to [the page on the web](../../site/privacy.html). They cannot be turned off |
+| ☐ | The four things asked by themselves are said in the app, or can be turned off | Read | Neither: [the words are ready](../rust/LATER.md#37-what-the-app-says-of-the-network) for after the switch. Only [the page on the web](../../site/privacy.html) says so, since 25 December |
 | ☐ | Everything the person turns on | Read, not run: it needs accounts | [The list](privacy.md#what-the-app-asks-for-once-the-person-says-so) |
 
 ## 3. Keys and logins
@@ -88,8 +86,8 @@ registered name; several keys for one name are.
 | ☐ | Pages Ai reads | Read | Kept to public addresses and marked as other people's words. A public name that points at a private address still gets through: the Rust port should check the address it connects to |
 | ☑ | A World's scripts | Read | JavaScript has no files or network. Python has the person's rights, and is off |
 | ☐ | Updates | Read | Trust rests on GitHub and HTTPS alone: whoever gets kai's GitHub account reaches everyone. Two-step sign-in there, and for R8 a signature by a key kept off GitHub: **K6** |
-| ☑ | Libraries in Rust, and the Java inside the Rust app's APK | Run on 31 December: every lock file against OSV, and what is built in from C by hand | [Nothing that a stranger could use](known-faults.md). `zbus` raised for Linux. `tools/release/known-faults.py` asks again; add it to CI. Skia is to be raised in the first months after 2.0.0 |
-| ☑ | Libraries in Kotlin | Run: against OSV, 28 December, 189 packages on the desktop and 218 on Android; the desktop's again on 31 December | On 28 December Jackson alone was named, which comes with Anthropic's own library. It was raised on the 29th to 2.21.10, which mends all of it, and on the 31st nothing is named on the desktop |
+| ☑ | Libraries in Rust | Run: `cargo audit`, again on 24 December over 430 | No known hole. Four are no longer kept up by their makers (`chrono`, `zbus_names`, `zvariant` and its macros), with nothing to raise them to. Add the audit to CI |
+| ☑ | Libraries in Kotlin | Run: what each app is made of against OSV, 28 December: 189 packages on the desktop, 218 on Android | In both only Jackson 2.19.4 is named, which comes with Anthropic's own library: 16 advisories, eight of them of this autumn. It reads the answers of the model's server alone; most of what is named needs a use of it that the app does not make, and the rest is a server making the app slow. Raised on 29 December to 2.21.10, which mends all of them and five that were named since; it goes out with 1.3.9 / 1.5.15, once Android's emulator has asked a made-up server through it |
 
 ## 5. What is not code
 
@@ -99,7 +97,7 @@ This was written by a program, **not a lawyer**. Rows marked § are for one.
 | --- | --- | --- | --- |
 | K1 | The old Google project | kai says the old tool "is not used at all" | kai deletes the project. The lead has the steps |
 | K2 § | **Card pictures, names and texts belong to Konami and others.** The app fetches them, and the repository holds real ones in `docs/`, `legacy/` and the card back | No permission and no published rule for apps like this was found | The largest risk. Ask a lawyer before a public word. Take real card art out of the repository, `legacy/` first. Stay free, keep "not affiliated", have an address for complaints |
-| K3 | YGOPRODeck | [Its guide](https://ygoprodeck.com/api-guide/) says to keep pictures and not link to them, or be blocked. The app keeps them and stays under the rate reported elsewhere, 20 a second. Its part *Deck Lists* forbids taking their lists to put up on a site of one's own, by programs and AI agents too, with no exceptions, and shuts out who does it. The app reads the lists for the person alone, when they or Ai ask, and puts none up; whether that is wanted is for YGOPRODeck to say | Write to them, before the release at the latest: how many people, how much, and may the lists be read |
+| K3 | YGOPRODeck | [Its guide](https://ygoprodeck.com/api-guide/) says to keep pictures and not link to them, or be blocked. The app keeps them and stays under the rate reported elsewhere, 20 a second. The tournament lists come from a page that is not in the guide | Write to them before the release: how many people, how much, and may the lists be read |
 | K4 | 2 GB of pictures for everyone | On by default | Off until asked |
 | K5 § | **Age.** [Google's Gemini terms](https://ai.google.dev/gemini-api/terms) ask for users of 18 and bar apps likely to be used by minors. [Anthropic's consumer terms](https://www.anthropic.com/legal/archive/99fb8cc5-8a81-4f86-bd11-16ac3503419c) say 18. Children play this game | The app never asks | Ai off until set up, with "18 or older, or as your provider allows" there. Ask about leaving Gemini out |
 | K6 | A key to sign updates | None | Yes, with R8 |

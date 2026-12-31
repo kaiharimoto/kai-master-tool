@@ -34,7 +34,9 @@ use crate::keys::Keys;
 use crate::window::Late;
 use crate::words::take;
 
+mod campaign;
 mod crew;
+mod goal;
 mod lab;
 pub mod law;
 mod prefs;
@@ -52,6 +54,8 @@ const PAGES_KEPT_MS: i64 = 10 * 60_000;
 const SHOWN_MS: i64 = 15_000;
 
 const NO_PHONE: &str = "Open the phone preview first with PHONE_OPEN.";
+/// Before what the app said of an action.
+const SAYS: &str = " The app says: ";
 const DISMISS_FIRST: &str = "Dismiss Duel Companion first.";
 
 /// What a call came to; an error is a refusal in words.
@@ -70,6 +74,8 @@ pub fn served() -> Vec<ToolSpec> {
         names::UPDATE,
         names::RESTART,
         names::LAB,
+        names::CAMPAIGN,
+        names::GOAL,
     ];
     names::operate().into_iter().filter(|t| here.contains(&t.name.as_str())).collect()
 }
@@ -217,6 +223,8 @@ impl Center {
             names::UPDATE => self.update(input),
             names::RESTART => self.restart(input),
             names::LAB => self.lab(input),
+            names::CAMPAIGN => self.campaign(input),
+            names::GOAL => self.goal(input),
             _ => Err(format!("No operate tool named {name}")),
         }
     }
@@ -272,6 +280,20 @@ impl Center {
                 run_action(host, &law, &name)
             }
         })
+    }
+
+    /// The deck `input` names, or the one open in the builder, with its name: one that is saved.
+    fn saved_deck(&self, input: &Object) -> Result<(String, String), String> {
+        let asked = trimmed(input, "deck").map(str::to_string);
+        let deck = self.window().does(move |host| {
+            let id =
+                asked.or_else(|| host.app.builder.deck_id.clone()).ok_or("Open a saved deck first, or name one.")?;
+            let library = host.app.library.as_deref().ok_or("The library is not open.")?;
+            let stored =
+                neue_store::decks::by_id(library, &id).map_err(|_| "The library could not be read just now.")?;
+            stored.map(|stored| (id.clone(), stored.entry.name)).ok_or("There is no such deck in the library.")
+        });
+        deck.map_err(late)?.map_err(str::to_string)
     }
 
     fn ai_tool(&self, input: &Object) -> Operated {
@@ -378,8 +400,46 @@ fn late(late: Late) -> String {
     .to_string()
 }
 
-/// `runAction(target, name)`: in the window it is asked of.
+/// The palette's groups none of whose commands asks a model.
+const ASKS_NOBODY: [&str; 4] = ["App", "Cards", "Deck", "Seminar"];
+
+/// A command of the palette that is no action, by its words (improvement 28): what asks a model is held to what Ai's own actions are.
+fn run_command(host: &mut Host, words: &str) -> Operated {
+    if host.companion.is_some() {
+        return Err(DISMISS_FIRST.to_string());
+    }
+    let label = host.command(words, |app, row| match row.action {
+        _ if row.kais.is_some() => row.kais.map(|why| format!("\u{201c}{}\u{201d} is not run here. {why}", row.label)),
+        // Run by its name, an action meets the lock and the law that hold it.
+        Some(action) => {
+            Some(format!("\u{201c}{}\u{201d} is the action {}: run it by that name.", row.label, action.name()))
+        }
+        None if ASKS_NOBODY.contains(&row.group.as_str()) => None,
+        None => shell_refusal(&app.settings().ai, &row.label, &[]),
+    })?;
+    let says = host.app.notes.said().map(|note| format!(" The app says: {}", note.words())).unwrap_or_default();
+    Ok(format!("Ran \u{201c}{label}\u{201d}.{says}"))
+}
+
+/// `runAction(target, name)`: in the window it is asked of, and whatever it changes of the settings held to the 30-day law. Every action
+/// goes through here, one that is added later too.
 fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
+    let done = tools::under_law(host, |host| &mut host.app, law, |host| acted(host, law, name));
+    let done = done.unwrap_or_else(|(why, done)| {
+        // That it ran is no news of it: only what the app said, or why it was not done.
+        let more = match &done {
+            Ok(said) => said.find(SAYS).map_or("", |at| &said[at..]).to_string(),
+            Err(why) => format!(" {why}"),
+        };
+        Err(format!("{why}{more}"))
+    });
+    // On the disk before it is said, as desk_set_prefs has it (B567).
+    host.keep_changed();
+    host.invalidate();
+    done
+}
+
+fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     let is = |word: &str| kotlin::equals_ignore_case(name, word);
     if is("DUEL_COMPANION") {
         if host.in_preview(|other| other.companion.is_some()) == Some(true) {
@@ -395,8 +455,7 @@ fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
         return Ok("Opened the saved deck's reader.".to_string());
     }
     let found = DeskAction::ENTRIES.iter().copied().find(|a| kotlin::equals_ignore_case(a.name(), name));
-    let action = found
-        .ok_or_else(|| format!("No action named {name}. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL\u{2026})."))?;
+    let Some(action) = found else { return run_command(host, name) };
     if DeskAction::AI.contains(&action)
         && let Some(why) = shell_refusal(&host.app.settings().ai, action.name(), &[])
     {
@@ -423,7 +482,7 @@ fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     } else {
         host.act(action).ok_or("No window is open, so nothing was done.")?;
     }
-    let says = host.app.notes.said().map(|note| format!(" The app says: {}", note.words())).unwrap_or_default();
+    let says = host.app.notes.said().map(|note| format!("{SAYS}{}", note.words())).unwrap_or_default();
     Ok(format!("Ran {}.{says}", action.name()))
 }
 

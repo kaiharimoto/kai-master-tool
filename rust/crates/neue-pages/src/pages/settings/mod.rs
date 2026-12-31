@@ -23,7 +23,7 @@ mod seminar;
 mod site;
 mod swarm;
 mod sync;
-mod world;
+mod weak;
 
 use forms::{Forms, Line, PLAIN};
 pub(crate) use lounge::LoungeStep;
@@ -204,6 +204,8 @@ impl Settings {
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
         rows::turned(app);
+        // The page turned under the keys, which are on nothing of it yet.
+        app.says(&format!("{}. {}", found.topic.title(), found.label));
     }
 
     /// Whether there is anything of the navigator's to put away (`hasBack`).
@@ -306,13 +308,18 @@ impl Settings {
 }
 
 impl Page for Settings {
+    fn stands(&self, _app: &App) -> Option<String> {
+        self.at.filter(|_| self.searching() && !self.picking).map(|at| format!("{RESULT}{at}"))
+    }
+
     fn id(&self) -> PageId {
         PageId::Settings
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let mut parts = Vec::new();
-        if parts::headed(kit, app, room) {
+        // Lying down a phone's bar says it, and there is no height to say it twice.
+        if parts::headed(kit, app, room) && !parts::lying(app) {
             parts.push(parts::head(kit, "Settings", Some(&stored(app)), Vec::new()));
         }
         parts.push(Sheet { kit, app, page: self }.navigator(room).weighted(1.0, true));
@@ -396,8 +403,7 @@ impl Page for Settings {
             self.picking = false;
         }
         // What the runs used is read once it is on show, and only then.
-        let used =
-            !self.searching() && self.topic(app) == SettingsTopic::Runs && (usage::settle(app) | world::settle(app));
+        let used = !self.searching() && self.topic(app) == SettingsTopic::Runs && usage::settle(app);
         let runs = !self.searching() && running::settle(app, self.topic(app));
         let answered = sync::settle(app, &mut self.forms) | used | runs;
         let Some(name) = self.bring.take() else { return answered };
@@ -525,7 +531,6 @@ fn lines(app: &App, topic: SettingsTopic, forms: &Forms) -> Vec<&'static Line> {
         SettingsTopic::Site => site::lines(),
         SettingsTopic::Operator => vec![&operator::HOSTNAME],
         SettingsTopic::Teaching => vec![&rows::assistant::NAME],
-        SettingsTopic::Runs => world::lines(app),
         _ => Vec::new(),
     }
 }
@@ -660,7 +665,9 @@ impl Sheet<'_> {
             1 => "1 matching setting".to_string(),
             n => format!("{n} matching settings"),
         };
-        let mut lines = vec![head, kit.nu_text(&count, Role::Label, kit.colors.ink, Some(3), TextAlign::Left)];
+        // Said as it comes: the keys are in the search.
+        let count = kit.nu_text(&count, Role::Label, kit.colors.ink, Some(3), TextAlign::Left);
+        let mut lines = vec![head, count.is(Is::a(What::Note).known("settings:found"))];
         if results.is_empty() {
             lines.push(kit.words("Try a setting name or a task such as \u{201c}restore\u{201d}.", false, true));
         }
@@ -707,7 +714,7 @@ impl Sheet<'_> {
         ];
         if let Some(found) = page.opened.filter(|_| listed.missing) {
             let words = format!("\u{201c}{}\u{201d} is unavailable with the current setup.", found.label);
-            said.push(kit.words(&words, false, true));
+            said.push(kit.words(&words, false, true).is(Is::a(What::Note).known("settings:missing")));
         }
         let number = kit.label(&numeral(topic.family()), true).outside(vec![Modifier::Width(inset)]);
         let head = Node::row(0, Bias::START, vec![number, Node::column(0, Bias::START, said).weighted(1.0, false)]);

@@ -2,43 +2,6 @@
 
 The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 
-## On top of the joined tree, 31 December 2026: read this first
-
-- **The branch lies on the joined tree** at `3903b9609f`: all code is that tree's, and what follows is this session's.
-- **Known faults, done**: [the page](../../release/known-faults.md). Nothing a stranger could use, nothing for before 2.0.0. `zbus` and `zvariant` raised for Linux (`12cfcb8a5a`,
-  its lock file and its notices alone). Run with it: `neue-app`'s tests, and `tools/rewrite/window-walk.py` on Linux: 22 of 23 steps, the export through the system's own dialog among
-  them, each read as a screen reader reads; the last needs `ibus-hangul`, which was not here. `tools/release/known-faults.py` asks again; the lead may put it in CI. Ends with 0, 1 for something new, 2 for not known.
-- **The public launch, done but for what waits**: [the page for kai](../../release/launch.md), and the checklist put right.
-- **For critic A to read**: both pages, the script, and the raise.
-- **Next**: Skia raised after 2.0.0; keys in the system's keychain; planted keys on Windows, a Mac and Android.
-
-## The early builds, 31 December 2026
-
-- **Done.** The release that refuses itself (`tools/release/passed.py`), read by critic A and taken by the lead at `5affbdc6da`.
-- **Done, reviewer C's yes, for the base before kai's week.** B1456, a conversation that a sync brings is noted as such before it is
-  here: `6af6950777` and `e6e841c052`, both, without what stands below them.
-- **Done, critic A's yes, waits for kai alone.** IMPROVEMENTS 122, an amount a day at which a campaign stops, off as it comes: `450c78d605`,
-  `141ff1a957`, `cedf4b40bb`, `17de415622`, `177830bbf5`, and critic A's must in `dbf2cb7c6d`. kai sees the card
-  before it joins: [off](release-prep-security/122-desk-off.png) and [on](release-prep-security/122-desk-on.png).
-- **Its kept pictures** are `54b4d0abd6` alone: at the join it is left out and they are written anew.
-- **Run at `e6e841c052`**: the whole of `neue-ai` and `neue-runs`. **For 122 since**: its own tests, the pages' and clippy. **Not run**:
-  `cargo xtask parity` whole, Windows and the Mac.
-- **Yes given, one point each, by reading**: 126 `e27eeee8c8`, 127 `30ddab1497`, 129 `6689d237e4`, 130 `ef52dd3ad8` and `b84534efec`, 132 `7ac7d98beb`,
-  133 `67a5fc8c32`; and B1452, `dc9b48d358` with `a7c344a767`.
-- **The joined tree, `rust-work/r710a-sync`: yes at `2d7d7731d6`**, 31 December. Read where it touches files, syncs, phones, money, the
-  network or what Ai may do; of the foil and the long tests of a night, looked over only. The kept answers, `0d213d2ea3`,
-  were read for one thing, whether anybody is told more than they should be: nobody is. The numbers of the search and the pictures are not read.
-- **Run at `34172bf646`** (`2d7d7731d6` changes one file of tests more, and was not run): the tests of `neue-core`, `neue-foil`, `neue-kit`,
-  `neue-guest`, `neue-operator`, `neue-ai`, `neue-runs`, `neue-net`, `neue-store`, and `neue-pages` but its `*_shots`. `crews_law` is green. **Red, and
-  meant until the kept answers are written**: `builder_asked`, `frame`, `lab`, `tools`, `world_desk`, and the `*_asked` of prep, present, shootout, siding
-  and world. They have to be green after that; this run cannot tell what they would find beyond the words.
-- **Not run there**: the pictures, `cargo xtask parity` whole, the other crates, Windows, the Mac, Android.
-- **Next.** Nothing here for the early builds. IMPROVEMENTS 122 is in the joined tree before kai has seen the card; if the answer is no,
-  `docs/rust/handoff/r710a-sync/out-amount.patch` on that branch takes it out.
-- **Waiting for kai**: the checklist's K5, K13 and K14, and the half sentence of the public privacy page.
-
-## Before that
-
 - **Done.** [The checklist](../../release/checklist-security.md) and [what the app does with data](../../release/privacy.md).
   In Rust, one a commit: the data folder closed to other users, and a new Linux home accepted (`neue-profile`); the
   person's folders out of the issue a crash begins; a backup far larger inside than its file refused; SQLite and `zip`

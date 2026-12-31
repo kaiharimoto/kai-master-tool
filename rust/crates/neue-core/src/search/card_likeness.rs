@@ -71,7 +71,8 @@ pub fn profile(card: &Card) -> Profile {
         archetype: card.archetype.as_deref().map(kotlin::lowercase).filter(|a| !kotlin::is_blank(a)),
         shingles: shingles(&text),
         name: kotlin::lowercase(&card.name),
-        quoted: text.split('"').skip(1).step_by(2).map(spaced).collect(),
+        // Some of the texts we are sent write two apostrophes for a quotation mark.
+        quoted: text.replace("''", "\"").split('"').skip(1).step_by(2).map(spaced).collect(),
     }
 }
 
@@ -196,7 +197,10 @@ pub fn similar<'a>(targets: &[&Card], pool: &'a [Card], room: &Room<'_>, limit: 
 /// Whether `p`'s text names `archetype`, alone or in a card's name.
 fn names(p: &Profile, archetype: &str) -> bool {
     let run = spaced(archetype);
-    !kotlin::is_blank(&run) && p.quoted.iter().any(|said| said.contains(&run))
+    let whole = kotlin::trim(&run);
+    // "Loom's Keeper" is a card of the Loom.
+    let (its, theirs) = (format!(" {whole}'s "), format!(" {whole}' "));
+    !whole.is_empty() && p.quoted.iter().any(|said| [&run, &its, &theirs].into_iter().any(|r| said.contains(r)))
 }
 
 /// The words of `lowered`: its runs of `a` to `z`, `0` to `9` and `'`.

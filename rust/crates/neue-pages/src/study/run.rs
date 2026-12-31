@@ -268,7 +268,7 @@ impl Engine {
         let system = course_brief::system(&given.name, &self.soul(&given.name), course);
         let step = Step {
             course: course.id.clone(),
-            deck: (course.deck_id.clone(), course.deck_name.clone()),
+            deck: (course.deck_id.clone(), course.deck_or("")),
             system: course_brief::with_skill(&system, kind, &skill_words),
             brief,
             offered: given.tools.into_iter().filter(|t| names.contains(&t.name)).collect(),

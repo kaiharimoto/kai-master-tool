@@ -242,10 +242,7 @@ jobs:
       - name: The Kotlin app people have today
         env:
           GH_TOKEN: ${{ github.token }}
-        # The Kotlin app is every version under 2: from 2.0.0 on the latest release is this app.
-        run: |
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^v1\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output kotlin.apk
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o kotlin.apk
 
       # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
       - name: Enable KVM
@@ -343,10 +340,7 @@ jobs:
       - name: The Kotlin app people have today
         env:
           GH_TOKEN: ${{ github.token }}
-        # The Kotlin app is every version under 2: from 2.0.0 on the latest release is this app.
-        run: |
-          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^v1\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output kotlin.apk
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o kotlin.apk
 
       # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
       - name: Enable KVM

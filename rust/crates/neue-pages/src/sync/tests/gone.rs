@@ -4,7 +4,7 @@
 use super::*;
 
 /// One file of each kind that lies in a folder of the data folder.
-const FILES: [&str; 14] = [
+const FILES: [&str; 15] = [
     "ai/MEMORY.md",
     "ai/decks/a.md",
     "ai/playbooks/a.json",
@@ -19,6 +19,7 @@ const FILES: [&str; 14] = [
     "shootout/a/hands.jsonl",
     "deckversions/a/1.json",
     "effects/asked.json",
+    "ai/rules/a.json",
 ];
 
 /// The folder a file's whole store lies in.
@@ -36,6 +37,11 @@ fn made(at: &str, word: &str) -> String {
             format!(r#"{{"deckId":"a","entries":[{{"id":"p-1","kind":"PRINCIPLE","title":"{word}"}}]}}"#)
         }
         "ai/evidence/a.json" => format!(r#"[{{"entry":"{word}"}}]"#),
+        // As the app writes one: what is newer says when.
+        "ai/rules/a.json" => {
+            let when = if word == "up" { 1 } else { 2 };
+            format!(r#"{{"reminders":{{"r-1":{{"words":"{word}","when":{when}}}}},"rules":{{}}}}"#)
+        }
         _ => format!(r#"{{"made":"{word}"}}"#),
     }
 }

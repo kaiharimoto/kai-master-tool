@@ -4,6 +4,7 @@
 use neue_pages_common as common;
 
 use common::window::Window;
+use neue_core::ai::better::skill_versions;
 use neue_core::duel::log::DuelHeader;
 use neue_core::model::card::Format;
 use neue_core::model::deck::Deck;
@@ -492,6 +493,37 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     window.settled();
     window.click("restore:0");
     assert_eq!((window.deck("d1").entry.name.as_str(), window.hands.app.settings().scale), ("Quiet Harbour", 2.0));
+}
+
+/// A skill of Ai's as the app opens, and as a backup is about to go over it: what it says is written down, whoever wrote it, so that a
+/// restore takes no text away (improvement 133).
+#[test]
+fn what_a_skill_said_is_kept_as_the_app_opens_and_before_a_restore() {
+    const SKILL: &str = "ai/skills/pond-folding/SKILL.md";
+    let mut window = desk();
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/skills/pond-folding").expect("a folder");
+    let texts = || -> Vec<String> {
+        let all = root.files("ai/better/skills/pond-folding").expect("listed").into_iter();
+        let mut all: Vec<_> = all
+            .filter_map(|file| {
+                skill_versions::read(&String::from_utf8(root.read(&file).expect("read")).expect("words"))
+            })
+            .collect();
+        all.sort_by_key(|v| v.at);
+        all.into_iter().filter_map(|v| v.text).collect()
+    };
+    root.write(SKILL, b"Fold once.\n").expect("written");
+    opened(&mut window, "0.4.0");
+    assert_eq!(texts(), ["Fold once.\n"]);
+    three(&mut window);
+    root.write(SKILL, b"Fold twice.\n").expect("written");
+    later(60_000);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(root.read(SKILL).expect("there"), b"Fold once.\n");
+    assert_eq!(texts(), ["Fold once.\n", "Fold twice.\n"]);
 }
 
 /// The deck on the builder is the one restored, unsaved edits or none. The edits stayed there and went over it at the next save,
@@ -1609,6 +1641,111 @@ fn a_damaged_backup_is_said_in_words() {
         assert_eq!(window.deck("g1").entry.name, "Here");
         assert_eq!(kept(&window).len(), 0, "and none is made for it");
     }
+}
+
+/// IMPROVEMENTS 113: a damaged one says what is damaged and puts back the rest, once the person says so and not before.
+#[test]
+fn what_still_reads_of_a_damaged_backup_is_offered_and_put_back() {
+    let deck = |id: &str, name: &str| format!(r#"{{"id":"{id}","name":"{name}","main":[900000001]}}"#);
+    let (one, two) = (deck("g1", "There"), deck("g2", "Beside it"));
+    let entries = [
+        ("decks/g1.json", one.as_str()),
+        ("decks/g2.json", two.as_str()),
+        ("ai/MEMORY.md", "- kept"),
+        ("manifest.json", MANIFEST),
+    ];
+    let whole = zipped(&entries);
+    let place = |of: &[u8]| whole.windows(of.len()).position(|at| at == of).expect("it is there");
+    let mut hurt = whole.clone();
+    hurt[43 + 5] ^= 0x55;
+    let mut window = desk();
+    window.keep("g1", "Here", &[0], None);
+    let restore = |window: &mut Window, bytes: &[u8]| {
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes.to_vec());
+        window.settled();
+    };
+
+    restore(&mut window, &hurt);
+    let said = "One of its decks is damaged (\u{201c}Here\u{201d}). 1 of its 3 decks can be put back, with what else is in it. That takes the \
+                place of what you have here of the same decks and files. What cannot be read is left out, and what you have \
+                here of it stays. How things are now is backed up first.";
+    assert!(window.mentions(said), "{:?}", window.said());
+    window.click("hurt:cancel");
+    assert!(window.kept().iter().all(|d| d.entry.id != "g2") && kept(&window).is_empty(), "nothing before the yes");
+
+    restore(&mut window, &hurt);
+    window.click("hurt:yes");
+    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53. What could not be read of it was left out");
+    assert_eq!((window.deck("g1").entry.name.as_str(), window.deck("g2").entry.name.as_str()), ("Here", "Beside it"));
+    assert_eq!(kept(&window).len(), 1, "of how things were");
+
+    // Cut short, it does not say when it was made, nor what else was in it.
+    let mut window = desk();
+    restore(&mut window, &whole[..place(b"ai/MEMORY.md") + 14]);
+    assert!(
+        window.mentions(
+            "It can be read only part of the way, so nobody can say what else was in it. Its 2 decks can be put back"
+        ),
+        "{:?}",
+        window.said()
+    );
+    window.click("hurt:yes");
+    assert_eq!(note(&window), "Restored 2 decks from the backup. What could not be read of it was left out");
+    assert_eq!(window.deck("g1").entry.name, "There");
+}
+
+/// While the person is asked about a damaged one nothing is put back, so Auto save goes on; and what stands unsaved in the open deck is
+/// saved before the rest goes over it, as with a whole one.
+#[test]
+fn an_edit_beside_the_question_of_a_damaged_backup_is_neither_held_up_nor_lost() {
+    let two = r#"{"id":"g2","name":"There","main":[900000001]}"#;
+    let mut hurt = zipped(&[("decks/g1.json", r#"{"id":"g1"}"#), ("decks/g2.json", two), ("manifest.json", MANIFEST)]);
+    hurt[43 + 5] ^= 0x55;
+    for yes in [false, true] {
+        let mut window = desk();
+        window.keep("g2", "Marsh Choir", &[4, 5, 6], None);
+        neue_pages::library::load(&mut window.hands.app, "g2");
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), hurt.clone());
+        window.settled();
+        let app = &mut window.hands.app;
+        assert!(app.dialog_open());
+        assert_eq!((backups::restoring(app), backups::working(app)), (false, None), "nothing is under way yet");
+        app.builder.deck.main.pop();
+        app.builder.dirty = true;
+        window.click(if yes { "hurt:yes" } else { "hurt:cancel" });
+        let builder = &window.hands.app.builder;
+        let stands = (builder.name.as_str(), builder.deck.main.len(), builder.dirty);
+        assert_eq!(stands, if yes { ("There", 1, false) } else { ("Marsh Choir", 2, true) });
+        assert!(!backups::restoring(&window.hands.app));
+        assert_eq!(window.deck("g2").entry.name, stands.0);
+        let held = kept(&window);
+        assert_eq!(held.len(), usize::from(yes));
+        // The edit is in the backup of how things were: it is nowhere else once the rest is over it.
+        for entry in held {
+            let root = window.hands.app.folder.clone().expect("a folder");
+            let bytes = root.read(&format!("backups/{}", entry.file)).expect("its bytes");
+            let backup = neue_store::backup::read(&bytes).expect("it reads");
+            let (_, g2) = backup.entries().find(|(name, _)| *name == "decks/g2.json").expect("the deck");
+            let g2: serde_json::Value = serde_json::from_slice(g2).expect("a deck");
+            assert_eq!((g2["name"].as_str(), g2["main"].as_array().map(Vec::len)), (Some("Marsh Choir"), Some(2)));
+        }
+    }
+}
+
+/// A table opened to another device while the question of a damaged backup stands is left first, as with a whole one.
+#[test]
+fn the_rest_of_a_damaged_backup_waits_for_an_open_table_to_be_left() {
+    let two = r#"{"id":"g2","name":"There","main":[900000001]}"#;
+    let mut hurt = zipped(&[("decks/g1.json", r#"{"id":"g1"}"#), ("decks/g2.json", two), ("manifest.json", MANIFEST)]);
+    hurt[43 + 5] ^= 0x55;
+    let mut window = desk();
+    window.keep("g2", "Marsh Choir", &[4, 5, 6], None);
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), hurt);
+    window.settled();
+    window.hands.app.with(|duels: &mut Duels, _| duels.net.role = Some(neue_pages::pages::duel::net::Role::Host));
+    window.click("hurt:yes");
+    assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+    assert_eq!((window.deck("g2").entry.name.as_str(), kept(&window).len()), ("Marsh Choir", 0));
 }
 
 /// B1004: a backup whose list of entries was cut off at its end is read entry by entry, as Kotlin reads every one.

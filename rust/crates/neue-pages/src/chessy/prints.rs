@@ -115,7 +115,7 @@ fn print(kit: &Kit, app: &App, item: &GiftItem, all: Option<&Rc<Assets>>) -> Fac
                 write(canvas, kit, &item.name, said, wide, |tall| (0.0, (size.1 - tall) / 2.0));
             });
             let back = recorded(kit, (236.0, 344.0), |canvas, size| {
-                (card_back::back(1.0).0)(canvas, Rect { x: 0, y: 0, width: size.0 as i32, height: size.1 as i32 });
+                card_back::back(1.0).draw(canvas, Rect { x: 0, y: 0, width: size.0 as i32, height: size.1 as i32 });
             });
             Faces { front, back }
         }

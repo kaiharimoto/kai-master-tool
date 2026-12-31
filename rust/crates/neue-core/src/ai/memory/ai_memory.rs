@@ -3,6 +3,7 @@
 //!
 //! Parity lanes: `ai-evidence` ([`safe_id`]), `ai-memory`.
 
+use crate::ai::web::one_line;
 use std::collections::HashSet;
 
 use crate::kotlin;
@@ -323,6 +324,7 @@ fn ambiguous(part: &str) -> MemoryWrite {
 /// `AiMemory.fold(web, deck, deckName)`: a deck joining a web, its notes the web's, each marked with its name.
 #[must_use]
 pub fn fold(web: &MemoryDoc, deck: &MemoryDoc, deck_name: &str) -> MemoryDoc {
+    let deck_name = one_line::joined(deck_name);
     // A set, so folding a long deck file into a long web file is never entries times entries.
     let mut held: HashSet<String> = web.entries.iter().map(|e| kotlin::lowercase(e)).collect();
     let mut next = web.clone();
@@ -365,7 +367,7 @@ pub fn safe_id(id: &str) -> String {
 /// `AiMemory.title(kind, name)`.
 #[must_use]
 pub fn title(kind: MemoryKind, name: &str) -> String {
-    kind.title().replace("%s", name)
+    kind.title().replace("%s", &one_line::joined(name))
 }
 
 /// `String.take(n)` on a count Kotlin holds as an `Int`.

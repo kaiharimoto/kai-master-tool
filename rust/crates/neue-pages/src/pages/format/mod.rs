@@ -27,6 +27,7 @@ use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
 use crate::siding_guide;
 use crate::webs::{self, View, Webs};
+use neue_kit::reader::{Is, What};
 
 /// The webs' page.
 #[derive(Default)]
@@ -299,6 +300,8 @@ fn selected(app: &App) -> Option<DeckWeb> {
 
 fn create(app: &mut App, name: &str) {
     app.with(|webs: &mut Webs, app| webs.create(app, name));
+    // Its page opens under the keys.
+    app.says(&format!("{name}, opened."));
 }
 
 /// What was done, or why it was not: said either way, and the library read again.
@@ -581,7 +584,10 @@ impl Sheet<'_> {
                 kit.nu_text(name, role, kit.colors.ink, Some(1), TextAlign::Left).weighted(1.0, true),
                 kit.label(&w.entries.len().to_string(), !on),
             ];
+            let decks = if w.entries.len() == 1 { "deck" } else { "decks" };
+            let said = Is::a(What::Choice).on(on).called(format!("{name}, {} {decks}", w.entries.len()));
             Node::row(0, Bias::CENTER, row)
+                .with(Modifier::Is(Box::new(said)))
                 .with(Modifier::FillMaxWidth)
                 .with(Modifier::Height(self.px(LISTED)))
                 .with(Modifier::Press(if on { press } else { press.caption("Open") }))
@@ -751,7 +757,12 @@ impl Sheet<'_> {
             // Their room stays, so the tiles' names stand on one line.
             faces.push(Node::space().with(Modifier::Width(self.px(COVER.0))).with(Modifier::Height(self.px(COVER.1))));
         }
-        let turn = Press::new(format!("{MINE}{id}")).caption(if mine { "Turn off" } else { "Turn on" });
+        let name = stored.entry.name.as_str();
+        let turn = Press::new(format!("{MINE}{id}")).told(format!("Mine, {name}")).caption(if mine {
+            "Turn off"
+        } else {
+            "Turn on"
+        });
         let mut side = vec![kit.toggle(mine, "Mine", true).pressing(turn)];
         side.extend(share.map(|s| kit.label(&format!("{s}%"), false)));
         let top = vec![
@@ -766,6 +777,15 @@ impl Sheet<'_> {
         named.push(kit.nu_text(&stored.entry.name, Role::TextMedium, kit.colors.ink, Some(2), TextAlign::Left));
         let on = if current { " \u{b7} on the builder" } else { "" };
         let counts = format!("{} \u{b7} {} \u{b7} {}{on}", deck.main.len(), deck.extra.len(), deck.side.len());
+        // Its name first: what stands on its faces is not what it is called.
+        let part = share.map(|s| format!(", {s}%")).unwrap_or_default();
+        let called = format!(
+            "{name}{part}, main {}, extra {}, side {}{}",
+            deck.main.len(),
+            deck.extra.len(),
+            deck.side.len(),
+            if current { ", on the builder" } else { "" }
+        );
         let words =
             vec![Node::row(0, Bias::CENTER, named), kit.label(&counts, self.page.hovered.as_deref() != Some(id))];
         let mut lines = vec![
@@ -773,13 +793,13 @@ impl Sheet<'_> {
             Node::column(self.px(3.0), Bias::START, words),
         ];
         if self.app.builder.form.touch() {
-            let press = Press::new(format!("{MORE}{id}"));
+            let press = Press::new(format!("{MORE}{id}")).told(format!("More for {name}"));
             lines.push(kit.action("More", ActionStyle::default()).pressing(press));
         }
         Node::column(unit, Bias::START, lines).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Named(format!("{TILE}{id}")),
-            Modifier::Press(Press::new(format!("{TILE}{id}")).caption("Open").with_menu()),
+            Modifier::Press(Press::new(format!("{TILE}{id}")).told(called).caption("Open").with_menu()),
             Modifier::Padding(0, unit, 0, unit),
         ])
     }

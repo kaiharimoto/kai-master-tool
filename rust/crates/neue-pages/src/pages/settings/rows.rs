@@ -25,11 +25,14 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync, world};
+use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync, weak};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{art_library, backups, diagnostics, offline, start, updates};
+
+/// Said in the place of a control whose part is not here yet.
+const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 
 /// The choices of a setting, each called by this and its place, and the settings with one thing to press.
 const LOOK: &str = "settings:look:";
@@ -54,6 +57,7 @@ const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
+const PRIVACY: &str = "settings:privacy";
 const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
 const PHONE: &str = "settings:phone";
@@ -113,7 +117,7 @@ const ART: Switch = Switch {
     write: |app, on| app.update_settings(|s| s.hd_art = on),
 };
 
-const SWITCHES: [Switch; 19] = [
+const SWITCHES: [Switch; 18] = [
     ART,
     TILT,
     MARKS,
@@ -131,8 +135,7 @@ const SWITCHES: [Switch; 19] = [
     swarm::LOGIN,
     lab::ALLOW,
     seminar::SOUND,
-    world::FOLLOW,
-    world::PYTHON,
+    weak::ON,
 ];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
@@ -174,14 +177,12 @@ const WHEN: &[When] = &[
         |app| desk(app) && app.settings().ai.heavy_swarm,
     ),
     // A desk's door, and a phone's own keys to one, stay while Ai is off.
-    (SettingsTopic::Runs, &["Remote"], |app| crate::remote::desk(app).is_some() || crate::remote::phone(app).is_some()),
+    (SettingsTopic::Runs, &["Remote"], |_| true),
     (SettingsTopic::Runs, &["The harness lab", "Allow trials", "Its budget"], desk),
-    (SettingsTopic::Runs, &["Agents' models", "Schedules"], |app| {
-        ai_on(app) && desk(app) && crate::ai::crews::here(app)
-    }),
-    (SettingsTopic::Runs, &["Python in Ai World"], |app| ai_on(app) && desk(app)),
+    (SettingsTopic::Runs, &["Agents' models", "Schedules", "Python in Ai World"], |app| ai_on(app) && desk(app)),
     (SettingsTopic::Runs, &["Python to run"], |app| ai_on(app) && desk(app) && app.settings().world.python),
     (SettingsTopic::Runs, &["Sleep"], connected),
+    (SettingsTopic::Runs, &["Its list"], |app| ai_on(app) && crate::ai::weak::on(app)),
     (SettingsTopic::Runs, &[], ai_on),
     (SettingsTopic::Sync, &["Folder"], |app| app.settings().sync.service == "folder"),
     (SettingsTopic::Sync, &["WebDAV"], |app| app.settings().sync.service == "webdav"),
@@ -358,6 +359,12 @@ impl Sheet<'_> {
         self.rows.push(row.outside(outside).named(format!("{ROW}{label}")));
     }
 
+    /// One whose part is not here yet: the line that says so stands as tall as its control would.
+    pub(super) fn not_here(&mut self, label: &str, help: &str) {
+        let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
+        self.row(label, help, None, words);
+    }
+
     /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
     pub(super) fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
@@ -493,10 +500,11 @@ impl Sheet<'_> {
             let pinned = usize::from(self.app.settings().rail_pinned);
             let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned));
             let help = format!(
-                "Folded away until the pointer reaches the window's left edge, or always out. {} to {} reach the pages \
-                 either way.",
+                "Folded away until the pointer reaches the window's left edge, or always out. {} to {}, and {} \
+                 for the Mapper, reach the pages either way.",
                 chord(DeskAction::GoBuilder),
-                chord(DeskAction::GoDuel)
+                chord(DeskAction::GoShootout),
+                chord(DeskAction::GoMapper)
             );
             self.row("Index", &help, None, ways);
         }
@@ -609,6 +617,17 @@ impl Sheet<'_> {
 
     fn updates(&mut self) {
         let (kit, app) = (self.kit, self.app);
+        let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+        // What stands here is what `tools/release/network-watch.py` holds the app to: a request more there is a word more here.
+        let privacy = self.action(PRIVACY, "Privacy", goes, None);
+        self.row(
+            "What Neue asks for by itself",
+            "The card list and the pictures of cards you look at, from YGOPRODeck. Card dates and banlists, from Yugipedia. \
+             Whether there is a newer version, from GitHub, each time it opens. These requests don't include your name or \
+             your deck lists, but YGOPRODeck can tell which cards you looked at.",
+            None,
+            privacy,
+        );
         let checking = updates::checking(app);
         let mut said = vec![kit.words(&app.version, false, false)];
         if checking {
@@ -617,7 +636,6 @@ impl Sheet<'_> {
         said.push(self.action(CHECK_UPDATES, "Check now", ActionStyle::default(), checking.then_some("Checking")));
         let said = Node::row(self.px(12.0), Bias::CENTER, said);
         self.row("Version", &updates::status(app), None, said);
-        let goes = ActionStyle { goes: true, ..ActionStyle::default() };
         let again = self.action(SETUP, "Show again", goes, None);
         self.row(
             "Setup",
@@ -782,13 +800,14 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),
             REPORT => updates::report(app),
+            PRIVACY => updates::privacy(app),
             PHONE => app.preview = app.preview.is_none().then(Viewport::default),
             PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
             name => {
-                let chosen =
-                    swarm::chose(app, name).or_else(|| lab::chose(app, name)).or_else(|| world::chose(app, name));
-                return chosen.or_else(|| seminar::chose(app, name)).unwrap_or_default();
+                let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
+                let chosen = chosen.or_else(|| seminar::chose(app, name));
+                return chosen.or_else(|| weak::chose(app, name)).unwrap_or_default();
             }
         }
     }
@@ -827,6 +846,7 @@ pub(super) fn opened(app: &mut App) {
     lounge::opened(app);
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
+    crate::ai::weak::opened(app);
     crate::site::refresh(app);
     lounge::opened(app);
     turned(app);
@@ -836,7 +856,6 @@ pub(super) fn opened(app: &mut App) {
 pub(super) fn turned(app: &mut App) {
     crate::ai::usage::forget(app);
     running::opened(app);
-    world::opened(app);
     crate::remote::left(app);
     crate::remote::reread(app);
 }

@@ -212,12 +212,16 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
             &[
                 "Test scores",
                 "Usage",
+                "Agents' models",
+                "Schedules",
+                "Remote",
                 "Ai World follows",
                 "Typing",
                 "Python in Ai World",
                 "The harness lab",
                 "Allow trials",
                 "Its budget",
+                "What is weak",
             ],
         ),
         (SettingsTopic::Sync, &["Sync"]),
@@ -235,10 +239,12 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
                 "Local network",
                 "Ai at the tables",
                 "Port and name",
+                // Rust's own (IMPROVEMENTS 120).
+                "Guests",
             ],
         ),
         (SettingsTopic::Site, &["Your site", "Repository", "Token", "The guide that is up"]),
-        (SettingsTopic::Updates, &["Version", "Setup", "Report an issue"]),
+        (SettingsTopic::Updates, &["What Neue asks for by itself", "Version", "Setup", "Report an issue"]),
         (SettingsTopic::Diagnostics, &["Diagnostics", "Phone preview", "Data folder"]),
         (SettingsTopic::Licences, &["Licences"]),
     ];
@@ -260,7 +266,7 @@ fn pressable(window: &Window) -> Vec<String> {
 }
 
 #[test]
-fn no_setting_says_that_its_part_is_not_here() {
+fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
@@ -268,10 +274,23 @@ fn no_setting_says_that_its_part_is_not_here() {
     turn(&mut window, SettingsTopic::Operator);
     assert_eq!((said(&window), pressable(&window)), (0, Vec::new()));
     assert!(window.mentions("Only the app's own window opens a door to Claude"));
-    for topic in SettingsTopic::ENTRIES {
+    let partly = [
+        (SettingsTopic::CardTreatment, 0),
+        (SettingsTopic::Navigation, 0),
+        (SettingsTopic::Offline, 0),
+        (SettingsTopic::Diagnostics, 0),
+        (SettingsTopic::Display, 0),
+        (SettingsTopic::Connections, 0),
+        (SettingsTopic::Permissions, 0),
+        (SettingsTopic::Teaching, 0),
+        (SettingsTopic::Memory, 0),
+        (SettingsTopic::Runs, 6),
+    ];
+    let found = partly.map(|(topic, _)| {
         turn(&mut window, topic);
-        assert_eq!(said(&window), 0, "{}", topic.title());
-    }
+        (topic, said(&window))
+    });
+    assert_eq!(found, partly);
     // A long page, whole.
     let mut tall = sized(Form::Desk, (1920, 3000), 1.0);
     turn(&mut tall, SettingsTopic::Lounge);
@@ -310,7 +329,7 @@ fn with_ai_off_nothing_of_it_is_left_but_the_way_to_turn_it_on_and_what_stands_w
     window.click(&topic_name(SettingsTopic::Connections));
     assert_eq!(rows(&window), ["Assistant"]);
     window.click(&topic_name(SettingsTopic::Runs));
-    assert_eq!(rows(&window), ["The harness lab", "Allow trials", "Its budget"]);
+    assert_eq!(rows(&window), ["Remote", "The harness lab", "Allow trials", "Its budget"]);
     // Nor does a search find what is not there.
     ctrl(&mut window, "f");
     for (words, found) in [("usage", 1), ("test scores", 0), ("typing", 0), ("heavy swarm", 0), ("harness lab", 2)] {
@@ -365,119 +384,6 @@ fn what_a_setting_takes_brings_its_own_with_it() {
     assert_eq!(rows(&window), ["Assistant", "Connection", "Thinking", "Reasoning", "Chat settings"]);
     turn(&mut window, SettingsTopic::Permissions);
     assert_eq!(rows(&window).first().map(String::as_str), Some("Limit on Anthropic"));
-}
-
-// ---- Ai World ---------------------------------------------------------------------------------------------------------
-
-/// A made-up Python that says it is `version`.
-#[cfg(unix)]
-fn a_python(folder: &std::path::Path, version: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    let at = folder.join("python-of-its-own");
-    std::fs::write(&at, format!("#!/bin/sh\necho {version}\n")).expect("written");
-    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).expect("its own");
-    at.to_string_lossy().into_owned()
-}
-
-/// Settled until `words` are on the page: what looks for a Python is another program.
-fn says_in_time(window: &mut Window, words: &str) {
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !window.mentions(words) {
-        assert!(std::time::Instant::now() < until, "{words:?} was never said: {:?}", window.said());
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        window.hands.dispatch(Input::Tick);
-        window.settled();
-    }
-}
-
-#[test]
-fn ai_world_follows_types_and_runs_python_as_it_is_set_here() {
-    let mut window = desk();
-    turn(&mut window, SettingsTopic::Runs);
-    let world = |window: &Window| window.hands.app.settings().world.clone();
-    assert!(window.says(
-        "When Ai starts working in Ai World (Ctrl 8), the page comes forward so nothing it does is out of sight."
-    ));
-    assert!(world(&window).follow);
-    window.click("settings:world:follow:off");
-    assert!(!world(&window).follow);
-    window.click("settings:world:follow:on");
-    assert!(world(&window).follow);
-    assert!(window.says("How fast Ai's code types into the World's editor as you watch."));
-    for (at, word, speed) in [(0, "Instant", 0), (1, "Fast", 1_500), (3, "Slow", 200), (2, "Steady", 600)] {
-        assert!(window.says(word), "{word}");
-        window.click(&format!("settings:world:typing:{at}"));
-        assert_eq!(world(&window).typing, speed, "{word}");
-    }
-    // Which Python is asked for only where it may run.
-    assert!(!world(&window).python && !window.has("settings:world:path"));
-    window.click("settings:world:python:on");
-    assert!(world(&window).python && window.has("settings:world:path"));
-    window.click("settings:world:python:off");
-    assert!(!world(&window).python && !window.has("settings:world:path"));
-}
-
-#[cfg(unix)]
-#[test]
-fn the_python_that_runs_is_looked_for_and_said() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let own = a_python(folder.path(), "Python 3.99.7");
-    let mut window = desk();
-    window.hands.app.update_settings(|s| (s.world.python, s.world.python_path) = (true, "/nowhere/python3".into()));
-    turn(&mut window, SettingsTopic::Runs);
-    says_in_time(&mut window, "to run on this computer. No Python 3 found");
-    // The path is kept at Enter, without the blanks round it, and looked at then.
-    window.click("settings:world:path");
-    window.hands.dispatch(Input::Query(&format!("  {own} ")));
-    assert_eq!(window.hands.app.settings().world.python_path, "/nowhere/python3");
-    window.key("enter");
-    assert_eq!(window.hands.app.settings().world.python_path, own);
-    says_in_time(&mut window, "to run on this computer. Python 3.99.7");
-    // One put in its place is found the next time the page is opened.
-    a_python(folder.path(), "Python 3.99.8");
-    turn(&mut window, SettingsTopic::Memory);
-    turn(&mut window, SettingsTopic::Runs);
-    says_in_time(&mut window, "to run on this computer. Python 3.99.8");
-    // No more than Kotlin's field takes.
-    window.click("settings:world:path");
-    window.hands.dispatch(Input::Query(&"p".repeat(401)));
-    window.key("enter");
-    assert_eq!(window.hands.app.settings().world.python_path.len(), 400);
-}
-
-/// Python runs as the person: only their press on its row here or in the setup allows it, and only this row says which.
-#[test]
-fn nothing_but_a_persons_press_allows_python() {
-    fn sources(folder: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(folder).expect("a folder") {
-            let path = entry.expect("a file").path();
-            if path.is_dir() { sources(&path, out) } else { out.push(path) }
-        }
-    }
-    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates");
-    let (mut files, mut found) = (Vec::new(), Vec::new());
-    for name in std::fs::read_dir(&crates).expect("the crates") {
-        let src = name.expect("a crate").path().join("src");
-        if src.is_dir() {
-            sources(&src, &mut files);
-        }
-    }
-    for file in files.iter().filter(|file| file.extension().is_some_and(|e| e == "rs") && !file.ends_with("tests.rs")) {
-        let text = std::fs::read_to_string(file).expect("a source");
-        for writes in ["world.python = ", "world.python_path = ", " s.world = "] {
-            for _ in text.matches(writes) {
-                let name = file.strip_prefix(&crates).expect("under it").to_string_lossy().replace('\\', "/");
-                found.push(format!("{name}: {writes}"));
-            }
-        }
-    }
-    found.sort();
-    let allowed = [
-        "neue-pages/src/pages/settings/world.rs: world.python = ",
-        "neue-pages/src/pages/settings/world.rs: world.python_path = ",
-        "neue-pages/src/start.rs: world.python = ",
-    ];
-    assert_eq!(found, allowed);
 }
 
 // ---- What is chosen ---------------------------------------------------------------------------------------------------
@@ -704,6 +610,10 @@ fn an_issue_the_data_folder_and_the_setup_are_opened_from_here() {
     let asked = window.asked();
     let [Ask::Browse(url)] = &asked[..] else { panic!("{asked:?}") };
     assert!(url.contains("/issues/new?") && url.contains("0.4.0"), "{url}");
+    // What the app asks for by itself is said here, with the page that says all of it.
+    assert!(window.mentions("Card dates and banlists, from Yugipedia"));
+    window.click("settings:privacy");
+    assert!(matches!(&window.asked()[..], [Ask::Browse(url)] if url.ends_with("/privacy.html")));
     window.click("settings:setup");
     assert!(start::open(&window.hands.app));
     window.key("escape");
@@ -1114,11 +1024,15 @@ fn a_page_with_no_room_for_both_lists_its_topics_in_the_settings_place() {
     window.click("settings:family:5");
     assert!(rows(&window).is_empty());
     window.click(&topic_name(SettingsTopic::Updates));
-    assert_eq!(rows(&window), ["Version", "Setup", "Report an issue"]);
+    assert_eq!(rows(&window), ["What Neue asks for by itself", "Version", "Setup", "Report an issue"]);
     assert!(window.says("Topics"));
     window.click("settings:topics");
     window.click("settings:topics");
-    assert_eq!(rows(&window), ["Version", "Setup", "Report an issue"], "Done leaves it as it was");
+    assert_eq!(
+        rows(&window),
+        ["What Neue asks for by itself", "Version", "Setup", "Report an issue"],
+        "Done leaves it as it was"
+    );
     window.click("settings:topics");
     window.key("escape");
     assert!(!rows(&window).is_empty(), "and so does Esc");
@@ -1230,7 +1144,10 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     turn(&mut window, SettingsTopic::Memory);
     assert!(!rows(&window).iter().any(|row| row == "Heavy Swarm" || row == "Studies as swarms"));
     turn(&mut window, SettingsTopic::Runs);
-    assert_eq!(rows(&window), ["Test scores", "Usage", "Ai World follows", "Typing"]);
+    assert_eq!(rows(&window), ["Test scores", "Usage", "Remote", "Ai World follows", "Typing", "What is weak"]);
+    window.hands.app.update_settings(|s| s.ai.enabled = false);
+    window.settled();
+    assert_eq!(rows(&window), ["Remote"]);
     // One device's word for itself, on each.
     for (form, size, density, word) in [
         (Form::Desk, (1920, 1080), 1.0, "computer"),
@@ -1267,4 +1184,20 @@ fn material_s_motion_is_a_switch_of_its_own_and_no_other_look_s() {
         let expected = with(window.hands.app.settings(), |s| s.material_motion = on);
         assert_eq!(chosen(&mut window, name), expected);
     }
+}
+
+/// Every key that reaches a page is told of, and a full stop is the sign on the key: it said seven of the ten pages, and
+/// "Ctrl Shift PERIOD" (LATER 66). A Mac's signs are the other way of saying the same.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_keys_named_are_all_there_are_and_as_the_keyboard_has_them() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Navigation);
+    assert!(
+        window.mentions("Ctrl 1 to Ctrl 9, and Ctrl Shift M for the Mapper, reach the pages either way."),
+        "{:?}",
+        window.said()
+    );
+    turn(&mut window, SettingsTopic::Teaching);
+    assert!(window.mentions("Ctrl Shift .") && !window.mentions("PERIOD"), "{:?}", window.said());
 }

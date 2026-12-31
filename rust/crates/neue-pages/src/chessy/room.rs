@@ -128,7 +128,7 @@ pub(super) fn target(out: &Out, (x, y): (f32, f32)) -> (String, CursorTarget) {
 fn over(kit: &Kit, draws: impl Fn(&Pen<'_>) + 'static) -> Node {
     let (colours, px) = (kit.colors, kit.density);
     let draws = move |canvas: &Canvas, _: Rect| draws(&Pen { canvas, colours, px });
-    Node::space().with(Modifier::Draw(Painter(Rc::new(draws))))
+    Node::space().with(Modifier::Draw(Painter::unknown(Rc::new(draws))))
 }
 
 /// Her room and everything in it, `name` whoever she says she is, the pointer at `pointer`.
@@ -347,7 +347,7 @@ fn new_mark(kit: &Kit, out: &Out) -> Option<((i32, i32), Node)> {
     let g = out.toys.gifts.out().iter().rfind(|g| g.item.as_ref().is_some_and(|item| item.id == *id))?;
     let px = kit.density;
     let ink = kit.colors.ink;
-    let block = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    let block = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         canvas.draw_rect(sized(r.x as f32, r.y as f32, r.width as f32, r.height as f32), &filled(ink));
     }));
     let (across, down) = (kit.px(6.0), kit.px(2.0));
@@ -381,7 +381,7 @@ fn her(out: &Out, all: &Rc<Assets>) -> ((i32, i32), Node) {
         Modifier::Width(long),
         Modifier::Height(long),
         Modifier::Describes(CHESSY_NAME.to_string()),
-        Modifier::Draw(Painter(Rc::new(paint))),
+        Modifier::Draw(Painter::unknown(Rc::new(paint))),
     ]);
     ((left as i32, top as i32), node)
 }
@@ -398,7 +398,7 @@ fn slot(kit: &Kit, out: &Out, kind: ToyKind) -> ((i32, i32), Node) {
         said.push(kit.label(hint, true));
     }
     let (quiet, px) = (kit.colors.quiet, kit.density);
-    let marks = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    let marks = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         let (arm, paint) = (12.0 * px, line(quiet, 1.5 * px));
         let (left, top) = (r.x as f32, r.y as f32);
         let (right, bottom) = (left + r.width as f32, top + r.height as f32);
@@ -525,7 +525,7 @@ fn head_row(kit: &Kit, out: &Out, sound: bool, width: i32) -> Node {
     let px = kit.density;
     let (step, high) = if out.place.compact { (20.0, 20.0) } else { (30.0, 26.0) };
     let full = (out.fondness() * 5.0 + 0.001) as usize;
-    let hearts = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    let hearts = Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| {
         let own: Vec<Mark> = (0..5u8)
             .map(|i| Mark {
                 shape: MarkShape::Heart,

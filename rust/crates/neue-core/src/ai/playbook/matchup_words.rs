@@ -7,9 +7,11 @@
 
 use super::playbook::{Kind, Play};
 use super::playbook_names;
+use super::siding_words::{self, Moves, THEIRS};
 use crate::ai::siding_judge::{self, Sided};
 use crate::ai::take;
 use crate::kotlin;
+use crate::model::card::CardId;
 use crate::model::deck::Deck;
 use crate::search::card_index::CardIndex;
 use crate::siding::deck_siding::Turn;
@@ -35,6 +37,10 @@ pub struct Held<'a> {
     pub sided: Sided<'a>,
     /// The cards of that deck and of the one across, printed.
     pub names: &'a [String],
+    /// Those of its main deck, and those its side deck alone has: what may go out, and what may come in.
+    pub main: &'a [String],
+    /// See `main`.
+    pub side: &'a [String],
     /// Whether a name is a card's; none while there are no cards to know it by.
     pub is_card: Option<&'a dyn Fn(&str) -> bool>,
 }
@@ -54,13 +60,18 @@ pub fn on<T>(deck: Option<&Deck>, across: &[Deck], index: &CardIndex, does: impl
             names.push(card.name.clone());
         }
     }
+    let called =
+        |ids: &[CardId]| ids.iter().filter_map(|id| index.by_id(*id)).map(|c| c.name.clone()).collect::<Vec<_>>();
+    let main = deck.map(|d| called(&d.main)).unwrap_or_default();
+    let mut side = deck.map(|d| called(&d.side)).unwrap_or_default();
+    side.retain(|name| !main.contains(name));
     let is_card = |name: &str| index.by_name(name).is_some();
     let known = !index.cards().is_empty();
-    does(&Held { sided: &sided, names: &names, is_card: known.then_some(&is_card) })
+    does(&Held { sided: &sided, names: &names, main: &main, side: &side, is_card: known.then_some(&is_card) })
 }
 
 /// `MatchupWords.aboutThem(p)`: whether it is about what an opponent plays: a matchup, or a card of theirs.
-fn about_them(p: &Play) -> bool {
+pub(in crate::ai) fn about_them(p: &Play) -> bool {
     p.kind == Kind::Matchup
         || p.kind == Kind::Card && !(kotlin::is_blank(&p.against) && kotlin::is_blank(&p.against_id))
 }
@@ -112,7 +123,8 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
         return None;
     }
     let words = [p.title.as_str(), &p.body, &p.situation, &p.choice, &p.why].join("\n");
-    if let Some(line) = kotlin::lines(&words).into_iter().find(|raw| nearly(raw)) {
+    let of = Moves { main: held.main, side: held.side };
+    if let Some(line) = kotlin::lines(&words).into_iter().find(|raw| nearly(raw, of)) {
         let shown = take(kotlin::trim(line), 60);
         return Some(format!(
             "a line of it looks like a plan and cannot be read as one (\u{201c}{shown}\u{201d}). Write it so: {FORM}"
@@ -121,7 +133,13 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
     let plans = plans(&words);
     if plans.is_empty() {
         let names: Vec<String> = held.names.iter().chain(&p.cards).cloned().collect();
-        return tells_to_side(&words, &names).then(|| {
+        let other = || {
+            let way = |cell: &str| Way::said(cell).is_some();
+            siding_words::signed(&words, of, self::words)
+                .or_else(|| siding_words::moved(&words, of, self::words))
+                .or_else(|| siding_words::tabled(&words, &way, self::words))
+        };
+        return (tells_to_side(&words, &names) || other().is_some()).then(|| {
             format!(
                 "it says to side and gives no plan that can be checked. Write it in lines, each card with its count: {FORM}. Of \
                  another list's plan, say whose it is (\u{201c}the author sides out \u{2026}\u{201d})"
@@ -129,7 +147,12 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
         });
     }
     plans.iter().find_map(|w| {
-        let wrong = (held.sided)(&w.out, &w.into);
+        let mut wrong = (held.sided)(&w.out, &w.into);
+        // A turn given twice is two plans, for two builds of theirs, where each can be played; and one, where they can be together.
+        let parts: Vec<Written> = parts(&words).into_iter().filter(|p| p.turn == w.turn).collect();
+        if !wrong.is_empty() && parts.len() > 1 {
+            wrong = parts.iter().map(|p| (held.sided)(&p.out, &p.into)).find(|w| !w.is_empty()).unwrap_or_default();
+        }
         let going = match w.turn {
             Some(Turn::First) => " going first",
             Some(Turn::Second) => " going second",
@@ -148,6 +171,21 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
 #[must_use]
 pub fn plans(text: &str) -> Vec<Written> {
     let mut found: Vec<Written> = Vec::new();
+    for part in parts(text) {
+        match found.iter_mut().find(|w| w.turn == part.turn) {
+            Some(w) => {
+                w.out.extend(part.out);
+                w.into.extend(part.into);
+            }
+            None => found.push(part),
+        }
+    }
+    found
+}
+
+/// The plans as they are given: a turn's second begins where the first has both its ways.
+fn parts(text: &str) -> Vec<Written> {
+    let mut found: Vec<Written> = Vec::new();
     let mut above = None;
     for raw in kotlin::lines(text) {
         let line = Line::of(raw);
@@ -156,7 +194,8 @@ pub fn plans(text: &str) -> Vec<Written> {
         }
         let Some(way) = line.way.filter(|_| line.plan) else { continue };
         let turn = line.turn.or(above);
-        let at = found.iter().position(|w| w.turn == turn).unwrap_or_else(|| {
+        let whole = |w: &Written| !w.out.is_empty() && !w.into.is_empty();
+        let at = found.iter().rposition(|w| w.turn == turn).filter(|at| !whole(&found[*at])).unwrap_or_else(|| {
             found.push(Written { turn, out: Vec::new(), into: Vec::new() });
             found.len() - 1
         });
@@ -166,16 +205,17 @@ pub fn plans(text: &str) -> Vec<Written> {
     found
 }
 
-const THEIRS: [&str; 5] = ["they", "them", "their", "opponent", "opponents"];
-
 /// `nearly(raw)`: whether a line sets a turn, a way and cards beside each other and is no line [`plans`] reads, or is one whose cards
 /// are not on it (in a list below, where nothing reads them). True words of what they do are left.
-fn nearly(raw: &str) -> bool {
+fn nearly(raw: &str, of: Moves<'_>) -> bool {
     let line = Line::of(raw);
     if line.plan {
         return kotlin::is_blank(&line.rest);
     }
-    let has = |word: &str| line.head.iter().any(|w| w == word);
+    let has = |word: &str| line.head.iter().enumerate().any(|(i, w)| w == word && !siding_words::idiom(&line.head, i));
+    if kotlin::is_blank(&line.rest) && line.turns && !raw.contains(':') && !THEIRS.iter().any(|w| has(w)) {
+        return siding_words::uncoloned(&line.head, of, words);
+    }
     if kotlin::is_blank(&line.rest) || !line.turns || THEIRS.iter().any(|w| has(w)) {
         return false;
     }
@@ -188,7 +228,12 @@ fn nearly(raw: &str) -> bool {
     }
     line.way.is_some()
         || counted && has("out")
-        || line.head.last().and_then(|w| Way::of(w)).is_some() && (counted || has("going"))
+        || line
+            .head
+            .last()
+            .and_then(|w| Way::of(w))
+            .is_some_and(|_| !siding_words::idiom(&line.head, line.head.len() - 1))
+            && (counted || has("going"))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -263,7 +308,8 @@ impl Line {
             next.filter(|n| Way::said(&kotlin::lowercase(&line[at + 1..*n])).is_some()).unwrap_or(at)
         });
         let (said, rest) = parted.map_or((line, ""), |at| (&line[..at], &line[at + 1..]));
-        let said = kotlin::lowercase(said);
+        // "On the play" is going first, and says nothing of what is played.
+        let said = kotlin::lowercase(said).replace("on the play", "going first").replace("on the draw", "going second");
         let head = words(&said);
         let going = one((1..head.len()).filter(|i| head[i - 1] == "going").filter_map(|i| turn_of(&head[i])));
         let turns = head.iter().any(|w| turn_of(w).is_some());
@@ -332,9 +378,10 @@ pub fn tells_to_side(text: &str, names: &[String]) -> bool {
     kotlin::lowercase(text).split(['.', ';', '!', '?', '\n']).any(|sentence| {
         let w = words(sentence);
         let sided = sides(&w);
-        let counted = |i: &usize| {
-            w.get(i + 2).is_some_and(|n| kotlin::to_int_or_null(n.strip_suffix('x').unwrap_or(n)).is_some())
-        };
+        // "Side out the 3 slow cards" names none, and is left to whoever judges the entry.
+        let vague =
+            |i: usize| w.get(i).is_some_and(|n| ["the", "your", "another", "every", "both"].contains(&n.as_str()));
+        let counted = |i: &usize| !vague(i + 2) && siding_words::counted(&w, i + 2).is_some();
         sided.iter().any(counted)
             || !sided.is_empty() && cards.iter().any(|c| w.windows(c.len()).any(|there| there == c))
     })
@@ -344,6 +391,7 @@ pub fn tells_to_side(text: &str, names: &[String]) -> bool {
 fn sides(w: &[String]) -> Vec<usize> {
     const BEFORE: usize = 4;
     const NEVER: [&str; 4] = ["never", "not", "don", "dont"];
+    let others = |i: usize| siding_words::of_others(w, i);
     let after = |i: usize| i.checked_sub(1).is_some_and(|i| w[i] == "after" || w[i] == "before");
     if w.iter().any(|w| THEIRS.contains(&&**w)) {
         return Vec::new();
@@ -352,7 +400,7 @@ fn sides(w: &[String]) -> Vec<usize> {
         .filter(|&i| {
             let moves =
                 (w[i] == "side" || w[i] == "siding" && !after(i)) && w.get(i + 1).is_some_and(|w| Way::of(w).is_some());
-            moves && !w[i.saturating_sub(BEFORE)..i].iter().any(|b| NEVER.contains(&&**b))
+            moves && !others(i) && !w[i.saturating_sub(BEFORE)..i].iter().any(|b| NEVER.contains(&&**b))
         })
         .collect()
 }
@@ -362,8 +410,13 @@ fn sides(w: &[String]) -> Vec<usize> {
 #[must_use]
 pub fn general(reference: &str) -> bool {
     const GENERAL: &str = " general common own my model training data memory experience understanding theory reasoning inference \
-                           analysis assumption assumed known well the of and a as from game format meta yugioh unknown none n ";
-    let said: Vec<&str> = reference.split(' ').map(hourless).collect();
+                           analysis assumption assumed known well the of and a as from game format meta yugioh unknown none n \
+                           ai sense commonly widely generally inferred deduced obvious intuition gut feeling guess educated \
+                           estimate judgment judgement ";
+    // "#3" numbers what is said of nothing: it is no place in anything.
+    let numbered =
+        |t: &&str| t.strip_prefix('#').is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let said: Vec<&str> = reference.split(' ').filter(|t| !numbered(t)).map(hourless).collect();
     if said.iter().any(|t| cites(t)) {
         return false;
     }
@@ -463,7 +516,7 @@ fn undated(w: Vec<String>) -> Vec<String> {
 }
 
 /// The runs of letters and digits, a UTF-16 unit at a time.
-fn words(s: &str) -> Vec<String> {
+pub(in crate::ai) fn words(s: &str) -> Vec<String> {
     let units: Vec<u16> = s.encode_utf16().collect();
     let runs = units.split(|u| !kotlin::is_letter_or_digit(*u));
     runs.filter(|r| !r.is_empty()).map(String::from_utf16_lossy).collect()
