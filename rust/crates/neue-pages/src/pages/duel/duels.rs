@@ -50,6 +50,7 @@ use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
 use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, OTHERS, Role};
+use super::own_match::OwnMatch;
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
@@ -180,6 +181,8 @@ pub struct Duels {
     pub solver: Solver,
     /// The table over the network, when it is one.
     pub net: Net,
+    /// The match the duel on this screen's own table is of, once a game has ended.
+    pub(super) own_match: Option<OwnMatch>,
     /// The app's own search in Ai's seat.
     pub search: SearchSeat,
     /// A match of two of Ai's, watched in place of the duel in play.
@@ -448,6 +451,7 @@ impl Duels {
             reviews: Reviews::default(),
             solver: Solver::default(),
             net: Net::default(),
+            own_match: None,
             search: SearchSeat::default(),
             matches: Matches::default(),
             pairs: BrainPairs::default(),
@@ -1256,6 +1260,9 @@ impl Duels {
             self.placed = None;
             went = true;
         }
+        let had = self.own_match.is_some();
+        self.follow_the_match(app);
+        went |= had != self.own_match.is_some();
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;

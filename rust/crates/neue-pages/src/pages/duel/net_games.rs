@@ -389,25 +389,11 @@ impl Duels {
     /// How the match stands, to this player: "1–0 to you, game 2 of 3".
     pub(super) fn match_words(&self) -> Option<String> {
         let score = self.net.games.score.as_ref().filter(|_| !self.in_room())?;
-        let me = usize::try_from(self.my_seat()).ok()?;
-        let (mine, theirs) = (*score.wins.get(me)?, *score.wins.get(1 - me)?);
-        let them = self.net.them();
-        let (high, low) = (mine.max(theirs), mine.min(theirs));
-        let stands = match mine.cmp(&theirs) {
-            std::cmp::Ordering::Greater => format!("{high}\u{2013}{low} to you"),
-            std::cmp::Ordering::Less => format!("{high}\u{2013}{low} to {them}"),
-            std::cmp::Ordering::Equal => format!("{high}\u{2013}{low}"),
-        };
-        if let Some(winner) = score.winner() {
-            let who = if winner == self.my_seat() { "You".to_string() } else { them.to_string() };
-            return Some(format!("{who} won the match {high}\u{2013}{low}"));
-        }
-        let game = if score.siding {
-            score.games + 1
-        } else {
-            score.games.saturating_add(i32::from(self.net.games.end.is_none()))
-        };
-        Some(format!("{stands}, game {game} of {}", score.best_of))
+        let game = score.games.saturating_add(i32::from(score.siding || self.net.games.end.is_none()));
+        let (me, them) = (self.my_seat(), self.net.them().to_string());
+        let name =
+            |seat: i32| if seat == me { ("You".to_string(), "you".to_string()) } else { (them.clone(), them.clone()) };
+        stands(score, game, &name)
     }
 
     /// Where the host's count is not this table's own, what this one has.
@@ -576,6 +562,17 @@ impl Duels {
     pub(super) fn waits_with_somebody(&self) -> bool {
         self.waits_to_deal().is_some() && self.net.games.score.as_ref().is_some_and(|s| s.siding)
     }
+}
+
+/// "1–0 to you, game 2 of 3", or who won it: each seat as it is called, before what it did and after "to".
+pub(super) fn stands(score: &MatchScore, game: i32, name: &dyn Fn(i32) -> (String, String)) -> Option<String> {
+    let [one, two] = score.wins[..] else { return None };
+    let (high, low) = (one.max(two), one.min(two));
+    if let Some(winner) = score.winner() {
+        return Some(format!("{} won the match {high}\u{2013}{low}", name(winner).0));
+    }
+    let to = if one == two { String::new() } else { format!(" to {}", name(i32::from(two > one)).1) };
+    Some(format!("{high}\u{2013}{low}{to}, game {game} of {}", score.best_of))
 }
 
 /// What stands under who won: how the match is, who is ready, and what this player can do next.

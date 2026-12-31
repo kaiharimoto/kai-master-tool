@@ -18,6 +18,7 @@ use super::chrome::{action, chip, glyph, key_of, over, over_words};
 use super::duels::{Aim, Duels};
 use super::marks;
 use super::net_games;
+use super::own_match;
 use super::table::{View, line_of};
 use crate::faces::{self, Shown};
 use crate::shell::App;
@@ -317,7 +318,8 @@ pub(super) fn over_bar(
     };
     words.extend(after.map(|after| kit.words(after, false, true)));
     let first = Node::flow(kit.px(12.0), Along::Start, 0, words);
-    let offers = net_games::offers(kit, duels, app);
+    let mut offers = net_games::offers(kit, duels, app);
+    offers.extend(own_match::offers(kit, duels));
     let held = if offers.is_empty() {
         first
     } else {

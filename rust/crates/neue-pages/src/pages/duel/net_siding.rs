@@ -1,7 +1,9 @@
 //! The board a player sides on between two games at a table of two devices: their own deck as they brought it, the plans the Siding page
 //! holds for it, and who goes first where they choose. Of the other player it says nothing: they are known by what they played.
 
-use neue_core::siding::deck_siding::{SidePlan, Turn};
+use neue_core::duel::log::SeatSetup;
+use neue_core::kotlin;
+use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -16,10 +18,53 @@ const PLAN: &str = "duel:siding:plan:";
 const THEIRS: &str = "The host's device deals the games, so your deck and your Side Deck are there. Its app shows them to nobody; one that \
                       somebody changed could.";
 
+/// How wide a board is, in dp.
+pub(super) const WIDTH: f32 = 760.0;
+
 /// A plan of the deck's own: what it is against, and which turn.
-struct Plan {
+pub(super) struct Plan {
     called: String,
-    plan: SidePlan,
+    pub turn: Turn,
+    pub cards: SidePlan,
+}
+
+/// The plans the Siding of the deck called `id` holds; of one matchup alone where the deck across is known.
+pub(super) fn plans(app: &mut App, id: &str, across: Option<&SeatSetup>) -> Vec<Plan> {
+    app.with(|webs: &mut Webs, app| {
+        let Ok(stored) = webs.as_kept(app, id) else { return Vec::new() };
+        let theirs = |m: &Matchup| {
+            across.is_none_or(|seat| match &m.deck_id {
+                Some(id) => seat.deck_id.as_ref() == Some(id),
+                None => kotlin::equals_ignore_case(kotlin::trim(&m.name), kotlin::trim(&seat.deck_name)),
+            })
+        };
+        let mut plans = Vec::new();
+        for matchup in webs::siding_of(app, &stored).matchups.iter().filter(|m| theirs(m)) {
+            for (turn, words) in [(Turn::First, "going first"), (Turn::Second, "going second")] {
+                let cards = matchup.plan(turn).clone();
+                if cards.sided() {
+                    plans.push(Plan { called: format!("{}, {words}", matchup.name), turn, cards });
+                }
+            }
+        }
+        plans
+    })
+}
+
+/// The plans as words to press, the one laid out marked; none where there are none.
+pub(super) fn chips(kit: &Kit, title: &str, plans: &[Plan], laid: Option<usize>) -> Option<Node> {
+    let one = |(i, p): (usize, &Plan)| {
+        let now = laid == Some(i);
+        kit.chosen_word(&p.called, now, now).pressing(Press::new(format!("{PLAN}{i}")))
+    };
+    let all = Node::flow(0, Along::Start, 0, plans.iter().enumerate().map(one).collect());
+    let titled = vec![kit.label(title, false), all.outside(vec![kit.flush_start()])];
+    (!plans.is_empty()).then(|| Node::column(0, Bias::START, titled))
+}
+
+/// Which of them was pressed.
+pub(super) fn plan_pressed(name: &str) -> Option<usize> {
+    name.strip_prefix(PLAN)?.parse().ok()
 }
 
 /// The board.
@@ -30,21 +75,7 @@ struct Board {
 
 /// The board opened, over the table that waits.
 pub(super) fn open(app: &mut App, duels: &Duels) {
-    let mut plans = Vec::new();
-    if let Some(id) = duels.my_deck().map(str::to_string) {
-        app.with(|webs: &mut Webs, app| {
-            webs.follow(app);
-            let Some(stored) = webs.deck(&id) else { return };
-            for matchup in webs::siding_of(app, stored).matchups {
-                for (turn, words) in [(Turn::First, "going first"), (Turn::Second, "going second")] {
-                    let plan = matchup.plan(turn).clone();
-                    if plan.sided() {
-                        plans.push(Plan { called: format!("{}, {words}", matchup.name), plan });
-                    }
-                }
-            }
-        });
-    }
+    let plans = duels.my_deck().map(str::to_string).map(|id| plans(app, &id, None)).unwrap_or_default();
     app.open_dialog(Board { plans, laid: None });
 }
 
@@ -63,7 +94,7 @@ impl Dialog for Board {
     }
 
     fn width(&self) -> f32 {
-        760.0
+        WIDTH
     }
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
@@ -75,18 +106,7 @@ impl Dialog for Board {
             ));
         };
         let mut parts = Vec::new();
-        if !self.plans.is_empty() {
-            let one = |(i, p): (usize, &Plan)| {
-                let now = self.laid == Some(i);
-                kit.chosen_word(&p.called, now, now).pressing(Press::new(format!("{PLAN}{i}")))
-            };
-            let plans = Node::flow(0, Along::Start, 0, self.plans.iter().enumerate().map(one).collect());
-            parts.push(Node::column(
-                0,
-                Bias::START,
-                vec![kit.label("Your plans", false), plans.outside(vec![kit.flush_start()])],
-            ));
-        }
+        parts.extend(chips(kit, "Your plans", &self.plans, self.laid));
         parts.push(sides::counts(kit, &sides, None));
         parts.extend(sides::piles(kit, app, &sides, "You choose who goes first"));
         Some(Node::column(kit.px(12.0), Bias::START, parts).with(Modifier::FillMaxWidth))
@@ -112,9 +132,9 @@ impl Dialog for Board {
         if name == AS_IT_CAME {
             sides = sides.as_it_came();
             self.laid = None;
-        } else if let Some(i) = name.strip_prefix(PLAN).and_then(|i| i.parse::<usize>().ok()) {
+        } else if let Some(i) = plan_pressed(name) {
             let Some(p) = self.plans.get(i) else { return After::Stays };
-            sides.plans(app, &p.plan.out, &p.plan.into);
+            sides.plans(app, &p.cards.out, &p.cards.into);
             self.laid = Some(i);
         } else if sides.takes(app, name) {
             self.laid = None;

@@ -95,6 +95,9 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
                 .tip("Sit at the other seat", key(DeskAction::DuelSwap).as_deref());
             row.push(action(kit, &words, ActionStyle::default(), press));
         }
+        if let Some(words) = duels.own_match_words().filter(|_| !phone && !crowded) {
+            row.push(super::table::line_of(kit, &words, false, true, 1));
+        }
         if duels.networked() {
             let words = duels.who_is_there();
             let words = super::table::line_of(kit, &words, false, false, 1);

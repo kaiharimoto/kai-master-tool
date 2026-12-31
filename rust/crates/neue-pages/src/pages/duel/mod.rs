@@ -59,6 +59,7 @@ mod net_siding;
 mod online;
 mod open_deck;
 mod opening;
+mod own_match;
 mod picking;
 mod picks;
 mod rails;
@@ -674,6 +675,7 @@ impl Duel {
                 } else {
                     return online::chose(app, duels, name)
                         || net_games::chose(app, duels, name)
+                        || own_match::chose(app, duels, name)
                         || picks::chose(app, duels, name)
                         || rails::chose(app, duels, name)
                         || log::chose(app, duels, name)
