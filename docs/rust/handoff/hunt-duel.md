@@ -329,8 +329,7 @@ one by one. Nothing of it joins before kai's week has ended well, and kai sees i
 
 ## IMPROVEMENTS 105: a match at one table
 
-**Where it stands (31 December 2026).** Built and pushed; Reviewer C has read it ("near its yes") and asked for one mend, which is in: a plan
-laid out goes with the turn it is for. The mend is to be read.
+**Where it stands (31 December 2026).** Done: Reviewer C's yes up to 7a063999ec. Its commits: 3e9bac1d4f, ade77fd3db, df500a3648, 883d14de31.
 
 1. **What it is**: where a duel of two decks ends on this screen, the next game, by the rules of B176 (`NetMatch`), both seats readied by one hand:
    `neue-pages/src/pages/duel/own_match.rs`. Who lost says who goes first; the board lays out the plan its Siding holds for that matchup and turn.
@@ -342,7 +341,8 @@ laid out goes with the turn it is for. The mend is to be read.
 
 ## B1341: the host's app ended in the middle of a duel
 
-**Where it stands (31 December 2026).** Built and pushed, one commit; not read yet.
+**Where it stands (31 December 2026).** Done but for a last look: Reviewer C's yes to dae930b52c "with two small mends", which are 31e8c2b876 and
+bb9ea7c94c.
 
 1. **What it is**: `neue-pages/src/pages/duel/net_again.rs`, with `OpenTable` in `neue-core/src/duel/net/net_match.rs`. The table is written as the guest sits
    down, at each deal and as their setting for waiting changes, and goes when the table is left or another duel is dealt.
@@ -354,6 +354,12 @@ laid out goes with the turn it is for. The mend is to be read.
 
 ## B1453: a room's deck that is dealt and never sided
 
-Mended in Rust (31 December 2026), one commit, not read yet: a room judges a siding by `net_match::check`, as a table of two devices does, so what
+Mended in Rust (31 December 2026), one commit, 8ae983280d, not read yet: a room judges a siding by `net_match::check`, as a table of two devices does, so what
 was brought always passes. `lounge_match::check` and its lane are as they were. Test: `a_deck_as_it_was_brought_is_played_on_with`
 (`lounge_host.rs`). Its row in `BUGS.md` is on the lead's line and not on this branch: Kotlin's half is open.
+
+## What comes next
+
+Everything the lead ordered on 31 December is built and pushed: B176, 105, B1341, B1453. **Next**: whatever Reviewer C asks of the last two, and
+r710a-sync's questions about 131 before that. Nothing else is begun. To run it all: `duel_net`, `duel_link`, `duel_own_match`, `lounge_host`
+(`neue-pages`), `net_match` (`neue-core`), `server` (`neue-operator`), and `tools/rewrite/pair-duel.py` as its README says.
