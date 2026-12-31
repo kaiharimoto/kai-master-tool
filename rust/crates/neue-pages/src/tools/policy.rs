@@ -29,6 +29,7 @@ use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::memory::reflection;
 use neue_core::ai::question_tools;
 use neue_core::ai::questions::cards;
+use neue_core::ai::questions::reading;
 use neue_core::ai::report::book::reader_guide_tool;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
@@ -52,6 +53,7 @@ use crate::present::holder::Presentations;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
 use crate::world::Worlds;
+use neue_core::world::world_codec::{LANG_PY, lang};
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 pub(crate) const SWARM: &str = "swarm-";
@@ -93,8 +95,8 @@ struct About {
     deck: Option<String>,
     name: String,
     place: [Option<String>; 3],
-    /// The print of the file that it would run.
-    runs: Option<String>,
+    /// The files that it would run or can bring in, each with its print.
+    runs: Vec<(String, String)>,
 }
 
 /// A call, with what the policy found of it.
@@ -730,7 +732,7 @@ impl Host {
             duel.filter(|_| on(scope_targets::DUEL)),
             shown.filter(|_| on(scope_targets::PRESENT)),
         ];
-        let runs = file_of(j).map(|path| print_of(app, path));
+        let runs = prints(app, j);
         About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place, runs }
     }
 
@@ -802,6 +804,11 @@ impl Host {
             if let Some(text) = text {
                 said.whole.get_or_insert_with(|| said.lines.clone()).push(asked_first::file(&text, &held));
             }
+        }
+        let beside = brings_in(app, j);
+        if !beside.is_empty() {
+            let line = format!("It can bring in: {}", reading::quote(&beside.join(", "), 300));
+            said.whole.iter_mut().chain([&mut said.lines]).for_each(|lines| lines.push(line.clone()));
         }
         said
     }
@@ -1070,21 +1077,40 @@ fn file_of(j: &Judged) -> Option<&str> {
     tool_spec::string(&j.input, "path").filter(|_| j.call.name == "world_run")
 }
 
-/// What `path` holds, by its print, and with a script of Python the other ones that it can bring in. Those are read by Python itself, a moment after
-/// this was looked at.
-fn print_of(app: &App, path: &str) -> String {
-    let Some(w) = app.held::<Worlds>() else { return String::new() };
-    let is_py = |path: &str| std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("py"));
-    let beside = w.files.iter().map(String::as_str).filter(|other| is_py(path) && is_py(other) && *other != path);
-    let one = |path: &str| w.peek(path).map(|text| sha256::hex_text(&text)).unwrap_or_default();
-    std::iter::once(path).chain(beside).flat_map(|path| [path.to_string(), one(path)]).collect::<Vec<_>>().join("\n")
+/// Whether what `j` would run is a script of Python, by its name or, for a snippet, by what it says it is.
+fn is_python(j: &Judged) -> bool {
+    match file_of(j) {
+        Some(path) => is_py(path),
+        None => j.call.name == "world_run" && tool_spec::string(&j.input, "lang") == Some(LANG_PY),
+    }
 }
 
-/// Why a yes to running a file no longer counts: it is not what it was when the person was asked.
+fn is_py(path: &str) -> bool {
+    lang(path) == Some(LANG_PY)
+}
+
+/// The files of the open world that what `j` would run can bring in: Python's own, for a script of Python.
+fn brings_in(app: &App, j: &Judged) -> Vec<String> {
+    let Some(w) = app.held::<Worlds>().filter(|_| is_python(j)) else { return Vec::new() };
+    w.files.iter().filter(|other| is_py(other) && Some(other.as_str()) != file_of(j)).cloned().collect()
+}
+
+/// The files that `j` would run and those it can bring in, each with the print of what it holds. The last are read by Python itself, a moment after this
+/// was looked at.
+fn prints(app: &App, j: &Judged) -> Vec<(String, String)> {
+    let one = |path: String| {
+        let print = app.held::<Worlds>().and_then(|w| w.peek(&path)).map(|text| sha256::hex_text(&text));
+        (path, print.unwrap_or_default())
+    };
+    file_of(j).map(str::to_string).into_iter().chain(brings_in(app, j)).map(one).collect()
+}
+
+/// Why a yes to running something no longer counts: a file of it is not what it was when the person was asked.
 fn changed_since(app: &App, j: &Judged) -> Option<String> {
-    let (path, was) = file_of(j).zip(j.about.as_ref()?.runs.as_ref())?;
-    (print_of(app, path) != *was)
-        .then(|| format!("{} changed since this was asked. Ask again.", one_line::quoted(path, 160)))
+    let (was, now) = (&j.about.as_ref()?.runs, prints(app, j));
+    let other = |a: &[(String, String)], b: &[(String, String)]| a.iter().find(|file| !b.contains(file)).cloned();
+    let (path, _) = other(&now, was).or_else(|| other(was, &now))?;
+    Some(format!("{} changed since this was asked. Ask again.", reading::quote(&path, 160)))
 }
 
 /// A card's words: what it comes of, what it would do a line each, and what the person allowed.
