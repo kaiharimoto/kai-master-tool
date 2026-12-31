@@ -10,6 +10,7 @@ use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -160,7 +161,9 @@ fn colours(
     let palette = markers::palette(&state.prefs.group_palette);
     let one = |at: i32| {
         let press = Press::new(name(at)).caption(caption);
-        markers::swatch_of(kit, markers::hue(palette, at), size, at == chosen).pressing(press)
+        let colour = markers::said(markers::hue(palette, at));
+        let is = Is::a(What::Choice).called(format!("{colour}, colour {} of 6", at + 1)).on(at == chosen);
+        markers::swatch_of(kit, markers::hue(palette, at), size, at == chosen).pressing(press).is(is)
     };
     (0..6).map(one).collect()
 }
@@ -179,6 +182,18 @@ struct Line<'a> {
 }
 
 impl Line<'_> {
+    /// The line in words: whose it is, its colour, its cards and its chances, which stand in columns of their own.
+    fn aloud(&self, cards: usize, colour: &str) -> String {
+        let [first, second] = &self.odds;
+        let opens = if first.is_empty() && second.is_empty() {
+            String::new()
+        } else {
+            format!(", opens {first}% going first, {second}% going second")
+        };
+        let cards = drafting::counted(cards);
+        format!("{}, {}, {cards}{opens}", self.group.name, neue_core::kotlin::lowercase(colour))
+    }
+
     fn draw(&self, kit: &Kit, state: &BuilderState) -> Node {
         let unit = tokens().grid.unit as f32;
         let (group, id, touch) = (self.group, &self.group.id, state.form.touch());
@@ -187,10 +202,10 @@ impl Line<'_> {
         // A finger's square.
         let size = if touch { 32.0 } else { SQUARE };
         let palette = markers::palette(&state.prefs.group_palette);
-        let square = markers::swatch(kit, markers::hue(palette, group.color), size)
-            .pressing(
-                Press::new(named(drafting::SQUARE)).caption(if alone { "Show all" } else { "Isolate" }).with_menu(),
-            )
+        let hue = markers::hue(palette, group.color);
+        let press = Press::new(named(drafting::SQUARE)).caption(if alone { "Show all" } else { "Isolate" }).with_menu();
+        let square = markers::swatch(kit, hue, size)
+            .pressing(press.told(self.aloud(state.held_by(id), markers::said(hue))))
             .outside(vec![Modifier::Named(named(COLOURS))]);
         let role = if alone { Role::TextMedium } else { Role::Text };
         let line = Node::row(
