@@ -376,7 +376,7 @@ impl Pictures {
                     // A name on two lines is one thing to hear.
                     again = ticked.is_none() && told.contains(&called);
                     told.push(called.clone());
-                    press.label = Some(called);
+                    press.called = Some(called);
                 } else {
                     again = true;
                 }

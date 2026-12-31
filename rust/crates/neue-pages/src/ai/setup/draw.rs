@@ -166,7 +166,7 @@ impl Sheet<'_> {
             Line::Address => Some("Its address".to_string()),
             _ => None,
         };
-        let press = Press { label: called.filter(|_| label.is_none()), ..Press::field(&name) };
+        let press = Press { called: called.filter(|_| label.is_none()), ..Press::field(&name) };
         drawn.outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)]).named(name)
     }
 
