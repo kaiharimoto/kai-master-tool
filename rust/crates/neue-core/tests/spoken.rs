@@ -67,3 +67,18 @@ fn a_cards_name_alone_makes_nothing_theirs() {
     assert!(!theirs("Made-up Lantern of Dawn"));
     assert!(theirs("Hold the Made-up Lantern of Dawn until they act"));
 }
+
+/// Each script that is written without spaces, by its own letters.
+#[test]
+fn every_script_without_spaces_is_read_by_its_letters() {
+    for first in [0x0e01_u32, 0x1000, 0x1780, 0x3041, 0x3400, 0x4e00, 0xf900] {
+        let text = |from: u32, n: u32| (from..from + n).filter_map(char::from_u32).collect::<String>();
+        let said = text(first, 20);
+        assert!(counts(&text(first + 5, 8), &said), "{first:x}");
+        assert!(!counts(&text(first + 5, 5), &said), "{first:x}: too few");
+    }
+    // A name in halfwidth katakana is one word, as in the other.
+    let named = "\u{ff92}\u{ff72}\u{ff84}\u{ff9e}\u{ff71}\u{ff6f}\u{ff8c}\u{ff9f}";
+    let said = format!("{named}\u{306f}\u{4f55}\u{3092}\u{3059}\u{308b}\u{306e}");
+    assert!(!counts(named, &said) && counts(&format!("{named}\u{306f}\u{4f55}\u{3092}\u{3059}"), &said));
+}
