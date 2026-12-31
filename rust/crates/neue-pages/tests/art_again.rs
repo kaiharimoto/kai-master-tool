@@ -54,6 +54,8 @@ fn original(id: i32) -> String {
 struct Server {
     has: Mutex<HashMap<String, Vec<u8>>>,
     away: Mutex<bool>,
+    /// An address it always refuses.
+    refuses: Mutex<Option<String>>,
     asked: Mutex<Vec<(String, Option<String>)>>,
 }
 
@@ -79,7 +81,7 @@ impl Ways for Server {
     /// It has what was put there, changed then; what was not put there has not changed.
     fn newer(&self, url: &str, since: Option<&str>) -> Result<Newer, String> {
         self.asked.lock().unwrap().push((url.to_string(), since.map(str::to_string)));
-        if *self.away.lock().unwrap() {
+        if *self.away.lock().unwrap() || self.refuses.lock().unwrap().as_deref() == Some(url) {
             return Err("no network".into());
         }
         let has = self.has.lock().unwrap().get(url).cloned();
@@ -246,6 +248,37 @@ fn what_is_no_picture_takes_no_pictures_place_and_with_no_network_it_waits() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(shelf.server.asked().len(), 1, "and not again and again");
     assert_eq!((shelf.looked().pictures.len(), shelf.read(&kept(FIRST))), (0, shelf.old.clone()));
+}
+
+/// What is on screen is wanted with the large pictures on or off; off, nobody fetches it, and the small ones are asked about all the same.
+#[test]
+fn a_deck_on_screen_holds_nothing_up_where_the_large_ones_are_not_wanted() {
+    let shelf = Shelf::new();
+    shelf.keeps(&kept(FIRST), 40);
+    let newly = card(FIRST, Some(in_days(-3)));
+    let ways = Arc::clone(&shelf.server) as Arc<dyn Ways>;
+    let library = Library::open(shelf.root.clone(), ways, QUICK, Waker::default());
+    library.want([&newly, &card(FIRST + 1, None)]);
+    library.catalogue(&Arc::new(CardIndex::build(vec![newly])));
+    until("it is asked about", || shelf.looked().pictures.len() == 1);
+    assert_eq!(shelf.server.asked(), [small(FIRST)]);
+}
+
+#[test]
+fn one_that_is_always_refused_holds_up_no_other() {
+    let shelf = Shelf::new();
+    let cards: Vec<Card> = (0..3).map(|n| card(FIRST + n, Some(in_days(-3)))).collect();
+    for card in &cards {
+        shelf.keeps(&kept(card.id.0), 40);
+    }
+    *shelf.server.refuses.lock().unwrap() = Some(small(FIRST));
+    // What is an hour in the app is a tenth of a second and a bit here.
+    let quick = Manners { pace: Duration::ZERO, again: Duration::from_millis(1) };
+    let ways = Arc::clone(&shelf.server) as Arc<dyn Ways>;
+    let library = Library::open(shelf.root.clone(), ways, quick, Waker::default());
+    library.catalogue(&Arc::new(CardIndex::build(cards)));
+    until("the others are asked about", || shelf.looked().pictures.len() == 2);
+    assert_eq!(shelf.server.asked()[..3], [small(FIRST), small(FIRST + 1), small(FIRST + 2)]);
 }
 
 // ---- in the window
