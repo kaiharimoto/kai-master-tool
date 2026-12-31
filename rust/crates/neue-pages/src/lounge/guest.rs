@@ -178,6 +178,33 @@ const QUIET: i64 = 10_000;
 /// `SILENT_MS`: how long an asking may go unanswered: a bad line's worst waits are shorter.
 const SILENT: i64 = 15_000;
 
+/// How long a socket may take to open, and the host to say its first word on it, each: over a line that carries nothing a browser waits
+/// for minutes, and the seat is freed meanwhile. The slowest line opens one in four times there and back.
+const OPENS: i64 = 20_000;
+
+/// A socket that is asked for and has not brought a word yet.
+#[derive(Debug, Clone, Copy)]
+enum Opening {
+    No,
+    Asked,
+    /// Looked at first at this time.
+    Since(i64),
+}
+
+impl Opening {
+    /// Whether it has waited for too long.
+    fn looks(&mut self, now: i64) -> bool {
+        match *self {
+            Opening::No => false,
+            Opening::Asked => {
+                *self = Opening::Since(now);
+                false
+            }
+            Opening::Since(at) => now.saturating_sub(at) >= OPENS,
+        }
+    }
+}
+
 impl Line {
     fn opened(now: i64) -> Self {
         Self { heard: now, looked: now, asked: None, answers: false, first: true }
@@ -250,6 +277,7 @@ pub struct Guest {
     entering: bool,
     /// The socket is open.
     open: bool,
+    opening: Opening,
     line: Line,
     /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
     /// page to give, and this one would be lost.
@@ -290,6 +318,7 @@ impl Held for Guest {
             outdated: false,
             refused: false,
             open: false,
+            opening: Opening::No,
             line: Line::opened(0),
             tries: None,
             knocks: None,
@@ -340,10 +369,18 @@ pub fn asks(app: &mut App) -> Vec<Asks> {
 /// Its line looked at, as the script asks every [`LOOK`]: whether something of the page changed, which is as it is found dead.
 pub fn looks(app: &mut App) -> bool {
     app.with(|guest: &mut Guest, app| {
+        let now = app.with(|duels: &mut Duels, _| duels.now());
+        if !matches!(guest.opening, Opening::No) {
+            let dead = guest.opening.looks(now);
+            if dead {
+                guest.asks.push(Asks::Shut);
+                guest.closed(app, 0);
+            }
+            return dead;
+        }
         if guest.stage != Stage::In || !guest.open {
             return false;
         }
-        let now = app.with(|duels: &mut Duels, _| duels.now());
         match guest.line.looks(now) {
             Looked::Fine => false,
             Looked::Ask => {
@@ -378,7 +415,7 @@ pub fn answered(app: &mut App, answer: Answer) {
 impl Guest {
     /// The socket opened, as `nick`, or again as whoever this browser is.
     fn connect(&mut self) {
-        self.open = false;
+        (self.open, self.opening) = (false, Opening::Asked);
         self.asks.push(Asks::Open);
     }
 
@@ -454,11 +491,12 @@ impl Guest {
                 }
             }
             Answer::Opened => {
-                self.open = true;
+                (self.open, self.opening) = (true, Opening::Asked);
                 let hi = Hi { nick: self.nick.clone(), token: self.token.clone(), proto: lounge_wire::PROTO };
                 self.send(&LoungeWire::Hi(hi));
             }
             Answer::Heard(text) => {
+                self.opening = Opening::No;
                 let wire = lounge_wire::decode(&text);
                 let beat = matches!(wire, Some(LoungeWire::Beat));
                 self.line.hears(app.with(|duels: &mut Duels, _| duels.now()), beat);
@@ -468,7 +506,7 @@ impl Guest {
             }
             Answer::Closed(ago) => self.closed(app, ago),
             Answer::NotLetIn => {
-                (self.open, self.refused) = (false, true);
+                (self.open, self.opening, self.refused) = (false, Opening::No, true);
                 self.asks.push(Asks::Me);
             }
             Answer::File(name, text) => {
@@ -539,10 +577,10 @@ impl Guest {
                 app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
             }
             LoungeWire::Rejected(w) => {
-                (self.tries, self.knocks) = (None, None);
-                self.stage = Stage::Away(w.reason.clone());
                 // The one mark there is of it, in both apps' words.
                 self.outdated = w.reason.contains("another version of the Lounge");
+                self.stage = Stage::Away(w.reason.clone());
+                (self.tries, self.knocks) = (None, None);
                 self.asks.push(Asks::Shut);
                 self.open = false;
                 app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
@@ -590,7 +628,7 @@ impl Guest {
 
     /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
     fn closed(&mut self, app: &mut App, ago: i64) {
-        self.open = false;
+        (self.open, self.opening) = (false, Opening::No);
         self.decks.lost();
         let now = app.with(|duels: &mut Duels, _| duels.now());
         if let Some(room) = app.held::<Client>().and_then(Client::dueling).filter(|_| self.left.is_none()) {
