@@ -1,0 +1,70 @@
+"""The walk of somebody who sees nothing, in the window of tools/ear/ear-linux.sh: what is pressed, and what Orca says of it.
+
+    tools/ear/ear-linux.sh <neue-preview> <data folder> <out> tools/ear/walk.py <seeded|new> <heard.txt>
+
+`seeded` is a made-up home with a deck in it, `new` an empty folder: the first start of somebody new. Nothing is judged here: a
+person reads the file.
+"""
+import os
+import pathlib
+import subprocess
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from hear import Ear  # noqa: E402
+
+SEEDED = [
+    ("A deck changed", ["Tab", "Tab", "Tab", "slash", "=made-up r", "Down", "Return", "Escape", "Right", "Right", "Delete",
+                        "ctrl+z", "ctrl+s"]),
+    ("A menu", ["to:format", "Return", "Down", "Down", "Up", "Escape"]),
+    ("The pages", ["ctrl+2", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "ctrl+4", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab"]),
+    ("Siding", ["ctrl+3", "to:New opponent", "Return", "=Marsh", "Tab", "Tab", "Tab", "to:Add", "Return", "Tab", "Tab", "Tab",
+                "Tab", "Tab", "Tab", "Tab", "Tab"]),
+    ("A game logged", ["ctrl+5", "Tab", "Tab", "Tab", "Tab", "Tab", "to:Log a game", "Return", "Tab", "Tab", "Tab", "Tab",
+                       "to:Won", "Return", "Tab"]),
+    ("A turn played", ["ctrl+7", "to:Test hand", "Return", "d", "n", "ctrl+z", "Down", "Right", "Return", "Down", "Return",
+                       "slash", "=life", "Return", "Escape", "Escape", "shift+n"]),
+    ("Ai asked", ["ctrl+1", "ctrl+i", "=What do I cut?", "Return", ".4", "Tab", "Tab", "Tab", "ctrl+i"]),
+    ("A card read", ["Right", "Return", ".1", "Tab", "Tab", "Tab", "Escape", "space", "Escape"]),
+    ("The settings", ["ctrl+comma", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Down", "Tab", "Escape"]),
+    ("The palette and the help", ["ctrl+k", "=side", "Down", "Down", "Escape", "F1", "Tab", "Escape"]),
+    ("The guide", ["ctrl+1", "to:Guide", "Return", ".2", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Escape"]),
+]
+NEW = [
+    ("The first start", [".2", "Tab", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return",
+                         "Tab", "to:Later", "Return", ".2", "Tab", "Tab", "Tab"]),
+    ("An empty builder", ["Right", "slash", "=dragon", "Return", "Escape"]),
+]
+
+
+def to(ear, name, most=60):
+    """Tab until what is said begins with `name`, and only that said."""
+    for _ in range(most):
+        said = ear.does("Tab")
+        if any(k == "says" and w.startswith(name) for k, w in said):
+            return said
+    return [("says", f"(never come to by Tab in {most})")]
+
+
+def main():
+    which, kept = sys.argv[1], pathlib.Path(sys.argv[2])
+    ear = Ear(kept.parent) if (kept.parent / "env").exists() else Ear(pathlib.Path(os.environ["EAR_SAYS"]).parent)
+    model = None
+    if which == "seeded":
+        model = subprocess.Popen(["python3", str(pathlib.Path(__file__).parent / "answers.py"), "18765"])
+    lines = ["(as it opens) " + " | ".join(w for k, w in ear.new(3.0, 30.0) if k == "says")]
+    try:
+        for title, steps in SEEDED if which == "seeded" else NEW:
+            lines += ["", f"## {title}"]
+            for step in steps:
+                said = to(ear, step[3:]) if step.startswith("to:") else ear.does(step)
+                words = " | ".join(w for k, w in said if k == "says")
+                lines.append(f"{step:14} {words or '(nothing)'}")
+                kept.write_text("\n".join(lines) + "\n")
+    finally:
+        if model:
+            model.kill()
+
+
+if __name__ == "__main__":
+    main()
