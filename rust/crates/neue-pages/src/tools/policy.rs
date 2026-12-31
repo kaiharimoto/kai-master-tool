@@ -21,6 +21,7 @@ use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
+use neue_core::ai::report::book::reader_guide_tool;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
@@ -654,6 +655,9 @@ impl Host {
         // taints what is written after it.
         let read = if outside || taint::reads_outside(name) {
             Some(Read::Outside(taint::source(name, &j.input)))
+        } else if name == "reader_guide" && given(&j.input, "action") == Some(reader_guide_tool::RESTORE) {
+            // Nobody knows any more who wrote what a chapter was, nor what they had read.
+            Some(Read::Outside("an earlier version of a chapter, whoever wrote it".to_string()))
         } else if REPORTS.contains(&name) {
             Some(Read::Reports)
         } else {

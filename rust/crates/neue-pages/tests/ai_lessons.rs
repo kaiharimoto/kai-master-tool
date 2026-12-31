@@ -325,6 +325,13 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
         let (mut w, made) = begun(&[(path, &was)], "study");
         answers(&mut w, &made, 1);
         put(&w, path, &book(&[chapter("Plan", "Hold one."), chapter("Fears", "The rain."), chapter("Ends", "Dark.")]));
+        // What each chapter was meanwhile, as the tool keeps it.
+        let version = |id: &str, at: i64, says: &str| {
+            format!(r#""{id}@{at}":{{"chapter":"{id}","at":{at},"text":{}}}"#, chapter(id, says))
+        };
+        let versions =
+            [version("Plan", 5, "Hold none."), version("Fears", 5, "The wind."), version("Fears", 9, "The hail.")];
+        put(&w, "chapters/d.json", &format!(r#"{{"version":1,"kept":{{{}}}}}"#, versions.join(",")));
         common::ai::show(&mut w, common::ai::long(1));
         w.settled();
         assert!(w.says("New: Ends"), "{:?}", w.said());
@@ -346,6 +353,8 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
             "{now}"
         );
         assert!(w.mentions("changed since, and left as the guide has it now."), "{:?}", w.said());
+        let past = get(&w, "chapters/d.json").expect("the versions");
+        assert!(past.contains("Hold none.") && past.contains("The wind.") && !past.contains("The hail."), "{past}");
     }
 }
 

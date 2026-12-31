@@ -69,6 +69,9 @@ pub fn numbers_refusal(written: &[String]) -> String {
     )
 }
 
+/// The words by which a line says that its number is a deck's share of the field: a chance to win against that deck is none.
+const SHARES: [&str; 5] = ["share", "field", "room", "meta", "web"];
+
 /// Why each number of a write is refused, beside what is asked of it: where it was looked for, and what was found there. The same words with
 /// the same number pass in one conversation and not in another, and whoever wrote them could not tell why. Not Kotlin's.
 fn looked_for(unsourced: &[(String, Claimed)], proofs: &Proofs) -> String {
@@ -78,7 +81,7 @@ fn looked_for(unsourced: &[(String, Claimed)], proofs: &Proofs) -> String {
         let named = proofs.field.iter().find(|(name, _)| names(text, name));
         let why = match named {
             Some((name, share)) if (c.value * 100.0 - share).abs() < 10.0 => {
-                format!("in your web {name} has a share of {share:.0}, in percent")
+                format!("in your web {name} has a share of {share:.0}, in percent, which stands in a line that says it is its share")
             }
             _ if numbers::found(c, &heard) => {
                 "it was read here or stands in the notes, and nothing worked it out: work it out, or say in the line whose it is, (per \u{2026})".to_string()
@@ -110,15 +113,15 @@ fn names(text: &str, deck: &str) -> bool {
             .any(|(at, _)| edge(text[..at].chars().next_back()) && edge(text[at + deck.len()..].chars().next()))
 }
 
-/// The web's shares, for the facts. They are said without a sign of a percentage: one of them stands behind a line that names its deck, and
-/// behind no other number that happens to be the same.
+/// The web's shares, for the facts. They are said without a sign of a percentage: one of them stands behind a line that names its deck
+/// and says it is its share, and behind no other number that happens to be the same.
 fn field_words(field: &[(String, f64)]) -> String {
     let each: Vec<String> = field.iter().map(|(name, share)| format!("{name} {share:.0}")).collect();
     if each.is_empty() {
         return String::new();
     }
     format!(
-        "\nThe field, each deck's share of your web in percent, for a line that names the deck: {}.\n",
+        "\nThe field, each deck's share of your web in percent, for a line that names the deck and says it is its share: {}.\n",
         each.join("; ")
     )
 }
@@ -275,9 +278,10 @@ fn number_problem(
     let mut unsourced: Vec<(String, Claimed)> = Vec::new();
     for text in number_texts(sent) {
         let one = std::slice::from_ref(&text);
-        // A deck's share stands behind a line that names the deck, as a percentage alone.
+        // A deck's share stands behind a line that names the deck and says it is a share, as a percentage alone.
+        let of_the_web = |name: &str| names(&text, name) && SHARES.iter().any(|word| names(&text, word));
         let shares: Vec<f64> =
-            proofs.field.iter().filter(|(name, _)| names(&text, name)).map(|(_, share)| share / 100.0).collect();
+            proofs.field.iter().filter(|(name, _)| of_the_web(name)).map(|(_, share)| share / 100.0).collect();
         for c in evidence::unsourced(one, &all, proofs.calculated, &heard) {
             if !(c.written.contains('%') && numbers::found(&c, &shares)) {
                 unsourced.push((text.clone(), c));
