@@ -186,6 +186,9 @@
   is not settled by `analyze_deck`, though it prints it.
 - **LATER 68** on `rust-work/r67c`: yes at `3669c102b3`. The three answers of `swarm-keep` that differ are its own and are to be written.
 - **B1458** on `rust-work/r72a-decks`: yes at `6df38011d1`, its test run with the mend and without. B1459 is reviewer A's.
+- **`rust-work/r67b-apps`**: yes to B950 (`bd44604966`), B1454 (`b1c7da61dc`) and LATER 37 (`8654347469`). The first's test needs the words of
+  IMPROVEMENTS 107, which waits: two tests of `neue-operator/tests/operate.rs` hold the old words, and a guest of the Lounge may be called "Host"
+  beside a host with no name and no mark.
 - **Waits**: LATER 69 (`488bd58839`): an entry that the person said yes to can be reworded by Ai and still stands as their word, and one long word in
-  katakana is enough to be their words. Then r67b-apps up to `158ce63304` (IMPROVEMENTS 107, B950, B1454, LATER 37), and B1460.
+  katakana is enough to be their words. IMPROVEMENTS 107 as above. B1460, when it comes.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
