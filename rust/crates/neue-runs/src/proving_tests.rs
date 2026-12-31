@@ -825,3 +825,56 @@ fn what_a_run_has_no_room_for_waits_and_the_head_says_why() {
     assert!(!review(&room).iter().any(|w| w.state == KEPT), "{:?}", review(&room));
     assert_eq!(review(&room).iter().filter(|w| w.pending()).map(|w| w.added.len()).collect::<Vec<_>>(), [6, 1]);
 }
+
+/// A night's: what the person takes out by any Undo makes room for nothing else of that swarm, whatever it writes until morning. Another swarm's work is
+/// another's.
+#[test]
+fn an_undo_of_the_persons_makes_no_room_for_others() {
+    let mut room = room();
+    let long: Vec<String> = (0..30).map(|n| format!("Line {n} of it.")).collect();
+    let cards = vec![card(1, "Made-up Harbour", &long.join("\n")), card(2, "Made-up Moth", "Banish 1 card.")];
+    let cards = Arc::new(CardIndex::build(cards));
+    room.host.app.builder.cards = cards.clone();
+    let lines: Vec<String> = long.iter().map(|line| format!("Made-up Harbour: \u{201c}{line}\u{201d}")).collect();
+    let some = |of: std::ops::Range<usize>| lines[of].iter().map(String::as_str).collect::<Vec<_>>();
+    let inside = |room: &Room| {
+        let all = review(room);
+        all.iter().filter(|w| proven_alone::proved(w)).map(|w| w.added.len()).sum::<usize>()
+    };
+    writes(&room, "s", &some(0..12));
+    room.until("twelve", |room| {
+        on_show(room);
+        (inside(room) == 12).then_some(())
+    });
+    writes(&room, "s", &some(12..24));
+    room.until("twenty", |room| {
+        on_show(room);
+        (inside(room) == 20 && trays(room).open().len() == 1).then_some(())
+    });
+    // By the Undo in the chat's review, of the first write alone.
+    Engine::undo(&*room.runs, "s", 1).expect("taken back");
+    room.ticks(20);
+    assert_eq!((inside(&room), trays(&room).open().len()), (8, 1));
+    writes(&room, "s", &some(24..27));
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == 2).then_some(())
+    });
+    let mut room = room.cut();
+    opens(&mut room, 3);
+    room.host.app.builder.cards = cards;
+    let outside = room.runs.crews().reviews().outside();
+    for of in ["s", "r"] {
+        outside.mark_here(of);
+        outside.taint(of, "t1", &["web_fetch a page".to_string()]).expect("kept");
+    }
+    room.ticks(20);
+    assert_eq!((inside(&room), trays(&room).open().len()), (8, 2));
+    writes(&room, "r", &some(27..30));
+    room.until("the other's", |room| {
+        on_show(room);
+        let all = room.runs.crews().reviews().of("r");
+        all.iter().any(|w| proven_alone::proved(w) && w.added.len() == 3).then_some(())
+    });
+    assert_eq!(inside(&room), 8);
+}
