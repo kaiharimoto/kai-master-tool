@@ -97,7 +97,8 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
         include_bytes!("answers/webp/lossless-alpha.webp"),
         include_bytes!("answers/webp/moves.webp"),
     ];
-    let good: Vec<Vec<u8>> = good.into_iter().chain(webp.map(<[u8]>::to_vec)).chain([detailed()]).chain(drawn()).collect();
+    let good: Vec<Vec<u8>> =
+        good.into_iter().chain(webp.map(<[u8]>::to_vec)).chain([detailed()]).chain(drawn()).collect();
     for n in 0..hurt::cases(1_200) {
         let file = checked(hurt::bytes(&mut dice, &good[n % good.len()]));
         if let Some(image) = soon("a picture", || faces::pixels(&file)) {
