@@ -16,7 +16,8 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 - **Yes given, one point each, by reading**: 126 `e27eeee8c8`, 127 `30ddab1497`, 129 `6689d237e4`, 130 `ef52dd3ad8` and `b84534efec`, 132 `7ac7d98beb`,
   133 `67a5fc8c32`; and B1452, `dc9b48d358` with `a7c344a767`.
 - **The joined tree, `rust-work/r710a-sync`: yes at `2d7d7731d6`**, 31 December. Read where it touches files, syncs, phones, money, the
-  network or what Ai may do; of the foil and the long tests of a night, looked over only. The kept answers and pictures that go on top are not read.
+  network or what Ai may do; of the foil and the long tests of a night, looked over only. The kept answers, `0d213d2ea3`,
+  were read for one thing, whether anybody is told more than they should be: nobody is. The numbers of the search and the pictures are not read.
 - **Run at `34172bf646`** (`2d7d7731d6` changes one file of tests more, and was not run): the tests of `neue-core`, `neue-foil`, `neue-kit`,
   `neue-guest`, `neue-operator`, `neue-ai`, `neue-runs`, `neue-net`, `neue-store`, and `neue-pages` but its `*_shots`. `crews_law` is green. **Red, and
   meant until the kept answers are written**: `builder_asked`, `frame`, `lab`, `tools`, `world_desk`, and the `*_asked` of prep, present, shootout, siding
