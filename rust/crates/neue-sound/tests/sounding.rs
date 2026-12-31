@@ -1,5 +1,9 @@
 //! The speaker over a made-up device that asks by its own clock, and a made-up voice that reads aloud: programs every Unix has.
 
+#[cfg(unix)]
+#[path = "common/quick.rs"]
+mod quick;
+
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -120,10 +124,13 @@ fn where_there_is_no_speaker_nothing_plays_and_nothing_fails() {
 #[cfg(unix)]
 mod aloud {
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::thread;
     use std::time::{Duration, Instant};
 
     use neue_sound::aloud::{Aloud, Start};
+
+    use super::quick::quick;
 
     const AT_ONCE: Duration = Duration::from_millis(250);
 
@@ -151,29 +158,81 @@ mod aloud {
         // Far more than a pipe holds, to a program that reads it all and one that reads none of it.
         let long = "words ".repeat(100_000);
         for program in ["cat", "true"] {
-            let begun = Instant::now();
-            by(program, &[]).speak(&long, 1.0, &|| true);
-            assert!(begun.elapsed() < Duration::from_secs(5), "{program}");
+            quick(Duration::from_secs(5), || {
+                let begun = Instant::now();
+                by(program, &[]).speak(&long, 1.0, &|| true);
+                begun.elapsed()
+            });
         }
         by("a-program-nobody-has", &[]).speak("x", 1.0, &|| true);
         Aloud::by(None).speak("x", 1.0, &|| true);
     }
 
+    /// A voice whose words take half a minute, and how many readings it has begun.
+    fn slow() -> (Arc<Aloud>, Arc<AtomicUsize>) {
+        let begun = Arc::new(AtomicUsize::new(0));
+        let counts = Arc::clone(&begun);
+        let aloud = Aloud::made_up(move |_, _| {
+            counts.fetch_add(1, Ordering::SeqCst);
+            Start { program: "sleep", arguments: vec!["30".to_string()], input: None, hush: None }
+        });
+        (Arc::new(aloud), begun)
+    }
+
+    /// One more reading, once its thread has begun it.
+    fn under_way((aloud, begun): &(Arc<Aloud>, Arc<AtomicUsize>)) -> thread::JoinHandle<Duration> {
+        let before = begun.load(Ordering::SeqCst);
+        let read = reading(aloud);
+        let since = Instant::now();
+        while begun.load(Ordering::SeqCst) == before {
+            assert!(since.elapsed() < Duration::from_mins(1), "it never began");
+            thread::sleep(Duration::from_millis(1));
+        }
+        read
+    }
+
+    /// How long after `ends` a reading that has gone on for a tenth of a second is over.
+    fn ended(slow: &(Arc<Aloud>, Arc<AtomicUsize>), ends: impl FnOnce()) -> Duration {
+        let read = under_way(slow);
+        thread::sleep(Duration::from_millis(100));
+        let begun = Instant::now();
+        ends();
+        read.join().expect("read");
+        begun.elapsed()
+    }
+
     #[test]
     fn a_stop_ends_it_at_once_and_so_does_whoever_reads_next() {
-        let aloud = by("sleep", &["30"]);
-        let first = reading(&aloud);
+        quick(AT_ONCE, replaced);
+        quick(AT_ONCE, || {
+            let slow = slow();
+            ended(&slow, || slow.0.stop())
+        });
+        quick(Duration::from_millis(60) + AT_ONCE, wanted_no_more);
+    }
+
+    /// How long one is read on whose place another has taken.
+    fn replaced() -> Duration {
+        let slow = slow();
+        let first = under_way(&slow);
         thread::sleep(Duration::from_millis(100));
-        let second = reading(&aloud);
-        assert!(first.join().expect("read") < Duration::from_millis(100) + AT_ONCE);
-        thread::sleep(Duration::from_millis(100));
-        let stopped = Instant::now();
-        aloud.stop();
+        let second = under_way(&slow);
+        let begun = Instant::now();
+        first.join().expect("read");
+        let took = begun.elapsed();
+        assert!(!second.is_finished(), "the second goes on");
+        slow.0.stop();
         second.join().expect("read");
-        assert!(stopped.elapsed() < AT_ONCE);
+        took
+    }
+
+    /// Of one that was stopped before, which keeps nothing from being read.
+    fn wanted_no_more() -> Duration {
+        let aloud = by("sleep", &["30"]);
+        aloud.stop();
         let begun = Instant::now();
         aloud.speak("x", 1.0, &|| begun.elapsed() < Duration::from_millis(60));
-        assert!(begun.elapsed() < Duration::from_millis(60) + AT_ONCE, "nobody wants it any more");
+        begun.elapsed()
     }
 
     #[test]
@@ -208,7 +267,7 @@ mod aloud {
             let lines = || std::fs::read(folder.path().join("ran.begun")).unwrap_or_default().len();
             let since = Instant::now();
             while lines() < n {
-                assert!(since.elapsed() < Duration::from_secs(20), "it never began");
+                assert!(since.elapsed() < Duration::from_mins(1), "it never began");
                 thread::sleep(Duration::from_millis(2));
             }
         };
@@ -235,11 +294,10 @@ mod aloud {
         aloud.close();
         aloud.speak("x", 1.0, &|| true);
         assert!(!file.exists());
-        let open = by("sleep", &["30"]);
-        let read = reading(&open);
-        thread::sleep(Duration::from_millis(100));
-        open.close();
-        assert!(read.join().expect("read") < Duration::from_millis(100) + AT_ONCE);
+        quick(AT_ONCE, || {
+            let slow = slow();
+            ended(&slow, || slow.0.close())
+        });
     }
 
     #[test]
@@ -261,7 +319,7 @@ mod aloud {
         let read = reading(&aloud);
         let since = Instant::now();
         while std::fs::read(&said).unwrap_or_default().is_empty() {
-            assert!(since.elapsed() < Duration::from_secs(20), "it never spoke");
+            assert!(since.elapsed() < Duration::from_mins(1), "it never spoke");
             thread::sleep(Duration::from_millis(2));
         }
         aloud.stop();

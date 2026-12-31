@@ -21,7 +21,7 @@ use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::{last_resort, memory, versions};
+use crate::{ends, last_resort, memory, versions};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -249,7 +249,7 @@ fn panicked(info: &PanicHookInfo<'_>) {
         standing.copy();
     }
     // As Kotlin's handler ends the process: nothing unwinds through the window system's own frames.
-    std::process::exit(1);
+    ends::now(1);
 }
 
 #[cfg(test)]

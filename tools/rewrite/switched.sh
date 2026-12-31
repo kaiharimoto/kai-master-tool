@@ -214,5 +214,7 @@ cat > fixtures/SWITCHED <<'E'
 The Rust app writes what is kept in this folder (CLAUDE.md, "The kept answers"). While this file is here, the Kotlin app's own
 tests of these files stand aside, so that a release of it made in need is not red for what Rust has written since.
 E
+# A release asks for the jobs that are left (tools/release/must-pass.json).
+python3 -I tools/release/passed-try.py --write
 git add -A
 echo 'switched: the Rust app is held by its own kept answers. Look at `git status`, then check it as the head of this script says, and then true-words.sh.'

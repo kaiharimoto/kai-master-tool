@@ -1,7 +1,7 @@
 # Privacy: what the app does
 
-Written on 23 December 2026 from the code, and watched running; the network read and watched again on 25 December. It covers the
-Kotlin app (desktop 1.3.6, and what 1.3.7 changes) and the Rust app that takes its place. "The person" is whoever uses the app. The page people
+Written on 23 December 2026 from the code, and watched running; the network read and watched again on 25 December, and once more on 28 and 29 December
+for the Kotlin app. It covers that app (desktop 1.3.8) and the Rust app that takes its place. "The person" is whoever uses the app. The page people
 read is [site/privacy.html](../../site/privacy.html).
 
 **In short.** The developer runs no server and receives nothing. There are no accounts, adverts, analytics or automatic
@@ -26,7 +26,7 @@ works all the same, with what it has.
 
 **The Kotlin app up to 1.3.6 asks a fifth**: every card's large picture, about 2 GB, from the first minute, before the setup's question about it
 is answered. 1.3.6 was watched doing it. From 1.3.7 it waits for a yes, as the Rust app does. That was watched on 25 December at the commit 1.3.7 is made
-from, run from its source: in a new folder, and in one where 1.3.6 had begun and the setup was still unanswered, no large picture was asked for. **Whoever
+from, run from its source: in a new folder, and in one where 1.3.6 had begun and the setup was still unanswered, no large picture was asked for; 1.3.7's and 1.3.8's own packages, watched on 28 and 29 December, ask the same four and nothing else. **Whoever
 pressed *Later* in 1.3.6 and never said yes is not asked again**: 1.3.7 goes on fetching, and Settings turns it off. The Rust app in the old one's place did the same with both folders.
 
 `tools/release/network-watch.py` is that closed network. `rust-release.yml` runs it on the Linux package before anything is published, and stops if the
@@ -45,6 +45,7 @@ app, with nobody's yes, asks for anything but these four or says anything of the
 | Ai watching a video | YouTube, for the title; Google Gemini | The person's ask, with their key | The video's address | |
 | Speech on a computer | Hugging Face (`huggingface.co`, `*.hf.co`), once | *Download*, in the setup or where speech is turned on | Which of four models. The sound never leaves | |
 | Speech on Android | The phone's own speech service | The microphone pressed | The sound, perhaps to the maker of that service | |
+| Words read aloud | The computer's own voice, which asks nobody; on Android the phone's own voice service | Talking with Ai, or *Say the moves aloud* at the duel table, off until then | The words read, perhaps to the maker of that service: an answer of Ai's, or from 1.3.8 the other player's moves | Settings |
 | Studying a course | The course's site, and DuelingBook for a replay linked there, in a browser of the app's on the person's computer | The address given and *Begin*. That browser talks to its own maker too, as any browser does | What a visitor sends, under the person's login | *Stop* |
 | Sync | The folder, WebDAV server or Google Drive the person chose | The place chosen; from then on by itself while the app is open, every ten to twenty seconds on Drive | Decks, webs, Prep, settings, Ai's notes and conversations, own pictures. **Not encrypted by the app**: whoever can open that place can read them | Settings: Sync off |
 | A duel on one network | The other player's device, and no server | A table opened or joined | The moves, and what that seat may see. Not encrypted | Leave the table |
@@ -73,8 +74,7 @@ the synced copy or any request. Backups and the diagnostics file name the folder
 - **Backups** stay on the device. They hold Ai's conversations and are not encrypted, so one is not for sharing.
 - **The diagnostics file** is made and sent by hand. It has the log, crashes and how long Ai's runs took, with no words of
   a conversation. A deck's name can be in the log.
-- **Android's own backup** copies the Kotlin app's storage to the person's Google account when they have that on. The keys
-  file goes too, and cannot be opened elsewhere. The Rust app turns this off.
+- **Android's own backup** takes nothing of either app: the Kotlin app has turned it off since 1.5.11.
 - **Removing the app** on a computer leaves its folder. Delete it by hand.
 
 ## The public page
@@ -88,7 +88,8 @@ page of 1 October stood, which was wrong on uninstalling, on Yugipedia and on Go
 Waiting for kai:
 
 1. The only contact is a public issue. A private address is needed (K13).
-2. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
+2. A word more in the line on the phone's own speech service: "if you speak to the app **or have it read to you** on Android; it may send the sound **or the words** to its maker".
+3. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
 
 **Said since the first of these went up** (25 December, on kai's word): what the app asks for by itself "[doesn't] include your name or your deck lists, but YGOPRODeck can tell which
 cards you looked at". It is so in 1.3.6 and in 1.3.7: the card list, small pictures by their card's number and one at a time, two public lists of Yugipedia's and GitHub's

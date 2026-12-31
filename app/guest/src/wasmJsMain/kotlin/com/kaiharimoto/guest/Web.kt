@@ -136,6 +136,7 @@ fun holdTableKeys(on: Boolean): Unit = js(
     if (!window.__loungeKeys) {
         window.__loungeKeys = true;
         window.addEventListener('keydown', (e) => {
+            window.__loungeAgain = e.repeat;
             if (!window.__loungeOn) return;
             const k = e.key;
             if ((e.altKey && (k === 'ArrowLeft' || k === 'ArrowRight')) || k === 'F1' || ((e.ctrlKey || e.metaKey) && (k === 'l' || k === 'L'))) e.preventDefault();
@@ -146,6 +147,9 @@ fun holdTableKeys(on: Boolean): Unit = js(
     window.__loungeOn = on;
 }"""
 )
+
+/** Whether the key that went down last was down already, held: heard before the page hears of the key ([holdTableKeys]). */
+fun keyAgain(): Boolean = js("window.__loungeAgain === true")
 
 /** The browser's keys go to what the page draws, and no longer to a field of its own that is gone. */
 fun pageHasKeys(): Unit = js(

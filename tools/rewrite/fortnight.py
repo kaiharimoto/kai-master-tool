@@ -698,6 +698,8 @@ class Play:
                     # list is one thing, and the newer's.
                     if any(mine[-1].rstrip().split(b"\n")[-1].removeprefix(b"- ") not in now[path] for mine in by.values()):
                         self.fault(f"{path} lacks what one of {' and '.join(by)} wrote last")
+                elif is_note(path) and len(by) > 1 and all(mine[-1].rstrip().split(b"\n")[-1].removeprefix(b"- ") in now[path] for mine in by.values()):
+                    pass  # Made one of all of them, though one wrote its last words under no dash.
                 elif not any(holds(path, now[path], held) for held in want):
                     self.fault(f"{path} is not as {' or '.join(by)} wrote it last")
         self.ever = set(now)

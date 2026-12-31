@@ -181,6 +181,12 @@ impl Talks {
         self.0.read(&name(id))
     }
 
+    /// `saves.has(id)`: whether something said in the conversation is still on its way to the disk, so that its file is not the last of it.
+    #[must_use]
+    pub fn saving(&self, id: &str) -> bool {
+        held(&self.0.saves).has(&id.to_string())
+    }
+
     /// `summaries()`: every kept conversation as the history lists it, the newest first. A file is read once, and again only
     /// when it is another length than it was, or was written since.
     #[must_use]
@@ -303,7 +309,7 @@ impl Kept {
     fn remove(&self, id: &str) {
         let _ = self.root.remove_file(&format!("{FOLDER}/{}", name(id)));
         held(&self.listed).retain(|(n, _, _)| *n != name(id));
-        for file in self.root.files(&format!("ai/images/{}", ai_memory::safe_id(id))).unwrap_or_default() {
+        for file in self.root.files_and_halves(&format!("ai/images/{}", ai_memory::safe_id(id))).unwrap_or_default() {
             let _ = self.root.remove_file(&file);
         }
     }
@@ -425,6 +431,18 @@ mod tests {
         assert_ne!(said("8"), kept);
         said("1e400");
         assert!(talks.unkept().is_some());
+    }
+
+    #[test]
+    fn one_on_its_way_to_the_disk_is_told_from_one_that_is_there() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let talks = Talks::new(folder.root().clone());
+        // As while a disk is slow: put, and its writer not come to it yet.
+        held(&talks.0.saves).put("t".into(), Some(AiSession::new("t")));
+        assert!(talks.saving("t") && !talks.saving("another"));
+        talks.0.write_all();
+        assert!(!talks.saving("t"));
+        assert!(folder.root().read("ai/sessions/t.json").is_ok());
     }
 
     #[test]

@@ -12,6 +12,8 @@ use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, LocalItem, SyncError};
 use neue_profile::DataRoot;
 
+use super::stores::held_text;
+
 /// Where it is kept.
 const FILE: &str = "sync/seen.json";
 
@@ -46,11 +48,15 @@ pub(crate) struct SeenTimes {
 }
 
 impl SeenTimes {
-    /// As it was last kept; empty where it does not read, and each thing is seen anew.
-    pub fn read(root: &DataRoot, clock: Clock) -> Self {
-        let text = root.read(FILE).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+    /// As it was last kept; empty where there is none or it says nothing, and each thing is seen anew.
+    ///
+    /// # Errors
+    ///
+    /// It is held by another program. Taken for none, a setting changed here long ago would pass for one changed just now (B1424).
+    pub fn read(root: &DataRoot, clock: Clock) -> Result<Self, SyncError> {
+        let text = held_text(root, FILE).map_err(SyncError::Said)?;
         let kept = text.and_then(|text| sync::decode::<Map<String, Seen>>(&text).ok()).unwrap_or_default();
-        Self { root: root.clone(), clock, map: kept.0.into_iter().collect(), dirty: false }
+        Ok(Self { root: root.clone(), clock, map: kept.0.into_iter().collect(), dirty: false })
     }
 
     /// `at(path, hash)`: when `path` was first seen holding `hash`, which is now when it is new.

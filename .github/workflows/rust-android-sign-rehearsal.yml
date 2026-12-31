@@ -3,6 +3,7 @@ name: Rust release's signing, rehearsed
 # The `sign` job of `rust-release.yml` as `docs/release/rust-release-sign.patch` makes it, with a throwaway key made in the run, on the
 # Rust app's own APK, and then on emulators, over the app people have today (docs/release/android-key.md). It runs the same script
 # as the release will (`tools/android/sign-release.sh`). It releases nothing, reads no secret and keeps no key.
+# To be run again whenever another Kotlin APK is the released one: it takes that one by itself.
 on:
   push:
     branches: [release-prep/security]

@@ -44,6 +44,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
+import com.kaiharimoto.mastertool.core.ai.swarm.Rests
 import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.data.PoolCheck
@@ -1081,7 +1082,7 @@ private fun SwarmRows(ai: AiState) {
         value = withContext(Dispatchers.IO) {
             swarm.campaigns.all().map { c ->
                 val v = swarm.campaigns.view(c.id)
-                Triple(c, v, ForReview.words(v.state, ForReview.held(swarm.draftsOf(c.id))))
+                Triple(c, v, Rests.page(v.state, ForReview.held(swarm.draftsOf(c.id)), swarm.campaigns.log(c.id)))
             }.filter { it.second.state != Campaign.STOPPED }
         }
     }

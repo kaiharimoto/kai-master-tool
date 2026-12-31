@@ -340,13 +340,7 @@ fn more_like_these_goes_by_the_cards_of_that_group_alone() {
         w.hands.app.builder.likeness = None;
         w.right_click(&named(SQUARE, group));
         w.click("menu:group-row:like");
-        for _ in 0..200 {
-            if w.hands.app.builder.likeness.is_some() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            w.settled();
-        }
+        w.until("cards like them", |w| w.hands.app.builder.likeness.is_some());
         let like = w.hands.app.builder.likeness.clone().expect("cards like them");
         assert_eq!(like.label, format!("Like {}", group.name));
         let state = &w.hands.app.builder;

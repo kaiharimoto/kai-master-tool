@@ -50,7 +50,12 @@ pub(super) struct Context {
 
 /// Whether the connection in use is a command-line app's, which keeps its own history and compacts it itself.
 pub(super) fn owns(app: &App) -> bool {
-    let provider = app.settings().ai.connection().and_then(|c| providers::by_id(Some(&c.provider)));
+    app.settings().ai.connection().is_some_and(runs_as_cli)
+}
+
+/// `runsAsCli(connection)`: whether it is one of those.
+pub(super) fn runs_as_cli(connection: &neue_core::stored::generated::AiConnection) -> bool {
+    let provider = providers::by_id(Some(&connection.provider));
     provider.is_some_and(|p| matches!(p.wire, Wire::ClaudeCli | Wire::CodexCli))
 }
 

@@ -40,6 +40,9 @@ pub mod lent;
 pub mod log;
 pub mod panics;
 pub mod pool;
+#[cfg(test)]
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 pub mod reader;
 pub mod seed;
 pub mod session_end;
@@ -590,12 +593,14 @@ impl Host {
 
     /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
     /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
-    /// screen, and a take's video being made, which a phone gone to sleep would stop.
+    /// screen, a duel with another device (`tableHoldsTheScreen`), and a take's video being made, which a phone gone to sleep
+    /// would stop.
     pub fn keeps_screen_on(&self) -> bool {
         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
         let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
         let renders = present::takes::renders(&self.app);
-        self.companion.is_none() && (shows || rests || renders)
+        let duels = self.app.held::<Duels>().is_some_and(Duels::holds_the_screen);
+        self.companion.is_none() && (shows || rests || renders || duels)
     }
 
     /// The pointer over the window.
@@ -848,6 +853,18 @@ impl Host {
     pub fn tells(&mut self, on: bool) {
         (self.read, self.heard_whole) = (on, false);
         self.invalidate();
+    }
+
+    /// The name of the field the caret is in, on the page as it stands: two of one dialog are told apart by it.
+    pub fn field_name(&mut self) -> Option<String> {
+        self.lay_out()?;
+        self.laid.as_ref()?.placed.caret_name()
+    }
+
+    /// Whether what was just pressed, by its name, is the field that has the keys: its soft keyboard is asked for again where it is not up.
+    /// Ai's message, the setup of Ai and a dialog keep the keys as their keyboard is put away, and nothing changes as they are pressed (B1447).
+    pub fn pressed_its_field(&mut self, pressed: &str) -> bool {
+        self.field_name().is_some_and(|name| name == pressed)
     }
 
     /// The page for a screen reader, when one listens and it was not told of this one yet.
@@ -1853,10 +1870,13 @@ impl Host {
         if outcome.save {
             // One the person asked for is answered each time.
             self.told.0 = false;
-            // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
-            self.save_at = None;
-            neue_pages::library::save_away(&mut self.app, true);
-            self.hears();
+            // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing, and is owed still
+            // while a backup is put back.
+            if !neue_pages::library::waits_for_a_backup(&mut self.app) {
+                self.save_at = None;
+                neue_pages::library::save_away(&mut self.app, true);
+                self.hears();
+            }
         }
     }
 

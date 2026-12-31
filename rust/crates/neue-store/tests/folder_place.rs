@@ -29,13 +29,13 @@ fn a_file_is_written_whole_and_read_back() {
     place.delete("devices/rs-1.json").expect("nothing to delete");
     assert!(names(dir.path()).is_empty(), "looking makes nothing");
     let root = dir.path().join("NeueMasterTool");
-    // What a sync cut off left, longer than what comes.
+    // What a sync cut off left, longer than what comes: it may be another device's, at it now, and is passed by.
     fs::create_dir_all(root.join("devices")).expect("made");
     fs::write(root.join("devices/.rs-1.json.tmp"), "half of a longer one").expect("left");
     place.write("devices/rs-1.json", b"one").expect("written");
     place.write("devices/rs-1.json", b"two").expect("written over");
     assert_eq!(place.read("devices/rs-1.json").expect("read"), Some(b"two".to_vec()));
-    assert_eq!(names(&root.join("devices")), ["rs-1.json"], "nothing is left beside it");
+    assert_eq!(names(&root.join("devices")), [".rs-1.json.tmp", "rs-1.json"], "nothing of its own is left beside it");
     for other in [".hidden", "half.tmp", "b.json"] {
         fs::write(root.join("devices").join(other), "x").expect("written");
     }
@@ -76,9 +76,18 @@ fn what_is_written_ahead_is_nobodys_until_it_is_put_in_its_place() {
     left(0, ".x.ahead.tmp");
     left(1, ".y.ahead.tmp");
     left(1, ".z.tmp");
+    // As the apps before called one, today's and an old one's; and another program's.
+    let hash = "0123456789abcdef".repeat(4);
+    left(0, ".rs-1.json.tmp");
+    left(1, ".rs-2.json.tmp");
+    left(1, &format!(".{hash}.tmp"));
+    left(1, ".syncthing.rs-1.json.tmp");
     assert_eq!(place.list("blobs").expect("listed"), ["0", "1", "2", "3", "4", "5"]);
     drop(place);
-    assert_eq!(names(&blobs), [".x.ahead.tmp", ".z.tmp", "0", "1", "2", "3", "4", "5"]);
+    assert_eq!(
+        names(&blobs),
+        [".rs-1.json.tmp", ".syncthing.rs-1.json.tmp", ".x.ahead.tmp", ".z.tmp", "0", "1", "2", "3", "4", "5"]
+    );
     // A folder that is gone is not made again.
     let gone = dir.path().join("gone");
     FolderPlace::new(&gone).ahead(vec![named(1)]);
@@ -156,4 +165,25 @@ fn a_link_leads_nowhere() {
     place.write("blobs/a", b"ours").expect("written");
     assert_eq!(place.read("blobs/a").expect("read"), Some(b"ours".to_vec()));
     assert_eq!(fs::read(theirs.path().join("secret.json")).expect("theirs"), b"secret");
+}
+
+/// Two devices at the same content in one folder, at one moment, as when both keep the same copy of a deck: neither is told that its
+/// file could not be saved, and it is there whole (seen on day 5's walk).
+#[test]
+fn two_devices_put_the_same_file_at_once() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let bytes = vec![7_u8; 100_000];
+    std::thread::scope(|scope| {
+        for _ in 0..3 {
+            scope.spawn(|| {
+                let place = FolderPlace::new(folder.path());
+                for n in 0..60 {
+                    place.write(&format!("blobs/{n}"), &bytes).expect("saved");
+                    assert_eq!(place.read(&format!("blobs/{n}")).expect("read").as_ref(), Some(&bytes));
+                }
+            });
+        }
+    });
+    let left = std::fs::read_dir(folder.path().join("NeueMasterTool/blobs")).expect("there").count();
+    assert_eq!(left, 60, "nothing half-written is left");
 }

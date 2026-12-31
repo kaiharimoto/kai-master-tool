@@ -3,24 +3,62 @@
 //!
 //!     cargo run -p neue-android --example stand_in -- <folder> <width> <height> <density>
 //!
-//! `at down|move|up <x> <y>`, `key <name>`, `ctrl <name>`, `type <words>`, `back`, `home`, `front`, `held lying|upright`,
-//! `letters <how large>`, `keyboard <pixels it stands high>`, `wait <ms>`, `picture <file>`, `say`: what stands on the page. Its folder is read and written as the phone's is. Killed, it
+//! `at down|move|up <x> <y>`, `key <name>`, `ctrl <name>`, `type <words>`, `typed`, `back`, `home`, `front`, `held lying|upright`,
+//! `letters <how large>`, `keyboard <pixels it stands high>`, `wait <ms>`, `picture <file>`, `say`: what stands on the page, and
+//! `lends <folder>`: the folder chosen for sync, `words`: what of it a reader of the screen is told, as `uiautomator` has it on a phone. Its folder is read and written as the phone's is. Killed, it
 //! writes nothing more, as an app Android ends does not.
+//!
+//! With `NEUE_TAKES_OVER=<version>` it is the app itself put over the Kotlin one: the folder is what Android gives an app, with the
+//! Kotlin app's `files` and `databases` in it, made up, and is taken over as the switch does. Then it syncs with a folder too, and with
+//! `NEUE_ASKS_GITHUB` it asks after a newer version of itself (`tools/release/update-on-android.py`): `leave yes|no` is whether Android
+//! would take one from it, and `handed` the file it handed over, once.
 
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_android::{keys, named};
 use neue_core::layout::form_factor::ScreenOrientation;
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_net::releases;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::menus::Ask;
+use neue_pages::shell::App;
+use neue_pages::{backups, installers, sync, updates};
 use neue_profile::DataRoot;
+use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 use skia_safe::{Data, EncodedImageFormat, Image, Surface, surfaces};
+
+/// A sync's one place, a folder: Android's own way to one is the system's to lend.
+struct AFolder;
+
+impl sync::Ways for AFolder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        Path::new(folder).file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("Not here.".into())
+    }
+    fn drive(&self) -> Option<sync::Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody came back."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
 
 struct Phone {
     host: Host,
@@ -31,6 +69,10 @@ struct Phone {
     in_sight: bool,
     /// Whether it is held lying down, which it follows while it is let (`ScreenOrientation::Auto`).
     lying: bool,
+    /// Whether an update of its own would be taken, the one that waits until the app is in sight, and the one it handed over.
+    leave: bool,
+    waits: Option<String>,
+    handed: Option<String>,
 }
 
 impl Phone {
@@ -63,6 +105,11 @@ impl Phone {
             for ask in self.host.take_asked() {
                 eprintln!("asked: {ask:?}");
             }
+            for ask in self.host.take_window_asks() {
+                if let Ask::OpenInstaller(name) = ask {
+                    self.hands_over(&name);
+                }
+            }
             if self.host.take_redraw() && self.in_sight {
                 self.host.lay_out();
                 self.host.paint(self.surface.canvas());
@@ -74,6 +121,25 @@ impl Phone {
             }
             let wait = next.map_or(long, |at| at.saturating_duration_since(now));
             std::thread::sleep(wait.min(until - now).min(Duration::from_millis(8)));
+        }
+    }
+
+    /// As the activity does (`NeueActivity.install`).
+    fn hands_over(&mut self, name: &str) {
+        self.host.before_the_installer();
+        self.waits = Some(name.to_string());
+        self.opens_page();
+    }
+
+    /// The page Android would open, once the app is in sight.
+    fn opens_page(&mut self) {
+        let Some(name) = self.waits.take_if(|_| self.in_sight) else { return };
+        if self.leave {
+            let place = self.host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
+            self.handed = place.map(|place| place.display().to_string());
+        } else {
+            updates::asks_leave(&mut self.host.app);
+            self.host.invalidate();
         }
     }
 
@@ -111,6 +177,7 @@ impl Phone {
         if seen {
             self.host.set_focused(true);
             self.host.invalidate();
+            self.opens_page();
         }
     }
 
@@ -131,6 +198,22 @@ impl Phone {
             named::addable(&self.host),
             boxes.join(" "),
         )
+    }
+
+    /// What a reader of the screen is told of the page: a thing an entry, its kind, where it stands, and its words. What a list does not
+    /// show now is not among it, as `uiautomator` leaves it out.
+    fn words(&self) -> String {
+        let (wide, tall) = (f64::from(self.size.0), f64::from(self.size.1));
+        let told = self.host.tell();
+        let things = told.nodes.iter().filter_map(|(_, node)| {
+            let words = [node.label(), node.value()].into_iter().flatten().find(|words| !words.is_empty())?;
+            let at = node.bounds()?;
+            let (l, t, r, b) = (at.x0.max(0.0), at.y0.max(0.0), at.x1.min(wide), at.y1.min(tall));
+            let words = words.replace(['\n', '\u{1e}', '\u{1f}'], " ");
+            let off = if node.is_disabled() { "off" } else { "" };
+            (r > l && b > t).then(|| format!("{:?}{off}\u{1f}{l:.0},{t:.0},{r:.0},{b:.0}\u{1f}{words}", node.role()))
+        });
+        things.collect::<Vec<_>>().join("\u{1e}")
     }
 
     fn does(&mut self, line: &str) -> Result<String, String> {
@@ -154,6 +237,11 @@ impl Phone {
             }
             "type" => _ = self.host.dispatch(Input::Typed(rest)),
             "back" => return Ok(self.goes_back()),
+            "typed" => {
+                // The soft keyboard put away by its own key, with whatever is open left as it is.
+                self.host.shell.let_go_of_field(&mut self.host.app);
+                self.host.invalidate();
+            }
             "home" => self.sight(false),
             "front" => self.sight(true),
             "held" => self.lying = rest == "lying",
@@ -171,6 +259,16 @@ impl Phone {
                 std::fs::write(rest, data.as_bytes()).map_err(|why| why.to_string())?;
             }
             "say" => return Ok(self.says()),
+            "words" => {
+                // Back in sight a moment ago, nothing is laid out until its next frame.
+                if self.in_sight {
+                    self.host.lay_out();
+                }
+                return Ok(self.words());
+            }
+            "leave" => self.leave = rest == "yes",
+            "handed" => return Ok(self.handed.take().unwrap_or_else(|| "nothing".to_string())),
+            "lends" => sync::folder_chosen(&mut self.host.app, rest),
             "met" => {
                 return Ok(self.host.shell.take_chosen().map_or_else(|| "nothing".to_string(), |name| name.clone()));
             }
@@ -181,12 +279,28 @@ impl Phone {
     }
 }
 
+/// A newer version asked after and fetched by the app's own road, as the shell of the phone's has it.
+fn asks_github(app: &mut App) {
+    updates::fetched_by(app, Arc::new(|| releases::newest().map_err(|why| releases::said(&why))));
+    let fetch = |url: &str, from, on_piece: installers::OnPiece<'_>| {
+        releases::installer(url, from, on_piece).map_err(|why| releases::said(&why))
+    };
+    updates::installers_by(app, Arc::new(fetch));
+    updates::check(app, false);
+}
+
 fn main() -> Result<(), String> {
     let given: Vec<String> = std::env::args().skip(1).collect();
     let [folder, width, height, density] = &given[..] else { return Err("folder, width, height, density".into()) };
     let number = |text: &String| text.parse::<f32>().map_err(|why| format!("{text}: {why}"));
     let folder = PathBuf::from(folder);
-    let root = DataRoot::open_at(&folder).map_err(|why| why.to_string())?;
+    let version = std::env::var("NEUE_TAKES_OVER").ok();
+    let opened = if version.is_some() { DataRoot::open_taken_apk_at(&folder) } else { DataRoot::open_at(&folder) };
+    let root = opened.map_err(|why| why.to_string())?;
+    let began = match &version {
+        Some(version) => neue_store::start::begin(&root, version).map_err(|why| why.to_string())?,
+        None => neue_store::start::Began::AsEver,
+    };
     let scene = folder.with_file_name("scene");
     if scene.is_dir() {
         seed::seed(&root, &scene, 1_797_893_759_000)?;
@@ -204,10 +318,29 @@ fn main() -> Result<(), String> {
         }
     }
     let secrets = Secrets::new(root.clone(), None);
+    if let Some(version) = version {
+        host.app.version = version;
+        backups::began(&mut host.app, &began);
+        host.restarted(&root);
+        sync::reached_by(&mut host.app, Arc::new(AFolder), secrets.clone());
+        if std::env::var_os("NEUE_ASKS_GITHUB").is_some() {
+            asks_github(&mut host.app);
+        }
+    }
     neue_runs::talk::answers(&mut host.app, root, secrets, &neue_runs::Place::desk());
     let surface = surfaces::raster_n32_premul((1, 1)).ok_or("a surface")?;
-    let mut phone =
-        Phone { host, surface, size: (1, 1), density: number(density)?, frames: 0, in_sight: true, lying: false };
+    let mut phone = Phone {
+        host,
+        surface,
+        size: (1, 1),
+        density: number(density)?,
+        frames: 0,
+        in_sight: true,
+        lying: false,
+        leave: false,
+        waits: None,
+        handed: None,
+    };
     phone.stands((number(width)? as u32, number(height)? as u32))?;
     phone.host.set_focused(true);
     phone.runs(Duration::from_millis(500));

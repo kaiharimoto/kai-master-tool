@@ -6,6 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.swarm.keep.UnitJob
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.neue.ai.heldTo
 import com.kaiharimoto.neue.ai.sleepView
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.UnreadableFile
@@ -34,6 +38,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
+import com.kaiharimoto.mastertool.core.ai.swarm.Rests
 import com.kaiharimoto.mastertool.core.ai.swarm.Steer
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
@@ -166,11 +171,6 @@ class Swarms(private val h: NeueHolders) {
         return all
     }
 
-    private fun append(e: JournalEntry) {
-        synchronized(fileLock) { SwarmFiles.append(file(SwarmPaths.journal(e.campaign)), KeepJournal.line(e)) }
-        revision++
-    }
-
     /** [e] numbered after the journal as it is now and added to it, under one lock: no two entries share a number. */
     private fun journalNow(campaign: String, e: JournalEntry): JournalEntry = synchronized(fileLock) {
         val entry = e.copy(n = KeepJournal.next(journal(campaign)), at = System.currentTimeMillis())
@@ -200,7 +200,7 @@ class Swarms(private val h: NeueHolders) {
                 handLooks.begins()
                 try {
                     if (on() && judgeHandOnce() > 0) {
-                        delay(WaitFor.RETRY_MS)
+                        delay(if (noCards()) CARDS_MS else WaitFor.RETRY_MS)
                         continue
                     }
                 } catch (t: Throwable) {
@@ -219,6 +219,9 @@ class Swarms(private val h: NeueHolders) {
 
     /** The moments another hand could fall into: a test holds them open ([moment]). */
     internal enum class Moment {
+        /** A unit is in its campaign's log as begun, and has no crew yet. */
+        UNIT_STARTS,
+
         /** The last look of the loop over waiting drafts found none, and it has not ended. */
         HAND_LOOP_ENDS,
 
@@ -230,6 +233,12 @@ class Swarms(private val h: NeueHolders) {
 
         /** No campaign was seen to run, and the computer is still held awake. */
         NONE_RUNS,
+
+        /** A Keep has been decided, and is about to land. */
+        KEEP_LANDS,
+
+        /** A Keep's entries are in the playbook, and its lines are about to be checked there. */
+        KEEP_SAVED,
     }
 
     /** A test's seam: called in each [Moment]. */
@@ -352,6 +361,8 @@ class Swarms(private val h: NeueHolders) {
          * started by hand, which routes as any crew's worker.
          */
         campaignPin: String? = null,
+        /** The crews' [com.kaiharimoto.neue.ai.crew.Crews.stops] as the unit was begun. */
+        since: Int = ai.crews.stops.get(),
     ): UnitResult {
         val at = System.currentTimeMillis()
         // A unit whose draft is already settled never runs again over it (the on-path review: a unit queued again after a
@@ -378,9 +389,11 @@ class Swarms(private val h: NeueHolders) {
         var state: TaskState? = null
         var failure = ""
         var task = ""
+        var missed = false
         try {
             // A unit's conversation is made here by code: begun on this desk before anything can spawn (the review of G2, C).
             withContext(Dispatchers.IO) { crews.reviews.begunHere(conversation) }
+            moment(Moment.UNIT_STARTS)
             crews.begin(conversation, unitProfile(deck))
             // No write claim: a unit's writes are its own draft's (a file of its own), so units on one deck never wait on each
             // other; the playbook is claimed only by the Keep, briefly, as it writes.
@@ -390,6 +403,9 @@ class Swarms(private val h: NeueHolders) {
             )
             task = s.task ?: return UnitResult(unit.draft, null, "${CampaignDecisions.COULD_NOT_START}: ${s.refused ?: "no reason given"}.", Usage(), false, conversation, "", on)
             began(conversation, task)
+            // Ai was turned off as it started, and no crew of its was there yet to be stopped: it is now, though Ai is on again (B1407).
+            missed = crews.stops.get() != since
+            if (missed) crews.of(conversation).cancel(listOf(task))
             val v = try {
                 crews.of(conversation).wait(listOf(task), all = true, timeoutMs = UNIT_WAIT, waiter = CrewEntry.ROOT).singleOrNull()
             } catch (c: CancellationException) {
@@ -425,7 +441,7 @@ class Swarms(private val h: NeueHolders) {
             unit.freeze()
             units.remove(conversation)
         }
-        val cutOff = crews.wasCutOff(conversation) || CampaignDecisions.cutOff(failure)
+        val cutOff = crews.wasCutOff(conversation) || missed || CampaignDecisions.cutOff(failure)
         val snap = crews.of(conversation).snapshot()
         val worked = CrewClock.worked(crews.of(conversation).entries.value, System.currentTimeMillis(), live = true)
         crews.forgetCrew(conversation)
@@ -434,7 +450,7 @@ class Swarms(private val h: NeueHolders) {
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
     fun unitProfile(deck: String): RunProfile = RunProfile.preset(RunProfile.OVERNIGHT, deck = deck).copy(
-        name = "heavy-swarm",
+        name = RunProfile.CAMPAIGN,
         scope = listOf("deck:$deck"),
         asks = RunProfile.ASSUME,
         resume = false,
@@ -457,8 +473,13 @@ class Swarms(private val h: NeueHolders) {
     suspend fun judge(campaign: String, id: String): String = judging.withLock {
         val d = draft(campaign, id) ?: return@withLock "No draft $id."
         if (d.state in DraftState.SETTLED) return@withLock "Draft $id is already ${d.state}."
-        if (d.deck in gone) return@withLock "The deck was deleted: nothing is kept for it.".also { saveDraft(d.copy(state = DraftState.UNDONE)) }
+        if (d.deck in gone) return@withLock deckGone(d)
         withContext(Dispatchers.Main) { judgeNow(d) }
+    }
+
+    private fun deckGone(d: Draft): String {
+        saveDraft(d.copy(state = DraftState.UNDONE))
+        return "The deck was deleted: nothing is kept for it."
     }
 
     /** Whether Heavy Swarm may act now: its switch and Ai's, read at every step (the X.1 review). */
@@ -499,10 +520,17 @@ class Swarms(private val h: NeueHolders) {
         }
     }
 
+    /** Whether the app has not read its cards yet: nothing is judged by them then, or a right siding is refused for good. */
+    internal fun noCards(): Boolean = h.builder.index.size == 0
+
+    /** [d] waits until the cards are read, and is judged at the next look after that. */
+    private fun waitsForCards(d: Draft, decided: JournalEntry? = d.decided): String = waits(d, DraftState.WAITING, NO_CARDS, waitFor = "", decided)
+
     /** Whether [d], waiting, may be judged again now (the X.1–X.3 review): only once what it waited on has changed. */
     internal suspend fun readyAgain(d: Draft): Boolean {
+        if (noCards()) return false
         val busy = ai.crews.board.holders().values.any { cs -> cs.any { it.write && it.resource == "playbook:${d.deck}" } }
-        return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck), reviewing = reviewing(d.campaign))
+        return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck))
     }
 
     private fun settledState(outcome: JournalOutcome): String = when (outcome) {
@@ -512,9 +540,6 @@ class Swarms(private val h: NeueHolders) {
         JournalOutcome.HELD -> DraftState.HELD
         JournalOutcome.WAITING -> DraftState.WAITING
     }
-
-    /** Whether [campaign] waits for the person's review ([ForReview]). A unit started by hand is of no campaign. */
-    internal fun reviewing(campaign: String): Boolean = !campaign.startsWith(HAND) && ForReview.full(ForReview.held(draftsOf(campaign)))
 
     private fun settledAlready(d: Draft, e: JournalEntry): String {
         saveDraft(d.copy(state = settledState(e.outcome), entry = e.n, decided = null, waitFor = ""))
@@ -552,7 +577,8 @@ class Swarms(private val h: NeueHolders) {
         }
     }
 
-    private suspend fun judgeNow(d: Draft): String {
+    private suspend fun judgeNow(whole: Draft): String {
+        var d = whole
         if (!on()) return "Heavy Swarm is off: the draft waits."
         // Files are read off the frame thread (the X.4 review); only the stores' writes come back to it.
         // One that is there and does not read says nothing of what was decided: nothing is judged on it (B465).
@@ -583,8 +609,17 @@ class Swarms(private val h: NeueHolders) {
             settle(d, DraftState.HELD, entryOf(d, JournalOutcome.HELD).copy(reasons = listOf(CAMPAIGN_UNREADABLE)))
             return "Held for you: its campaign's file could not be read."
         }
+        if (noCards()) return waitsForCards(d)
         val ctx = withContext(Dispatchers.IO) { gateContext(d, stored) } ?: return waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
-        val gates = KeepGates.judge(d, ctx)
+        var gates = KeepGates.judge(d, ctx)
+        // The entries that fail alone are refused alone (B1394), and the rest judged again; a draft already decided on stays whole.
+        while (gates.isNotEmpty() && d.decided == null) {
+            val (refused, rest) = KeepGates.apart(d, gates) ?: break
+            refuseApart(refused, gates)
+            saveDraft(rest)
+            d = rest
+            gates = KeepGates.judge(d, ctx)
+        }
         val base = entryOf(d, JournalOutcome.REFUSED)
         if (gates.isNotEmpty()) {
             settle(d, DraftState.REFUSED, base.copy(by = DecidedBy(gate = gates.first().gate), reasons = gates.map { it.toString().take(300) }.take(6)))
@@ -601,10 +636,10 @@ class Swarms(private val h: NeueHolders) {
             settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, reasons = listOf("${cls.words} is paused by your checks: held for you")))
             return "Held for you: its class is paused."
         }
-        if (withContext(Dispatchers.IO) { reviewing(d.campaign) }) return waits(d, DraftState.AWAITING_KEEPER, ForReview.WAITS, WaitFor.REVIEW)
         val brief = KeeperBrief.of(
             d, unitBriefOf(d), candidates,
-            related = rel, cards = cards, precedents = prior, omitted = Conflicts.omitted(d, stored),
+            related = rel, cards = cards, precedents = prior,
+            deck = deckOf(d.deck)?.let { UnitJob.list(it) { id -> h.builder.index.byId(id)?.name } }.orEmpty(), omitted = Conflicts.omitted(d, stored),
         )
         // The keeper's failover order (§9): a keeper whose provider fails is passed over for the next; when none answers the
         // draft waits for the advisor — never held, which would be a decision it did not make. Two advisors for an
@@ -682,6 +717,10 @@ class Swarms(private val h: NeueHolders) {
             return false
         }
         val survivors = drafts.filter { d ->
+            if (noCards()) {
+                waitsForCards(d)
+                return@filter false
+            }
             val ctx = gateContext(d, stored) ?: run {
                 waits(d, DraftState.WAITING, "the deck's brain could not be read whole, so the gates cannot run: the draft waits")
                 return@filter false
@@ -693,10 +732,6 @@ class Swarms(private val h: NeueHolders) {
         if (!on()) return false
         if (survivors.size <= 1) {
             survivors.forEach { judgeNow(it) }
-            return false
-        }
-        if (reviewing(campaign)) {
-            survivors.forEach { waits(it, DraftState.AWAITING_KEEPER, ForReview.WAITS, WaitFor.REVIEW) }
             return false
         }
         val labelled = ThreeWay.labelled(survivors, survivors.first().at)
@@ -747,7 +782,9 @@ class Swarms(private val h: NeueHolders) {
         if (!on()) return waits(d, DraftState.WAITING, "Heavy Swarm is off: the Keep lands when it is on again", WaitFor.READ, decided)
         if (ai.exams.sitsOn(d.deck)) return waits(d, DraftState.WAITING, "the deck's exam is sitting: the Keep waits until it ends", WaitFor.SITTING, decided)
         val checked = d.after.any { it.kind in CHECKED_KINDS }
+        if (checked && noCards()) return waitsForCards(d, decided)
         if (checked && h.mapper.running != null) return waits(d, DraftState.WAITING, "the engine is busy, so the check at Keep cannot run: the Keep waits", WaitFor.ENGINE, decided)
+        moment(Moment.KEEP_LANDS)
         val holder = "swarm-keep/${d.campaign}/${d.id}"
         val crews = ai.crews
         crews.jobsAlive += holder
@@ -758,6 +795,8 @@ class Swarms(private val h: NeueHolders) {
             return withContext(NonCancellable) {
                 // The switch read again with the claim held: a Keep never lands after Heavy Swarm was turned off.
                 if (!on()) return@withContext waits(d, DraftState.WAITING, "Heavy Swarm is off: the Keep lands when it is on again", WaitFor.READ, decided)
+                // And the deck: deleted while the advisor was asked, its playbook is never made again.
+                if (d.deck in gone) return@withContext deckGone(d)
                 if (recovered != null) recoverHeld(d.copy(decided = null, waitFor = ""), decided, recovered)
                 else keepHeld(d.copy(decided = null, waitFor = ""), decided)
             }
@@ -816,7 +855,7 @@ class Swarms(private val h: NeueHolders) {
                 saveDraft(d.copy(state = DraftState.HELD, decided = null))
                 return false
             }
-            val back = KeepApply.undo(now, undo0.map { c -> c.copy(after = now.entry(c.id)?.let(DraftCodec::encode) ?: c.after) }).getOrElse { err ->
+            val back = KeepApply.undo(now, KeepApply.checkedSince(now, undo0)).getOrElse { err ->
                 journalNow(d.campaign, decided.copy(outcome = JournalOutcome.HELD, by = DecidedBy(gate = KeepGates.G10), reasons = listOf("$why, and it could not be taken back out cleanly: ${err.message}"), undo = undo0, items = items, reverses = null, agrees = null))
                 saveDraft(d.copy(state = DraftState.HELD))
                 return false
@@ -825,6 +864,7 @@ class Swarms(private val h: NeueHolders) {
             return true
         }
         if (lines.isNotEmpty()) {
+            moment(Moment.KEEP_SAVED)
             val refused = lines.chunked(LineCheck.MOST).mapNotNull { chunk -> learn.check(d.deck, chunk).takeIf { it.isError || AiLearn.DECK_MOVED in it.content }?.let { it.summary.ifBlank { it.content } } }
             val after = ai.playbookStored(d.deck)
             val unproven = lines.filter { id -> after?.entry(id)?.checked != true }
@@ -840,11 +880,22 @@ class Swarms(private val h: NeueHolders) {
                 return "Refused: the check at Keep did not prove ${unproven.joinToString()}."
             }
         }
-        val now = ai.playbookStored(d.deck)
-        val undo = undo0.map { c -> c.copy(after = now?.entry(c.id)?.let(DraftCodec::encode) ?: c.after) }
-        val e = entry(undo)
+        val e = entry(KeepApply.checkedSince(ai.playbookStored(d.deck), undo0))
         settle(d, DraftState.KEPT, e)
         return if (e.reverses != null) "Kept." else "Kept by the advisor: ${ids.joinToString()}."
+    }
+
+    /**
+     * The refused part of a draft written and journalled before the rest goes on without it (B1394): the app closing in between
+     * finds the draft whole again, and what it then sets apart under the same name is this one, never a second.
+     */
+    private fun refuseApart(refused: Draft, gates: List<KeepGates.Refusal>) {
+        val named = generateSequence(1) { it + 1 }.map { n -> refused.copy(id = if (n == 1) refused.id else "${refused.id}-$n") }
+            .first { d -> draft(d.campaign, d.id)?.let { it.ops == d.ops } ?: true }
+        saveDraft(named.copy(state = DraftState.REFUSED))
+        val said = KeepJournal.settledBy(journal(named.campaign), named)
+        if (said != null) saveDraft(named.copy(state = DraftState.REFUSED, entry = said.n))
+        else settle(named, DraftState.REFUSED, entryOf(named, JournalOutcome.REFUSED).copy(by = DecidedBy(gate = gates.first().gate), reasons = gates.map { it.toString().take(300) }.take(6)))
     }
 
     private fun settle(d: Draft, state: String, e: JournalEntry) {
@@ -861,11 +912,13 @@ class Swarms(private val h: NeueHolders) {
     /**
      * What the gates read (§5.3): the store as kept, and the deck's brain whole as Sleep reads it — its marks, archive, ledger
      * and checks, each view's states computed (G5). Null when the brain cannot be read: the gates fail closed and the draft
-     * waits.
+     * waits. Whoever asks has seen that there are cards ([noCards]).
      */
     private suspend fun gateContext(d: Draft, stored: Playbook): KeepGates.Context? {
         val courses = runCatching { ai.courses.courses().filter { it.deckId == d.deck } }.getOrDefault(emptyList())
         val (brain, reread) = ai.sleepView(d.deck) ?: return null
+        val deck = deckOf(d.deck)
+        val index = h.builder.index
         return KeepGates.Context(
             stored = stored,
             heldOut = { ref ->
@@ -880,8 +933,13 @@ class Swarms(private val h: NeueHolders) {
             seminars = { id -> SeminarCodec.read(ai.files.read(SeminarPaths.path(d.deck, id))) },
             brain = brain,
             reread = reread,
+            matchups = heldTo(deck, listOfNotNull(d.against.takeIf { it.isNotBlank() }?.let { deckOf(it) }), index),
         )
     }
+
+    /** [id] as kept: the builder's while it is open there, else the library's. */
+    private suspend fun deckOf(id: String): Deck? =
+        if (id == h.builder.deckId) h.builder.deck else h.deps.deckRepository.byId(id)?.entry?.deck
 
     /**
      * This desk's connections as the pick weighs them (§9): in the campaign's keeper order when it has one, then the panel's
@@ -898,7 +956,11 @@ class Swarms(private val h: NeueHolders) {
         return (ordered + rest).distinctBy { it.id }.map { KeeperPick.Candidate(it.id, it.provider, it.model) }
     }
 
-    private fun unitBriefOf(d: Draft): String = "Study the deck's lines for its playbook (a study-line unit)."
+    /** The job [d]'s unit had, in the app's words, its opponent by its deck's name (B1392). */
+    private suspend fun unitBriefOf(d: Draft): String {
+        val them = d.against.takeIf { it.isNotBlank() }?.let { h.deps.deckRepository.byId(it)?.entry?.name }.orEmpty()
+        return UnitJob.words(d.unitKind, OneLine.of(them).take(80))
+    }
 
     private fun related(d: Draft, stored: Playbook): List<Play> {
         val cards = d.after.flatMap { it.allCards }.map { it.lowercase() }.toSet()
@@ -1001,7 +1063,7 @@ class Swarms(private val h: NeueHolders) {
                 spend = campaigns.today(c),
                 counts = KeepJournal.counts(all).mapKeys { it.key.word },
                 targets = campaigns.targets(c),
-                review = ForReview.words(v.state, ForReview.held(ds)),
+                review = Rests.page(v.state, ForReview.held(ds), campaigns.log(c.id)),
             )
             card.copy(print = SwarmFeed.print(card))
         }
@@ -1079,15 +1141,17 @@ class Swarms(private val h: NeueHolders) {
     /**
      * The person reverses entry [n] of [campaign] to [to] (keep or undo), from [device] with [why] (`X.md` §5.7). A reversed
      * Keep takes the undo back if the store allows and flags what was built on it; a reversed Undo or Hold runs the gates on
-     * today's stores before it applies — the person's word never lifts G1–G5. Its outcome in words.
+     * today's stores before it applies — the person's word never lifts G1–G5. Its outcome in words. [law] is asked once it is
+     * its turn, for one who may not decide everything the person may: why not, in words.
      */
-    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false, print: String? = null): String = judging.withLock {
+    suspend fun reverse(campaign: String, n: Int, to: JournalOutcome, device: String, why: String, sampled: Boolean = false, print: String? = null, law: suspend () -> String? = { null }): String = judging.withLock {
         // A phone's signature is checked under the lock (the X.4 review): a decision that moved since — a Keep at the desk,
         // another phone — is refused, never applied on top of what the phone showed.
         if (print != null) {
             val row = withContext(Dispatchers.IO) { rowOf(campaign, n) } ?: return@withLock "No entry $n."
             if (row.print != print) return@withLock STALE
         }
+        law()?.let { return@withLock it }
         withContext(Dispatchers.Main) { reverseNow(campaign, n, to, device, why, sampled) }
     }
 
@@ -1169,6 +1233,7 @@ class Swarms(private val h: NeueHolders) {
         if (KeepApply.stillIn(stored, standing.undo) || KeepApply.stillIn(stored, KeepJournal.lastUndo(journal(campaign), d.id))) {
             return "Not kept: its entries are still in the playbook from before. Undo them there first."
         }
+        if (noCards()) return "Not kept: the app is still reading its cards, so the gates cannot run. Try again in a moment."
         val ctx = gateContext(d, stored) ?: return "Not kept: the deck's brain could not be read whole, so the gates cannot run."
         val gates = KeepGates.judge(d, ctx)
         if (gates.isNotEmpty()) return "Not kept: ${gates.first()} still refuses it, and your word does not lift a gate."
@@ -1194,7 +1259,7 @@ class Swarms(private val h: NeueHolders) {
     fun agree(campaign: String, n: Int, device: String = DecidedBy.DESK, sampled: Boolean = false) {
         val all = journal(campaign)
         val e = all.firstOrNull { it.n == n } ?: return
-        append(KeepJournal.agreement(all, e, device, System.currentTimeMillis(), sampled))
+        journalNow(campaign, KeepJournal.agreement(all, e, device, System.currentTimeMillis(), sampled))
     }
 
     companion object {
@@ -1203,6 +1268,12 @@ class Swarms(private val h: NeueHolders) {
 
         /** The start of a hand campaign's id: a unit started at the desk by hand, with a log and no campaign file. */
         const val HAND = "desk-"
+
+        /** Why a draft waits while the app has not read its cards. */
+        const val NO_CARDS = "the app is still reading its cards: the draft waits"
+
+        /** How soon the hand's drafts are looked at again while there are no cards. */
+        private const val CARDS_MS = 2_000L
 
         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
 

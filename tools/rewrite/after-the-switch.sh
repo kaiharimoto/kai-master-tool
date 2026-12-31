@@ -130,7 +130,18 @@ edit(wiring,
 # Kotlin's walk of its APK goes with it, and the test that every walk refuses a person's phone asks the others.
 edit(f"{crates}/neue-android/tests/walks.rs",
      ('    let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));\n', '    let walk = at("rust/crates/neue-android/walk.sh");\n'),
-     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 15]", "[(&str, Vec<&str>); 14]"))
+     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 18]", "[(&str, Vec<&str>); 16]"),
+     # Day 6 of the week is over, and is walked no more. Its tools stay beside switch-folder.py, which presses and reads by them.
+     ('    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));\n', ""),
+     ('        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),\n', ""),
+     ('        ("tools/rewrite/day_six.py", "phone.front()\\n        phone.wait(25)"),\n', ""))
+# It presses and reads by day_six.py, which stands beside it then.
+edit("tools/release/update-on-android.py", ('sys.path.insert(0, f"{ROOT}/tools/rewrite")\n', ""))
+# What is said of a deck that could not be read was Kotlin's sentence: it stays one.
+edit(wiring,
+     ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
+     ('    assert!(kotlin.contains(&format!("const val UNREAD = \\"{words}\\"")), "{words}");\n',
+      '    assert!(words.len() > 20 && words.ends_with(\'.\'), "a sentence: {words}");\n'))
 # A take's words were held to Kotlin's own beside the test's: they stay as the test has them.
 edit(wiring,
      ('    // Kotlin\'s own sentences, and nowhere the name of an error\'s class.\n    let kotlin = include_str!(\n        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"\n    );\n',
@@ -206,7 +217,7 @@ edit(f"{APK}/build.gradle.kts",
 
 gone(*[f"{flows}/{name}.yml" for name in (
     "release-neue", "release", "build-app", "android-smoke", "class-archive", "memory-soak", "shots",
-    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts", "rust-week-boxes")])
+    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts", "rust-week-boxes", "rust-day-six")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
      "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh",
@@ -233,7 +244,7 @@ WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.p
 LIBRARY = {"year.py", "two_years.py", "fortnight.py"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
-    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "maven.sh", "maven-files.tsv", "slow.sh") else "walk" if name in WALKS else "soak" if name in LIBRARY else None
+    to = "release" if name.startswith("switch-") or name in ("day_six.py", "ffmpeg-linux.sh", "gradle-again.sh", "maven.sh", "maven-files.tsv", "slow.sh") else "walk" if name in WALKS else "soak" if name in LIBRARY else None
     if to:
         move(file, f"tools/{to}/{name}")
         PATHS.append((file, f"tools/{to}/{name}"))
@@ -311,12 +322,12 @@ edit(cuts,
      ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: The folder Kotlin writes, with one of every store in it\n", "      - name: The folder Kotlin wrote last, with one of every store in it\n"),
      ('          mkdir -p "$WORK"\n          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$WORK/kotlin"\n',
       '          mkdir -p "$WORK/kotlin"\n          tar -xzf fixtures/whole/home.tar.gz -C "$WORK/kotlin"\n'),
-     ("(B1239, B1264 to B1267), in both apps.\n", "(B1239, B1264 to B1267).\n"),
+     ("B1264 to B1267, B1285, B1328), in both apps.\n", "B1264 to B1267, B1285, B1328).\n"),
      ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: What is cut, built as the runner's own user\n        run: |\n"
       "          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \\\n            tools/rewrite/fortnight.sh \"$PWD/../batch-built\" --build\n",
       "      - name: What is cut, built as the runner's own user\n        run: cd rust && cargo test -p neue-pages --lib --no-run --locked\n"),
      ('sudo -E env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT "PATH=$PATH" "HOME=$HOME" \\\n', 'sudo -E env "PATH=$PATH" "HOME=$HOME" \\\n'),
-     (' --built "$PWD/../batch-built" --most 300', " --most 300"))
+     (' --built "$PWD/../batch-built" --scenes', " --scenes"))
 batch = "tools/walk/power-cut-batch.sh"
 cut(batch, "for name in ANDROID_HOME", 'python3 "$root/tools/rewrite/power_cut_batch.py"',
     """mkdir "$at/kotlin"; tar -xzf "$root/fixtures/whole/home.tar.gz" -C "$at/kotlin"
@@ -412,5 +423,7 @@ if left:
 P
 (cd rust && cargo fmt --all)
 echo "The Kotlin app is out of the tree, whole (after-the-switch.sh)." >> fixtures/SWITCHED
+# A release asks for the jobs that are left (tools/release/must-pass.json).
+python3 -I tools/release/passed-try.py --write
 git add -A
 echo 'after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.'
