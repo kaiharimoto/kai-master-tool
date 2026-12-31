@@ -19,6 +19,17 @@ kai reads only the other page.
 
 **First, always**: kai's words, the time, and the file from *Save the file* (its log and a crash's place). Nobody asks kai for the data folder, a deck or a backup.
 
+## From 1.90.2 to 1.90.3, where kai has begun
+
+| kai has got to | Again with 1.90.3 |
+| --- | --- |
+| Line 6, or not begun | Nothing: the new link and the new number from the start |
+| Line 7 or 8, the files | Lines 7 and 8 from the new link, and the two 1.90.2 files out of `Neue week`. The old Neue's file from line 9 stays |
+| Boxes 10 to 14, half way | The same; then box 16, which takes both folders away, and 10 to 15 from the start. The program is so never unpacked over the older one |
+| Line 15: both files given to us | Lines 7 and 8 only. **The two files stand**, so long as `git diff --stat fc173d07f9 <1.90.3's commit> -- rust/crates/neue-store rust/crates/neue-core/src/stored rust/crates/neue-profile` shows nothing. Where it shows something, box 16 and 10 to 15 again |
+| Lines 17 to 21 | Nothing. After more than a day, or a change of decks, 18, 20 and 21 once more |
+| Day 1: 1.90.2 is on the PC | Close Neue, open the new `.msi` over it, and day 1's lines 3 to 7. Nothing is removed first. No copy is made and nobody says "This is the new Neue" again; a backup "Before 1.90.3 (from 1.90.2)" is |
+
 ## The two files, before day 1
 
 `neue-check.txt`, by its last lines:
