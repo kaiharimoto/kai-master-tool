@@ -306,6 +306,7 @@ pub fn relevant(book: &Playbook, at: &Position, budget: i32, by: Option<&ByState
 /// `PlaybookSearch.render(p, compact)`: one entry in words, whole, or `compact` at the table.
 #[must_use]
 pub fn render(p: &Play, compact: bool) -> String {
+    let p = &p.on_lines();
     // A run proves the steps and the board; what is written beside them is somebody's word all the same.
     let ran = p.kind == Kind::Line && p.checked();
     let going = if p.going == Going::Either { String::new() } else { format!(" (going {})", p.going.word()) };
@@ -393,6 +394,7 @@ pub fn render(p: &Play, compact: bool) -> String {
 /// `PlaybookSearch.line(p)`: one entry in a line, for lists.
 #[must_use]
 pub fn line(p: &Play) -> String {
+    let p = &p.on_lines();
     let going = if p.going == Going::Either { String::new() } else { format!(", going {}", p.going.word()) };
     let gist = [&p.choice, &p.end_board].into_iter().find(|t| !kotlin::is_blank(t)).unwrap_or(&p.body);
     let gist = cut(&gist.replace('\n', " "), 140);

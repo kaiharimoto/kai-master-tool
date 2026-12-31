@@ -10,6 +10,7 @@ use crate::ai::evidence::evidence;
 use crate::ai::evidence::ledger::{Proven, Status};
 use crate::ai::playbook::playbook::{Confidence, Kind, Play, Playbook, line_print};
 use crate::ai::report::session_report;
+use crate::ai::web::one_line;
 use crate::ai::{distinct, fnv, take};
 use crate::kotlin::{self, regex::Regex};
 
@@ -145,7 +146,7 @@ pub fn of(book: &Playbook, known: &Known<'_>) -> Vec<BrainItem> {
             id,
             layer: PLAYBOOK,
             kind: p.kind.word().to_string(),
-            title: p.title.clone(),
+            title: one_line::joined(&p.title),
             cards: p.all_cards(),
             state,
             why,
