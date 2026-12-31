@@ -420,9 +420,9 @@ fn a_cover_lies_over_the_table_until_its_next_player_takes_it_off() {
         }
         assert_eq!(t.entries(), before, "nothing was played under it");
         if screen.0.touch() {
-            t.tap("duel:cover")
+            t.tap("duel:cover");
         } else {
-            t.window.click("duel:cover")
+            t.window.click("duel:cover");
         }
         t.still();
         let seat = (t.duel().covered, t.bottom(), t.has_card(theirs[0]));
