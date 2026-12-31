@@ -463,6 +463,32 @@ fn what_was_held_as_the_table_turned_is_nobodys_afterwards() {
     }
 }
 
+/// The same with the press held right through, and let go of over the next player's table.
+#[test]
+fn a_press_held_through_the_cover_plays_nothing_after_it() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let (from, to) = (t.card(t.hand(0)[0]), t.at_zone(0, ZoneKind::Spell, 2));
+        let before = t.entries();
+        if screen.0.touch() {
+            t.window.hands.finger(1, FingerPhase::Down, from);
+            t.window.hands.finger(1, FingerPhase::Moved, to);
+        } else {
+            t.lift(from, to);
+        }
+        t.key("tab");
+        t.key("enter");
+        assert!(!t.duel().covered);
+        if screen.0.touch() {
+            t.window.hands.finger(1, FingerPhase::Up, to);
+        } else {
+            t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        }
+        t.still();
+        assert_eq!((t.entries(), t.hand(0).len()), (before, 5), "{screen:?}: played by nobody");
+    }
+}
+
 /// What was played before the table turned stays played under the cover: an Undo there is nobody's, and no hand plays a card.
 #[test]
 fn nothing_is_taken_back_or_played_from_under_the_cover() {

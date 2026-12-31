@@ -524,6 +524,15 @@ impl Duel {
         });
     }
 
+    /// The cover taken off, and what was held as the table turned put down: a press held right through would have been let go of
+    /// over the next player's table.
+    fn uncover(&mut self, app: &mut App) {
+        self.on_table(app, |page, _, duels| {
+            page.hands.cut_off(duels);
+            duels.covered = false;
+        });
+    }
+
     fn lifted(&mut self, app: &mut App, drawn: &Drawn<'_>, who: Who, at: (f32, f32), time: i64) {
         let held = app.holding;
         self.on_table(app, |page, app, duels| {
@@ -952,7 +961,7 @@ impl Page for Duel {
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         if covered(app) {
             if name == around::COVER {
-                app.with(|duels: &mut Duels, _| duels.covered = false);
+                self.uncover(app);
             }
             return Outcome::done();
         }
@@ -1204,7 +1213,7 @@ impl Page for Duel {
         }
         if covered(app) {
             if action == DeskAction::DuelFocusAct {
-                app.with(|duels: &mut Duels, _| duels.covered = false);
+                self.uncover(app);
             }
             return Outcome { handled: true, ..Outcome::done() };
         }
