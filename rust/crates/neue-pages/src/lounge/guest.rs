@@ -95,6 +95,8 @@ pub enum Asks {
     Me,
     /// The passcode given, as the body of `/api/enter`: answered with [`Answer::Entered`].
     Enter(String),
+    /// The token this browser is known by, for the door to keep in it too (`/api/keep`).
+    Remember(String),
     /// The cards (`/cards.json`): answered with [`Answer::Cards`].
     Cards,
     /// The socket opened, in place of any there is.
@@ -125,6 +127,8 @@ pub enum Asks {
 /// What came of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
+    /// Whether the host knows whoever this browser's cookie names; said before the status of who this is.
+    Known(bool),
     /// The status of who this is.
     Me(u16),
     /// The status of a passcode given, and what the door said.
@@ -235,6 +239,9 @@ pub struct Guest {
     pub screen: Screen,
     asks: Vec<Asks>,
     token: Option<String>,
+    /// The host knows them all the same, by the cookie its door set; and whether that was asked since the passcode was given.
+    known: bool,
+    asked_who: bool,
     /// The name last tried or kept.
     nick: String,
     code: String,
@@ -273,6 +280,8 @@ impl Held for Guest {
             screen: Screen::Lobby,
             asks: vec![Asks::Me],
             token: None,
+            known: false,
+            asked_who: false,
             nick: String::new(),
             code: String::new(),
             problem: None,
@@ -380,6 +389,16 @@ impl Guest {
         }
     }
 
+    /// Nobody was here in this browser, as far as its page knows: the host is asked, who may (B1474).
+    fn asks_who(&mut self) -> bool {
+        let asks = self.token.is_none() && !std::mem::replace(&mut self.asked_who, true);
+        if asks {
+            self.stage = Stage::Loading("Joining the Lounge");
+            self.asks.push(Asks::Me);
+        }
+        asks
+    }
+
     fn answered(&mut self, app: &mut App, answer: Answer) {
         if matches!(answer, Answer::Entered(..) | Answer::Me(_)) {
             self.entering = false;
@@ -394,7 +413,10 @@ impl Guest {
                     self.closed(app, 0);
                 }
             }
+            Answer::Known(known) => self.known = known,
             Answer::Me(204) => self.wants_cards(app),
+            // The passcode was right a moment ago: this browser did not keep that it was.
+            Answer::Me(401) if self.asked_who => self.no_passcode(lounge_auth::ASKED_AGAIN.into()),
             Answer::Me(401) => {
                 self.stage = Stage::Passcode;
                 self.writing = Some(secret(""));
@@ -403,7 +425,9 @@ impl Guest {
             Answer::Me(_) => self.stage = Stage::Away("The host's computer did not answer".into()),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
-                self.wants_cards(app);
+                if !self.asks_who() {
+                    self.wants_cards(app);
+                }
             }
             Answer::Entered(403, words) if !is_a_page(&words) => {
                 // Dots nobody can read, which the next try was added to. Any other answer said no to nothing, and they stay.
@@ -472,7 +496,7 @@ impl Guest {
 
     /// Whoever has been here before comes back under their token, with no name to type.
     fn comes_in(&mut self) {
-        if self.token.is_some() {
+        if self.token.is_some() || self.known {
             self.stage = Stage::Loading("Joining the Lounge");
             self.connect();
         } else {
@@ -504,6 +528,7 @@ impl Guest {
             LoungeWire::Welcome(w) => {
                 self.token = Some(w.token.clone());
                 self.asks.push(Asks::Keep(TOKEN, self.token.clone()));
+                self.asks.push(Asks::Remember(w.token.clone()));
                 if !kotlin::is_blank(&self.nick) {
                     self.asks.push(Asks::Keep(NICK, Some(self.nick.clone())));
                 }

@@ -168,7 +168,10 @@ impl View {
                 // The field that has the keys is brought out from under the keyboard.
                 self.settles();
             }
-            "me" => self.answered(Answer::Me(whole(v, "status") as u16)),
+            "me" => {
+                self.answered(Answer::Known(is(v, "known")));
+                self.answered(Answer::Me(whole(v, "status") as u16));
+            }
             "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
             "opened" => self.answered(Answer::Opened),
             "heard" if guest::beats(&mut self.app, word(v, "text")) => {}
@@ -362,6 +365,7 @@ impl View {
                 Asks::Shut => json!({ "do": "shut" }),
                 Asks::Reload => json!({ "do": "reload" }),
                 Asks::Keep(name, kept) => json!({ "do": "keep", "name": name, "kept": kept }),
+                Asks::Remember(token) => json!({ "do": "remember", "body": json!({ "token": token }).to_string() }),
                 Asks::Choose => json!({ "do": "choose" }),
                 Asks::Save { name, text } => json!({ "do": "save", "name": name, "text": text }),
                 Asks::Wait(ms) => json!({ "do": "wait", "ms": ms }),

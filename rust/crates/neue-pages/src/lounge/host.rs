@@ -179,6 +179,10 @@ pub struct LoungeHost {
     keeps_none: bool,
     rooms_made: u32,
     told: Vec<Told>,
+    /// Whom a connection's browser names by its cookie (B1474).
+    came: HashMap<u64, String>,
+    /// Whether the list of those known has changed since it was last asked for.
+    known_anew: bool,
     ai: ai::RoomsAi,
     rooms: kept::RoomsKept,
     /// Duels put away, by the name they are kept under: for the replays.
@@ -259,6 +263,8 @@ impl LoungeHost {
             awake: None,
             dirty: BTreeSet::new(),
             known,
+            came: HashMap::new(),
+            known_anew: true,
             stale: None,
             unread,
             chats: HashMap::new(),
@@ -496,13 +502,18 @@ impl LoungeHost {
             self.send(session, rejected(&why));
             return self.shut(session);
         }
-        let hash = w.token.as_deref().map(hex_text);
+        // What the page kept itself goes first: it is the newer.
+        let given = w.token.clone().or_else(|| self.came.get(&session).cloned());
+        let hash = given.as_deref().map(hex_text);
         let back = self.known.iter().find(|k| Some(&k.token) == hash.as_ref()).cloned();
         let id = match &back {
             Some(back) => back.id.clone(),
             None => format!("m{}", letters((self.chance)() >> 1)),
         };
-        let token = match (&back, &w.token) {
+        if back.is_none() && kotlin::is_blank(&w.nick) {
+            return self.send(session, refused("Type a name first"));
+        }
+        let token = match (&back, &given) {
             (Some(_), Some(token)) => token.clone(),
             _ => letters((self.chance)() >> 1) + &letters((self.chance)() >> 1),
         };
@@ -591,6 +602,7 @@ impl LoungeHost {
 
     /// `dropped(s)`: the connection went.
     pub fn gone(&mut self, session: u64, around: &Around<'_>) {
+        self.came.remove(&session);
         let Some(id) = self.member_of(session) else { return };
         self.after_a_sleep(around);
         self.leaves(&id, around);
@@ -1347,8 +1359,19 @@ impl LoungeHost {
         true
     }
 
+    /// The browser of a connection that opens now names its friend by a token, which counts where its page says none.
+    pub fn came(&mut self, session: u64, token: String) {
+        self.came.insert(session, token);
+    }
+
+    /// Everybody known, by their tokens' hashes, where that has changed.
+    pub fn friends(&mut self) -> Option<HashSet<String>> {
+        std::mem::take(&mut self.known_anew).then(|| self.known.iter().map(|k| k.token.clone()).collect())
+    }
+
     fn write_known(&mut self) {
         self.stale = None;
+        self.known_anew = true;
         if self.unread {
             return;
         }

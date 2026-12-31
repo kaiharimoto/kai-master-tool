@@ -7,7 +7,7 @@
 //
 // They tap the field and are given the keyboard, come in, paste a deck, sit down, throw, say something over the keyboard, turn
 // the phone, hold a finger on a card, pinch, carry a card to the field, draw, end their turn, come back to a tab whose connection
-// went, and again after the network was gone for half a minute. Playwright's phones have a phone's
+// went, again after the network was gone for half a minute, and once more after their browser forgot what the page kept. Playwright's phones have a phone's
 // size, touch and name, not its keyboard or its edges: the keyboard is one it is told of, and what a phone adds is not here.
 'use strict';
 const playwright = require('playwright');
@@ -266,6 +266,18 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
   holds(told.slice(heard).some(text => text.includes('"update"')), `after half a minute without a network the table is back by itself: ${Date.now() - lit} ms`);
   await wait(900);
   await shot('9-back-again');
+
+  // What Safari does after a week without a visit: everything the page kept is gone, and the door's own cookies are not.
+  const youOf = text => { try { const w = JSON.parse(text); return w.t === 'welcome' ? w.you : null; } catch { return null; } };
+  const were = told.map(youOf).filter(Boolean).pop(), found = [];
+  await page.evaluate(() => localStorage.clear());
+  const again = await context.newPage();
+  again.on('websocket', ws => ws.on('framereceived', ({ payload }) => found.push(youOf(String(payload)))));
+  await again.goto(url);
+  for (let i = 0; i < 100 && !found.some(Boolean); i++) await wait(200);
+  await again.waitForTimeout(1500);
+  await again.screenshot({ path: `${shots}/${name}-9-forgotten.png` });
+  holds(were && found.filter(Boolean)[0] === were, 'forgotten by their browser, they are who they were, with no name to type');
 
   if (engine === 'chromium') {
     // An old phone: the processor four times slower than this one, while the table is drawn anew.

@@ -66,6 +66,8 @@ struct Browser {
     /// A line that is dead and not known to be, as a phone's is that slept: what the page says goes nowhere, or what comes for it.
     says_nothing: bool,
     hears_nothing: bool,
+    /// What the door had it keep, which no script reads.
+    cookie: Option<String>,
 }
 
 impl Browser {
@@ -90,6 +92,7 @@ impl Browser {
             reaches: true,
             says_nothing: false,
             hears_nothing: false,
+            cookie: None,
         }
     }
 
@@ -124,7 +127,12 @@ impl Browser {
 
     fn does(&mut self, ask: Asks) {
         match ask.clone() {
-            Asks::Me => self.told(Answer::Me(if self.let_in { 204 } else { 401 })),
+            Asks::Me => {
+                let known = self.cookie.as_ref().is_some_and(|c| self.door.house().knows_friend(c));
+                self.told(Answer::Known(self.let_in && known));
+                self.told(Answer::Me(if self.let_in { 204 } else { 401 }));
+            }
+            Asks::Remember(token) => self.cookie = Some(token),
             Asks::Enter(body) => {
                 self.let_in = body == r#"{"passcode":"made-up"}"#;
                 let (status, words) = if self.let_in { (204, "") } else { (403, "That is not the passcode") };
@@ -136,6 +144,9 @@ impl Browser {
                 static SOCKETS: AtomicU64 = AtomicU64::new(100);
                 let id = SOCKETS.fetch_add(1, Ordering::SeqCst);
                 let (tells, heard) = channel();
+                if let Some(cookie) = &self.cookie {
+                    self.door.house().came(id, cookie);
+                }
                 self.door.house().opened(id, Box::new(move |text| drop(tells.send(text))));
                 self.socket = Some((id, heard));
                 self.told(Answer::Opened);
@@ -2376,4 +2387,47 @@ fn how_much_waits_is_chosen_in_the_room() {
     b.click("lounge:go:0");
     b.runs(&mut t);
     assert!(!b.says("When the other player moves"), "{:?}", b.said());
+}
+
+/// Safari takes away what a page kept once a week went by without a visit (B1474). The door's cookie is left: they are who they were,
+/// with no name to type, and their decks are there. Let go of, they are asked for a name as anybody is.
+#[test]
+fn a_friend_whose_browser_forgot_them_is_known_by_the_doors_cookie() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    let text = deck(&b);
+    b.told(Answer::File("Mine.ydk".into(), text));
+    b.runs(&mut t);
+    let (was, cookie) = (b.client().member().unwrap().id.clone(), b.cookie.clone());
+    assert_eq!(cookie, b.kept.get(TOKEN).cloned());
+    b.cut(true);
+    let comes = |t: &mut Table, let_in: bool| {
+        let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+        (b.cookie, b.let_in) = (cookie.clone(), let_in);
+        b.runs(t);
+        b
+    };
+    // Their passcode is known still, or was changed meanwhile.
+    for let_in in [true, false] {
+        let mut b = comes(&mut t, let_in);
+        if !let_in {
+            assert!(b.says("Type the passcode"), "{:?}", b.said());
+            b.types("made-up");
+            b.enters();
+            b.runs(&mut t);
+        }
+        assert_eq!(b.screen(), Screen::Lobby, "{:?}", b.said());
+        let me = b.client().member().unwrap();
+        assert_eq!((&me.id, me.nick.as_str()), (&was, "Mira"));
+        assert!(b.client().decks.len() == 1 && b.kept.contains_key(TOKEN), "and the page keeps it again");
+        b.cut(true);
+    }
+    t.window.hands.app.with(|center: &mut Center, app| center.lets_go(app, &was)).unwrap();
+    let mut b = comes(&mut t, true);
+    assert!(b.says("Your name here"), "{:?}", b.said());
+    b.types("Mira");
+    b.enters();
+    b.runs(&mut t);
+    assert_ne!(b.client().member().unwrap().id, was, "somebody new");
+    assert!(b.client().decks.is_empty() && b.cookie != cookie, "whom the cookie names from now on");
 }

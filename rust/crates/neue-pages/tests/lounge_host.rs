@@ -2026,3 +2026,34 @@ fn whoever_was_here_is_listed_and_let_go_of_with_their_decks() {
     assert!(guests::of(Some(l.root.clone())).is_err() && guests::let_go(Some(l.root.clone()), "m1").is_err());
     assert_eq!(l.root.read(list).unwrap(), b"{");
 }
+
+/// Whom a browser's cookie names counts where its page says nobody (B1474), and nobody comes in without a name or a face.
+#[test]
+fn a_cookie_names_whoever_the_page_does_not() {
+    let mut l = Lounge::new();
+    let (ash, ashs) = l.joins(ASH, "Ash");
+    let (mira, miras) = l.joins(MIRA, "Mira");
+    let mut n = 50;
+    let mut comes = |l: &mut Lounge, cookie: &str, nick: &str, token: Option<&str>| {
+        n += 1;
+        l.host.came(n, cookie.into());
+        l.say(n, &hi(nick, token));
+        l.last(n, |w| match w {
+            LoungeWire::Welcome(w) => Some(Ok((w.you, w.token))),
+            LoungeWire::Refused(r) => Some(Err(r.reason)),
+            _ => None,
+        })
+    };
+    assert_eq!(comes(&mut l, &ashs, "", None), Ok((ash.clone(), ashs.clone())));
+    assert_eq!(comes(&mut l, &ashs, "", Some(&miras)), Ok((mira, miras.clone())), "the page's own is the newer");
+    let (new, token) = comes(&mut l, &ashs, "Zed", Some("nobodys")).unwrap();
+    assert!(new != ash && token != ashs, "one it kept that nobody knows is no reason to look further");
+    assert_eq!(comes(&mut l, "nobodys", "", None), Err("Type a name first".into()));
+    let (new, token) = comes(&mut l, "nobodys", "Kit", None).unwrap();
+    assert!(new != ash && token != "nobodys");
+    // The door is told whom the Lounge knows, as often as that changes.
+    let friends = l.host.friends().unwrap();
+    assert!(friends.contains(&neue_core::sync::sha256::hex_text(&ashs)) && l.host.friends().is_none());
+    l.with(|host, around| host.lets_go(&ash, around).unwrap());
+    assert_eq!(l.host.friends().unwrap().len(), friends.len() - 1);
+}
