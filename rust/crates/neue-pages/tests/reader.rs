@@ -2552,7 +2552,8 @@ fn heard(reading: &mut Reading) -> Vec<String> {
 
 #[test]
 fn a_guide_is_read_from_its_title_to_its_sources_by_the_tree_alone() {
-    for mut reading in [Reading::desk(), Reading::phone()] {
+    for begin in [Reading::desk, Reading::phone] {
+        let mut reading = begin();
         let quiet = told(&reading);
         assert!(!quiet.iter().any(|line| line.starts_with('#')), "nobody listens: {quiet:?}");
         reading.hands.app.listened = true;

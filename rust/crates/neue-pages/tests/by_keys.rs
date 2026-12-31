@@ -1,0 +1,277 @@
+//! The whole of the app's work by the keyboard and what is spoken alone, at a desk and on a phone: a deck changed and saved, sided,
+//! a game logged, a turn played, Ai asked. Nobody here sees the page or has a pointer: they go by Tab, by the page's own keys and
+//! by the name of what they stand on.
+#![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
+
+use neue_pages_common as common;
+
+use common::ai;
+use common::decks::shots_of;
+use common::window::Window;
+use neue_kit::reader::{Does, Said, What};
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::prep::Prep;
+use neue_pages::shell::PageId;
+
+const FORMS: [(Form, (i32, i32), f32); 2] =
+    [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 2.625)];
+
+/// Somebody at the keyboard, who hears where they stand.
+struct Walker(Window);
+
+impl Walker {
+    fn over(page: PageId, (form, size, density): (Form, (i32, i32), f32)) -> Self {
+        let mut w = Window::over(form, size, density, page);
+        w.hands.app.listened = true;
+        w.settled();
+        Walker(w)
+    }
+
+    fn told(&self) -> Vec<Said> {
+        self.0.hands.page.said().all().into_iter().cloned().collect()
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.told().into_iter().map(|s| s.name).filter(|name| !name.is_empty()).collect()
+    }
+
+    /// What the keys stand on, as it is told.
+    fn on(&self) -> Option<Said> {
+        let name = self.0.hands.shell.reads_on(&self.0.hands.app, &self.0.hands.page)?;
+        let is = |s: &Said| matches!(&s.does, Does::Press(own) | Does::Hands(own) if *own == name);
+        self.told().into_iter().find(is)
+    }
+
+    fn chord(&mut self, key: &str, ctrl: bool, shift: bool) {
+        self.0.hands.clock += 500;
+        self.0.hands.dispatch(Input::Key(key, ctrl, shift, false));
+        self.0.hands.lay_out();
+        self.0.settled();
+    }
+
+    fn key(&mut self, key: &str) {
+        self.chord(key, false, false);
+    }
+
+    /// Tab until what is called `name` is stood on.
+    fn to(&mut self, name: &str) {
+        let mut met = Vec::new();
+        for _ in 0..200 {
+            if self.on().is_some_and(|s| s.name.starts_with(name)) {
+                return;
+            }
+            self.key("tab");
+            met.push(self.on().map(|s| s.name));
+        }
+        met.dedup();
+        met.truncate(60);
+        panic!("Tab never comes to {name}: {met:?}");
+    }
+
+    fn press(&mut self, name: &str) {
+        self.to(name);
+        self.key("enter");
+    }
+
+    fn typed(&mut self, words: &str) {
+        self.0.typed(words);
+        self.0.settled();
+    }
+
+    fn hears(&self, words: &str) -> bool {
+        self.names().iter().any(|name| name.contains(words))
+    }
+
+    /// What Enter in the field would take, as it is told.
+    fn among(&self) -> Option<String> {
+        let name = self.0.hands.shell.reads_among(&self.0.hands.app)?;
+        let is = |s: &Said| matches!(&s.does, Does::Press(own) | Does::Hands(own) if *own == name);
+        self.told().into_iter().find(is).map(|s| s.name)
+    }
+
+    fn stands_on(&self) -> String {
+        self.on().map(|s| s.name).unwrap_or_default()
+    }
+
+    fn cards(&self) -> usize {
+        self.0.hands.app.builder.deck.total_cards()
+    }
+}
+
+#[test]
+fn a_deck_is_changed() {
+    for at in FORMS {
+        let mut w = Walker::over(PageId::Builder, at);
+        w.to("Search");
+        assert_eq!(w.among(), None, "nothing is sought yet");
+        w.typed("made-up c");
+        let first = w.among().expect("the first result");
+        w.key("down");
+        let second = w.among().expect("the next");
+        assert_ne!(first, second);
+        assert_eq!(w.stands_on(), "Search 60 cards", "the field keeps the keys");
+        // The one there is room for is come to by its name.
+        for _ in 0..20 {
+            if w.among().as_deref() == Some("Made-up Chisel") {
+                break;
+            }
+            w.key("up");
+        }
+        assert_eq!(w.among().as_deref(), Some("Made-up Chisel"));
+        let cards = w.cards();
+        w.key("enter");
+        assert_eq!(w.cards(), cards + 1);
+        assert!(w.among().is_some_and(|name| name.ends_with(" in the deck")), "{:?}", w.among());
+        // Out of the search, and across into the deck, which no pointer has touched.
+        w.key("escape");
+        assert_eq!(w.on(), None, "the field let the keys go");
+        w.key("right");
+        assert_eq!(w.stands_on(), "Made-up Lantern");
+        w.key("right");
+        assert_eq!(w.stands_on(), "Made-up Heron");
+        w.key("delete");
+        assert_eq!((w.cards(), w.stands_on().as_str()), (cards, "Made-up Kettle"));
+        w.chord("z", true, false);
+        assert_eq!(w.cards(), cards + 1);
+    }
+}
+
+#[test]
+fn a_command_is_heard_as_it_is_come_to() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.chord("k", true, false);
+    let first = w.among().expect("the first command");
+    w.key("down");
+    assert_ne!(w.among(), Some(first));
+}
+
+#[test]
+fn a_turn_is_played() {
+    for at in FORMS {
+        let mut w = Walker::over(PageId::Duel, at);
+        w.press("Test hand");
+        for _ in 0..200 {
+            w.0.hands.wait(50);
+        }
+        // Tab is the other seat's once there is one.
+        w.key("down");
+        w.key("right");
+        assert!(w.stands_on().ends_with(", in hand, 2 of 5"), "{}", w.stands_on());
+        w.key("enter");
+        let verb = w.stands_on();
+        while w.stands_on() != "Set" {
+            w.key("down");
+            assert_ne!(w.stands_on(), verb, "Set is among its verbs");
+        }
+        w.key("enter");
+        for _ in 0..200 {
+            w.0.hands.wait(50);
+        }
+        assert!(w.hears(", in hand, 4 of 4") && !w.hears(", in hand, 5 of 5"));
+        assert!(w.names().iter().any(|name| name.contains(", Set, ")), "{:?}", w.names());
+    }
+}
+
+#[test]
+fn it_is_sided() {
+    for at in FORMS {
+        let mut w = Walker::over(PageId::Format, at);
+        w.press("Lantern Parade, 20%, main 40, extra 15, side 15");
+        w.0.go(PageId::Siding);
+        for field in ["The matchup", "Why, going first"] {
+            assert!(w.told().iter().any(|s| s.what == What::Field && s.name == field), "{field}: {:?}", w.names());
+        }
+        let out = |w: &Walker| w.told().iter().filter(|s| s.more.as_deref() == Some("Take back")).count();
+        let before = out(&w);
+        let turn = |s: &Said| s.more.as_deref() == Some("Side out");
+        for _ in 0..200 {
+            if w.on().is_some_and(|s| turn(&s)) {
+                break;
+            }
+            w.key("tab");
+        }
+        assert!(w.on().is_some_and(|s| turn(&s)), "a card to side out is come to");
+        w.key("enter");
+        assert!(out(&w) > before);
+    }
+}
+
+#[test]
+fn a_game_is_logged() {
+    for at in FORMS {
+        let mut w = Walker::over(PageId::Prep, at);
+        w.press("New event");
+        assert!(w.told().iter().any(|s| s.what == What::Field && s.name == "Notes"));
+        w.press("Practice");
+        if at.0 != Form::Desk {
+            w.press("Log a game");
+        }
+        w.press("Glass Heron");
+        w.press("Going second");
+        w.press("Won");
+        assert!(w.hears("1-0-0") || w.hears("Won"), "{:?}", w.names());
+        let logged = w.0.hands.app.held::<Prep>().map(|prep| prep.doc().games.len());
+        assert_eq!(logged, Some(1));
+    }
+}
+
+#[test]
+fn ai_is_opened_and_named() {
+    for at in FORMS {
+        let mut w = Walker::over(PageId::Builder, at);
+        w.press("Ai, idle");
+        w.to("Your assistant's name");
+        assert_eq!(w.on().map(|s| s.what), Some(What::Field));
+        w.press("Not now");
+        assert!(w.hears("Main deck, 40 cards"), "and back on the page");
+    }
+}
+
+#[test]
+fn ai_is_asked_and_its_answer_heard() {
+    let (w, made) = ai::window(FORMS[0]);
+    let mut w = Walker(w);
+    w.0.hands.app.listened = true;
+    w.press("Ai, idle");
+    w.to("Ask Ai");
+    w.typed("What does the deck want?");
+    w.key("enter");
+    assert!(w.hears("What does the deck want?"));
+    assert_eq!(ai::draft(&w.0), "", "it is sent");
+    drop(made);
+    let told = |name: &str| {
+        let shot = shots_of("ai").into_iter().find(|shot| shot.name == name).expect("a talk");
+        let (mut w, _made) = ai::open(FORMS[0]);
+        ai::talk(&shot, &mut w.hands.app);
+        w.settled();
+        w.settled();
+        Walker(w)
+    };
+    // A chart is heard by its values, and a card named in the words by its name.
+    let charts = told("charts");
+    assert!(charts.hears("Chart. 9: First 78%, Second 83%; 12: First 88%, Second 91%; 15: First 94%, Second 96%"));
+    let words = told("words");
+    let names: Vec<String> = words.told().into_iter().filter(|s| s.what == What::Button).map(|s| s.name).collect();
+    assert!(!names.iter().any(|name| name == "Open"), "{names:?}");
+    assert!(names.iter().filter(|name| *name == "Made-up Kettle").count() >= 2, "{names:?}");
+}
+
+#[test]
+fn what_is_one_of_several_says_which_and_what_is_alike_says_whose() {
+    let w = Walker::over(PageId::Builder, FORMS[1]);
+    let dock: Vec<(String, Option<bool>)> = w
+        .told()
+        .into_iter()
+        .filter(|s| ["Deck", "Split", "Pool", "Cards", "Details"].contains(&s.name.as_str()))
+        .map(|s| (s.name, s.on))
+        .collect();
+    assert_eq!(dock.iter().filter(|(_, on)| *on == Some(true)).count(), 2, "{dock:?}");
+    assert_eq!(dock.iter().filter(|(_, on)| on.is_none()).count(), 0, "{dock:?}");
+    let w = Walker::over(PageId::Format, FORMS[1]);
+    for name in ["Mine, Glass Heron", "More for Glass Heron", "Glass Heron, 15%, main 40, extra 12, side 6"] {
+        assert_eq!(w.names().iter().filter(|own| *own == name).count(), 1, "{name}: {:?}", w.names());
+    }
+    let w = Walker::over(PageId::World, FORMS[0]);
+    assert!(w.hears("Files") && !w.names().iter().any(|name| name == "files Files"));
+}
