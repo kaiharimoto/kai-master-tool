@@ -476,28 +476,42 @@ def watched(app, to):
     ends leaves no word, and twice the machine itself was lost (runs 52918955371 and 53036534924)."""
     began, most = time.monotonic(), 0
 
+    def goes(after):
+        # Whatever else hangs, a print to a program that no longer reads included.
+        last = threading.Timer(after, os._exit, (1,))
+        last.daemon = True
+        last.start()
+
+    def held():
+        """The most that one of the app's processes holds, in MB; none where nobody can tell just now."""
+        try:
+            return max((round(THIS.holds(pid)[0]) for pid in THIS.own(app)), default=0)
+        except (SystemExit, Exception):
+            # It ended between two questions.
+            return 0
+
     def looks():
         nonlocal most
         while True:
             time.sleep(10)
-            held = 0
-            for pid in THIS.own(app):
-                try:
-                    held = max(held, round(THIS.holds(pid)[0]))
-                except (SystemExit, OSError, ValueError, TypeError, AttributeError):
-                    # It ended between the two questions.
-                    pass
-            if held > most + 100:
-                most = held
-                print(f"  the app holds {held} MB", flush=True)
-            if held > MOST:
-                ends(f"the app holds {held} MB")
+            now = held()
+            if now > most + 100:
+                most = now
+                print(f"  the app holds {now} MB", flush=True)
+            if now > MOST:
+                ends(f"the app holds {now} MB")
             if time.monotonic() - began > LONGEST:
                 ends(f"the walk stood still: it is not over after {LONGEST // 60} minutes")
 
     def ends(why):
-        # From this thread nothing but the program's own end stops the walk.
-        threading.Timer(120, os._exit, (1,)).start()
+        goes(120)
+        # In a file first, for a print may be what hangs.
+        if to:
+            to.mkdir(parents=True, exist_ok=True)
+            with open(to / "stood-still.txt", "w", encoding="utf-8") as file:
+                file.write(f"{why}\n")
+                file.flush()
+                faulthandler.dump_traceback(file=file, all_threads=True)
         print(f"FAILED: {why}\nWhere it stands:", flush=True)
         faulthandler.dump_traceback(file=sys.stdout, all_threads=True)
         try:
@@ -505,14 +519,14 @@ def watched(app, to):
             if sys.platform == "win32":
                 print(run("tasklist", "/V", "/FO", "CSV", "/NH", fails=True).stdout, flush=True)
             if to:
-                to.mkdir(parents=True, exist_ok=True)
                 released().HERE.shot(to / "stood-still.png")
-        except BaseException as also:
+            for pid in THIS.own(app):
+                THIS.kills(pid)
+        except (SystemExit, Exception) as also:
             print(f"(and no more to show: {also})", flush=True)
-        for pid in THIS.own(app):
-            THIS.kills(pid)
         os._exit(1)
 
+    goes(LONGEST + 180)
     threading.Thread(target=looks, daemon=True).start()
 
 
