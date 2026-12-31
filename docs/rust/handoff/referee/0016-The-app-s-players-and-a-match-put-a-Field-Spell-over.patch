@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  7 files changed, 29 insertions(+), 8 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/ai/combos.rs b/rust/crates/neue-core/src/duel/ai/combos.rs
-index b30d29b194..bb235813af 100644
+index 474cf3e4fc..6bac065bea 100644
 --- a/rust/crates/neue-core/src/duel/ai/combos.rs
 +++ b/rust/crates/neue-core/src/duel/ai/combos.rs
 @@ -176,7 +176,7 @@ pub struct Playing<'a> {
@@ -72,7 +72,7 @@ index d96dce2076..e41098c83d 100644
  }
  
 diff --git a/rust/crates/neue-core/tests/field_over.rs b/rust/crates/neue-core/tests/field_over.rs
-index 1d39d1da2f..a7fcd947d0 100644
+index 582a6ad787..b687191ae5 100644
 --- a/rust/crates/neue-core/tests/field_over.rs
 +++ b/rust/crates/neue-core/tests/field_over.rs
 @@ -1,5 +1,5 @@
@@ -82,7 +82,7 @@ index 1d39d1da2f..a7fcd947d0 100644
  
  use std::rc::Rc;
  
-@@ -104,9 +104,9 @@ fn nothing_else_goes_over_a_field_spell() {
+@@ -130,9 +130,9 @@ fn nothing_else_goes_over_a_field_spell() {
      );
  }
  

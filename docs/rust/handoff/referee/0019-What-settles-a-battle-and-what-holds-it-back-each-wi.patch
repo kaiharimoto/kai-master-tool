@@ -9,49 +9,10 @@ A direct attack past monsters that stood there, damage dealt by hand of another 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
 ---
- rust/crates/neue-core/src/duel/battle.rs   | 27 ++++++-------
  rust/crates/neue-core/tests/match_mends.rs | 46 +++++++++++++++++++++-
  rust/crates/neue-lanes/tests/coverage.rs   | 38 ++++++++++++++++++
- 3 files changed, 95 insertions(+), 16 deletions(-)
+ 2 files changed, 83 insertions(+), 1 deletion(-)
 
-diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
-index 7f09309630..e84d9e4346 100644
---- a/rust/crates/neue-core/src/duel/battle.rs
-+++ b/rust/crates/neue-core/src/duel/battle.rs
-@@ -162,21 +162,18 @@ impl DuelBattle {
-         }
-         let other = 1_i32.wrapping_sub(attack.seat);
-         let theirs = |u: i32| s.card(u).is_some_and(|c| c.controller == other) && Self::on_field(s, u);
--        let stands = match attack.target {
--            Some(t) => {
--                let left =
--                    |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == t && !matches!(m.to, Place::Zone(_)));
--                theirs(t) && !game.played()[at + 1..].iter().any(|e| left(&e.action))
--            }
--            None => {
--                let now: Vec<i32> = s.cards.uids().iter().copied().filter(|u| theirs(*u)).collect();
--                // One that stood there as it was declared was passed by.
--                now.is_empty()
--                    || game.state_at(at).is_ok_and(|then| {
--                        let stood = |u: &i32| then.card(*u).is_some_and(|c| c.controller == other);
--                        now.iter().all(|u| stood(u) && Self::on_field(&then, *u))
--                    })
--            }
-+        let stands = if let Some(t) = attack.target {
-+            let left =
-+                |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == t && !matches!(m.to, Place::Zone(_)));
-+            theirs(t) && !game.played()[at + 1..].iter().any(|e| left(&e.action))
-+        } else {
-+            let now: Vec<i32> = s.cards.uids().iter().copied().filter(|u| theirs(*u)).collect();
-+            // One that stood there as it was declared was passed by.
-+            now.is_empty()
-+                || game.state_at(at).is_ok_and(|then| {
-+                    let stood = |u: &i32| then.card(*u).is_some_and(|c| c.controller == other);
-+                    now.iter().all(|u| stood(u) && Self::on_field(&then, *u))
-+                })
-         };
-         stands.then_some((at, attack))
-     }
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
 index 3e5f8a9aa6..76ddea30a2 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
@@ -114,10 +75,10 @@ index 3e5f8a9aa6..76ddea30a2 100644
 +    assert!(!MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle());
 +}
 diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index 68b73c287e..f9cc71fbee 100644
+index 09ff72b0c0..54b2aa7037 100644
 --- a/rust/crates/neue-lanes/tests/coverage.rs
 +++ b/rust/crates/neue-lanes/tests/coverage.rs
-@@ -1599,6 +1599,44 @@ const THROUGH: &[(&str, &str, &str)] = &[
+@@ -1632,6 +1632,44 @@ const THROUGH: &[(&str, &str, &str)] = &[
      ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
      ("duel/net/asked.rs", "LOST", "hears keeps it for the page to say; duel_pins holds Kotlin's words"),
      ("duel/net/asked.rs", "LOOK", "hears keeps it for the page to say; duel_pins holds Kotlin's words"),

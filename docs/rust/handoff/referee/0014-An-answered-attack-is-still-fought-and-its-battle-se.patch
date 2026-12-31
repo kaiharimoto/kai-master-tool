@@ -11,19 +11,19 @@ battle is no longer sent away by the one that lost. Found by reviewer C, whose t
 Co-Authored-By: Claude Code <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
 ---
- rust/crates/neue-core/src/duel/battle.rs      | 130 ++++++++++++------
+ rust/crates/neue-core/src/duel/battle.rs      | 127 ++++++++++++------
  .../neue-core/src/duel/matches/match_door.rs  |   2 +-
- .../neue-core/src/duel/matches/match_law.rs   |  15 +-
+ .../neue-core/src/duel/matches/match_law.rs   |  15 ++-
  .../neue-core/src/duel/matches/match_table.rs |  11 +-
  rust/crates/neue-core/tests/ai_vs_ai.rs       |   2 +-
  rust/crates/neue-core/tests/match_mends.rs    |  52 +++++++
  rust/crates/neue-lanes/src/duel_match.rs      |   2 +-
  rust/crates/neue-lanes/src/mutants/duel.rs    |   6 +-
  .../neue-lanes/src/mutants/duel_match.rs      |  10 +-
- 9 files changed, 170 insertions(+), 60 deletions(-)
+ 9 files changed, 167 insertions(+), 60 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
-index e689d591da..7f09309630 100644
+index e689d591da..e84d9e4346 100644
 --- a/rust/crates/neue-core/src/duel/battle.rs
 +++ b/rust/crates/neue-core/src/duel/battle.rs
 @@ -6,12 +6,12 @@
@@ -41,7 +41,7 @@ index e689d591da..7f09309630 100644
  
  /// `BattleOutcome`: `damage` to `damaged` (none: no one), and the monsters battle would destroy, the attacker first.
  #[derive(Debug, Clone, PartialEq)]
-@@ -117,52 +117,104 @@ impl DuelBattle {
+@@ -117,52 +117,101 @@ impl DuelBattle {
          Self::standing(game, catalog, |a| !a.social())
      }
  
@@ -92,21 +92,18 @@ index e689d591da..7f09309630 100644
 +        }
 +        let other = 1_i32.wrapping_sub(attack.seat);
 +        let theirs = |u: i32| s.card(u).is_some_and(|c| c.controller == other) && Self::on_field(s, u);
-+        let stands = match attack.target {
-+            Some(t) => {
-+                let left =
-+                    |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == t && !matches!(m.to, Place::Zone(_)));
-+                theirs(t) && !game.played()[at + 1..].iter().any(|e| left(&e.action))
-+            }
-+            None => {
-+                let now: Vec<i32> = s.cards.uids().iter().copied().filter(|u| theirs(*u)).collect();
-+                // One that stood there as it was declared was passed by.
-+                now.is_empty()
-+                    || game.state_at(at).is_ok_and(|then| {
-+                        let stood = |u: &i32| then.card(*u).is_some_and(|c| c.controller == other);
-+                        now.iter().all(|u| stood(u) && Self::on_field(&then, *u))
-+                    })
-+            }
++        let stands = if let Some(t) = attack.target {
++            let left =
++                |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == t && !matches!(m.to, Place::Zone(_)));
++            theirs(t) && !game.played()[at + 1..].iter().any(|e| left(&e.action))
++        } else {
++            let now: Vec<i32> = s.cards.uids().iter().copied().filter(|u| theirs(*u)).collect();
++            // One that stood there as it was declared was passed by.
++            now.is_empty()
++                || game.state_at(at).is_ok_and(|then| {
++                    let stood = |u: &i32| then.card(*u).is_some_and(|c| c.controller == other);
++                    now.iter().all(|u| stood(u) && Self::on_field(&then, *u))
++                })
 +        };
 +        stands.then_some((at, attack))
 +    }
@@ -369,7 +366,7 @@ index d6ff1e0047..ef76f8b72b 100644
      }
      let all = actions_in(field(input, "actions"));
 diff --git a/rust/crates/neue-lanes/src/mutants/duel.rs b/rust/crates/neue-lanes/src/mutants/duel.rs
-index 378a42633d..e4a8baa086 100644
+index b283d318aa..697da82ff5 100644
 --- a/rust/crates/neue-lanes/src/mutants/duel.rs
 +++ b/rust/crates/neue-lanes/src/mutants/duel.rs
 @@ -560,9 +560,9 @@ pub const MUTANTS: &[Mutant] = &[

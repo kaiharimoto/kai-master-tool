@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 04:49:38 +0000
-Subject: [PATCH] An attack answered by a card with no written effect is left
- to the players, and said to be
+Subject: [PATCH 22/22] An attack answered by a card with no written effect is
+ left to the players, and said to be
 
 What such a card did by hand is not in the log, and it may have negated the attack: the search fought on and sent both monsters away. It
 now says so once beside the attack and goes on with its turn; whoever knows applies the battle. By the lead's rule, found by reviewer C.
@@ -127,10 +127,10 @@ index 4d9714c055..eeb8a71333 100644
 +    }
 +}
 diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index f9cc71fbee..5e6a7af2b3 100644
+index 54b2aa7037..4b7cfff11d 100644
 --- a/rust/crates/neue-lanes/tests/coverage.rs
 +++ b/rust/crates/neue-lanes/tests/coverage.rs
-@@ -378,6 +378,7 @@ const NAMED_AS: &[(&str, &str)] = &[
+@@ -381,6 +381,7 @@ const NAMED_AS: &[(&str, &str)] = &[
      ("duel/matches/ai_match.rs", "AiMatch"),
      ("duel/matches/ai_match.rs", "AgentPlayer"),
      ("duel/record/duel_scores.rs", "duel_scores"),
@@ -138,7 +138,7 @@ index f9cc71fbee..5e6a7af2b3 100644
      ("duel/matches/series/match_series.rs", "match_series"),
      ("duel/matches/series/series_compare.rs", "series_compare"),
      ("duel/matches/series/series_compare.rs", "SeriesCoverage"),
-@@ -1604,6 +1605,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
+@@ -1637,6 +1638,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
          "unturned",
          "Rust's own (B1035): the table turns it up by it, which match-table and match_mends.rs ask",
      ),
