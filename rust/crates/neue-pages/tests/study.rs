@@ -2307,3 +2307,121 @@ fn every_tool_of_a_course_is_answered_by_the_study() {
         assert!(answers.contains(&format!("\"{name}\" => ")), "{name}");
     }
 }
+
+/// An exam under way ends with the deck it is of, and with Ai as it is turned off: nothing more is asked, and nothing is graded.
+#[test]
+fn an_exam_ends_with_its_deck_and_with_ai() {
+    let (cards, all) = scenes();
+    let given = &all.iter().find(|(s, _)| s["sits"][0]["stop"].is_u64()).expect("an exam").0;
+    for what in ["its deck", "Ai"] {
+        let (played, mut w) = begun(&cards, given, Some(1));
+        study::goes_with_ai(&mut w.hands.app);
+        w.settled();
+        let its = course(&mut w);
+        studies(&mut w, |s, app| s.sit(app, &its, false));
+        settle(&mut w, &played, "the first position", |_| played.0.seen.lock().unwrap().reached);
+        if what == "Ai" {
+            hands::enable(&mut w.hands.app, false);
+        } else {
+            library::delete(&mut w.hands.app, "lantern-deck").expect("deleted");
+        }
+        settle(&mut w, &played, what, |w| !studies(w, |s, _| s.exam().running));
+        assert!(studies(&mut w, |s, _| s.exam_results("lantern-deck")).is_empty(), "{what}");
+    }
+}
+
+/// A course's record of this one's chapters, as it may come from another device.
+fn recorded(chapters: &Value, more: &Value) -> Value {
+    let mut of = json!({ "id": "c1", "start": "https://guides.example/ben/short", "title": "Short", "deckId": "lantern-deck",
+        "deckName": "Lanterns", "state": "STUDYING", "listed": true, "examDrawn": true, "createdAt": 1, "updatedAt": 1, "chapters": chapters });
+    of.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    json!({ "ai/courses/c1/course.json": of.to_string() })
+}
+
+/// What the course's own record names is judged as any other address is: a chapter on another site, and a replay named as one, are not opened.
+#[test]
+fn a_chapter_that_is_no_page_of_the_course_is_not_opened() {
+    let replay = format!("{REPLAY}41001-70037037");
+    let chapters = json!([
+        { "n": 1, "title": "A shop", "url": ELSEWHERE, "state": "PENDING" },
+        { "n": 2, "title": "A duel", "url": replay, "state": "PENDING" },
+        { "n": 3, "title": "Kept", "url": "https://guides.example/checkout", "state": "NOTED", "depth": 9 },
+    ]);
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = recorded(&chapters, &json!({}));
+    let (played, mut w) = begun(&cards, &given, None);
+    studies(&mut w, Studies::reopen);
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let c = course(&mut w);
+    let failed = |n| c.chapter(n).map(|ch| (ch.state, ch.error.clone())).unwrap();
+    assert!(
+        failed(1).0 == course::ChapterState::Failed && failed(1).1.contains("not one of this course's sites"),
+        "{:?}",
+        failed(1)
+    );
+    assert!(
+        failed(2).0 == course::ChapterState::Failed && failed(2).1.contains("it is read as a replay"),
+        "{:?}",
+        failed(2)
+    );
+    let log = &played.0.seen.lock().unwrap().log;
+    let away = |l: &&Value| [ELSEWHERE, &replay, "https://guides.example/checkout"].iter().any(|url| l["url"] == **url);
+    assert_eq!(log.iter().filter(away).collect::<Vec<_>>(), Vec::<&Value>::new());
+}
+
+/// A study that was going goes on by itself only with Ai on and a connection to go on over; else it waits where it was.
+#[test]
+fn a_study_does_not_go_on_without_ai() {
+    let chapters =
+        json!([{ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "PENDING" }]);
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = recorded(&chapters, &json!({}));
+    for (off, alone) in [(true, false), (false, true)] {
+        let (played, mut w) = begun(&cards, &given, None);
+        w.hands.app.update_settings(|s| {
+            s.ai.enabled = !off;
+            if alone {
+                s.ai.connections.clear();
+            }
+        });
+        studies(&mut w, Studies::reopen);
+        w.settled();
+        assert!(!runs(&mut w) && played.0.seen.lock().unwrap().log.is_empty(), "off {off}, alone {alone}");
+        assert_eq!(course(&mut w).state, CourseState::Studying, "and is not put on hold for it");
+    }
+}
+
+/// A replay for the library is taken only from its own page, only when it is one, and never out of the study's hands.
+#[test]
+fn a_replay_is_added_only_as_its_own_page_sends_it() {
+    let (cards, given, _) = short(&[]);
+    let url = format!("{REPLAY}41001-70037037");
+    let sent = given["site"][url.as_str()]["sent"].clone();
+    let other = format!("{REPLAY}41003-70037111");
+    for (page, says) in [
+        (json!({ "sent": sent.clone(), "lands": other }), "That address led to another page"),
+        (json!({ "sent": "<html>Checking your browser</html>" }), "DuelingBook sent something that is not a replay."),
+        (json!({ "sent": sent }), ""),
+    ] {
+        let mut given = given.clone();
+        given["site"][url.as_str()] = page;
+        let (played, mut w) = begun(&cards, &given, None);
+        w.hands.app.with(|s: &mut ReplayShelf, app| s.add(app, &url, ""));
+        settle(&mut w, &played, "the library", |w| w.hands.app.with(|s: &mut ReplayShelf, _| s.adding().is_none()));
+        let said = w.hands.app.with(|s: &mut ReplayShelf, _| s.said.clone()).unwrap_or_default();
+        let there = ReplayShelf::entries(&w.hands.app).len();
+        assert!(said.contains(says) && there == usize::from(says.is_empty()), "{said}: {there}");
+    }
+    // Waiting for a login, and studying, the browser is the study's.
+    let (played, mut w) = begun(&cards, &given, Some(1));
+    let start = text(&given, "start").to_string();
+    assert!(studies(&mut w, |s, app| s.prepare(app, &start)).is_some());
+    settle(&mut w, &played, "the login", |w| studies(w, |s, _| s.shown().awaiting_login));
+    let refused = |w: &mut Window| studies(w, |s, app| s.receive_replay(app, &url).err()).unwrap_or_default();
+    assert!(refused(&mut w).contains("waiting for you to log in"));
+    studies(&mut w, Studies::begin);
+    settle(&mut w, &played, "the study", |_| played.0.seen.lock().unwrap().reached);
+    assert!(refused(&mut w).contains("A course is being studied"));
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+}
