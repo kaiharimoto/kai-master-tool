@@ -768,11 +768,16 @@ impl<'a> BookFlow<'a> {
         }))
     }
 
-    /// `contents(chapters, back, page)`: each chapter's number, its whole title and its page, then the back matter.
+    /// `contents(chapters, back, page)`: each chapter's number, its whole title and its page, then the back matter. A heading over several
+    /// chapters stands above the first of them, and again where they go on over another page.
     pub fn contents(&self, chapters: &[Chapter], back: &[Back], page: &dyn Fn(&Chapter) -> String) -> Piece {
         self.piece(|p| {
-            let mut y = 0.0;
+            let (mut y, l) = (0.0, self.line_height());
             for (i, ch) in chapters.iter().enumerate() {
+                if !kotlin::is_blank(&ch.part) && (i == 0 || chapters[i - 1].part != ch.part) {
+                    y += if i > 0 { l } else { 0.0 };
+                    y += p.label(&ch.part, self.c(1), y, self.width());
+                }
                 let at = self.book.chapters.iter().position(|c| c == ch).unwrap_or(i);
                 p.set(&two(int(at) + 1), self.c(1), y, self.between(1, 1), self.strong());
                 y += self.contents_line(p, &ch.id, &ch.title, &page(ch), y);
