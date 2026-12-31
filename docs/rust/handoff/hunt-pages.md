@@ -1,3 +1,16 @@
+# The pages' hunter: where it stands, 31 December, 17:00 UTC
+
+1. **Done, reviewer A's yes to all of it**: the list of 30 December (71, 70, 46, 61, 45, 47, 58, 63, 66) and its mends, the law over the pictures, the deck's counts under a pane. 7ad73a1464 and cae2e27b07 both stay out at the join.
+2. **Read, yes to all**: r713 to b1ca007c98; r78a to 6ca9a087d1; r72a-decks to 6712a28ed5; r76b, painting in part and the foil, to 9085e2ad61. No reading waits.
+3. **How the painting was held**: every page's twins, all states, two other seeds, some 57,000 frames in part: no stale point; and the long part of `partly.rs` once more on the joined tree at 34172bf646.
+4. **Random runs over the joined tree**, all pages at eight sizes, 80 steps each: 3,719 at b9611b335a, 4,122 at dac002a1e4 with today's work in, and Ai, Settings, Prep and Decks again at 34172bf646. Nothing stopped the app.
+5. **In hand**: B1495, the World's words' small picture of a card before its name, on the joined tree at 3903b9609f: built, its tests green, every test of neue-pages running. Reviewer A reads.
+6. **Next** (`docs/harness/NEXT.md`): random runs over each new tip of the joined tree, and the readings for r76b and r78a.
+7. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
+8. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader. r713 heard the app with Orca.
+9. **Beware**: two worktrees must not share a `target` folder unless every source is touched between.
+10. The random walker is a test of this session's own, kept nowhere: `zz_walk.rs`, from any state of any page, a hand of presses, drags, keys, sizes and letters.
+
 # hunt/pages: bugs in the pages
 
 - **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1126.
@@ -278,3 +291,15 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   the rest of the nine need a design. "kai" as the host's name is a stored setting's default and row 65's own.
 
 Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` is touched: they are the lead's to close as the pieces are taken.
+
+## Every picture under `fixtures/ui/` is held (31 December, the lead's)
+
+- `neue-pages/tests/every_picture.rs`: a state with no picture or no words, a picture or words of no state, a folder no test is named for, a test that leaves some of its folder's
+  shots out, a judged part that is none of its window: each falls, by reading alone and in a moment. Seen to fall with the World's test as it was, and with pictures and words taken out and put in.
+- **Undrawn until now**: the World's `status-thinking` and `status-waiting`, by a filter from before Ai was here. Both are drawn, and are Kotlin's to the point (the ring 0.7 s into its breath).
+- **Set aside with a reason that had gone**, judged now, and right: the Library beside `status-reading`, the World's Thoughts, two rows of Settings, a line of the duel's records, what stands behind the
+  setup on a phone, and the boards of cards, a field and a line.
+- **One gap that such a reason hid**: in the World, Kotlin draws a small picture of the card before each card's name in words (`LocalCardChips`, `InlineWords`); this app draws the name alone. `board-14`'s two
+  lines are set aside by name for it. The number is the lead's to give.
+- Reviewer A's: what passes a shot by with no word of which (`.skip(`, `.take(`, a `continue`) falls too, but where it is known and why.
+- **Left out**: the picture a script saved with words in Java's own font (`board-13`, `hands.png`), and `board-16`, whose words are Kotlin's reader's own exception.
