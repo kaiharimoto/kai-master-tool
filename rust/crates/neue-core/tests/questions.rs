@@ -1072,3 +1072,29 @@ mod cards_of_a_deck {
         new(&Tray::of("d1"), &with("Something is so", None)).0
     }
 }
+
+/// Whose words a line of the tray holds.
+#[test]
+fn a_question_is_told_in_words_the_person_has_said_yes_to_or_by_its_id() {
+    let of = |outside: &[&str]| Ask { outside: outside.iter().map(|o| (*o).to_string()).collect(), ..ask(CLAIM) };
+    let (own, id) = held(&Tray::of("d"), &of(&[]), 1);
+    let (tray, _) = held(&Tray::of("d"), &of(&["a page"]), 1);
+    let told = |tray: &Tray| {
+        let answered = telling::held(tray, &Held::Answered(State::No, id.clone()));
+        let alike = telling::held(tray, &Held::Alike(vec![id.clone()]));
+        [telling::known(tray).expect("one"), answered, alike].concat()
+    };
+    let words = |tray: &Tray| told(tray).contains("Lantern");
+    let says = |tray: &Tray, yes: bool| {
+        let print = tray.get(&id).expect("there").print();
+        asking::answer(tray, &id, &print, yes, "Never going second", &DESK).expect("taken")
+    };
+    assert!(words(&own) && words(&says(&own, false)));
+    assert!(!words(&tray) && told(&tray).contains(&id));
+    let no = says(&tray, false);
+    assert!(!words(&no), "{}", told(&no));
+    assert!(told(&no).contains("said no") && told(&no).contains("Never going second") && told(&no).contains(&id));
+    let yes = says(&tray, true);
+    assert!(words(&yes), "{}", told(&yes));
+    assert!(!words(&asking::take_back(&yes, &id, &DESK).expect("taken back")));
+}

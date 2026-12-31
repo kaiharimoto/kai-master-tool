@@ -67,8 +67,8 @@ fn because(answer: &Event) -> String {
     if kotlin::is_blank(&answer.words) { String::new() } else { format!(", {}", one_line::quoted(&answer.words, 600)) }
 }
 
-/// A question of `tray` in a line, with where it stands. The claim of one that was asked after reading outside the app is not read out before
-/// the person has answered it: its words may be somebody else's.
+/// A question of `tray` in a line, with where it stands. The claim of one that was asked after reading outside the app is read out once the person
+/// has said yes to those very words, and by its id alone till then.
 #[must_use]
 pub fn line(tray: &Tray, q: &Question) -> String {
     let stands = match (tray.state(q), tray.answer(q)) {
@@ -77,7 +77,7 @@ pub fn line(tray: &Tray, q: &Question) -> String {
         (State::Dropped, _) => "it needs no answer any more".to_string(),
         _ => "it waits for the person".to_string(),
     };
-    if tray.answer(q).is_none() && !q.outside.is_empty() {
+    if q.state() != State::Yes && !q.outside.is_empty() {
         return format!("one that came from outside the app [{}]: {stands}", q.id);
     }
     format!("{} [{}]: {stands}", one_line::quoted(&q.claim, 400), q.id)
