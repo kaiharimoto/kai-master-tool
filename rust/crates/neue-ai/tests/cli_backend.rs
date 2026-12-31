@@ -17,6 +17,7 @@ use neue_ai::cli_backend::{CliApp, CliBackend, Reaches};
 use neue_ai::private_folders;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
+use neue_core::ai::crew::taint;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::json::Object;
@@ -528,7 +529,7 @@ fn every_tool_of_codexs_own_is_told_of() {
         item("completed", r#""id":"4","type":"command_execution","command":"ls""#),
         item("started", r#""id":"5","type":"mcp_tool_call","server":"neue","tool":"get_deck""#),
         item("completed", r#""id":"5","type":"mcp_tool_call","server":"neue","tool":"get_deck""#),
-        item("completed", r#""id":"6","type":"mcp_tool_call","server":"theirs","tool":"read""#),
+        item("completed", r#""id":"6","type":"mcp_tool_call","server":"theirs","tool":"todo_write""#),
         item("completed", r#""id":"7","type":"agent_message","text":"So.""#),
         r#"out {"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":3}}"#.to_string(),
     ];
@@ -537,7 +538,8 @@ fn every_tool_of_codexs_own_is_told_of() {
         .iter()
         .filter_map(|e| if let BackendEvent::ToolSeen { name, .. } = e { Some(&**name) } else { None })
         .collect();
-    assert_eq!(seen, ["look_around", "file_change", "command", "read"]);
+    assert_eq!(seen, ["look_around", "file_change", "command", "theirs/todo_write"]);
+    assert!(seen.iter().all(|name| taint::provider_reads(name)), "each is read as from outside");
 }
 
 /// Codex's own gate is open for the tools of the app's own server and for nothing else, in every kind of run: it is in its read-only sandbox,
