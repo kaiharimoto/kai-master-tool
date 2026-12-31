@@ -415,8 +415,11 @@ class Emulated(day_six.Emulator):
 
     def gives_leave(self, given):
         """On Android's page for it: the switch pressed, or not; then back to the app, as a person goes."""
-        if given:
+        for _ in range(3 if given else 0):
+            # Android's own word on it, for a finger may come before its page listens.
             self.press("(?i)allow from this source", then=2)
+            if "REQUEST_INSTALL_PACKAGES: allow" in self.shell(f"appops get {APP} REQUEST_INSTALL_PACKAGES"):
+                break
         self.picture(f"leave-{'given' if given else 'refused'}")
         for _ in range(4):
             if self.on_top() == APP:
@@ -451,15 +454,22 @@ class Emulated(day_six.Emulator):
 
     def takes_it(self, version):
         self.installs()
-        for _ in range(60):
+        for turn in range(1, 61):
             if self.version() == version:
                 break
             self.wait(2)
+            # A finger may come before the page listens: it asks still, and is answered again.
+            if turn % 5 == 0 and self.asks_to_install():
+                self.installs()
         self.picture("android-has-installed")
         # Its own page finished and put away first: an app opened while it still works is closed again.
         self.wait(8)
         self.home()
         self.wait(2)
+
+    def asks_to_install(self):
+        """Whether the installer's page still has its *Update* to be pressed, read off the page itself."""
+        return "packageinstaller" in self.on_top() and any(re.fullmatch("(?i)update|install", one) for one, *_ in self.words())
 
     def put_away(self):
         for name in ("com.google.android.packageinstaller", "com.android.packageinstaller"):
@@ -474,17 +484,17 @@ class Emulated(day_six.Emulator):
 
     def refuses(self):
         """What Android says of an update it will not have, *Update* pressed where it asks first; None where it says nothing of the kind."""
-        pressed = False
-        for _ in range(40):
+        pressed = None
+        for turn in range(40):
             words = [one for one, *_ in self.words()] if "packageinstaller" in self.on_top() else []
             said = next((one for one in words if re.search(r"(?i)conflict", one)), None)
             if said:
                 self.picture("refused-by-android")
                 return said
-            if not pressed and any(re.fullmatch("(?i)update|install", one) for one in words):
+            if (pressed is None or turn - pressed >= 5) and any(re.fullmatch("(?i)update|install", one) for one in words):
                 self.picture("another-key")
                 self.installs()
-                pressed = True
+                pressed = turn
             self.wait(1.5)
         return None
 
