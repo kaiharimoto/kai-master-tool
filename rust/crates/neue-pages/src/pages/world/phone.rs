@@ -112,8 +112,13 @@ impl View<'_> {
             let said = vec![words("Notices", desk.tray_open), words(&unread.to_string(), true)];
             ("Notices", if unread > 0 { said } else { Vec::new() })
         };
+        let open = match self.worlds.desk.desk.windows.len() {
+            1 => "Switch, 1 window open".to_string(),
+            n => format!("Switch, {n} windows open"),
+        };
         let cell = |name: &str, caption: &str, said: Vec<Node>| {
             let press = Press::new(format!("{DOCK}{name}")).caption(caption);
+            let press = if name == "switch" { Press { label: Some(open.clone()), ..press } } else { press };
             Node::row_along(self.px(8.0), Along::At(Bias::CENTER), Bias::CENTER, said)
                 .outside(vec![Modifier::FillMaxHeight, Modifier::Press(press)])
                 .weighted(1.0, true)

@@ -835,7 +835,8 @@ impl<'a> Sheet<'a> {
         let model = &self.model;
         let note = model.matchup().map(|m| m.note.clone()).unwrap_or_default();
         let note = parts::written(self.page.writing.as_ref(), NOTE, &note);
-        let mut out = vec![opponent::header(self), parts::notes(self.kit, self.app, NOTE, note, NOTE_SAYS)];
+        let note = parts::called(parts::notes(self.kit, self.app, NOTE, note, NOTE_SAYS), "The matchup");
+        let mut out = vec![opponent::header(self), note];
         if narrow {
             let turns = Turn::ENTRIES.iter().enumerate().map(|(i, t)| {
                 let on = *t == model.turn;

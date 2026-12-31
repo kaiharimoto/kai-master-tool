@@ -1530,6 +1530,7 @@ fn tabs(kit: &Kit, tabs: Vec<(String, &str, Option<usize>, bool)>, side: i32, ga
         let words = if said.len() == 1 { said.remove(0) } else { Node::row(0, Bias::CENTER, said) };
         Node::stack((Bias::CENTER, Bias::CENTER), vec![words])
             .with(Modifier::FillMaxHeight)
+            .is(Is::a(What::Choice).on(active))
             .pressing(Press::new(name.clone()))
             .named(name)
             .weighted(1.0, true)
