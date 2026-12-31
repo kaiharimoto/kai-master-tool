@@ -1,3 +1,16 @@
+# Where this stands (31 December)
+
+1. **126, the question tray**, whole: up to 0f2346d7ec with reviewer B's yes, its point on what Ai read outside with release-prep/security's (e27eeee8c8).
+2. fd6c4a1647 and 92f53ad327 are one mend: the first does not build by itself.
+3. 126's kept answers are 8464c33c72: made anew where it is joined. **Waits for reviewer B's word.**
+4. **LATER 68**, a siding plan's wordings and sources nobody read: b6b08f67e2. **Waits for reviewer B's word.**
+5. **LATER 69**, what the person taught: 488bd58839. **Waits for reviewer B's word.**
+6. In hand: the kept answers of 68 and 69, one lane (`swarm-keep`), in the last commit alone.
+7. *Taint means Keep* stands everywhere until 126 is joined whole.
+8. Known and left: a line is always a question; a taking back is forgotten once its review is cleared; the app's own form is not told to Ai as it writes.
+9. For kai, before it joins: the tray's look, and the new question whether an entry is what they told Ai. Nothing here can only be settled by them.
+10. Next: mend what reviewer B finds, then nothing longer than an hour.
+
 # R6.7c, every tool Ai has, answered
 
 - **Where it is.** `rust/crates/neue-pages/src/tools/`: `mod.rs` (`Host`, held by the app; `Group`, `Reply`, `Calls`, `Runner`),
