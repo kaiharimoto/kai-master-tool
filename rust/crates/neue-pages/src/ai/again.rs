@@ -12,10 +12,11 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use super::hands;
 use crate::library::now;
 use crate::lint::by_hand;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Field};
+use crate::shell::{After, App, Dialog, Field, Note};
 
 /// Then the choice's place.
 const PICK: &str = "again:pick:";
@@ -181,7 +182,8 @@ impl Again {
         let made = self.says(app).and_then(|says| by_hand::make(app, &self.deck, says, mistake, self.decks));
         match made {
             Ok(said) => {
-                app.note(said);
+                let deck = self.deck.clone();
+                app.notes.say(Note::new(said).with("See the rules", move |app| hands::open_rules(app, &deck)));
                 After::Closes
             }
             Err(why) => {

@@ -321,6 +321,7 @@ fn every() -> Vec<(&'static str, Reading, usize)> {
         (writes::KIND, writes::reads(&forged(true)), 8),
         (writes::KIND, writes::reads(&forged(false)), 1),
         (writes::KIND, writes::there(FORGED), 1),
+        (super::ruling::KIND, super::ruling::reads(FORGED), 1),
         (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
     ]
 }

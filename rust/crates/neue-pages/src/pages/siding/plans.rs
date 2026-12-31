@@ -8,7 +8,7 @@ use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotli
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::{AGAIN, ASKED, IN, OUT, Sheet, TURN, WHY, holds};
+use super::{AGAIN, ASKED, IN, OUT, RULES, Sheet, TURN, WHY, holds};
 use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
@@ -48,7 +48,11 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     ]);
     let mut parts = vec![head];
     // Over the cards: under the reason it would be out of sight.
-    if sheet.model.is_ais(turn) {
+    if sheet.model.is_refused(turn) {
+        let see = kit.action("See the rules", ActionStyle::default()).pressing(Press::new(RULES));
+        let row = vec![kit.label("A rule stands against this plan", true), see];
+        parts.push(Node::row(kit.px(8.0), Bias::CENTER, row));
+    } else if sheet.model.is_ais(turn) {
         let again = kit.action("Never again", ActionStyle::default()).pressing(Press::new(format!("{AGAIN}{at}")));
         let row = vec![kit.label(&format!("{} chose this", sheet.app.assistant()), true), again];
         parts.push(Node::row(kit.px(8.0), Bias::CENTER, row));
