@@ -478,8 +478,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     B1465) and `r712` at `4503225bd` (B1578): yes by reading, then `lounge_guest`, `fingers`, `by_keys` and `neue-guest`'s own passed here.
 35. B1564 (`d5836a2c7`): yes, run on the joined tree, whose kept answers it needs. `r62-book` `e7fe18c24` to `2af02d9f1` (where a chapter's earlier versions
     stand): yes by reading, not run.
-36. Small, not built: at one table, "goes second" pressed for whoever chooses stays pressed if the game's end is taken back and the other player then
-    loses (`own_match.rs`, `second`). The dialog shows it.
+36. **Built, small**: at one table, "goes second" pressed for whoever chooses stayed pressed when the game's end was undone and the other player then lost
+    (`own_match.rs`; its test falls without it). On the joined tree; it wants a reader. `duel_own_match` 11 and `duel_match` 30 pass, clippy green.
 37. B1588 (`8f15b9871`, `1afcaf7e6` on `release-prep/security`, the WebP): yes, run here, and it is in 1.90.3. 60,000 damaged files of my own and 200,000
     made from its five, no panic; nine pictures the same to the last bit as libwebp's; `cargo xtask guest` finds nothing of it in the Lounge's page. For after the
     week: a WebP takes more memory than a PNG while it is read, so a lower bound for it alone.
@@ -489,3 +489,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     behind a phone's note was said while nobody could answer it and not again as it came back, and Ai's answer to two hands was not said. Its test falls
     without it. `Press::dragged` takes a Tab stop from nobody who needs it: all a window's title bar does has keys of its own. Run here: ten test programs of
     `neue-pages`, `neue-kit` and `neue-guest`, all passed. Not heard in NVDA or Orca.
+40. One red of `door_relay`'s on an Intel Mac, "written: TimedOut": the test's own five seconds, not the code, by reading and by runs on Linux; whether a Mac's TCP or
+    a machine that stood still is not known. `tests/door_relay_patience.patch` has its tests wait a minute. Beside it: two ends that both say more than their
+    buffers hold, at the same time, over one lock stand still until their time is up; nothing the app says today is long both ways.
+41. `r712` to `626116aa6`: `936d2f0aa` yes; the tests for 36 small mistakes, yes by reading. Which its other 92 are is asked for.

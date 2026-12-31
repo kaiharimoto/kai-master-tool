@@ -1,0 +1,14 @@
+diff --git a/rust/crates/neue-net/src/door_relay.rs b/rust/crates/neue-net/src/door_relay.rs
+index 9593a80227..03c1f560ff 100644
+--- a/rust/crates/neue-net/src/door_relay.rs
++++ b/rust/crates/neue-net/src/door_relay.rs
+@@ -588,7 +588,8 @@ mod tests {
+         (Secure::over(under, ours, ServerName::from(at.ip()), until).expect("shaken"), runs)
+     }
+ 
+-    const SOON: Duration = Duration::from_secs(5);
++    /// When a wait is given up: nothing here is timed by it. A Mac once took more than five seconds over 200,000 bytes to itself.
++    const SOON: Duration = Duration::from_mins(1);
+ 
+     #[test]
+     fn what_the_door_carries_goes_over_its_own_tls_both_ways() {
