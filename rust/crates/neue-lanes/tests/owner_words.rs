@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use neue_core::kotlin;
+
 const NAME: &str = "kai";
 /// The site that was in the examples.
 const SITE: &str = "labrynth.info";
@@ -49,7 +51,7 @@ fn names(line: &str) -> usize {
 /// What of `source` is said: its comments and its tests left out, whatever language it is in.
 fn said(source: &str, rust: bool) -> Vec<&str> {
     let source = if rust { source.split("\n#[cfg(test)]\nmod ").next().unwrap_or(source) } else { source };
-    source.lines().filter(|line| !(rust && line.trim_start().starts_with("//"))).collect()
+    source.lines().filter(|line| !(rust && kotlin::trim_start(line).starts_with("//"))).collect()
 }
 
 #[test]
@@ -73,12 +75,15 @@ fn nothing_the_app_says_calls_its_owner_by_a_name_they_did_not_give() {
     for file in &files {
         let name = file.strip_prefix(crates).expect("in the crates").to_string_lossy().replace('\\', "/");
         let source = fs::read_to_string(file).expect("a source");
-        let rust = name.ends_with(".rs");
+        let rust = file.extension().is_some_and(|e| e == "rs");
         for line in said(&source, rust) {
             let many = names(line);
-            found.entry(name.clone()).or_default().extend((0..many).map(|_| line.trim().chars().take(120).collect()));
+            found
+                .entry(name.clone())
+                .or_default()
+                .extend((0..many).map(|_| kotlin::trim(line).chars().take(120).collect()));
             if line.contains(SITE) {
-                sites.push(format!("{name}: {}", line.trim()));
+                sites.push(format!("{name}: {}", kotlin::trim(line)));
             }
         }
     }

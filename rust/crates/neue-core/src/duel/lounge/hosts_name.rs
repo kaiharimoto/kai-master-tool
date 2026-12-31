@@ -32,7 +32,7 @@ pub fn stored(typed: &str) -> String {
 /// Whether `nick` is [`NONE`], alone or with the number that tells it from a guest's.
 #[must_use]
 pub fn is_none(nick: &str) -> bool {
-    let rest = nick.strip_prefix(NONE).map(str::trim_start);
+    let rest = nick.strip_prefix(NONE).map(kotlin::trim_start);
     rest.is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_digit()))
 }
 

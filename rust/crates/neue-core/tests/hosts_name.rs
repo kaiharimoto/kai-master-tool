@@ -3,6 +3,7 @@
 use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk};
 use neue_core::duel::lounge::rooms::Lounge;
+use neue_core::kotlin;
 
 #[test]
 fn what_every_install_holds_is_no_name_and_whatever_was_typed_is_one() {
@@ -10,7 +11,7 @@ fn what_every_install_holds_is_no_name_and_whatever_was_typed_is_one() {
         assert_eq!(hosts_name::given(nothing), None);
     }
     for typed in ["kai", " kai ", "Rowan", "Kai", "Host"] {
-        assert_eq!(hosts_name::given(&hosts_name::stored(typed)), Some(typed.trim()), "{typed:?}");
+        assert_eq!(hosts_name::given(&hosts_name::stored(typed)), Some(kotlin::trim(typed)), "{typed:?}");
     }
     assert_eq!((hosts_name::stored(" ").as_str(), hosts_name::stored("Rowan ").as_str()), ("kai", "Rowan"));
 }
