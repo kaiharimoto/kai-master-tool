@@ -3,7 +3,7 @@
 
 use neue_core::ai::calc::calc;
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
-use neue_core::ai::evidence::numbers::{answer, claimed, values};
+use neue_core::ai::evidence::numbers::{self, answer, claimed, values};
 
 fn refused(entry: &str, sources: &[Source]) -> bool {
     match evidence::judge(entry, sources, "print", 1, &[], &|_| false) {
@@ -148,4 +148,33 @@ fn what_counts_no_share_is_none() {
     ] {
         assert_eq!(claimed(text), [], "{text}");
     }
+}
+
+/// What is asked again later is asked of what was kept: each number of an entry stands in it.
+#[test]
+fn each_number_of_an_entry_is_kept_with_words_that_hold_it() {
+    let said = |content: &str| Source::new(evidence::PERSON, "", content);
+    let far = format!("I win 60% going first.{}I win 45% going second.", "\nNothing here.".repeat(9));
+    let long =
+        format!("{}I win 60% going first. {}I win 45% going second.", "So it goes. ".repeat(60), "And on. ".repeat(80));
+    for sources in [
+        vec![said("I win 60% going first."), said("I win 45% going second.")],
+        vec![said(&far)],
+        vec![said("I win 60% going first."), said("The list has 45 cards."), said("I win 45% going second.")],
+        vec![said(&far.replace("Nothing", "45 cards"))],
+        vec![said(&long)],
+    ] {
+        let entry = "I win 60% of games going first and 45% going second.";
+        let verdict = evidence::judge(entry, &sources, "print", 1, &[], &|_| false);
+        let Verdict::Proved(kept) = verdict else { panic!("{sources:?}") };
+        let words: Vec<String> = kept.proofs.iter().map(|p| p.excerpt.clone()).collect();
+        assert_eq!(numbers::unsourced(entry, &words, &[]), [], "{words:?}");
+        assert_eq!(words.len(), 2, "{words:?}");
+    }
+    // Words that hold both are kept once.
+    let both = [said("I win 60% going first and 45% going second.")];
+    let Verdict::Proved(kept) = evidence::judge("60% first, 45% second", &both, "print", 1, &[], &|_| false) else {
+        panic!("proved")
+    };
+    assert_eq!(kept.proofs.len(), 1);
 }
