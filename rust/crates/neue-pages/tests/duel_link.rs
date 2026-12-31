@@ -571,7 +571,10 @@ fn a_yes_is_only_an_answer() {
     let after = update();
     assert_eq!((after.cursor, after.take_back_from), (asked.cursor - 1, None));
     assert_eq!(kept(&t), count - 1);
-    // Once.
+    // Once: the same yes come twice, and one after another move.
+    let was = t.log();
+    say(&mut t, &yes);
+    assert_eq!(t.log(), was);
     t.played("lp -200");
     let was = t.log();
     say(&mut t, &yes);
