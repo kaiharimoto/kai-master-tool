@@ -967,5 +967,8 @@ every point met; its Windows lines have never run, and it says nothing of two co
 `4910d91226`, `0ab84eaba5`. With B1620's line of style taken out, 6 of 71,714 kept cases differ, all of guides with a link or a heading over
 chapters.
 
+**22:50 UTC.** YES: hunt/platform `2e9265f66c` (B1637) and `125d7079eb` (B1638), read, their Java run nowhere. One should: a photo that
+cannot be read stays in the app's folder until the next.
+
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
