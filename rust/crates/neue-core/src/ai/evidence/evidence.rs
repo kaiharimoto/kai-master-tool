@@ -511,12 +511,12 @@ pub(crate) fn sentences(text: &str) -> Vec<&str> {
         let mut from = 0;
         for (at, end) in line.char_indices().filter(|(_, c)| matches!(c, '.' | '!' | '?')) {
             let after = at + end.len_utf8();
-            if line[after..].starts_with(char::is_whitespace) {
-                out.push(line[from..after].trim());
+            if line[after..].starts_with(kotlin::is_whitespace_char) {
+                out.push(kotlin::trim(&line[from..after]));
                 from = after;
             }
         }
-        out.push(line[from..].trim());
+        out.push(kotlin::trim(&line[from..]));
     }
     out
 }

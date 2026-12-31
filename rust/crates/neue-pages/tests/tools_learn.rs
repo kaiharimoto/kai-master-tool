@@ -283,7 +283,7 @@ fn a_disputed_claim_is_written_nowhere_until_a_tool_was_run_on_it() {
     };
     says(&mut w, turns("consult", "{}", &format!("It does not.\nDisputed: {claim}")));
     let writes = [
-        ("playbook_write", format!(r#"{{"op":"add","entry":{{{},"why":"{claim}"}}}}"#, CARD)),
+        ("playbook_write", format!(r#"{{"op":"add","entry":{{{CARD},"why":"{claim}"}}}}"#)),
         ("memory", format!(r#"{{"action":"add","scope":"guide","text":"{claim}"}}"#)),
         (
             "reader_guide",

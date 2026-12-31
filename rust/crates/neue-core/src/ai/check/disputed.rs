@@ -40,9 +40,9 @@ fn is_it(claim: &BTreeSet<String>, sentence: &str) -> bool {
 /// The claims an advisor's `answer` disputes.
 fn claims(answer: &str) -> impl Iterator<Item = &str> {
     answer.lines().filter_map(|line| {
-        let line = line.trim_matches(|c: char| c.is_whitespace() || "-*_#>".contains(c));
+        let line = line.trim_matches(|c: char| kotlin::is_whitespace_char(c) || "-*_#>".contains(c));
         let rest = line.get(MARK.len()..).filter(|_| line[..MARK.len()].eq_ignore_ascii_case(MARK))?;
-        let claim = rest.trim_matches(|c: char| c.is_whitespace() || "*_\"\u{201c}\u{201d}".contains(c));
+        let claim = rest.trim_matches(|c: char| kotlin::is_whitespace_char(c) || "*_\"\u{201c}\u{201d}".contains(c));
         (!claim.is_empty()).then_some(claim)
     })
 }
