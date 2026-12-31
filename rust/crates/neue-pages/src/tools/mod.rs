@@ -65,6 +65,7 @@ pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
 pub(crate) use policy::{SWARM, scope};
+pub use settings::{PLACES, under_law};
 pub(crate) use webs::{WebTools, fold_into_web, plan_stands};
 pub(crate) use {guide::Guide, learn::Learn, memory::Memory};
 
@@ -181,6 +182,15 @@ pub trait Law {
     fn settings(&self, app: &App, changes: &[(String, Option<String>, String)]) -> Option<String>;
     /// `kept`: they were.
     fn kept(&self, app: &App, changes: &[(String, Option<String>, String)]);
+    /// The same before anybody is told: they are written down, or it is as though they had not been.
+    ///
+    /// # Errors
+    ///
+    /// Why they are not.
+    fn keeps(&self, app: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
+        self.kept(app, changes);
+        Ok(())
+    }
 }
 
 /// A step of a course study (`StudyRun`), as the policy and the groups read it.

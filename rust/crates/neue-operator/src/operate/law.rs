@@ -29,6 +29,17 @@ impl DeskLaw {
         Rc::new(self)
     }
 
+    fn by_claude(&self, changes: &[(String, Option<String>, String)]) -> Vec<SettingChange> {
+        let at = self.0.at();
+        let change = |(path, before, after): &(String, Option<String>, String)| SettingChange {
+            at,
+            path: path.clone(),
+            before: before.clone(),
+            after: after.clone(),
+        };
+        changes.iter().map(change).collect()
+    }
+
     /// What the person decided of a deck's proposals; or, in words, that it is not known.
     fn decided(&self, deck: &str, doing: &str) -> Result<Vec<Decision>, String> {
         let at = format!("ai/{}", proposals::path(deck));
@@ -71,13 +82,10 @@ impl Law for DeskLaw {
     }
 
     fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) {
-        let at = self.0.at();
-        let change = |(path, before, after): &(String, Option<String>, String)| SettingChange {
-            at,
-            path: path.clone(),
-            before: before.clone(),
-            after: after.clone(),
-        };
-        self.0.keep_settings(&changes.iter().map(change).collect::<Vec<_>>());
+        self.0.keep_settings(&self.by_claude(changes));
+    }
+
+    fn keeps(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
+        self.0.keeps_settings(&self.by_claude(changes))
     }
 }

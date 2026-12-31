@@ -4,6 +4,7 @@
 
 mod desk;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -30,15 +31,15 @@ use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
-use neue_core::kotlinx::{self, Config};
-use neue_core::model::card::CardId;
+use neue_core::kotlinx::{self, Config, Typed as _};
+use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::operator::decision_log::{self, SettingChange};
 use neue_core::operator::operator_door::Way;
 use neue_core::operator::operator_inbox::{self, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorCall};
 use neue_core::operator::operator_requests::OperatorRequests;
-use neue_core::operator::{operator_lock, operator_tools as names};
+use neue_core::operator::{operator_lock, operator_reach, operator_tools as names};
 use neue_core::stored::generated::{AiConnection, NeueTheme, OperatorPrefs};
 use neue_core::sync::synced_prefs;
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
@@ -850,6 +851,190 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
     h.ok(names::SET_PREFS, &named);
     let text = h.read("operator/settings.json").expect("kept");
     assert!(text.contains("cardLists") && !text.contains(SECRET), "{text}");
+}
+
+/// The settings by the path to each, and the two that are kept beside them.
+fn settings_of(h: &Seat) -> Vec<(String, String)> {
+    let app = &h.host.app;
+    let Ok(Element::Object(tree)) = app.settings().write(&operator_reach::JSON) else { panic!("the settings as JSON") };
+    let all = decision_log::changes(&Object::default(), &tree, 0);
+    let mut all: Vec<(String, String)> = all.into_iter().map(|c| (c.path, c.after)).collect();
+    all.retain(|(path, _)| {
+        !tools::PLACES.iter().any(|(place, _)| place == path) && !["ai", "world"].contains(&path.as_str())
+    });
+    all.push(("format".into(), format!("{:?}", app.builder.format)));
+    all.push(("searchEffects".into(), app.builder.prefs.search_effects.to_string()));
+    all
+}
+
+/// Claude set every setting two days ago to what it no longer is: whatever changes any of them now is the law's to refuse.
+fn all_changed_since(h: &Seat) {
+    let one = |(path, _): (String, String)| SettingChange {
+        at: now() - 2 * DAY,
+        path,
+        before: None,
+        after: "\"made up\"".into(),
+    };
+    let all: Vec<SettingChange> = settings_of(h).into_iter().map(one).collect();
+    h.write("operator/settings.json", &decision_log::write_changes(&[], &all, now()));
+}
+
+/// LATER 77: every action there is, and with it every one that is added, is held by the law wherever it changes a setting. None is
+/// named here.
+#[test]
+fn no_action_changes_a_setting_past_the_law() {
+    let mut held = BTreeSet::new();
+    for page in PageId::ALL {
+        let mut h = Seat::new();
+        let mut was = settings_of(&h);
+        for action in DeskAction::ENTRIES {
+            h.host.app.go(page, None);
+            h.host.tick();
+            // Another page may have settled a setting of its own as it came.
+            if settings_of(&h) != was || action == &DeskAction::ENTRIES[0] {
+                was = settings_of(&h);
+                all_changed_since(&h);
+            }
+            let said = h.op(names::ACTION, &format!(r#"{{"action":"{}"}}"#, action.name()));
+            h.host.tick();
+            assert_eq!(settings_of(&h), was, "{} on {page:?}", action.name());
+            if said.is_err_and(|why| why.starts_with("[refused_law] Setting ")) {
+                held.insert(action.name());
+            }
+        }
+    }
+    assert!(
+        held.contains("TOGGLE_THEME") && held.contains("GROUP_ARRANGEMENT") && held.contains("LIST_CARD"),
+        "{held:?}"
+    );
+}
+
+#[test]
+fn a_setting_that_claude_changed_by_an_action_is_the_persons_once_they_change_it() {
+    let mut h = Seat::new();
+    let theme = |h: &Seat| h.host.app.settings().theme;
+    let kept = |h: &Seat| {
+        let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
+        kept.into_iter().map(|c| c.path).collect::<Vec<_>>()
+    };
+    let first = theme(&h);
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    assert!(theme(&h) != first && kept(&h) == ["theme"], "{:?}", kept(&h));
+    // Its own change is Claude's to take back.
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    // The person has it as it was: neither action, nor the tool that runs actions, sets it again.
+    h.host.app.toggle_theme();
+    assert_eq!(theme(&h), first);
+    h.law(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#, "theme");
+    let why = h.no(names::AI_TOOL, r#"{"tool":"run_action","input":{"action":"TOGGLE_THEME"}}"#);
+    h.host.tick();
+    assert!(why.contains("desk_action") && theme(&h) == first, "{why}");
+    // Nor does the view move twice against their hand: a pane they shut is shut.
+    let shown = h.host.app.settings().pool_visible;
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_POOL"}"#);
+    h.host.app.update_settings(|s| s.pool_visible = shown);
+    h.law(names::ACTION, r#"{"action":"TOGGLE_POOL"}"#, "poolVisible");
+    assert_eq!(h.host.app.settings().pool_visible, shown);
+    // What it did is on the disk before it is said to be done.
+    h.ok(names::ACTION, r#"{"action":"GROUP_ARRANGEMENT"}"#);
+    let arranged = h.host.app.settings().group_arrangement.clone();
+    let library = h.host.app.library.as_deref().expect("a library");
+    assert_eq!(neue_store::prefs::neue_ui(library).expect("read").value.group_arrangement, arranged);
+}
+
+/// What cannot be written down as Claude's is not done: nobody could tell it from the person's own afterwards.
+#[test]
+fn a_setting_whose_change_cannot_be_written_down_goes_back() {
+    let mut h = Seat::new();
+    let was = settings_of(&h);
+    // A folder stands where the record would.
+    h.write("operator/settings.json/in-the-way", "");
+    for _ in 0..2 {
+        let why = h.no(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+        assert!(!why.is_empty() && settings_of(&h) == was, "{why}");
+    }
+    std::fs::remove_dir_all(h.dir.path().join("data/operator/settings.json")).expect("out of the way");
+    h.ok(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
+    assert_eq!(kept.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["theme"], "what went back left no word");
+}
+
+/// Whatever is done under it is held, an action or not: the settings that move are asked after, and all go back with the one that is held.
+#[test]
+fn whatever_claude_does_is_held_by_what_it_moves() {
+    struct Book(Mutex<Vec<String>>, Result<(), String>);
+    impl Law for Book {
+        fn change(&self, _: &App, _: Option<&str>, _: (&Deck, &Deck)) -> Option<String> {
+            None
+        }
+        fn deleting(&self, _: &App, _: &str) -> Option<String> {
+            None
+        }
+        fn settings(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Option<String> {
+            changes.iter().any(|(path, ..)| path == "autoZen").then(|| "autoZen is the person's.".to_string())
+        }
+        fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+        fn keeps(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
+            self.0.lock().expect("held").extend(changes.iter().map(|(path, ..)| path.clone()));
+            self.1.clone()
+        }
+    }
+    let mut h = Seat::new();
+    let was = settings_of(&h);
+    let does = |h: &mut Seat, law: &Book, deed: fn(&mut App)| {
+        tools::under_law(
+            &mut h.host,
+            |host| &mut host.app,
+            law,
+            |host| {
+                deed(&mut host.app);
+                Ok("Ran it.".to_string())
+            },
+        )
+    };
+    let (law, full) = (Book(Mutex::default(), Ok(())), Book(Mutex::default(), Err("the disk is full".into())));
+    // As a row of the palette that is no action does it, and does not say so.
+    let why = does(&mut h, &law, |app| {
+        app.update_settings(|s| (s.auto_zen, s.extra_visible) = (!s.auto_zen, !s.extra_visible));
+    });
+    let why = why.expect_err("held");
+    assert!(
+        why.starts_with("autoZen is the person's.") && why.contains("Anything else it did stands: Ran it."),
+        "{why}"
+    );
+    assert!(settings_of(&h) == was && law.0.lock().expect("held").is_empty());
+    // The two beside the settings are among them.
+    let beside: fn(&mut App) = |app| {
+        app.builder.prefs.search_effects = !app.builder.prefs.search_effects;
+        app.builder.format = Format::Ocg;
+        app.update_settings(|s| s.side_visible = !s.side_visible);
+    };
+    let why = does(&mut h, &full, beside).expect_err("not written down");
+    assert!(why.contains("could not be written down: the disk is full") && settings_of(&h) == was, "{why}");
+    does(&mut h, &law, beside).expect("done");
+    assert_eq!(*law.0.lock().expect("held"), ["sideVisible", "format", "searchEffects"]);
+    // Where somebody stands in the app is nothing that was decided, and nothing is asked of it.
+    law.0.lock().expect("held").clear();
+    does(&mut h, &law, |app| app.update_settings(|s| s.ai.panel_open = !s.ai.panel_open)).expect("done");
+    assert!(law.0.lock().expect("held").is_empty());
+}
+
+/// An action runs in one place of the operator's, where the law is asked of it.
+#[test]
+fn an_action_is_run_in_one_place() {
+    let mut files = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut runs = Vec::new();
+    while let Some(at) = files.pop() {
+        if at.is_dir() {
+            files.extend(std::fs::read_dir(&at).expect("read").map(|entry| entry.expect("an entry").path()));
+            continue;
+        }
+        let text = std::fs::read_to_string(&at).expect("a source");
+        let name = at.file_name().expect("a name").to_string_lossy().into_owned();
+        runs.extend(std::iter::repeat_n(name, text.matches(".act(").count() + text.matches("acted(host, ").count()));
+    }
+    assert_eq!(runs, ["mod.rs", "mod.rs"], "one that runs it, and the one that asks the law round it");
 }
 
 // ---- OperatorLooksTest -----------------------------------------------------------------------------------------------

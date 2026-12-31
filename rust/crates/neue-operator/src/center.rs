@@ -645,7 +645,7 @@ impl Center {
         Ok(all)
     }
 
-    /// `keepSettings(changes)`.
+    /// `keepSettings(changes)`: what cannot be written goes on waiting, and is read with the rest while the app runs.
     pub(crate) fn keep_settings(&self, changes: &[SettingChange]) {
         if changes.is_empty() {
             return;
@@ -653,21 +653,31 @@ impl Center {
         let _writing = held(&self.writing);
         let mut waiting = held(&self.unkept);
         waiting.extend_from_slice(changes);
-        // One that says nothing this version reads holds what nobody could tell again, so it is left as it is too (B1102).
-        let known = |text: Option<String>| match text {
-            Some(text) => decision_log::known_changes(&text).ok_or_else(|| "the file does not read".to_string()),
-            None => Ok(Vec::new()),
-        };
-        let kept = match self.to_change(decision_log::FILE).and_then(known) {
-            Ok(kept) => kept,
-            Err(why) => {
-                return self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}"));
-            }
-        };
-        let text = decision_log::write_changes(&kept, &waiting, self.at());
-        if self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text)) {
-            waiting.clear();
+        match self.write_settings(&waiting) {
+            Ok(()) => waiting.clear(),
+            Err(why) => self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}")),
         }
+    }
+
+    /// The same, or none of them: whoever asks puts the settings back.
+    pub(crate) fn keeps_settings(&self, changes: &[SettingChange]) -> Result<(), String> {
+        let _writing = held(&self.writing);
+        let mut waiting = held(&self.unkept);
+        let all: Vec<SettingChange> = waiting.iter().chain(changes).cloned().collect();
+        self.write_settings(&all)?;
+        waiting.clear();
+        Ok(())
+    }
+
+    fn write_settings(&self, added: &[SettingChange]) -> Result<(), String> {
+        // One that says nothing this version reads holds what nobody could tell again, so it is left as it is too (B1102).
+        let kept = match self.to_change(decision_log::FILE)? {
+            Some(text) => decision_log::known_changes(&text).ok_or("the file does not read")?,
+            None => Vec::new(),
+        };
+        let text = decision_log::write_changes(&kept, added, self.at());
+        let wrote = self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text));
+        if wrote { Ok(()) } else { Err("the disk refused it".to_string()) }
     }
 
     // ---- check-ins ---------------------------------------------------------------------------------------------------

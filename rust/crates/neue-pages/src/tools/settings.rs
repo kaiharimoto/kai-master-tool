@@ -13,11 +13,12 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::kotlin;
 use neue_core::kotlinx::Typed;
-use neue_core::operator::{decision_log, operator_reach};
+use neue_core::model::card::Format;
+use neue_core::operator::{decision_log, operator_lock, operator_reach};
 use neue_core::stored::generated::NeuePreferences;
 
 use super::policy::page_name;
-use super::{Answer, Desk, Group, Reply, edits, files, must, units};
+use super::{Answer, Desk, Group, Law, Reply, edits, files, must, units};
 use crate::rules;
 use crate::shell::{App, PageId};
 
@@ -93,6 +94,10 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
             .or_else(|| edits::not_yours(desk, action == DeskAction::Redo))
     {
         return Answer::fail(why);
+    }
+    // It runs once this is answered, where the law could no longer be asked of what it changes ([`under_law`]).
+    if desk.law().is_some() && operator_lock::action_changes(Some(action)) {
+        return Answer::fail(format!("Run {name} with desk_action: it says what came of it, and asks the 30-day law."));
     }
     desk.app.run(action);
     let words = kotlin::lowercase(name).replace('_', " ");
@@ -227,6 +232,83 @@ fn moved(was: &NeuePreferences, will: &NeuePreferences) -> Changes {
     };
     let changes = decision_log::changes(&tree(was), &tree(will), 0);
     changes.into_iter().map(|c| (c.path, c.before, c.after)).collect()
+}
+
+/// The settings as an action finds them, with the two that are kept beside them.
+struct Before(NeuePreferences, Format, bool);
+
+impl Before {
+    fn of(app: &App) -> Self {
+        Self(app.settings().clone(), app.builder.format, app.builder.prefs.search_effects)
+    }
+
+    /// What is not as it was.
+    fn moved(&self, app: &App) -> Changes {
+        let mut all = moved(&self.0, app.settings());
+        let (was, now) = (&PlayChoice::of(self.1, self.0.genesys), &rules::played(app));
+        if was != now {
+            let quoted = |of: &PlayChoice| to_text(&Element::string(of.label()));
+            all.push((FORMAT.to_string(), Some(quoted(was)), quoted(now)));
+        }
+        let now = app.builder.prefs.search_effects;
+        if self.2 != now {
+            all.push((SEARCH_EFFECTS.to_string(), Some(self.2.to_string()), now.to_string()));
+        }
+        all
+    }
+
+    fn put_back(self, app: &mut App) {
+        app.builder.format = self.1;
+        app.builder.prefs.search_effects = self.2;
+        app.update_settings(|s| *s = self.0);
+    }
+}
+
+/// The settings that say where the person is in the app, and nothing they decided, each with why. Every other that an action changes is a
+/// decision, one that is added later among them.
+pub const PLACES: [(&str, &str); 2] = [
+    ("ai.panelOpen", "Ai's panel opens for whoever speaks to it"),
+    ("world.open", "the World that is on its page, as another is made or opened"),
+];
+
+/// What `does` does by Claude's hand, held to what the person decided of their settings (LATER 77). Only doing it tells which it changes,
+/// so the `law` is asked after it, of all that moved but [`PLACES`]: where one is the person's to change every one of them is put back, and
+/// why is the answer. What stands is written down as Claude's before it is said to be done, or is put back too.
+///
+/// # Errors
+///
+/// `does`'s own, the law's, or why it could not be written down.
+pub fn under_law<H>(
+    host: &mut H,
+    app: fn(&mut H) -> &mut App,
+    law: &dyn Law,
+    does: impl FnOnce(&mut H) -> Result<String, String>,
+) -> Result<String, String> {
+    let before = Before::of(app(host));
+    let done = does(host);
+    let app = app(host);
+    let mut changes = before.moved(app);
+    changes.retain(|(path, ..)| PLACES.iter().all(|(place, _)| place != path));
+    if changes.is_empty() {
+        return done;
+    }
+    let not_kept = |why| format!("Claude's change of a setting could not be written down: {why}.");
+    let why = match law.settings(app, &changes) {
+        Some(why) => why,
+        None => match law.keeps(app, &changes) {
+            Ok(()) => return done,
+            Err(why) => not_kept(why),
+        },
+    };
+    let mut paths: Vec<&str> = changes.iter().map(|(path, ..)| path.as_str()).collect();
+    paths.dedup();
+    let what = paths.join(", ");
+    before.put_back(app);
+    let else_done = match done {
+        Ok(did) => format!("Anything else it did stands: {did}"),
+        Err(why) => format!("It said: {why}"),
+    };
+    Err(format!("{why} Put back as it was: {what}. {else_done}"))
 }
 
 /// `AiState.rename`: a new name, which the voice's file and the conversation on screen learn too.
