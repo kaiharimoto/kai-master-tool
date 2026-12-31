@@ -3,6 +3,8 @@
 Begun on 23 December 2026. "Read" is by reading the code, "run" is by trying it. Anything a stranger could use is told to the
 lead and kept off this page until it is mended.
 
+**What is left for kai, in plain words: [launch.md](launch.md).**
+
 ## 1. Secrets in the repository
 
 | | Item | How it was checked | Found |
@@ -14,7 +16,7 @@ lead and kept off this page until it is mended.
 | ☑ | Logs of the last three release builds | Run | Nothing |
 | ☐ | Older releases and logs, and 9,595 build artifacts | Not read one by one | |
 | ☐ | The workflows | Read, and `rust-release.yml` on 24 December | No secret reaches a pull request from outside. Release jobs that hold secrets run other people's actions by a movable tag: pin each to a commit. `main` is not protected: **K7** |
-| ☐ | The Rust release's workflow | Read | Started by hand alone, so no fork can. Google's registration is given to the two build steps only, and nothing but the installers, the Lounge's page and the sums is kept. One job may write. Left: pin its three outside actions and Emscripten's tools to a commit, and let `publish` wait for kai's yes |
+| ☐ | The Rust release's workflow | Read | Started by hand alone, so no fork can. Google's registration is given to the two build steps only, and nothing but the installers, the Lounge's page and the sums is kept. One job may write. Its three outside actions and Emscripten's tools are pinned to a commit; what is left by a tag is GitHub's own. Left: let `publish` wait for kai's yes |
 
 **Personal.** kai's name and Gmail address are the author of about 42 commits. kai's words, decks and working habits are all
 through `docs/`. No postal address, phone number or person's folder name was found.
@@ -56,7 +58,7 @@ registered name; several keys for one name are.
 | --- | --- | --- | --- |
 | ☑ | A first start, both apps | Run in a closed network with every request read | [The list](privacy.md#what-the-app-asks-for-by-itself), watched again on 25 December (Rust, and Kotlin 1.3.6 and 1.3.7), and the packages of 1.3.7 and 1.3.8 on 28 and 29 December: the four, and nothing else. `tools/release/network-watch.py` holds it at every release |
 | ☑ | Full-size pictures wait for a yes | Run on both | The Rust app asks first. Kotlin does from 1.3.7; 1.3.6 was seen to begin at once, and whoever pressed *Later* there is not asked again |
-| ☐ | The four things asked by themselves are said in the app, or can be turned off | Read | Neither: [the words are ready](../rust/LATER.md#37-what-the-app-says-of-the-network) for after the switch. Only [the page on the web](../../site/privacy.html) says so, since 25 December |
+| ☑ | The four things asked by themselves are said in the app | Read on the joined tree, 31 December | In the setup and in Settings, with a link to [the page on the web](../../site/privacy.html). They cannot be turned off |
 | ☐ | Everything the person turns on | Read, not run: it needs accounts | [The list](privacy.md#what-the-app-asks-for-once-the-person-says-so) |
 
 ## 3. Keys and logins

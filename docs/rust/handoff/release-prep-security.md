@@ -2,7 +2,16 @@
 
 The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 
-## The early builds, 31 December 2026: read this first
+## On top of the joined tree, 31 December 2026: read this first
+
+- **The branch lies on the joined tree** at `3903b9609f`: all code is that tree's, and what follows is this session's.
+- **Known faults, done**: [the page](../../release/known-faults.md). Nothing a stranger could use, nothing for before 2.0.0. `zbus` and `zvariant` raised for Linux (`12cfcb8a5a`,
+  its lock file and its notices alone). `tools/release/known-faults.py` asks again; the lead may put it in CI. Ends with 0, 1 for something new, 2 for not known.
+- **The public launch, done but for what waits**: [the page for kai](../../release/launch.md), and the checklist put right.
+- **For critic A to read**: both pages, the script, and the raise.
+- **Next**: Skia raised after 2.0.0; keys in the system's keychain; planted keys on Windows, a Mac and Android.
+
+## The early builds, 31 December 2026
 
 - **Done.** The release that refuses itself (`tools/release/passed.py`), read by critic A and taken by the lead at `5affbdc6da`.
 - **Done, reviewer C's yes, for the base before kai's week.** B1456, a conversation that a sync brings is noted as such before it is
