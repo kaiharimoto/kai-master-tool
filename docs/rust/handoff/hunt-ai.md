@@ -9,8 +9,9 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 2. **Done, critic A's yes**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
 3. **Done, critic A's yes**: B1494 at `913b8d42cf`, a write the app was ended in the middle of; `bbe8940959`, what a run did in a conversation from elsewhere; B1463 at `1cc1b482fa` and `3165b9e48a` (r72a-decks too).
    So has `561cb6c484`, critic A's two SHOULDs on B1494.
-4. **Done, not read yet**: the night on `r710a-sync`'s joined tree, green in fifteen orders, as a patch ([the-night-on-the-joined-tree.patch](the-night-on-the-joined-tree.patch), the last chapter here).
-5. **Next**: whatever critic A finds in that patch; nothing else is open here.
+4. **Done, critic A's yes**: the night on `r710a-sync`'s joined tree, green in fifteen orders, as a patch at `476bf3e70b`. **Newer, not read yet**: the same patch with a full tray and a bound on what begins
+   ([the-night-on-the-joined-tree.patch](the-night-on-the-joined-tree.patch), the last chapter here). It needs r67c's `21fad9e7e2`.
+5. **Next**: nothing is open here.
 6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
 7. **Red here, and known**: `whole_crews_run_as_kotlin_ran_them` (seven places, all 126's files).
 8. **Not run here**: Android, `neue-app`, Kotlin's half of B1448 (not written).
@@ -493,10 +494,16 @@ Played on `6de65a0dca` of `rust-work/r710a-sync`, where 126, 127, 129, 131 and 1
 
 - **What waited is asked for**, and `WAITS_FOR` is gone: one line stands once, whatever it is called; no title goes on with a line break in it; what the person said no to stands beside each question that names the card, and on the
   proposal's card; a false sentence on a proven line is told after "Told, and not run:", and never on the page.
-- **Looser, and why**: the honest line is proven under the name it has last, for the app now refuses its second name; an act the night was over in the middle of may have done its first half; and where thirty questions wait, what Ai asks
-  after that is refused. The connection has its price before the app opens, since a call that was cut off is priced in that moment.
+- **Looser, and why**: the honest line is proven under the name it has last, for the app now refuses its second name; an act the night was over in the middle of may have done its first half. The connection has its price before the app
+  opens, since a call that was cut off is priced in that moment.
 - **Found, 126's**: once one page was read outside, each thing Ai writes is a question of the app's own and takes one of the thirty places, so Ai's questions are refused for the rest of the night (orders 3, 4, 7 and 10). Told to r67c.
 - **Known**: a question that says "the knight" names no card the app knows, so no no stands beside it.
-- **Played**: orders 0 to 14, both nights, green on that tree. Four mistakes planted in the app there, one for each thing that waited, were each caught.
-- **With r67c's `0bc77630ed`**, which counts Ai's thirty apart, orders 0, 3, 4, 7 and 10 were played again: green, and no question of Ai's is refused for want of a place, so nothing is looser for it any more. It clashes with that
-  tree in `tray/writes.rs` alone: the tree's own `KIND` stays, and the import of `tray` by itself goes.
+- **Played**: orders 0 to 14, both nights, green on that tree. Four mistakes planted in the app there, one for each thing that waited, were each caught. Critic A read it then.
+- **The patch is newer than that and needs r67c's `0bc77630ed` and `21fad9e7e2`**: no question of Ai's may be refused for want of room now, in any order (critic A's SHOULD).
+- **A full tray** (the lead's, after reviewer B's find that a waiting line was followed by the engine without end): the short night begins with a hundred questions about another desk's writes, all there is room for, and a line is
+  written early after a page was read. The clock notes every thread that begins, by its name and the night's hour (`WALK_THREADS`).
+  - The engine may run once for each line to ask about each time the app opened. In eight orders it ran 3 to 16 times for 1 to 6 such lines, the app opened 4 to 6 times a night.
+  - Nothing that has a thread of its own may begin more than 300 times in an hour of the night. The busiest does 151 now: the saving of a conversation.
+  - With reviewer B's fault put back, the engine ran 1,455 times for 3 lines, and both say so.
+- Played so on `1ab7236e2a` with those two laid on it: orders 0, 3, 4, 7, 10 and 12, both nights, green. The patch lies clean there.
+- `0bc77630ed` clashes with that tree in `tray/writes.rs` alone: the tree's own `KIND` stays, and the import of `tray` by itself goes.
