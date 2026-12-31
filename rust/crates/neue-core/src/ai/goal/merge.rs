@@ -89,7 +89,9 @@ fn piece(a: &Piece, b: &Piece) -> Piece {
 
 /// Found by both: since the earlier of the two, and gone where neither has it. The app looks again whether it stands.
 fn found(a: &Found, b: &Found) -> Found {
-    let key = |f: &Found| (f.at, !f.before, f.kind.clone(), f.of.clone(), f.says.clone(), format!("{:?}", f.play));
+    let key = |f: &Found| {
+        (f.at, !f.before, f.kind.clone(), f.of.clone(), f.says.clone(), format!("{:?}", f.play), f.runs.clone())
+    };
     let first = if key(b) < key(a) { b } else { a };
     Found { gone: a.gone.zip(b.gone).map(|(a, b)| a.max(b)), ..first.clone() }
 }

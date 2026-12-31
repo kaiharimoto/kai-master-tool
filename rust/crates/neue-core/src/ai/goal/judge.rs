@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 
+use super::chapters;
 use super::record::{
     self, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PERSON,
     PLAN, Piece, Wanted, Weight,
@@ -54,6 +55,8 @@ kotlinx_class! {
         "says" => pub says: String = String::new(),
         /// What of the playbook's entry, where it is one, tells a repetition in other words ([`Fact::entry`]).
         "play" => pub play: Option<Play> = None,
+        /// The runs of a chapter's own words, where it is one: what tells it from another ([`chapters`]).
+        "runs" => pub runs: String = String::new(),
     }
 }
 
@@ -64,11 +67,14 @@ impl Fact {
         Play { against_id: play.against_id.clone(), cards: play.all_cards(), ..Play::new("", play.kind, &play.title) }
     }
 
-    /// Whether it says what `other` says.
+    /// Whether it says what `other` says. Of two chapters: whether `other` adds nothing to it, whatever either is called.
     #[must_use]
     pub fn repeats(&self, other: &Self) -> bool {
         if self.key == other.key {
             return true;
+        }
+        if [&self.runs, &other.runs].iter().all(|runs| !runs.is_empty()) {
+            return !chapters::adds(&other.runs, &[&self.runs]);
         }
         match (&self.play, &other.play) {
             (Some(a), Some(b)) => rests::repeats(a, b),
@@ -83,7 +89,8 @@ impl Fact {
 
 /// What was found, as the fact it was.
 fn was(key: &str, f: &Found) -> Fact {
-    Fact { key: key.to_string(), kind: f.kind.clone(), of: f.of.clone(), says: f.says.clone(), play: f.play.clone() }
+    let (kind, of, says) = (f.kind.clone(), f.of.clone(), f.says.clone());
+    Fact { key: key.to_string(), kind, of, says, play: f.play.clone(), runs: f.runs.clone() }
 }
 
 /// Whether what is proven is what is wanted. A kind of part asked for alone, "lines", takes any of its own, "lines:a"; and a line the
@@ -133,7 +140,7 @@ fn standing(goal: &mut Goal, facts: &[Fact], now: i64) {
 
 fn found(fact: &Fact, now: i64, before: bool) -> Found {
     let (kind, of, says) = (fact.kind.clone(), fact.of.clone(), fact.says.clone());
-    Found { kind, of, says, at: now, before, gone: None, play: fact.play.clone() }
+    Found { kind, of, says, at: now, before, gone: None, play: fact.play.clone(), runs: fact.runs.clone() }
 }
 
 /// Whether the goal is somebody's own and nobody who may said what would prove it: Ai did, or none that this version knows.
@@ -165,7 +172,7 @@ pub fn worked(goal: &Goal, id: &str, piece: &Piece, (before, after): (&[Fact], &
     let had: Vec<Fact> = out.found.iter().map(|(key, f)| was(key, f)).collect();
     let mut new: Vec<&Fact> = Vec::new();
     for fact in after {
-        let known = before.iter().chain(&had).chain(new.iter().copied()).any(|f| f.repeats(fact));
+        let known = said_by(before.iter().chain(&had).chain(new.iter().copied()), fact);
         let short = |w: &Wanted| fits(w, &fact.kind, &fact.of) && has(&out, w) < w.count;
         if !known && out.proves.iter().any(short) {
             out.found.insert(fact.key.clone(), found(fact, at, false));
@@ -175,6 +182,13 @@ pub fn worked(goal: &Goal, id: &str, piece: &Piece, (before, after): (&[Fact], &
     let found = new.iter().map(|f| f.key.clone()).collect();
     out.tried.insert(id.to_string(), Piece { at, found, ..piece.clone() });
     out
+}
+
+/// Whether what `fact` says is said already by `known`: by one of them, or, of a chapter, by several together.
+fn said_by<'a>(known: impl Iterator<Item = &'a Fact>, fact: &Fact) -> bool {
+    let known: Vec<&Fact> = known.collect();
+    let all: Vec<&str> = known.iter().map(|f| f.runs.as_str()).collect();
+    known.iter().any(|f| f.repeats(fact)) || !fact.runs.is_empty() && !chapters::adds(&fact.runs, &all)
 }
 
 /// How many pieces of work in a row, the last ones since it was taken up, moved nothing.
@@ -573,7 +587,7 @@ pub fn word(kind: &str) -> &'static str {
     match kind {
         record::LINE => "lines the engine followed",
         record::ENTRY => "playbook entries that are proven",
-        record::CHAPTER => "chapters that passed the check",
+        record::CHAPTER => "chapters that say something new",
         record::PLAN => "siding plans that can be played",
         record::QUESTION => "questions answered",
         record::WON => "comparisons won",

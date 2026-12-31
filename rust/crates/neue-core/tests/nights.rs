@@ -810,6 +810,7 @@ fn goal(by: &str, words: &str, at: &[i64]) -> Goal {
             before: false,
             gone: None,
             play: None,
+            runs: String::new(),
         };
         g.found.insert(format!("entry:{at}"), found);
     }

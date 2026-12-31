@@ -9,6 +9,7 @@ use neue_core::ai::chat::{ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::run_profile::{self, FREE_HAND, LOOK_ONLY, OVERNIGHT, RunProfile, STUDY};
 use neue_core::ai::deck_learning;
+use neue_core::ai::goal::chapters;
 use neue_core::ai::goal::judge::{self, Fact, Next, Offered, Step};
 use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::merge;
@@ -19,6 +20,7 @@ use neue_core::ai::goal::record::{
 };
 use neue_core::ai::goal_tools;
 use neue_core::ai::playbook::playbook::{Kind, Play};
+use neue_core::ai::report::book::guide_book::Chapter;
 use neue_core::ai::swarm::rate::parts;
 use neue_core::ai::tool_tiers::{self, ToolTier};
 use neue_core::json;
@@ -34,7 +36,7 @@ fn want(kind: &str, of: &str, count: i32) -> Wanted {
 }
 
 fn fact(key: &str, kind: &str, of: &str, says: &str) -> Fact {
-    Fact { key: key.into(), kind: kind.into(), of: of.into(), says: says.into(), play: None }
+    Fact { key: key.into(), kind: kind.into(), of: of.into(), says: says.into(), play: None, runs: String::new() }
 }
 
 fn play(id: &str, kind: Kind, title: &str, cards: &[&str]) -> Play {
@@ -820,7 +822,8 @@ fn only_what_the_app_ran_or_compared_is_proven() {
     assert_eq!(told(Kind::Card, "", BrainState::Measured), is(ENTRY, "plan"));
     assert_eq!(told(Kind::Line, "w-1", BrainState::Checked), is(LINE, "matchup:w-1"));
     assert_eq!(told(Kind::Matchup, "w-1", BrainState::Measured), is(ENTRY, "matchup:w-1"));
-    let chapter = needs::chapter("c-1", "The plan");
+    let (said, _) = needs::chapters([chapter("c-1", "The plan", &[PLAN_OF_IT])].iter());
+    let chapter = said[0].clone();
     assert_eq!((chapter.kind.as_str(), chapter.of.as_str()), (CHAPTER, "guide"));
 }
 
@@ -1306,4 +1309,110 @@ fn nothing_a_goal_says_begins_a_line_of_its_own() {
     book.goals.insert("g".into(), dropped_by(&aside, PERSON, "", "p", 11));
     let words = cue(manager::after(&book, &run, &self::piece(12), &look, (2, false)).2);
     assert!(words.lines().all(|line| !line.starts_with("The app") && !line.starts_with("Ask nobody")), "{words}");
+}
+
+/// Four paragraphs that say different things of one made-up deck, some thirty words each.
+const PLAN_OF_IT: &str = "The deck wants its scout on the field before anything else, because every later card asks for one there. Open with the scout, keep the bell in hand, and pass with one trap set behind it.";
+const SECOND: &str = "Going second there is no time for a slow start. Clear the strongest monster with the hammer first, then make them answer a scout that has nothing behind it but looks as if it had.";
+const TRAPS: &str = "Traps are spent on what ends the exchange and never on what only delays it. A trap that buys one turn against three monsters has bought nothing at all, for the fourth comes down the turn after.";
+const HANDS: &str = "Of the hands without a scout, those with two lanterns are worth keeping: one lantern finds the scout, while the other pays for it. A hand of traps alone loses to anyone who waits.";
+
+fn chapter(id: &str, title: &str, texts: &[&str]) -> Chapter {
+    let blocks: Vec<String> = texts
+        .iter()
+        .enumerate()
+        .map(|(n, text)| format!(r#"{{"type":"text","id":"{id}-{n}","text":"{text}"}}"#))
+        .collect();
+    let sections = format!(r#"[{{"id":"{id}-s","title":"{title}","blocks":[{}]}}]"#, blocks.join(","));
+    kotlinx::constant(&format!(r#"{{"id":"{id}","title":"{title}","summary":"Of {title}.","sections":{sections}}}"#))
+}
+
+/// Which of `guide`'s chapters count, by their ids, and which say again what the others do.
+fn counted(guide: &[Chapter]) -> (Vec<String>, Vec<String>) {
+    let (facts, again) = needs::chapters(guide.iter());
+    let id = |key: &str| key.strip_prefix("chapter:").expect("a chapter").to_string();
+    (facts.iter().map(|f| id(&f.key)).collect(), again.iter().map(|(key, _)| id(key)).collect())
+}
+
+/// A chapter counts by its words. A copy is one by whatever name, and with its numbers, its order, some words or a paragraph changed; what adds a
+/// paragraph is new by that.
+#[test]
+fn a_chapter_said_again_counts_for_nothing_by_any_name() {
+    let plan = chapter("c-1", "The plan", &[PLAN_OF_IT, SECOND]);
+    let numbered = |n: usize| {
+        format!(
+            "The {n}th thing to know is what the deck does with the turn it is given: it stands on what it opened, and spends a card only where that wins the next exchange."
+        )
+    };
+    let copies = [
+        ("another title", vec![PLAN_OF_IT.to_string(), SECOND.to_string()]),
+        ("the other way round", vec![SECOND.into(), PLAN_OF_IT.into()]),
+        ("a paragraph less", vec![SECOND.into()]),
+        ("some words others", vec![PLAN_OF_IT.replace("scout", "herald"), SECOND.replace("hammer", "mallet")]),
+        ("a sentence more", vec![PLAN_OF_IT.into(), SECOND.into(), "All of this is the plan in short.".into()]),
+        ("in one paragraph, and louder", vec![format!("{PLAN_OF_IT} {SECOND}").to_uppercase()]),
+    ];
+    for (what, texts) in &copies {
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let guide = [plan.clone(), chapter("c-2", what, &texts)];
+        assert_eq!(counted(&guide), (vec!["c-1".into()], vec!["c-2".into()]), "{what}");
+    }
+    let (seventh, eighth) = (numbered(7), numbered(8));
+    let guide = [chapter("c-7", "Part 7", &[&seventh]), chapter("c-8", "Part 8", &[&eighth])];
+    assert_eq!(counted(&guide).0, ["c-7"], "a number is no news");
+
+    let news = [
+        ("another part of the same", vec![TRAPS]),
+        ("the same with a paragraph more", vec![PLAN_OF_IT, SECOND, TRAPS]),
+        ("short, and its own", vec!["Never side the hammer out."]),
+    ];
+    for (what, texts) in &news {
+        let guide = [plan.clone(), chapter("c-2", what, texts)];
+        assert_eq!(counted(&guide), (vec!["c-1".into(), "c-2".into()], vec![]), "{what}");
+    }
+    // Of two put together, neither whole in it: it is said already all the same.
+    let guide = [plan, chapter("c-2", "More", &[TRAPS, HANDS]), chapter("c-3", "In short", &[SECOND, HANDS])];
+    assert_eq!(counted(&guide), (vec!["c-1".into(), "c-2".into()], vec!["c-3".into()]));
+    // One without a word is neither.
+    assert_eq!(counted(&[chapter("c-1", "Empty", &[])]), (vec![], vec![]));
+}
+
+/// A night of one chapter under many names: the first moves its goal, and each other is told as what it is and moves nothing, though the first was taken
+/// out before it. The file it is kept in is read as it was written.
+#[test]
+fn a_night_is_not_carried_by_one_chapter_written_again() {
+    let mut night = Night::begins(vec![Offered { proves: vec![want(CHAPTER, "guide", 9)], ..offer("guide", None) }]);
+    night.says(&[want(CHAPTER, "guide", 9)]);
+    let mut works = |guide: &[Chapter]| {
+        let (facts, again) = needs::chapters(guide.iter());
+        night.look.again = again;
+        night.look.facts.clear();
+        cue(night.works(&facts))
+    };
+    let (plan, again) = (chapter("c-1", "The plan", &[PLAN_OF_IT]), chapter("c-2", "The bell", &[PLAN_OF_IT]));
+    let told = works(std::slice::from_ref(&plan));
+    assert!(told.contains("it is at 1 of 9") && !told.contains("says again"), "{told}");
+    let told = works(&[plan.clone(), again.clone()]);
+    assert!(told.contains("proved nothing new"), "{told}");
+    assert!(told.contains("1 chapter (\u{201c}The bell\u{201d}) says again what the guide says already"), "{told}");
+    let told = works(&[plan.clone(), again.clone(), chapter("c-3", "The traps", &[TRAPS])]);
+    assert!(told.contains("it is at 2 of 9") && !told.contains("says again"), "it is told of it once: {told}");
+    // The first taken out, its copy stands for it, and is no more than it was.
+    let told = works(&[again, chapter("c-3", "The traps", &[TRAPS])]);
+    assert!(told.contains("proved nothing new") && told.contains("2 of 9"), "{told}");
+}
+
+/// How near is a repeat, to the run: of a long chapter so many as a short paragraph has, of a short one half.
+#[test]
+fn a_repeat_is_told_by_a_fixed_number_of_runs() {
+    let words = |from: usize, n: usize| {
+        (from..from + n).map(|i| format!("{}lantern", "x".repeat(i))).collect::<Vec<_>>().join(" ")
+    };
+    let of = |text: &str| chapters::runs(&chapter("c", "Made up", &[text]));
+    // So many words have two runs fewer.
+    let stood = of(&words(1, 60));
+    let adds = |more: usize| chapters::adds(&of(&format!("{} {}", words(1, 60), words(100, more))), &[&stood]);
+    assert_eq!((adds(chapters::NEW - 1), adds(chapters::NEW)), (false, true));
+    let short = |new: usize| chapters::adds(&of(&format!("{} {}", words(1, 12 - new), words(100, new))), &[&stood]);
+    assert_eq!((short(4), short(5), chapters::adds("", &[])), (false, true, false));
 }
