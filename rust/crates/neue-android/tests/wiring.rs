@@ -28,7 +28,7 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
 #[test]
 fn a_crash_copies_the_deck_once_it_is_written_down() {
     let crashes = include_str!("../src/crashes.rs").split_whitespace().collect::<Vec<_>>().join(" ");
-    let copied = r#", &version, &system, "", &[], &scene()); copy_deck();"#;
+    let copied = r#", here(&version, &system), "", &[], &scene()); copy_deck();"#;
     assert_eq!((crashes.matches(copied).count(), crashes.matches("crash::caught(").count()), (2, 2));
     let shell = shell();
     let at = |line: &str| shell.find(line).expect(line);

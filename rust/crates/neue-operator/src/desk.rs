@@ -17,6 +17,8 @@ use neue_core::stored::generated::OperatorPrefs;
 use neue_core::update::release_track::{ReleaseAsset, Update};
 use neue_profile::DataRoot;
 
+use neue_host::log::Zone;
+
 use crate::inbox::Inbox;
 use crate::sight::Shot;
 
@@ -265,7 +267,7 @@ pub trait Desk: Send + Sync + 'static {
     /// Now, in epoch milliseconds.
     fn now(&self) -> i64;
     /// How far this computer's clock is ahead of UTC then, in milliseconds.
-    fn zone(&self, at: i64) -> i64;
+    fn zone(&self) -> Zone;
     /// The token every knock is held against; none while there is none, and then nobody comes in.
     fn token(&self) -> Option<String>;
     /// Its switches.

@@ -52,6 +52,8 @@ pub struct FakeDesk {
     pub more: Mutex<Vec<String>>,
     /// The number Settings' Test knocks with.
     pub nonce: Mutex<Option<String>>,
+    /// Its clock.
+    pub zone: Mutex<neue_host::log::Zone>,
 }
 
 pub fn jpeg() -> Vec<u8> {
@@ -75,6 +77,7 @@ impl FakeDesk {
             live: Mutex::default(),
             more: Mutex::default(),
             nonce: Mutex::default(),
+            zone: Mutex::new(|_| 0),
         };
         desk.plant();
         Arc::new(desk)
@@ -176,8 +179,8 @@ impl Desk for FakeDesk {
     fn now(&self) -> i64 {
         now()
     }
-    fn zone(&self, _at: i64) -> i64 {
-        0
+    fn zone(&self) -> neue_host::log::Zone {
+        *self.zone.lock().expect("the zone")
     }
     fn token(&self) -> Option<String> {
         self.token.lock().expect("the token").clone()

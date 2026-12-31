@@ -28,6 +28,8 @@ use neue_pages::library::civil;
 mod records;
 mod runs;
 
+use neue_host::log;
+
 use crate::desk::Desk;
 use crate::files::{Files, Found, Kid, size};
 use crate::keys::Keys;
@@ -222,7 +224,7 @@ impl Tools {
     }
 
     fn stamp(&self, at: i64) -> String {
-        let seconds = (at + self.desk.zone(at)).div_euclid(1_000);
+        let seconds = (at + self.desk.zone()(at)).div_euclid(1_000);
         let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
         let (year, month, day) = civil(days);
         format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02}", rest / 3_600, rest % 3_600 / 60, rest % 60)
@@ -327,7 +329,12 @@ impl Tools {
         let files = self.files()?;
         let found = files.resolve(&format!("logs/{name}")).map_err(|_| format!("The app has no logs/{name} yet"))?;
         let tail = tool_spec::int(input, "tail").unwrap_or(200);
-        let text = Self::text_of(&files, &found, Some(tail), said(input, "grep"))?;
+        let whole = files.long_text(&found, true)?;
+        // Its first lines are the run's that went on from the older file, where that one says which it was.
+        let before = if older { None } else { files.text("logs/neue.1.log").and_then(|text| log::last_version(&text)) };
+        // One time throughout, and desk_status's: the file itself holds both ([`log::Stamps`]).
+        let whole = log::all_here(&whole, before.as_deref(), self.desk.zone());
+        let text = Self::of_lines(&whole, Some(tail), said(input, "grep"))?;
         Ok(untrusted::wrap(
             &format!("the app's log logs/{name}"),
             &operator_files::page(&text, offset(input), "offset"),
@@ -337,8 +344,12 @@ impl Tools {
 
     /// `textOf(p, size, tail, grep)`: a file's words with every key withheld, and of those the lines asked for.
     fn text_of(files: &Files, found: &Found, tail: Option<i32>, grep: Option<&str>) -> Result<String, String> {
-        let text = files.long_text(found, tail.is_some())?;
-        let mut lines = kotlin::lines(&text);
+        Self::of_lines(&files.long_text(found, tail.is_some())?, tail, grep)
+    }
+
+    /// Of `text`'s lines those asked for.
+    fn of_lines(text: &str, tail: Option<i32>, grep: Option<&str>) -> Result<String, String> {
+        let mut lines = kotlin::lines(text);
         if let Some(grep) = grep {
             lines.retain(|line| kotlin::contains_ignore_case(line, grep));
         }

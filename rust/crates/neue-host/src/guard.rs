@@ -117,6 +117,7 @@ impl Guard {
                 log: self.log.last_lines(),
                 ..CrashEntry::default()
             },
+            self.log.zone(),
         );
     }
 }

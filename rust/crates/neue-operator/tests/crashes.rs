@@ -32,7 +32,7 @@ fn the_list_says_fixed_back_and_new() {
         (crash("1.2.15", 1_000, "fixed", 10), crash("1.2.15", 2_000, "back", 10), crash("1.2.16", 3_000, "fresh", 10));
     let all = [&fixed, &crash("1.2.16", 1_500, "fixed", 10), &back, &crash("1.2.18", 4_000, "back", 10), &fresh];
     for e in all {
-        neue_host::crash::write(desk.data(), e);
+        neue_host::crash::write(desk.data(), e, |_| 0);
     }
     let notes = format!("- Fixes crash {}\n- Fixes crash {}", fixed.id, back.id);
     desk.write(release_notes_book::PATH, release_notes_book::encode(&[("1.2.17".to_string(), notes)]));
@@ -48,7 +48,11 @@ fn the_list_says_fixed_back_and_new() {
         assert!(list.contains(&said), "{said}: {list}");
     }
     // What the memory guard wrote is beside them, and is no crash.
-    neue_host::crash::write(desk.data(), &CrashEntry { kind: GUARD.to_string(), ..crash("1.2.18", 5_000, "guard", 1) });
+    neue_host::crash::write(
+        desk.data(),
+        &CrashEntry { kind: GUARD.to_string(), ..crash("1.2.18", 5_000, "guard", 1) },
+        |_| 0,
+    );
     let list = ask(&tools, names::CRASHES, "{}").content;
     assert!(list.contains("4 fingerprints, 5 crashes kept and 1 memory-guard notes"), "{list}");
 }
@@ -57,7 +61,7 @@ fn the_list_says_fixed_back_and_new() {
 fn an_entry_comes_back_whole_and_paged() {
     let desk = FakeDesk::new();
     let big = CrashEntry { page: format!("pasted {SECRET}"), ..crash("1.2.16", 5_000, "big", 200) };
-    neue_host::crash::write(desk.data(), &big);
+    neue_host::crash::write(desk.data(), &big, |_| 0);
     let tools = tools(&desk);
     let of = |more: &str| ask(&tools, names::CRASHES, &format!(r#"{{"fingerprint":"{}"{more}}}"#, big.id)).content;
     let first = of("");
@@ -82,7 +86,7 @@ fn a_crash_that_came_often_is_said_across_its_entries() {
     let id = crash("1.2.18", 0, "often", 1).id;
     for n in 1..=4_i64 {
         let page = format!("page {n} {SECRET}");
-        neue_host::crash::write(desk.data(), &CrashEntry { page, ..crash("1.2.18", n * 9_000_000, "often", 1) });
+        neue_host::crash::write(desk.data(), &CrashEntry { page, ..crash("1.2.18", n * 9_000_000, "often", 1) }, |_| 0);
     }
     let tools = tools(&desk);
     assert!(
@@ -104,7 +108,39 @@ fn a_digest_leads_with_the_crashes() {
     let place = |digest: &str, of: &str| digest.find(of).unwrap_or_else(|| panic!("no {of}: {digest}"));
     let digest = ask(&tools(&desk), names::DIGEST, "{}").content;
     assert!(place(&digest, "Health: no crash") > place(&digest, "Ran: "));
-    neue_host::crash::write(desk.data(), &crash("1.2.18", desk.now() - 60_000, "often", 1));
+    neue_host::crash::write(desk.data(), &crash("1.2.18", desk.now() - 60_000, "often", 1), |_| 0);
     let digest = ask(&tools(&desk), names::DIGEST, "{}").content;
     assert!(place(&digest, "Health: 1 crash") < place(&digest, "Ran: "));
+}
+
+/// `desk_status` says the person's time, and so do the log and a crash, whichever version wrote them.
+#[test]
+fn the_log_and_a_crash_are_said_in_one_time() {
+    let desk = FakeDesk::new();
+    *desk.zone.lock().expect("the clock") = |_| -5 * 3_600_000;
+    let of = |version: &str| format!("2026-12-21 02:00:00  started \u{b7} Neue Master Tool {version} \u{b7} here\n");
+    desk.write("logs/neue.1.log", of("1.90.3"));
+    desk.write("logs/neue.log", format!("2026-12-21 02:30:00  goes on\n2026-12-21 02:31:00  closed\n{}", of("2.0.1")));
+    let tools = tools(&desk);
+    let said = |input: &str| ask(&tools, names::LOG, input).content;
+    let log = said("{}");
+    for line in ["2026-12-20 21:30:00  goes on", "2026-12-20 21:31:00  closed", "2026-12-21 02:00:00  started"] {
+        assert!(log.contains(line), "{line}: {log}");
+    }
+    assert!(said(r#"{"older":true}"#).contains("2026-12-20 21:00:00  started"));
+    assert!(said(r#"{"grep":"2026-12-20 21:3"}"#).contains("closed"), "what is asked for is what is read");
+    assert!(ask(&tools, names::LOG, r#"{"tail":-1}"#).is_error);
+    // It ran for an hour, by either.
+    for (version, began) in [("1.90.3", "2026-12-21 02:00:00"), ("1.3.9", "2026-12-20 21:00:00")] {
+        for n in [0, 1] {
+            let mut e = crash(version, 1_797_822_000_000 + n, version.split('.').next_back().expect("a part"), 0);
+            (e.session, e.log) = (began.into(), vec![format!("{}  said", began.replace(":00:00", ":59:00"))]);
+            neue_host::crash::write(desk.data(), &e, |_| 0);
+        }
+        let id = crash(version, 0, version.split('.').next_back().expect("a part"), 0).id;
+        let told = ask(&tools, names::CRASHES, &format!(r#"{{"fingerprint":"{id}"}}"#)).content;
+        for said in ["The launch of 2026-12-20 21:00:00", "2026-12-20 21:59:00  said", "up 59 m"] {
+            assert!(told.contains(said), "{version}: {said}: {told}");
+        }
+    }
 }

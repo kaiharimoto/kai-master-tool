@@ -79,7 +79,8 @@ mod tests {
             let said = String::from_utf8_lossy(&ended.stdout);
             assert_eq!(ended.status.code(), Some(7), "{turn}: {:?}, {said}", ended.status);
             assert!(said.ends_with("half a line"), "{turn}: {said}");
-            let next = Log::started(Arc::new(DataRoot::open_at(dir.path()).expect("the folder")), "the next start");
+            let next =
+                Log::started(Arc::new(DataRoot::open_at(dir.path()).expect("the folder")), "the next start", |_| 0);
             assert!(next.previous.is_some_and(|last| last.closed), "{turn}");
             assert!(!dir.path().join(neue_host::crash::CRASH_FILE).exists(), "{turn}");
         }
