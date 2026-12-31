@@ -118,6 +118,8 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
 /// A line of code without what stands between its quotes: a sentence may say *Campaigns*.
 fn past_strings(line: &str) -> String {
     let (mut inside, mut escaped) = (false, false);
+    // A quote written as a character begins none.
+    let line = line.replace("'\"'", "");
     line.chars()
         .filter(|c| {
             let quote = *c == '"' && !escaped;
@@ -132,13 +134,14 @@ fn past_strings(line: &str) -> String {
 /// or start as the person does, by a name neither law looks for.
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
-    const ANSWERS: [&str; 10] = [
+    const ANSWERS: [&str; 11] = [
         "neue-runs/src/brains.rs",
         "neue-runs/src/crews.rs",
         "neue-runs/src/crews_played_tests.rs",
         "neue-runs/src/crews_tests.rs",
         "neue-runs/src/evening_tests.rs",
         "neue-runs/src/evening_tests/whole_night_tests.rs",
+        "neue-runs/src/goals_tests.rs",
         "neue-runs/src/learning_tests.rs",
         "neue-runs/src/proving_tests.rs",
         "neue-runs/src/swarm_tests.rs",
