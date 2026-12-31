@@ -857,4 +857,9 @@ when built. Of 127, `ee0f45a0d4` on r710a-sync still wants hunt/ai's mend.
 21 run here); r67b-apps' LATER 77 `e4822a9849`; improve/a's `5f9d463f11`. To come: hunt/ai's mend of an entry that stands with no Keep and no Undo
 where the app is ended by force as it is written. No real night is trusted before that one.
 
+**r68a's three have a yes**: LATER 55 `b646293dfb`, LATER 70 `31907f4d39`, LATER 71 `5122ea2884`, laid on `30ddab1497`. Read whole;
+run at the last: neue-ai `crews` 37, `swarm` 86, the lib's crew test, neue-runs' crews and restarts 44, all green.
+`whole_crews_run_as_kotlin_ran_them` was not run: r68a says it is red on `30ddab1497` too. *Should*, later: a run that waits for the
+person after a restart is said to be "taken up again"; it is to say that it waits, in a note of its own.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
