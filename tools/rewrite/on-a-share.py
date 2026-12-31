@@ -7,8 +7,8 @@ It shares a folder of its own with this same computer and maps a drive to it, so
 administrator: NEUE_THROWAWAY=1. Its share, its drive and its folder are taken down at the end, each by itself, also where it fell or was called
 off, and what stayed is said. Ended by force, it leaves them.
 
-First four faults are put in on purpose, and each must be found: a lock that is another file's, a file written over in its place, one taken
-away before the next has its name, and a save that is said to be done before it is. Then all of it without them, by the share's own path and by the drive. What must hold ends it
+First five faults are put in on purpose, and each must be found: a lock that is another file's, a file written over in its place, one taken
+away before the next has its name, a save that never goes through, and one that is said to be done before it is. Then all of it without them, by the share's own path and by the drive. What must hold ends it
 with 1 where it does not; the rest is figures.
 
 A share on the computer itself has no second computer, no slow line, no other maker's server and no Offline Files: none of those is tried here.
@@ -30,8 +30,8 @@ import time
 from pathlib import Path
 
 RUST = Path(__file__).resolve().parents[2] / "rust"
-# How long a save may wait for a share that is not there, and a part for its end.
-AWAY, LONG = 300, 1200
+# How long a save may wait for a share that is not there, a part for its end, and the thousand saves for theirs.
+AWAY, SOON, LONG = 300, 240, 1200
 
 
 # What the test harness says of itself.
@@ -97,7 +97,7 @@ class Share:
     def away(self):
         self.gone = True
         # Whoever has a file open in it is cut off, as by a server that goes; nobody else's line is touched.
-        powershell(f"{self.its} | Remove-SmbShare -Force; Get-SmbOpenFile | Where-Object {{ $_.Path.StartsWith('{self.folder}\\') }} | Close-SmbOpenFile -Force -ErrorAction SilentlyContinue")
+        powershell(f"{self.its} | Remove-SmbShare -Force; Get-SmbOpenFile | Where-Object {{ ([string]$_.Path).StartsWith('{self.folder}\\') }} | Close-SmbOpenFile -Force -ErrorAction SilentlyContinue")
 
     def takes_down(self):
         """Each step by itself, and only what is its own: the drive by what it is mapped to."""
@@ -158,7 +158,7 @@ class Part:
         except queue.Empty:
             raise Fell(f"{self.part}: not a word for {long} s") from None
 
-    def ends(self, long=LONG):
+    def ends(self, long=SOON):
         """All it says until its end, which must be a good one."""
         until, words = time.monotonic() + long, []
         while (one := self.hears(max(1, until - time.monotonic()))) is not None:
@@ -280,9 +280,9 @@ def tried(program, share, many):
             bad.append(name)
             said(f"  {name}: DOES NOT HOLD. {why}")
 
-    def part(words, at, planted=""):
+    def part(words, at, planted="", long=SOON):
         fresh(plain if at == plain else share.folder)
-        return Part(program, words, at, planted).ends()
+        return Part(program, words, at, planted).ends(long)
 
     first = next(iter(share.ways.values()))
     said("Faults put in on purpose:")
@@ -291,6 +291,7 @@ def tried(program, share, many):
         "lock": ("two programs hold one folder", lambda: part("locks", first, "lock")),
         "torn": ("half a file was read", lambda: part("renames", first, "torn")),
         "gap": ("no file was there between two", lambda: part("renames", first, "gap")),
+        "never": ("a save was refused for", lambda: part("renames", first, "never")),
         "early": ("were said to be done", lambda: cut(program, share, first, "early")),
     }
     for fault, (by, does) in faults.items():
@@ -304,12 +305,12 @@ def tried(program, share, many):
             bad.append(f"the fault {fault}")
             said(f"  {fault}: NOT FOUND, so what follows says nothing")
     said("This computer's own disk:")
-    one("saves", lambda: part(f"saves {many}", plain))
+    one("saves", lambda: part(f"saves {many}", plain, long=LONG))
     for way, at in share.ways.items():
         said(f"By {way}:")
         one("lock", lambda: part("locks", at))
         one("rename", lambda: part("renames", at))
-        one("saves", lambda: part(f"saves {many}", at))
+        one("saves", lambda: part(f"saves {many}", at, long=LONG))
         one("cut", lambda: cut(program, share, at))
     if len(share.ways) > 1:
         # Two programs that came to one folder by two ways, and one that has it as its own disk's.
@@ -344,7 +345,7 @@ def main():
         for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
             if hasattr(signal, name):
                 signal.signal(getattr(signal, name), signal.SIG_IGN)
-        steps = {f"the part {part.part}": part.stops for part in Part.all} | share.takes_down()
+        steps = {f"the part {part.part}, the {n}th": part.stops for n, part in enumerate(Part.all, 1)} | share.takes_down()
         for what, step in (steps | {f"the folder {home}": lambda: shutil.rmtree(home)}).items():
             try:
                 step()

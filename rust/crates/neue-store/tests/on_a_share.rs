@@ -20,7 +20,7 @@ use rusqlite::Connection;
 const PART: &str = "NEUE_SHARE_PART";
 const AT: &str = "NEUE_SHARE_AT";
 /// A fault put in on purpose: `lock` holds another file, `torn` writes over the file that is there, `gap` takes it away before
-/// the next has its name, `early` says done before it is.
+/// the next has its name, `never` refuses every save over one, `early` says done before it is.
 const PLANTED: &str = "NEUE_SHARE_PLANTED";
 
 fn planted(fault: &str) -> bool {
@@ -38,6 +38,9 @@ fn save(place: &Path, bytes: &[u8]) -> io::Result<()> {
     if planted("torn") {
         let mut file = fs::File::create(place)?;
         return bytes.chunks(512).try_for_each(|some| file.write_all(some));
+    }
+    if planted("never") && place.exists() {
+        return Err(io::Error::from(io::ErrorKind::PermissionDenied));
     }
     let name = place.file_name().expect("a name").to_string_lossy();
     let beside = place.with_file_name(format!(
@@ -154,6 +157,16 @@ fn insists(place: &Path, bytes: &[u8]) -> u32 {
     refused
 }
 
+/// Tells whoever reads that it is over, whichever way this one's end came: else a save that fell would be waited out by a reader that
+/// reads for ever.
+struct Over<'a>(&'a AtomicBool);
+
+impl Drop for Over<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 /// Whoever reads while a file is saved over reads one whole or the other, and finds one at every moment; and every save goes through.
 fn renames(at: &Path) {
     let (place, done) = (at.join("over.json"), AtomicBool::new(false));
@@ -175,6 +188,7 @@ fn renames(at: &Path) {
     };
     thread::scope(|both| {
         let reads = both.spawn(reads);
+        let over = Over(&done);
         let mut refused = 0;
         for n in 1..=200 {
             // What the reader fell on is the word that is wanted, and not what comes after it.
@@ -183,7 +197,7 @@ fn renames(at: &Path) {
             }
             refused += insists(&place, words(n).as_bytes());
         }
-        done.store(true, Ordering::SeqCst);
+        drop(over);
         let (read, not) = reads.join().unwrap_or_else(|why| std::panic::resume_unwind(why));
         assert!(read >= 200, "it was read {read} times and refused {not} times, so nothing was tried");
         say(&format!(
