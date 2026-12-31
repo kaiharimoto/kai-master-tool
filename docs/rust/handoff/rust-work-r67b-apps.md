@@ -64,7 +64,8 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
 - **B1580 has hunt/pages' yes** (31 December, 19:38), `50fdf75279` and `1064725c9d` with it. Kai's word on the button is out.
 - **B1587** (`57dcf9a7c8`), reviewer C reads: Explorer is always handed a path in quotation marks (`handed`, neue-app/src/system.rs). Its test
   runs on Windows alone and has not run yet; here the lines were compiled for Windows by themselves.
-- **Next.** r78a's B1589 to read, when it comes. Reviewer C's word on B1587, reviewer B's on B1103, the backup tests and `013ea0a861`.
+- **Next.** hunt/platform's B1604 to read, when its commit comes. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
+  `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
 # Before the joined tree
 
