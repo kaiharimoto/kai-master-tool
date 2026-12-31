@@ -147,6 +147,8 @@ pub enum Ask {
         /// Whether the tuner is the one opened.
         tuner: bool,
     },
+    /// Who wrote what the app is built with, each licence in full, opened as a guide's page is.
+    Notices,
     /// The app's own folder shown in the system's file manager (`Platform.openFolder`); on a phone or tablet the Files
     /// app, which it is lent to.
     DataFolder,

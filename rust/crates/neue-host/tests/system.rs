@@ -536,6 +536,19 @@ fn a_guide_s_page_is_written_to_the_preview_s_folder_with_its_tuner_and_one_of_t
     }
 }
 
+/// Settings' All licences: the whole file, in a page of the app's own (B1560).
+#[test]
+fn everybody_s_licences_are_opened_from_settings() {
+    let (mut host, asked) = scene();
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    host.app.folder = Some(root.clone());
+    ask(&mut host, Ask::Notices);
+    assert!(asked.borrow().said[0].starts_with("show guide-preview/0/guide.html: <!DOCTYPE html>"));
+    let words = root.read("guide-preview/0/guide.html").expect("the page");
+    assert_eq!(String::from_utf8(words).expect("text"), neue_host::notices::page());
+}
+
 /// A fetcher that writes down what is wanted of it, and the library it is given.
 struct Wants(Rc<RefCell<Vec<i32>>>, Rc<RefCell<Option<Arc<Library>>>>);
 
