@@ -238,7 +238,7 @@ pub(super) fn draw(
     let (said, caret) = parts::written(writing, NAME, &p.name);
     let name = kit.dense_typed(said, "Untitled presentation", caret).outside(vec![
         Modifier::Width(kit.px(named)),
-        Modifier::Press(Press::field(NAME).tip(named_or(&p.name), None)),
+        Modifier::Press(Press::field(NAME).tip(named_or(&p.name), None).told("Presentation title")),
     ]);
     let mut row = vec![back, name.named(NAME), Node::space().with(Modifier::Width(kit.px(8.0)))];
     row.extend(nodes.into_iter().enumerate().filter(|(i, _)| fit.shown.contains(i)).map(|(_, node)| node));

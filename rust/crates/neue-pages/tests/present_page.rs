@@ -1165,3 +1165,39 @@ fn red() -> skia_safe::Image {
     surface.canvas().clear(skia_safe::Color::RED);
     surface.image_snapshot()
 }
+
+/// Whoever hears the page is told which slide is in view, in the list, as one is turned to and while the show plays.
+#[test]
+fn a_slide_is_known_by_ear() {
+    let mut window = desk();
+    window.click("present:new");
+    window.click("presentnew:make");
+    waited(&mut window);
+    window.hands.app.listened = true;
+    window.settled();
+    let heard = |w: &mut Window, name: &str| {
+        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+        w.key(name);
+        w.settled();
+        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+    };
+    let p = opened(&window);
+    let named = |at: usize| format!("Slide {} of {}, {}", at + 1, p.slides.len(), p.slides[at].title);
+    let rows = |w: &Window| -> Vec<(String, Option<bool>)> {
+        let page = w.hands.page.said();
+        let all = page
+            .all()
+            .into_iter()
+            .filter(|said| said.name.starts_with("Slide 1 ") || said.name.starts_with("Slide 2 "));
+        all.map(|said| (said.name.clone(), said.on)).filter(|(_, on)| on.is_some()).collect()
+    };
+    assert_eq!(rows(&window), [(named(0), Some(true)), (named(1), Some(false))]);
+    assert_eq!(heard(&mut window, "down"), format!("{}.", named(1)));
+    assert_eq!(rows(&window), [(named(0), Some(false)), (named(1), Some(true))]);
+    assert_eq!(heard(&mut window, "f5"), format!("{}.", named(0)));
+    assert_eq!(heard(&mut window, "b"), "The screen is black.");
+    assert_eq!(heard(&mut window, "b"), "The slide is shown again.");
+    let on = heard(&mut window, "right");
+    assert!(on == format!("{}.", named(1)) || on.starts_with("Click 2 of "), "{on}");
+}
