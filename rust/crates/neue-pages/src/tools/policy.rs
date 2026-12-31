@@ -53,7 +53,7 @@ use crate::present::holder::Presentations;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
 use crate::world::Worlds;
-use neue_core::world::world_codec::{LANG_PY, lang};
+use neue_core::world::world_codec::{LANG_PY, safe};
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 pub(crate) const SWARM: &str = "swarm-";
@@ -797,7 +797,7 @@ impl Host {
         };
         let mut said = asked_first::said(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card });
         if let Some(path) = file_of(j) {
-            let text = app.held::<Worlds>().and_then(|w| w.peek(path));
+            let text = app.held::<Worlds>().and_then(|w| w.peek(&path));
             let long = text.as_ref().map(|text| format!("The file now: {} characters", kotlin::length(text)));
             said.lines.push(long.unwrap_or_else(|| "The file now: not there, or not one that can be read".to_string()));
             // The yes is to what it holds, so that is there to be read.
@@ -1072,27 +1072,30 @@ impl Judges {
     }
 }
 
-/// The file of the open world that `j` would run by its name.
-fn file_of(j: &Judged) -> Option<&str> {
-    tool_spec::string(&j.input, "path").filter(|_| j.call.name == "world_run")
+/// The file of the open world that `j` would run by its name, as the run itself opens it: a name may be written in more ways than one.
+fn file_of(j: &Judged) -> Option<String> {
+    let path =
+        tool_spec::string(&j.input, "path").filter(|path| j.call.name == "world_run" && !kotlin::is_blank(path))?;
+    Some(safe(path).unwrap_or_else(|| kotlin::trim(path).to_string()))
 }
 
-/// Whether what `j` would run is a script of Python, by its name or, for a snippet, by what it says it is.
+/// Whether what `j` would run is a script of Python, as the run itself tells.
 fn is_python(j: &Judged) -> bool {
     match file_of(j) {
-        Some(path) => is_py(path),
+        Some(path) => is_py(&path),
         None => j.call.name == "world_run" && tool_spec::string(&j.input, "lang") == Some(LANG_PY),
     }
 }
 
 fn is_py(path: &str) -> bool {
-    lang(path) == Some(LANG_PY)
+    tool_tiers::runs_in(path) == Some(LANG_PY)
 }
 
 /// The files of the open world that what `j` would run can bring in: Python's own, for a script of Python.
 fn brings_in(app: &App, j: &Judged) -> Vec<String> {
     let Some(w) = app.held::<Worlds>().filter(|_| is_python(j)) else { return Vec::new() };
-    w.files.iter().filter(|other| is_py(other) && Some(other.as_str()) != file_of(j)).cloned().collect()
+    let own = file_of(j);
+    w.files.iter().filter(|other| is_py(other) && Some(*other) != own.as_ref()).cloned().collect()
 }
 
 /// The files that `j` would run and those it can bring in, each with the print of what it holds. The last are read by Python itself, a moment after this
@@ -1102,7 +1105,7 @@ fn prints(app: &App, j: &Judged) -> Vec<(String, String)> {
         let print = app.held::<Worlds>().and_then(|w| w.peek(&path)).map(|text| sha256::hex_text(&text));
         (path, print.unwrap_or_default())
     };
-    file_of(j).map(str::to_string).into_iter().chain(brings_in(app, j)).map(one).collect()
+    file_of(j).into_iter().chain(brings_in(app, j)).map(one).collect()
 }
 
 /// Why a yes to running something no longer counts: a file of it is not what it was when the person was asked.
