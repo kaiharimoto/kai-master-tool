@@ -493,3 +493,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     a machine that stood still is not known. `tests/door_relay_patience.patch` has its tests wait a minute. Beside it: two ends that both say more than their
     buffers hold, at the same time, over one lock stand still until their time is up; nothing the app says today is long both ways.
 41. `r712` to `626116aa6`: `936d2f0aa` yes; the tests for 36 small mistakes, yes by reading. Which its other 92 are is asked for.
+42. `r713` `7baefb22c` and `861a60a2e` (B1611, and `b1610.patch` with it): yes. Run here: `by_keys`, `grouping`, `shootout`, `present_page`, `builder_words`, `every_press`,
+    `every_action`, `tabbing`. Tried besides: *New group* with the panel shut and with Ai's panel open shows its name and has the keys; Delete there takes no card out. F1 does not
+    name Shift Space: the table of keys is Kotlin's until the switch.
+43. `r67b-apps` `4683a861f` (B1630) and `09e50c59e`: yes; `neue-net` 71 pass here, on Linux alone. Item 40's patch still stands beside them, for the tests' own five seconds.
