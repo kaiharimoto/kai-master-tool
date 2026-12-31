@@ -86,5 +86,5 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
    B1543 (figures and presses side by side), B1544 (Prep's lines), B1545 (the World's tables), B1567 (a tablet at 200 %). Rows in `BUGS.md`.
 4. **None of the eight in kai's week**, by the lead's word. What kai would see anew: `r78a/lying-down.png` and `upright.png`. The kept pictures: d5421f02e2, alone.
 5. **Held by** `neue-pages/tests/phone_words.rs`, `lying_room.rs` and `follows.rs`; `Placed::cut_words` of the kit says which words end before they are said.
-6. **Checked:** clippy, neue-kit, neue-host and neue-pages whole, stale and rest_law. **Whose yes:** nobody's yet; hunt/pages reads.
+6. **Checked:** clippy, neue-kit, neue-host and neue-pages whole, stale and rest_law. **Whose yes:** hunt/pages, for B1581 (31 December, 18:57 UTC); it reads the rest.
 7. **Next:** what the reviewer and the next walk say.
