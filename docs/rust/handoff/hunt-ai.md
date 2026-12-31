@@ -7,8 +7,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 1. **Done, with a yes**: 127 and 123 with the small faults (reviewer B); B1441 at `e85503423b` (reviewer B); B1448 at `d1f0ca6dd7` and `bb952116be` (critic A);
    what a swarm goes on by after a restart or a sync, `30ddab1497` (rel-security).
 2. **Done, critic A's yes**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
-3. **Done, not read yet**: B1463 at `1cc1b482fa`, a swarm that is over keeps its Keep and Undo after the app was opened again. r72a-decks said yes; critic A reads it, and `3165b9e48a` with it. B1494 at `913b8d42cf`, a write the
-   app was ended in the middle of, and `bbe8940959`, what a run did in a conversation from elsewhere.
+3. **Done, critic A's yes**: B1494 at `913b8d42cf`, a write the app was ended in the middle of; `bbe8940959`, what a run did in a conversation from elsewhere; B1463 at `1cc1b482fa` and `3165b9e48a` (r72a-decks too).
+   **Done, not read yet**: `561cb6c484`, critic A's two SHOULDs on B1494.
 4. **Next**: the night played on `r710a-sync`'s branch once 126, 127, 129 and 132 stand there, in every order; what falls goes to its builder.
 5. **Then**: `no` asked as 126's newer form answers it, `a line` out of `WAITS_FOR` once B1449 is laid under.
 6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
@@ -475,6 +475,9 @@ write stood with no Keep, no Undo and no mention, also one that rests on what wa
   with a tool that failed. As the app opens, before anything is shown or written, each note left is compared with its file: what was written is put in the review under that task, resting on what the task had read, "Written as the app
   closed."; a note without its write is dropped; one whose row is there already is known by the row's number. What cannot be put down is tried again the next time.
 - **A Stop in the middle** does the same at once ("Written as it was stopped.").
+- **After critic A's reading**: a note that could not be put in the review is put there before its task writes again, and until it can be, nothing more of that task's is written; and a tool that answered with an error
+  is looked at too, for it may have written before it failed ("Written by a call that failed.").
+- A guide book found so is compared whole. A chapter another task wrote in that same moment can so be put down to the one that was cut off: it waits for the person, and nothing is lost without a word.
 - Tests: three in `neue-ai/tests/crew_disk.rs`, `a_write_is_known_from_before_its_tool_runs` (`tools_crews.rs`), `a_write_under_way_is_kept_on_this_device_until_it_ends` and, with the app ended at that very moment and opened again, `a_write_the_app_is_ended_in_can_be_undone_when_it_opens_again` (`goals_tests.rs`). The night holds in orders 0, 12, 15 and 16 since. Eight planted mistakes, each caught.
 
 # What a run did in a conversation this desk does not know the whole of (127), 31 December
