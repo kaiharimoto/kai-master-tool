@@ -13,6 +13,7 @@ use neue_core::ai::crew::crew_form::{self, Fields};
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile;
 use neue_core::ai::crew::schedules::{self as core, Schedule};
+use neue_core::ai::web::one_line;
 use neue_core::ai::{tool_spec, tool_tiers};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -33,6 +34,8 @@ const LOOK: Duration = Duration::from_secs(1);
 
 /// The tool's name, which is also what its card is about.
 const RUN: &str = "schedule_run";
+/// How much of another computer's name is said.
+const NAMED: usize = 60;
 
 impl Crews {
     /// `schedules.start()`: this desk's clock begins: once a minute while the app is open, what is due here runs. It ticks only
@@ -272,9 +275,15 @@ impl Crews {
     /// Why it runs where it did.
     pub fn take_schedule_over(&self, id: &str, device: &str, stop: &Stop) -> Result<bool, String> {
         let ask = |was: &Schedule, card: &str| {
-            let from = if kotlin::is_blank(&was.desk_name) { "another computer" } else { &was.desk_name };
+            // The name came by a sync, and says nothing here in the app's voice.
+            let from = if kotlin::is_blank(&was.desk_name) {
+                "another computer".to_string()
+            } else {
+                one_line::quoted(&was.desk_name, NAMED)
+            };
+            let paused = if was.paused { " It is paused there: a yes has it run again." } else { "" };
             let words = format!(
-                "It ran on {from} until now. If that computer is still in use, it stops there once both have synced.\n\n{card}"
+                "It ran on {from} until now. If that computer is still in use, it stops there once both have synced.{paused}\n\n{card}"
             );
             self.0.app.confirm("Run it on this computer instead?", &words, RUN, stop)
         };

@@ -1029,7 +1029,10 @@ impl AiState {
         // What it was told of Ai's knowledge, weighed before it can write: a write of another conversation's may wait there.
         let of = self.given.iter().filter(|(of, _)| *of == id).map(|(_, reach)| reach.clone());
         let given = of.chain(session.system.is_empty().then(KnowledgeReach::beginning)).collect();
-        let scheduled = schedules::is_run(&session);
+        // A report carried in from the one before weighs as much, wherever that was gone on with.
+        let carried = || Some((app.folder.as_ref()?, session.carried_from.as_deref()?));
+        let scheduled = schedules::is_run(&session)
+            || carried().is_some_and(|(root, from)| directory::carries_a_report(root, from));
         let weighed = app.with(|host: &mut Host, _| {
             host.weigh(&id, given)?;
             if scheduled { host.crews.goes_on(&id) } else { Ok(()) }

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use neue_ai::crews::asked::Ask;
 use neue_ai::crews::reviews::Follows;
-use neue_core::ai::chat::{AiSession, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON, Usage};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::code_tools;
 use neue_core::ai::crew::agent_role;
@@ -21,6 +21,7 @@ use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
+use neue_core::ai::crew::schedules;
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::held;
 use neue_core::ai::playbook::playbook;
@@ -656,6 +657,52 @@ fn a_scheduled_report_is_answered_in_its_own_conversation() {
     assert_eq!(room.answered().id, run);
     let wrote = room.runs.crews().reviews().of(&run);
     assert!(wrote.len() == 2 && wrote.iter().all(|w| w.pending() && w.tainted()), "{wrote:?}");
+}
+
+/// Carried on from on another device: what is on record of the report there came by no sync, and what is written waits all the same.
+#[test]
+fn a_scheduled_report_carried_from_a_synced_conversation_has_its_writes_wait() {
+    let said = AtomicUsize::new(0);
+    let (mut room, _) = Room::new(move |body| {
+        let last = &body[body.rfind("\"role\":\"").unwrap_or(0)..];
+        if last.contains("Write that down") {
+            // Another word each time: what is known already is not written again.
+            let texts = [
+                r#"{"action":"add","scope":"agent","text":"There are three lanterns."}"#,
+                r#"{"action":"add","scope":"agent","text":"No bell rang all night."}"#,
+                r#"{"action":"add","scope":"agent","text":"The gate was painted green."}"#,
+            ];
+            return Says::Calls("memory", texts[said.fetch_add(1, Ordering::SeqCst)]);
+        }
+        Says::Words("Yes.")
+    });
+    let talks = room.runs.window.talks.clone();
+    let on = Some(room.host.app.settings().ai.connections[0].id.clone());
+    let user = |words: &str, by: &str| ChatTurn { by: by.to_string(), ..ChatTurn::user(words, None, 0, Vec::new()) };
+    let run = AiSession { turns: vec![user("Count the lanterns", schedules::BY)], ..AiSession::new("run") };
+    let plain = AiSession { turns: vec![user("Count the lanterns", "")], ..AiSession::new("plain") };
+    // One that carries it from the one that does.
+    let next = AiSession { carried_from: Some("run".into()), summary: "Three.".into(), ..AiSession::new("next") };
+    room.root.create_dir("ai/sessions").expect("a folder");
+    for one in [&run, &plain, &next] {
+        let text = kotlinx::encode(one, &SESSION_JSON).expect("written");
+        room.root.write(&format!("ai/sessions/{}.json", one.id), text.as_bytes()).expect("written");
+    }
+    for (from, waits) in [("plain", false), ("run", true), ("next", true)] {
+        let id = format!("on-{from}");
+        let it = AiSession {
+            carried_from: Some(from.into()),
+            summary: "Three.".into(),
+            connection: on.clone(),
+            ..AiSession::new(&id)
+        };
+        room.host.app.with(|ai: &mut AiState, _| ai.show(Some(it)));
+        room.says("Write that down");
+        assert_eq!(room.answered().id, id);
+        let wrote = room.runs.crews().reviews().of(&id);
+        assert_eq!(wrote.iter().filter(|w| w.pending() && w.tainted()).count(), usize::from(waits), "{id}: {wrote:?}");
+    }
+    talks.settle();
 }
 
 /// The same while Ai answers there: the run alone may change it then, and its end does not write over the report.
