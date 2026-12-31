@@ -126,6 +126,15 @@ pub fn known(tray: &Tray) -> Option<String> {
         let more = if more == 0 { String::new() } else { format!("\n({more} older answers more)") };
         parts.push(format!("The person's answers. Go by them, and ask none of them again:\n{}{more}", lines(shown)));
     }
+    // Ai can do nothing about these, and a night may leave hundreds.
+    let (wrote, open): (Vec<&Question>, Vec<&Question>) =
+        open.into_iter().partition(|q| q.does.as_ref().is_some_and(|d| d.kind == tray::WROTE));
+    if !wrote.is_empty() {
+        parts.push(format!(
+            "The app asks the person of {} more that swarms wrote after reading outside. Write nothing that rests on those.",
+            wrote.len()
+        ));
+    }
     if !open.is_empty() {
         parts.push(format!("Waiting for the person. Write nothing that rests on them:\n{}", lines(&open)));
     }

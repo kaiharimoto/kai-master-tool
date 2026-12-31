@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_log;
@@ -18,10 +19,10 @@ use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::own_line::{self, Judged};
 use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
-use neue_core::ai::questions::asking::{self, Ask};
+use neue_core::ai::questions::asking::{self, Ask, Held as Asked};
 use neue_core::ai::questions::chapters;
 use neue_core::ai::questions::reading::{self, Reading};
-use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Question, State};
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
@@ -89,6 +90,9 @@ fn key(w: &CrewWrite) -> String {
     sha256::hex_text(&kotlinx::encode(w, &JSON).unwrap_or_default())
 }
 
+/// The crews' writes, by their conversations.
+type Known = HashMap<String, Rc<Vec<CrewWrite>>>;
+
 /// A change read out, and what it is called.
 type Read = (Reading, String);
 
@@ -104,6 +108,8 @@ pub(crate) struct Writes {
     /// The changes read out, and what each is called, by their questions, for one number of the reviews: they are asked for each time the window is
     /// laid out, and a review may hold a guide's chapters.
     read: RefCell<(u64, HashMap<String, Read>)>,
+    /// The crews' writes for the same number, by their conversations.
+    all: RefCell<(u64, Known)>,
 }
 
 impl Held for Writes {
@@ -401,8 +407,10 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         outside: w.outside.clone(),
         unlike: String::new(),
     };
-    // One that is not held, there being thirty already or its deck gone, waits in the crew's review as it does today.
-    let _ = super::hold(app, &deck, &ask);
+    // One that is not held, there being so many already, waits in the crew's review as it does today, and is asked about once there is room.
+    if let Ok((_, Asked::Refused(_))) = super::hold(app, &deck, &ask) {
+        app.with(|writes: &mut Writes, _| writes.judged.remove(&key(w)));
+    }
 }
 
 /// The lines of `w` given to the engine, off the window's thread. Whether there are any it can be asked of.
@@ -503,7 +511,7 @@ pub(super) fn called(app: &App, q: &Question) -> Option<String> {
 }
 
 fn read(app: &App, q: &Question) -> Read {
-    let read = || match of(app, q) {
+    let read = || match of_all(app, q, &known(app)) {
         Ok((_, _, w)) => (reads(&w), format!("In {}: {}", place(&w), first(&w))),
         Err(why) => (Reading::says(why), why.to_string()),
     };
@@ -554,12 +562,34 @@ pub(super) fn there(desk: &str) -> Reading {
 
 type Engine = std::sync::Arc<dyn crews::Engine>;
 
+/// A crew's writes, read once for as long as the reviews are the same: a question for each would read all of them each time.
+fn known(app: &App) -> impl Fn(&Engine, &str) -> Rc<Vec<CrewWrite>> {
+    move |engine, of| {
+        let read = || Rc::new(engine.writes(of));
+        let Some(held) = app.held::<Writes>() else { return read() };
+        let now = engine.reviewed();
+        let mut all = held.all.borrow_mut();
+        if all.0 != now {
+            *all = (now, HashMap::new());
+        }
+        all.1.entry(of.to_string()).or_insert_with(read).clone()
+    }
+}
+
 /// The review it waits in, what the question says of it, and the write as it stands there; or why it cannot be answered.
 fn of(app: &App, q: &Question) -> Result<(Engine, Data, CrewWrite), &'static str> {
+    of_all(app, q, &|engine, of| Rc::new(engine.writes(of)))
+}
+
+fn of_all(
+    app: &App,
+    q: &Question,
+    all: &dyn Fn(&Engine, &str) -> Rc<Vec<CrewWrite>>,
+) -> Result<(Engine, Data, CrewWrite), &'static str> {
     let engine = crews::engine(app).ok_or(AT_THE_DESK)?;
     let d = data(q).ok_or(UNREAD)?;
     let asked = q.does.as_ref().map(|deed| deed.key.as_str()).unwrap_or_default();
-    let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n);
+    let w = all(&engine, &d.of).iter().find(|w| w.n == d.n).cloned();
     let w = w.ok_or(NOT_THERE)?;
     if !w.pending() {
         return Err("It was decided in the swarm's review already.");

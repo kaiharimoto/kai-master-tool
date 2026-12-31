@@ -428,6 +428,36 @@ fn a_tray_is_never_more_than_a_person_would_read() {
     held(&says(&tray, &first, true, "", 100), &one_more, 101);
 }
 
+/// What the app asks of a swarm's writes takes no room from Ai's own questions, and has an end of its own.
+#[test]
+fn a_swarms_writes_leave_ai_room_to_ask() {
+    let wrote = |n: usize| {
+        let deed = Deed {
+            kind: tray::WROTE.into(),
+            of: format!("s/{n}"),
+            data: "{}".into(),
+            key: format!("k{n}"),
+            was: String::new(),
+            deck: "p".into(),
+        };
+        Ask {
+            does: Some(deed),
+            outside: vec!["a page".into()],
+            ..ask(&format!("What a swarm wrote is right: thing {n}"))
+        }
+    };
+    let mut tray = Tray::of("deck-1");
+    for (n, at) in (0..asking::MOST_WROTE).zip(1..) {
+        (tray, _) = held(&tray, &wrote(n), at);
+    }
+    let said = asking::hold(&tray, &wrote(asking::MOST_WROTE), 999);
+    assert!(matches!(&said, Held::Refused(why) if why.contains("100 questions wait")), "{said:?}");
+    let (tray, id) = held(&tray, &ask(CLAIM), 1_000);
+    let known = telling::known(&tray).expect("told");
+    assert!(known.contains(&id) && known.contains("of 100 more that swarms wrote"), "{known}");
+    assert!(known.len() < 2_000, "not a line for each: {}", known.len());
+}
+
 /// What came of an answer stands under it with the device it was on, a failure and an undoing too.
 #[test]
 fn what_came_of_an_answer_is_written_with_the_device() {
@@ -868,6 +898,10 @@ fn a_phone_signs_a_list_thing_by_thing() {
     assert!(there[1].too_long && there[1].title.starts_with("2 things") && telling::print_ask(&there[1]).is_none());
     let there = sent(of(vec![one(1, "A"), one(2, &long)]));
     assert!(there.len() == 2 && there[0].question.is_some() && there[1].too_long, "one is left, and asked by itself");
+    // No more than a letter may name; the others are said, and asked after them.
+    let there = sent(of((0..asking::MOST_OPEN + 5).map(|n| one(n, "A")).collect()));
+    assert_eq!((there.len(), there[0].parts.len()), (1, asking::MOST_OPEN));
+    assert!(there[0].title.ends_with("30 things. 5 more come after these"), "{}", there[0].title);
     // The letter names each, and is signed over all of them.
     let letter = |id: &str, parts: &[&str]| {
         let (deck, id, print) = ("deck-1".to_string(), id.to_string(), "p".to_string());

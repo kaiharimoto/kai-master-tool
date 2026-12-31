@@ -5,6 +5,7 @@
 //! Parity lane: `remote-feed`.
 
 use crate::ai::crew::schedules::{self, Schedule};
+use crate::ai::questions::asking::MOST_OPEN;
 use crate::ai::questions::{telling, tray};
 use crate::ai::swarm::swarm_feed::SwarmFeed;
 use crate::ai::take;
@@ -209,7 +210,10 @@ fn asked(a: &Ask) -> Vec<Ask> {
     if a.parts.is_empty() {
         return vec![ask(a)];
     }
-    let (long, parts): (Vec<Ask>, Vec<Ask>) = a.parts.iter().map(ask).partition(|a| a.too_long);
+    let (long, mut parts): (Vec<Ask>, Vec<Ask>) = a.parts.iter().map(ask).partition(|a| a.too_long);
+    // No letter is for more than so many: the others are asked once these are answered, and their number is said.
+    let rest = parts.split_off(parts.len().min(MOST_OPEN)).len();
+    let more = if rest == 0 { String::new() } else { format!(". {rest} more come after these") };
     let left = match &long[..] {
         [] => None,
         [one] => Some(one.clone()),
@@ -218,7 +222,7 @@ fn asked(a: &Ask) -> Vec<Ask> {
     let short = match parts.len() {
         0 => None,
         1 => parts.into_iter().next(),
-        _ => Some(Ask { title: telling::several(parts.len()), parts, ..a.clone() }),
+        _ => Some(Ask { title: format!("{}{more}", telling::several(parts.len())), parts, ..a.clone() }),
     };
     short.into_iter().chain(left).collect()
 }

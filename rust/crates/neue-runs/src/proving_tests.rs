@@ -612,3 +612,57 @@ fn only_what_a_yes_let_in_is_taken_out() {
     assert_eq!(states(&room), [UNDONE]);
     assert!(!read(&room, GUIDE).contains(WORDS));
 }
+
+/// A whole night's writes are one question, answered at one press, and Ai's own is asked beside them.
+#[test]
+fn a_nights_writes_are_one_question_beside_ais_own() {
+    use neue_core::ai::questions::asking::{self, Ask, Held};
+    use neue_core::ai::questions::tray::Asker;
+    const MANY: usize = 40;
+    let mut room = room();
+    for n in 0..MANY {
+        writes(&room, "s", &[&format!("Always side Harbour number {n} out.")]);
+    }
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == MANY).then_some(())
+    });
+    let own = Ask {
+        claim: "The Moth comes first".into(),
+        why: "It won.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "The first line.".into(),
+        does: None,
+        by: Asker { who: "ai".into(), run: "s".into(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    };
+    assert!(matches!(asking::hold(&trays(&room), &own, 9), Held::New(..)));
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:@");
+    assert!(states(&room).iter().all(|s| s == KEPT));
+    press(&mut room, "tray:back-all");
+    assert!(states(&room).iter().all(|s| s == UNDONE));
+}
+
+/// What found no room is asked once there is some.
+#[test]
+fn what_found_no_room_is_asked_when_there_is_some() {
+    use neue_core::ai::questions::asking::MOST_WROTE;
+    let mut room = room();
+    for n in 0..=MOST_WROTE {
+        writes(&room, "s", &[&format!("Always side Harbour number {n} out.")]);
+    }
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == MOST_WROTE).then_some(())
+    });
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:@");
+    room.until("the last", |room| {
+        on_show(room);
+        (trays(room).open().len() == 1).then_some(())
+    });
+    assert_eq!(states(&room).iter().filter(|s| *s == PENDING).count(), 1);
+}
