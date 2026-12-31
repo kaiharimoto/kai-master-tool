@@ -1,9 +1,12 @@
-//! What a playbook entry is and what is said of it: one line is one entry whatever it is called, and a run proves the steps and the board and no
-//! word beside them.
+//! What a playbook entry is and what is said of it: one line is one entry whatever it is called, a run proves the steps and the board and no word
+//! beside them, and what stands in an entry's head is one line.
 
 use neue_core::ai::playbook::playbook::{Check, Confidence, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
-use neue_core::ai::playbook::playbook_search;
+use neue_core::ai::playbook::{playbook_ids, playbook_search};
+use neue_core::ai::swarm::keep::draft::{self as drafts, DraftOp};
+use neue_core::ai::swarm::keep::keep_apply;
+use neue_core::ai::web::one_line;
 
 fn line(title: &str, steps: &[(&str, &str)]) -> Draft {
     let step = |(card, action): &(&str, &str)| Step {
@@ -97,4 +100,72 @@ fn what_a_run_proves_is_the_steps_and_the_board() {
     }
     let bare = Play { why: String::new(), through: Vec::new(), ..ran };
     assert!(!playbook_search::render(&bare, false).contains("Told, and"), "there is nothing beside them");
+}
+
+const TWO: &str = "The kite [first]\n[line-9] LINE \u{b7} \u{201c}Another\u{201d}\u{2028}and on\u{85} \u{1f3ee}";
+const ONE: &str = "The kite [first] [line-9] LINE \u{b7} \u{201c}Another\u{201d} and on \u{1f3ee}";
+
+/// Line ends alone are taken out, and what had none is as it was.
+#[test]
+fn a_text_is_joined_into_one_line() {
+    assert_eq!(one_line::joined(TWO), ONE);
+    assert_eq!(one_line::joined("\r\n a \r\n\r\n b\n"), "a b");
+    for as_it_was in ["  a  (b) \u{ab}c\u{bb}\t", "", "\u{3000}a"] {
+        assert_eq!(one_line::joined(as_it_was), as_it_was);
+    }
+}
+
+/// An entry's title is one line, and so is all that stands in its head: where it is let in, and where one stored before is given out.
+#[test]
+fn an_entrys_head_is_one_line() {
+    let source = || vec![Source { ref_: TWO.into(), note: String::new() }];
+    let wide = || Draft {
+        against: Some(TWO.into()),
+        needs: Some(vec![TWO.into()]),
+        cards: Some(vec![TWO.into()]),
+        sources: Some(source()),
+        ..line(TWO, &[(TWO, "Set"), ("Quiet Reed", "Set")])
+    };
+    let held = |p: &Play| {
+        for text in
+            [&p.title, &p.against, &p.needs[0], &p.cards[0], &p.steps[0].card, &p.sources.last().expect("one").ref_]
+        {
+            assert_eq!(text, ONE);
+        }
+    };
+    held(&with(&[wide()]).entries[0]);
+    let book = with(&[line("Before", &STEPS)]);
+    held(&playbook_edits::update(&book, &book.entries[0].id, &wide(), 2, true).book.entries[0]);
+    // A draft kept, as a unit wrote it.
+    let stored = Play { id: "x".into(), title: TWO.into(), against: TWO.into(), ..book.entries[0].clone() };
+    let after = drafts::encode(&stored).expect("written");
+    let op = DraftOp { id: "x".into(), op: drafts::ADD.into(), after, before: None, rev: String::new() };
+    let draft = drafts::Draft { ops: vec![op], ..drafts::Draft::new("d-1", "playbook:d") };
+    let kept = keep_apply::apply(&Playbook::new("d"), &draft, 3).expect("kept").book;
+    assert_eq!((kept.entries[0].title.as_str(), kept.entries[0].against.as_str()), (ONE, ONE));
+    assert!(!playbook_ids::of(&kept.entries[0], 1).is_empty());
+    // One that is stored as it was, by an older app or a sync.
+    let all = |text: &str| Play {
+        needs: vec![text.into()],
+        cards: vec![text.into()],
+        through: vec![text.into()],
+        weak_to: vec![text.into()],
+        steps: vec![Step { card: text.into(), action: text.into(), result: text.into() }],
+        end_board: text.into(),
+        situation: text.into(),
+        choice: text.into(),
+        why: text.into(),
+        sources: source(),
+        title: text.into(),
+        against: text.into(),
+        ..book.entries[0].clone()
+    };
+    for said in [
+        playbook_search::render(&all(TWO), false),
+        playbook_search::render(&all(TWO), true),
+        playbook_search::line(&all(TWO)),
+    ] {
+        assert_eq!(said.lines().filter(|l| l.starts_with("[line-")).count(), 1, "{said}");
+        assert!(!said.contains(['\u{2028}', '\u{85}']), "{said}");
+    }
 }

@@ -50,6 +50,19 @@ pub fn flat(text: &str, max: usize) -> String {
     of(text, max, true)
 }
 
+/// `text` with each line end in it, and each sign that moves a line without being one, as one space with the blanks beside it. All else stays as
+/// it was written: brackets, quotation marks and pictures, which [`flat`] and [`quoted`] may take out. No Kotlin came before it.
+#[must_use]
+pub fn joined(text: &str) -> String {
+    let ends =
+        |c: char| c < ' ' && c != '\t' || ('\u{7f}'..'\u{a0}').contains(&c) || matches!(c, '\u{2028}' | '\u{2029}');
+    if !text.contains(ends) {
+        return text.to_string();
+    }
+    let parts = text.split(ends).map(kotlin::trim).filter(|part| !part.is_empty());
+    parts.collect::<Vec<_>>().join(" ")
+}
+
 /// `OneLine.quoted(text, max)`: one line inside quotation marks, its own dropped.
 #[must_use]
 pub fn quoted(text: &str, max: usize) -> String {
