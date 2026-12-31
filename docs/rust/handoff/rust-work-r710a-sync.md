@@ -1,6 +1,6 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Fifth version, 31 December, 14:50 UTC. The tree is closed.** Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
+**Sixth version, 31 December, 18:50 UTC.** Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
@@ -54,17 +54,20 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 42 | hunt/ai's scripted night as it is now (`b46cc7f579`), and reviewer A's two small ones | 857cd71432, 7492a29702 |
 | 43 | r62-book's three tests of midnight (`6f2169cad4` `98c569873b` `612670db45`), and mends of tests found by the whole pass | b466f2b82d, 4a7d1e7f6f |
 | 44 | **The kept answers, alone** | 0d213d2ea3 |
+| 45 | The pictures, usability/practice's one commit, and Android's lint: the last without the switch | cf7e04f559 |
+| 46 | The lead's line at `a9c695bc54`, r72a's pages, Kotlin's last whole games, **the switch** and what goes with it | 7a9864973a |
+| 47 | The first start's quicker copy (release-prep/installs), with the four tests a pick had lost | cbe68c121d |
+| 48 | The list of stores held by tests, `tests-lost.py`, reviewer A's two of the sync, the scripts' tool (B1574), and `STORES.md` written from the app | 48798fbea6 |
+| 49 | **B477**, whole, and its kept answers | e6434f7d33, 817265707a |
 
-**Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
-notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), which joins next. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
-`carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
+**Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and notes alone.
 
 **Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
 **Waits for its reader**: hunt/ai's `ad285024f6`. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
 Of the referee's steps, 5 (Kotlin's players go, in `.github/` too; the lead's) and 6 (the ladder's book) wait until kai's week has ended well.
 
 **kai said yes to all 27 questions** (31 December, 15:58 UTC; `docs/harness/NEXT.md`), so nothing comes out of this tree and the patches that would have taken six pieces out are
-gone. B477 joins in the next round, whole.
+gone.
 
 ## How the clashes were settled
 
@@ -101,10 +104,10 @@ gone. B477 joins in the next round, whole.
 ## Which tests have run
 
 - **At `0d213d2ea3`**: clippy of the whole workspace is clean. Every lane answers as kept, and every planted change is noticed. The referee's evening and hands, twice each, as kept.
-- **The rest at that commit runs in 25 parts**; what is whole stands at the end of this page's *Still to do*.
-- **Falls and is meant** until usability/practice's one commit of pictures: every `*_shots` and `frame`.
+- **The whole pass, 25 parts, is green**, the pictures among them: the first parts at the draft of the kept answers (the same code), the rest at `0d213d2ea3` and `3903b9609f`.
+- **After row 49**: clippy for every target, every lane (0 of 71,720 differ), the laws, core, ai, runs, store, net, xtask, the pages' lib and ten of its tests. Android's lint after row 48's code.
 - **Never run here**: Windows, the Mac, Android.
-- rel-security's yes is at `2d7d7731d6`; it covers neither `4a7d1e7f6f` nor the kept answers. Reviewer A read every clash up to `e4f7477cfc`.
+- rel-security's yes is at `2d7d7731d6`, and covers nothing after it. Reviewer A read every clash up to `e4f7477cfc`; B477's (row 49) has not been read as it lies here.
 
 **The lanes that move, and why**: 52 of 407, 2,626 cases of 71,714. Each kind of change was read.
 
@@ -133,8 +136,10 @@ gone. B477 joins in the next round, whole.
 
 ## Still to do, in this order
 
-1. The pictures, in one commit, by usability/practice, and the picture tests after it.
-2. The lead starts `rust.yml` on this branch. hunt/pages' random runs and usability's walk play on it.
+1. The line once more, when the lead says: with it `apart::stops_all` goes into `follows_the_switches`, as r67b-apps has it at `879cd0c66b`, and a test that a conversation apart ends as Ai is turned off.
+2. `tools/rewrite/true-words.sh`, tried.
+3. usability's commits, once critic A and kai have seen the words.
+4. Of usability's look at the pictures: on a phone lying down the setup's first step has the lines about the network first, so Light and Dark stand under the fold.
 
 **How the kept answers are written**, in the root, with nothing else changed: `touch fixtures/SWITCHED`; `cargo xtask parity`, then `--lane` with each lane it names and `--write`; then
 `NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages` with `--lib builder_asked` and with the tests `lab tools siding_asked shootout_asked world_asked decks_asked format_asked prep_asked present_asked
