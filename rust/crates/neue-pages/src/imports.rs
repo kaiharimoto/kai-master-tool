@@ -30,6 +30,11 @@ pub const NO_CAMERA: &str = "The camera could not be opened. Allow it in the app
 /// `importFrom`'s toast for a code with no deck in it.
 pub const NO_DECK: &str = "That code holds no deck.";
 
+/// The words of `cards` brought in, `warning` after them.
+pub(crate) fn imported(cards: usize, warning: &str) -> String {
+    format!("Imported {cards} card{}{warning}.", if cards == 1 { "" } else { "s" })
+}
+
 /// `adopt`: the deck read put in place of the builder's, as one step undo takes back, and the toast it shows, the lines
 /// that were no card counted.
 fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String {
@@ -40,7 +45,7 @@ fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String
         1 => " (1 line skipped)".to_string(),
         n => format!(" ({n} lines skipped)"),
     };
-    let said = format!("Imported {} cards{warning}.", state.deck.total_cards());
+    let said = imported(state.deck.total_cards(), &warning);
     state.say_undo(said.clone());
     said
 }
@@ -213,7 +218,7 @@ mod tests {
         assert_eq!(app.builder.name, "made-up");
         assert_eq!(app.builder.deck.main.len(), 2);
         assert!(app.builder.history.can_undo());
-        assert_eq!(document(&mut app, ".ydk", "#main\n900000001\n"), "Imported 1 cards.");
+        assert_eq!(document(&mut app, ".ydk", "#main\n900000001\n"), "Imported 1 card.");
         assert_eq!(app.builder.name, IMPORTED);
         assert!(is_deck("a.b.YDKX") && !is_deck("ydk") && !is_deck("a.txt"));
         assert!(document(&mut app, "w.ydkw", "#ydkw\n").ends_with("is a web of decks"));

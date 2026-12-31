@@ -116,13 +116,68 @@ pub fn stored_docs(input: &Value) -> Value {
     json!({ "failed": failed, "sha256": sha256::hex_text(&text), "changed": changed })
 }
 
+/// Kotlin's own `InboundPath.aiPrivate`, by the letters alone.
+fn kotlins_private(rel: &str) -> bool {
+    let own = ["credentials.", "run/", "cache/", "traces/", "crews/", "remote/", "swarm/", "sessions/seat-"];
+    own.iter().any(|own| rel.starts_with(own))
+        || (rel.starts_with("brain/") && !neue_core::backup::paths::brain_synced(rel))
+}
+
+/// Why the Rust app keeps a name of Ai's folder at home that Kotlin's lets travel (B1452), told here without asking the port: the folder is spelt
+/// as the app spells none, or it is a file by the name of one of the app's own folders, or one of a device's own files spelt otherwise.
+/// Or it is one of the two things Kotlin has no word for: what a chapter was before Ai wrote over it, whose list on another device would bring back
+/// what a review took back here, and whether *What is weak* is on.
+/// **No other reason counts**: one of the app's own folders kept at home by a mistake is a difference from Kotlin and nothing else.
+fn at_home_here(rel: &str) -> bool {
+    const FOLDERS: [&str; 10] =
+        ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better", "chapters"];
+    let letters = |name: &str| -> String {
+        let name = kotlin::lowercase(&kotlin::uppercase(name));
+        name.chars().filter(char::is_ascii).collect::<String>().trim_end_matches(' ').to_string()
+    };
+    match rel.split_once('/') {
+        Some((folder, file)) => {
+            let ours = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == ' ';
+            folder.ends_with(' ') && FOLDERS.contains(&letters(folder).as_str())
+                || !folder.chars().all(ours)
+                || letters(folder) == "sessions" && letters(file).starts_with("seat-")
+                || folder == "chapters"
+                || folder == "better" && letters(file.split('/').next().unwrap_or(file)) == "device.json"
+        }
+        None => FOLDERS.contains(&letters(rel).as_str()) || letters(rel).starts_with("credentials."),
+    }
+}
+
+/// What is asked for `name`. The Rust app keeps more of Ai's folder at home than Kotlin's does ([`at_home_here`], held by `neue_core::backup`'s
+/// own tests). A name kept back by that alone is asked for with as many plain letters where the folder's name was, so that every other
+/// rule is still held to Kotlin's answer for it.
+fn asked_for(name: &str) -> String {
+    let Some(rel) = name.strip_prefix("ai/") else { return name.to_string() };
+    if !neue_core::backup::paths::ai_private(rel) || kotlins_private(rel) || !at_home_here(rel) {
+        return name.to_string();
+    }
+    let first = rel.split('/').next().unwrap_or(rel);
+    // What no path may hold is refused by both, whichever folder it names.
+    if first.is_empty() || first.starts_with('.') || first.chars().any(|c| c == '\\' || c == ':' || c < ' ') {
+        return name.to_string();
+    }
+    format!("ai/{}{}", "x".repeat(first.encode_utf16().count()), &rel[first.len()..])
+}
+
 /// `backup-paths`: an entry's path checks and route, and a backup's manifest and deck read and written again.
 pub fn backup_paths(input: &Value) -> Value {
     use neue_core::backup::{self, paths};
     match text(input, "op") {
         "entry" => {
             let name = text(input, "name");
-            json!({ "safe": paths::safe(name), "restorable": paths::restorable(name), "named": paths::named(name, true), "route": paths::route(name).word() })
+            let asked = asked_for(name);
+            let own = |taken: Option<&str>| taken.map(|taken| if taken == asked { name } else { taken }.to_string());
+            json!({
+                "safe": own(paths::safe(&asked)),
+                "restorable": own(paths::restorable(&asked)),
+                "named": paths::named(name, true),
+                "route": paths::route(&asked).word(),
+            })
         }
         "manifest" => {
             let written = backup::manifest(text(input, "text"))

@@ -3,6 +3,7 @@
 
 use neue_core::ai::chat::{MODE_KEEPER, Usage};
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::swarm::keep::chapter;
 use neue_core::ai::swarm::keep::draft::{Draft, Who};
 use neue_core::ai::swarm::keep::keeper_brief;
 use neue_core::ai::swarm::keep::keeper_verdict::{self, Facts, Outcome, Verdict};
@@ -69,7 +70,7 @@ impl Swarms {
         let trace = format!("keeper-{}-{}", d.campaign, d.id);
         let of = Asking {
             mode: MODE_KEEPER,
-            system: keeper_brief::SYSTEM,
+            system: if chapter::is(d) { chapter::SYSTEM } else { keeper_brief::SYSTEM },
             user: brief,
             tools,
             effort: &role.effort,

@@ -101,7 +101,12 @@ pub fn knock(
         // Counted by the visitor's /64 on IPv6, the block one household is given.
         let address = visitor.key(true);
         if !prefs.door {
-            return verdict(403, Way::Tunnel, address, "The door is closed: Settings › Claude at your desk");
+            return verdict(
+                403,
+                Way::Tunnel,
+                address,
+                "The door is closed: Settings › Sharing & integrations › Claude at your desk",
+            );
         }
         if prefs.only_claude && !claude(visitor) {
             return verdict(403, Way::Tunnel, address, &format!("Only Claude's servers ({CLAUDE_RANGE})"));

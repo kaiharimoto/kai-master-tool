@@ -493,6 +493,7 @@ fn choice_of(v: &Value) -> Choice {
         unit_kind: word(&v[2]),
         gain: number(&v[3]),
         why: word(&v[4]),
+        target: String::new(),
         planner: v[5] == json!(true),
     }
 }

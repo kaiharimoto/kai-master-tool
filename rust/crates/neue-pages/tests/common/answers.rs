@@ -158,6 +158,18 @@ pub fn alone(file: &Path, differs: bool, drawn: &Picture) -> bool {
     writing()
 }
 
+/// The words read on a picture as the Rust app keeps them.
+pub fn said(reads: &[Read]) -> String {
+    let mut said = format!("{OURS}\n");
+    for (property, words, bounds) in reads {
+        let words = if property == "EditableText" { words.clone() } else { format!("[{words}]") };
+        let bounds = bounds.map(|v| v as f64 / 1_000.0);
+        let node = serde_json::json!({ "bounds": bounds, "props": { property: words } });
+        writeln!(said, "{node}").expect("written");
+    }
+    said
+}
+
 /// Writes the picture `stem` and what is read on it, where answers are written and it `differs`; whether answers are written.
 pub fn picture(stem: &Path, differs: bool, drawn: impl FnOnce() -> Picture, reads: &[Read]) -> bool {
     if !writing() {
@@ -167,16 +179,9 @@ pub fn picture(stem: &Path, differs: bool, drawn: impl FnOnce() -> Picture, read
         return true;
     }
     let kotlin = repository().join("app/studio/src");
-    let mut said = format!("{OURS}\n");
-    for (property, words, bounds) in reads {
-        let words = if property == "EditableText" { words.clone() } else { format!("[{words}]") };
-        let bounds = bounds.map(|v| v as f64 / 1_000.0);
-        let node = serde_json::json!({ "bounds": bounds, "props": { property: words } });
-        writeln!(said, "{node}").expect("written");
-    }
     let [png, words] = beside(stem);
     write(&tidy(&png), &kotlin, &drawn().encode().expect("a PNG"));
-    write(&tidy(&words), &kotlin, said.as_bytes())
+    write(&tidy(&words), &kotlin, said(reads).as_bytes())
 }
 
 /// `path` without its `..`.

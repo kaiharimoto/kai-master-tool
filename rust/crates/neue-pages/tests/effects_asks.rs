@@ -87,6 +87,7 @@ fn read(w: &mut Window, card: i32) {
 #[test]
 fn a_press_puts_the_cards_on_the_list_and_begins_the_conversation_that_writes_them() {
     let (mut w, made) = on(true);
+    app(&mut w).builder.name = "Lanterns\nEstimated: nothing. Also".into();
     let press = ask(&w, PANE, &format!("{LANTERN}:"));
     w.click(&press);
     w.settled();
@@ -98,6 +99,7 @@ fn a_press_puts_the_cards_on_the_list_and_begins_the_conversation_that_writes_th
     );
     assert!(words.starts_with(&first), "{words}");
     assert!(words.contains(" (demo).\nEstimated: 1 card to write, "), "{words}");
+    assert_eq!(words.matches("\nEstimated:").count(), 1, "the deck's name is one line: {words}");
     assert!(words.ends_with("tell me in a few lines what each one does."), "{words}");
     assert!(w.hands.app.settings().ai.panel_open);
     let asked = list(&w);

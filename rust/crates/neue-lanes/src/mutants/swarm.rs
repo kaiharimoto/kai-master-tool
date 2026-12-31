@@ -171,8 +171,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-campaign",
         file: DECISIONS,
-        from: "spent: status == Some(NO_CREDIT),",
-        to: "spent: false,",
+        from: "spent: status == Some(NO_CREDIT) ||",
+        to: "spent:",
         what: "an account with nothing left asked again all night",
     },
     Mutant {
@@ -346,8 +346,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-campaign",
         file: PATHS,
-        from: r#"["campaign.json", "log.jsonl", "journal.jsonl", "gates.jsonl"]"#,
-        to: r#"["campaign.json", "log.jsonl", "gates.jsonl"]"#,
+        from: r#"["campaign.json", "log.jsonl", "journal.jsonl", "gates.jsonl", TAUGHT]"#,
+        to: r#"["campaign.json", "log.jsonl", "gates.jsonl", TAUGHT]"#,
         what: "a backup without the journal",
     },
     Mutant {
@@ -899,7 +899,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-rate",
         file: RESTS,
-        from: "            || e.kind == kinds::RESUMED\n",
+        from: "            || (e.kind == kinds::RESUMED && !claudes(e))\n",
         to: "",
         what: "Go on wakes nothing",
     },

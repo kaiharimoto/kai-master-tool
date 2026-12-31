@@ -141,7 +141,7 @@ impl ArtCrop {
         let (image, crop) = (image.clone(), self.crop);
         let (handle, density) = (kit.density * if touch { 14.0 } else { 9.0 }, kit.density);
         let colours = (kit.colors.ink, kit.colors.paper);
-        let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+        let draw = Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
             let r = faces::skia_rect(bounds);
             fitted(canvas, &image, r);
             if let Some(crop) = crop {
@@ -196,7 +196,7 @@ impl ArtCrop {
         let face = match app.faces.whole(self.base) {
             Some(face) => {
                 let (picture, crop, window) = (self.picture.as_ref().map(|p| p.0.clone()), self.crop, self.window);
-                Node::space().with(Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+                Node::space().with(Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, bounds: Rect| {
                     let r = faces::skia_rect(bounds);
                     match (&window, &picture) {
                         (Some(window), picture) => {

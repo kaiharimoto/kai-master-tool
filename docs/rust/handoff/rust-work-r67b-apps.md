@@ -1,3 +1,52 @@
+# The app's words to a stranger, and what it asks the network for (IMPROVEMENTS 107, B950, B1454, LATER 37)
+
+On `rust-work/r67b-apps`, laid on the lead's line at b3b2d4d0e8, in Rust alone. The slice this page was first written for is
+below.
+
+- **Done.** 107: the Lounge calls its host by the name they gave, or "the host" (`ea75d13238`); what Claude and Ai are told
+  says "the owner", and a law holds it, `owner_words.rs` (`710cb80d73`); examples are `example.com`. B950: every sentence that
+  sends to Settings says a place that is there, `settings_places.rs` (`bd44604966`; its test wants the next commit's words
+  too). B1454: a finger pans the row it is on, on Sync's page and the Mapper's (`b1c7da61dc`). LATER 37: *What Neue asks for
+  by itself*, in Settings above Version and on a fresh setup's first page, with *Privacy →* (`8654347469`).
+- **Whose yes.** Reviewer B's to B950, B1454 and LATER 37, at `158ce63304` on 31 December. To 107 not yet: a guest could take the
+  name *Host*, and the host who gave none bears no mark. Mended: no guest is let in under a name that reads as the host's
+  (`hosts_name::reads_as_host`), and one let in under it before comes back as *Guest 2*. LATER 74 is not read yet.
+- **For kai: the name.** Every install has "kai" stored as the Lounge's name by default, so it is read as no name given. Until
+  kai types it in Settings › Sharing & integrations › Lounge hosting › Port and name, friends read in the room and the lobby
+  "Ai is not in this room: the host can let it in.", where they read kai's name before. Typed there, it is used.
+- **For kai: a switch.** The app looks for a new version by itself and the words say so; there is no switch to stop it. Not
+  built; I would add one after the first release, since it is a new stored setting.
+- **What did not change.** Nothing stored: `claude for kai`, the decided-by value `kai`, the files' own header. No guard asks
+  anything else than it did; only the words a refusal is said in moved. A profile with no name gives "the owner".
+- **For r710a-sync, what is to be written once for the joined tree**, all four pieces together (LATER 74 moves none):
+  - *Lanes, words alone*: ai-predict, ai-prompt, ai-skills, ai-sleep, ai-tiers, crew-schedules, duel-host, harness-lab,
+    lounge-gate, lounge-table, match-prompt, operator-decisions, operator-digest, operator-door, operator-inbox, operator-keep,
+    operator-lock, operator-reach, operator-scripts, operator-tools, settings-catalogue, site-publish, swarm-keep, sync-cloud.
+  - *A lane that moves by more than words*: lounge-rules, since `c81b8f0ef3`. Some of its guests are called *Host* and are
+    refused now, so what follows from them moves too.
+  - *Pictures*: `ai_shots` desk, desk-tall. `duel_shots` lounge-open, lounge-open-dark. `settings_shots` site, site-phone,
+    updates, updates-dark, start, start-dark, start-phone, start-lying. `world_shots` thoughts-off.
+  - *Kept answers that tests read*: in `neue-pages` `tools` (the_brain, the_effects, the_world,
+    the_decks_the_cards_and_the_app), `lab` (a_trial_is_run), `world_asked`, `world_desk`; in `neue-runs` `crews_played_tests`.
+- **Where Kotlin's own source is quoted**: `lounge_pins` holds both apps' words of a page that asks for the passcode again, and
+  says 107 as the reason they part. No pin is taken out.
+- **LATER 74**, a backup of another device's: its conversations are marked as come from elsewhere, all at once and before any
+  file is in its place, as a sync's are (B1456). One that cannot be marked stays as it is here, is said with the files left
+  out, and the rest of the backup comes back.
+  - *Whose it is* the backup says by the device's name alone. The same name: one's own, and nothing is marked. Another's, or
+    none (blank, or "This computer", which a device with no name is called): each conversation is judged by itself.
+  - *An older copy of itself is not marked*: the messages that come are the first of those here, with the same instructions,
+    and no summary or conversation carried on from but the same. So a computer renamed since loses nothing by its own backup,
+    but where a summary was written again since, or messages were taken back.
+  - *Why the safer side there*: the mark is never read by the person's own Keep, nor by a crew's review. What it holds back is
+    a Keep by Claude at the desk, and Ai reading a conversation back by itself. One that is not here any more, or never was,
+    was not known before the restore either.
+  - *What it does not see*: two devices of one name. A backup of the other is taken for one's own.
+- **Checks.** Every crate's tests run whole once on 31 December: nothing fails but what is to be written. `log_law` was red by the
+  lead's line and is mended there (`491c613768`).
+- **Next.** Reviewer B's word on 107 as mended and on LATER 74. Then the joined tree is read where 107 meets r712's page of the
+  Lounge, and where LATER 74 meets 127 (hunt/ai) and 126 (r67c).
+
 # R6.7b, the command-line apps and the app's own MCP server
 
 On `rust-work/r67b-apps`, from `rust-work/r64b-studying` and the lead's branch. Brief: `docs/harness/briefs/r67b-apps.md`.

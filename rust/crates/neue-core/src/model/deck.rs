@@ -1,6 +1,7 @@
 //! `core/model/Deck.kt`: a decklist.
 
 use super::card::CardId;
+use crate::ai::web::one_line;
 
 /// `Deck`: three ordered multisets of passcodes. A card three times is there three times, and the order is the
 /// person's, kept through every read and write.
@@ -133,4 +134,12 @@ pub struct DeckEntry {
     pub updated_at: i64,
     /// The person's notes.
     pub notes: String,
+}
+
+impl DeckEntry {
+    /// Its name as it goes into anybody's words: one line, whatever a file or another device brought.
+    #[must_use]
+    pub fn named(&self) -> String {
+        one_line::joined(&self.name)
+    }
 }

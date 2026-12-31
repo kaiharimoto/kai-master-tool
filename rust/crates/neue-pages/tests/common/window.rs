@@ -42,6 +42,8 @@ impl Window {
         hands.app.library = Some(neue_store::shelf::Shelf::new(db));
         hands.app.folder = Some(root);
         hands.app.builder.dirty = false;
+        // However long the machine takes, the World's page opens with its worlds: what it says meanwhile has a test of its own.
+        neue_pages::world::reading::held_for(&mut hands.app, Duration::from_mins(3));
         webs::start(&mut hands.app);
         Window { hands, dir }
     }

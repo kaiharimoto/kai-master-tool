@@ -113,6 +113,8 @@ def build(paths, since):
     run.COPY, checking = COPY, True
     for turn in range(80):
         n = int(subprocess.run([OUT + '/instrument/release/instrument', OUT + '/plain', OUT + '/list', OUT + '/skip', OUT + '/table'], stdout=subprocess.PIPE, text=True, check=True).stdout)
+        # Written anew at each turn where its own lines are among those asked for.
+        root = open(src + 'lib.rs').read() if 'lib.rs' in files else root
         open(src + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)

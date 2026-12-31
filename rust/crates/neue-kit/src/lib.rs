@@ -11,6 +11,7 @@
 //! - [`kit`]: the components, words where Master UI drew boxes, and [`grounds`], the one fill.
 //! - [`choosing`]: words on a page chosen to be copied.
 //! - [`press`]: what can be pressed, and what the pointer and a screen reader are told of it.
+//! - [`part`]: a page painted again only where it changed.
 //! - [`reader`]: the page as a screen reader is told it.
 //! - [`kit_page`]: the kit's own specimen page, as the studio draws it.
 
@@ -21,6 +22,7 @@ pub mod kit;
 pub mod kit_page;
 pub mod layout;
 pub mod letters;
+pub mod part;
 pub mod press;
 pub mod reader;
 mod set;

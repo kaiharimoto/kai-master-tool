@@ -18,7 +18,7 @@ use neue_kit::layout::{Modifier, Node};
 use neue_kit::press::Press;
 
 use crate::builder::{BuilderState, flow};
-use crate::shell::{App, Command, Held, Menu, Row, keys};
+use crate::shell::{App, Command, Held, Menu, Row, SETS, keys};
 use crate::work::{Came, Work};
 
 /// The pool's tags: every card, the cards like one, and each list by its id; a new list, and cards added to the one shown.
@@ -132,7 +132,7 @@ pub(crate) fn turn(app: &mut App) {
 
 /// The palette's row for a new list.
 pub(crate) fn command() -> Command {
-    Command::new("Cards", "New list of cards", begin)
+    Command::new("Cards", "New list of cards", begin).kais(SETS)
 }
 
 /// A new list, shown.
