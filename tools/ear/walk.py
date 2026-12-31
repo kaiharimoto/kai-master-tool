@@ -67,8 +67,8 @@ def main():
     try:
         for title, steps in SEEDED if which == "seeded" else NEW:
             lines += ["", f"## {title}"]
-            # Out of whatever the last one left open.
-            for _ in range(2):
+            # Out of whatever the last one left open; the first is what the app itself opened.
+            for _ in range(2 if len(lines) > 3 else 0):
                 ear.does("Escape")
             for step in steps:
                 said = to(ear, step[3:]) if step.startswith("to:") else ear.does(step)

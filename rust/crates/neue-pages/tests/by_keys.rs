@@ -360,6 +360,11 @@ fn what_comes_by_itself_is_said() {
     w.chord("y", true, false);
     assert!(w.said().is_empty());
 
+    // The groups shown or put away changes no card, and their switch says it.
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.press("Groups");
+    assert!(w.said().is_empty(), "{:?}", w.said());
+
     let mut w = Walker::over(PageId::Duel, FORMS[0]);
     w.press("Test hand");
     assert_eq!(w.waited(), ["Turn 1"]);

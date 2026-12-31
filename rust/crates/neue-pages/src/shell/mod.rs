@@ -598,8 +598,9 @@ impl Shell {
         outcome.redraw |= operator::tick(app, time);
         if let Some(before) = before.filter(|before| *before != deck(app)) {
             // Said by the note there is of it, or else to whoever listens alone.
-            if app.listened && app.builder.toast == noted {
-                app.says(&app.builder.changed_from(&before.0, before.1 != app.builder.groups));
+            let (cards, groups) = (before.0 != app.builder.deck, before.1 != app.builder.groups);
+            if app.listened && app.builder.toast == noted && (cards || groups) {
+                app.says(&app.builder.changed_from(&before.0, groups));
             }
             outcome.edited = true;
             outcome.redraw = true;
