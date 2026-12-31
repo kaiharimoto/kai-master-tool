@@ -940,7 +940,7 @@ fn hosted(
     host.app.builder.away = Some(host.app.waker.clone());
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
-        host.app.notes.say(neue_host::crash::note(trace));
+        host.app.notes.beside(neue_host::crash::note(trace));
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
@@ -1171,7 +1171,7 @@ impl Preview {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
                 Ok(mut app) => {
                     if self.cut_short {
-                        app.host.app.notes.say(Note::new(last::UNKEPT.to_string()).lasting(20_000));
+                        app.host.app.notes.beside(Note::new(last::UNKEPT.to_string()).lasting(20_000));
                     }
                     if let Some(file) = self.handed.take() {
                         app.dropped(&file);

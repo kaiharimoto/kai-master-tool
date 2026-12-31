@@ -32,7 +32,7 @@ use neue_store::{Database, Seen};
 use crate::backups;
 use crate::builder::BuilderState;
 use crate::reader::shelf::{self, Books};
-use crate::shell::{App, Field, Held};
+use crate::shell::{App, Field, Held, Note};
 use crate::webs::Webs;
 use crate::work::{Came, Work};
 
@@ -616,18 +616,20 @@ pub fn set_aside(app: &mut App) {
     let names = |of: &[&decks::Unread]| {
         of.iter().map(|of| format!("\u{201c}{}\u{201d}", of.name)).collect::<Vec<_>>().join(", ")
     };
+    // Said this once, and what else the start has to say comes after it: it is said beside this, never in its place.
+    let mut says = |words: String| app.notes.beside(Note::new(words).lasting(30_000).staying());
     if !kept.is_empty() {
-        app.note_lasting(format!(
+        says(format!(
             "The groups and siding of {} could not be read. Nothing was deleted: they are kept in {UNREAD} in the data folder. \
              If this device syncs, the next sync brings back what your other devices hold.",
             names(&kept)
-        ), 30_000);
+        ));
     }
     if !stay.is_empty() {
-        app.note_lasting(format!(
+        says(format!(
             "The groups and siding of {} could not be read or set aside, so it cannot be saved. Free some space, and open the app again.",
             names(&stay)
-        ), 30_000);
+        ));
     }
 }
 

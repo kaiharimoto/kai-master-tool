@@ -104,12 +104,18 @@ impl Notes {
         self.own_until = None;
     }
 
-    /// Says `note`, and with it one that is to stay ([`Note::staying`]): the words of both, and the press of the one that stays.
+    /// Says `note`, and with it one that is to stay ([`Note::staying`]): the words of both, and the press of the one that
+    /// stays, or of `note` where that has none.
     pub fn beside(&mut self, note: Note) {
         match self.own.take().filter(|own| own.stays) {
             Some(own) => {
                 let (words, lasts) = (format!("{} {}", own.words, note.words), own.lasts.max(note.lasts));
-                self.say(Note { words, lasts, ..own });
+                let (action, dismiss) = if own.acts() || own.dismiss.is_some() {
+                    (own.action, own.dismiss)
+                } else {
+                    (note.action, note.dismiss)
+                };
+                self.say(Note { words, action, dismiss, lasts, stays: true });
             }
             None => self.say(note),
         }
