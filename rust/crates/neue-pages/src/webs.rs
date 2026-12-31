@@ -16,7 +16,7 @@ use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::Card;
 use neue_core::model::deck::Deck;
-use neue_core::siding::deck_siding::{self, DeckSiding, Turn};
+use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, Turn};
 use neue_core::siding::side_coverage::{self, SideCoverage};
 use neue_core::stored::generated::{DeckWeb, WebLibrary};
 use neue_core::web::deck_web;
@@ -514,7 +514,7 @@ impl Webs {
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
         let web = self.library.web_of(Some(&me.entry.id));
-        let siding = siding_of(app, me);
+        let (siding, second) = self.in_use(app, me);
         let mut found: Vec<&str> = Vec::new();
         let mut field = Vec::new();
         for (web, deck) in web.iter().flat_map(|w| self.decks_of(w).into_iter().map(move |d| (*w, d))) {
@@ -535,7 +535,25 @@ impl Webs {
             share: 0,
             matchup: Some(m.clone()),
         }));
-        side_coverage::of(deck_of(app, me), &field, |id| app.builder.cards.by_id(id).map(Card::is_extra_deck))
+        let of = side_coverage::of(deck_of(app, me), &field, |id| app.builder.cards.by_id(id).map(Card::is_extra_deck));
+        let mut said: Vec<String> = Vec::new();
+        for (who, _) in second.into_iter().filter(|(_, m)| m.started()) {
+            if !said.contains(&who) {
+                said.push(who);
+            }
+        }
+        SideCoverage { second: said, ..of }
+    }
+
+    /// A deck's plans that are sided by, and those kept beside one of them against the same opponent, with whom each is against.
+    pub fn in_use(&self, app: &App, me: &StoredDeck) -> (DeckSiding, Vec<(String, Matchup)>) {
+        let siding = siding_of(app, me);
+        let decks = self.library.web_of(Some(&me.entry.id)).map(|web| self.decks_of(web)).unwrap_or_default();
+        let theirs = decks.iter().map(|d| &d.entry).filter(|d| d.id != me.entry.id);
+        let theirs: Vec<(&str, &str)> = theirs.map(|d| (d.id.as_str(), d.name.as_str())).collect();
+        let second: Vec<_> = siding.beside(&theirs).into_iter().map(|(who, m)| (who, m.clone())).collect();
+        let used = |m: &Matchup| !second.iter().any(|(_, s)| s.id == m.id);
+        (DeckSiding { matchups: siding.matchups.into_iter().filter(used).collect() }, second)
     }
 
     /// `fileText`: a web as a `.ydkw`, every deck as its `.ydkx`, groups and all.
@@ -707,6 +725,11 @@ pub fn siding_of(app: &App, stored: &StoredDeck) -> DeckSiding {
     let state = &app.builder;
     let builders = state.deck_id.as_deref() == Some(&*stored.entry.id);
     deck_siding::read(if builders { state.extended.as_ref() } else { stored.extended.as_ref() })
+}
+
+/// The plans a deck is sided by ([`Webs::in_use`]): what is drilled, checked and practised is one plan for each opponent.
+pub fn in_use(app: &App, stored: &StoredDeck) -> DeckSiding {
+    app.held::<Webs>().map_or_else(|| siding_of(app, stored), |webs| webs.in_use(app, stored).0)
 }
 
 /// The webs read, for the pages that show them without asking (`load`): once the library is there.
