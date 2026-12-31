@@ -64,6 +64,12 @@ kit's page warned of the one fault (a row that fits a desk is cut on a phone: th
 | Kept answers | A state added to a `shots.json` that nobody drew passes without a word where the folder has no test for it (`takes`) | Said. A test for every folder would be better |
 | `switched.sh` | Its head did not say that `fixtures/whole/` comes first, or how to try it without | Said |
 
+## The day's scripts, from the first to the last
+
+On 31 December 2026 the lead ran them on the line's own tree of that afternoon (`3a02eff797`), one after the other, on Linux with four cores: Kotlin's last whole games kept, `switched.sh`, format, clippy, every test (80 programs' groups, 6,851 tests), every lane, the
+notices, the packages' rules and `true-words.sh --do-it`. **Each ended well at the first time of asking.** Two and a half hours, two of them the tests. `true-words.sh` drew 63 pictures again, and what moved in those that were looked at is what should: the places in Settings are called by their own names ("Settings ›
+Data & offline › Device sync" for "Settings › Sync"), and no grey box stands over a face any more. The commits were thrown away. What the day still has that this had not: GitHub's own runs on the switched tree (they go on the joined tree since 31 December), and kai.
+
 ## What needs no Kotlin and holds the most
 
 - **Whole duels**: `cargo run --release -p xtask -- duel-gate` plays 1,000 duels between the app's own players, each again at a Lounge table, and has to
