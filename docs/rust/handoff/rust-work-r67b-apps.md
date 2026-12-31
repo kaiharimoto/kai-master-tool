@@ -76,8 +76,10 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
   - **B1556** (`65428acaf2`): the lists Kotlin's `ScrollbarFor` stands beside, by name (`shell/gutter.rs`), and the pool; no other. A drag
     begins anywhere in the 8 dp. Kotlin's thumb is unseen, and a press beside it goes a page: here a press alone moves nothing.
     Left: the drawer *Legality*, whose list has no name of its own.
-  - **B887** (`e3755ae36d`): the card is made as much larger as it takes, by the matrices it is drawn with: half a hundredth on a desk's window,
-    three and a half hundredths on an upright phone, nothing where it covered already. `core`'s own sum is left as Kotlin's.
+  - **B887** (`e3755ae36d`, and `5dd1388ea4`, which is what stands): tilted, the card grows as far as it takes for its art to cover the
+    window, by the matrices it is drawn with. Level it stands as Kotlin's, and the kept pictures are as they were. The strip was up to
+    40 pixels on an upright phone of 1080 by 2400, and under two on a desk's window.
+- **B1580**, `a274e87793`: `builder_words` failed from its first commit on, for the button's three words were not named there.
 - **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
   `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
