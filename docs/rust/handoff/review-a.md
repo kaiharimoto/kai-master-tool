@@ -168,7 +168,7 @@ the deck changed while a lesson is kept.
 **Yes**, each told to its builder and the lead:
 
 - On the line, for the base before the week: a7c344a767, 146b0aa990, c1706216f7, 6df38011d1 (B1458), ea500abaa7 (B1459), 2029ab43cf (B1472, with its line of f1c8d71e8e),
-  6b1220836f (the lane `backup-paths`; its reasons are narrowed by r67c's `backup-paths.patch`, yes too, with one of them narrower still).
+  6b1220836f (the lane `backup-paths`; its reasons are narrowed by r67c's `backup-paths.patch` of 4c43f6bfaf, yes too).
 - usability/practice: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9 (alone), 381f167b4c, 73db8f366c, 055025a56b with 097e10c7e4. The rest of that branch is
   reviewer C's.
 - hunt/pages to 9657302655, but `7ad73a1464`. r72a-decks: 9a7809d7ff, 6712a28ed5, d585e54068 with 43035c87ba (B1462), 5500022a03.
