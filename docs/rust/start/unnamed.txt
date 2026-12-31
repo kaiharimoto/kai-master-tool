@@ -929,9 +929,6 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyMesh.jvm.kt
   MeshPaints: a step inside its own file, folded into what calls it there
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideArt.jvm.kt
   HEX_COLOR, relief, GUIDE_RELIEF: not in Rust: a guide's own cover art that has a depth map moves with the pointer in Kotlin's reader and stands still in Rust's (`page.rs`, `art`); its HTML page moves in both
-neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/VideoListening.jvm.kt
-  PIECE_SECONDS: a number or a word that stands in Rust where it is used
-  VideoAudio: a type of the way Kotlin does it; Rust has another shape for the same
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/WebSurfaces.jvm.kt
   onClose: what a Kotlin or platform interface asks of whoever implements it
   WENT_ON: a number or a word that stands in Rust where it is used
