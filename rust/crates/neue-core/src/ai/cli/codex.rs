@@ -2,6 +2,8 @@
 //!
 //! Parity lane: `ai-cli`.
 
+use std::collections::BTreeMap;
+
 use super::claude::looks_like_auth;
 use super::{CliLaunch, CliWeb, MCP_NAME, event, long, put, str, texts};
 use crate::ai::agent_loop::BackendEvent;
@@ -13,6 +15,9 @@ use crate::kotlin;
 
 /// `CodexCli.TOKEN_ENV`: where it reads the server's token.
 pub const TOKEN_ENV: &str = "NEUE_MCP_TOKEN";
+
+/// The items that are its own words and notes, and no tool's.
+const WORDS: [&str; 4] = ["agent_message", "reasoning", "error", "todo_list"];
 
 /// How it says that it refused a call by itself: one of about 0.120 does whatever it is told.
 const REFUSED: [&str; 2] = ["user cancelled MCP tool call", "MCP tool call requires approval"];
@@ -59,6 +64,9 @@ impl CodexRun<'_> {
             // Codex refuses by itself every tool that is not marked as only reading, where it may ask nobody (B1624). For the app's own server
             // that is the app's to judge: its tiers and the person's yes come before anything a call does. For this server's tools alone.
             format!("mcp_servers.{MCP_NAME}.default_tools_approval_mode=approve"),
+            // One conversation is one agent: the crews are the app's.
+            "features.multi_agent=false".to_string(),
+            "features.multi_agent_v2=false".to_string(),
         ];
         if !kotlin::is_blank(self.effort) {
             config.push(format!("model_reasoning_effort={}", self.effort));
@@ -101,6 +109,8 @@ pub struct CodexStream {
     answers: Vec<String>,
     /// It refused one of the app's tools by itself, and that was said.
     refuses: bool,
+    /// What it has begun and not ended, by its id, else by its kind: how many.
+    under_way: BTreeMap<String, usize>,
 }
 
 fn failed(message: &str, auth: bool) -> BackendEvent {
@@ -160,7 +170,8 @@ impl CodexStream {
                         }
                         self.answers.extend(answered.or(failed));
                     }
-                    self.item(item, done, &mut out);
+                    let began = self.begins(item, kind);
+                    self.item(item, (began, done), &mut out);
                 }
             }
             Some("error") => {
@@ -197,7 +208,29 @@ impl CodexStream {
         out
     }
 
-    fn item(&mut self, item: &Object, done: bool, out: &mut Vec<BackendEvent>) {
+    /// Whether `item` is told of for the first time by a line of `kind`: one may be told of only once it is over.
+    fn begins(&mut self, item: &Object, kind: &str) -> bool {
+        let key = str(item, "id").or_else(|| str(item, "type")).unwrap_or_default().to_string();
+        let known = self.under_way.contains_key(&key);
+        match kind {
+            "item.completed" => {
+                if let Some(many) = self.under_way.get_mut(&key) {
+                    *many -= 1;
+                    if *many == 0 {
+                        self.under_way.remove(&key);
+                    }
+                }
+                !known
+            }
+            "item.updated" if known => false,
+            _ => {
+                *self.under_way.entry(key).or_default() += 1;
+                true
+            }
+        }
+    }
+
+    fn item(&mut self, item: &Object, (began, done): (bool, bool), out: &mut Vec<BackendEvent>) {
         let seen = |name: &str, summary: Option<&str>| BackendEvent::ToolSeen {
             name: name.to_string(),
             summary: summary.unwrap_or("").to_string(),
@@ -213,12 +246,17 @@ impl CodexStream {
                 out.push(BackendEvent::TextDelta(more.to_string()));
             }
             Some("reasoning") if !done => out.push(BackendEvent::Status("Thinking".to_string())),
-            Some("web_search") if !done => out.push(seen("web_search", str(item, "query"))),
-            Some("mcp_tool_call") if !done && str(item, "server") != Some(MCP_NAME) => {
+            Some("mcp_tool_call") if str(item, "server") == Some(MCP_NAME) => {}
+            Some("web_search") if began => out.push(seen("web_search", str(item, "query"))),
+            Some("mcp_tool_call") if began => {
                 out.push(seen(str(item, "tool").unwrap_or("tool"), str(item, "server")));
             }
-            Some("command_execution") if !done => out.push(seen("command", str(item, "command"))),
+            Some("command_execution") if began => out.push(seen("command", str(item, "command"))),
             Some("error") => out.extend(str(item, "message").map(|m| BackendEvent::Status(take(m, 200)))),
+            // Whatever else it does, now or in a later version, is a tool of its own like these.
+            of if began && !of.is_some_and(|of| WORDS.contains(&of)) => {
+                out.push(seen(str(item, "tool").or(of).unwrap_or("tool"), of));
+            }
             _ => {}
         }
     }
