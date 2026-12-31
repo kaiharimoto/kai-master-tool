@@ -14,6 +14,7 @@ use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::schedules;
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
 use neue_core::ai::goal_tools::GOAL;
@@ -419,6 +420,15 @@ impl Host {
             && crate::pages::duel::seen_by_both(app).is_some()
     }
 
+    /// Whether the panel's conversation has read a scheduled run's report, its own or one it carries a summary of: what it writes waits for
+    /// the person's Keep, as what a swarm's root writes does.
+    fn read_a_report(&self, app: &App) -> bool {
+        self.talk.session.as_ref().is_some_and(|s| {
+            schedules::is_run(s)
+                || self.crews.outside_of(app, &s.id, crew_log::ROOT).iter().any(|read| read == schedules::REPORT)
+        })
+    }
+
     /// The panel told what runs, and a write of a profiled crew's root marked for its crew's review.
     fn show(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) {
         let nothing = Object::default();
@@ -437,7 +447,7 @@ impl Host {
     fn rooted(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec, id: &str) {
         if j.caller.operator.is_none()
             && !run_profile::PROOF_TOOLS.contains(&spec.name.as_str())
-            && self.crews.profile_of(id).is_some()
+            && (self.crews.profile_of(id).is_some() || self.read_a_report(app))
             && writes(spec, &j.input)
         {
             let claimed = self.claim_needs(app, &spec.name, j);
@@ -532,7 +542,8 @@ impl Host {
             return no(why);
         }
         // What can neither wait for a Keep nor be taken back is refused once this task has read outside the app.
-        j.profiled = profile.is_some();
+        j.profiled =
+            profile.is_some() || j.caller.agent.is_none() && j.caller.study.is_none() && self.read_a_report(app);
         if let Some(why) = self.after_outside(app, j) {
             return no(why);
         }
