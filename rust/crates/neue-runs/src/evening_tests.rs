@@ -85,6 +85,9 @@ struct Models {
     seed: Arc<AtomicI64>,
     /// What the next requests are refused with, a status and its words each.
     refuses: Arc<Mutex<VecDeque<(u16, &'static str)>>>,
+    /// The account is empty: every request is refused with this status and body until it is filled again. How often it was.
+    empty: Arc<Mutex<Option<(u16, Value)>>>,
+    turned_away: Arc<AtomicI64>,
 }
 
 /// The last messages of a request, for when it is refused.
@@ -122,6 +125,8 @@ impl Models {
             trouble: Arc::default(),
             seed: Arc::default(),
             refuses: Arc::default(),
+            empty: Arc::default(),
+            turned_away: Arc::default(),
         };
         let own = models.clone();
         spawned(move || {
@@ -172,8 +177,13 @@ impl Models {
             );
             return;
         }
-        if let Some((status, words)) = self.refuses.lock().expect("refuses").pop_front() {
-            let said = json!({ "error": { "message": words } }).to_string();
+        let empty = self.empty.lock().expect("held").clone();
+        self.turned_away.fetch_add(i64::from(empty.is_some()), Ordering::SeqCst);
+        let once = || self.refuses.lock().expect("refuses").pop_front();
+        let refusal =
+            empty.or_else(|| once().map(|(status, words)| (status, json!({ "error": { "message": words } }))));
+        if let Some((status, said)) = refusal {
+            let said = said.to_string();
             let head =
                 format!("HTTP/1.1 {status} No\r\nContent-Type: application/json\r\nContent-Length: {}", said.len());
             let _ = who.write_all(format!("{head}\r\nConnection: close\r\n\r\n{said}").as_bytes());
