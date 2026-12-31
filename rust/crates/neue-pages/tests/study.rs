@@ -539,8 +539,10 @@ impl WebSurface for Made {
     }
 
     fn take_sound(&mut self) -> Result<Vec<Vec<u8>>, Fault> {
+        // What the recorder held as it was stopped comes after.
+        let part = if self.plays { &self.page["sound"] } else { &self.page["last"] };
         Ok(if self.scene.given["hears"].is_string() && self.page["video"]["listens"].is_null() {
-            vec![self.page["sound"].as_str().unwrap_or("sound").as_bytes().to_vec()]
+            vec![part.as_str().unwrap_or("sound").as_bytes().to_vec()]
         } else {
             Vec::new()
         })
@@ -2425,4 +2427,98 @@ fn a_replay_is_added_only_as_its_own_page_sends_it() {
     assert!(refused(&mut w).contains("A course is being studied"));
     study::shut(&mut w.hands.app);
     settle(&mut w, &played, "its end", |w| !runs(w));
+}
+
+/// What a study's step on `when` was answered as it asked `calls` a round each, the course as `files` leave it.
+fn asked_in(when: &str, calls: &[Value], files: &Value) -> Vec<String> {
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = files.clone();
+    let rounds: Vec<Value> = calls.iter().map(|call| json!([call])).collect();
+    given["model"].as_array_mut().unwrap().insert(0, json!({ "when": [when], "rounds": rounds, "say": "Done." }));
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let log = played.0.seen.lock().unwrap().log.clone();
+    let asks = |l: &Value| l["did"] == "a step" && l["brief"].as_str().is_some_and(|b| b.contains(when));
+    let at = log.iter().position(asks).expect("the step");
+    let its = log[at + 1..].iter().take_while(|l| l["did"] != "a step").filter(|l| l["did"] == "answered");
+    its.map(|l| l["0"].as_str().unwrap_or_default().to_string()).collect()
+}
+
+/// A step that notes one chapter writes that one's notes alone, and never nothing in their place.
+#[test]
+fn a_step_writes_its_own_notes_and_no_empty_ones() {
+    let notes = |chapter: i32, text: &str| call("course_notes", &json!({ "chapter": chapter, "notes": text }));
+    let calls = [notes(1, " \n"), notes(2, "- Theirs (ch. 2 \u{a7}1)."), notes(1, "- Its own (ch. 1 \u{a7}1).")];
+    let said = asked_in("master chapter 1 of", &calls, &Value::Null);
+    assert!(said[0].contains("The notes are empty."), "{said:?}");
+    assert!(said[1].contains("ch. 2's notes are not this step's to write"), "{said:?}");
+    assert!(said[2].contains("Notes on chapter 1 kept"), "{said:?}");
+}
+
+/// What another deck's course holds out is no exam of this one's.
+#[test]
+fn another_decks_exam_is_not_this_ones() {
+    let free = |n: &i32| !course_reading::replay_held(&format!("{REPLAY}{n}-1"));
+    let url = format!("{REPLAY}{}-1", (51_000..52_000).find(free).unwrap());
+    let mut files = beside(&url, true);
+    let its = files["ai/courses/beside/course.json"].as_str().unwrap().replace("lantern-deck", "other-deck");
+    files["ai/courses/beside/course.json"] = its.into();
+    let (said, ..) = read_two(&json!({ "files": files }), &[call("browser_open", &json!({ "url": url }))]);
+    assert!(!said[1].contains("held out for the exam"), "{said:?}");
+}
+
+/// What the recorder still held as the video ended is heard too: the end of a chapter is where it says what to do.
+#[test]
+fn the_last_of_a_videos_sound_is_heard() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let mut given = given.clone();
+    given["hears"] = heard_words(0, 200, "spoken").into();
+    let page = format!("{}/two", text(&given, "start"));
+    given["site"][page.as_str()]["video"] = film(&json!({}));
+    given["site"][page.as_str()]["last"] = "its last words".into();
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(asked_of(&played, "its last words"), 1);
+}
+
+/// A chapter's page read again to be kept whole takes the place of its words only while nothing rests on them: notes cite its sections by
+/// their numbers.
+#[test]
+fn a_page_kept_again_changes_no_words_that_notes_rest_on() {
+    let old = "# One\n\nThe old words.";
+    let kept = |chapter: Value| {
+        let (cards, mut given, _) = short(&[]);
+        let mut one = json!({ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "NOTED", "depth": 1,
+            "kind": "TEXT", "scanned": true, "videoChecked": true, "watched": true });
+        one.as_object_mut().unwrap().extend(chapter.as_object().unwrap().clone());
+        given["files"] = recorded(&json!([one]), &json!({}));
+        let (played, mut w) = begun(&cards, &given, None);
+        let its = course(&mut w);
+        let path = format!("ai/{}", course::page_path(&its.id, 1));
+        let root = root_of(&w);
+        root.create_dir(path.rsplit_once('/').unwrap().0).expect("made");
+        root.write(&path, old.as_bytes()).expect("written");
+        // Notes that are there: with none the chapter fails, and is read again.
+        let notes = format!("ai/{}", course::notes_path(&its.id, 1));
+        root.create_dir(notes.rsplit_once('/').unwrap().0).expect("made");
+        root.write(&notes, b"- Hold it (ch. 1 \xc2\xa71).").expect("written");
+        studies(&mut w, Studies::reopen);
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let saved = course(&mut w).chapter(1).unwrap().saved;
+        (saved, String::from_utf8(root.read(&path).unwrap()).unwrap() == old)
+    };
+    assert_eq!(kept(json!({ "state": "READ", "depth": 0 })), (true, false), "nothing rests on them yet");
+    assert_eq!(kept(json!({})), (true, false), "and none that are to be taken again");
+    for (what, rests) in [
+        ("noted", json!({ "depth": 2 })),
+        ("noted in part", json!({ "notedThrough": 1 })),
+        ("being noted", json!({ "notesMark": 0 })),
+        ("a video's", json!({ "kind": "VIDEO" })),
+        ("with a video", json!({ "hasVideo": true })),
+    ] {
+        assert_eq!(kept(rests), (true, true), "{what}");
+    }
 }
