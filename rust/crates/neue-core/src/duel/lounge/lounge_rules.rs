@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `lounge-rules`.
 
+use super::hosts_name;
 use super::lounge_match::{self, BEST_OF, MatchScore};
 use super::lounge_words::{self, TABLE};
 use super::rooms::{FAST, Lounge, MAX, Member, Room, SEEN, STRONG, Seat};
@@ -154,15 +155,17 @@ pub fn nick(raw: &str) -> Option<String> {
 }
 
 /// `LoungeRules.again(l, id, raw)`: the name a guest known here comes back under: `raw`, unless it is one that was let through
-/// before and is not now, the table's own or one that shows nothing. That one has a number after it, so nobody loses their seat
+/// before and is not now, the table's own, the host's or one that shows nothing. That one has a number after it, so nobody loses their seat
 /// or their decks by it.
 #[must_use]
 pub fn again(l: &Lounge, id: &str, raw: &str) -> String {
     let shown = lounge_words::plain(raw);
-    if !shown.is_empty() && !kotlin::equals_ignore_case(&shown, TABLE) {
+    let hosts = hosts_name::reads_as_host(&shown);
+    if !shown.is_empty() && !hosts && !kotlin::equals_ignore_case(&shown, TABLE) {
         return raw.to_string();
     }
-    let base = if shown.is_empty() { "Guest" } else { &shown };
+    // The host's with a number after it would still be taken for theirs.
+    let base = if hosts || shown.is_empty() { "Guest" } else { &shown };
     let taken = |name: &str| l.members.iter().any(|m| m.id != id && kotlin::equals_ignore_case(&m.nick, name));
     (2..=MAX_MEMBERS + 1).map(|n| format!("{base} {n}")).find(|name| !taken(name)).unwrap_or_default()
 }
@@ -295,6 +298,9 @@ fn join(l: &Lounge, id: &str, raw: &str, host: bool) -> Answer {
     // Its lines stand in a room's log beside everyone's, told apart by their name.
     if kotlin::equals_ignore_case(&nick, TABLE) {
         return no("That name is the table's own: choose another");
+    }
+    if !host && hosts_name::reads_as_host(&nick) {
+        return no("That name is the host's own: choose another");
     }
     if l.members.iter().any(|m| m.id != id && kotlin::equals_ignore_case(&m.nick, &nick)) {
         return no(format!("Someone here is already called {nick}"));
@@ -503,7 +509,7 @@ fn seat_ai(l: &Lounge, a: &SeatAi) -> Answer {
 fn set_room(l: &Lounge, a: &SetRoom) -> Answer {
     let m = l.member(&a.by).ok_or(JOIN_FIRST)?;
     let r = l.room(Some(&a.room)).ok_or(NO_ROOM)?;
-    // The room's maker chooses how many games; everything else is kai's.
+    // The room's maker chooses how many games; everything else is the host's.
     let kais = a.ai.is_some() || a.public_only.is_some() || a.legal_only.is_some() || a.ai_strength.is_some();
     if kais && !m.host {
         return no(format!("Only {} changes a room's settings", l.host()));

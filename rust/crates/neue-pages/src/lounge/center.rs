@@ -592,7 +592,7 @@ impl Center {
         let nonce = format!("{:016x}{:08x}", chance(), chance() >> 32);
         let failed = |words: &str| Some(Probe { verdict: Verdict::Fail, words: words.into() });
         let Some(url) = lounge_probe::url(&prefs.address, &nonce) else {
-            self.check = failed("Type the address friends open first, such as duel.labrynth.info.");
+            self.check = failed("Type the address friends open first, such as duel.example.com.");
             return;
         };
         let Some(open) = &self.open else {

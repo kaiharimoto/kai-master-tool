@@ -894,6 +894,24 @@ fn the_host_sends_someone_away_and_their_token_with_them() {
     assert_ne!(l.back(5, "Ash", Some(&token)).0, ash, "a token let go of is nobody's");
 }
 
+/// A name the host gave is what everybody is told; without one it is *the host*.
+#[test]
+fn a_friend_is_told_of_the_host_by_the_name_they_gave_and_of_nobody_else() {
+    for (given, nick, says) in [("", "Host", "the host"), (" ", "Host", "the host"), ("Rowan", "Rowan", "Rowan")] {
+        let mut l = Lounge::new();
+        let (ash, _) = l.joins(ASH, "Ash");
+        l.joins(MIRA, "Mira");
+        l.with(|host, around| host.host_joins(9, given, around));
+        assert_eq!(l.host.lounge.member(HOST).unwrap().nick, nick);
+        let refused = l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() }));
+        assert_eq!(refused, format!("Only {says} sends people away"));
+        l.say(9, &LoungeWire::Kick(Kick { who: ash }));
+        let last = l.took(ASH).pop();
+        let said = format!("{} asked you to leave", if says == "the host" { "The host" } else { says });
+        assert!(matches!(last, Some(LoungeWire::Rejected(r)) if r.reason == said));
+    }
+}
+
 #[test]
 fn guests_are_known_again_when_the_app_was_closed_and_their_tokens_are_kept_as_hashes() {
     let mut l = Lounge::new();

@@ -460,12 +460,12 @@ impl Sheet<'_> {
         self.row("Passcode", &help, None, parts);
 
         let set = !kotlin::is_blank(&prefs.address);
-        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.labrynth.info", (200.0, 320.0), false)];
+        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.example.com", (200.0, 320.0), false)];
         parts.extend(set.then(|| self.does(COPY, "Copy", None)));
         let parts = self.in_lines(parts);
         self.row(
             "Address",
-            "What friends open, such as https://duel.labrynth.info: a name on your domain that Cloudflare's tunnel carries to \
+            "What friends open, such as https://duel.example.com: a name on your domain that Cloudflare's tunnel carries to \
              this computer. docs/LOUNGE.md walks through setting it up.",
             None,
             parts,

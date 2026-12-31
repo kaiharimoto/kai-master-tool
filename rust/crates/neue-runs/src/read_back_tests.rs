@@ -323,3 +323,109 @@ fn a_conversation_that_cannot_be_marked_is_not_put_in_its_place() {
     let said = desk.host.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
     assert!(said.contains("One file could not be written, and was left out (one.json)"), "{said}");
 }
+
+/// A backup of everything of `room`, made by the device called `device`.
+fn backed_up(room: &mut Room, device: &str) -> Vec<u8> {
+    room.host.app.device = device.into();
+    backups::at_once(&mut room.host.app, neue_pages::library::now);
+    backups::export(&mut room.host.app);
+    let made = std::mem::take(&mut room.host.app.asked).into_iter().find_map(|asked| match asked {
+        Ask::KeepDocument { bytes, .. } => Some(bytes),
+        _ => None,
+    });
+    made.expect("made")
+}
+
+/// What `room`, called `desk`, does not know of the conversations `ids` once `bytes` are restored there.
+fn restored(room: &mut Room, bytes: &[u8], ids: &[&str]) -> Vec<Vec<Unwatched>> {
+    room.host.app.device = "desk".into();
+    backups::at_once(&mut room.host.app, neue_pages::library::now);
+    backups::restore(&mut room.host.app, "one.nmtbackup".into(), bytes.to_vec());
+    for id in ids {
+        assert!(room.root.read(&format!("ai/sessions/{id}.json")).is_ok(), "{id} is here");
+    }
+    // As a later run of the app reads them.
+    let later = Outside::new(Arc::new(AiFiles::new(room.root.clone())));
+    ids.iter().map(|id| later.unknown_of(id)).collect()
+}
+
+/// `more` said in `session` after what it says.
+fn gone_on(session: &AiSession, more: &str) -> AiSession {
+    let mut session = session.clone();
+    session.turns.push(ChatTurn::user(more, None, 0, Vec::new()));
+    session
+}
+
+/// What was read in a conversation that another device's backup brings is not known here, as of one a sync brings. One of this device's
+/// own backups marks nothing.
+#[test]
+fn a_conversation_from_another_devices_backup_is_no_longer_wholly_known() {
+    let begun = |id: &str| talk(id, Vec::new());
+    let ids = ["same", "older", "on", "new"];
+    // Another device has them too: one as it is here, one as it was, one gone on with there, and one that never was here.
+    let (mut other, _) = room();
+    for one in [begun("same"), begun("older"), gone_on(&begun("on"), "there"), begun("new")] {
+        kept(&other, &one);
+    }
+    let not_known = [vec![], vec![], vec![Unwatched::Arrived], vec![Unwatched::NotBegunHere, Unwatched::Arrived]];
+    // One that does not say whose it is is taken as another's: so is one of a device with no name.
+    for from in ["elsewhere", "", "This computer"] {
+        let bytes = backed_up(&mut other, from);
+        let (mut desk, _) = room();
+        for one in [begun("same"), gone_on(&begun("older"), "here"), begun("on")] {
+            desk.runs.crews().reviews().outside().begun_here(&one.id).expect("written");
+            kept(&desk, &one);
+        }
+        assert_eq!(restored(&mut desk, &bytes, &ids), not_known, "from {from:?}");
+    }
+    // Its own, whatever it says of them; one it has no record of was not known before either.
+    let own = backed_up(&mut other, "desk");
+    let (mut desk, _) = room();
+    for id in ["same", "older", "on"] {
+        desk.runs.crews().reviews().outside().begun_here(id).expect("written");
+    }
+    kept(&desk, &begun("on"));
+    assert_eq!(restored(&mut desk, &own, &ids), [vec![], vec![], vec![], vec![Unwatched::NotBegunHere]]);
+}
+
+/// Nothing passes for an older copy that says anything else to a model.
+#[test]
+fn a_conversation_with_other_words_is_no_older_copy() {
+    let (mut other, _) = room();
+    let begun = talk("one", Vec::new());
+    let more = gone_on(&gone_on(&begun, "a"), "b");
+    let others = [
+        ("a turn put in another's place", gone_on(&begun, "c")),
+        ("a summary", AiSession { summary: "what was said".into(), ..begun.clone() }),
+        ("other instructions", AiSession { system: "be brief".into(), ..begun.clone() }),
+        ("carried on from another", AiSession { carried_from: Some("two".into()), ..begun.clone() }),
+    ];
+    for (what, came) in others {
+        kept(&other, &came);
+        let bytes = backed_up(&mut other, "elsewhere");
+        let (mut desk, _) = room();
+        desk.runs.crews().reviews().outside().begun_here("one").expect("written");
+        kept(&desk, &more);
+        assert_eq!(restored(&mut desk, &bytes, &["one"]), [[Unwatched::Arrived]], "{what}");
+    }
+}
+
+/// Where it cannot be noted, the conversation stays as it is here, and the rest of the backup comes back.
+#[test]
+fn a_conversation_that_cannot_be_marked_is_not_put_in_its_place() {
+    let (mut other, _) = room();
+    let begun = talk("one", Vec::new());
+    kept(&other, &gone_on(&begun, "there"));
+    put(&other, "ai/MEMORY.md", "- a word");
+    let bytes = backed_up(&mut other, "elsewhere");
+    let (mut desk, _) = room();
+    kept(&desk, &begun);
+    let was = desk.root.read("ai/sessions/one.json").expect("there");
+    // A file stands where its record's folder would.
+    put(&desk, "ai/crews/one", "in the way");
+    restored(&mut desk, &bytes, &["one"]);
+    assert_eq!(desk.root.read("ai/sessions/one.json").expect("there"), was);
+    assert_eq!(desk.root.read("ai/MEMORY.md").expect("back"), b"- a word");
+    let said = desk.host.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+    assert!(said.contains("One file could not be written, and was left out (one.json)"), "{said}");
+}
