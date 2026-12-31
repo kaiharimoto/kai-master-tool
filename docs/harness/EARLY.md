@@ -223,6 +223,8 @@ hunt/duel: a thousand tables between two devices over a bad line, held to each o
 
 **22:45 UTC.** hunt/platform's `507b817d86`: a walk of the owner's yes on a phone (a finger, a wrong finger, Back, the phone locked, a PIN, and that the words shown are the ones signed), against a made-up desk. Tried on Linux with the app's real phone side, on no emulator. It wants one more door for the walk, `neue.picked`, in a debug build alone. Critic A reads; hunt/platform writes its job on its own branch, and the lead starts it when machines are free.
 
+**22:51 UTC.** hunt/platform's row is at its end: `b67470a96e` gives the walk of the owner's yes a job, on its own branch alone, begun as run 53051179960; `4310d0c524` has the versions' walk ask what the system's Files shows of the app's folder. Critic A reads both. What it has left, B1605 to B1608, waits for the end of kai's week.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
