@@ -612,3 +612,16 @@ fn android_waits_until_all_is_kept() {
     let platform = include_str!("../src/platform.rs");
     assert!(platform.contains("STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST)"), "and it does wait");
 }
+
+/// Where no voice will start Android tells of it from inside the voice's constructor: heard there and then, the dead one was kept, and
+/// from the second answer on talk mode waited for a reading nobody did (B1637).
+#[test]
+fn a_voice_that_does_not_start_is_heard_of_once_it_is_kept() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/Hearing.java");
+    let made = java.split("voice = new TextToSpeech(").nth(1).and_then(|rest| rest.split(");\n").next());
+    assert_eq!(made, Some("activity.getApplicationContext(), status -> later.post(() -> ready(status))"));
+    assert_eq!(java.matches("new TextToSpeech(").count(), 1);
+    let ready = java.split("private void ready(int status) {").nth(1).expect("it hears");
+    let at = |line: &str| ready.find(line).expect(line);
+    assert!(at("if (!voiceReady) {") < at("voice = null;") && at("voice = null;") < at("doneWaiting();"));
+}

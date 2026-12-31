@@ -257,7 +257,9 @@ final class Hearing {
         waitingRate = rate;
         waitingWords = words;
         if (voice == null) {
-            voice = new TextToSpeech(activity.getApplicationContext(), status -> activity.runOnUiThread(() -> ready(status)));
+            // Heard at the main thread's next turn, never at once: where no engine will start, Android tells of it from inside this
+            // constructor, and the voice that is not ready would then be kept, and every reading after it wait for it (B1637).
+            voice = new TextToSpeech(activity.getApplicationContext(), status -> later.post(() -> ready(status)));
         }
     }
 
