@@ -400,9 +400,9 @@ fn ai_world_follows_types_and_runs_python_as_it_is_set_here() {
     let mut window = desk();
     turn(&mut window, SettingsTopic::Runs);
     let world = |window: &Window| window.hands.app.settings().world.clone();
-    assert!(window.says(
-        "When Ai starts working in Ai World (Ctrl 8), the page comes forward so nothing it does is out of sight."
-    ));
+    let key = if cfg!(target_os = "macos") { "\u{2318}8" } else { "Ctrl 8" };
+    let follows = "the page comes forward so nothing it does is out of sight.";
+    assert!(window.says(&format!("When Ai starts working in Ai World ({key}), {follows}")));
     assert!(world(&window).follow);
     window.click("settings:world:follow:off");
     assert!(!world(&window).follow);
