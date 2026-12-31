@@ -511,3 +511,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 48. Found beside it, older, not mended: in Chessy's room over the builder or the duel's table the page under her writes its own caption over hers, so "Pet", "Throw" and
     "Wind up" are not said there. Over Decks and Prep they are.
 49. `usability/practice` `a9a6d81e8`, `50cc0f76a`, `c26260457`: yes, run at `2c3d0bc9f`. `hunt/duel` `d89d466bd`, `2bb2338d4`, `006197aa5`, `01d15dff6`, `76854f276`, `dd482de58`: yes by reading.
+50. `r713` `4e823300e` (47's patch, line for line) and `53dfa6955` (B1641, which mends 48): yes. Run here: five `chessy*`, `keyboard`, `duel_hands`, `duel_dice`, `present_page`, `zen`. Older,
+    small, not mended: her room shut by a key, the page under it says the card the pointer was on before the room opened, at that card, until the pointer moves.
