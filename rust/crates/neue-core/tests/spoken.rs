@@ -3,6 +3,8 @@
 use neue_core::ai::playbook::playbook::{Confidence, Source};
 use neue_core::ai::playbook::playbook_edits::{ACCOUNT, Draft, from_person};
 
+const CARD: &str = "made up lantern of dawn";
+
 /// Whether a source with `note` counts as the person's, who said `said`.
 fn counts(note: &str, said: &str) -> bool {
     let source = Source { ref_: "the person".into(), note: note.into() };
@@ -12,7 +14,7 @@ fn counts(note: &str, said: &str) -> bool {
         title: Some("A title of Ai's own".into()),
         ..Draft::default()
     };
-    let (out, told) = from_person(&draft, &[said.to_string()], &[]);
+    let (out, told) = from_person(&draft, &[said.to_string()], &[], &|words| words == CARD);
     let theirs = out.sources.as_ref().is_some_and(|all| !all[0].ref_.starts_with(ACCOUNT));
     assert_eq!((theirs, theirs), (told.is_none(), out.confidence == Some(Confidence::Stated)));
     theirs
@@ -47,4 +49,21 @@ fn words_with_spaces_are_found_as_ever() {
     assert!(!counts("the Lantern", said), "two are too few");
     assert!(!counts("old the Lantern", said) && !counts("hold the Lan", said), "whole words");
     assert!(!counts("hold a Lantern", said));
+}
+
+/// That they named a card is not that they said what stands of it.
+#[test]
+fn a_cards_name_alone_makes_nothing_theirs() {
+    let said = "What does Made-up Lantern of Dawn do? Hold the Made-up Lantern of Dawn until they act.";
+    for name in ["Made-up Lantern of Dawn", "made-up lantern of dawn!"] {
+        assert!(!counts(name, said), "{name}");
+    }
+    assert!(counts("Hold the Made-up Lantern of Dawn", said));
+    // Nor as a sentence of the entry's own.
+    let source = Source { ref_: "the person".into(), note: String::new() };
+    let draft =
+        |title: &str| Draft { sources: Some(vec![source.clone()]), title: Some(title.into()), ..Draft::default() };
+    let theirs = |title: &str| from_person(&draft(title), &[said.to_string()], &[], &|w| w == CARD).1.is_none();
+    assert!(!theirs("Made-up Lantern of Dawn"));
+    assert!(theirs("Hold the Made-up Lantern of Dawn until they act"));
 }
