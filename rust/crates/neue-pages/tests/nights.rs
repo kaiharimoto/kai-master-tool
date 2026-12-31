@@ -168,6 +168,29 @@ fn a_night_is_read_once_and_says_what_it_came_to() {
     assert!(!w.has("ai:nights"), "it was read");
 }
 
+/// With Ai's panel closed the bar says that a report waits, beside the face, at the desk and on a phone; read, it says nothing.
+#[test]
+fn the_bar_says_that_a_report_waits() {
+    for (form, size, density, says) in
+        [(Form::Desk, (1280, 800), 1.0, "Morning report"), (Form::Phone { tall: true }, (945, 2100), 2.625, "Report")]
+    {
+        let (mut w, acts) = window(form, size, density);
+        w.hands.app.update_settings(|s| s.ai.panel_open = false);
+        settles(&mut w);
+        assert!(!w.has("ai:nights") && !w.has("ai:tray"), "on any other day nothing stands there");
+        there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, "The first")], HERE)]));
+        assert!(w.says(says), "{:?}", w.said());
+        let presses = w.hands.page.presses();
+        assert!(presses.iter().all(|(_, r)| r[2] <= size.0 as f32), "it fits");
+        w.click("ai:nights");
+        settles(&mut w);
+        assert!(w.has("nights:close"), "{:?}", w.said());
+        w.click("nights:close");
+        assert!(!w.has("ai:nights"), "it was read");
+        look(&w, "bar");
+    }
+}
+
 /// Undo is asked of the crew's own review, once, for a write this device made and that still stands; what it did not make it only shows.
 #[test]
 fn only_what_was_made_here_is_taken_back_from_here() {
