@@ -9,7 +9,7 @@ use neue_net::NetError;
 
 /// How long one waits for the picture that is asked for before theirs.
 const TURN: Duration = Duration::from_secs(3);
-/// How long the maker is left alone once it did not answer.
+/// How long the maker is left alone once it did not answer, or said that it is asked too fast.
 const REST: Duration = Duration::from_secs(20);
 /// How often it is looked whether it is their turn.
 const LOOK: Duration = Duration::from_millis(20);
@@ -21,7 +21,7 @@ pub enum Got {
     Here(Vec<u8>),
     /// The maker has none, or what it sent is no answer.
     None,
-    /// It did not answer, or is asked for another.
+    /// It did not answer, was asked too fast, or is asked for another.
     Later,
 }
 
@@ -64,7 +64,7 @@ impl Turns {
         *rests = None;
         match ask() {
             Ok(bytes) => Got::Here(bytes),
-            Err(why) if why.on_the_way() => {
+            Err(why) if why.on_the_way() || matches!(why, NetError::Status(408 | 429)) => {
                 *rests = Some(Instant::now() + self.rest);
                 Got::Later
             }
@@ -109,6 +109,12 @@ mod tests {
         assert_eq!(line.get(|| Some(vec![7]), nobody), Got::Here(vec![7]), "one that is kept is given all the same");
         thread::sleep(Duration::from_millis(250));
         assert_eq!((again(), asked.get()), (Got::Here(vec![1]), true));
+        // One that is asked too fast, or that gave up waiting, has it another time.
+        for later in [429, 408] {
+            let line = Turns::of(Duration::from_secs(20), Duration::from_secs(20));
+            assert_eq!(line.get(|| None, || Err(NetError::Status(later))), Got::Later, "{later}");
+            assert_eq!(line.get(|| None, || Ok(vec![1])), Got::Later, "{later}: and is left alone");
+        }
         // One it has not is no reason to leave it alone.
         assert_eq!(line.get(|| None, || Err(NetError::Status(404))), Got::None);
         assert_eq!(line.get(|| None, || Ok(vec![2])), Got::Here(vec![2]));
