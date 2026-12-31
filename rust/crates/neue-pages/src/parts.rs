@@ -251,11 +251,6 @@ pub(crate) fn written<'a>(writing: Option<&'a Writing>, name: &str, kept: &'a st
 /// How many lines of a note are in sight before it scrolls.
 const NOTE_LINES: i32 = 6;
 
-/// `field` called `name` to a screen reader, where the words over it or its example are not what it is.
-pub(crate) fn called(field: Node, name: &str) -> Node {
-    field.outside(vec![Modifier::Is(Box::new(Is::a(What::Field).called(name)))])
-}
-
 /// A few lines kept as they are typed (`NotesField`): `placeholder` in quiet while there are none. `scrolled` is how far
 /// down it stands, in the box called `scroll:…` its name says.
 pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Option<Caret>), placeholder: &str) -> Node {

@@ -16,7 +16,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlin;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -31,10 +31,8 @@ use super::talk::{self, Talk};
 use crate::ai_face::{BAR, COMPOSER, COMPOSER_PHONE};
 use crate::builder::Form;
 use crate::chessy;
-use crate::pages::duel::duels::Duels;
 use crate::parts;
 use crate::shell::{App, keys};
-use crate::{nights, tray};
 
 pub(super) const NAME: &str = "ai:name";
 pub(super) const MODEL: &str = "ai:model";
@@ -230,43 +228,9 @@ impl Panel<'_> {
         if configured && !typing {
             parts.push(self.tools());
         }
-        // Read by whoever opens it, it is never told that these are not the log's words (LATER 56). Opened on a phone the box is written in
-        // at once, so there it stays over the keyboard where there is room for it: upright.
-        let room = !typing || self.app.builder.form == (Form::Phone { tall: true });
-        if room && self.app.held::<Duels>().is_some_and(|duels| duels.its_own_words(self.app)) {
-            let words = format!(
-                "{} talks to itself here, and may name its hidden cards. The log at the table does not.",
-                self.name()
-            );
-            let line = self.kit.words(&words, false, true);
-            parts.push(line.outside(vec![
-                Modifier::FillMaxWidth,
-                Modifier::Padding(self.gutter(), 0, self.gutter(), self.unit(1)),
-            ]));
-        }
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
         let compose = if self.ai.demo.is_some() { Node::space() } else { self.composer(typing) };
-        // The night's report first, then what waits for the person: one line for both.
-        let lines = [
-            (nights::dialog::line(self.app), nights::dialog::OPEN),
-            (tray::dialog::line(self.app), tray::dialog::OPEN),
-        ];
-        let shows = !typing && self.ai.demo.is_none();
-        let opens: Vec<Node> = lines
-            .into_iter()
-            .filter_map(|(line, opens)| Some((line.filter(|_| shows)?, opens)))
-            .map(|(line, opens)| self.action(&line, opens, ActionStyle { opens: true, ..ActionStyle::default() }))
-            .collect();
-        let compose = match (!opens.is_empty()).then_some(opens) {
-            Some(opens) => {
-                let line = Node::flow(0, Along::Start, 0, opens).outside(vec![self.kit.flush_start()]);
-                let line =
-                    line.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(self.gutter(), 0, self.gutter(), 0)]);
-                Node::column(0, Bias::START, vec![line, compose]).with(Modifier::FillMaxWidth)
-            }
-            None => compose,
-        };
         let most = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::fixed(self.width, 0) };
         let high = |part: &Node| measure(part, most).bounds.height;
         if let Some(strip) = strip {
@@ -346,7 +310,7 @@ impl Panel<'_> {
             }
             // Chessy's name is her own: shown, and never written here.
             _ if face::chessy(self.app) => {
-                let own = "Chessy's name is her own. Switch back to Ai in Settings \u{203a} Assistant \u{203a} Voice & teaching to rename Ai.";
+                let own = "Chessy's name is her own. Switch back to Ai in Settings to rename Ai.";
                 talk::named(kit, self.app).pressing(Press::hold().tip(own, None))
             }
             _ => talk::named(kit, self.app).pressing(Press::new(NAME).caption("Rename")),
@@ -494,11 +458,6 @@ impl Panel<'_> {
             };
             let ended = || if ai.problem.is_some() { Some("Could not finish") } else { worn() };
             return answers.or_else(|| ended().map(str::to_string));
-        }
-        // A slow model, a busy provider and a line gone dead are told apart by nobody here: Stop is under it.
-        if let Some(minutes) = ai.silent_for() {
-            let s = if minutes == 1 { "" } else { "s" };
-            return Some(format!("Nothing heard from the model for {minutes} minute{s}"));
         }
         let doing = || match self.mode() {
             _ if !live.written.is_empty() => "Writing",

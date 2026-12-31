@@ -6,11 +6,8 @@
 use super::draft::{self, ADD, Draft, EDIT, item, play};
 use crate::ai::brain::sleep::sleep::rev;
 use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
-use crate::ai::playbook::playbook::{self, Confidence, Play, Playbook, line_print};
-use crate::ai::playbook::playbook_edits;
+use crate::ai::playbook::playbook::{self, Confidence, Play, Playbook};
 use crate::ai::playbook::playbook_ids;
-use crate::ai::take;
-use crate::ai::web::one_line;
 
 /// `KeepApply.Applied`.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,10 +28,6 @@ impl Applied {
     }
 }
 
-fn very_line(id: &str, e: &Play) -> String {
-    format!("{id} is the very line {} (“{}”) in the playbook already", e.id, take(&e.title, 60))
-}
-
 /// `KeepApply.apply(book, draft, now)`; `again` is the same, on today's store.
 ///
 /// # Errors
@@ -45,13 +38,8 @@ pub fn apply(book: &Playbook, draft: &Draft, now: i64) -> Result<Applied, String
     let mut out = Applied { book: book.clone(), ids: Vec::new(), undo: Vec::new() };
     for op in &draft.ops {
         let after = play(Some(&op.after)).ok_or_else(|| format!("{} could not be read", op.id))?;
-        let after = Play { title: one_line::joined(&after.title), against: one_line::joined(&after.against), ..after };
         let (id, before) = match op.op.as_str() {
             ADD => {
-                // Two units may have drafted one line, neither with the other's in sight.
-                if let Some(e) = playbook_edits::same_line(&out.book, &after) {
-                    return Err(very_line(&op.id, e));
-                }
                 let id = playbook_ids::of(&after, out.book.next);
                 let p = Play { id: id.clone(), updated_at: now, ..after };
                 out.undo.push(EntryChange { id: id.clone(), before: None, after: Some(written(&p)?) });
@@ -64,11 +52,6 @@ pub fn apply(book: &Playbook, draft: &Draft, now: i64) -> Result<Applied, String
                     out.book.entry(&op.id).ok_or_else(|| format!("{} is no longer in the playbook", op.id))?.clone();
                 if rev(&was) != op.rev {
                     return Err(format!("{} changed since the unit read it", op.id));
-                }
-                if let Some(e) =
-                    playbook_edits::same_line(&out.book, &after).filter(|_| line_print(&after) != line_print(&was))
-                {
-                    return Err(very_line(&op.id, e));
                 }
                 (was.id.clone(), Some((was, after)))
             }

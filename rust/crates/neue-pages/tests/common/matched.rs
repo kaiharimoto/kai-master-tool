@@ -11,7 +11,6 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::queued::Queued;
-use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::duel::log::SeatSetup;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
@@ -136,7 +135,7 @@ impl Model for Opens {
 struct Scripts(bool, Arc<AtomicBool>);
 
 impl Connect for Scripts {
-    fn model(&self, _: &App, connection: &AiConnection, _: &[ToolSpec]) -> Result<Box<dyn Model>, String> {
+    fn model(&self, _: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
         Ok(Box::new(Opens(self.0 && connection.id == "studio-o", self.1.clone())))
     }
 

@@ -371,12 +371,7 @@ pub fn words(run: &SeriesRun, r: &SeriesReading, playing: bool) -> String {
         format!("{label}: {a} (A) against {b} (B), best of three, each against the same opponents on the same seeds."),
         headline(r, playing),
     ];
-    if run.pairing == 2 {
-        out.push(
-            "Begun before the referee and the app's own players were mended: read it apart from a run begun since."
-                .to_string(),
-        );
-    } else if run.pairing < PAIRING {
+    if run.pairing < PAIRING {
         out.push("Played before seats were named by place: its two versions were not dealt quite the same games, so read it as unpaired.".to_string());
     }
     let many = r.opponents.len() > 1;

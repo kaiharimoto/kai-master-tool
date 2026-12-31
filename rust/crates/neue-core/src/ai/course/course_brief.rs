@@ -34,7 +34,7 @@ pub fn system(name: &str, soul: &str, course: &Course) -> String {
         "\n\nYou are ",
         name,
         ", studying a guide someone wrote about the deck ",
-        &course.deck_or("the person owns"),
+        course.deck_or("the person owns"),
         ": ",
         course.label(),
         &by,

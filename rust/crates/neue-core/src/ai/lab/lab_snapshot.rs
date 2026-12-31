@@ -8,7 +8,6 @@ use crate::ai::memory::ai_memory::{self, MemoryKind};
 use crate::ai::memory::memory_budget::{self, Focus};
 use crate::ai::prompt::prompt_builder::{self, Setup};
 use crate::ai::report::book::{book_style, guide_book};
-use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::kotlinx_class;
 
@@ -101,7 +100,7 @@ impl LabSnapshot {
     /// private writing style.
     #[must_use]
     pub fn context(&self) -> String {
-        let name = &one_line::joined(&self.deck_name);
+        let name = &self.deck_name;
         let mut lines = vec![
             format!("Date: {}", self.day),
             format!("Device: desktop; format {}", self.format),

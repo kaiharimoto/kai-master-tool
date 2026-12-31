@@ -23,14 +23,14 @@ fn round(r: Rect, out: f32) -> skia_safe::Rect {
 
 /// A window's edge: a dp of ink just outside its body, so the ground under the body never covers it.
 pub(super) fn edge(ink: Color, density: f32) -> Modifier {
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         canvas.draw_rect(round(r, density / 2.0), &stroke(ink, density));
     })))
 }
 
 /// A window's bar: ink, in front and behind alike.
 pub(super) fn bar(ink: Color) -> Modifier {
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         let mut paint = Paint::default();
         paint.set_color(ink);
         paint.set_anti_alias(true);
@@ -40,7 +40,7 @@ pub(super) fn bar(ink: Color) -> Modifier {
 
 /// `SnapOutline`: dashes of 6 dp, 4 dp apart.
 pub(super) fn snap(ink: Color, density: f32) -> Modifier {
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         let mut paint = stroke(ink, density);
         paint.set_path_effect(PathEffect::dash(&[6.0 * density, 4.0 * density], 0.0));
         canvas.draw_rect(round(r, -0.5), &paint);
@@ -50,7 +50,7 @@ pub(super) fn snap(ink: Color, density: f32) -> Modifier {
 /// The plate's border, `Modifier.border(1.dp)`: a dp of ink inside its own edge, in whole pixels, as Compose makes it.
 pub(super) fn border(ink: Color, density: f32) -> Modifier {
     let density = density.ceil();
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         canvas.draw_rect(round(r, -density / 2.0), &stroke(ink, density));
     })))
 }
@@ -58,7 +58,7 @@ pub(super) fn border(ink: Color, density: f32) -> Modifier {
 /// `WaitingRing`: a square `side` pixels round the middle of its box, `breath` of the way out, an ink line edged in paper so
 /// it reads on a bar's ink as on the page.
 pub(super) fn ring((ink, paper): (Color, Color), side: f32, breath: f32, density: f32) -> Modifier {
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         let at = (r.width as f32 - side) / 2.0;
         let square = skia_safe::Rect::from_xywh(r.x as f32 + at, r.y as f32 + at, side, side);
         canvas.draw_rect(square, &stroke(paper, 3.5 * density));

@@ -36,14 +36,6 @@ pub const PATIENCE: i64 = 60;
 const WORDS: usize = 200;
 const MOST: usize = 600;
 const NO_CREDIT: &str = "insufficient_quota";
-/// What is said to a person of an account with nothing left.
-const ADD_CREDIT: &str = "There is no credit left with the provider: add some there, or choose another model.";
-/// Two makers say it in their words alone, beside a word that says something else as often (LATER 46): Google with what it also answers
-/// one that asks too fast, Anthropic with what it answers a request it cannot take.
-const IN_WORDS: [(&str, &str, &str); 2] = [
-    ("status", "RESOURCE_EXHAUSTED", "credits are depleted"),
-    ("type", "invalid_request_error", "credit balance is too low"),
-];
 
 fn word(e: Option<&Element>) -> Option<&str> {
     match e {
@@ -96,19 +88,7 @@ fn words(body: &str) -> Option<String> {
 /// with "too many requests".
 #[must_use]
 pub fn no_credit(status: i32, error: Option<&Object>) -> bool {
-    status == 402
-        || error.is_some_and(|e| {
-            let said = kotlin::lowercase(word(e.get("message")).unwrap_or_default());
-            ["code", "type"].iter().any(|key| word(e.get(key)) == Some(NO_CREDIT))
-                || IN_WORDS.iter().any(|(key, is, words)| word(e.get(key)) == Some(is) && said.contains(words))
-        })
-}
-
-/// Whether a failure the wire worded is one of an account with nothing left ([`worded_when`]): by the app's own sentence, which a wire
-/// puts after the provider's words.
-#[must_use]
-pub fn says_no_credit(worded: &str) -> bool {
-    worded.contains(ADD_CREDIT)
+    status == 402 || error.is_some_and(|e| ["code", "type"].iter().any(|key| word(e.get(key)) == Some(NO_CREDIT)))
 }
 
 /// `noCreditIn(status, body)`: the same of a refusal's whole body.
@@ -134,7 +114,7 @@ pub fn worded(before: &str, status: i32, said: Option<&str>) -> String {
 pub fn worded_when(before: &str, status: i32, said: Option<&str>, no_credit: bool) -> String {
     let all = said.map_or_else(|| before.to_string(), |said| format!("{before}: {said}"));
     let advice = match status {
-        _ if no_credit => ADD_CREDIT,
+        _ if no_credit => "There is no credit left with the provider: add some there, or choose another model.",
         429 => {
             "The provider is busy, or this key has reached its limit: wait a little and try again, or look at its plan with the provider."
         }

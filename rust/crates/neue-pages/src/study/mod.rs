@@ -383,7 +383,7 @@ impl Studies {
             id: course::id_for(&url, now),
             start: url,
             deck_id: deck,
-            deck_name: app.builder.named(),
+            deck_name: app.builder.name.clone(),
             created_at: now,
             updated_at: now,
             guide_before: Some(guide.unwrap_or_default()),

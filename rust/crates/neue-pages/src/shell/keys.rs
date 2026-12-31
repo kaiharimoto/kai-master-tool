@@ -18,7 +18,6 @@ use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
-use crate::pages::duel::Duels;
 use crate::seminars::Seminars;
 
 /// A seminar is being recorded.
@@ -43,29 +42,6 @@ impl Shell {
         self.shown().holds(app, chord).filter(|_| !elsewhere)
     }
 
-    /// Whether `chord` is a Tab with no duel on the table: there is no other seat to sit at then, and it goes over the page's own
-    /// words as it does everywhere.
-    fn walks_an_empty_table(&self, app: &App, chord: &KeyChord<'_>) -> bool {
-        let tab = chord.key == "tab" && !(chord.ctrl || chord.alt) && self.on == PageId::Duel;
-        tab && app.held::<Duels>().is_none_or(|duels| duels.shown().is_none())
-    }
-
-    /// What a key does to the control the keys were walked to, before the table is read. On the builder that gives Enter to the pool
-    /// and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept). A menu goes by the arrows as
-    /// well as by Tab, as a reader says of a menu.
-    fn walks(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>) -> Option<Outcome> {
-        let (Input::Key(key, false, false, false) | Input::Again(key, false, false, false)) = input else {
-            return None;
-        };
-        match key {
-            "up" | "down" if app.menu.is_some() => Some(self.step_focus(app, drawn, key == "up")),
-            "enter" | "space" if app.palette.is_none() && self.led() => {
-                self.press_focus(app, drawn, matches!(input, Input::Again(..)))
-            }
-            _ => None,
-        }
-    }
-
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
     pub(super) fn key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = input else {
@@ -85,15 +61,21 @@ impl Shell {
         if let Some(action) = self.begins_hold(app, &chord) {
             return self.hold(app, drawn, key, action);
         }
-        if let Some(outcome) = self.walks(app, drawn, input) {
+        // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
+        // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
+        if ["enter", "space"].contains(&key)
+            && !(ctrl || shift || alt)
+            && app.palette.is_none()
+            && self.led()
+            && let Some(outcome) = self.press_focus(app, drawn, matches!(input, Input::Again(..)))
+        {
             return outcome;
         }
         // A field of Ai's panel has the keys before the page does, and nothing over the page has them.
         if ai_takes(app, (key, ctrl, shift, alt)) {
             return Outcome::done();
         }
-        let row = desk_shortcuts::resolve_shortcut(&chord, &self.context(app));
-        if let Some(row) = row.filter(|_| !self.walks_an_empty_table(app, &chord)) {
+        if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
                 return Outcome::taken();

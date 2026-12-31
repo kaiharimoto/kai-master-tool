@@ -126,7 +126,7 @@ pub(super) struct Decks {
 
 /// Said of anything else that is pasted.
 const NO_CODE: &str = "Paste a code that starts ydke://";
-const AWAY: &str = "Not connected to the host's computer just now";
+const AWAY: &str = "Not connected to kai's computer just now";
 
 fn is_code(said: &str) -> bool {
     kotlin::trim(said).starts_with("ydke://")
@@ -206,12 +206,9 @@ impl Decks {
     }
 
     fn list(&self, kit: &Kit, app: &App, client: &Client) -> Node {
-        let mut words = format!(
-            "Kept on {}'s computer for this browser. For another one, save them as files.",
-            client.lounge.host()
-        );
+        let mut words = "Kept on kai's computer for this browser. For another one, save them as files.".to_string();
         if !client.rules.is_empty() {
-            words += &format!(" Legal marks a deck legal in {}, {}'s rules.", client.rules, client.lounge.host());
+            words += &format!(" Legal marks a deck legal in {}, kai's rules.", client.rules);
         }
         let (upload, new) = (ActionStyle { opens: true, ..primary() }, plain());
         let presses = vec![act(kit, UPLOAD, "Upload .ydk", upload, None), act(kit, NEW, "New deck", new, None)];

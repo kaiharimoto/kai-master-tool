@@ -109,7 +109,7 @@ fn app_state(app: &mut App) -> Answer {
         o.put("selected_card", Element::string(name));
     }
     let webs = app.with(|webs: &mut Webs, _| {
-        let said = |w: &DeckWeb| format!("{} (id {}, {} decks)", w.named(), w.id, w.entries.len());
+        let said = |w: &DeckWeb| format!("{} (id {}, {} decks)", w.name, w.id, w.entries.len());
         webs.library().webs.iter().map(|w| Element::string(said(w))).collect()
     });
     o.put("webs", Element::Array(webs));
@@ -125,7 +125,7 @@ fn list_decks(app: &mut App, query: Option<&str>) -> Said {
     let cards = &app.builder.cards;
     let holds = |d: &StoredDeck, q: &str| {
         let deck = &d.entry.deck;
-        kotlin::lowercase(&d.entry.named()).contains(q)
+        kotlin::lowercase(&d.entry.name).contains(q)
             || deck
                 .main
                 .iter()
@@ -138,11 +138,10 @@ fn list_decks(app: &mut App, query: Option<&str>) -> Said {
     let lines: Vec<String> = app.with(|webs: &mut Webs, _| {
         let line = |d: &StoredDeck| {
             let (entry, deck) = (&d.entry, &d.entry.deck);
-            let web =
-                webs.library().web_of(Some(&entry.id)).map(|w| format!(" | web: {}", w.named())).unwrap_or_default();
+            let web = webs.library().web_of(Some(&entry.id)).map(|w| format!(" | web: {}", w.name)).unwrap_or_default();
             let open = if Some(&entry.id) == opened.as_ref() { " | open" } else { "" };
             let counts = format!("{}/{}/{}", deck.main.len(), deck.extra.len(), deck.side.len());
-            format!("{} | {} | {counts}{web}{open}", entry.id, entry.named())
+            format!("{} | {} | {counts}{web}{open}", entry.id, entry.name)
         };
         all.iter().map(line).collect()
     });
@@ -232,7 +231,7 @@ fn deck_json(state: &BuilderState, of: &Shown<'_>) -> Object {
 
 /// The web a deck is in, as it is said.
 fn web_said(app: &mut App, id: Option<&str>) -> Option<String> {
-    app.with(|webs: &mut Webs, _| webs.library().web_of(id).map(|w| format!("{} (id {})", w.named(), w.id)))
+    app.with(|webs: &mut Webs, _| webs.library().web_of(id).map(|w| format!("{} (id {})", w.name, w.id)))
 }
 
 fn open_json(app: &mut App) -> Object {
@@ -240,7 +239,7 @@ fn open_json(app: &mut App) -> Object {
     let web = web_said(app, id.as_deref());
     let state = &app.builder;
     let groups = &state.groups.groups;
-    deck_json(state, &Shown { id: id.as_deref(), name: &state.named(), deck: &state.deck, groups, open: true, web })
+    deck_json(state, &Shown { id: id.as_deref(), name: &state.name, deck: &state.deck, groups, open: true, web })
 }
 
 fn no_deck(id: &str) -> Answer {
@@ -250,13 +249,13 @@ fn no_deck(id: &str) -> Answer {
 fn get_deck(app: &mut App, id: Option<&str>) -> Said {
     let read = |name: &str| format!("Read \u{201c}{name}\u{201d}");
     let Some(id) = id.filter(|_| !open(app, id)) else {
-        return Ok(Answer::json(open_json(app), read(&app.builder.named())));
+        return Ok(Answer::json(open_json(app), read(&app.builder.name)));
     };
     let Some(s) = stored(app, id)? else { return Ok(no_deck(id)) };
     let groups = deck_groups_codec::read(s.extended.as_ref()).groups;
     let web = web_said(app, Some(id));
-    let shown = Shown { id: Some(id), name: &s.entry.named(), deck: &s.entry.deck, groups: &groups, open: false, web };
-    Ok(Answer::json(deck_json(&app.builder, &shown), read(&s.entry.named())))
+    let shown = Shown { id: Some(id), name: &s.entry.name, deck: &s.entry.deck, groups: &groups, open: false, web };
+    Ok(Answer::json(deck_json(&app.builder, &shown), read(&s.entry.name)))
 }
 
 /// A deck against the rules in force.
@@ -292,9 +291,9 @@ fn checked(name: &str, deck: &Deck, v: &DeckValidation, rules: &str, (legal, bad
 
 fn validate(app: &mut App, kept: bool, id: Option<&str>, format: Option<&str>, as_of: Option<&str>) -> Reply {
     let found = if open(app, id) {
-        Ok(Some((app.builder.named(), app.builder.deck.clone())))
+        Ok(Some((app.builder.name.clone(), app.builder.deck.clone())))
     } else {
-        stored(app, id.unwrap_or_default()).map(|s| s.map(|s| (s.entry.named(), s.entry.deck)))
+        stored(app, id.unwrap_or_default()).map(|s| s.map(|s| (s.entry.name, s.entry.deck)))
     };
     let (name, deck) = match found {
         Ok(Some(found)) => found,
@@ -432,7 +431,7 @@ fn similar_cards(app: &mut App, i: &Object) -> Reply {
         (vec![card], card.name.clone())
     } else if let Some(n) = tool_spec::string(i, "group") {
         let Some(g) = groups.groups.iter().find(|g| kotlin::equals_ignore_case(&g.name, n)) else {
-            return Answer::fail(format!("No group called \u{201c}{n}\u{201d} in \u{201c}{}\u{201d}.", state.named()))
+            return Answer::fail(format!("No group called \u{201c}{n}\u{201d} in \u{201c}{}\u{201d}.", state.name))
                 .into();
         };
         let mut of: Vec<&Card> = Vec::new();
@@ -443,7 +442,7 @@ fn similar_cards(app: &mut App, i: &Object) -> Reply {
                 of.push(card);
             }
         }
-        (of, format!("the group {}", g.named()))
+        (of, format!("the group {}", g.name))
     } else {
         return Answer::fail("Name a card or a group.").into();
     };
@@ -465,7 +464,7 @@ fn similar_cards(app: &mut App, i: &Object) -> Reply {
     let pool: Vec<Card> = cards.cards().iter().filter(|card| room.admits(card)).cloned().collect();
     let targets: Vec<Card> = targets.into_iter().cloned().collect();
     let words = Words::of(&rules);
-    let name = state.named();
+    let name = state.name.clone();
     let begun = Work::begin("alike", app.waker.clone(), move |_, tell| {
         let targets: Vec<&Card> = targets.iter().collect();
         let open = Room { rules: None, today: String::new(), points_left: None, held: HashMap::new() };
@@ -554,7 +553,7 @@ fn compare_versions(app: &mut App, i: &Object) -> Said {
     let games: Vec<_> = read.games.iter().filter(|g| g.round.is_none()).cloned().collect();
     let told = Versions {
         deck: &s.entry.deck,
-        name: &s.entry.named(),
+        name: &s.entry.name,
         all: &versions,
         zone: app.zone,
         by: matchup_ledger::by_version(&games),
@@ -575,7 +574,7 @@ fn compare_versions(app: &mut App, i: &Object) -> Said {
             Err(why) => return Ok(Answer::fail(why)),
         }
     };
-    let summary = format!("Read the versions of \u{201c}{}\u{201d}", s.entry.named());
+    let summary = format!("Read the versions of \u{201c}{}\u{201d}", s.entry.name);
     Ok(Answer::ok(kotlin::trim(&content), summary))
 }
 

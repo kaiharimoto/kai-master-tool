@@ -617,17 +617,17 @@ pub fn set_aside(app: &mut App) {
         of.iter().map(|of| format!("\u{201c}{}\u{201d}", of.name)).collect::<Vec<_>>().join(", ")
     };
     if !kept.is_empty() {
-        app.note(format!(
+        app.note_lasting(format!(
             "The groups and siding of {} could not be read. Nothing was deleted: they are kept in {UNREAD} in the data folder. \
              If this device syncs, the next sync brings back what your other devices hold.",
             names(&kept)
-        ));
+        ), 30_000);
     }
     if !stay.is_empty() {
-        app.note(format!(
+        app.note_lasting(format!(
             "The groups and siding of {} could not be read or set aside, so it cannot be saved. Free some space, and open the app again.",
             names(&stay)
-        ));
+        ), 30_000);
     }
 }
 
@@ -954,9 +954,6 @@ fn forget(app: &mut App, id: &str) {
     crate::ai::hands::loses_deck(app, id);
     crate::study::deck_gone(app, id);
     crate::ai::playbook_series::deck_gone(app, id);
-    crate::tray::deck_gone(app, id);
-    crate::goals::deck_gone(app, id);
-    crate::ai::nights::deck_gone(app, id);
     crate::ai::swarm::deck_gone(app, id, app.folder.clone());
     crate::shootout::forget(app, id);
     crate::seminars::forget_deck(app, id);

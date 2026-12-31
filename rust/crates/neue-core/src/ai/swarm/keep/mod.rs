@@ -4,7 +4,6 @@
 //! answers by one tool ([`keeper_verdict`]), whose unread answer is a Hold. A kept draft is applied by [`keep_apply`], every
 //! decision is a line of the journal ([`keep_journal`]), and how far the person agrees is [`keeper_calibration`].
 
-pub mod chapter;
 pub mod conflicts;
 pub mod draft;
 pub mod injection_signs;

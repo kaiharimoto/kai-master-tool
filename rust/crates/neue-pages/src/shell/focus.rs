@@ -10,7 +10,7 @@ use neue_kit::press::Press;
 use super::app::App;
 use super::page::Drawn;
 use super::pointer::{SCROLL, scroll};
-use super::{Shell, VEIL, palette};
+use super::{Shell, VEIL};
 use crate::builder::SEARCH;
 use crate::desk::Outcome;
 
@@ -175,21 +175,9 @@ impl Shell {
     /// Nothing as a dialog opens, though its field has them already: the dialog itself is told of first.
     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
         let search = app.builder.search_focused.then_some(SEARCH);
-        // A field the keys were walked to and that has let them go has them no more.
-        let left = |name: &String| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == *name);
         let opened = app.overlaid() && self.focus.came(placed);
-        let on = self.focus.stands(placed).filter(|name| !opened && !left(name));
-        let on = on.or_else(|| search.map(str::to_string));
+        let on = self.focus.stands(placed).filter(|_| !opened).or_else(|| search.map(str::to_string));
         on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
-    }
-
-    /// What Enter in the field that has the keys would take, of a list the arrows walk while it is written in: the pool's
-    /// results, the commands.
-    pub fn reads_among(&self, app: &App) -> Option<String> {
-        if let Some(open) = &app.palette {
-            return Some(format!("{}{}", palette::ROW, open.at));
-        }
-        self.shown().among(app).filter(|_| !app.overlaid())
     }
 
     /// Whether the keys were walked to what they are on, and no pointer has pressed anything since.

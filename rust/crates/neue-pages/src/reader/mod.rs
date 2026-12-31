@@ -1,7 +1,6 @@
 //! The guide's reader (`neue/ai/reader/`): a deck's book over the whole window, laid out once for the room it has and drawn a
 //! row at a time.
 
-pub mod aloud;
 pub mod card;
 pub mod chrome;
 pub mod contents;

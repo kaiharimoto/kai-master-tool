@@ -204,14 +204,6 @@ impl App for Desk {
         false
     }
 
-    fn asks(&self) -> Vec<neue_core::ai::remote::remote_feed::Ask> {
-        Vec::new()
-    }
-
-    fn decide(&self, _: &neue_core::ai::remote::remote_messages::Decide, _: &str) -> Result<String, String> {
-        Err("none".to_string())
-    }
-
     fn swarm(&self) -> Option<&dyn Swarm> {
         None
     }

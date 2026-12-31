@@ -121,22 +121,6 @@ impl<'a> Played<'a> {
         all.map(|(press, at)| (press.name.clone(), !press.off, at)).collect()
     }
 
-    /// The words on the press `name`, which stands `at`.
-    fn says(&self, name: &str, at: [f32; 4]) -> Vec<String> {
-        // Two may be called the same, a number and its plot: by where it is.
-        let mut words = if name.starts_with("trials:") {
-            // Over the page, whose own words are where it stands too.
-            self.on.words_in(name)
-        } else {
-            self.on.words_at(at)
-        };
-        // A mark over a card is beside it in Kotlin, not in it.
-        if name.starts_with("shootout:card:") {
-            words.truncate(1);
-        }
-        words
-    }
-
     fn away(&mut self, does: impl FnOnce(&mut Self)) {
         self.on.window.go(PageId::Builder);
         does(self);
@@ -221,8 +205,6 @@ impl Plays for Played<'_> {
     fn left(&mut self) -> Map<String, Value> {
         self.worked();
         let mut words = self.on.words();
-        // The Rust app's own sentence over what Kotlin's says (IMPROVEMENTS 118).
-        words.retain(|w| !w.ends_with(" that is still a guess.") && !w.starts_with("No card stands out yet after "));
         words.iter_mut().filter(|w| moment(w)).for_each(|w| *w = "<then>".into());
         let presses: String = self.others().iter().map(|(_, on, _)| if *on { '1' } else { '0' }).collect();
         let s = self.on.window.hands.app.held::<Shootouts>().expect("Shootout");
@@ -243,7 +225,17 @@ impl Plays for Played<'_> {
         match step[0].as_str().expect("a step") {
             "press" => {
                 let (name, _, at) = self.others()[place(&step[1])].clone();
-                let mut words = self.says(&name, at);
+                // Two may be called the same, a number and its plot: by where it is.
+                let mut words = if name.starts_with("trials:") {
+                    // Over the page, whose own words are where it stands too.
+                    self.on.words_in(&name)
+                } else {
+                    self.on.words_at(at)
+                };
+                // A mark over a card is beside it in Kotlin, not in it.
+                if name.starts_with("shootout:card:") {
+                    words.truncate(1);
+                }
                 if name == "trust:solo:on" {
                     words = vec!["On".into(), "Off".into()];
                     let ways = self.on.presses("trust:solo:");
@@ -313,22 +305,6 @@ impl Plays for Played<'_> {
             other => panic!("no such step: {other}"),
         }
         Value::Null
-    }
-
-    /// A press is of the control that says so, the nearest of them; where there is none any more, a moment goes by instead.
-    fn stands(&mut self, step: &Value, answer: &Value) -> Value {
-        let said: Option<Vec<&str>> =
-            answer.get(0).and_then(Value::as_array).map(|said| said.iter().filter_map(Value::as_str).collect());
-        let (Some(said), "press") = (said, step[0].as_str().expect("a step")) else { return step.clone() };
-        let at = place(&step[1]);
-        let all = self.others();
-        let says = |i: &usize| {
-            let (name, _, at) = &all[*i];
-            // The two words of the switch are one press.
-            name == "trust:solo:on" && said == ["On", "Off"] || self.says(name, *at) == said
-        };
-        let near = (0..all.len()).filter(says).min_by_key(|i| i.abs_diff(at));
-        near.map_or_else(|| json!(["waits", 1]), |i| json!(["press", i]))
     }
 
     /// Hands judged one after another, as the script has them: it says what was done to each and how long it was looked at.

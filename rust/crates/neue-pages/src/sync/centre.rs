@@ -47,7 +47,7 @@ use crate::library;
 use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
-use crate::shell::{App, BookLock, Held, Waker};
+use crate::shell::{App, BookLock, Held, LASTS_MS, Waker};
 use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
@@ -83,12 +83,12 @@ pub struct Drive {
 
 /// What a sync needs of the device: the ways to its places, and what only the system knows.
 pub trait Ways: Send + Sync {
-    /// The place in a folder the person chose, as `device` finds it: what this one is called among the others, nothing before its first sync.
+    /// The place in a folder the person chose.
     ///
     /// # Errors
     ///
     /// The device cannot reach it now.
-    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError>;
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError>;
     /// That folder as it is said to the person.
     fn folder_label(&self, folder: &str) -> String;
     /// The way to the server at the address the person typed.
@@ -160,8 +160,6 @@ struct Synced {
     art: Art,
     /// The other devices' stamps, where the place has any.
     stamps: Option<std::collections::HashMap<String, String>>,
-    /// Which of two sets of files this device is in, where a second lies in its folder ([`SyncStore::beside`]).
-    beside: Option<&'static str>,
     /// The guides' originals that are kept.
     originals: Vec<String>,
     /// The broken copies of a device's list that sync goes on without from now on.
@@ -271,13 +269,9 @@ pub struct SyncCenter {
     /// The same of the presentations.
     presents: i32,
     checked_presents: Option<i32>,
-    /// Which of two sets this device was in at the last sync, where there are two.
-    beside: Option<&'static str>,
     originals: Vec<String>,
     /// What the app before this one agreed could not be read as this one opened, and is asked for again before anything syncs.
     untaken: bool,
-    /// The journal of a sync that did not end could not be read as the app opened, and is looked at as soon as it can be.
-    unread: Option<memory::Unread>,
 }
 
 impl Held for SyncCenter {
@@ -311,10 +305,8 @@ impl Held for SyncCenter {
             checked: None,
             presents: 0,
             checked_presents: None,
-            beside: None,
             originals: Vec::new(),
             untaken: false,
-            unread: None,
         }
     }
 }
@@ -408,7 +400,6 @@ impl Job {
             waiting: 0,
             art: Art::default(),
             stamps: None,
-            beside: None,
             originals: Vec::new(),
             passed: Vec::new(),
             held: Vec::new(),
@@ -416,13 +407,8 @@ impl Job {
         self.tell_phones(self.stamps.is_none() || self.phone_took());
         out.done = match self.prefs.service.as_str() {
             FOLDER => {
-                let device = memory::on_disk(&self.root).map(|state| state.device).unwrap_or_default();
-                let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default(), &device);
-                Some(folder.and_then(|place| {
-                    let done = self.with(&*place, window, &mut out);
-                    out.beside = place.beside();
-                    done
-                }))
+                let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default());
+                Some(folder.and_then(|place| self.with(&*place, window, &mut out)))
             }
             WEB_DAV => {
                 let http = self.ways.web_dav(&self.prefs.webdav_url).map_err(SyncError::Said);
@@ -633,10 +619,10 @@ impl SyncCenter {
     fn synced(&mut self, app: &mut App, ended: Synced) {
         reload(app, &ended.changed);
         if let Some(name) = ended.passed.first() {
-            app.note(format!(
+            app.note_lasting(format!(
                 "A damaged copy of a device's list is in your sync folder, and sync goes on without it. You can delete it: {name}, \
                  in NeueMasterTool/devices."
-            ));
+            ), 30_000);
         }
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
@@ -646,7 +632,6 @@ impl SyncCenter {
                 self.checks.complete(report.at, ended.stamps);
                 self.checked = Some((ended.books, ended.at));
                 self.checked_presents = Some(ended.presents);
-                self.beside = ended.beside;
                 self.originals = ended.originals;
                 self.art = self.art.and(ended.art);
                 if ended.changed.contains("guides") && ended.books == self.books {
@@ -701,7 +686,7 @@ impl SyncCenter {
             self.told_address = Some(p.webdav_url.clone());
         }
         if request == Request::Manual || stopped {
-            app.note(words.clone());
+            app.note_lasting(words.clone(), if stopped { 30_000 } else { LASTS_MS });
         }
         self.problem = Some(words);
     }
@@ -798,10 +783,8 @@ fn reload(app: &mut App, changed: &Changed) {
 /// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
 /// was taken or could not be.
 pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
-    let both = app.folder.as_ref().zip(app.library.as_deref());
-    let (took, unread) = both.map(|(root, library)| super::takes_over(root, library)).unzip();
+    let took = taken_over(app);
     app.with(|centre: &mut SyncCenter, app| {
-        centre.unread = unread.flatten();
         centre.untaken = took.as_ref().is_some_and(Result::is_err);
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
@@ -831,11 +814,6 @@ pub fn follow(app: &mut App) -> bool {
         return false;
     }
     app.with(|centre: &mut SyncCenter, app| {
-        if let Some((root, library)) = app.folder.as_ref().zip(app.library.as_deref())
-            && centre.unread.as_ref().is_some_and(|unread| unread.again(root, library))
-        {
-            centre.unread = None;
-        }
         let mut any = centre.answer(app);
         centre.watch(app);
         let now = (centre.clock)();
@@ -1040,12 +1018,14 @@ pub fn connect(app: &mut App, url: &str, user: &str, word: &str) {
     app.with(|centre: &mut SyncCenter, app| {
         let Some(ways) = centre.ways.clone().filter(|_| !centre.connecting) else { return };
         (centre.connecting, centre.refused) = (true, None);
+        let switched = app.folder.as_ref().is_some_and(DataRoot::taken);
         centre.begin(app, "sync's connection", move || {
             let tried = || -> Result<(), String> {
                 let http = ways.web_dav(&url)?;
                 let store = WebDavStore::new(&*http, &url, &user, &word, "WebDAV");
-                // Looked at before anything is made there.
-                OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| untried(why).to_string())
+                // The preview looks before anything is made there: the app itself joins the devices that sync there already.
+                let met = if switched { Ok(()) } else { OwnPlace::met(&store).map(drop) };
+                met.and_then(|()| store.test()).map_err(|why| untried(why).to_string())
             };
             let done = tried();
             let found = move |sync: &mut SyncPrefs| {
@@ -1221,22 +1201,11 @@ pub fn status(app: &App) -> String {
                 1 => " One edit here waits until this app is updated: a newer one changed the same thing.".to_string(),
                 n => format!(" {n} edits here wait until this app is updated: a newer one changed the same things."),
             };
-            describe(app, report) + &two_sets(centre.beside) + &waits + &art(centre.art)
+            describe(app, report) + &waits + &art(centre.art)
         }
         None if p.auto => "Checks on opening, after saves and while you work.".to_string(),
         None => "Tap Sync now to check both devices.".to_string(),
     }
-}
-
-/// What is said where a second set of the app's files lies in the synced folder: an older app makes one inside the first where that is chosen
-/// itself, and the devices of the one never meet those of the other (LATER 66). Nothing is moved: which to keep is the person's to say.
-fn two_sets(beside: Option<&str>) -> String {
-    let Some(this) = beside else { return String::new() };
-    let other = if this == "inner" { "outer" } else { "inner" };
-    format!(
-        " There are two NeueMasterTool folders there, one inside the other. This device uses the {this} one and doesn't meet devices that use \
-         the {other} one. To bring them together, choose the folder around both on every device."
-    )
 }
 
 /// What is said of the guides' artwork after the rest.

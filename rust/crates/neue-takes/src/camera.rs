@@ -18,8 +18,6 @@ use crate::frames::Writer;
 pub enum Next {
     /// A JPEG.
     Picture(Vec<u8>),
-    /// A JPEG, and when it was taken, in ms by the camera's own clock, which begins anywhere.
-    Taken(Vec<u8>, i64),
     /// Nothing yet.
     Waiting,
     /// Nothing for now, and why: it may come back by itself.
@@ -39,42 +37,6 @@ pub type Moment = Box<dyn Fn() -> Option<i64> + Send>;
 
 /// How long a camera may send nothing before it is said.
 const STALLS: Duration = Duration::from_secs(5);
-
-/// How long the soonest picture of a stretch is gone by, in ms: a camera's clock runs a little fast or slow.
-const STRETCH: i64 = 5_000;
-/// Later than this, in ms, and it is not the machine that stood still but the camera's clock that was set.
-const LATEST: i64 = 2_000;
-
-/// How late a picture comes (LATER 72). It is stamped by the camera as it is taken and handed over a moment after; where a machine
-/// stands still a while, those it kept come at once, each later than the next. The one that came soonest after it was taken says how
-/// long a picture takes when nothing holds it up, and the rest are as late as they are behind that one.
-#[derive(Debug, Clone, Default)]
-pub struct InTime {
-    /// Since when this stretch is looked at, and how far behind its clock the soonest picture of it came.
-    now: Option<(i64, i64)>,
-    /// The same of the stretch before.
-    before: Option<i64>,
-}
-
-impl InTime {
-    /// How late the picture `taken` by the camera's clock is, which came at `came` by the machine's; both in ms.
-    pub fn late(&mut self, taken: i64, came: i64) -> i64 {
-        let behind = came.saturating_sub(taken);
-        if let Some((since, soonest)) = self.now
-            && came - since >= STRETCH
-        {
-            (self.now, self.before) = (None, Some(soonest));
-        }
-        let soonest = self.now.map(|(_, soonest)| soonest).into_iter().chain(self.before).min().unwrap_or(behind);
-        if behind.saturating_sub(soonest) > LATEST {
-            *self = Self::default();
-        }
-        let (since, own) = self.now.unwrap_or((came, behind));
-        let own = own.min(behind);
-        self.now = Some((since, own));
-        behind - self.before.map_or(own, |before| before.min(own))
-    }
-}
 
 /// A picture, and which one it is: two with one number are the same.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -195,23 +157,15 @@ impl Shared {
 
     fn run(&self, mut source: Source, woken: &(dyn Fn() + Send + Sync), stalls: Duration) {
         let (mut number, mut last, mut stalled) = (0, Instant::now(), false);
-        let (began, mut in_time) = (Instant::now(), InTime::default());
         while self.running.load(Ordering::Acquire) {
-            let (next, late) = match source() {
-                Next::Taken(jpeg, taken) => {
-                    let came = i64::try_from(began.elapsed().as_millis()).unwrap_or(i64::MAX);
-                    (Next::Picture(jpeg), in_time.late(taken, came))
-                }
-                next => (next, 0),
-            };
-            match next {
-                Next::Picture(jpeg) | Next::Taken(jpeg, _) => {
+            match source() {
+                Next::Picture(jpeg) => {
                     number += 1;
                     last = Instant::now();
                     if std::mem::take(&mut stalled) {
                         self.say(None);
                     }
-                    self.keep(&jpeg, late);
+                    self.keep(&jpeg);
                     *held(&self.newest) = Some(Picture { number, jpeg: jpeg.into() });
                     woken();
                 }
@@ -235,12 +189,11 @@ impl Shared {
         }
     }
 
-    /// Into the take's file, at the moment it was taken: `late` ms ago. One that cannot be written ends the file as it stands, and it is said.
-    fn keep(&self, jpeg: &[u8], late: i64) {
+    /// Into the take's file. One that cannot be written ends the file as it stands, and it is said.
+    fn keep(&self, jpeg: &[u8]) {
         let mut file = held(&self.file);
         let Some((writer, moment)) = file.as_mut() else { return };
-        // One taken before the take began is no picture of it.
-        let Some(at) = moment().map(|now| now - late).filter(|at| *at >= 0) else { return };
+        let Some(at) = moment() else { return };
         if let Err(why) = writer.write(jpeg, at) {
             *file = None;
             self.say(Some(broken(&why)));

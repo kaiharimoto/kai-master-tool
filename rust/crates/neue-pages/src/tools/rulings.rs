@@ -4,7 +4,6 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use neue_core::ai::card_words::{self, Resolved};
-use neue_core::ai::lint::claim;
 use neue_core::ai::rules::{wikitext, ygo_org, yugipedia};
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::search_results::{self, Hit};
@@ -292,8 +291,7 @@ fn from_konami(app: &App, name: &str, d: &Documents, budget: usize) -> Read {
         body += &format!("\n({} Q&As could not be read just now.)", d.unread);
     }
     let text = format!(
-        "{}\u{201c}{name}\u{201d}, from YGOrganization:\n{}{}\n{}\n{}",
-        claim::KONAMI,
+        "Official rulings (Konami's OCG FAQ and Q&A) for \u{201c}{name}\u{201d}, from YGOrganization:\n{}{}\n{}\n{}",
         d.note,
         ygo_org::CAVEAT,
         untrusted::wrap(&format!("YGOrganization: {name}"), &html_text::truncate(&body, budget)),
@@ -327,8 +325,7 @@ fn yugipedia(web: &Reader<'_>, name: &str, budget: usize) -> Read {
     }
     let read = html_text::truncate(kotlin::trim_end(&lines.join("\n")), budget);
     let text = format!(
-        "{}\u{201c}{name}\u{201d}, each with its section (TCG or OCG) and source:\n{}\n{}",
-        claim::YUGIPEDIA,
+        "Yugipedia's rulings for \u{201c}{name}\u{201d}, each with its section (TCG or OCG) and source:\n{}\n{}",
         untrusted::wrap(&format!("Yugipedia rulings: {name}"), &read),
         yugipedia::ATTRIBUTION
     );

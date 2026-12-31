@@ -84,9 +84,9 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
         let matchup = against(o);
         let share = web.entry(&o.entry.id).and_then(|e| e.share);
         let started = matchup.is_some_and(Matchup::started);
-        let does = if started { "Open" } else { "Start" };
-        let press = Press::new(format!("{SIDE}{}", o.entry.id)).told(format!("{does} siding against {}", o.entry.name));
-        let open = kit.action(does, ActionStyle::default()).pressing(press);
+        let open = kit
+            .action(if started { "Open" } else { "Start" }, ActionStyle::default())
+            .pressing(Press::new(format!("{SIDE}{}", o.entry.id)));
         let who = who(sheet, o, share);
         let plan = |turn: Turn| matchup.map(|m| m.plan(turn));
         lines.push(if stacked {

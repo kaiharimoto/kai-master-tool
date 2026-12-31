@@ -37,12 +37,14 @@ use neue_core::duel::record::duel_results;
 use neue_core::duel::search::seat_door::CueKind;
 use neue_core::{kotlin, kotlinx};
 
-use super::{Around, LoungeHost, refused};
+use super::{AI_OFF, Around, LoungeHost, refused};
 use crate::lounge::speaker::{Meter, SeatOf, Speaker, Tells, answered, no_more};
 use crate::work::Came;
 
 /// `ai-spend.json`: what the day has spent.
 const SPEND: &str = "ai-spend.json";
+/// Why Ai sits or answers nowhere in a room.
+const NOT_IN: &str = "Ai is not on in this room: kai turns it on";
 
 /// Whose conversation of a room's: everyone's, or one member's own.
 type Whose = (String, Option<String>);
@@ -101,16 +103,6 @@ fn by_the_table() -> Provenance {
 
 /// The day's spending, and whether more may be spent.
 impl LoungeHost {
-    /// Why Ai is at no table.
-    fn ai_off(&self) -> String {
-        format!("Ai is off on {}'s computer", self.lounge.host())
-    }
-
-    /// Why Ai sits or answers nowhere in a room.
-    fn not_in(&self) -> String {
-        format!("Ai is not on in this room: {} turns it on", self.lounge.host())
-    }
-
     /// `AiSpend`, as it is kept. One this version cannot make anything of counts as all of today's, and tomorrow starts at
     /// nothing (`NeueLoungeAi.allSpent`).
     fn spend(&mut self, today: &str) -> Option<&AiSpend> {
@@ -159,7 +151,7 @@ impl LoungeHost {
 
     /// `unavailable()`: why Ai cannot play or answer now; none when it can.
     pub(super) fn ai_unavailable(&mut self, around: &Around<'_>) -> Option<String> {
-        let Some(players) = &around.ai else { return Some(self.ai_off()) };
+        let Some(players) = &around.ai else { return Some(AI_OFF.into()) };
         if let Some(why) = players.why_not() {
             return Some(why);
         }
@@ -203,7 +195,7 @@ impl LoungeHost {
         }
         let room = self.lounge.member(me).and_then(|m| self.lounge.room(m.room.as_deref()));
         if !room.is_some_and(|room| room.ai) {
-            return Err(self.not_in());
+            return Err(NOT_IN.into());
         }
         let id = w.deck.clone().ok_or("Choose the deck Ai plays")?;
         let kept = self.read_deck(me, &id).ok_or("That deck is gone")?;
@@ -226,13 +218,11 @@ impl LoungeHost {
             let goes_on = |t: &RoomTable| duel_results::ending(&t.game.state).is_none();
             let waits = room.ai && room.playing && room.seats.iter().any(|s| s.ai);
             if waits && self.tables.get(&room.id).is_some_and(goes_on) {
-                self.ai_stops(&room.id, format!("Ai stops here: {}", self.ai_off()), around);
+                self.ai_stops(&room.id, format!("Ai stops here: {AI_OFF}"), around);
             }
         }
         let plays = |r: &&Room| here(r) && r.playing && r.seats.iter().any(|s| s.ai);
-        // One that stands again after a crash has nobody at it yet, and nothing is spent on that.
-        let rooms = self.lounge.rooms.iter().filter(plays).filter(|r| !self.nobody_back(&r.id));
-        let rooms: Vec<Room> = rooms.cloned().collect();
+        let rooms: Vec<Room> = self.lounge.rooms.iter().filter(plays).cloned().collect();
         for room in rooms {
             if self.ai.tables.get(&room.id).is_none_or(|playing| !playing.busy) {
                 self.ai_moves(&room, around);
@@ -609,7 +599,7 @@ impl LoungeHost {
             return self.send(session, refused("Go into a room first"));
         };
         if !room.ai {
-            return self.send(session, refused(self.not_in()));
+            return self.send(session, refused(NOT_IN));
         }
         if let Some(why) = self.ai_unavailable(around) {
             return self.send(session, refused(why));
@@ -651,7 +641,7 @@ impl LoungeHost {
         sight: i32,
         around: &Around<'_>,
     ) -> Result<(), String> {
-        let Some(players) = &around.ai else { return Err(self.ai_off()) };
+        let Some(players) = &around.ai else { return Err(AI_OFF.into()) };
         let game = self.tables.get(&room.id).map(|table| &table.game);
         let duel = game.map(|game| game.header.id.clone());
         let cue = lounge_talk::cue(nick, text, game, sight, around.catalog).map_err(|t| t.what.to_string())?;

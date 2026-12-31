@@ -45,7 +45,7 @@ impl Limit {
     /// `limit` from now. With no thread to be had it is over at once, for one that never ended would be no limit.
     #[must_use]
     pub fn begin(limit: Duration) -> Self {
-        let over = Arc::new(AtomicBool::new(limit.is_zero()));
+        let over = Arc::new(AtomicBool::new(false));
         let (told, mut left) = (Arc::downgrade(&over), Left::of(limit));
         let begun = thread::Builder::new().name("neue-ai-limit".into()).spawn(move || {
             while let Some(beat) = left.next() {

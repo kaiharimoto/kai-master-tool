@@ -26,9 +26,9 @@ pub const RECENT: usize = 25;
 
 const FOR_EVERYONE: &str = "Everyone in the room reads your answers \u{2014} both players and every watcher. So you see the table only as a stranger across it would: what is face-up. Never guess at a face-down card or a hand, and never steer one player against the other with what you see; answer what is asked, fairly.";
 
-/// `system(name, seatName)`: what the conversation is told, in the Lounge of `host`; `seat` is who asks privately.
+/// `system(name, seatName)`: what the conversation is told; `seat` is who asks privately.
 #[must_use]
-pub fn system(name: &str, host: &str, seat: Option<&str>) -> String {
+pub fn system(name: &str, seat: Option<&str>) -> String {
     let readers = seat.map_or_else(
         || FOR_EVERYONE.to_string(),
         |seat| {
@@ -39,7 +39,7 @@ pub fn system(name: &str, host: &str, seat: Option<&str>) -> String {
     );
     let primer = kotlin::trim(rules_primer::TEXT).replacen("# ", "## ", 1);
     let said = format!(
-        "You are {name}, {host}'s assistant, in a room of {host}'s Lounge, where friends duel Yu-Gi-Oh! on a manual simulator from their browsers while others watch.
+        "You are {name}, kai's assistant, in a room of kai's Lounge, where friends duel Yu-Gi-Oh! on a manual simulator from their browsers while others watch.
 People in the room ask you things in the duel's log: a ruling, what a card does, how the duel stands, what someone might do.
 
 ## Who reads you

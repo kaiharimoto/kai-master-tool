@@ -6,28 +6,25 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::deck_learning;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_review::{self, MemoryChange};
 use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::{playbook, playbook_review};
-use neue_core::ai::report::book::guide_book::{self, GuideBook};
-use neue_core::ai::report::book::{book_review, chapter_past};
+use neue_core::ai::report::book::{book_review, guide_book};
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_core::ai::skills::skills;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
-use neue_profile::DataRoot;
 
 use super::answer::Sheet;
 use super::cards::Names;
 use super::context::form;
 use super::memory::{self, on_disk, to_disk};
 use super::state::AiState;
-use super::{lessons, living, skill_files};
+use super::{lessons, living};
 use crate::shell::{After, App, Dialog};
 use crate::shootout::Shootouts;
 use crate::study;
@@ -338,29 +335,6 @@ impl Drop for Waits {
     }
 }
 
-/// What a chapter was in between, kept no longer once a review has put the chapter back: a later run would bring it back unasked.
-/// Before the book, so that one that cannot be written leaves the review as it was.
-fn unkept(
-    root: &DataRoot,
-    path: &str,
-    was: Option<&str>,
-    (now, back): (Option<&str>, Option<&str>),
-) -> Result<(), String> {
-    let Some(deck) = path.strip_prefix("guides/").and_then(|name| name.strip_suffix(".book.json")) else {
-        return Ok(());
-    };
-    let earlier = chapter_past::path(deck);
-    let Some(past) = on_disk(root, &earlier)?.and_then(|text| chapter_past::read(Some(&text))) else { return Ok(()) };
-    let (was, now, back) = (guide_book::read(was), guide_book::read(now), guide_book::read(back));
-    let gone = GuideBook::new("");
-    let next =
-        chapter_past::taken_back(&past, was.as_ref(), (now.as_ref().unwrap_or(&gone), back.as_ref().unwrap_or(&gone)));
-    if next == past {
-        return Ok(());
-    }
-    to_disk(root, &earlier, &chapter_past::write(&next).map_err(|why| why.what)?)
-}
-
 fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
     let unread: HashSet<String> = before.unread.union(&after.unread).cloned().collect();
     let mut changes = memory_review::diff(&before.pairs(false, &unread), &after.pairs(false, &unread));
@@ -440,11 +414,6 @@ impl Review {
     /// `text` put in the place of the file at `path`; none is no file.
     fn put_back(app: &mut App, path: &str, text: Option<&str>) -> Result<(), String> {
         let Some(root) = app.folder.clone() else { return Err("there is no folder to keep it in".into()) };
-        if let Some(name) = skill_files::named(path) {
-            let (by, how) = (skill_versions::PERSON, skill_versions::BACK);
-            let at = crate::library::now();
-            return skill_files::change(&root, name, &Change { at, by, how, text, ..Change::default() });
-        }
         match text {
             Some(text) => to_disk(&root, path, text)?,
             None if on_disk(&root, path)?.is_none() => {}
@@ -508,9 +477,6 @@ impl Review {
         } else {
             memory_review::revert(now.as_deref(), change)
         };
-        if text != now && is_book(path) {
-            unkept(&root, path, self.before.of(path), (now.as_deref(), text.as_deref()))?;
-        }
         if text != now || !is_book(path) {
             Self::put_back(app, path, text.as_deref())?;
         }
@@ -547,7 +513,7 @@ impl Review {
         }
         match self.undo(app, &one) {
             Ok(stays) => Self::left(app, &stays),
-            Err(why) => return app.note(format!("{} was not put back: {why}", self.called(&one.path))),
+            Err(why) => return app.note_lasting(format!("{} was not put back: {why}", self.called(&one.path)), 10_000),
         }
         let change = &mut self.changes[of];
         let list = if added == 1 { &mut change.added } else { &mut change.removed };
@@ -562,7 +528,7 @@ impl Review {
             match self.undo(app, &change) {
                 Ok(stays) => Self::left(app, &stays),
                 Err(why) => {
-                    app.note(format!("{} was not put back: {why}", self.called(&change.path)));
+                    app.note_lasting(format!("{} was not put back: {why}", self.called(&change.path)), 10_000);
                     left.push(change);
                 }
             }

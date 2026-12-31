@@ -16,8 +16,8 @@ use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, HOLD, Hold, PageId};
 use super::{
-    After, DONE, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, Tapped, UPDATE, VEIL, WORK,
-    notes, palette, turn,
+    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, Tapped, UPDATE, VEIL, WORK, notes,
+    palette, turn,
 };
 use crate::ai::seminar::bar as seminar;
 use crate::ai::{self, AiState, hands};
@@ -1086,9 +1086,6 @@ impl Shell {
                     app.back_or_close();
                 }
             }
-            DONE => {
-                app.close_dialog();
-            }
             PLACE if app.index_stands() => self.go(app, PageId::Builder, None),
             PLACE => self.held = !self.held,
             WORK => self.go(app, PageId::Settings, None),
@@ -1155,7 +1152,8 @@ fn clear_of_veil(drawn: &Drawn<'_>, name: &str) -> bool {
 
 /// How wide the index is where it comes out over the page, in pixels: a finger's is its strip.
 fn index_width(app: &App, drawn: &Drawn<'_>) -> f32 {
-    (if app.builder.form.touch() { tokens().grid.strip } else { super::rail::width(app) }) as f32 * drawn.density
+    let grid = tokens().grid;
+    (if app.builder.form.touch() { grid.strip } else { grid.rail }) as f32 * drawn.density
 }
 
 /// What at `at` opens a menu of its own: the topmost that has one, through what stands on it; none past what is in the way,

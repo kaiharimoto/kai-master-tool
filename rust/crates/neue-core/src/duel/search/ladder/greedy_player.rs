@@ -14,7 +14,7 @@ use crate::duel::effects::fx_state::FxTable;
 use crate::duel::state::DuelState;
 use crate::duel::text::notation;
 
-use super::super::seat_door::{self, CueKind, DoorPlayer, FirstChoice, SeatDoor};
+use super::super::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use super::super::worlds::{self, Prior};
 
 /// `GreedyPlayer.VERSION`: its name on its moves and its games.
@@ -37,9 +37,9 @@ impl DoorPlayer for GreedyPlayer {
             CueKind::Answer => {
                 door.ops(&["accept"]);
             }
-            // Its own link the other passed on.
+            // Its own link the other passed on: the engine's pass resolves it.
             CueKind::Resolve => {
-                seat_door::resolve_own(door, &mut FirstChoice);
+                door.engine(&FxMove::Pass, &mut FirstChoice);
             }
             CueKind::Play => play(door),
             _ => {

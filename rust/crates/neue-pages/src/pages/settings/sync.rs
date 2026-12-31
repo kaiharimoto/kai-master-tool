@@ -13,7 +13,6 @@ use super::rows::{Sheet, Switch, at};
 use crate::desk::Outcome;
 use crate::menus::Ask;
 use crate::shell::App;
-use crate::start;
 use crate::sync::{self, FOLDER, OFF, WEB_DAV};
 
 const PLACE: &str = "settings:sync:place:";
@@ -26,8 +25,8 @@ const SIGN_IN: &str = "settings:sync:in";
 const SIGN_OUT: &str = "settings:sync:out";
 const FINISH: &str = "settings:sync:finish";
 /// The boxes that scroll sideways where they do not fit.
-const PLACES: &str = "sync:places";
-const SERVERS: &str = "sync:servers";
+const PLACES: &str = "scroll:settings:sync:places";
+const SERVERS: &str = "scroll:settings:sync:servers";
 
 /// Where a sync can be, and what each is called.
 const WAYS: [(&str, &str); 4] = [(OFF, "Off"), (FOLDER, "Folder"), (WEB_DAV, "WebDAV"), (GOOGLE_DRIVE, "Google Drive")];
@@ -200,11 +199,9 @@ impl Sheet<'_> {
         Node::row(self.px(12.0), Bias::CENTER, nodes)
     }
 
-    /// `node` in a box of its own that scrolls sideways where it does not fit. The window goes by the name: it runs across, and in the setup,
-    /// which stands over the page, it is the dialog's. A finger that came down on a box by another name moved neither it nor the page.
+    /// `node` in a box called `name` that scrolls sideways where it does not fit.
     fn sideways(&self, name: &str, node: Node) -> Node {
-        let name = format!("scroll:{}across:{name}", if start::open(self.app) { "dialog:" } else { "" });
-        node.outside(vec![Modifier::HorizontalScrolled(self.app.scrolled(&name))]).named(name)
+        node.outside(vec![Modifier::HorizontalScrolled(self.app.scrolled(name))]).named(name)
     }
 
     fn folder(&mut self) {

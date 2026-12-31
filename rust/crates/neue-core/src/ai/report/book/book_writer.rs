@@ -6,18 +6,16 @@
 //!
 //! Parity lane: `guide-writer`.
 
-use super::book_checks::{TYPES, check, dangling, number_texts, repeated, ruled, ruled_front, version_guard};
+use super::book_checks::{TYPES, check, dangling, repeated, version_guard};
 use super::guide_book::{self, Block, Chapter, GuideBook, Section, from_tree, guide_name_key, is_iso_control};
 use super::guide_facts;
 use super::guide_home::{self, GuideHome};
 use super::key_tagline::KeyTagline;
 use super::lookups::Stats;
 use super::{book_freshness, book_prose, book_style, guide_pages};
-use crate::ai::lint::claim::Ruled;
 use crate::ai::report::reader_guide::{self, Line, Role};
 use crate::ai::siding_judge::Sided;
 use crate::ai::style::writing_style::letter_or_digit;
-use crate::ai::web::one_line;
 use crate::ai::{take, tool_spec};
 use crate::json::{Element, Object};
 use crate::kotlin;
@@ -48,9 +46,6 @@ pub struct Context<'a> {
     /// What is wrong with a siding plan on the guide's deck, out then in (`siding_judge`, B1391); none where no deck is at hand to
     /// judge by.
     pub sided: Option<Sided<'a>>,
-    /// What the deck's rules say of something written, a sentence a rule (`ai/lint`); none where nothing holds them. Asked last, of
-    /// what everything else lets through.
-    pub ruled: Option<Ruled<'a>>,
 }
 
 /// `BookWriter.Result`: the book as it is now, unchanged when refused, and the words Ai reads back.
@@ -144,25 +139,22 @@ fn title_taken(book: &GuideBook, title: &str, of: Option<usize>) -> Vec<String> 
 pub(crate) fn outline(book: &GuideBook, ctx: Option<&Context>) -> String {
     let older =
         ctx.map_or_else(Vec::new, |c| book_freshness::of(book, Some(c.deck_print), Some(c.notes_hash), &[]).older_deck);
-    let mut head = format!("# {}", one_line::joined(&book.title));
+    let mut head = format!("# {}", book.title);
     if !blank(&book.subtitle) {
-        head.push_str(&format!(" \u{2014} {}", one_line::joined(&book.subtitle)));
+        head.push_str(&format!(" \u{2014} {}", book.subtitle));
     }
     head.push('\n');
     if !blank(&book.big_idea) {
-        head.push_str(&format!("Big idea: {}\n", one_line::joined(&book.big_idea)));
+        head.push_str(&format!("Big idea: {}\n", book.big_idea));
     }
     head.push_str(&format!("{}\n", guide_pages::tagline(book)));
     let mut rest = String::new();
     if !blank(&book.reader_theme) {
-        rest.push_str(&format!("Reader theme \u{2014} {}\n", one_line::joined(&book.reader_theme)));
+        rest.push_str(&format!("Reader theme \u{2014} {}\n", book.reader_theme));
     }
     rest.push_str(&format!("{}\n{}\n", guide_pages::home(book), guide_pages::names(book)));
-    let roles: Vec<String> = book
-        .roles
-        .iter()
-        .map(|r| format!("{} {}", one_line::joined(&r.name), r.cards.iter().map(|c| c.copies).sum::<i32>()))
-        .collect();
+    let roles: Vec<String> =
+        book.roles.iter().map(|r| format!("{} {}", r.name, r.cards.iter().map(|c| c.copies).sum::<i32>())).collect();
     let roles = if roles.is_empty() { "none yet (set_front)".to_string() } else { roles.join("; ") };
     rest.push_str(&format!("Roles: {roles}\n"));
     if book.chapters.is_empty() {
@@ -171,7 +163,7 @@ pub(crate) fn outline(book: &GuideBook, ctx: Option<&Context>) -> String {
     let mut part: Option<&str> = None;
     for (i, c) in book.chapters.iter().enumerate() {
         if !blank(&c.part) && Some(c.part.as_str()) != part {
-            rest.push_str(&format!("Part \u{2014} {}\n", one_line::joined(&c.part)));
+            rest.push_str(&format!("Part \u{2014} {}\n", c.part));
         }
         part = Some(&c.part);
         let size = if c.written() {
@@ -181,10 +173,10 @@ pub(crate) fn outline(book: &GuideBook, ctx: Option<&Context>) -> String {
         };
         let stale =
             if older.contains(&c.id) { " \u{2014} written on an older deck: check it and write it again" } else { "" };
-        rest.push_str(&format!("{}. [{}] {} \u{2014} {size}{stale}\n", i + 1, c.id, one_line::joined(&c.title)));
+        rest.push_str(&format!("{}. [{}] {} \u{2014} {size}{stale}\n", i + 1, c.id, c.title));
         for s in &c.sections {
             let kinds = s.blocks.0.iter().map(Block::kind).collect::<Vec<_>>().join(", ");
-            rest.push_str(&format!("   - [{}] {} ({kinds})\n", s.id, one_line::joined(&s.title)));
+            rest.push_str(&format!("   - [{}] {} ({kinds})\n", s.id, s.title));
         }
     }
     let gaps = gaps(book, ctx);
@@ -240,7 +232,7 @@ const MOST_CHAPTERS: usize = 500;
 /// # Errors
 ///
 /// A title, an id, a summary or a part that is a list or an object.
-pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object], ctx: &Context) -> Answer {
+pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object]) -> Answer {
     if chapters.is_empty() {
         return Ok(refused(book, "set_outline needs chapters: each a title, and a summary of what it will hold."));
     }
@@ -284,10 +276,6 @@ pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object], ctx: &Context)
     next.chapters = placed;
     next.chapters.extend(kept);
     let next = next.with_ids();
-    let broken = ruled_front(book, &next, ctx)?;
-    if !broken.is_empty() {
-        return Ok(refused(book, format!("Not set: {}", broken.join(" "))));
-    }
     let message = format!(
         "Outline set: {} chapters, {} written.{note}\n\n{}",
         next.chapters.len(),
@@ -433,10 +421,6 @@ pub(crate) fn set_front(book: &GuideBook, input: &Object, ctx: &Context) -> Answ
     if input.get("writing_style").is_some() && next.same(book) {
         return Ok(done(book.clone(), "Writing style unchanged.".to_string()));
     }
-    let broken = ruled_front(book, &next, ctx)?;
-    if !broken.is_empty() {
-        return Ok(refused(book, format!("Not set: {}", broken.join(" "))));
-    }
     next.updated_at = ctx.now;
     let message = format!("Front set.{}", mismatch(&next, ctx));
     Ok(done(next, message))
@@ -561,13 +545,6 @@ fn stamped(c: &Chapter, ctx: &Context) -> Chapter {
     next
 }
 
-/// The deck's rules, asked of what every other check lets through: what one refuses, it alone refused.
-fn last(problems: &mut Vec<String>, rules: impl FnOnce() -> Vec<String>) {
-    if problems.is_empty() {
-        problems.extend(rules());
-    }
-}
-
 /// `BookWriter.writeChapter(book, chapter, ctx)`: replaces the chapter of the same id or title, or fills the planned one.
 ///
 /// # Errors
@@ -590,7 +567,6 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     // What the chapter it replaces already said twice passes again.
     problems.extend(twice(repeated(&read, had)));
     problems.extend(nothing(dangling(book, &read)?));
-    last(&mut problems, || ruled(&read, ctx, had));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} fix these and write it again:\n{}", list(&problems))));
     }
@@ -643,7 +619,6 @@ pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Co
     let mut problems = book_prose::check(was, &read)?;
     problems.extend(title_taken(book, &read.title, Some(at)));
     problems.extend(twice(repeated(&read, Some(was))));
-    last(&mut problems, || ruled(&read, ctx, Some(was)));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} the pass may change words only:\n{}", list(&problems))));
     }
@@ -725,63 +700,6 @@ pub(crate) fn base_refusal(
     })
 }
 
-/// How many of the blocks a rewrite leaves out are shown with their words; the rest by their ids.
-const LOST_SHOWN: usize = 12;
-
-/// The blocks of `had` that `now` has neither under their id nor word for word, each by its id.
-#[must_use]
-pub fn lost<'a>(had: &'a Chapter, now: &Chapter) -> Vec<&'a Block> {
-    let bare = |b: &Block| b.with_id("");
-    let kept: Vec<Block> = now.blocks().map(bare).collect();
-    let there = |b: &Block| {
-        let id = b.id();
-        (!blank(&id) && now.blocks().any(|n| n.id() == id)) || kept.iter().any(|k| k.same(&bare(b)))
-    };
-    had.blocks().filter(|b| !there(b)).collect()
-}
-
-/// Why a whole rewrite of a written chapter is refused for the blocks it would take out; none where each is named in `drops`.
-///
-/// Whoever wrote it may have had its text cut short on the way, by a long result, by a full context or by its own summary, and then takes
-/// out what it never saw. No reading proves otherwise, so what would go is asked of what is written. Not Kotlin's.
-///
-/// # Errors
-///
-/// As [`base_refusal`].
-pub(crate) fn left_out(
-    book: &GuideBook,
-    chapter: Option<&Element>,
-    drops: &[String],
-) -> Result<Option<String>, Failure> {
-    let Some(o) = chapter.and_then(Element::as_object) else { return Ok(None) };
-    let id = primitive(o, "id")?.unwrap_or_default();
-    let title = primitive(o, "title")?.unwrap_or_default();
-    // One written before blocks had ids is given them, as its next write would.
-    let book = book.with_ids();
-    let had = chapter_at(&book, id, title).and_then(|at| book.chapters.get(at)).filter(|c| c.written());
-    // One that does not read is refused for that.
-    let Some((had, now)) = had.zip(chapter_of(chapter, "", "").ok().map(|(c, _)| c)) else { return Ok(None) };
-    let gone: Vec<&Block> =
-        lost(had, &now).into_iter().filter(|b| !drops.iter().any(|d| kotlin::trim(d) == b.id())).collect();
-    if gone.is_empty() {
-        return Ok(None);
-    }
-    let shown = gone.iter().take(LOST_SHOWN).map(|b| {
-        let mut words = guide_book::tree(*b).map(|t| number_texts(Some(&t))).unwrap_or_default();
-        words.retain(|w| *w != b.kind() && *w != b.id());
-        format!("{} ({}: \u{201c}{}\u{201d})", b.id(), b.kind(), one_line::flat(&words.join(" "), 70))
-    });
-    let mut each: Vec<String> = shown.collect();
-    each.extend(gone.iter().skip(LOST_SHOWN).map(|b| b.id()));
-    Ok(Some(format!(
-        "Not kept: this would take {} of the {} blocks out of \"{}\". If your read of it was cut short, read_chapter it again from the start and send them with the rest, each under its id, or use replace_block and add_section. Name in drops the ids of those that are meant to go.\n{}",
-        gone.len(),
-        had.blocks().count(),
-        had.title,
-        list(&each)
-    )))
-}
-
 /// `BookWriter.replaceBlock(book, chapterId, blockId, with, ctx)`: one block replaced, checked as a chapter write is.
 pub(crate) fn replace_block(
     book: &GuideBook,
@@ -815,7 +733,6 @@ pub(crate) fn replace_block(
     let Some(next) = next else { return refused(book, words) };
     let mut problems = version_guard(&next, ctx);
     problems.extend(check(&next, ctx, Some(c)));
-    last(&mut problems, || ruled(&next, ctx, Some(c)));
     if !problems.is_empty() {
         return refused(book, format!("Not kept \u{2014} fix these and replace it again:\n{}", list(&problems)));
     }
@@ -942,7 +859,6 @@ pub(crate) fn add_section(
     problems.extend(twice(repeated(&next, Some(c))));
     let lost = dangling(book, &next)?.into_iter().filter(|d| !had_dangling.contains(d)).collect();
     problems.extend(nothing(lost));
-    last(&mut problems, || ruled(&next, ctx, Some(c)));
     if !problems.is_empty() {
         return Ok(refused(book, format!("Not kept \u{2014} fix these and add it again:\n{}", list(&problems))));
     }

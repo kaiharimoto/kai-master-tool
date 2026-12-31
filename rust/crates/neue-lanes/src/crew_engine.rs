@@ -445,9 +445,6 @@ impl Host<'_> {
                 let got = self.engine.inbox(str_of(&step[1]));
                 self.say(ROOT, &lines(&got));
             }
-            "unread-from" => {
-                self.say(ROOT, &json!(self.engine.unread_from(str_of(&step[1]), str_of(&step[2]))));
-            }
             "unread" => self.say(ROOT, &json!(self.engine.unread(str_of(&step[1])))),
             "resume" => {
                 let task = str_of(&step[1]);

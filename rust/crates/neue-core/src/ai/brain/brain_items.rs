@@ -10,7 +10,6 @@ use crate::ai::evidence::evidence;
 use crate::ai::evidence::ledger::{Proven, Status};
 use crate::ai::playbook::playbook::{Confidence, Kind, Play, Playbook, line_print};
 use crate::ai::report::session_report;
-use crate::ai::web::one_line;
 use crate::ai::{distinct, fnv, take};
 use crate::kotlin::{self, regex::Regex};
 
@@ -146,7 +145,7 @@ pub fn of(book: &Playbook, known: &Known<'_>) -> Vec<BrainItem> {
             id,
             layer: PLAYBOOK,
             kind: p.kind.word().to_string(),
-            title: one_line::joined(&p.title),
+            title: p.title.clone(),
             cards: p.all_cards(),
             state,
             why,
@@ -193,12 +192,8 @@ fn state_of(p: &Play, id: &str, known: &Known<'_>) -> (BrainState, String) {
             return (BrainState::Stale, "checked on another version of the deck".to_string());
         }
         let measured = is(BrainState::Measured).map(|r| format!("; {}", here(&r.why))).unwrap_or_default();
-        return through_ais(&check.cards).unwrap_or_else(|| {
-            (BrainState::Checked, {
-                let what = if p.kind == Kind::Line { ": its steps and end board checked" } else { ", checked" };
-                format!("{}{what}{measured}", check.tool)
-            })
-        });
+        return through_ais(&check.cards)
+            .unwrap_or_else(|| (BrainState::Checked, format!("{}, checked{measured}", check.tool)));
     }
     if let Some(r) = is(BrainState::Checked) {
         return through_ais(&r.cards).unwrap_or_else(|| (BrainState::Checked, here(&r.why)));

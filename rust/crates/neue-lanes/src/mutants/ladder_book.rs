@@ -131,15 +131,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ladder-book",
         file: WORDS,
-        from: "v.source == search_version::BUILT_IN || v.verdict.as_ref().is_some_and(GateRecord::current)",
+        from: "v.source == search_version::BUILT_IN || v.verdict.is_some()",
         to: "v.source == search_version::BUILT_IN",
         what: "a candidate judged again",
     },
     Mutant {
         lane: "ladder-book",
         file: WORDS,
-        from: "v.source == search_version::BUILT_IN || v.verdict.as_ref().is_some_and(GateRecord::current)",
-        to: "v.verdict.as_ref().is_some_and(GateRecord::current)",
+        from: "v.source == search_version::BUILT_IN || v.verdict.is_some()",
+        to: "v.verdict.is_some()",
         what: "a version built in judged",
     },
     Mutant {

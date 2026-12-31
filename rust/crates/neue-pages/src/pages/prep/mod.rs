@@ -9,7 +9,6 @@ mod ledger;
 mod plan;
 mod practice;
 
-pub use decklist::is_alone as list_is_alone;
 pub(super) use plan::{call_words, cut_words, games_words, next_words};
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
@@ -57,6 +56,8 @@ pub(super) struct Prep {
     on: Option<(Tab, Option<String>, Option<String>)>,
     log: practice::Log,
     drill: drills::Drills,
+    /// Who the next round is against, as it is typed.
+    against: String,
 }
 
 impl Page for Prep {
@@ -180,7 +181,7 @@ impl Page for Prep {
                 || self.log.chose(app, name)
                 || self.drill.chose(app, name)
                 || decklist::chose(app, name)
-                || day::chose(app, name);
+                || day::chose(&mut self.against, app, name);
             if !done {
                 return Outcome::default();
             }
@@ -228,6 +229,7 @@ impl Prep {
         if tab {
             self.log = practice::Log::default();
             self.drill = drills::Drills::default();
+            self.against = String::new();
         }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
@@ -240,13 +242,13 @@ impl Prep {
     /// What the field called `name` says when nothing is being typed in it.
     fn kept(&self, app: &App, name: &str) -> Option<String> {
         let prep = app.held::<Kept>()?;
-        let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| prep.against().to_string()));
+        let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| self.against.clone()));
         log.or_else(|| decklist::kept(prep.doc(), name)).or_else(|| plan::kept(prep.active()?, name))
     }
 
     fn wrote(&mut self, app: &mut App, name: &str, said: &str) {
         if name == day::AGAINST {
-            app.with(|prep: &mut Kept, _| prep.set_against(said));
+            self.against = said.to_string();
         } else if !self.log.wrote(name, said) && !decklist::wrote(app, name, said) {
             plan::wrote(app, name, said);
         }
@@ -498,7 +500,6 @@ impl<'a> Sheet<'a> {
             }));
             let press = Press::labelled(format!("{EVENT}{}", e.id), untitled(&e.name));
             lines.push(Node::row(self.unit(2), Bias::CENTER, row).outside(vec![
-                Modifier::Is(Box::new(Is::a(What::Choice).on(open).called(untitled(&e.name)))),
                 Modifier::FillMaxWidth,
                 Modifier::HeightIn(self.px(tokens().grid.line as f32), neue_kit::layout::INFINITY),
                 Modifier::Press(if open { press } else { press.caption("Open") }),
@@ -527,10 +528,10 @@ impl<'a> Sheet<'a> {
     }
 }
 
-/// Goes to the Siding page on the event's deck, `against` a deck of its field where one is given.
-fn side(app: &mut App, against: Option<&str>) {
+/// Goes to the Siding page on the event's deck.
+fn side(app: &mut App) {
     let Some(id) = app.held::<Kept>().and_then(|prep| prep.active()?.deck_id.clone()) else { return };
-    app.with(|webs: &mut Webs, app| webs.side(app, &id, against));
+    app.with(|webs: &mut Webs, app| webs.side(app, &id, None));
 }
 
 /// A game kept, and the deck's print as it was played.

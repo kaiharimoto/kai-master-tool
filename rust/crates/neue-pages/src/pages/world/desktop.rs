@@ -113,14 +113,10 @@ impl View<'_> {
         let mut parts = vec![Node::stack((Bias::CENTER, Bias::CENTER), vec![picture, mark]).with(width.clone()), name];
         parts.extend(made.filter(|a| desk.is_new(a)).map(|_| self.kit.label("New", false)));
         let caption = if self.finger() || selected { "Open" } else { "Select" };
-        // Its picture has a name of its own, which is not said before it.
-        let new = if made.is_some_and(|a| desk.is_new(a)) { ", new" } else { "" };
-        let press = Press::new(format!("{ICON}{key}")).told(format!("{}{new}", desk.title(key)));
-        let press = press.caption(caption).with_menu().handed();
         Node::column(self.px(6.0), Bias::CENTER, parts).outside(vec![
             width,
             Modifier::Height(self.px(TILE_H as f32)),
-            Modifier::Press(press),
+            Modifier::Press(Press::new(format!("{ICON}{key}")).caption(caption).with_menu().handed()),
             Modifier::Padding(0, self.px(8.0), 0, 0),
         ])
     }

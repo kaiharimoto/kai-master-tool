@@ -14,7 +14,7 @@ use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::apps::ui_node::{CHANGE, PRESS};
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_pilot::AiDoes;
-use neue_core::world::desk::avatar_status::{self, AiNow};
+use neue_core::world::desk::avatar_status;
 use neue_core::world::desk::avatar_target::{Anchor, stand};
 use neue_core::world::desk::browser_tabs::Tab;
 use neue_core::world::desk::desk_model::{DeskOp, Edge};
@@ -148,13 +148,7 @@ pub fn payload(i: usize, names: &[String]) -> String {
             n(4)
         ),
         12 => "out/hands.png".into(),
-        13 => format!(
-            "## Openings\n\nThe deck opens a starter in **63 %** of hands, but only **41 %** of those survive one hand trap.\n\n- [[{}]] \
-             is the best single card: it starts every line.\n- Two copies of [[{other}]] would lift the survival rate by about 4 \
-             points.\n\n| Change | Opens | Survives |\n| --- | ---: | ---: |\n| As is | 63% | 41% |\n| +1 {other} | 66% | 45% |",
-            n(0),
-            other = n(5)
-        ),
+        13 => format!("## Openings\n\n- [[{}]] is the best single card: it starts every line.", n(0)),
         14 => "{}".into(),
         _ => r#"{"type":"bar""#.into(),
     };
@@ -307,34 +301,6 @@ fn open(w: &mut Worlds, app: BuiltInApp) {
     w.desk.apply(&DeskOp::Open { app: app.app(), at, by: YOU.into(), behind: false, size: None });
 }
 
-/// The window that Ai's `status` is said beside, opened: the Library it reads, or its Thoughts, where it waits on the person.
-fn opened_for(framed: &mut Framed, status: Option<&str>) {
-    if status == Some("reading") {
-        framed.app.with(|w: &mut Worlds, app| {
-            let library = BuiltInApp::Library.app();
-            w.arrive_now(app, &library, &AiDoes::Read(library.clone(), "Pond guide".into()));
-        });
-        until(framed, "the catalogue", |w| w.library.ready);
-        settle(framed);
-    }
-    if status == Some("waiting") {
-        framed.app.with(|w: &mut Worlds, app| {
-            w.desk.open(&BuiltInApp::Thoughts.app());
-            place(w, BuiltInApp::Thoughts, (0.62, 0.04, 0.34, 0.8));
-            w.waiting(app);
-        });
-        settle(framed);
-    }
-}
-
-/// The ring round Ai's face as far into its breath as the studio had it, its first tick the beginning.
-fn breathed(framed: &mut Framed) {
-    for at in (0..=700).step_by(100) {
-        settle(framed);
-        framed.dispatch_at(Input::Tick, 1_000 + at);
-    }
-}
-
 impl Shot {
     /// `studioWorld`, before the page is turned to.
     pub(super) fn world_seeded(&self, app: &mut App) {
@@ -343,10 +309,10 @@ impl Shot {
         if self.arg("page") == Some("world") {
             app.update_settings(|s| s.ai.enabled = false);
         }
-        if self.arg("world-app") == Some("library") || self.arg("world-status") == Some("reading") {
+        if self.arg("world-app") == Some("library") {
             // The studio's deck is saved, and its id is another each time: the one it had in this picture.
             let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
-            let said = std::fs::read_to_string(super::answers::kept(&file)).unwrap_or_default();
+            let said = std::fs::read_to_string(file).unwrap_or_default();
             let path = said.split_once("ai/").map_or("", |(_, rest)| rest.split('.').next().unwrap_or(""));
             let id = path.rsplit_once('/').map_or("", |(_, id)| id);
             app.builder.deck_id =
@@ -711,7 +677,13 @@ impl Shot {
         settle(framed);
         let t: f64 = self.arg("world-avatar-t").map_or(0.3, |t| t.parse().expect("a share"));
         let (posed, status) = (self.arg("world-avatar"), self.arg("world-status"));
-        opened_for(framed, status);
+        if status == Some("reading") {
+            framed.app.with(|w: &mut Worlds, app| {
+                let library = BuiltInApp::Library.app();
+                w.arrive_now(app, &library, &AiDoes::Read(library.clone(), "Pond guide".into()));
+            });
+            settle(framed);
+        }
         // On a phone nothing of the Terminal is in sight, and the studio stands Ai where its typing had got to.
         let caret =
             (self.arg("form") == Some("phone")).then(|| self.face()).flatten().map(|[left, top, right, bottom]| {
@@ -760,25 +732,9 @@ impl Shot {
                     let reads = does(AiDoes::Read(BuiltInApp::Library.app(), "Pond guide".into()));
                     w.desk.avatar.freeze(body, body, 1.0, ("Reading Pond guide", Some("library")), reads);
                 }
-                (_, Some("thinking")) => {
-                    let title = at(w, BuiltInApp::Editor, Anchor::Title).unwrap_or(icon);
-                    w.talk.now = AiNow { running: true, ..AiNow::default() };
-                    w.desk.avatar.freeze(title, title, 1.0, editor, writing);
-                }
-                (_, Some("waiting")) => {
-                    let thoughts = BuiltInApp::Thoughts;
-                    let asks =
-                        at(w, thoughts, Anchor::Composer).or_else(|| at(w, thoughts, Anchor::Title)).unwrap_or(icon);
-                    w.talk.now = AiNow { running: true, asking: true, ..AiNow::default() };
-                    let says = ("Waiting on you", Some("thoughts"));
-                    w.desk.avatar.freeze(asks, asks, 1.0, says, Some(avatar_status::waiting()));
-                }
                 _ => {}
             }
         });
-        if status == Some("waiting") {
-            breathed(framed);
-        }
     }
 
     /// How many letters of its file Ai had typed when the studio's picture was made; all of them before it is made.
@@ -799,7 +755,7 @@ impl Shot {
     }
 
     /// Where the Browser says when something was, or how long it took, which is another each time, with room for a longer one;
-    /// and the body of a page whose words are not set here as they are there.
+    /// and the body of a page whose words, cards or line of play are set as an answer of Ai's is (R7.8b).
     pub(super) fn pages(&self) -> Vec<[i32; 4]> {
         if self.arg("world-app") != Some("browser") || self.studio(&self.name).is_none() {
             return Vec::new();
@@ -841,17 +797,10 @@ impl Shot {
             "page-run" => vec![[118, 216, 194, 240]],
             // A card's picture made smaller, a pixel of its edge the other way: judged with its board alone.
             "board-5" | "board-5-dark" => vec![[150, 690, 210, 764]],
-            // The same of one card each.
-            "board-10" => vec![[186, 440, 258, 548]],
-            "board-11" => vec![[94, 588, 144, 640]],
-            "board-12" => vec![[69, 440, 109, 479]],
-            // Kotlin has a small picture of the card before its name in the World's words, and this app has none yet: the two lines
-            // that name one.
-            "board-14" => vec![[34, 334, 562, 382]],
             _ => Vec::new(),
         });
         // The words on the picture a script saved are Java's own font's: judged with its board alone.
-        if let Some("b13" | "b16" | "files/out/hands.png") = self.arg("world-page") {
+        if let Some("b10" | "b11" | "b12" | "b13" | "b14" | "b16" | "files/out/hands.png") = self.arg("world-page") {
             let foot = (if self.arg("form") == Some("phone") { 104.0 } else { 44.0 }) * self.number("density", 1.0);
             let top = aside.iter().filter(|a| a[1] < height / 3).map(|a| a[3]).max().unwrap_or(height / 5 + 20);
             aside.push([0, top, width, height - foot as i32]);

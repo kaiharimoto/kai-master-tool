@@ -473,12 +473,9 @@ pub fn text(card: &Card, qas: &[Qa], total: usize, name: Naming<'_>, with: Optio
     kotlin::trim_end(&out).to_string()
 }
 
-/// Said where a card has none.
-pub(crate) const NO_NOTES: &str = "FAQ notes: none.";
-
 fn faq(card: &Card, name: Naming<'_>, out: &mut String) {
     if card.sections.is_empty() {
-        *out += &format!("{NO_NOTES}\n");
+        *out += "FAQ notes: none.\n";
         return;
     }
     let updated = card.faq_date.as_ref().map(|d| format!("Konami's FAQ updated {d}"));

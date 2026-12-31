@@ -21,7 +21,7 @@ pub const MIN_LENGTH: usize = 8;
 pub const NOT_LET_IN: u16 = 1008;
 /// `LoungeAuth.ASKED_AGAIN`: what a page says as it asks for a passcode that was given before.
 pub const ASKED_AGAIN: &str =
-    "The host's computer asks for the passcode again. If it does not fit, ask the host for the new one.";
+    "kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.";
 const PREFIX: &str = "pbkdf2-sha256";
 /// `HASH_BYTES`: a hash as it is kept; a shorter one is damaged, and one of none would let every passcode in (B100).
 const HASH_BYTES: usize = 32;
@@ -37,8 +37,7 @@ pub const ASKS: &str = "asks";
 
 /// `LoungeAuth.RELOAD`: what a page that does not, which is one of before, is told as it is turned away: all it can do is be
 /// fetched anew.
-pub const RELOAD: &str =
-    "The host's computer does not know this page any more. Reload it, and type the passcode again.";
+pub const RELOAD: &str = "kai's computer does not know this page any more. Reload it, and type the passcode again.";
 
 /// `LoungeAuth.asksAgain(close, status)`: whether a page whose socket closed with `close` gives the passcode again, as `/api/me`
 /// answered `status`. Anything else is a line that dropped, and is tried again.
@@ -92,7 +91,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 /// `unhex(s)`: plain hex, two digits a byte; none for anything else.
-pub(super) fn unhex(text: &str) -> Option<Vec<u8>> {
+fn unhex(text: &str) -> Option<Vec<u8>> {
     let digit = |unit: u8| char::from(unit).to_digit(16).and_then(|n| u8::try_from(n).ok());
     let (pairs, []) = text.as_bytes().as_chunks::<2>() else { return None };
     pairs.iter().map(|[a, b]| Some(digit(*a)? << 4 | digit(*b)?)).collect()

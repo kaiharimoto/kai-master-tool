@@ -94,14 +94,12 @@ fn a_schedule_says_where_it_runs_and_waits_for_a_yes_of_the_person_s() {
     };
     assert_eq!(has("confirm"), ["changed"]);
     assert_eq!(has("resume"), ["changed"]);
-    assert_eq!(has("here"), ["far", "nowhere"]);
     assert_eq!(has("pause").len() + has("delete").len(), 7);
     acts.done();
     for (press, does) in [
         ("confirm:changed", "confirm changed"),
         ("resume:changed", "pause changed false"),
         ("pause:far", "pause far true"),
-        ("here:far", "take over far for This computer"),
         ("delete:near", "delete near"),
     ] {
         w.click(&format!("settings:schedule:{press}"));

@@ -12,13 +12,13 @@ use neue_core::world::goals::NO_MAX;
 use neue_core::world::hand_math::{Bound, HandCounter, TooBig};
 
 /// `Need`: at least so many of these cards, any printing of each.
-pub(crate) struct Need<'a> {
+pub(super) struct Need<'a> {
     pub cards: &'a [CardId],
     pub at_least: i32,
 }
 
 /// `Answer`: the odds of five cards and of six, the copies of each need's cards, and those that are in more than one.
-pub(crate) struct Answer {
+pub(super) struct Answer {
     pub first: f64,
     pub second: f64,
     pub copies: Vec<usize>,
@@ -26,7 +26,7 @@ pub(crate) struct Answer {
 }
 
 /// `CardSetOdds.of(main, needs, cards)`.
-pub(crate) fn of(main: &[CardId], needs: &[Need<'_>], cards: &CardIndex) -> Result<Answer, String> {
+pub(super) fn of(main: &[CardId], needs: &[Need<'_>], cards: &CardIndex) -> Result<Answer, String> {
     let by_id = |id: CardId| cards.by_id(id);
     let deck = card_identity::canonicalised(main, by_id);
     let sets: Vec<Vec<CardId>> = needs.iter().map(|n| card_identity::distinct(n.cards, by_id)).collect();

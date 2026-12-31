@@ -16,7 +16,7 @@ use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::start::start_steps::StartStep;
 use neue_pages::art_library::{self, FOLDER, Library, Manners, Told, Ways};
 use neue_pages::builder::{Form, Selection};
-use neue_pages::desk::{Input, Wheel, WheelSystem};
+use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{PageId, Waker};
 use neue_pages::{shot, showcase, start};
@@ -907,74 +907,4 @@ fn the_picture_of_the_deck_waits_for_its_cards_originals_and_no_longer_than_it_s
     });
     assert!(began.elapsed() >= Duration::from_millis(200));
     one.server.shut(false);
-}
-
-/// What a frame costs at 3840 by 2160 with every card drawn from its original, and with none here: a hand over a card, the pool turned,
-/// and the deck made larger and smaller, which draws every card anew.
-/// `cargo test --release -p neue-pages --test art_library -- --ignored --nocapture`.
-#[test]
-#[ignore = "a measurement"]
-fn what_the_originals_cost() {
-    for originals in [false, true] {
-        let mut one = Drawn::over((Form::Desk, (3840, 2160), 2.0), |w, server| {
-            w.hands.app.update_settings(|s| s.foil = "holo".into());
-            let ids: Vec<i32> = w.hands.app.builder.cards.cards().iter().map(|card| card.id.0).collect();
-            let small = skia_safe::images::raster_from_data(
-                &skia_safe::ImageInfo::new_n32_premul((168, 246), None),
-                skia_safe::Data::new_copy(&vec![200; 168 * 246 * 4]),
-                168 * 4,
-            );
-            for id in ids {
-                w.hands.app.faces.put(id, small.clone().expect("a picture"));
-            }
-            server.shut(!originals);
-        });
-        if originals {
-            one.until("the originals are here", |one| one.told().count.complete());
-            for _ in 0..200 {
-                one.settled();
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
-        let mut surface = surfaces::raster_n32_premul((3840, 2160)).expect("a surface");
-        let mut frames = |name: &str, does: &mut dyn FnMut(&mut Window, i32)| {
-            let mut took = Vec::new();
-            let shaded = one.w.hands.app.faces.lights().shaded_anew();
-            for i in 0..40 {
-                one.w.hands.clock += 17;
-                one.w.hands.app.faces.frame();
-                does(&mut one.w, i);
-                one.w.hands.dispatch(Input::Tick);
-                let begun = Instant::now();
-                one.w.hands.app.faces.lights().paints(surface.canvas());
-                one.w.hands.page.paint(surface.canvas());
-                one.w.hands.app.faces.lights().settle();
-                took.push(begun.elapsed().as_secs_f64() * 1_000.0);
-                one.w.hands.app.faces.settle();
-            }
-            took.sort_by(f64::total_cmp);
-            let anew = (one.w.hands.app.faces.lights().shaded_anew() - shaded) / 40;
-            println!(
-                "originals {originals}, {name}: middle {:.1} ms, slowest tenth {:.1}, {anew} cards shaded a frame",
-                took[20], took[36]
-            );
-        };
-        frames("at rest", &mut |_, _| {});
-        let on = |w: &Window, id: &str| w.hands.middle(id);
-        frames("a hand over a card", &mut |w, i| {
-            let (x, y) = on(w, "card:main:5");
-            w.hands.dispatch(Input::Moved(x + (i % 20) as f32 * 4.0, y));
-        });
-        let wheel = |i: i32| {
-            let notches = if i % 8 < 4 { 1.0 } else { -1.0 };
-            Input::Wheel(Wheel { notches, shift: false, system: WheelSystem::Linux, lines: 3.0 })
-        };
-        frames("the deck larger and smaller", &mut |w, i| {
-            w.hands.dispatch(wheel(i));
-        });
-        frames("the pool turned", &mut |w, i| {
-            w.hands.dispatch(Input::Moved(220.0, 1_400.0));
-            w.hands.dispatch(wheel(i));
-        });
-    }
 }

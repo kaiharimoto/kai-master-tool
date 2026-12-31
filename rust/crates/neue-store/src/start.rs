@@ -27,11 +27,8 @@ const LAST: &str = "backups/last-version.txt";
 /// The versions of this app that have opened the folder, a line each. Where [`LAST`] names another, the Kotlin app was here since.
 const TAKEN_BY: &str = "backups/taken-by.txt";
 
-/// The kept copy the next start puts back; under it [`BEGUN`], and a line for each start that was stopped in the middle.
+/// The kept copy the next start puts back.
 const ASKED: &str = "backups/put-back.txt";
-
-/// What [`ASKED`] says from before the first thing is changed: whatever stops a start after that, everything is not as it was (B1476).
-const BEGUN: &str = "begun";
 
 /// The version whose database was away at a start ([`Began::Gone`]). While this is here, a database that is not of our own making is
 /// that one come back, whatever [`LAST`] says by then.
@@ -183,20 +180,8 @@ pub fn begin_watched(root: &DataRoot, version: &str, watch: &Watch) -> Result<Be
         && ours(root)
     {
         let (folder, library) = places(root)?;
-        let (tried, begun) = asked.fold((0, false), |(n, _), line| (n + usize::from(line != BEGUN), true));
-        let begins = || {
-            if begun {
-                return Ok(());
-            }
-            root.write(ASKED, format!("{asking}\n{BEGUN}").as_bytes()).map_err(refused)?;
-            moment();
-            Ok(())
-        };
-        let mut done = adopt::put_back_held(Home { folder: &folder, library: &library }, place, watch, begins);
-        // As it was is half put back, where an earlier start was cut off in the middle.
-        if begun {
-            done = done.map_err(Stops::halfway);
-        }
+        let tried = asked.count();
+        let done = adopt::put_back_held(Home { folder: &folder, library: &library }, place, watch);
         // Stopped by the person, it is still asked for.
         if matches!(done, Err(Stops::Asked)) {
             return Err(Stops::Asked);
@@ -204,8 +189,7 @@ pub fn begin_watched(root: &DataRoot, version: &str, watch: &Watch) -> Result<Be
         if let Err(why @ Stops::Midway(_)) = &done
             && tried + 1 < TRIES
         {
-            let begun = if begun { asking } else { format!("{asking}\n{BEGUN}") };
-            root.write(ASKED, format!("{begun}\ntried").as_bytes()).map_err(refused)?;
+            root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
             moment();
             return Err(why.clone());
         }

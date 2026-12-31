@@ -18,8 +18,7 @@ use neue_core::stored::generated::MaterialSettings;
 use neue_kit::grounds::{self, Tile};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Placed, Rect};
-use neue_kit::part::Stands;
-use skia_safe::{AlphaType, Bitmap, Canvas, ColorType, IRect, ImageInfo};
+use skia_safe::{AlphaType, Bitmap, Canvas, ColorType, ImageInfo};
 
 use crate::shell::Waker;
 use crate::work::{Came, Work};
@@ -37,15 +36,6 @@ pub struct WindowGround {
     /// What wakes the window, where the steps are taken on a thread of their own; and that thread, once it was begun.
     waker: Option<Waker>,
     thread: Option<Thread>,
-    /// The page as it was last painted; none while that is not known.
-    painted: Option<Painted>,
-}
-
-/// A page as it was painted: where all of it stood, and on which picture of Material's.
-struct Painted {
-    stands: Stands,
-    tile: Option<u32>,
-    size: (i32, i32),
 }
 
 /// The thread the steps are taken on: what it is sent, and what comes back.
@@ -133,73 +123,6 @@ impl WindowGround {
         size: (i32, i32),
         placed: &mut Placed,
     ) {
-        self.painted = None;
-        self.stands(kit, settings, size, placed);
-        let tile = self.material.as_ref().and_then(|made| made.picture.as_ref());
-        grounds::page(canvas, kit.colors.paper, tile);
-        placed.paint_on(canvas, tile);
-    }
-
-    /// Where the window, drawn as [`Self::paint`] would draw it now, is another than it was last painted, and what it is now kept for
-    /// the next time that is asked; none where all of it may be. `was` is the page that was painted then, `placed` itself where it is
-    /// that; none where it is not known.
-    pub fn changed(
-        &mut self,
-        kit: &Kit,
-        settings: Option<&MaterialSettings>,
-        size: (i32, i32),
-        (placed, was): (&Placed, Option<&Placed>),
-    ) -> Option<Vec<IRect>> {
-        self.stands(kit, settings, size, placed);
-        let tile = self.material.as_ref().and_then(|made| made.picture.as_ref());
-        let before = self.painted.take();
-        let stands = placed.stands_drawn(size, tile)?;
-        let now = Painted { stands, tile: tile.map(|tile| tile.image.unique_id()), size };
-        let boxes = before.filter(|before| before.tile == now.tile && before.size == now.size).zip(was).and_then(
-            |(before, was)| {
-                if std::ptr::eq(was, placed) {
-                    now.stands.changed(&before.stands)
-                } else {
-                    Some(now.stands.changed_from(placed, (was, &before.stands)))
-                }
-            },
-        );
-        self.painted = Some(now);
-        boxes
-    }
-
-    /// Whether the page that was last asked how it stands could say.
-    pub fn is_told(&self) -> bool {
-        self.painted.is_some()
-    }
-
-    /// `boxes` of the window drawn, and whatever else that takes outside them, as [`Self::changed`] just found it to stand. Whether it
-    /// did: nothing is drawn where that is not known.
-    pub fn paint_in(&mut self, canvas: &Canvas, kit: &Kit, placed: &mut Placed, boxes: &[IRect]) -> bool {
-        let Some(painted) = &self.painted else { return false };
-        let tile = self.material.as_ref().and_then(|made| made.picture.as_ref());
-        for one in boxes {
-            let saved = canvas.save();
-            canvas.clip_rect(skia_safe::Rect::from(*one), None, false);
-            grounds::page(canvas, kit.colors.paper, tile);
-            canvas.restore_to_count(saved);
-        }
-        placed.paint_in(canvas, tile, (&painted.stands, boxes));
-        true
-    }
-
-    /// All of the window drawn, as [`Self::changed`] just found it to stand.
-    pub fn paint_again(&mut self, canvas: &Canvas, kit: &Kit, placed: &mut Placed) {
-        let tile = self.material.as_ref().and_then(|made| made.picture.as_ref());
-        grounds::page(canvas, kit.colors.paper, tile);
-        match &self.painted {
-            Some(painted) => placed.paint_as(canvas, tile, &painted.stands),
-            None => placed.paint_on(canvas, tile),
-        }
-    }
-
-    /// What the window is drawn on made ready: Material's by its `settings`, or none.
-    fn stands(&mut self, kit: &Kit, settings: Option<&MaterialSettings>, size: (i32, i32), placed: &Placed) {
         let window = Window::of(size.0, size.1, f64::from(kit.density));
         let was = self.material.take();
         self.material = settings.map(|settings| match was {
@@ -210,9 +133,9 @@ impl WindowGround {
                 Material::new(window, settings.clone())
             }
         });
-        if let Some(made) = &mut self.material {
-            made.held(placed.stands(), kit.density);
-        }
+        let tile = self.material.as_mut().and_then(|made| made.held(placed.stands(), kit.density));
+        grounds::page(canvas, kit.colors.paper, tile);
+        placed.paint_on(canvas, tile);
     }
 
     /// The pointer is at `at` in the window, in pixels, or has left it, at `wall` nanoseconds: the ground parts for it, its wake
@@ -401,7 +324,7 @@ impl Material {
 
     /// Its picture with `held` rects and a veil over it or none, drawn again at the same moment only when either changed; one
     /// that is being stepped has them in its next.
-    fn held(&mut self, (held, veiled): (Vec<Rect>, bool), density: f32) {
+    fn held(&mut self, (held, veiled): (Vec<Rect>, bool), density: f32) -> Option<&Tile> {
         let dp = |pixels: i32| f64::from(pixels) / self.window.k;
         let holds = held.into_iter().take(HELD);
         let holds = holds.map(|r| Hold { x: dp(r.x), y: dp(r.y), w: dp(r.width), h: dp(r.height) });
@@ -410,6 +333,7 @@ impl Material {
         if self.picture.is_none() || self.standing != self.drawn {
             self.stand();
         }
+        self.picture.as_ref()
     }
 
     /// Its picture made again where it stands. Whether it could be.

@@ -62,12 +62,6 @@ pub struct Fonts {
     widened: bool,
 }
 
-impl PartialEq for Fonts {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.kept, &other.kept) && self.widened == other.widened
-    }
-}
-
 struct Kept {
     files: FontMgr,
     faces: BTreeMap<&'static str, Typeface>,

@@ -102,16 +102,14 @@ fn unreached(error: &str, address: &str) -> String {
         "could not resolve",
     ]) {
         format!(
-            "{address} does not resolve yet. Check that its domain's nameservers are Cloudflare's (it can take a few hours) and that the tunnel has a published application route for it (the tunnel's Routes tab)."
+            "{address} does not resolve yet. Check that labrynth.info's nameservers are Cloudflare's (it can take a few hours) and that the tunnel has a published application route for it (the tunnel's Routes tab)."
         )
     } else if says(&["certificate", "ssl", "tls", "handshake"]) {
         format!(
             "{address} has no certificate yet. Cloudflare issues one a few minutes after the hostname is added: try again shortly."
         )
     } else if says(&["timed out", "timeout"]) {
-        format!(
-            "Nothing answered at {address} in time. Is the tunnel connected (Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting)?"
-        )
+        format!("Nothing answered at {address} in time. Is the tunnel connected (Settings \u{203a} The Lounge)?")
     } else if says(&["refused", "connect"]) {
         format!(
             "{address} refused the connection. Check the address is the one the tunnel's published application route names."

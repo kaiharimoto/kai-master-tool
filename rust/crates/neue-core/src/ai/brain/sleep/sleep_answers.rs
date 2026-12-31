@@ -9,7 +9,6 @@ use crate::ai::chat::Usage;
 use crate::ai::playbook::playbook::{Kind, Play};
 use crate::ai::playbook::playbook_search;
 use crate::ai::providers::prices::{self, Price};
-use crate::ai::web::one_line;
 use crate::ai::{count, take};
 use crate::kotlin;
 use crate::kotlinx_class;
@@ -120,11 +119,10 @@ pub fn key(index: i32, side: &str, k: i32) -> String {
 
 /// The one question an entry gives, when it gives one.
 fn question(p: &Play) -> Option<Question> {
-    let title = one_line::joined(&p.title);
     let (kind, text, answers) = match p.kind {
         Kind::Line if !p.needs.is_empty() => (
             "needs",
-            format!("Which cards must the hand hold to start the line “{title}”? Name them all, separated by “;”."),
+            format!("Which cards must the hand hold to start the line “{}”? Name them all, separated by “;”.", p.title),
             p.needs.clone(),
         ),
         Kind::Decision if !kotlin::is_blank(&p.situation) => {
@@ -133,11 +131,11 @@ fn question(p: &Play) -> Option<Question> {
             ("choice", format!("When “{}”, which card does the playbook choose?", p.situation), vec![card])
         }
         Kind::Matchup if !kotlin::is_blank(&p.against) => {
-            ("against", format!("Which deck is the matchup entry “{title}” about?"), vec![p.against.clone()])
+            ("against", format!("Which deck is the matchup entry “{}” about?", p.title), vec![p.against.clone()])
         }
         Kind::Ruling if !p.sources.is_empty() => (
             "source",
-            format!("Where was the ruling “{title}” learned?"),
+            format!("Where was the ruling “{}” learned?", p.title),
             p.sources.iter().map(|s| s.ref_.clone()).collect(),
         ),
         _ => return None,
@@ -209,7 +207,7 @@ pub fn core(view: &BrainView, budget: usize) -> String {
     so_far = add(&mut out, "\nThe playbook's entries in view:\n");
     for p in view.book.entries.iter().filter(|p| !view.marks.cold.0.contains(&item(p))) {
         if so_far < budget {
-            so_far = add(&mut out, &format!("- {}\n", one_line::joined(&p.title)));
+            so_far = add(&mut out, &format!("- {}\n", p.title));
         }
     }
     out

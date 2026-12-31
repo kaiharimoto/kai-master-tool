@@ -4,7 +4,6 @@
 //! The ladder and what Ai proposes for it are [`super::ladder`]'s. Not here: simulated matches (`match_request`,
 //! `match_results`), which are the Mapper's page's. Each says so.
 
-use neue_core::ai::web::one_line;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::task::Poll;
@@ -443,7 +442,7 @@ fn opponent(app: &mut App, i: &Object) -> Said {
     }
     let library = app.library.as_deref().and_then(|l| neue_store::decks::all(l).ok()).unwrap_or_default();
     let listed = || {
-        let one = |d: &neue_store::decks::StoredDeck| format!("{} ({})", d.entry.named(), d.entry.id);
+        let one = |d: &neue_store::decks::StoredDeck| format!("{} ({})", d.entry.name, d.entry.id);
         format!(" The library: {}", library.iter().map(one).collect::<Vec<_>>().join("; "))
     };
     let id = match (trimmed(i, "deck_id"), trimmed(i, "name")) {
@@ -451,7 +450,7 @@ fn opponent(app: &mut App, i: &Object) -> Said {
         (None, Some(name)) => {
             let n = playbook_search::norm(name);
             let named = |same: &dyn Fn(&str) -> bool| -> Vec<&str> {
-                let all = library.iter().filter(|d| same(&playbook_search::norm(&d.entry.named())));
+                let all = library.iter().filter(|d| same(&playbook_search::norm(&d.entry.name)));
                 all.map(|d| d.entry.id.as_str()).collect()
             };
             let mut hits = named(&|of| of == n);
@@ -470,7 +469,7 @@ fn opponent(app: &mut App, i: &Object) -> Said {
         return fail(format!("No deck {id}.{}", listed()));
     };
     let main: Vec<i32> = deck.entry.deck.main.iter().map(|c| c.0).collect();
-    let name = deck.entry.named();
+    let name = deck.entry.name;
     if main.is_empty() {
         return fail(format!("\u{201c}{name}\u{201d} has no Main Deck."));
     }
@@ -726,9 +725,9 @@ fn deal(app: &mut App, i: &Object, ai: &str) -> Said {
     type Dealt = (Option<String>, String, Deck);
     let deck = |app: &App, id: Option<&str>| -> Result<Dealt, Why> {
         let b = &app.builder;
-        let Some(id) = id else { return Ok((b.deck_id.clone(), b.named(), b.deck.clone())) };
+        let Some(id) = id else { return Ok((b.deck_id.clone(), b.name.clone(), b.deck.clone())) };
         match stored(app, id).map_err(Why::Threw)? {
-            Some(d) => Ok((Some(d.entry.id.clone()), d.entry.named(), d.entry.deck)),
+            Some(d) => Ok((Some(d.entry.id), d.entry.name, d.entry.deck)),
             None => fail(format!("No deck {id}.")),
         }
     };
@@ -1116,11 +1115,7 @@ fn line_of(app: &App, r: &DuelResult, ai: &str) -> String {
             || player(k),
             |s| {
                 let name = if kotlin::is_blank(&s.name) { player(k) } else { s.name.clone() };
-                let deck = if kotlin::is_blank(&s.deck_name) {
-                    String::new()
-                } else {
-                    format!(", {}", one_line::joined(&s.deck_name))
-                };
+                let deck = if kotlin::is_blank(&s.deck_name) { String::new() } else { format!(", {}", s.deck_name) };
                 format!("{name} ({}{deck})", s.player)
             },
         )

@@ -9,7 +9,7 @@ use std::thread;
 
 use neue_core::duel::lounge::lounge_probe::{self, Asked, Came, Verdict};
 use neue_net::knock::knock;
-use neue_net::lounge_door::{self as door, Art, Behind};
+use neue_net::lounge_door::{self as door, Behind};
 use neue_net::ws::Says;
 
 struct Nobody;
@@ -24,8 +24,8 @@ impl Behind for Nobody {
     fn cards(&self) -> (u64, Arc<Vec<u8>>) {
         (0, Arc::default())
     }
-    fn art(&self, _: bool, _: i32) -> Art {
-        Art::None
+    fn art(&self, _: bool, _: i32) -> Option<Vec<u8>> {
+        None
     }
     fn opened(&self, _: u64, _: Says) {}
     fn heard(&self, _: u64, _: String) {}

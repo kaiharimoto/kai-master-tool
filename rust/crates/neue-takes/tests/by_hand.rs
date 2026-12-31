@@ -17,18 +17,15 @@ fn here() -> &'static str {
 #[cfg(unix)]
 struct Took {
     kept: usize,
-    /// How far each picture kept is from the one before it, in ms, the furthest first.
-    apart: Vec<i64>,
     /// When each picture reached the take, on its clock, in ms.
     came: Vec<i64>,
     /// The longest a sleep of a thirtieth of a second took meanwhile, in ms: the made-up camera keeps its pace by such sleeps.
     slept: u128,
 }
 
-/// Where a camera stands in as a script in `FFmpeg`'s place, which Windows has no way to start: three seconds of `eye`,
-/// and where it `stands`, the program held still for four tenths of a second in the middle of them.
+/// Where a camera stands in as a script in `FFmpeg`'s place, which Windows has no way to start: three seconds of `eye`.
 #[cfg(unix)]
-fn three_seconds_of(eye: &str, stands: bool) -> Took {
+fn three_seconds_of(eye: &str) -> Took {
     use std::os::unix::fs::PermissionsExt;
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
@@ -42,8 +39,7 @@ fn three_seconds_of(eye: &str, stands: bool) -> Took {
     let lines = format!(
         "#!/bin/bash\nall=(); while [ $# -gt 0 ]; do case \"$1\" in video4linux2) all+=(lavfi);; /dev/video0) \
          all+=({eye});; -video_size|-framerate) shift;; *) all+=(\"$1\");; esac; shift; done\n\
-         echo $$ > \"{}/number\"; exec \"{}\" \"${{all[@]}}\"\n",
-        dir.path().display(),
+         exec \"{}\" \"${{all[@]}}\"\n",
         real.display()
     );
     let path = dir.path().join("ffmpeg");
@@ -70,15 +66,6 @@ fn three_seconds_of(eye: &str, stands: bool) -> Took {
     let shown = || camera.picture().map_or(0, |picture| picture.number);
     let before = shown();
     let mut slept = 0;
-    if stands {
-        std::thread::sleep(Duration::from_secs(1));
-        let number = std::fs::read_to_string(dir.path().join("number")).expect("it said its number");
-        for signal in ["-STOP", "-CONT"] {
-            let sent = std::process::Command::new("kill").args([signal, neue_core::kotlin::trim(&number)]).status();
-            assert!(sent.expect("sent").success());
-            std::thread::sleep(Duration::from_millis(400));
-        }
-    }
     while began.elapsed() < Duration::from_secs(3) {
         let lay = Instant::now();
         std::thread::sleep(Duration::from_millis(33));
@@ -93,9 +80,7 @@ fn three_seconds_of(eye: &str, stands: bool) -> Took {
     assert!(first.starts_with(&[0xFF, 0xD8]) && first.ends_with(&[0xFF, 0xD9]), "a whole JPEG");
     let came = came.lock().expect("whole").clone();
     assert!(came.len() as u64 + 1 >= gave, "{gave} were shown, and the take was asked about {} alone", came.len());
-    let mut apart: Vec<i64> = reader.entries().windows(2).map(|two| two[1].at - two[0].at).collect();
-    apart.sort_unstable_by_key(|ms| std::cmp::Reverse(*ms));
-    Took { kept: reader.entries().len(), apart, came, slept }
+    Took { kept: reader.entries().len(), came, slept }
 }
 
 /// How many of the pictures that came at these moments a take has a place for: each stands in the thirtieth of a second it came in,
@@ -110,8 +95,7 @@ fn places(came: &[i64]) -> usize {
     came.iter().copied().filter(has_one).count()
 }
 
-/// Every picture that has a place is kept, each time, whatever the machine does: where some came at once, more than that, for each has
-/// its own time. And where the machine stands still in no more than
+/// Every picture that has a place is kept, each time, whatever the machine does. And where the machine stands still in no more than
 /// half of the tries, they come thirty a second and are kept so.
 #[cfg(unix)]
 #[test]
@@ -122,11 +106,11 @@ fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
     for eye in ["testsrc=size=1280x720:rate=30,realtime", "testsrc=size=1280x720:rate=15,realtime,fps=30"] {
         let (began, mut tries, mut stood) = (Instant::now(), 0, 0);
         loop {
-            let Took { kept, came, slept, .. } = three_seconds_of(eye, false);
+            let Took { kept, came, slept } = three_seconds_of(eye);
             let said = format!("{kept} kept of the {} that {eye} gave in three seconds", came.len());
             let said = format!("{said}; the longest sleep of 33 ms took {slept}");
             println!("{said}");
-            assert!((places(&came) - 2..=came.len()).contains(&kept), "{said}; they came at {came:?}");
+            assert_eq!(kept, places(&came), "{said}; they came at {came:?}");
             if (80..=92).contains(&kept) {
                 break;
             }
@@ -140,23 +124,6 @@ fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
             }
         }
     }
-}
-
-/// A camera whose machine stood still gives what it took meanwhile at once. Each goes where it was taken, and none is missing (LATER 72).
-#[cfg(unix)]
-#[test]
-#[ignore = "it needs FFmpeg beside it"]
-fn a_camera_held_up_loses_none_of_its_pictures() {
-    let Took { kept, apart, came, slept } = three_seconds_of("testsrc=size=1280x720:rate=30,realtime", true);
-    let gaps = came.windows(2).map(|two| two[1] - two[0]).max().unwrap_or(0);
-    println!(
-        "{kept} kept of the {} that came, the furthest apart {:?}; the longest wait for one was {gaps}, of a sleep {slept}",
-        came.len(),
-        &apart[..5]
-    );
-    assert!(gaps >= 350, "it was not held up: {came:?}");
-    // The machine itself may stand still beside it: then its own test above says so.
-    assert!(slept >= 100 || kept + 2 >= came.len() && apart[0] <= 70, "{apart:?}; they came at {came:?}");
 }
 
 fn real() -> Program {

@@ -4,19 +4,18 @@
 //! plan's app through a tool server of its own that serves nothing. The paired reading decides what is said of it.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use crate::awake::Limit;
+use crate::awake::{Limit, of_minutes};
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::blind_work;
-use neue_core::ai::brain::sleep::sleep::{DEEP, PROPOSED, STANDARD, SleepRecord};
+use neue_core::ai::brain::sleep::sleep::{DEEP, PROPOSED, SleepRecord};
 use neue_core::ai::brain::sleep::sleep_answers::{self, AFTER, ASKS, Asked, BEFORE, Question};
-use neue_core::ai::brain::sleep::sleep_half::{self, Half, Told};
 use neue_core::ai::brain::sleep::sleep_ops;
 use neue_core::ai::chat::{MODE_SLEEP, ToolResult, ToolUse, Usage};
 use neue_core::ai::providers::prices;
 use neue_core::stored::generated::SleepProfile;
-use neue_core::sync::sha256;
 use neue_net::live::Stop;
 
 use super::sweep::Terms;
@@ -26,12 +25,8 @@ use crate::asking::{Asking, answer};
 /// Each ask's answer by its key, none when it errored, expired or was not reached; and what it used.
 pub type Answers = BTreeMap<String, (Option<String>, Usage)>;
 
-/// For how many minutes asks that came to nothing are asked again.
-const AGAIN: i32 = 10;
-
-fn new_half(n: i32, terms: &Terms) -> Half {
-    Half { n, on: format!("{} {}", terms.connection.id, terms.connection.model), told: Vec::new() }
-}
+/// How long asks that came to nothing are asked again.
+const AGAIN: Duration = Duration::from_mins(10);
 
 /// No tools: whatever is called.
 #[derive(Clone)]
@@ -63,9 +58,7 @@ impl Sleep {
         let terms = self.terms(minutes, profile, "A Deep sleep")?;
         let _job = self.job(deck, true)?;
         // The profile's cap is the sweep's first; the probes have what is left of it.
-        let cut_off = self.cut_off(deck, &terms);
-        let goes_on = cut_off.is_some();
-        let standard = cut_off.map_or_else(|| self.with_ai_now(deck, &terms, stop), Ok)?;
+        let standard = self.with_ai_now(deck, &terms, stop)?;
         let Probed { asks, questions } = self.probe_asks(&standard)?;
         let batches = self.0.home.batches(&terms.connection, stop);
         let estimate = sleep_answers::estimate(questions.len(), terms.price(), batches.is_some());
@@ -74,7 +67,7 @@ impl Sleep {
         // A batch whose estimate is past what is left is not sent: they are asked one at a time instead, stopping at the cap.
         let left = (profile.dollars > 0.0).then_some(profile.dollars - spent);
         let fits = left.is_none_or(|left| estimate.is_some_and(|e| e <= left));
-        if let Some(batches) = batches.filter(|_| fits && !goes_on) {
+        if let Some(batches) = batches.filter(|_| fits) {
             record.batch = batches.create(&terms.connection.model, sleep_answers::SYSTEM, &asks)?;
             self.keep(&record)?;
             return Ok(record);
@@ -83,8 +76,8 @@ impl Sleep {
         let brief = format!("Sleep {}, Deep: the answer probes asked, before and after", record.n);
         let (of, own) = (record.clone(), terms.clone());
         let work = move |sleep: &Self, stop: &Stop| {
-            let limit = sleep.limit(own.minutes.max(1));
-            let answered = sleep.ask_inline(&own, &asks, &limit, &of, 0.0, stop)?;
+            let limit = Limit::begin(of_minutes(own.minutes.max(1)));
+            let answered = sleep.ask_inline(&own, &asks, &limit, of.spent, stop)?;
             sleep.finish(&of, &answered, false, &own, stop)
         };
         self.as_a_task((deck, record.n), &brief, work, stop)
@@ -119,23 +112,6 @@ impl Sleep {
         self.finish(&record, &got, true, &terms, stop).map(Some)
     }
 
-    /// The deck's newest sleep where it is a Deep one that was cut off while it was asked one at a time: its tidying is done, and what
-    /// was answered is still what would be asked.
-    fn cut_off(&self, deck: &str, terms: &Terms) -> Option<SleepRecord> {
-        let last = self.sleeps(deck).into_iter().next().filter(|r| r.level == STANDARD)?;
-        let half = self.half(&last, terms);
-        let asks = self.probe_asks(&last).ok()?.asks;
-        let stands = half.told.iter().all(|told| asks.iter().any(|ask| half.of(ask).is_some_and(|of| of == told)));
-        (!half.told.is_empty() && stands).then_some(last)
-    }
-
-    /// What the sleep `r` has been answered on `terms`' model; nothing where another was.
-    fn half(&self, r: &SleepRecord, terms: &Terms) -> Half {
-        let none = new_half(r.n, terms);
-        let read = self.0.files.read(&sleep_half::path(&r.deck)).and_then(|text| sleep_half::read(&text));
-        read.filter(|half| (half.n, &half.on) == (none.n, &none.on)).unwrap_or(none)
-    }
-
     /// `probeAsks(deck, r)`: every ask, each side from its own brain; and the questions, frozen.
     fn probe_asks(&self, r: &SleepRecord) -> Result<Probed, String> {
         let sight = self.sight(&r.deck).ok_or(UNREAD)?;
@@ -157,25 +133,19 @@ impl Sleep {
         Ok(Probed { asks, questions })
     }
 
-    /// `askInline(…)`: `r`'s probes one at a time, with no tools; past its `limit` or the cap, not answered. Each answer is kept as it
-    /// comes, and one that was is not asked again. `before` is what was spent on them besides.
+    /// `askInline(…)`: one at a time, with no tools; past its `limit` or the cap, not answered.
     fn ask_inline(
         &self,
         terms: &Terms,
         asks: &[(String, String)],
         limit: &Limit,
-        r: &SleepRecord,
-        before: f64,
+        spent: f64,
         stop: &Stop,
     ) -> Result<Answers, String> {
         let mut model = self.asker(&terms.connection, Vec::new(), &NoTools, stop)?;
         let (mut out, mut total) = (Answers::new(), Usage::default());
-        let (mut half, spent) = (self.half(r, terms), r.spent + before);
-        for ask in asks {
-            let (id, user) = ask;
-            let answered = if let Some(told) = half.of(ask) {
-                (Some(told.said.clone()), told.used.clone())
-            } else if limit.over() || terms.capped(spent, &total) {
+        for (id, user) in asks {
+            let answered = if limit.over() || terms.capped(spent, &total) {
                 (None, Usage::default())
             } else {
                 let system = sleep_answers::SYSTEM;
@@ -188,16 +158,10 @@ impl Sleep {
                     steps: 1,
                     trace: "sleep-probes",
                 };
-                let came = model.ask(of, &mut NoTools).map_err(|Stopped| STOPPED)?;
-                if let Some(said) = &came.said {
-                    let of = sha256::hex(user.as_bytes());
-                    half.told.push(Told { ask: id.clone(), of, said: said.clone(), used: came.used.clone() });
-                    // Not kept, it is asked again if this is cut off, as it always was.
-                    if let Ok(text) = sleep_half::write(&half) {
-                        let _ = self.0.files.write(&sleep_half::path(&r.deck), Some(&text));
-                    }
+                {
+                    let came = model.ask(of, &mut NoTools).map_err(|Stopped| STOPPED)?;
+                    (came.said, came.used)
                 }
-                (came.said, came.used)
             };
             total = total.plus(&answered.1);
             out.insert(id.clone(), answered);
@@ -225,7 +189,7 @@ impl Sleep {
         let again = if missing.is_empty() {
             Answers::new()
         } else {
-            self.ask_inline(terms, &missing, &self.limit(AGAIN), r, first, stop)?
+            self.ask_inline(terms, &missing, &Limit::begin(AGAIN), r.spent + first, stop)?
         };
         let said = |key: &str| {
             let of = |answers: &Answers| answers.get(key).and_then(|(said, _)| said.clone());
@@ -250,8 +214,6 @@ impl Sleep {
             ..r.clone()
         };
         self.keep(&done)?;
-        // Its reading is what they were kept for.
-        let _ = self.0.files.write(&sleep_half::path(&r.deck), None);
         Ok(done)
     }
 
@@ -276,12 +238,7 @@ impl Sleep {
             || format!("about {calls} calls of your plan."),
             |dollars| format!("\u{2248} {} at list prices.", prices::dollars(dollars)),
         );
-        let left = self.terms(0, &self.0.app.prefs().sleep, "A Deep sleep").ok().and_then(|terms| {
-            let kept = self.half(&self.cut_off(deck, &terms)?, &terms).told.len();
-            Some(format!(" The last one was cut off: {kept} of its answers are kept, and only the rest are asked."))
-        });
-        let left = left.unwrap_or_default();
         let batch = if batched { " in a batch at half price (up to a day)" } else { "" };
-        format!("Deep: {questions} questions, {calls} answers{batch}, besides Ai's tidying: {cost}{left}")
+        format!("Deep: {questions} questions, {calls} answers{batch}, besides Ai's tidying: {cost}")
     }
 }

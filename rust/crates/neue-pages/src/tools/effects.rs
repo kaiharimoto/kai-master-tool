@@ -90,11 +90,11 @@ fn deck(app: &App, id: Option<&str>) -> Result<(String, Deck, DeckGroups), Strin
     let b = &app.builder;
     let open = id.is_none_or(|id| kotlin::equals_ignore_case(id, "open") || b.deck_id.as_deref() == Some(id));
     if open {
-        return Ok((b.named(), b.deck.clone(), b.groups.groups.clone()));
+        return Ok((b.name.clone(), b.deck.clone(), b.groups.groups.clone()));
     }
     let id = id.unwrap_or_default();
     let kept = stored(app, id)?.ok_or_else(|| format!("No deck {id}: list_decks names them."))?;
-    Ok((kept.entry.named(), kept.entry.deck, deck_groups_codec::read(kept.extended.as_ref()).groups))
+    Ok((kept.entry.name, kept.entry.deck, deck_groups_codec::read(kept.extended.as_ref()).groups))
 }
 
 fn codes(deck: &Deck) -> Vec<i32> {
@@ -206,7 +206,7 @@ fn of_the_deck(
     match scope.map(kotlin::lowercase).as_deref().unwrap_or("engine") {
         "group" => {
             let Some(g) = named(&groups.groups, &|g| &g.name, asked) else {
-                let names: Vec<String> = groups.ordered().iter().map(|g| g.named()).collect();
+                let names: Vec<&str> = groups.ordered().iter().map(|g| g.name.as_str()).collect();
                 let names = or(names.join(", "), "none");
                 return Err(format!("No group \u{201c}{said}\u{201d} in {deck_name}: its groups are {names}."));
             };
@@ -214,7 +214,7 @@ fn of_the_deck(
                 groups.assignments.iter().filter(|(_, id)| **id == g.id).map(|(c, _)| canon(c.0)).collect();
             // As the deck has them, one that is not in it first.
             of.sort_by_key(|c| in_deck.iter().position(|d| d == c).map_or(0, |at| at + 1));
-            Ok((of, format!("{deck_name}'s {}", g.named())))
+            Ok((of, format!("{deck_name}'s {}", g.name)))
         }
         "combo" => {
             let Some(combo) = named(&combos, &|c| &c.name, asked) else {

@@ -20,7 +20,6 @@ use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::{crew_history, taint};
-use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED, OFF};
 use neue_core::ai::web::untrusted;
 use neue_core::json::{self, Element};
@@ -98,42 +97,6 @@ fn an_agent_reaches_its_own_and_no_other() {
     let proposed = held(&room.desk.proposed);
     assert_eq!((proposed.len(), proposed[0].brief.as_str()), (1, "x"));
     assert_eq!(proposed[0].preset, run_profile::LOOK_ONLY);
-}
-
-/// Claude at the person's desk speaks to a crew at work (improvement 130): led as Claude's, told of with the next answer of whoever
-/// it is for, and read once. It gives nobody leave to do more, and nobody is written to who would not read it.
-#[test]
-fn claude_speaks_to_a_crew_that_works() {
-    let room = Room::new();
-    room.crews.begin("s", &preset(run_profile::LOOK_ONLY)).expect("begun");
-    let hold = Stop::new();
-    let h = hold.clone();
-    room.mind(move |_, _, stop| {
-        while !h.stopped() && !stop.wait(Duration::from_millis(3)) {}
-        vec![answers("Report")]
-    });
-    spawned(&room, "s", r#"{"role":"scout","brief":"one"}"#);
-    assert!(room.crews.claude_says("gone", "t1", "x").is_err_and(|why| why.contains("No crew gone")));
-    assert!(room.crews.claude_says("s", "t9", "x").is_err_and(|why| why.contains("no task t9")));
-    assert_eq!(room.crews.claudes_note("s"), "", "nothing waits");
-    for task in ["t1", ROOT] {
-        room.crews.claude_says("s", task, "The bell first.").expect("said");
-    }
-    assert!(room.crews.claudes_note("s").contains("1 new message: agent_inbox"));
-    let said = untrusted::wrap("Claude, at the person's desk", &operator_words::led("The bell first."));
-    assert_eq!(as_agent(&room, &worker("s", "t1", "chat"), "agent_inbox", "{}").content, said);
-    assert_eq!(room.tool("s", "agent_inbox", "{}").content, said);
-    assert_eq!(room.crews.claudes_note("s"), "", "read once");
-    let (notes, moved) = room.crews.claude_and_moves("s");
-    assert_eq!((notes.len(), moved.len()), (2, 1), "the task that began");
-    // One its root did not read: Claude is told, by code.
-    room.crews.claude_says("s", ROOT, "And the cord.").expect("said");
-    hold.stop();
-    until("it ends", || room.crews.of("s").snapshot().task("t1").is_some_and(|t| t.state.ended()));
-    assert!(room.crews.claude_says("s", "t1", "x").is_err_and(|why| why.contains("has ended")));
-    room.crews.root_done("s", None);
-    let told = held(&room.desk.told).clone();
-    assert!(told.iter().any(|(kind, words, _)| kind == "notice" && words.contains("was not read")), "{told:?}");
 }
 
 /// What an agent may claim is its role's, and the crew's profile's, to say.

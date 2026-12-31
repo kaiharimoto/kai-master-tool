@@ -74,37 +74,3 @@ fn no_crashes_says_so() {
     let desk = FakeDesk::new();
     assert!(ask(&tools(&desk), names::CRASHES, "{}").content.contains("No crashes kept"));
 }
-
-/// Improvement 27: one call says what the entries of a crash have in common.
-#[test]
-fn a_crash_that_came_often_is_said_across_its_entries() {
-    let desk = FakeDesk::new();
-    let id = crash("1.2.18", 0, "often", 1).id;
-    for n in 1..=4_i64 {
-        let page = format!("page {n} {SECRET}");
-        neue_host::crash::write(desk.data(), &CrashEntry { page, ..crash("1.2.18", n * 9_000_000, "often", 1) });
-    }
-    let tools = tools(&desk);
-    assert!(
-        ask(&tools, names::CRASHES, "{}")
-            .content
-            .contains("v1.2.18 \u{d7}4 \u{b7} 4 in 7 h 30 m, about every 2 h 30 m")
-    );
-    let told = ask(&tools, names::CRASHES, &format!(r#"{{"fingerprint":"{id}"}}"#)).content;
-    assert!(told.contains("Kept 4 times: 4 in 7 h 30 m, about every 2 h 30 m."), "{told}");
-    let (first, last) = (told.find("page page 4"), told.find("page page 1"));
-    assert!(first.is_some() && first < last && last < told.find("Trace:"), "{told}");
-    assert!(!told.contains(SECRET));
-}
-
-/// Improvement 24: a digest with a crash in it begins with that.
-#[test]
-fn a_digest_leads_with_the_crashes() {
-    let desk = FakeDesk::new();
-    let place = |digest: &str, of: &str| digest.find(of).unwrap_or_else(|| panic!("no {of}: {digest}"));
-    let digest = ask(&tools(&desk), names::DIGEST, "{}").content;
-    assert!(place(&digest, "Health: no crash") > place(&digest, "Ran: "));
-    neue_host::crash::write(desk.data(), &crash("1.2.18", desk.now() - 60_000, "often", 1));
-    let digest = ask(&tools(&desk), names::DIGEST, "{}").content;
-    assert!(place(&digest, "Health: 1 crash") < place(&digest, "Ran: "));
-}
