@@ -100,6 +100,18 @@ fn opens(w: &mut Window, path: &str) {
     read(w);
 }
 
+/// `words` stand over the file: its versions are read beside it, and what they say of it comes a moment after it.
+fn comes(w: &mut Window, words: &str) {
+    for _ in 0..12_000 {
+        w.settled();
+        if w.mentions(words) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("{words}: {:?}", w.said());
+}
+
 /// The report's fault, and its mending: Ai writes over its own skill twice, and the first text is one press away.
 #[test]
 fn what_ai_writes_over_is_one_press_from_being_back() {
@@ -208,12 +220,12 @@ fn a_skill_in_place_of_the_apps_says_when_a_release_changed_it() {
     put(&w, skill_versions::HERE, &here.write().expect("writes"));
     put(&w, &path, "Ai's way.\n");
     opens(&mut w, &path);
-    assert!(w.mentions(MOVED), "{:?}", w.said());
+    comes(&mut w, MOVED);
     // Ai writing it again does not quiet it.
     creates(&mut w, &own.name, "Ai's longer way.");
     press(&mut w, "ai:memory:close");
     opens(&mut w, &path);
-    assert!(w.mentions(MOVED), "{:?}", w.said());
+    comes(&mut w, MOVED);
     press(&mut w, "ai:versions:both");
     assert!(
         w.says("The app's own") && w.mentions(own.body.lines().next().expect("words").trim_start_matches(['#', ' '])),
@@ -266,7 +278,7 @@ fn a_version_from_elsewhere_is_said_to_be_and_is_seen_first() {
     put(&w, &skill_versions::path(&own.name, &id), &text);
     put(&w, &path, "Their way.\n");
     opens(&mut w, &path);
-    assert!(w.mentions("This came from another device, and stands in the place of the app's own"), "{:?}", w.said());
+    comes(&mut w, "This came from another device, and stands in the place of the app's own");
     press(&mut w, "ai:memory:versions");
     assert!(w.mentions("One more is here and cannot be read"), "{:?}", w.said());
     assert_eq!(w.said().iter().filter(|s| *s == "From another device").count(), 2, "{:?}", w.said());
@@ -295,7 +307,7 @@ fn a_skill_nobody_wrote_down_says_that_it_stands_in_the_apps_place() {
     let mut w = window();
     put(&w, &path, "Their way.\n");
     opens(&mut w, &path);
-    assert!(w.says(WHENCE), "{:?}", w.said());
+    comes(&mut w, WHENCE);
     press(&mut w, "ai:versions:both");
     assert!(w.says("The app's own"), "{:?}", w.said());
     press(&mut w, "ai:memory:read");
