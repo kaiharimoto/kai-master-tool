@@ -17,7 +17,7 @@ const VERSION: i32 = 1;
 /// The folder under `<data>/ai/`.
 pub(crate) const FOLDER: &str = "chapters";
 /// So many versions of a chapter are kept.
-pub const MOST: usize = 5;
+pub(crate) const MOST: usize = 5;
 /// Small mends within so long of the last version kept are one with it: ten of them would push out what is worth keeping.
 const TOGETHER: i64 = 60 * 60 * 1_000;
 
@@ -113,7 +113,7 @@ pub fn remember(past: &ChapterPast, (before, after): (&GuideBook, &GuideBook), b
 
 /// `book` with the chapter `was` in the place of the one there now, or, where it was taken out, behind the others.
 #[must_use]
-pub fn put_back(book: &GuideBook, was: &Was, now: i64) -> GuideBook {
+pub(crate) fn put_back(book: &GuideBook, was: &Was, now: i64) -> GuideBook {
     let mut next = book.clone();
     if let Some(place) = next.chapters.iter_mut().find(|c| c.id == was.chapter) {
         *place = was.text.clone();

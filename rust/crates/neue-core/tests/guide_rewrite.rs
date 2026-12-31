@@ -210,7 +210,7 @@ fn a_share_of_the_web_stands_behind_a_line_that_names_its_deck() {
 mod past_tests {
     use super::{as_read, begun, block, chapter, context, only, words};
     use neue_core::ai::report::book::book_writer::Written;
-    use neue_core::ai::report::book::chapter_past::{self, ChapterPast, MOST};
+    use neue_core::ai::report::book::chapter_past::{self, ChapterPast};
     use neue_core::ai::report::book::guide_book::GuideBook;
     use neue_core::ai::report::book::guide_pages;
     use neue_core::ai::report::book::reader_guide_tool::{self, Proofs};
@@ -298,10 +298,10 @@ mod past_tests {
         past = change(&past, "write_chapter", 31, 5);
         let newest = chapter_past::versions(&past, &id)[0];
         assert!(newest.text.blocks().next().is_some_and(|b| format!("{b:?}").contains(&words(30))));
-        for n in 0..MOST {
+        for n in 0..5 {
             past = change(&past, "write_chapter", 40 + n, 9 * HOUR + i64::try_from(n).expect("small"));
         }
-        assert_eq!(chapter_past::versions(&past, &id).len(), MOST);
+        assert_eq!(chapter_past::versions(&past, &id).len(), 5);
         let same = chapter_past::remember(&past, (&book, &book), "write_chapter", 99 * HOUR);
         assert_eq!(same, past, "what is as it was is no version");
     }
