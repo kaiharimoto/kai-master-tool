@@ -467,6 +467,7 @@ impl Desk {
     /// After the page is laid out again: the card under a pointer that did not move, as Compose's synthetic move
     /// tells the cards after a layout.
     pub fn settle(&mut self, state: &mut BuilderState, view: &View<'_>) -> bool {
+        self.motion.laid_out(&state.lean, state.still || crate::motion::still());
         // The pool's scroll as the grid's measure leaves it: on the first line laid out now, its rows' width as they are.
         let tucked = state.follow_width() | state.dock.follow(view.frame.dock.as_ref()) | follow_deck(state, view);
         if let Some(read) = state.inspected().map(|card| card.id) {

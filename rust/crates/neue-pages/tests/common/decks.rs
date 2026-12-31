@@ -1072,12 +1072,16 @@ pub fn lit(framed: &mut Framed) {
 }
 
 /// The window laid out until nothing of it asks to be laid out again, as its first frames settle it.
+///
+/// The groups' gaps and a card selected are where they were going: the studio let ninety frames go by before a picture.
 pub fn settle(framed: &mut Framed) {
+    neue_pages::motion::stand_still(true);
     for _ in 0..3 {
         let placed = framed.lay_out();
         let drawn = Drawn { placed: &placed, size: framed.size, density: framed.density };
         framed.shell.settle(&mut framed.app, &drawn);
     }
+    neue_pages::motion::stand_still(false);
 }
 
 /// The way to a folder and to nothing else.
