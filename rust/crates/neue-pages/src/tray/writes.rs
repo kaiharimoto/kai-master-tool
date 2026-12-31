@@ -95,6 +95,9 @@ pub(crate) struct Writes {
     seen: Option<u64>,
     /// The writes judged already, each as it was then.
     judged: HashSet<String>,
+    /// The writes judged that found no room in their deck's tray, each as `judged` knows it, with what the app found of it: nothing is judged twice, nor
+    /// followed twice by the engine.
+    crowded: HashMap<String, Vec<String>>,
     /// The lines the engine follows now, for the write whose question waits for it.
     follows: Option<(String, CrewWrite, Work<Vec<String>>)>,
     /// The changes read out, and what each is called, by their questions, for one number of the reviews: they are asked for each time the window is
@@ -123,8 +126,16 @@ pub(crate) fn settle(app: &mut App) -> bool {
     }
     drops(app);
     let waits = engine.outside_waits();
+    if app.held::<Writes>().is_some_and(|had| !had.crowded.is_empty()) {
+        // What was decided meanwhile is asked of nobody.
+        let still: HashSet<String> = waits.iter().flat_map(|(_, all)| all.iter().map(key)).collect();
+        app.with(|writes: &mut Writes, _| writes.crowded.retain(|key, _| still.contains(key)));
+    }
     for (of, w) in waits.iter().flat_map(|(of, all)| all.iter().map(move |w| (of, w))) {
         let known = app.held::<Writes>().is_some_and(|had| had.judged.contains(&key(w)));
+        if known {
+            finds_room(app, of, w);
+        }
         if known || of.starts_with(crate::tools::SWARM) {
             continue;
         }
@@ -399,10 +410,27 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         outside: w.outside.clone(),
         unlike: String::new(),
     };
-    // One that is not held, there being so many already, waits in the crew's review as it does today, and is asked about once there is room.
-    if let Ok((_, Asked::Refused(_))) = super::hold(app, &deck, &ask) {
-        app.with(|writes: &mut Writes, _| writes.judged.remove(&key(w)));
+    // One that is not held waits in the crew's review as it does today. Where that is for want of room it is asked about once there is some, and for
+    // nothing else that stands in its way: that would be there the next time too.
+    if let Ok((was, Asked::Refused(_))) = super::hold(app, &deck, &ask)
+        && !asking::room(&was, true)
+    {
+        app.with(|writes: &mut Writes, _| writes.crowded.insert(key(w), found.to_vec()));
     }
+}
+
+/// `w`, which found no room, asked about with what was found of it then, once its deck's tray has some.
+fn finds_room(app: &mut App, of: &str, w: &CrewWrite) {
+    let none = app.held::<Writes>().is_none_or(|had| had.crowded.is_empty());
+    let key = key(w);
+    if none || app.held::<Writes>().is_none_or(|had| !had.crowded.contains_key(&key)) {
+        return;
+    }
+    if !super::of(app, deck_of(&w.resource)).is_ok_and(|tray| asking::room(&tray, true)) {
+        return;
+    }
+    let found = app.with(|writes: &mut Writes, _| writes.crowded.remove(&key));
+    asks(app, of, w, &found.unwrap_or_default());
 }
 
 /// The lines of `w` given to the engine, off the window's thread. Whether there are any it can be asked of.
