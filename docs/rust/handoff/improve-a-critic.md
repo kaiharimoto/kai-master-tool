@@ -949,5 +949,8 @@ device the devices can end holding different decks. The probes are in `critic-a-
 - Yes, 19:30 UTC: the lead's `01e3ec9af3`. Found beside it: rest_law and settings_places cut a file at its first `#[cfg(test)] mod tests;`, and so never
   read what ships below it (some 2,200 lines in three files). Nothing wrong lies there now. Told to the lead; the mend waits for a number.
 
-Expected: usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
+- B1584, mine, by 20:20 UTC: done as a patch, `critic-a-b1584/laws.patch`, and waits for a reader.
+- Yes: r68a's `a89befdf0f`, `cf61a4e7ec`, `03a254ab9f`. Back once: `df1f0a32ac`.
+
+Expected: r68a's `df1f0a32ac` mended; usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
 B477 is right as built and waits for kai's own yes.

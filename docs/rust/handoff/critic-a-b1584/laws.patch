@@ -4,7 +4,7 @@ Date: Thu, 31 Dec 2026 20:02:32 +0000
 Subject: [PATCH] Read what stands after a file's tests in every law of the
  sources (B1584)
 
-Eighteen tests that read the sources cut a file at its first test's item, and passed over all that is shipped below a
+Fifteen files of tests that read the sources cut a file at its first test's item, and passed over all that is shipped below a
 `mod tests;`. They share one helper now, rust/shipped.rs, which takes out a test's item by itself. Each was seen to fall
 with a fault put after such a line. Found by it: the foil's own two hues, which are its content, were in no list. [skip ci]
 
