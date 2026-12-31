@@ -237,9 +237,15 @@
     in with nobody's yes.
   - `hunt/ai`: B1519 to B1522 and the one told by message (`ffe22c4683`, `1f38cdb813`, `43324943ce`, `c11fb31e51`, kept answers `e4efc5f7e7`), `9b7bf75724`, and
     B1594 for the week (`48f969b091`, a dead address of a server). `hunt/duel`'s `7071d22f32`. r67b-apps' `013ea0a861`, `1ada2b10fd`, `47a61cdce1`.
-- **The crews' engine**, begun: `running.rs`, `asked.rs` and `carry_on.rs` read. One found: a helper or an advisor asked for as a Stop falls is started all
-  the same and works to its end with nobody waiting (B1617, seen by a scratch test). Unread: `hosted.rs`, the rest of `agent.rs`, `outside.rs`,
-  `reviews.rs`, `schedules.rs`, the engine of `neue-core`, and what the tools do with it in `neue-pages`.
-- **Waits for me**: r67c's mends of the card (`5e9b393c6a`), told by message.
+- **The crews' engine**, read (`neue-ai/src/crews`, the engine of `neue-core`, `neue-runs/src/crew_tools.rs`). Three found, each seen by a scratch test
+  and the same in Kotlin by reading, all with hunt/ai:
+  - A helper or an advisor asked for as a Stop falls is started all the same and works to its end with nobody waiting (B1617).
+  - `agent_wait` without ids hands over every report again, oldest first, and the cut at 16,000 letters takes the middle out. Ten scouts in twos with
+    reports of 2,000 letters: two reports were never seen by the one who asked, and 56,909 letters were read for 20,000. `until: any` waits for nothing
+    once any agent has ended.
+  - An agent started after the swarm's run is over, by words written there later, has no budget: $25 on a run of $10.
+- **Late on 31 December**: r67c's `5e9b393c6a` with its mends `d8e23f5d7c`, and `cf9468d0b5`: yes. r64b's tests `64b08cef15` and `034beeab8b`: yes, run
+  here; `279946781d` (the mistakes tool asked of a few tests): yes, by reading.
+- **Next**: the nights, then what runs apart. Nothing waits for me.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
