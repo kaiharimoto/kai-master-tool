@@ -175,7 +175,7 @@ public final class NeueActivity extends GameActivity {
     /** A video in the player the person chooses: where it is. */
     static final int PLAY = 41;
     /** A mouse's pointer over the page: the system's arrow, none, or the app's own picture by {@code give}. */
-    static final int POINTER = 42;
+    static final int POINTER = 43;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
