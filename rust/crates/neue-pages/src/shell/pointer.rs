@@ -230,7 +230,10 @@ impl Shell {
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
         let named = self.hands.named.as_ref().map(|(caption, _)| caption);
-        named.or(self.hands.caption.as_ref()).or(app.desk.caption.as_ref())
+        // The cards' own is of the pointer's last move over them: what a key has opened over them since, or the page it turned to, is what
+        // the pointer is on now (B1636).
+        let cards = app.desk.caption.as_ref().filter(|_| self.on == PageId::Builder && !app.covered());
+        named.or(self.hands.caption.as_ref()).or(cards)
     }
 
     /// Where the pointer is, while it is over the window.
