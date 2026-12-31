@@ -806,6 +806,26 @@ fn what_did_not_come_to_the_phone_is_counted() {
     assert!(says(&window, "72 left"), "{:?}", window.said());
 }
 
+/// How much of it the app proved, so that it is in already, is told over the list; it is no part of what is answered.
+#[test]
+fn a_list_says_how_much_is_in_already() {
+    let part = r#"{"deck":"d1","deckName":"Lanterns","title":"The start","change":"c","question":{"id":"q-1","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["a page"]}}"#;
+    let ask = |more: &str| {
+        let feed = format!(
+            r#"{{"asks":[{{"deck":"d1","deckName":"Lanterns","title":"One thing is right","change":"It stays.","parts":[{part}]{more}}}]}}"#
+        );
+        let (mut window, pocket) = with_feed(&feed);
+        opened(&mut window, &pocket);
+        let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+        (window.said(), all.into_iter().find(|name| name.starts_with("desk:ask-yes")))
+    };
+    let ((said, yes), (bare, same)) = (ask(r#","proved":12,"over":3"#), ask(""));
+    let head = "12 were proved and are in. 3 more were proved and wait, for a run puts in 20 at most. 1 is for you. Undo is on your desk.";
+    assert!(said.iter().any(|s| s == head), "{said:?}");
+    assert!(!bare.iter().any(|s| s.contains("proved")), "{bare:?}");
+    assert!(yes.is_some() && yes == same);
+}
+
 /// A list says before any of its things how many something speaks against, and those stand first. Where it comes from stands under its title.
 #[test]
 fn a_list_begins_with_what_is_spoken_against() {

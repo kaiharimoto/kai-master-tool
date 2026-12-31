@@ -6,6 +6,7 @@ use std::sync::Arc;
 use neue_ai::crews::reviews::{BookWrite, Writer};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
 use neue_core::ai::crew::proven_alone;
+use neue_core::ai::questions::reading;
 use neue_core::ai::questions::tray::{self, Question, State, Tray};
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckEntry;
@@ -734,4 +735,79 @@ fn a_line_with_no_room_is_followed_once() {
         line.con.iter().any(|p| p.text.contains("The Harbour opens")),
         "what the engine found is with it: {line:?}"
     );
+}
+
+/// Every line on show, once `words` is one of them.
+fn shows(room: &mut Room, words: &str) -> Vec<String> {
+    room.until(words, |room| {
+        let all = told(room);
+        all.iter().any(|line| line == words).then_some(all)
+    })
+}
+
+fn told(room: &mut Room) -> Vec<String> {
+    let Some(drawn) = room.host.lay_out() else { return Vec::new() };
+    drawn.placed.readings().into_iter().map(|r| r.value).collect()
+}
+
+/// What went in by itself is told over the question of the rest, and its Undo takes out that and nothing else.
+#[test]
+fn the_question_says_how_many_are_in_and_undo_takes_those_out() {
+    let mut room = room();
+    writes(&room, "s", &[OWN, WORDS, QUOTE]);
+    asked(&mut room);
+    press(&mut room, "ai:tray");
+    shows(&mut room, "2 were proved and are in. 1 is for you.");
+    // One of the two is changed by the person since: it stays, and is named.
+    put(&room, GUIDE, &read(&room, GUIDE).replace(OWN, "At least one Harbour, a third of the time."));
+    press(&mut room, "tray:out:");
+    shows(
+        &mut room,
+        &format!(
+            "1 taken out again. 1 is not as written any more, so it stays as it is: {}.",
+            reading::quote(OWN, 160)
+        ),
+    );
+    let guide = read(&room, GUIDE);
+    assert!(guide.contains("a third of the time") && guide.contains(WORDS) && !guide.contains(QUOTE), "{guide}");
+    assert_eq!(review(&room).iter().map(|w| w.state.as_str()).collect::<Vec<_>>(), [PENDING, UNDONE]);
+    assert_eq!(trays(&room).open().len(), 1, "the question waits as before");
+}
+
+/// Where nothing of it is left to ask it is told all the same, with its Undo.
+#[test]
+fn what_went_in_whole_is_told_where_nothing_waits() {
+    let mut room = room();
+    writes(&room, "s", &[OWN, QUOTE]);
+    room.until("in", |room| review(room).iter().any(proven_alone::proved).then_some(()));
+    // Nothing waits, so nothing leads there but the panel's own list.
+    press(&mut room, "ai:more");
+    let row = room.until("its row", |room| {
+        let all = room.host.lay_out()?.placed.readings();
+        all.into_iter().find(|r| r.value == "Your yes or no").map(|r| r.exact)
+    });
+    room.click(row);
+    let all = shows(&mut room, "2 were proved and are in.");
+    assert!(all.iter().any(|line| line == "What a swarm wrote of Lanterns:"), "{all:?}");
+    press(&mut room, "tray:out:");
+    shows(&mut room, "2 taken out again.");
+    assert!(!read(&room, GUIDE).contains("Harbour"));
+    // Taken out by the person, it does not go in again.
+    room.ticks(20);
+    assert!(review(&room).iter().all(|w| w.state == UNDONE));
+}
+
+/// What was proven and found no room is asked, and the head says why.
+#[test]
+fn what_a_run_has_no_room_for_waits_and_the_head_says_why() {
+    let mut room = room();
+    let long: Vec<String> = (0..26).map(|n| format!("Line {n} of it.")).collect();
+    let cards = vec![card(1, "Made-up Harbour", &long.join("\n")), card(2, "Made-up Moth", "Banish 1 card.")];
+    room.host.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let lines: Vec<String> = long.iter().map(|line| format!("Made-up Harbour: \u{201c}{line}\u{201d}")).collect();
+    writes(&room, "s", &lines.iter().map(String::as_str).collect::<Vec<_>>());
+    asked(&mut room);
+    press(&mut room, "ai:tray");
+    let head = "20 were proved and are in. 6 more were proved and wait, for a run puts in 20 at most. 1 is for you.";
+    shows(&mut room, head);
 }

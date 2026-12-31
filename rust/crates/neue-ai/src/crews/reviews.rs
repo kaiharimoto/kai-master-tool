@@ -448,6 +448,16 @@ impl Reviews {
             .collect()
     }
 
+    /// Every conversation's writes that the app kept by itself, for it proved them.
+    pub fn proved(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        let of = |of: String| {
+            let mut all = self.read(&of)?;
+            all.retain(proven_alone::proved);
+            (!all.is_empty()).then_some((of, all))
+        };
+        self.files.list(FOLDER).into_iter().filter_map(of).collect()
+    }
+
     /// Its writes; none where the record is there and does not read, which is not the same as none written.
     pub fn read(&self, conversation: &str) -> Option<Vec<CrewWrite>> {
         self.known(conversation).ok()

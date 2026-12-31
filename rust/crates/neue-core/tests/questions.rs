@@ -811,6 +811,8 @@ fn shown(q: &Question) -> remote_feed::Ask {
         title: String::new(),
         too_long: false,
         parts: Vec::new(),
+        proved: 0,
+        over: 0,
     }
 }
 
@@ -1529,4 +1531,38 @@ fn where_it_was_read_is_told_in_words() {
         assert_eq!(reading::sources(&[source]), said);
     }
     assert_eq!(reading::sources(&["web_fetch", "web_search"]), "a page of the web; a search of the web");
+}
+
+/// The head over what a swarm wrote, in each of its states, and what came of its Undo.
+#[test]
+fn what_went_in_by_itself_is_told_over_the_rest() {
+    for ((inside, over, wait), said) in [
+        ((0, 6, 6), None),
+        ((12, 0, 5), Some("12 were proved and are in. 5 are for you.")),
+        ((12, 0, 0), Some("12 were proved and are in.")),
+        ((1, 0, 1), Some("1 was proved and is in. 1 is for you.")),
+        (
+            (20, 6, 1),
+            Some("20 were proved and are in. 6 more were proved and wait, for a run puts in 20 at most. 1 is for you."),
+        ),
+        (
+            (20, 1, 2),
+            Some(
+                "20 were proved and are in. 1 more was proved and waits, for a run puts in 20 at most. 2 are for you.",
+            ),
+        ),
+    ] {
+        assert_eq!(telling::went_in(inside, over, wait).as_deref(), said);
+    }
+    let one = ["Hold\u{201d} one.".to_string()];
+    let two = ["One.".to_string(), "Two.".to_string()];
+    assert_eq!(telling::went_out(12, &[], &[]), "12 taken out again.");
+    assert_eq!(
+        telling::went_out(1, &one, &[]),
+        "1 taken out again. 1 is not as written any more, so it stays as it is: \u{201c}Hold' one.\u{201d}."
+    );
+    assert_eq!(
+        telling::went_out(0, &two, &["Why.".to_string()]),
+        "None was taken out. 2 are not as written any more, so they stay as they are: \u{201c}One.\u{201d}; \u{201c}Two.\u{201d}.\nNot done: Why."
+    );
 }

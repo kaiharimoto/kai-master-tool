@@ -1,7 +1,9 @@
 //! What the tray says: to Ai as it asks and as it goes on, and to a report of what a time brought.
 
+use crate::ai::crew::proven_alone;
 use crate::ai::questions::asking::Held;
 use crate::ai::questions::cards;
+use crate::ai::questions::reading;
 use crate::ai::questions::siding;
 use crate::ai::questions::tray::{self, Event, Question, State, Tray};
 use crate::ai::remote::remote_feed::Ask;
@@ -190,6 +192,44 @@ pub const SEVERAL: &str = "@";
 #[must_use]
 pub fn several(n: usize) -> String {
     format!("What a swarm wrote after reading outside the app is right: {n} things")
+}
+
+/// Over the question of what a swarm wrote: how much of it the app proved, which is `inside` already, how much was proved and found no room (`over`), and
+/// how many `wait` for the person. None where nothing went in by itself.
+#[must_use]
+pub fn went_in(inside: usize, over: usize, wait: usize) -> Option<String> {
+    let mut said = match inside {
+        0 => return None,
+        1 => "1 was proved and is in.".to_string(),
+        n => format!("{n} were proved and are in."),
+    };
+    if over > 0 {
+        let (were, wait) = if over == 1 { ("was", "waits") } else { ("were", "wait") };
+        said += &format!(" {over} more {were} proved and {wait}, for a run puts in {} at most.", proven_alone::MOST);
+    }
+    if wait > 0 {
+        said += &format!(" {wait} {} for you.", if wait == 1 { "is" } else { "are" });
+    }
+    Some(said)
+}
+
+/// What came of taking out again what went in by itself: how many are `out`, those that are `another` by now, and what could not be done.
+#[must_use]
+pub fn went_out(out: usize, another: &[String], failed: &[String]) -> String {
+    let mut said = if out == 0 { "None was taken out.".to_string() } else { format!("{out} taken out again.") };
+    if !another.is_empty() {
+        let all: Vec<String> = another.iter().map(|words| reading::quote(words, 160)).collect();
+        let (is, stay) = if all.len() == 1 { ("is", "it stays") } else { ("are", "they stay") };
+        let (n, all) = (all.len(), all.join("; "));
+        said += &format!(
+            " {n} {is} not as written any more, so {stay} as {stay_as}: {all}.",
+            stay_as = if n == 1 { "it is" } else { "they are" }
+        );
+    }
+    for why in failed {
+        said += &format!("\nNot done: {why}");
+    }
+    said
 }
 
 /// Each of the several `a` lists, as an answer to them names it: its id and the print of what was shown of it. None where one was not shown whole,

@@ -194,6 +194,8 @@ impl App for Desk {
             title: String::new(),
             too_long: false,
             parts: Vec::new(),
+            proved: 0,
+            over: 0,
         }]
     }
 

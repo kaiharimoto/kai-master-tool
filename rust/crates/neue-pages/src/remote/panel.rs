@@ -638,6 +638,9 @@ impl YourDesk {
         let print = telling::print_ask(a).filter(|_| !a.too_long)?;
         let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
         let waits = self.told.is_none();
+        let count = |n: i32| usize::try_from(n).unwrap_or(0);
+        let head = telling::went_in(count(a.proved), count(a.over), a.parts.len().max(1));
+        let head = head.map(|said| pen.words(&format!("{said} Undo is on your desk.")));
         let shown = if a.parts.is_empty() {
             dialog::question(pen.kit, name, a)
         } else {
@@ -645,7 +648,7 @@ impl YourDesk {
             shown.extend(waits.then(|| pen.does(SINGLY, "One by one")));
             shown
         };
-        let all = Node::column(gap, Bias::START, shown);
+        let all = Node::column(gap, Bias::START, head.into_iter().chain(shown).collect());
         let said = a.question.as_ref().map(|q| {
             let yes = dialog::yes(name, q);
             dialog::roomy(pen.kit, name, q, if self.told == Some(true) { &yes } else { "You said no." })

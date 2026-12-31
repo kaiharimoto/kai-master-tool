@@ -725,6 +725,10 @@ impl page::Engine for Runs {
         self.crews.reviews().outside_waits()
     }
 
+    fn proved(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.crews.reviews().proved()
+    }
+
     fn knows(&self, conversation: &str) -> bool {
         self.crews.reviews().is_known(conversation)
     }

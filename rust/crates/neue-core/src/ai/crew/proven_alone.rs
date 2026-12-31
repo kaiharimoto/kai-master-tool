@@ -152,6 +152,8 @@ pub struct Parted {
     pub proven: Vec<String>,
     /// The rest of it: one question.
     pub rest: Vec<String>,
+    /// How many of the rest were proven too, and wait for want of room alone.
+    pub over: usize,
 }
 
 /// `w`'s entries judged one by one, so that none waits for another. `proofs` says what was asked for an entry; `room` is how many more may go in by
@@ -171,9 +173,11 @@ pub fn guide(
     // Each once; and of what stands there already there is nothing to say.
     for entry in distinct(w.added.iter().cloned()).iter().filter(|entry| !here.stood.contains(entry)) {
         let refused = here.refused.iter().any(|no| same_matter(no, entry));
-        if !whole && !refused && out.proven.len() < room.min(MOST) && guide_entry(entry, &proofs(entry), here) {
+        let proven = !whole && !refused && guide_entry(entry, &proofs(entry), here);
+        if proven && out.proven.len() < room.min(MOST) {
             out.proven.push(entry.clone());
         } else {
+            out.over += usize::from(proven);
             out.rest.push(entry.clone());
         }
     }
