@@ -928,11 +928,16 @@ impl BuilderState {
     /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
     /// (`Standing`, compact).
     pub fn standing(&self) -> (String, Option<String>) {
+        self.standing_of(self.failing())
+    }
+
+    /// The same, where it was asked already what is [`failing`](Self::failing): that reads every rule for every card.
+    pub(crate) fn standing_of(&self, failing: (usize, usize)) -> (String, Option<String>) {
         if let Some(waits) = self.unjudged() {
             return (waits.to_string(), None);
         }
         let (rules, points) = (self.rules(), self.points());
-        let words = match self.failing() {
+        let words = match failing {
             (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
             (1, _) => "1 issue".to_string(),
             (0, 1) => "Legal \u{b7} 1 note".to_string(),

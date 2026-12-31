@@ -477,7 +477,7 @@ pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> N
         (1, _) => format!("An issue stops this deck being played in {words}. Click to read them"),
         (issues, _) => format!("{issues} issues stop this deck being played in {words}. Click to read them"),
     };
-    let (words, tag) = state.standing();
+    let (words, tag) = state.standing_of((issues, notes));
     let marks = [Some(words), tag].into_iter().flatten().map(|words| kit.label(&words, issues == 0));
     let press = Press::new(STANDING).caption("Legality").tip(&tip, keys);
     Node::row(kit.px(tokens().grid.unit as f32), Bias::CENTER, marks.collect()).pressing(press)
