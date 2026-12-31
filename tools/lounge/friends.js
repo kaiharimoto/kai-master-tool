@@ -192,8 +192,9 @@ class Friend {
     this.words++;
     this.texts.push(text);
     if (this.texts.length > 1500) this.texts.shift();
-    numbers(text, this.told);
     const w = JSON.parse(text);
+    // The list they saved for Ai, said back to them as it is kept: that alone they know, and nothing of what Ai draws from it.
+    if (!(w.t === 'deck' && w.name === "Ai's")) numbers(text, this.told);
     const words = [w.reason, w.wire && w.wire.reason, w.from === 'table' && w.text].filter(said => said && BOUNDS.test(said));
     this.met.push(...words);
     if (w.t === 'said') this.lines.push([w.nick, w.text]);

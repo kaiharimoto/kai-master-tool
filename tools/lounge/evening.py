@@ -130,7 +130,7 @@ class Evening:
         self.chance = {"hidden": [0, 0], "twin": [0, 0]}
         self.new, self.over, self.tunnels = [], [], 0
         self.finished, self.played, self.stop, self.pause, self.hold = 0, {}, False, threading.Event(), threading.Event()
-        self.lock, self.busy = threading.RLock(), 0
+        self.lock, self.dealing, self.busy = threading.RLock(), threading.Lock(), 0
         self.flows, self.friends, self.saw, self.tables = threading.Event(), None, set(), []
         self.flows.set()
 
@@ -264,7 +264,7 @@ class Evening:
 
     def deck(self, who):
         """A new deck of cards that nobody else has, or ever had."""
-        with self.lock:
+        with self.dealing, self.lock:
             if len(self.undealt) < 14 + LAID:
                 raise Trouble("there are no cards left for another deck")
             mine, self.undealt = self.undealt[:14], self.undealt[14:]
@@ -302,11 +302,17 @@ class Evening:
         self.until(seated, f"sat {who} down")
         if not ready:
             return
-        decks = [d["id"] for d in self.tells(who)["decks"]]
-        self.friends("asks", who, {"t": "deck-save", "id": decks[0] if decks else None, "name": f"{who}'s", "text": self.deck(who)})
-        kept = self.until(lambda: self.tells(who)["decks"], f"kept {who}'s deck")
+        self.friends("asks", who, {"t": "ready", "deck": self.saves(who, who)})
+
+    def saves(self, who, owner):
+        """A new deck of `owner`'s among the ones `who` keeps, in place of the last; its id."""
+        def kept():
+            return next((d["id"] for d in self.tells(who)["decks"] if d["name"] == f"{owner}'s"), None)
+
+        self.friends("asks", who, {"t": "deck-save", "id": kept(), "name": f"{owner}'s", "text": self.deck(owner)})
+        deck = self.until(kept, f"kept {owner}'s deck")
         time.sleep(0.2)
-        self.friends("asks", who, {"t": "ready", "deck": kept[0]["id"]})
+        return deck
 
     def table(self, who):
         """What `who` sees of it; waited for where it is still on its way to somebody who just sat down."""
@@ -316,14 +322,16 @@ class Evening:
         """Every page looked into before a deal, for how often it has the cards that are nobody's yet (`friends.js`)."""
         if self.given.kotlin:
             return
-        with self.lock:
-            undealt = list(self.undealt)
-        for who in self.here():
-            try:
-                self.friends("rests", who, undealt)
-            except Trouble:
-                # Gone meanwhile, or its page is being loaded anew.
-                pass
+        # No deck is dealt meanwhile: a card of it would be taken as at rest wherever a page has it by then.
+        with self.dealing:
+            with self.lock:
+                undealt = list(self.undealt)
+            for who in self.here():
+                try:
+                    self.friends("rests", who, undealt)
+                except Trouble:
+                    # Gone meanwhile, or its page is being loaded anew.
+                    pass
 
     def begins(self, name, two, watchers=()):
         """Both at `name`'s table with new decks, the dice thrown and the winner first; and nobody knows a hand of it yet."""
@@ -505,7 +513,8 @@ class Evening:
                     return None
                 if owner not in shown:
                     time.sleep(0.1)
-                    shown[owner] = set(self.tells(owner)["shown"])
+                    # Ai has no page: what it showed is what Tam saw.
+                    shown[owner] = set(self.tells("Tam" if owner == "Ai" else owner)["shown"])
                 return None if card in shown[owner] else owner
 
             for way in ("told", "asked"):
@@ -520,7 +529,7 @@ class Evening:
                     strays.setdefault(owner, []).append(card)
             for owner, cards in strays.items():
                 # The whole of what is unseen in a hand is a hand, however few it is.
-                theirs = self.tells(owner)["table"]
+                theirs = None if owner == "Ai" else self.tells(owner)["table"]
                 hand = {n for one in (theirs["seen"] if theirs and owner not in self.whole else ()) for n in one if hidden(n) == owner}
                 if len(hand) >= 2 and hand <= set(cards):
                     self.wrong(f"{who} holds in memory all {len(hand)} unseen cards of {owner}'s hand")
@@ -826,8 +835,13 @@ def quarry(of, n):
         of.friends("asks", "Tam", {"t": "end"})
         of.until(lambda: not of.room("Tam").get("playing"), "put the last table away")
     of.until(lambda: of.room("Tam").get("ai"), "saw Ai let into the Quarry")
+    of.rests()
     of.sits("Tam", 0)
-    deck = of.tells("Tam")["decks"][0]["id"]
+    # Its cards are its own, so that Tam is told of one no sooner than it is shown.
+    deck = of.saves("Tam", "Ai")
+    if not of.given.kotlin:
+        # The list was said back as it was kept, and lies in the page's memory: at rest, before a card is drawn.
+        of.friends("rests", "Tam", sorted(of.deals["Ai"]))
 
     def on():
         room = of.room("Tam")
