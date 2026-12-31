@@ -49,7 +49,7 @@ Ai thinks with a service outside Neue, so it has to be told which one. This take
 - **What you ask goes to the service you chose**, with the deck that is open. Do not type into it what you would not send there.
 - **It says how much it has read, not what that costs.** Your bill is on the page of the service.
 - **An older conversation:** **More…** in Ai's panel, then **Conversations**. **New conversation** there begins afresh.
-- **If noise and red windows break in one evening**, nothing is wrong with your computer: it is a show, and nothing is touched. **Skip** ends it.
+- **If noise and red windows break in one evening**, nothing is wrong with your computer: it is a show, and nothing is touched. **Skip** goes to its end, which asks who stays: press **Switch back to Ai**. Typing `/ai` to Ai does the same later.
 - **You do not want it at all?** In **Settings**, press **Assistant**, then **Connections**, and **Off**. Every trace of it goes from the app, and what it remembers is kept.
 
 ## On a phone
