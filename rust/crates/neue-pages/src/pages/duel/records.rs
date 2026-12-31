@@ -100,7 +100,7 @@ impl Duels {
     pub(super) fn look_at_the_end(&mut self, app: &mut App) {
         self.settles_the_games(app);
         // Two people's until their match is over: looked at again then.
-        if self.hides_its_games() {
+        if self.waits_to_keep() {
             return;
         }
         let Some(g) = &self.game else { return };

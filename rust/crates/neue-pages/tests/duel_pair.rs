@@ -135,7 +135,8 @@ fn does(t: &mut Table, o: &Value) -> bool {
         "side" => {
             let open = press(t, "duel:games:side");
             press(t, "lounge:side:undo");
-            open && (0..o["n"].as_u64().unwrap_or(0)).all(|_| press(t, "lounge:pile:0:0") && press(t, "lounge:pile:2:0"))
+            open && (0..o["n"].as_u64().unwrap_or(0))
+                .all(|_| press(t, "lounge:pile:0:0") && press(t, "lounge:pile:2:0"))
                 && press(t, "lounge:side:done")
         }
         "state" => true,

@@ -21,7 +21,7 @@ use super::duel_wire::{Next, Played};
 
 /// The games a match is the best of.
 const GAMES: i32 = 3;
-/// How often a seat may change its mind between two games before no more of it is heard: each time the other is told.
+/// How often a seat may be ready no longer between two games: each time the other is told. Being ready is always heard.
 const CHANGES: i32 = 30;
 /// The most games of a match a host is believed to say were played, draws among them.
 const MOST: i32 = 99;
@@ -75,6 +75,19 @@ fn codes(ids: &[CardId], seed: i64) -> Vec<i32> {
     DuelRandom::riffle(ids, seed).iter().map(|id| id.0).collect()
 }
 
+/// Why a deck may not be played as it is sided, or none. One as it was brought always may, whatever a table let in with it.
+#[must_use]
+pub fn check(brought: &Deck, sided: &Deck, is_extra: &dyn Fn(CardId) -> Option<bool>) -> Option<String> {
+    let parts = |of: &Deck| {
+        [&of.main, &of.extra, &of.side].map(|ids| {
+            let mut ids = ids.clone();
+            ids.sort_unstable();
+            ids
+        })
+    };
+    if parts(brought) == parts(sided) { None } else { lounge_match::check(brought, sided, is_extra) }
+}
+
 impl NetMatch {
     /// A table's match as its first game is dealt, each deck as it was brought. `plays` whether the guest's app can say that it is ready.
     #[must_use]
@@ -100,9 +113,7 @@ impl NetMatch {
     }
 
     fn nobody_ready(&mut self) {
-        for said in &mut self.said {
-            (said.deck, said.first) = (None, None);
-        }
+        self.said = Default::default();
     }
 
     /// The match with the game on the table counted once it is over.
@@ -152,9 +163,15 @@ impl NetMatch {
     pub fn next(&mut self, seat: i32, says: &Next, is_extra: &dyn Fn(CardId) -> Option<bool>) -> Result<bool, String> {
         let Some(i) = place(seat).filter(|_| self.waits_for() == Some(says.game)) else { return Ok(false) };
         let was = self.said[i].deck.is_some();
-        if self.said[i].changes >= CHANGES {
-            return Ok(false);
+        if was && !says.ready && self.said[i].changes >= CHANGES {
+            return Err(
+                "You have changed your mind often enough: you are ready with the deck as you said it last".into()
+            );
         }
+        // One refused changes nothing, and may be dealt before another is said.
+        let still = |why: String| {
+            if was { format!("{why}. You are ready as before, with the deck as it was then") } else { why }
+        };
         let deck = if !says.ready {
             None
         } else if says.game == 1 || !self.plays {
@@ -162,23 +179,26 @@ impl NetMatch {
             Some(self.brought[i].clone())
         } else {
             if let Some(why) = duel_host::too_large(says.main.len(), says.extra.len(), says.side.len()) {
-                return Err(why);
+                return Err(still(why));
             }
             let ids = |of: &[i32]| of.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
             let sided = Deck { main: ids(&says.main), extra: ids(&says.extra), side: ids(&says.side) };
-            if let Some(why) = lounge_match::check(&self.brought[i], &sided, is_extra) {
-                return Err(why);
+            if let Some(why) = check(&self.brought[i], &sided, is_extra) {
+                return Err(still(why));
             }
             Some(sided)
         };
         let is = deck.is_some();
         let said = &mut self.said[i];
         (said.deck, said.first) = (deck, says.first.filter(|_| says.ready));
-        said.changes += i32::from(was != is);
+        said.changes += i32::from(was && !is);
         Ok(was != is)
     }
 
-    /// The next game, once both are ready and the other player is `there`; from then on it is the one on the table. `seed` is chance's.
+    /// The next game, once both are ready and the other player is `there`; from then on it is the one on the table.
+    ///
+    /// `seed` is a chance of its own: never the duel's, nor anything worked out from it. A guest is shown its own copies' numbers, whose
+    /// order comes of this one.
     pub fn deals(&mut self, there: bool, seed: i64) -> Option<Deal> {
         let game = self.waits_for().filter(|_| there)?;
         let [Some(host), guest] = [&self.said[0].deck, &self.said[1].deck] else { return None };
