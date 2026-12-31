@@ -4,7 +4,7 @@ Laid on the joined tree, `3903b9609f`. One made-up book with every kind of block
 
 - **What was asked.** Every phrase of the book (361), in the reader on a desk and a phone (to who listens), the page in Chromium, Firefox and WebKit at
   three widths, and the print and the slides in poppler, MuPDF and pdfium: `neue-core/tests/guide_drawn.rs`, `neue-pages/tests/guide_forms.rs`,
-  `tools/rust/guide_forms.py`. All have all of it now (the reader, after its presses), with no dead link and nothing past an edge, and the browsers break every line at the same word.
+  `tools/rust/guide_forms.py`. All have all of it now (but what the reader shows only at a press, six phrases, not asked), with no dead link and nothing past an edge, and the browsers break every line at the same word.
 - **Mended**, a commit each: a hollow bar under 1.5 high, which a browser refused; a word longer than its line, which ran off the page wherever names
   are marked; a letter and its accent written apart ("e" and "´"), printed as two; and the letters a print's font lacks, all copied as the first one.
 - **For kai, not touched**, as a person would see it anew: (a) a text block's own links are in the reader and in neither file; (b) the headings over
