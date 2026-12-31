@@ -735,7 +735,7 @@ fn a_campaign_lives_as_the_person_says() {
     let (to, from) = std::sync::mpsc::channel();
     let own = swarm.clone();
     begun(move || {
-        let _ = to.send(own.start("deck-1", "Lanterns", steps(), steps()));
+        let _ = to.send(own.start(("deck-1", "Lanterns"), steps(), steps(), None));
     });
     room.until("it began", |_| from.try_recv().ok()).expect("begun");
     let kept = room.root.clone();

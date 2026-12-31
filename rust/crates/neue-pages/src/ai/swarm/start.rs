@@ -155,8 +155,8 @@ impl Dialog for Start {
         }
         let until = "It runs until you stop it \u{2014} through restarts, a provider running out, and the night. Undo anything it \
                      kept from the advisor's journal.";
-        let stops = if self.amount.is_on() { "" } else { " Nothing stops on it." };
-        let spends = format!("Spending: a warning past ${} a day.{stops}", DEFAULT_WARN as i64);
+        let nothing = if self.amount.is_on() { "" } else { " Nothing stops on it." };
+        let spends = format!("Spending: a warning past ${} a day.{nothing}", DEFAULT_WARN as i64);
         let mut spending = vec![words(&spends)];
         spending.extend(self.amount.shown(kit));
         spending.push(kit.words(until, false, true));
