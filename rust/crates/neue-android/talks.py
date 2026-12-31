@@ -9,12 +9,16 @@ are opened first, with the same questions: where TalkBack says nothing there eit
 Where TalkBack stands is seen by its green frame, which Settings has to show too. The finger is the emulator's own, below Android: a swipe of
 `input`'s goes past TalkBack to the app, and opened a card there (run 51886476354). What it says is kept where TalkBack writes it in the log.
 The Kotlin app is asked the same beside it, and held against nobody. An image without TalkBack is said, and ends red: Android 14's has none.
+
+Last, talk mode on a phone where no voice will start: the emulator's speaking engine is turned off, and on again after. Ai is written to twice
+with talk mode on. Each answer is told to have been read, though nothing reads it, and the phone listens again (B1637).
 """
 
 import argparse
 import os
 import re
 import sys
+import time
 
 import day
 from day import Gone
@@ -53,6 +57,24 @@ def framed(raw):
     if not rows or rows[-1] - rows[0] < 20:
         return None
     return min(l for l, _ in edges), rows[0], max(r for _, r in edges), rows[-1]
+
+
+class Speaking(Device):
+    """The emulator, with what the app says of its microphone and its voice."""
+
+    tags = [*Device.tags, "NeueVoice"]
+
+    def follows(self, since, first, then, seconds):
+        """Whether the app said `first` of its voice since then, and `then` after that: how many of the two it has said when the time is over."""
+        end = time.time() + seconds
+        while True:
+            with self.lock:
+                told = [words for tag, words in self.said[since:] if tag == "NeueVoice"]
+            at = next((n for n, words in enumerate(told) if re.search(first, words)), None)
+            both = at is not None and any(re.search(then, words) for words in told[at + 1:])
+            if both or time.time() > end:
+                return 2 if both else 0 if at is None else 1
+            time.sleep(0.5)
 
 
 class Talks(day.Day):
@@ -96,6 +118,53 @@ class Talks(day.Day):
             frame = at
 
     def lives(self):
+        try:
+            self.is_read()
+        finally:
+            self.step("talk mode with no voice", self.has_no_voice)
+
+    def has_no_voice(self):
+        phone, listens = self.phone, r"^listening \d+( on the device)?$"
+        phone.shell(f"pm disable-user --user 0 {VOICE}")
+        try:
+            others = phone.shell("cmd package query-services --brief -a android.intent.action.TTS_SERVICE")
+            if "/" in others:
+                self.note(f"- another voice stands in for the one turned off, so talk mode without one is not judged: {others.strip()[:200]}")
+                return
+            # Android's question for notifications would lie over the page as Ai begins.
+            phone.shell(f"am force-stop {phone.pkg}; pm grant {phone.pkg} android.permission.POST_NOTIFICATIONS")
+            phone.begins()
+            phone.tap("ai:badge", 2)
+            for n, words in enumerate(("How many lanterns", "And how many more"), 1):
+                phone.tap("ai:box")
+                phone.types(words)
+                phone.wait(1)
+                # Begun just before it is sent: a recogniser that hears nobody for some seconds ends talk mode. Where it was on, the first
+                # finger ends it.
+                for _ in range(2):
+                    since = phone.mark()
+                    phone.tap("ai:talk", 0.5)
+                    on = phone.says("NeueVoice", listens, since, 4)
+                    if on:
+                        break
+                if not on:
+                    self.note(f"- this image has nobody to listen, so talk mode is not judged at answer {n}")
+                    return
+                since = phone.mark()
+                phone.tap("ai:send", 0.5)
+                told = phone.follows(since, r"^the phone's voice did not start", listens, 40)
+                phone.picture(f"5-no-voice-{n}")
+                ended = "Talk mode ended" in " ".join(phone.read_aloud()) if told < 2 else False
+                if ended:
+                    self.note(f"- the recogniser ended talk mode by itself, so answer {n} is not judged")
+                    return
+                self.held(told == 2, f"with no voice, answer {n} is said to be read and the phone listens again" if told == 2 else
+                          f"with no voice, answer {n}: {'the phone listens no more' if told else 'nobody asked for the voice'}")
+        finally:
+            phone.shell(f"pm enable {VOICE}")
+            phone.shell(f"am force-stop {phone.pkg}")
+
+    def is_read(self):
         phone = self.phone
         found = [name for name in (READER, VOICE) if f"package:{name}\n" in phone.shell("pm list packages") + "\n"]
         if READER not in found or VOICE not in found:
@@ -152,7 +221,7 @@ def main():
     asked.add_argument("--kotlin")
     given = asked.parse_args()
     day.emulator_or_nothing()
-    right = day.walks(given.out, 2, lambda: Device(given.out, given.apk), lambda phone: Talks(phone, given.out, given.kotlin),
+    right = day.walks(given.out, 2, lambda: Speaking(given.out, given.apk), lambda phone: Talks(phone, given.out, given.kotlin),
                       lambda phone: f"## TalkBack on Android {phone.shell('getprop ro.build.version.release').strip()} (API {phone.api})\n",
                       lambda walk: not walk.failed)
     sys.exit(0 if right else 1)
