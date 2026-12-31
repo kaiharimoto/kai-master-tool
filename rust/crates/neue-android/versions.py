@@ -17,6 +17,7 @@ app's beside them where it is given. Everything in the app is made up, as day.py
 """
 
 import argparse
+import base64
 import os
 import re
 import subprocess
@@ -30,6 +31,28 @@ from day import Gone
 ANSWERS = 40  # seconds the made-up model takes: long enough to answer Android's question and put the app away
 NOTICES = "android.permission.POST_NOTIFICATIONS"
 PAGES = ("builder", "decks", "siding", "format", "prep", "present", "duel", "world", "shootout", "mapper", "settings")
+# Two halves of colour, 64 by 48, made up and written by nobody's camera: a kind, the Android that reads it for certain, and its file.
+KINDS = (
+    ("gif", 26, (
+        "R0lGODdhQAAwAIEAAMh4KBQ8oAAAAAAAACwAAAAAQAAwAEAItAABCBxIsKDBgwQDKFzIsKHDhwwRSpxYEKLFiw0papSIsaPFjSArehwZMaRJkigDmDyZcu"
+        "TKkC1dvtwY0+NMmjUx3tSYU+fOiT0v/gQaFOJQjkUfHkWYVOlSg00dPoUateTUgVWtXgWQdeFWrF1VfuUadizZrmbDiv2qNm3ZsW3hvmU7d2tcumjl5sWb"
+        "1e1eu3Wv3gX8V3DgqYMNF0Z8+GlixosdN176WHJkypOPVsZ8WXPYgAA7"
+    )),
+    ("heic", 30, (
+        "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAX1tZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAA"
+        "EAAQAAAAABoQABAAAAAAAAAEQAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA/WlwcnAAAADdaXBjbwAAAHZo"
+        "dmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAqQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbq5Ka5uA"
+        "hoMCAAAAMDIAAAAwAhYgABAAZEAcFzwIkAAAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAAAQAAAAEAAAAAoY2xhcAAAAEAAAAABAAAAMAAAAAEA"
+        "AAAAAAAAAv////AAAAACAAAAEHBpeGkAAAAAAwgICAAAABhpcG1hAAAAAAAAAAEAAQWBAgMFhAAAAExtZGF0AAAAQCgBr1jm9Oq+Lz7v/9FvSHmdF9f/7k"
+        "PVftntP+N3VpX2z36PBkaqFN4A5nyQUFv39uIB9ALv7pnPaBKkP2aSrYA="
+    )),
+    ("avif", 34, (
+        "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAA"
+        "AAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAANgAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNv"
+        "AAAAFGlzcGUAAAAAAAAAQAAAADAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAo"
+        "MEAAAAPm1kYXQSAAoJGBV/vaICGg0IMicax4eF4cwwwwKAAADPyinHg9W8LoJRStOmQC9NQoqF0P3z00f0gKA="
+    )),
+)
 
 
 class Device(day.Emulator):
@@ -937,6 +960,34 @@ class Versions(day.Day):
         phone.picture("13-handed-over")
         self.cards = phone.page()["total"]
 
+    def pictures(self):
+        """What a phone saves and Skia does not read, let go of over Ai's box as another app does: Android's decoder reads it (B1589)."""
+        phone = self.phone
+        phone.shell(f"run-as {phone.pkg} mkdir -p cache/shared")
+        for kind, surely, file in KINDS:
+            self.comes_home()
+            phone.tap("ai:badge", 2)
+            here = os.path.join(self.out, f"walk-{kind}.png")
+            with open(here, "wb") as to:
+                to.write(base64.b64decode(file))
+            # Called a PNG, whatever it is: its bytes are asked and not its name.
+            phone.adb("push", here, f"/data/local/tmp/walk-{kind}.png")
+            phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-{kind}.png cache/shared/walk-{kind}.png")
+            since = phone.mark()
+            phone.shell(f"am start -f 0x18000000 -n {phone.activity} --es neue.dropped walk-{kind}.png")
+            came = phone.says("NeueAsk", "a dropped picture: ", since, 25)
+            read = phone.says("NeueAsk", r"a picture of another kind, \d+ bytes, read by Android: (jpg|png)", since, 1)
+            box = read and phone.comes(lambda: any(name.startswith("ai:out:") for name in phone.page()["boxes"]), 10)
+            phone.picture(f"13-a-{kind}")
+            words = f"a {kind.upper()} let go of over Ai is {'beside its box' if box else 'not read'}"
+            if came and not read and phone.api < surely:
+                self.note(f"- {words}: this Android need not read one")
+            else:
+                self.held(came and box, words)
+            if box:
+                phone.tap(next(name for name in phone.page()["boxes"] if name.startswith("ai:out:")))
+        self.comes_home()
+
     def reads_aloud(self):
         """Something that reads the screen is turned on, as TalkBack is: it is told the page, and the app goes on."""
         phone = self.phone
@@ -1090,6 +1141,7 @@ class Versions(day.Day):
         self.step("brought back", self.returns)
         self.step("ended and opened", self.ends_and_opens)
         self.step("a file handed over", self.handed)
+        self.step("a phone's pictures", self.pictures)
         self.step("read aloud", self.reads_aloud)
         phone.wait(2)
         self.step("crashes looked for", self.stood)
