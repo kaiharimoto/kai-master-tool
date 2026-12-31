@@ -1,269 +1,154 @@
-# Laid here for one evening, in the place of the hearing's own runs: why the update's walk loses its Windows machine. A lost machine leaves no
-# log, so each sends out what it does, second by second, into a check of this commit: its memory, and which programs begin and end.
-name: Hear the Rust app with a screen reader
+name: Rust, heard by a screen reader
 
+# The Rust app's real program read by the screen readers people have: Orca on Linux, NVDA on Windows and VoiceOver on a Mac, if it can be heard there (tools/ear). It keeps what
+# each says of a walk by the keyboard alone, for a person to read; it judges nothing but that the walk came to its end. No release, no
+# tag, no commit, no secret, no sound, and made-up cards alone. By hand, and as its own files change.
+#
+# What is heard is the tree of the early builds for after the switch (rust-work/r713, laid on r710a-sync), where the walk is and what a reader is told was
+# mended. Once that tree has joined the line, the three `ref` lines go, and tools/ear/** comes back under `paths`.
+#
+# NVDA is free (GPL 2), taken from its makers' own release and held to its hash. Its own silent word makes a portable copy: nothing is
+# installed and nobody is asked to agree to anything.
 on:
   push:
     branches: ['claude/**']
     paths:
       - '.github/workflows/rust-ear.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
-  actions: read
-  checks: write
 
 concurrency:
-  group: rust-ear-tells-${{ github.ref }}
+  group: rust-ear-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  OLD: '0.90.0'
-  NEW: '0.90.1'
-  ENDS: '0.90.2'
-
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  walk:
-    strategy:
-      fail-fast: false
-      matrix:
-        as: ['it is mended', 'it asks quietly']
-        machine: [1, 2, 3, 4]
-        exclude:
-          - {as: 'it asks quietly', machine: 3}
-          - {as: 'it asks quietly', machine: 4}
-    name: The walk as ${{ matrix.as }}, machine ${{ matrix.machine }}
-    runs-on: windows-2022
+  orca:
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
-      NEUE_THROWAWAY: '1'
-      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
         with:
-          name: installers-for-the-walk
-          path: out
-          run-id: 53048980933
-          github-token: ${{ github.token }}
-      - name: Tell what the machine does
-        timeout-minutes: 3
-        env:
-          TELLS: ${{ github.token }}
-          TELLS_NAME: Machine ${{ matrix.machine }} as ${{ matrix.as }}
+          ref: rust-work/r713
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
         run: |
-          cat > "$RUNNER_TEMP/tells.py" <<'PY'
-          """What a Windows machine of GitHub's does, second by second, sent out as it happens: a machine that is lost leaves no log."""
-          import ctypes, json, os, subprocess, sys, time, traceback, urllib.request
-          from pathlib import Path
-
-          if len(sys.argv) > 1 and sys.argv[1] == "begin":
-              apart = {**os.environ, "RUNNER_TRACKING_ID": ""}
-              out = open(Path(os.environ["RUNNER_TEMP"]) / "tells.txt", "ab")
-              subprocess.Popen([sys.executable, __file__], env=apart, stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=0x08000000 | 0x200)
-              time.sleep(12)
-              said = (Path(os.environ["RUNNER_TEMP"]) / "tells.txt").read_text(errors="replace")
-              print(said)
-              sys.exit(0 if "sent" in said and "Traceback" not in said else 1)
-
-          nt, kernel, user = ctypes.windll.ntdll, ctypes.windll.kernel32, ctypes.windll.user32
-          BUFFER = ctypes.create_string_buffer(8 << 20)
-
-
-          def processes():
-              long = ctypes.c_ulong()
-              if nt.NtQuerySystemInformation(5, BUFFER, len(BUFFER), ctypes.byref(long)) != 0:
-                  return None
-              at, found = 0, {}
-              base = ctypes.addressof(BUFFER)
-              while True:
-                  def of(kind, offset):
-                      return kind.from_address(base + at + offset).value
-                  size, name = of(ctypes.c_ushort, 56), of(ctypes.c_void_p, 64)
-                  pid = of(ctypes.c_size_t, 80)
-                  found[pid] = (ctypes.wstring_at(name, size // 2) if name else "idle", of(ctypes.c_size_t, 88), of(ctypes.c_size_t, 200) >> 20, of(ctypes.c_ulong, 96), of(ctypes.c_ulong, 100))
-                  step = of(ctypes.c_ulong, 0)
-                  if not step:
-                      return found
-                  at += step
-
-
-          class Memory(ctypes.Structure):
-              _fields_ = [("long", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(n, ctypes.c_ulonglong) for n in ("all", "free", "commit", "commit_free", "v", "vf", "x")]
-
-
-          def memory():
-              m = Memory(long=ctypes.sizeof(Memory))
-              kernel.GlobalMemoryStatusEx(ctypes.byref(m))
-              return m.free >> 20, m.commit_free >> 20
-
-
-          OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-          HERE = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/check-runs"
-
-
-          def sends(method, where, body):
-              ask = urllib.request.Request(where, json.dumps(body).encode(), {"Authorization": f"Bearer {os.environ['TELLS']}", "Accept": "application/vnd.github+json", "User-Agent": "neue-preview"}, method=method)
-              with OPENER.open(ask, timeout=20) as came:
-                  return json.loads(came.read())
-
-
-          def walks_last():
-              try:
-                  files = sorted(Path(os.environ["GITHUB_WORKSPACE"], "walked").glob("*.txt"), key=lambda one: one.stat().st_mtime)
-                  return (files[-1].stem + ": " + files[-1].read_text(errors="replace").rstrip().splitlines()[-1][:200]) if files else ""
-              except (OSError, IndexError):
-                  return ""
-
-
-          def asked(*words):
-              try:
-                  return subprocess.run(words, capture_output=True, text=True, errors="replace", timeout=40, creationflags=0x08000000).stdout
-              except Exception as why:
-                  return f"{words[0]}: {why}"
-
-
-          AGENTS = ("runner.", "compute", "provision", "agent")
-          lines, before, last_said, sent, urgent, after = [], None, "", 0.0, False, None
-          begun = sends("POST", HERE, {"name": os.environ["TELLS_NAME"], "head_sha": os.environ["GITHUB_SHA"], "status": "in_progress", "output": {"title": "begun", "summary": "begun"}})
-          print("sent", begun["id"], flush=True)
-          end = time.monotonic() + 70 * 60
-          while time.monotonic() < end:
-              try:
-                  now = processes()
-                  clock = time.strftime("%H:%M:%S", time.gmtime())
-                  if now is not None:
-                      free, commit = memory()
-                      top = " ".join(f"{one[0]}:{pid}={one[2]}" for pid, one in sorted(now.items(), key=lambda p: -p[1][2])[:3])
-                      if before is None:
-                          lines.append("agents: " + "; ".join(f"{one[0]} {pid} of {one[1]} ({now.get(one[1], ('gone',))[0]}) session {one[4]}" for pid, one in now.items() if any(w in one[0].lower() for w in AGENTS)))
-                          came, went = [], []
-                      else:
-                          came = [f"+{one[0]}:{pid}<{one[1]}" for pid, one in now.items() if pid not in before or before[pid][0] != one[0]]
-                          went = [f"-{one[0]}:{pid}" for pid, one in before.items() if pid not in now or now[pid][0] != one[0]]
-                          lost = [one for one in went if any(w in one.lower() for w in AGENTS)]
-                          if lost and after is None:
-                              urgent, after = True, time.monotonic()
-                              lines.append(f"{clock} THE AGENT ENDED: {lost}")
-                      before = now
-                      said = walks_last()
-                      word = f"{clock} free {free} commit {commit} n {len(now)} top {top}"
-                      if came or went:
-                          word += " | " + " ".join(went + came)
-                      if said != last_said:
-                          word += f" || {said}"
-                          last_said = said
-                      lines.append(word[:700])
-                      if free < 1500 or commit < 1500:
-                          urgent = True
-              except Exception:
-                  lines.append(traceback.format_exc()[-600:])
-              if after and time.monotonic() - after > 5:
-                  after = float("inf")
-                  lines.append("SYSTEM LOG:\n" + asked("wevtutil", "qe", "System", "/c:25", "/rd:true", "/f:text")[:9000])
-                  lines.append("APPLICATION LOG:\n" + asked("wevtutil", "qe", "Application", "/c:25", "/rd:true", "/f:text")[:9000])
-                  urgent = True
-              if time.monotonic() - sent > (3 if urgent else 12):
-                  text = ""
-                  for line in reversed(lines):
-                      if len(text) + len(line) > 60000:
-                          break
-                      text = line + "\n" + text
-                  try:
-                      sends("PATCH", f"{HERE}/{begun['id']}", {"output": {"title": lines[-1][:120], "summary": "what the machine does", "text": text}})
-                      urgent = False
-                  except Exception as why:
-                      lines.append(f"not sent: {why}")
-                  sent = time.monotonic()
-              lines = lines[-1500:]
-              time.sleep(1)
-          PY
-          python "$RUNNER_TEMP/tells.py" begin
-      - name: What a round is
-        env:
-          QUIET: ${{ matrix.as == 'it asks quietly' }}
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: What the walk needs
         run: |
-          set -euo pipefail
-          if [ "$QUIET" = true ]; then
-            python - <<'PY'
-          from pathlib import Path
-          at = Path("tools/rewrite/update-walk.py")
-          text = at.read_text(encoding="utf-8")
-          asks = "THIS.holds(pid)[0]"
-          assert text.count(asks) == 1
-          own = """
-          def quiet(pid):
-              import ctypes
-
-              class Counts(ctypes.Structure):
-                  _fields_ = [("long", ctypes.c_ulong), ("faults", ctypes.c_ulong)] + [(f"n{n}", ctypes.c_size_t) for n in range(8)] + [("own", ctypes.c_size_t)]
-
-              counts = Counts(long=ctypes.sizeof(Counts))
-              THIS.process(pid, lambda _, handle: ctypes.windll.psapi.GetProcessMemoryInfo(handle, ctypes.byref(counts), ctypes.sizeof(counts)))
-              return counts.own / 1048576
-
-
-          def watched(app, to):"""
-          text = text.replace(asks, "quiet(pid)")
-          assert text.count("\ndef watched(app, to):") == 1
-          at.write_text(text.replace("\ndef watched(app, to):", own), encoding="utf-8")
-          PY
-            python -m py_compile tools/rewrite/update-walk.py
-          fi
-          git status --short
-          cat > "$RUNNER_TEMP/round.sh" <<'ROUND'
-          set -o pipefail
-          n=$1; shift
-          # What a round that failed left behind.
-          powershell -NoProfile -Command 'Get-Process neue-preview -ErrorAction SilentlyContinue | Stop-Process -Force; foreach ($one in @((New-Object -ComObject WindowsInstaller.Installer).RelatedProducts("{8E048CB1-6437-4F7F-86E2-2FEEE39438D1}"))) { Start-Process msiexec -ArgumentList "/x", $one, "/quiet", "/norestart" -Wait }'
-          rm -rf "$LOCALAPPDATA/NeueRsPreview"
-          mkdir -p walked
-          python tools/rewrite/update-walk.py --old "out/neue-rs-preview-$OLD.msi" --new "out/neue-rs-preview-$NEW.msi" --ends "out/neue-rs-preview-$ENDS.msi" "$@" --data "walked/$n" 2>&1 | tee "walked/$n.txt"
-          ROUND
-      - name: Round 1, whole
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 1
-      - name: Round 2, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 2 --button
-      - name: Round 3, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 3 --button
-      - name: Round 4, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 4 --button
-      - name: Round 5, whole
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 5
-      - name: Round 6, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 6 --button
-      - name: Round 7, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 7 --button
-      - name: Round 8, button
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 8 --button
-      - name: Round 9, whole
-        if: ${{ !cancelled() }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/round.sh" 9
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool dbus-x11 at-spi2-core orca python3-pyatspi python3-gi \
+            python3-speechd speech-dispatcher gir1.2-atspi-2.0 gir1.2-gtk-3.0 gir1.2-wnck-3.0 gsettings-desktop-schemas dconf-gsettings-backend \
+            libxkbcommon-x11-0 libxcursor1 libxi6 libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+      - name: Build
+        working-directory: rust
+        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
+        run: |
+          cargo build --locked -p neue-host --example night
+          cargo build --locked -p neue-app --bin neue-preview
+      - name: Listen
+        run: |
+          kept="$RUNNER_TEMP/ear"; mkdir -p "$kept/seeded" "$kept/new"
+          for walk in seeded new; do
+            data="$(mktemp -d)"
+            if [ $walk = seeded ]; then
+              NEUE_RS_DATA_DIR="$data" rust/target/debug/examples/night fixtures/ui/builder http://127.0.0.1:18765/v1 18999 tok
+            fi
+            bash tools/ear/ear-linux.sh rust/target/debug/neue-preview "$data" "$kept/$walk/out" tools/ear/walk.py $walk "$kept/$walk/heard.txt"
+          done
+          cat "$kept"/*/heard.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: told-${{ matrix.as == 'it is mended' && 'mended' || 'quiet' }}-${{ matrix.machine }}
-          path: walked
-          if-no-files-found: ignore
-          retention-days: 7
+          name: heard-by-orca
+          path: |
+            ${{ runner.temp }}/ear/*/heard.txt
+            ${{ runner.temp }}/ear/*/out/says.tsv
+            ${{ runner.temp }}/ear/*/out/*.txt
+
+  nvda:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      NVDA: '2026.1'
+      NVDA_SHA256: 8ddb7dabce62640b465ed2b7bfa63d9ac21f9901ec816bbc1a1f3678bf92be28
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rust-work/r713
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: Where Windows keeps libclang
+        shell: bash
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build
+        working-directory: rust
+        shell: bash
+        run: |
+          cargo build --locked -p neue-host --example night
+          cargo build --locked -p neue-app --bin neue-preview
+      - name: Take NVDA from its makers
+        shell: bash
+        run: curl -fsSL --retry 3 -o "$RUNNER_TEMP/nvda.exe" "https://github.com/nvaccess/nvda/releases/download/release-$NVDA/nvda_$NVDA.exe"
+      - name: Listen
+        shell: powershell
+        run: >
+          & tools/ear/ear-windows.ps1 -Program rust/target/debug/neue-preview.exe -Seeder rust/target/debug/examples/night.exe
+          -Nvda "$env:RUNNER_TEMP/nvda.exe" -Sha256 $env:NVDA_SHA256 -Out "$env:RUNNER_TEMP/ear"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heard-by-nvda
+          path: |
+            ${{ runner.temp }}/ear/*/heard.txt
+            ${{ runner.temp }}/ear/*/*.log
+            ${{ runner.temp }}/ear/*/*.txt
+
+  # VoiceOver, tried: whether it can be started and heard on GitHub's Mac at all. Its fall is no fault of the app's.
+  voiceover:
+    runs-on: macos-15
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rust-work/r713
+          persist-credentials: false
+      - name: Install the pinned toolchain
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+      - name: Build
+        working-directory: rust
+        run: |
+          cargo build --locked -p neue-host --example night
+          cargo build --locked -p neue-app --bin neue-preview
+      - name: Listen
+        run: bash tools/ear/ear-mac.sh rust/target/debug/neue-preview rust/target/debug/examples/night "$RUNNER_TEMP/ear"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heard-by-voiceover
+          path: |
+            ${{ runner.temp }}/ear/*.png
+            ${{ runner.temp }}/ear/*/*.txt
+            ${{ runner.temp }}/ear/*/pictures/*.png
