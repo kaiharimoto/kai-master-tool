@@ -3,6 +3,7 @@
 use neue_pages_common as common;
 
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::deck_zoom;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
@@ -102,4 +103,20 @@ fn two_fingers_on_the_way_take_the_deck_as_it_is_drawn() {
     assert!(!window.hands.shell.moves_something(&window.hands.app), "the fingers are the size");
     window.hands.wait(1_000);
     assert_eq!(card(&mut window), there);
+}
+
+#[test]
+fn it_rests_with_something_opened_over_the_deck_on_the_way() {
+    for action in [DeskAction::Help, DeskAction::Palette, DeskAction::Zen] {
+        let mut window = builder();
+        wheel(&mut window, 3.0);
+        window.hands.wait(16);
+        assert!(window.hands.shell.moves_something(&window.hands.app));
+        window.hands.dispatch(Input::Chosen(action));
+        window.hands.wait(2_000);
+        assert!(!window.hands.shell.moves_something(&window.hands.app), "{action:?}");
+        if action != DeskAction::Zen {
+            assert_ne!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), Some(i64::MIN), "{action:?}");
+        }
+    }
 }

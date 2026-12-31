@@ -618,7 +618,6 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtSources.kt
   ArtSource, CustomPictures: a type of the way Kotlin does it; Rust has another shape for the same
   LocalArtSource, LocalCustomPictures: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtWaits.kt
-  ArtWaits: a type of the way Kotlin does it; Rust has another shape for the same
   LocalArtWaits: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/Foil.kt
   FoilStyle: a type of the way Kotlin does it; Rust has another shape for the same

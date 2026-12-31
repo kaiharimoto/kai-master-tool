@@ -527,6 +527,12 @@ impl Faces {
         self.sharp.borrow().get(&passcode).is_some_and(|made| !made.is_empty())
     }
 
+    /// Whether a wider decode of its original than any here has been asked for since the last frame was settled: what was drawn
+    /// of it is to be drawn again.
+    pub(crate) fn sharpens(&self, passcode: i32) -> bool {
+        self.sharper.borrow().iter().any(|(asked, _)| *asked == passcode)
+    }
+
     /// An original decoded `width` pixels wide, or (`None`) one that does not read. Whether it changes what is drawn.
     pub(crate) fn put_sharp(&mut self, passcode: i32, width: i32, image: Option<Image>) -> bool {
         let Some(image) = image else {
