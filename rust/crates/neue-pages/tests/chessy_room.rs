@@ -656,3 +656,15 @@ fn her_room_is_drawn_for_whoever_asks() {
     window.hands.finger(0, FingerPhase::Moved, (at.0 + 100.0, at.1));
     save(&mut window, "room-phone");
 }
+
+/// The pointer says what a hand on her does. (Over the builder and the duel, the page under her writes its own over it.)
+#[test]
+fn a_hand_on_her_is_told_what_it_does() {
+    for page in [PageId::Decks, PageId::Prep] {
+        let mut window = out(Window::desk(page));
+        let at = head(&window);
+        window.point(at);
+        let hands = &window.hands;
+        assert_eq!(hands.shell.caption(&hands.app).map(|c| c.words.as_str()), Some("Pet"), "{page:?}");
+    }
+}

@@ -99,8 +99,10 @@ fn a_cards_caption_is_not_said_over_what_a_key_opens() {
         w.settled();
         assert_eq!(said(&w), Some("Select"), "{key} closed again");
     }
-    let mut w = over();
-    w.hands.dispatch(Input::Key("2", true, false, false));
-    w.settled();
-    assert_ne!(said(&w), Some("Select"), "another page");
+    for page in ["2", "7"] {
+        let mut w = over();
+        w.hands.dispatch(Input::Key(page, true, false, false));
+        w.settled();
+        assert_ne!(said(&w), Some("Select"), "page {page}");
+    }
 }
