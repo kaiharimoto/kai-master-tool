@@ -94,7 +94,7 @@ fn written(app: &mut App, deck: &str) -> Option<Look> {
     let web = brain_work::web_of(app, deck);
     let (cards, list) = (&app.builder.cards, webs::deck_of(app, &kept));
     let is_extra = |id| cards.by_id(id).map(Card::is_extra_deck);
-    facts.extend(webs::siding_of(app, &kept).matchups.iter().filter_map(|m| needs::siding(list, m, is_extra)));
+    facts.extend(webs::in_use(app, &kept).matchups.iter().filter_map(|m| needs::siding(list, m, is_extra)));
     Some(Look { facts, offers: offers(web, deck), print: learn::deck_print(app, deck), asked: asked(app, deck) })
 }
 
