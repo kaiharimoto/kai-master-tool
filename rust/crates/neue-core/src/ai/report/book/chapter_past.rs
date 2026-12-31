@@ -41,7 +41,7 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
-    /// A deck's chapters as they were. Of two devices' lists the newer stands, whole: joined, what one of them took back would come back.
+    /// A deck's chapters as they were, on this device alone: another's list would bring back what a review took back here.
     #[derive(Debug, Clone, PartialEq)]
     pub struct ChapterPast {
         /// [`VERSION`].
