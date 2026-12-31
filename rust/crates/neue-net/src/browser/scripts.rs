@@ -1,13 +1,20 @@
 //! The few scripts the study's browser runs in a page to read it (`PageScripts.kt`): each gives back JSON, and none changes the
 //! page but for a mark on what can be pressed or was kept, so a number names the same thing when it is asked for again. Each
-//! file of `scripts/` is Kotlin's own text, to the letter, which `tests/browser_scripts.rs` holds.
+//! file of `scripts/` was Kotlin's own text; the login, the links, the pictures and the listening are ours since.
+
+/// A script that may ask for the page to be scrolled whole first.
+macro_rules! over_the_whole {
+    ($script:literal) => {
+        concat!("(async () => {\n", include_str!("scripts/whole.js"), "  return ", include_str!($script), ";\n})()")
+    };
+}
 
 /// The pressable elements a person could see, marked with their numbers.
 pub const ELEMENTS: &str = include_str!("scripts/elements.js");
-/// Every link, its words and its whole address.
-pub const LINKS: &str = include_str!("scripts/links.js");
+/// Every link, its words and its whole address, those too that come as the page is scrolled.
+pub const LINKS: &str = over_the_whole!("scripts/links.js");
 /// The page's pictures, scrolled through so each is loaded, and marked with their numbers.
-pub const PICTURES: &str = include_str!("scripts/pictures.js");
+pub const PICTURES: &str = over_the_whole!("scripts/pictures.js");
 /// The page's HTML with each marked picture replaced by its number.
 pub const MARKED_HTML: &str = include_str!("scripts/marked_html.js");
 /// Whether the page has loaded, and how much it says.
