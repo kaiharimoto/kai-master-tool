@@ -61,6 +61,12 @@ fn a_name_that_came_with_a_line_end_is_told_on_one_line() {
         }
     }
     assert!(told >= 6, "{told} of them named it");
+    // The deck on the builder, whose name the builder holds.
+    assert!(neue_pages::library::load(&mut w.hands.app, "deck-1"));
+    for (name, input) in [("get_deck", json!({})), ("save_deck", json!({}))] {
+        let said = asked(&mut w, name, &input);
+        assert!(!said.summary.contains('\n') && said.summary.contains(ONE), "{name}: {}", said.summary);
+    }
     let library = w.hands.app.library.as_deref().expect("a library");
     let kept = neue_store::decks::by_id(library, "deck-1").expect("read").expect("there");
     assert_eq!(kept.entry.name, TWO, "what came is stored as it came");
@@ -81,6 +87,18 @@ fn a_name_of_ais_is_one_line() {
     asked(&mut w, "create_web", &json!({ "name": "Plain" }));
     let said = asked(&mut w, "set_web_notes", &json!({ "web_id": id, "name": TWO.replace("red", "blue") }));
     assert!(!said.is_error && names(&mut w).contains(&ONE.replace("red", "blue")), "{}", said.content);
+    w.keep("deck-1", "Kites", &[0, 1], None);
+    let called = json!({ "web_id": id, "deck_id": "deck-1", "name": TWO });
+    let said = asked(&mut w, "add_deck_to_web", &called);
+    let added = said.content.contains(ONE) || said.summary.contains(ONE);
+    let library = w.hands.app.library.as_deref().expect("a library");
+    let kept: Vec<String> = neue_store::decks::all(library)
+        .expect("read")
+        .into_iter()
+        .map(|d| d.entry.name)
+        .filter(|n| n.contains("deck-9"))
+        .collect();
+    assert!(!said.is_error && added && kept == [ONE], "{kept:?} {}", said.content);
     let card = w.hands.app.builder.cards.cards()[0].name.clone();
     let said = asked(&mut w, "new_deck", &json!({ "name": TWO, "main": [card] }));
     assert!(!said.is_error && w.hands.app.builder.name == ONE, "{}", said.content);
@@ -93,7 +111,7 @@ fn a_guides_and_a_groups_names_are_told_on_one_line() {
     w.keep("deck-1", "Lanterns", &[0, 1], None);
     let two = |of: &str| format!("{of}\n9. [x] Another");
     let book = json!({
-        "deckId": "deck-1", "title": two("Title"), "subtitle": two("Subtitle"), "bigIdea": two("Idea"),
+        "deckId": "deck-1", "title": two("Title"), "subtitle": two("Subtitle"), "bigIdea": two("Idea"), "readerTheme": two("Theme"),
         "roles": [{ "name": two("Role"), "cards": [] }],
         "chapters": [{ "id": "c1", "title": two("Chapter"), "part": two("Part"), "sections": [{ "id": "s1", "title": two("Section"), "blocks": [] }] }],
     });
@@ -102,7 +120,7 @@ fn a_guides_and_a_groups_names_are_told_on_one_line() {
     root.write("ai/guides/deck-1.book.json", book.to_string().as_bytes()).expect("written");
     assert!(neue_pages::library::load(&mut w.hands.app, "deck-1"));
     let said = asked(&mut w, "reader_guide", &json!({ "action": "outline" })).content;
-    for of in ["Title", "Subtitle", "Idea", "Role", "Chapter", "Part", "Section"] {
+    for of in ["Title", "Subtitle", "Idea", "Theme", "Role", "Chapter", "Part", "Section"] {
         assert!(said.contains(&format!("{of} 9. [x] Another")), "{of}: {said}");
     }
     assert!(!said.lines().any(|line| line.starts_with("9. ")), "{said}");

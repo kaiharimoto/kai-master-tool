@@ -26,7 +26,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// Whether `line` reads the name of a deck, a web or a group as it is stored.
 fn raw(line: &str) -> bool {
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    ["entry", "builder", "state", "web", "w", "group", "g"].iter().any(|of| {
+    ["entry", "builder", "state", "web", "w", "group", "g", "deck", "of"].iter().any(|of| {
         let field = format!("{of}.name");
         line.match_indices(&field).any(|(at, _)| {
             let after = line[at + field.len()..].chars().next();
@@ -46,6 +46,10 @@ fn a_name_is_told_on_one_line() {
     // What of that is another thing's name.
     let other = [
         "one_line::joined(&group.name)",
+        "one_line::joined(&deck.name)",
+        // Handed in as `named()` gave it, and a package of Ai's code.
+        "o.put(\"name\", Element::string(of.name));",
+        "name: of.name,",
         "equals_ignore_case(&g.name",
         "&|g| &g.name",
         "Element::string(g.name.as_str())",

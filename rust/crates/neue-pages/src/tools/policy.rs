@@ -877,7 +877,8 @@ pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
         None
     };
     let open = app.held::<Presentations>().filter(|_| page == PageId::Present).and_then(Presentations::open);
-    let told = open.and_then(|p| p.deck.as_ref()).and_then(|deck| Some((deck.deck_id.clone()?, deck.name.clone())));
+    let told =
+        open.and_then(|p| p.deck.as_ref()).and_then(|deck| Some((deck.deck_id.clone()?, one_line::joined(&deck.name))));
     app.with(|webs: &mut Webs, app| {
         let web = field.or_else(|| webs.selected().map(|w| w.id.clone()));
         let builder = &app.builder;
