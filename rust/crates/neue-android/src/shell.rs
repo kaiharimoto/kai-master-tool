@@ -58,6 +58,7 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
+use crate::stops::STOPS;
 use crate::turns::Turns;
 use crate::typing::{self, Became, Said, Typing};
 use crate::work::{System, Work};
@@ -336,7 +337,7 @@ pub fn run(app: &AndroidApp) {
         // What waits is heard before the time that went by is acted on, with no frame drawn between: after a slow one the second tap
         // of a double-tap is here already, and a tick first would open the card for the first alone.
         let mut heard = false;
-        app.poll_events(Some(Duration::ZERO), |event| {
+        listens(app, Duration::ZERO, |event| {
             heard |= !matches!(event, PollEvent::Timeout);
             shell.event(event);
         });
@@ -346,11 +347,23 @@ pub fn run(app: &AndroidApp) {
         // What was heard is answered at once, and not after a sleep.
         let next = shell.next_look();
         let timeout = if heard { Duration::ZERO } else { next };
-        app.poll_events(Some(timeout), |event| shell.event(event));
+        listens(app, timeout, |event| shell.event(event));
         shell.after_events();
     }
     shell.ends();
     say(LIFE, "android_main ends");
+}
+
+/// What the system says, heard: every turn of this thread hears it here, so that a stop is said to be done with once what it keeps
+/// is kept, which Android's own thread waits for ([`crate::stops`]).
+fn listens(app: &AndroidApp, longest: Duration, mut hears: impl FnMut(PollEvent<'_>)) {
+    app.poll_events(Some(longest), |event| {
+        let stops = matches!(event, PollEvent::Main(MainEvent::Stop));
+        hears(event);
+        if stops {
+            STOPS.one_more();
+        }
+    });
 }
 
 /// What the system said while the data was being kept, as it stood at the end.
@@ -372,7 +385,7 @@ fn stopped(app: &AndroidApp, why: &str) {
     crate::asks::ask(app, crate::asks::what::STOPPED, why, "");
     let mut gone = false;
     while !gone {
-        app.poll_events(Some(IDLE), |event| gone |= matches!(event, PollEvent::Main(MainEvent::Destroy)));
+        listens(app, IDLE, |event| gone |= matches!(event, PollEvent::Main(MainEvent::Destroy)));
     }
     say(LIFE, "android_main ends: the data was not opened");
 }
@@ -468,7 +481,7 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
             Err(mpsc::TryRecvError::Empty) => {}
         }
         page.shows(app, waited);
-        app.poll_events(Some(LOOKS), |event| {
+        listens(app, LOOKS, |event| {
             let PollEvent::Main(main) = event else { return };
             match main {
                 MainEvent::InitWindow { .. } => waited.window = true,
@@ -874,8 +887,8 @@ impl Shell {
         }
     }
 
-    /// Whatever field has the keys lets go of them; what it holds stays. The palette's and a dialog's stay open, and are
-    /// asked about again by a finger on the field.
+    /// Whatever field has the keys lets go of them; what it holds stays. The palette's, a dialog's and Ai's own keep the keys, and
+    /// are asked about again by a finger on the field ([`Shell::pressed`]).
     fn let_go_of_keys(&mut self) {
         // A key's field is a dialog's or a page's: of the page's the keys are let go of below, as any other's.
         let over = self.typing == Some(Keys::Secret) && self.host.app.dialog_open();
@@ -1148,11 +1161,12 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// What a finger pressed on the companion or the window, said; a field pressed asks for the keyboard again.
+    /// What a finger, a mouse or a screen reader pressed on the companion or the window, said; a field pressed asks for the keyboard again.
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
             say_walk(TOUCH, || format!("pressed {name}"));
-            if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
+            let over = matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret));
+            if self.keyboard == 0 && (over || self.typing.is_some() && self.host.pressed_its_field(&name)) {
                 self.typing = None;
             }
         }
@@ -1200,6 +1214,7 @@ impl Shell {
         if !matches!(input, Input::Moved(..)) {
             say(TOUCH, &format!("mouse {input:?}: {outcome:?}"));
         }
+        self.pressed();
         InputStatus::Handled
     }
 
@@ -1613,6 +1628,9 @@ impl Shell {
         for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);
             say(TOUCH, &format!("a screen reader's {:?}: {outcome:?}", asked.action));
+            // A field pressed so wants its keyboard as under a finger, though nothing on the page changes by it (B1447).
+            self.pressed();
+            self.follow_keys();
         }
     }
 

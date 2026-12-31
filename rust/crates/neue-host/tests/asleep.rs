@@ -429,15 +429,20 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
         let copies = |desk: &Desk| desk.root.files("recovered").unwrap_or_default().len();
         let (last, root) = (desk.host.last.clone(), desk.root.clone());
         let looks = std::thread::Builder::new().spawn(move || {
-            // The first step that waits for the library: by then the files are there.
+            // The files, for as long as the library is waited for: what is said of the deck is asked before they are looked at.
             let until = Instant::now() + LONG;
-            while !last.words().contains("the deck") && Instant::now() < until {
+            loop {
+                let over = last.words().contains("not kept: the deck") || Instant::now() > until;
+                let text = |at: &String| {
+                    root.read(at).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+                };
+                let edited = root.files("world").expect("listed").iter().any(|at| text(at) == "print(2);");
+                let seen = (edited, root.files("recovered").unwrap_or_default().len());
+                if over || seen == (true, 1) {
+                    break (seen, over);
+                }
                 std::thread::yield_now();
             }
-            std::thread::sleep(Duration::from_secs(2));
-            let text = |at: &String| String::from_utf8(root.read(at).expect("read")).expect("words");
-            let worlds = root.files("world").expect("listed");
-            (worlds.iter().any(|at| text(at) == "print(2);"), root.files("recovered").unwrap_or_default().len())
         });
         let earlier = under_way.then(|| b"Your unsaved deck was kept as Lake 1.ydkx in the recovered folder.".to_vec());
         if let Some(words) = &earlier {
@@ -449,7 +454,7 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
         desk.host.keeps_first();
         desk.host.closing();
         let took = began.elapsed();
-        assert_eq!(looks.expect("begun").join().expect("over"), (true, 1), "before the library is waited for");
+        assert_eq!(looks.expect("begun").join().expect("over"), ((true, 1), false), "while the library is waited for");
         assert!(took < Duration::from_secs(9), "{took:?}");
         assert_eq!(desk.host.last.words(), " \u{b7} not kept: the deck, the settings");
         assert_eq!((file(&mut desk).as_str(), copies(&desk)), ("print(2);", 1));

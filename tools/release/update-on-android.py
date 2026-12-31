@@ -297,6 +297,10 @@ class Here(day_six.StandIn):
         """What it said is beside its pictures already, and there is no log of a system's."""
         return None
 
+    def keyboard(self, up, seconds=10):
+        """A stand-in has none to look for."""
+        return True
+
     def ends_typing(self):
         self.does("typed")
 
@@ -316,6 +320,8 @@ class Emulated(day_six.Emulator):
         self.wait(3)
         # Room for all of the walk: what a key's field said early on is looked for at the end.
         self.adb("logcat", "-G", "16M")
+        # The walk types as a keyboard plugged in does; the soft one is to come up beside it, as it does for a finger.
+        self.shell("settings put secure show_ime_with_hard_keyboard 1")
         self.trusts(trust)
         for there, here in ((443, self.port), (MODEL, MODEL)):
             if self.adb("reverse", f"tcp:{there}", f"tcp:{here}").strip() not in ("", str(there)):
@@ -365,7 +371,8 @@ class Emulated(day_six.Emulator):
         lines = [line for line in said if re.search(r" [A-Z]/(Neue\w+|AndroidRuntime)\b", line)]
         with open(f"{self.out}/neue-log.txt", "w", encoding="utf-8") as to:
             to.write("\n".join(lines) + "\n")
-        return len(said), sum(bool(re.search(r" [A-Z]/gti\.", line)) for line in said), [line for line in said if KEY in line and "/adbd" not in line]
+        went = {line.split("a keyboard's go ")[1] for line in lines if "a keyboard's go " in line}
+        return len(said), sum(bool(re.search(r" [A-Z]/gti\.", line)) for line in said), [line for line in said if KEY in line and "/adbd" not in line], went
 
     def anew(self):
         self.adb("uninstall", APP)
@@ -481,10 +488,24 @@ class Emulated(day_six.Emulator):
             self.wait(1.5)
         return None
 
+    def keyboard(self, up, seconds=10):
+        """Whether the soft keyboard has come up, or gone, within so many seconds, as Android itself says."""
+        end = time.time() + seconds
+        while True:
+            said = re.search(r"mInputShown=(true|false)", self.shell("dumpsys input_method"))
+            if said and (said[1] == "true") == up:
+                return True
+            if time.time() > end:
+                return False
+            self.wait(0.7)
+
     def ends_typing(self):
-        # Where no keyboard stands, Back would close what is typed in.
-        if "mInputShown=true" in self.shell("dumpsys input_method"):
+        """The keyboard put away by Back, as a person does, once: where none stands Back would close what is typed in, and one that stays up
+        lies over what is looked for next, where a finger drawn over the page falls on it."""
+        if self.keyboard(True, 3):
             self.back()
+            if not self.keyboard(False):
+                raise Gone("Back did not put the keyboard away")
             self.wait(1)
 
     def to_the_end(self):
@@ -598,6 +619,9 @@ class Walk:
         if not one:
             raise Gone(f"no field \"{name}\" on the screen")
         phone.types_at_once(one, words)
+        # What is typed here comes as a keyboard's own keys, which a field takes with none on the screen: a person has only that one (B1447).
+        if not phone.keyboard(True):
+            raise Gone(f"a finger on \"{name}\" brought no keyboard")
         phone.wait(2)
         phone.ends_typing()
         if not phone.sees(stands or re.escape(words), 5):
@@ -647,6 +671,11 @@ class Walk:
         phone.ends_typing()
         phone.press("Ai, .*")
         self.field("Ask Ai|Ask .*", "Half a question")
+        # And once more in the same box, its keyboard put away.
+        phone.press("Half a question")
+        if not phone.keyboard(True):
+            raise Gone("a finger on the message half written brought no keyboard back")
+        phone.ends_typing()
         phone.picture("half-done")
         if phone.sees("Send", 1):
             phone.clear()
@@ -884,10 +913,12 @@ class Walk:
             self.phone.picture("stopped")
             self.note(self.phone.stands())
         if log := self.phone.keeps_log():
-            lines, theirs, keys = log
+            lines, theirs, keys, went = log
             tags = sorted({re.sub(r"\(.*", "", line[19:]).strip() for line in keys})
             self.held("the log", lines > 1000 and not theirs and not keys,
                       f"in {lines} lines of the device's log, {theirs} are the text input's own and {len(keys)} have the key that was typed{': ' + ', '.join(tags) if tags else ''}")
+            # Else the letters that stood were no proof of anything but that the input method left them alone (B1431).
+            self.held("the log", went == {"straight to the page"}, f"a keyboard's letters went {' and '.join(sorted(went)) or 'nobody knows how'}")
         if self.plant:
             right = self.made and set(self.fell) == {self.plant}
             self.note(f"\nMistake {self.plant} was {'made' if self.made else 'to be made'}, and {'number ' + str(self.plant) + ' fell, and no other' if right else ('' if self.made else 'only after something else fell, or not at all: ') + 'what fell is ' + str(sorted(map(str, self.fell)))}.")

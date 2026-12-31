@@ -33,6 +33,8 @@ use neue_core::ydk::deck_file;
 use neue_takes::phone::{Piece, Told};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
+use crate::stops::{LONGEST, STOPS};
+
 /// `GameActivity`'s entry, on a thread of its own; called again for an activity made anew in the same process.
 #[unsafe(no_mangle)]
 // android-activity declares it `extern "Rust"` and calls it by this name, handing the app over.
@@ -724,6 +726,27 @@ pub extern "system" fn Java_rs_neue_preview_Rust_pinnable<'local>(
     supported: u8,
 ) {
     crate::handed::PINNABLE.store(supported != 0, Ordering::SeqCst);
+}
+
+/// `Rust.stops()`: how many stops the app's thread has done with.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_stops<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+) -> i64 {
+    i64::try_from(STOPS.done()).unwrap_or(i64::MAX)
+}
+
+/// `Rust.kept(before)`: Android's own thread, waiting until the stop it handed on is done with ([`crate::stops`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_kept<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    before: i64,
+) {
+    let kept = STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST);
+    let came = if kept { "all is kept" } else { "Android was not kept waiting until all was kept" };
+    crate::log::say(crate::log::LIFE, &format!("out of sight: {came}"));
 }
 
 /// `Rust.network()`: the device is on a network, another than before or the first.

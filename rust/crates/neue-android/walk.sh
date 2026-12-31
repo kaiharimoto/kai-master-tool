@@ -410,6 +410,7 @@ deck_now=$(total)
 m=$(mark)
 adb shell input keyevent KEYCODE_HOME
 expect "$m" NeueLife 'stopped' 15 "stopped at Home"
+expect "$m" NeueLife 'out of sight: all is kept' 15 "Android was kept waiting for it (B1435)"
 expect "$m" NeueSurface 'surface 1 let go' 15 "the surface let go"
 if after "$m" NeueSave | grep -q 'deck saved'; then pass "the deck saved: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-200)"; else note "- no save at Home (auto save had saved it: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-160))"; fi
 sleep 3
@@ -849,7 +850,25 @@ rotate() {
   more rotate
   cexpect "$n" NeueScreen "asked for: $1 " 10 "More's Rotate asks for $1"
 }
-turned() { if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi; }
+turned() {
+  if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi
+  turned_whole
+}
+# Android lays its picture of the old screen over the page as it turns, and drops a tap that meets it ("Dropping untrusted touch
+# event"); the page is laid out anew before that is gone.
+turned_whole() {
+  local layers end=$((SECONDS + 15))
+  while [ "$SECONDS" -lt "$end" ]; do
+    layers=$(adb shell dumpsys SurfaceFlinger --list 2>/dev/null)
+    if [ -n "$layers" ] && ! grep -q RotationLayer <<< "$layers"; then
+      # What takes the taps hears of it a moment later.
+      sleep 0.5
+      return
+    fi
+    sleep 0.3
+  done
+  note "- after 15 s Android's picture of the turned screen is still there"
+}
 deck_now=$(total)
 if [ "$form" = tablet ]; then
   cexpect 0 NeueScreen 'the screen may turn: landscape' 5 "a tablet lies down by itself"

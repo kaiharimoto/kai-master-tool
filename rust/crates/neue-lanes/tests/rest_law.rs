@@ -109,6 +109,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-android/src/stops.rs", 1, "the app's thread has kept what it keeps out of sight, or five seconds went by"),
     (
         "neue-app/src/last_resort.rs",
         2,

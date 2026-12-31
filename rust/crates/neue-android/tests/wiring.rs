@@ -156,10 +156,31 @@ fn fingers_are_heard_before_the_clock() {
     let shell = shell();
     let turn = shell.split("while !shell.gone {").nth(1).expect("its loop");
     let at = |line: &str| turn.find(line).unwrap_or_else(|| panic!("{line}"));
-    let (heard, clock) = (at("app.poll_events(Some(Duration::ZERO), |event| {"), at("shell.next_look()"));
+    let (heard, clock) = (at("listens(app, Duration::ZERO, |event| {"), at("shell.next_look()"));
     // A frame is drawn in `after_events`: one between the two is time the fingers are not heard in, 440 ms on the emulator.
     assert!(heard < clock && !turn[heard..clock].contains("after_events"));
     assert!(clock < at("if heard { Duration::ZERO } else { next }"));
+}
+
+/// Whoever presses a field is asked about its soft keyboard: a finger, a mouse, and a screen reader, whose press comes once the keys were
+/// looked after and so has them looked after again (B1447).
+#[test]
+fn a_field_wants_its_keyboard_whoever_presses_it() {
+    let shell = shell();
+    let of = |from: &str, to: &str| {
+        let body = shell.split(from).nth(1).unwrap_or_else(|| panic!("{from}"));
+        body[..body.find(to).unwrap_or_else(|| panic!("{to}"))].to_string()
+    };
+    let mouse = of("fn mouse(&mut self,", " fn ");
+    assert!(
+        mouse.find("self.host.dispatch(input)").expect("dispatched")
+            < mouse.find("self.pressed();").expect("asked about")
+    );
+    let reader = of("for asked in reader::asked() {", " fn ");
+    let at = |line: &str| reader.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(at("asked_by_reader") < at("self.pressed();") && at("self.pressed();") < at("self.follow_keys();"));
+    // The finger's, the mouse's and the reader's.
+    assert_eq!(shell.matches("self.pressed();").count(), 3);
 }
 
 /// A document the person picked is opened to be cut first: some places keep the end of a longer old file after the new one's, and an
@@ -347,8 +368,9 @@ fn an_update_that_came_out_of_sight_is_handed_over_as_the_person_comes_back() {
     }
 }
 
-/// The text input beside the page takes no key until it is shown, and one that came before was lost (B1431). So a keyboard's keys go past
-/// it to the app, which has them in one row with the fingers and writes them itself; and no letter of a secret stands in the log.
+/// The text input beside the page takes no key until it is shown, and one that came before was lost; and one Android 16's input method
+/// keeps while it is told something is lost too (B1431). So a keyboard's keys go past both to the app, which has them in one row with the
+/// fingers and writes them itself; and no letter of a secret stands in the log.
 #[test]
 fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
     let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -357,6 +379,16 @@ fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
         "public void setOnKeyListener(View.OnKeyListener beside) { input = (InputConnection) beside; super.setOnKeyListener((view, code, event) -> \
          (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event)); }"
     ));
+    for line in [
+        "public boolean onKeyPreIme(int code, KeyEvent event) { return goesStraight(code, event) || super.onKeyPreIme(code, event); }",
+        "if (ITS_OWN.contains(code) || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) { return false; }",
+        "ITS_OWN = Arrays.asList(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_LANGUAGE_SWITCH,",
+        "return straight.remove(code) && onKeyUp(code, event);",
+        "!straight.contains(code) && !aLetterIsAKey()) { return false; } boolean taken = onKeyDown(code, event);",
+        "if (!LETTERS.contains(likely.getScript()) || MADE.contains(likely.getLanguage())) { return false; }",
+    ] {
+        assert!(java.contains(line), "{line}");
+    }
     let shell = words(include_str!("../src/shell.rs"));
     let key = shell.split_once("fn key(&mut self, key: &Heard) {").expect("it hears keys").1;
     let key = key.split_once(" fn heard(").expect("each by its turn").0;
@@ -516,4 +548,37 @@ fn the_page_stands_before_a_reader_can_ask_for_it() {
     let at = |line: &str| road.find(line).expect(line);
     assert!(at("Rust.reads(mSurfaceView);") < at("page.post(() -> {"));
     assert!(at("page.post(() -> {") < at("notifySubtreeAccessibilityStateChanged(page, page,"));
+}
+
+/// Android may end the app once `onStop` returns, and one swiped away at once it does: what the app keeps as it goes out of sight is
+/// waited for in there, whichever turn of the app's thread hears of the stop (B1435).
+#[test]
+fn android_waits_until_all_is_kept() {
+    let source = include_str!("../src/shell.rs");
+    assert_eq!(
+        source.matches(".poll_events(").count(),
+        1,
+        "a turn that hears the system by itself says of no stop that it is done with"
+    );
+    let shell = shell();
+    let listens =
+        shell.split("fn listens(").nth(1).expect("it listens").split("STOPS.one_more();").next().expect("and says so");
+    let at = |line: &str| listens.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(
+        at("matches!(event, PollEvent::Main(MainEvent::Stop));") < at("hears(event);")
+            && at("hears(event);") < at("if stops {")
+    );
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let stop =
+        java.split("protected void onStop() {").nth(1).expect("it stops").split("\n    }\n").next().expect("its end");
+    let at = |line: &str| stop.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(at("long before = Rust.stops();") < at("super.onStop();"));
+    assert!(stop.ends_with(" Rust.kept(before);"), "nothing is left to do after it");
+    assert_eq!(
+        stop.matches("Rust.kept(").count(),
+        1,
+        "before the stop is handed on it would wait for nothing, to the end"
+    );
+    let platform = include_str!("../src/platform.rs");
+    assert!(platform.contains("STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST)"), "and it does wait");
 }
