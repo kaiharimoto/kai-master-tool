@@ -41,7 +41,9 @@ impl Place {
         };
         // The preview's folder takes no installer by the app's own name.
         let opens = if edition::SWITCHED { DataRoot::open_taken_at } else { DataRoot::open_at };
-        let root = opens(&self.dir.path().join("data")).expect("the data folder");
+        let data = self.dir.path().join("data");
+        std::fs::create_dir_all(&data).expect("a folder");
+        let root = opens(&data).expect("the data folder");
         let config = Some(home.join(".config"));
         let begun = Arc::clone(&self.asked.ran);
         let begins = move |script: &Path| {
