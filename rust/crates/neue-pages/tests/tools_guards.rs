@@ -394,6 +394,15 @@ fn a_yes_to_a_file_is_to_what_it_held() {
     let other = Some(("other.py", "a = 2"));
     assert!(!run(other, js, &[]).contains("changed since"));
     assert_eq!(run(other, py, &[long, "It can bring in: \u{201c}other.py\u{201d}"]), changed("other.py"));
+    // However its name is written, it is the file that the run opens.
+    for path in ["study.py ", "study.py/", " ./study.py"] {
+        let input = format!(r#"{{"path":"{path}"}}"#);
+        assert_eq!(
+            run(other, &input, &[long, "It can bring in: \u{201c}other.py\u{201d}"]),
+            changed("other.py"),
+            "{path}"
+        );
+    }
     // A snippet of Python brings them in as a file does.
     let snippet = r#"{"code":"import other","lang":"py"}"#;
     assert_eq!(run(other, snippet, &["It can bring in: \u{201c}other.py, study.py\u{201d}"]), changed("other.py"));
