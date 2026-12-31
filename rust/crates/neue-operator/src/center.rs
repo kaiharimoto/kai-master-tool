@@ -546,7 +546,7 @@ impl Center {
                 let _ = root.remove_file(&path(name));
             }
         }
-        if let Err(why) = root.append(&path(name), text.as_bytes()) {
+        if let Err(why) = root.append_entry(&path(name), text.as_bytes()) {
             // Kotlin says nothing of a call it could not write down.
             self.says(&format!("Claude at your desk: a line of {name} could not be written ({why})"));
         }

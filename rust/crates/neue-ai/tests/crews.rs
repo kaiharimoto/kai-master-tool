@@ -1066,12 +1066,8 @@ fn the_app_may_be_cut_off_after_any_line() {
         // What went before stands as it stood: the log is only ever added to.
         let after = room.read("s/log-1000500.jsonl").expect("a log");
         assert!(after.starts_with(&lines[..cut].join("\n")), "after {cut} lines");
-        // As in Kotlin, what is written next stands on the half line and is lost with it.
-        let mut kept = crew.entries();
-        if !torn.is_empty() && kept.len() > cut {
-            kept.remove(cut);
-        }
-        assert_eq!(crew_log::read(&after), kept, "after {cut} lines");
+        // A half line is ended before the next is written, so it takes nothing with it. In Kotlin the next is lost.
+        assert_eq!(crew_log::read(&after), crew.entries(), "after {cut} lines, torn {}", !torn.is_empty());
     }
 }
 
