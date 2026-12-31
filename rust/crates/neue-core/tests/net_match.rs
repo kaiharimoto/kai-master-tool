@@ -109,9 +109,18 @@ fn being_ready_is_for_one_game_and_a_state() {
     assert!(!says(&mut m, 1, &ready(1, 2, 0)), "one on its way as the game was dealt is not for the next");
     m.ends(WON);
     assert!(!says(&mut m, 1, &ready(1, 2, 0)) && !m.ready(1));
-    // A mind changed without end is heard no more.
-    let turns = (0..200).filter(|i| says(&mut m, 1, &Next { ready: i % 2 == 0, ..ready(1, 3, 0) })).count();
-    assert!((10..=40).contains(&turns), "{turns}");
+    // A mind changed without end is heard no more, but that it is ready always is.
+    let not = Next { game: 3, ..not };
+    let changes = (0..200).filter(|_| {
+        m.next(1, &ready(1, 3, 0), &extra).expect("a ready is always heard");
+        m.next(1, &not, &extra).is_ok()
+    });
+    let changes = changes.count();
+    assert!((10..=40).contains(&changes), "{changes}");
+    assert!(m.ready(1), "and nobody is left standing there who cannot be");
+    m.taken_back(Some(WON));
+    says(&mut m, 1, &ready(1, 3, 0));
+    assert!(says(&mut m, 1, &not), "after a take-back it is counted anew");
 }
 
 /// The game is over as it ended. Only a take-back the other agreed to says otherwise, and then nobody is ready.
@@ -162,7 +171,33 @@ fn only_what_was_brought_is_sided() {
     let huge = m.next(1, &wrong[5], &extra).expect_err("refused");
     assert!(huge.contains("too large for the table"), "it is measured before it is counted: {huge}");
     says(&mut m, 1, &ready(1, 2, 1));
-    assert!(m.next(1, &wrong[0], &extra).is_err() && m.ready(1), "the one it was ready with stands");
+    let refused = m.next(1, &wrong[0], &extra).expect_err("refused");
+    assert!(m.ready(1) && refused.contains("You are ready as before"), "the one it was ready with stands: {refused}");
+}
+
+/// A table deals decks that no tournament would: whoever brought one plays the next game with it, and may not side it so.
+#[test]
+fn what_was_brought_may_always_be_played() {
+    let mut brought = deck(1);
+    let odd = [brought.extra[0], CardId(501)];
+    brought.main.extend((0..61).map(|i| CardId(400 + i)));
+    brought.main.extend(odd);
+    let as_it_was = |m: &Deck| {
+        let of = |ids: &[CardId]| ids.iter().rev().map(|id| id.0).collect::<Vec<_>>();
+        Next { game: 2, ready: true, main: of(&m.main), extra: of(&m.extra), side: of(&m.side), first: None }
+    };
+    let mut m = NetMatch::new([deck(0), brought.clone()], true);
+    m.ends(WON);
+    says(&mut m, 1, &as_it_was(&brought));
+    assert!(m.ready(1));
+    let mut other = brought.clone();
+    let (out, into) = (other.main.remove(0), other.side.remove(0));
+    other.main.push(into);
+    other.side.push(out);
+    assert!(m.next(1, &as_it_was(&other), &extra).is_err());
+    assert!(
+        net_match::check(&brought, &brought, &extra).is_none() && net_match::check(&brought, &other, &extra).is_some()
+    );
 }
 
 /// Only who chooses is asked who goes first, and what they said is told to nobody before the game is dealt.

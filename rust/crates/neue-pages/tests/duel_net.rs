@@ -1732,6 +1732,7 @@ fn matched() -> (Table, Table, String) {
 }
 
 fn matched_on(mut host: Table, mut guest: Table) -> (Table, Table, String) {
+    static CHANCES: AtomicU64 = AtomicU64::new(41);
     for (t, name) in [(&mut host, "Tin Harbour"), (&mut guest, "Lantern Parade")] {
         let b = &mut t.window.hands.app.builder;
         let side: Vec<_> = b.cards.cards().iter().filter(|c| !c.is_extra_deck()).map(|c| c.id).collect();
@@ -1741,6 +1742,8 @@ fn matched_on(mut host: Table, mut guest: Table) -> (Table, Table, String) {
         (b.name, b.deck_id) = (name.into(), Some(format!("deck-{name}")));
         t.window.hands.app.update_settings(|s| s.duel.log_games = true);
     }
+    // Every game of it is dealt by another chance.
+    host.duels(|d, _| d.net.chance = || CHANCES.fetch_add(1, Ordering::Relaxed));
     let code = hosted(&mut host);
     joins(&mut guest, &code);
     until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
@@ -1837,8 +1840,9 @@ fn a_match_is_played_between_two_devices() {
     assert!(host.window.mentions("You won the match 2\u{2013}1"), "{:?}", host.window.said());
     assert!(guest.window.mentions("Player 1 won the match 2\u{2013}1"), "{:?}", guest.window.said());
     host.pass(10);
-    assert_eq!(host.duel().records.results.len(), 3, "now they are the host's to read");
-    assert_eq!(kept(&host), 2, "and to keep, the last once it is left");
+    assert_eq!((host.duel().records.results.len(), kept(&host)), (0, 0), "an end may still be taken back");
+    assert!(host.duel().keep_refusal().is_none(), "but they are the host's to keep by hand");
+    assert!(guest.window.mentions("may look at this match's games now"), "{:?}", guest.window.said());
 
     let of = |result: &str, turn: &str, game: i32| (result.to_string(), turn.to_string(), game, "Player 1".to_string());
     assert_eq!(practised(&mut host), [of("L", "FIRST", 1), of("W", "SECOND", 2), of("W", "SECOND", 3)]);
@@ -1854,6 +1858,8 @@ fn a_match_is_played_between_two_devices() {
     // Another match, with the decks as they were brought.
     goes_on(&mut host, &mut guest);
     let deals = host.duel().game.as_ref().expect("a game").header.seats[1].main.clone();
+    host.pass(10);
+    assert_eq!((host.duel().records.results.len(), kept(&host)), (3, 3), "and with it the last match's are kept");
     assert!(!deals.contains(&into.0) && !host.window.mentions("game 1 of 3"));
 }
 

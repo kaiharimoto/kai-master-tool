@@ -185,7 +185,13 @@ impl Games {
 }
 
 impl Duels {
-    /// Whether the host's app keeps nothing of its games yet, for they are the other player's as well.
+    /// Whether the end of the game on the table may still be taken back, so that nothing is written of it: what is written cannot be
+    /// unwritten. It is with the next match, or as the table is left.
+    pub(super) fn waits_to_keep(&self) -> bool {
+        self.networked() && !self.left() && self.net.games.host.is_some() && self.net.games.end.is_some()
+    }
+
+    /// Whether the host's player is shown nothing of its games yet, for the other is still to play their deck.
     pub(super) fn hides_its_games(&self) -> bool {
         self.networked() && !self.left() && self.net.games.hides() && self.net.games.end.is_some()
     }
@@ -241,8 +247,10 @@ impl Duels {
     pub(super) fn sides(&self) -> Option<Sides> {
         let (siding, games) = (self.siding()?, &self.net.games);
         let own = games.sides.as_ref();
-        let mut sides =
-            own.map_or_else(|| Sides::of(&siding), |s| if s.is_of(&siding) { s.clone() } else { s.again(&siding) });
+        let mut sides = own.map_or_else(
+            || Sides::at_a_table(&siding),
+            |s| if s.is_of(&siding) { s.clone() } else { s.again(&siding) },
+        );
         sides.first = !games.second;
         Some(sides)
     }
@@ -299,11 +307,11 @@ impl Duels {
         let hid = self.net.games.hides();
         let Some(deal) = self.net.games.host.as_mut().and_then(|host| host.deals(there, seed)) else { return false };
         let Some(last) = self.game.clone() else { return false };
-        if hid {
-            self.net.games.held.push(last.clone());
-        } else {
+        let games = &mut self.net.games;
+        games.held.push(last.clone());
+        if !hid {
             // Before the match that begins hides its own.
-            self.net.games.owed.push(last.clone());
+            games.owed.append(&mut games.held);
         }
         // No two games of a table have one name, whatever this device's clock does.
         let at = self.now().max(last.header.created.saturating_add(1));
@@ -354,17 +362,9 @@ impl Duels {
                 games.own.pop();
             }
         }
-        self.settles_the_score();
-    }
-
-    /// The host's score, and what no longer waits for the end of a match.
-    fn settles_the_score(&mut self) {
         let games = &mut self.net.games;
         if let Some(host) = &games.host {
             games.score = host.score();
-            if !host.hides() {
-                games.owed.append(&mut games.held);
-            }
         }
     }
 
@@ -581,6 +581,15 @@ pub(super) fn offers(kit: &Kit, duels: &Duels, app: &App) -> Vec<Node> {
     let (me, them) = (duels.my_seat(), duels.net.them());
     let (ready, theirs) = (duels.ready_for_it(me), duels.ready_for_it(1 - me));
     let mut said: Vec<Node> = duels.match_words().into_iter().map(|words| kit.words(&words, false, false)).collect();
+    if duels
+        .playing()
+        .is_some_and(|g| duel_results::ending(&g.state).map(|end| end.0) != duels.net.games.end.map(|end| end.0))
+    {
+        said.push(quiet("The game counts as it ended: only a move taken back changes that."));
+    }
+    if game == 1 && duels.net.guest() {
+        said.push(quiet(&format!("{them} may look at this match's games now, with both your decks in them.")));
+    }
     said.extend(duels.another_count().map(|words| quiet(&words)));
     let what = if game == 1 { "another match".to_string() } else { format!("game {game}") };
     let minutes = duels.net.games.minutes(duels.now());

@@ -3,6 +3,7 @@
 
 use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{Side, Siding};
+use neue_core::duel::net::net_match;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_kit::kit::Kit;
@@ -29,6 +30,8 @@ const PILES: [&str; 3] = ["Main deck", "Extra deck", "Side deck"];
 pub(crate) struct Sides {
     of: Siding,
     piles: [Vec<CardId>; 3],
+    /// Of a table of two devices, where a deck may always be played as it was brought.
+    table: bool,
     /// Whether they go first, where they choose.
     pub first: bool,
 }
@@ -37,7 +40,12 @@ impl Sides {
     pub(crate) fn of(siding: &Siding) -> Self {
         let cards = |codes: &[i32]| codes.iter().map(|code| CardId(*code)).collect();
         let piles = [cards(&siding.main), cards(&siding.extra), cards(&siding.side)];
-        Sides { of: siding.clone(), piles, first: true }
+        Sides { of: siding.clone(), piles, table: false, first: true }
+    }
+
+    /// The same at a table of two devices.
+    pub(crate) fn at_a_table(siding: &Siding) -> Self {
+        Sides { table: true, ..Sides::of(siding) }
     }
 
     pub(crate) fn deck(&self) -> Deck {
@@ -48,7 +56,8 @@ impl Sides {
     /// Why it cannot be played so.
     pub(crate) fn problem(&self, app: &App) -> Option<String> {
         let extra = |id: CardId| app.builder.cards.by_id(id).map(Card::is_extra_deck);
-        lounge_match::check(&Sides::of(&self.of).deck(), &self.deck(), &extra)
+        let check = if self.table { net_match::check } else { lounge_match::check };
+        check(&Sides::of(&self.of).deck(), &self.deck(), &extra)
     }
 
     /// How many cards went out, for as many that came in.
@@ -76,17 +85,17 @@ impl Sides {
 
     /// Nothing sided.
     pub(crate) fn as_it_came(&self) -> Self {
-        Sides { first: self.first, ..Sides::of(&self.of) }
+        Sides { first: self.first, table: self.table, ..Sides::of(&self.of) }
     }
 
     /// The same three piles for another game of the match.
     pub(crate) fn again(&self, siding: &Siding) -> Self {
-        Sides { of: siding.clone(), piles: self.piles.clone(), first: true }
+        Sides { of: siding.clone(), piles: self.piles.clone(), table: self.table, first: true }
     }
 
     /// `out` moved into the Side Deck and `into` out of it, a copy each, as far as they are there: a plan laid out.
     pub(crate) fn plans(&mut self, app: &App, out: &[CardId], into: &[CardId]) {
-        *self = Sides { first: self.first, ..Sides::of(&self.of) };
+        *self = self.as_it_came();
         for (cards, piles) in [(out, &[0, 1][..]), (into, &[2][..])] {
             for id in cards {
                 let at = piles.iter().find_map(|p| Some((*p, self.piles[*p].iter().position(|c| c == id)?)));
