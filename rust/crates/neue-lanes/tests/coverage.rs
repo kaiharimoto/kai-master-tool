@@ -1545,6 +1545,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "gone_on",
         "taking a lesson's change back asks it, by changes, which book-review asks",
     ),
+    (
+        "world/goals.rs",
+        "listed",
+        "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),

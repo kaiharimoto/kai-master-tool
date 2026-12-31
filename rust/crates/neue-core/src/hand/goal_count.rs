@@ -192,8 +192,13 @@ fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>
     let t = kotlin::trim(text);
     if let Some(list) = inside(t, "any") {
         let mut all = Vec::new();
-        for one in kotlin::split(list, ',').map(|w| kotlin::trim(w).trim_matches('"')).filter(|w| !w.is_empty()) {
-            all.extend(named(one, over, absent)?);
+        let is = |w: &str| {
+            groups.groups.iter().any(|g| kotlin::equals_ignore_case(&g.name, w))
+                || main.iter().any(|c| name(*c).is_some_and(|n| kotlin::equals_ignore_case(&n, w)))
+                || over.known.is_some_and(|known| known(w))
+        };
+        for one in goals::listed(list, &is) {
+            all.extend(named(&one, over, absent)?);
         }
         return Ok(all);
     }
@@ -210,6 +215,9 @@ fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>
     if let Some(g) = groups.groups.iter().find(|g| kotlin::equals_ignore_case(&g.name, t)) {
         return Ok(picked(main, |c| groups.group_of(c) == Some(&g.id)));
     }
+    // A passcode is its card, whichever printing the deck has of it.
+    let code = kotlin::to_int(t).ok().filter(|_| t.bytes().all(|b| b.is_ascii_digit())).and_then(|n| name(CardId(n)));
+    let t = code.as_deref().unwrap_or(t);
     let cards = picked(main, |c| name(c).is_some_and(|n| kotlin::equals_ignore_case(&n, t)));
     if !cards.is_empty() {
         return Ok(cards);
