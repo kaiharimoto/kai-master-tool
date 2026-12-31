@@ -844,3 +844,12 @@ Not run: `day_five.py` with a Kotlin device. Beside one of the old app the first
 - Run: neue-operator whole, `connection_model`, `ai_servers`, `kotlins_faults`, the settings' tests, `stale`, `coverage`, clippy on the four crates, whole parity 0 of 71,714. Six planted mistakes in 28 and 29, each red.
 - Not run: Windows, Mac, Android, neue-pages whole; no Claude app was connected.
 - **Both wait for critic A, and 28 for rel-security; 29's picture for the lead. In hand: nothing.**
+
+**19:55 UTC, the hunt: files, the system and letters**, against what Java does by itself. Told to the lead in one message, nothing mended, no numbers taken.
+
+- Tried here on Linux: a file with a second name on the disk is refused, an art pack that is a zip64 is refused; Kotlin reads both.
+- Read only: a sync folder on a network drive on a Mac (`sync_all` has no fallback); APPDATA on a share on Windows; a saved PDF is not opened afterwards; `.jfif`, `.bmp` and `.gif` are not shown
+  in the picture dialog; Linux's dialogs hide capital endings; a few small ones.
+- The same: 19 time zones at 8,102 moments each, names of files in other letters, zips of the Mac, letters of other scripts in the app's and the slides' fonts.
+- Not looked at: a drive full or gone, OneDrive, long paths and the clipboard on a real Windows or Mac.
+- **In hand: nothing, until the lead gives numbers.**
