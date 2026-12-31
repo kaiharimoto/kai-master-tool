@@ -112,7 +112,16 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         2,
         "ten minutes between two looks at whether a morning came, or until a run ends, and then a few seconds for what it wrote last",
     ),
-    ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
+    (
+        "neue-ai/src/last_words.rs",
+        1,
+        "for a stopped app's last lines before the next run of its conversation, two seconds at most",
+    ),
+    (
+        "neue-ai/src/programs/mod.rs",
+        4,
+        "for what a command-line app says, until it ends or its time is up; stopped, two seconds at most",
+    ),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-ai/src/swarm/campaigns.rs", 1, "for a deleted deck's campaign to end, a few seconds at most"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),

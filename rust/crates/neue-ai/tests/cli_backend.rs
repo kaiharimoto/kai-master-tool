@@ -162,6 +162,84 @@ fn words_written_mid_message_are_taken_only_by_the_next_one() {
     assert_eq!(told(&whole, 1), ["but 0", "written", "but 0"]);
 }
 
+/// Its lines come late, and a Stop before them: what it had read by then is known to the run after it, which waits for them, and what it
+/// had not read is told again. Of one that names what it reads, of one that does not, and of Codex (B1621).
+#[test]
+fn what_a_stopped_program_had_read_is_not_told_it_again() {
+    let call = r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","id":"t","name":"mcp__neue__get_deck","input":{}}]}}"#;
+    let answer =
+        r#"out {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"x"}]}}"#;
+    // A conversation of its own: the other tests' programs are at work on theirs.
+    let init = INIT.replace("s1", "late");
+    let init = init.as_str();
+    let begins = ["line first", "back first", init, ANSWERS, call, "line second"];
+    let read = [&begins[..], &[answer, "back second", ANSWERS, "pid said", "rest"]].concat();
+    // Said back and no message begun on it: nothing came of it.
+    let taken_in = [&begins[..], &[answer, "back second", "pid said", "rest"]].concat();
+    // Both are heard in one breath: by the clock alone nobody could tell.
+    let unread = [&begins[..], &[answer, ANSWERS, call, "pid said", "rest"]].concat();
+    let nameless = ["line first", init, ANSWERS, "line second", "sleep 200", call, answer, ANSWERS, "pid said", "rest"];
+    for (plan, knew) in [(&read[..], true), (&taken_in, false), (&unread, false), (&nameless, true)] {
+        let mut one = One::claude(plan);
+        let mut there = vec![Queued { text: "Keep three".into() }];
+        let (stop, said) = (one.stop.clone(), one.app.at("said"));
+        let mut told = Vec::new();
+        let _ = one.backend.turn(&request("Read the field"), Some(&mut || std::mem::take(&mut there)), &mut |event| {
+            if stop.stopped() {
+                return ControlFlow::Break(());
+            }
+            // Whoever hears of its lines is kept busy until it has printed them all.
+            let queued = matches!(event, BackendEvent::Delivered(_));
+            told.push(event);
+            if queued {
+                eventually("all said", || said.exists());
+                stop.stop();
+            }
+            ControlFlow::Continue(())
+        });
+        let Some(BackendEvent::Delivered(queued)) = told.last() else { panic!("{plan:?}: {told:?}") };
+        assert!(told.contains(&BackendEvent::Taken(0)), "{told:?}");
+        let mut again = request("Read the field");
+        again.history[0].taken = true;
+        again.history.extend([queued.clone(), ChatTurn::new(Role::User, vec![text("Go on")], 0)]);
+        again.resume = Some("late".into());
+        fs::write(one.app.at("plan"), ["line next", "back next", init, ANSWERS, NOTED, DONE].join("\n"))
+            .expect("its plan");
+        one.backend.under(Stop::new());
+        let events = one.fed(&again, Some(&mut Vec::new));
+        let heard = one.app.read("next");
+        assert!(heard.contains("Go on"), "{heard}");
+        assert_eq!(heard.contains("Keep three"), !knew, "{plan:?}: {heard}");
+        assert_eq!(events[0] == BackendEvent::Taken(1), knew, "{plan:?}: {events:?}");
+        assert_eq!(finished(&events).0, "Noted.");
+        // Told once, it is not told of again.
+        assert!(neue_ai::last_words::of("late", &Stop::new()).is_empty());
+    }
+    // Codex has its one message, and had begun on it.
+    let mut one = One::codex(&[
+        r#"out {"type":"thread.started","thread_id":"t1"}"#,
+        "all first",
+        r#"out {"type":"item.started","item":{"id":"i","type":"mcp_tool_call","server":"neue","tool":"get_deck"}}"#,
+        "pid said",
+        "rest",
+    ]);
+    let (stop, said) = (one.stop.clone(), one.app.at("said"));
+    let _ = one.backend.turn(&request("Read the field"), Some(&mut Vec::new), &mut |event| {
+        assert_eq!(event, BackendEvent::Session("t1".into()));
+        eventually("all said", || said.exists());
+        stop.stop();
+        ControlFlow::Continue(())
+    });
+    let mut again = request("Read the field");
+    again.history.push(ChatTurn::new(Role::User, vec![text("Go on")], 0));
+    again.resume = Some("t1".into());
+    let plan = ["all next", r#"out {"type":"thread.started","thread_id":"t1"}"#];
+    fs::write(one.app.at("plan"), plan.join("\n")).expect("its plan");
+    one.backend.under(Stop::new());
+    assert_eq!(one.fed(&again, Some(&mut Vec::new))[0], BackendEvent::Taken(1));
+    assert_eq!(one.app.read("next"), "Go on");
+}
+
 /// `aProgramThatEndsWithNoResultEndsTheRunThoughStdinWasOpen`.
 #[test]
 fn a_program_that_ends_with_no_result_ends_the_run_though_its_input_was_open() {

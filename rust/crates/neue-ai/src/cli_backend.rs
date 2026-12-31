@@ -22,9 +22,11 @@ use neue_core::ai::wire::open_ai_chat;
 use neue_core::kotlin;
 use neue_net::live::Stop;
 
+use crate::crews::uuid;
+use crate::last_words::{self, AtWork};
 use crate::picture_files;
 use crate::private_folders::{self, TurnFile};
-use crate::programs::{self, Launch, Next};
+use crate::programs::{self, Launch, Lines, Next};
 use crate::secrets;
 
 /// `CliBackend.QUEUE_LOOK_MS`: how often the queue is looked at while Claude Code works, and only then.
@@ -133,6 +135,72 @@ impl Run {
     }
 }
 
+/// What a program was written, a message at a time, and which of it it has read.
+struct Sent {
+    unread: CliUnread,
+    /// Each message's turns, in their words.
+    words: Vec<Vec<String>>,
+    /// How many of the messages the conversation knows to be read.
+    told: usize,
+    /// Its conversation, once that has a name.
+    at_work: Option<AtWork>,
+    launched: Instant,
+}
+
+impl Sent {
+    fn clock(&self) -> i64 {
+        i64::try_from(self.launched.elapsed().as_millis()).unwrap_or(i64::MAX)
+    }
+
+    /// One more message, written under `name`.
+    fn more(&mut self, name: &str, words: String) {
+        let now = self.clock();
+        self.unread.written(name, now);
+        self.words.push(vec![words]);
+    }
+
+    /// What `stream` says of them after a line, which called a tool or did not: how many are unread, where some were taken.
+    fn line(&mut self, stream: &Stream, calls: bool) -> Option<usize> {
+        if let Stream::Claude(stream) = stream {
+            self.unread.said_back(stream.said_back());
+        }
+        let now = self.clock();
+        self.unread.line(stream.steps(), stream.turnings(), calls, now)
+    }
+
+    /// Stopped: the program is heard out, and what it had read that the conversation does not say is kept for the run after this one.
+    fn heard_out(&mut self, lines: &mut Lines, stream: &mut Stream) {
+        let until = Instant::now() + last_words::HEARD_OUT;
+        while let Some(line) = lines.last(until) {
+            let called = stream.calls();
+            stream.line(&line);
+            self.line(stream, stream.calls() > called);
+        }
+        let read = self.words.len() - self.unread.left();
+        if let Some(at_work) = self.at_work.as_ref().filter(|_| read > self.told) {
+            at_work.had_read(self.words[self.told..read].concat());
+        }
+    }
+}
+
+/// A message to a program under a name of its own: the words, their turns, and the name.
+struct Message<'a> {
+    words: &'a str,
+    turns: Vec<String>,
+    name: String,
+}
+
+impl<'a> Message<'a> {
+    fn new(words: &'a str, turns: Vec<String>) -> Self {
+        Self { words, turns, name: name() }
+    }
+}
+
+/// A name no message of any conversation has had. Where the system gives no random numbers it has none, and is not said back.
+fn name() -> String {
+    uuid().unwrap_or_default()
+}
+
 /// Its stream, read a line at a time.
 enum Stream {
     Claude(Box<ClaudeStream>),
@@ -230,13 +298,13 @@ impl CliBackend {
     fn launch(
         &self,
         request: &TurnRequest,
-        (words, resume): (&str, Option<&str>),
+        (message, resume): (&Message<'_>, Option<&str>),
         images: &[Image],
         fed: bool,
     ) -> std::io::Result<(CliLaunch, Vec<TurnFile>)> {
         // Its own web tools only where the app offered its own, and only when the person allows the outside without asking.
         let web = CliWeb::for_turn(request);
-        let (model, effort) = (request.model.as_str(), request.effort.as_str());
+        let (model, effort, words) = (request.model.as_str(), request.effort.as_str(), message.words);
         if self.app == CliApp::Claude {
             let system = TurnFile::new(&self.work_dir, "system", "md", &request.system)?;
             // The token lives in memory; on disk only in this file, only while this turn runs.
@@ -253,6 +321,7 @@ impl CliBackend {
                 web,
                 max_turns: request.max_turns,
                 stream_input: fed,
+                name: if fed { &message.name } else { "" },
             }
             .launch(words, images);
             return Ok((launch, vec![system, config]));
@@ -283,7 +352,14 @@ impl CliBackend {
 
     /// One launch, its events told as they come; none when it was stopped, here or by whoever takes the events.
     /// What it was told of the queue is added to `told`.
-    fn run(&self, launch: CliLaunch, inbox: &mut Inbox<'_>, emit: Emit<'_>, told: &mut Vec<String>) -> Option<Run> {
+    fn run(
+        &self,
+        launch: CliLaunch,
+        (message, resume): (Message<'_>, Option<&str>),
+        inbox: &mut Inbox<'_>,
+        emit: Emit<'_>,
+        told: &mut Vec<String>,
+    ) -> Option<Run> {
         let fed = self.app == CliApp::Claude && inbox.is_some();
         let launch = Launch {
             args: launch.args,
@@ -296,10 +372,31 @@ impl CliBackend {
             CliApp::Claude => Stream::Claude(Box::default()),
             CliApp::Codex => Stream::Codex(Box::default()),
         };
+        let mut sent = Sent {
+            unread: CliUnread::of(if fed { &message.name } else { "" }),
+            words: vec![message.turns],
+            told: 0,
+            at_work: resume.map(AtWork::on),
+            launched: Instant::now(),
+        };
+        // A conversation that is gone on with: whoever waits for its queue is the person, and speaks again after a Stop.
+        let goes_on = inbox.is_some();
+        let run = self.follow((&mut lines, &mut stream, &mut sent), fed, inbox, emit, told);
+        if run.is_none() && goes_on {
+            sent.heard_out(&mut lines, &mut stream);
+        }
+        run
+    }
+
+    fn follow(
+        &self,
+        (lines, stream, sent): (&mut Lines, &mut Stream, &mut Sent),
+        fed: bool,
+        inbox: &mut Inbox<'_>,
+        emit: Emit<'_>,
+        told: &mut Vec<String>,
+    ) -> Option<Run> {
         let (mut spoke, mut named) = (false, false);
-        // What it was sent and has not begun on yet.
-        let (mut unread, launched) = (CliUnread::default(), Instant::now());
-        let clock = || i64::try_from(launched.elapsed().as_millis()).unwrap_or(i64::MAX);
         // Its queue is looked at once the model has begun to answer: its conversation is found then, and somebody is signed
         // in. What is written to one that ends before that is heard by nobody. And until its result: a message written in
         // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
@@ -327,13 +424,14 @@ impl CliBackend {
             if look.is_some_and(|at| at <= Instant::now()) {
                 look = Some(Instant::now() + QUEUE_LOOK);
                 let taken = inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
-                let at = clock();
-                if !taken.is_empty() && lines.say(claude::user_line(&queued::line(&taken), &[])) {
+                let name = name();
+                if !taken.is_empty() && lines.say(claude::user_line(&queued::line(&taken), &[], &name)) {
                     told.push(queued::line(&taken));
-                    if emit(BackendEvent::Delivered(queued::turn(&taken, (self.now)()))).is_break() {
+                    let turn = queued::turn(&taken, (self.now)());
+                    sent.more(&name, said(&turn));
+                    if emit(BackendEvent::Delivered(turn)).is_break() {
                         return None;
                     }
-                    unread.written(at);
                 }
             }
             // Under a budget its refusals are looked at between its lines too: it may say nothing of a call that was refused.
@@ -345,13 +443,18 @@ impl CliBackend {
                     let called = stream.calls();
                     let events = stream.line(&line);
                     let calls = stream.calls() > called;
-                    if let Some(left) = unread.line(stream.steps(), stream.turnings(), calls, clock())
-                        && emit(BackendEvent::Taken(left)).is_break()
-                    {
-                        return None;
+                    if let Some(left) = sent.line(stream, calls) {
+                        if emit(BackendEvent::Taken(left)).is_break() {
+                            return None;
+                        }
+                        sent.told = sent.words.len() - left;
                     }
                     for event in events {
-                        named |= matches!(event, BackendEvent::Session(_));
+                        if let BackendEvent::Session(id) = &event {
+                            named = true;
+                            // Before anybody knows its name, and so before anybody goes on with it.
+                            sent.at_work = Some(AtWork::on(id));
+                        }
                         if let BackendEvent::TextDelta(more) = &event {
                             words += more;
                         }
@@ -385,7 +488,20 @@ impl CliBackend {
         let message = last.map(said).unwrap_or_default();
         // A run stopped before the program took its message left it unheard: it goes with this one, its pictures too. Where the
         // program has no conversation of this yet, everything said before goes along.
-        let unheard = cli::unheard(&request.history);
+        let resume = request.resume.as_deref().filter(|id| !kotlin::is_blank(id));
+        let mut unheard = cli::unheard(&request.history);
+        if let Some(id) = resume.filter(|_| inbox.is_some()) {
+            // What it had read as it was stopped, and said so too late, is not told it again.
+            let mut read = 0;
+            for words in last_words::of(id, &self.stop) {
+                read += unheard[read..].iter().position(|t| said(t) == words).map_or(0, |at| at + 1);
+            }
+            unheard.drain(..read);
+            if read > 0 && emit(BackendEvent::Taken(unheard.len() + 1)).is_break() {
+                return None;
+            }
+            last_words::told(id);
+        }
         let images: Vec<Image> = unheard.iter().copied().chain(last).flat_map(ChatTurn::images).cloned().collect();
         let fed = inbox.is_some();
         let failed = |why: &str| BackendEvent::Failed { message: why.to_string(), auth: false, retryable: false };
@@ -400,32 +516,35 @@ impl CliBackend {
             let _ = private_folders::owner_only(&self.work_dir);
         }
         let not = |why: std::io::Error| Some(failed(&format!("This turn's files could not be written: {why}")));
-        let resume = request.resume.as_deref();
-        let words = if resume.is_none_or(kotlin::is_blank) {
+        let words = if resume.is_none() {
             cli::carried(&request.history, &message, cli::CAP)
         } else {
             let before = unheard.iter().map(|t| said(t));
             before.chain([message.clone()]).collect::<Vec<_>>().join("\n\n")
         };
-        let (launch, made) = match self.launch(request, (&words, resume), &images, fed) {
+        let turns: Vec<String> = unheard.iter().map(|t| said(t)).chain([message.clone()]).collect();
+        let first = Message::new(&words, turns.clone());
+        let (launch, made) = match self.launch(request, (&first, resume), &images, fed) {
             Ok(launch) => launch,
             Err(why) => return not(why),
         };
         let mut told = Vec::new();
-        let mut run = self.run(launch, &mut inbox, emit, &mut told)?;
+        let mut run = self.run(launch, (first, resume), &mut inbox, emit, &mut told)?;
         drop(made);
         // A conversation begun in the old working folder, or on another computer, or stopped before the program had written it
         // down, is not found: its words go to a new session instead, before anything of this turn was shown.
-        if resume.is_some_and(|r| !kotlin::is_blank(r)) && !run.spoke && run.lost_session(self.app) {
+        if resume.is_some() && !run.spoke && run.lost_session(self.app) {
             // What was queued went to a program that is gone, and is already shown as delivered: it goes with the words.
+            let turns = turns.into_iter().chain(told.iter().cloned()).collect();
             let mut words = vec![cli::carried(&request.history, &message, cli::CAP)];
             words.append(&mut told);
             let words = words.join("\n\n");
-            let (launch, made) = match self.launch(request, (&words, None), &images, fed) {
+            let first = Message::new(&words, turns);
+            let (launch, made) = match self.launch(request, (&first, None), &images, fed) {
                 Ok(launch) => launch,
                 Err(why) => return not(why),
             };
-            run = self.run(launch, &mut inbox, emit, &mut told)?;
+            run = self.run(launch, (first, None), &mut inbox, emit, &mut told)?;
             drop(made);
         }
         // An end in an error spent what it spent.

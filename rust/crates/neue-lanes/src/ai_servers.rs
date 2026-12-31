@@ -500,17 +500,46 @@ fn carry(input: &Value) -> Value {
 
 /// What a command-line app was written and has not begun on, a step at a time.
 fn unread(input: &Value) -> Value {
-    let mut unread = CliUnread::default();
+    let mut unread = CliUnread::of(input["first"].as_str().unwrap_or_default());
     let told = |s: &Vec<&str>| {
         let now = i64::from(int(s[1]));
         if s[0] == "w" {
-            unread.written(now);
+            unread.written(s.get(4).unwrap_or(&""), now);
             return "-".to_string();
+        }
+        // Said back, by what each was written under.
+        if s[0] == "b" {
+            unread.said_back(&s[4..].iter().map(ToString::to_string).collect::<Vec<_>>());
+            return format!("{} left", unread.left());
         }
         let of = |n: &str| usize::try_from(int(n)).expect("a count");
         or_null(unread.line(of(s[2]), of(s[3]), s[0] == "call", now).map(|left| left.to_string()))
     };
     steps(input, "script").iter().map(told).collect()
+}
+
+/// Claude Code's lines, one at a time, and what is known at their end.
+fn claude_said(input: &Value) -> Value {
+    let mut s = ClaudeStream::default();
+    let lines = words(input, "lines");
+    let mut out: Vec<String> = Vec::new();
+    for line in &lines {
+        let told = many(s.line(line).iter().map(heard));
+        out.push(told + if s.begun() { " begun" } else { "" });
+    }
+    if input["whole"] == true {
+        out.push(format!("said back {}", s.said_back().join(" ")));
+    }
+    let used = or_null(s.used().map(usage));
+    out.push(format!(
+        "{} {} used {used} steps {} turnings {} calls {}",
+        or_null(s.finished().map(heard)),
+        s.model_served(),
+        s.steps(),
+        s.turnings(),
+        s.calls()
+    ));
+    json!(out)
 }
 
 /// `ai-cli`.
@@ -535,6 +564,7 @@ pub fn ai_cli(input: &Value) -> Value {
                 web: own(),
                 max_turns: opt(text(input, "turns")).map(int),
                 stream_input: text(input, "stream") == "true",
+                name: input["name"].as_str().unwrap_or_default(),
             };
             let pictures: Vec<Image> = steps(input, "pictures").iter().map(picture).collect();
             launched(run.launch(text(input, "prompt"), &pictures))
@@ -553,25 +583,7 @@ pub fn ai_cli(input: &Value) -> Value {
             };
             launched(run.launch(text(input, "prompt")))
         }
-        "claude" => {
-            let mut s = ClaudeStream::default();
-            let lines = words(input, "lines");
-            let mut out: Vec<String> = Vec::new();
-            for line in &lines {
-                let told = many(s.line(line).iter().map(heard));
-                out.push(told + if s.begun() { " begun" } else { "" });
-            }
-            let used = or_null(s.used().map(usage));
-            out.push(format!(
-                "{} {} used {used} steps {} turnings {} calls {}",
-                or_null(s.finished().map(heard)),
-                s.model_served(),
-                s.steps(),
-                s.turnings(),
-                s.calls()
-            ));
-            json!(out)
-        }
+        "claude" => claude_said(input),
         "codex" => {
             let mut s = CodexStream::default();
             let lines = words(input, "lines");
