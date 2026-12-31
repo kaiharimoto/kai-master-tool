@@ -24,10 +24,37 @@
      as come, nor said to be here; what is changed here meanwhile waits, as with Ai's files. What an app of before put on its shelf stands as it did.
      Planted mistakes since: `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` are done, tests alone (`1b6a320473`, `d0b487e372`). The branch is laid on the
      joined tree (`3903b9609f`) since `1464f9183f`. The report's date in 8 is B1504, open in Kotlin alone.
-  10. **Next step for whoever comes after**: `neue-ai` without its `swarm` and `crews` folders (in hand; what got through is read file by file, `tests/connect.rs` is the first), then
-     `neue-android`'s Java, a mistake in each file and which walk sees it. After the week, in this order: B1605 to B1608 (sounds as headphones come or go, a slow camera, the Mac's
+  10. **Done**: `neue-ai` without its `swarm` and `crews` folders (reader B's yes to all of it, `c61c7665e6` the last), and `neue-android`'s Java (the table below). **B1637 and
+     B1638 are mended**, for after the switch: run nowhere yet, the emulator's part is in `talks.py`. **Next step for whoever comes after**, after the week, in this order: B1605 to B1608 (sounds as headphones come or go, a slow camera, the Mac's
      microphone at another rate, a microphone offered on Linux where there is none), then a link dropped from a browser and our own providers in a drop.
      Where each stands is in the lead's list; a planted run leaves programs of Ai World's tests behind that never end: look for `python3 -I -u -c`.
+- **`neue-android`'s Java: a mistake in each file, and who would see it** (31 December). By reading, but for the three marked *run*: no emulator runs here. "Held" is a
+  line in `tests/wiring.rs` or another test on Linux, "walk" is `walk.sh`, `walk-life.sh` is its second half.
+
+  | File | The mistake | Who sees it |
+  |---|---|---|
+  | `StartActivity` | an end already told is told again (`>=` for `>`) | walk, at Continue: the builder would not open again |
+  | `NeueActivity` | an answer goes to another ask; Back or Home is lost; a file is not cut before it is written | held; walk, `versions.py` |
+  | `NeueActivity`, a photo | one the memory cannot hold ends the app | **nobody: found so, B1638**; held now |
+  | `PreviewApplication`, `CrashReport` | a crash not written; somebody's words in the report | walk; `neue-host/tests/crash_report.rs` runs the Java |
+  | `Tombstone`, `Whole` | 11 planted, *run*: 9 caught; left are the most frames of a report, and a fault's address said where there is none | their own checks. **`WholeCheck` runs in no workflow**: one line in `rust-android.yml`, beside `TombstoneCheck` |
+  | `ScanActivity` | a camera refused is not told; Back is taken for a code | walk, `walk-life.sh`, `versions.py` |
+  | `ScanActivity`, a split deck | a part read twice counts, or is lost as the phone turns | **nobody**: no walk holds a code before the camera |
+  | `Codes` | one of several codes is lost | walk, by the picture of a split deck |
+  | `Tilt` | the sensors stay on out of sight | walk; `day.py`'s minute at rest |
+  | `Takes`, `TakeCamera`, `TakeMicrophone`, `TakeVideo` | a camera not let go of; a picture or sound that comes late; a video cut short | `takes.py`, by the video itself |
+  | `TakeCamera` | a picture sheared or in wrong colours; the camera used by another app | **nobody**: `takes.py` sees that it moves, not what it shows |
+  | `DeskFollow` | the service stays, or is not there while Ai works; no notification | walk, `walk-life.sh`, `versions.py` |
+  | `Hearing`, listening | a refused microphone is not told | `walk-life.sh`; what is heard: **nobody** |
+  | `Hearing`, reading | the second answer waits for a voice that never started | **nobody: found so, B1637**; held now, and asked in `talks.py` from now on |
+  | `PhoneKeys` | a yes at the prompt signs nothing, or a no signs | **nobody**: only its numbers are held. A person with a phone paired is the only one who has seen it |
+  | `Keys` | a key kept by the old app is not read, or is said to be lost | `switch-android-keeps.sh` for the first; the second **nobody** |
+  | `Places` | a shorter file keeps the end of a longer one; a folder read half | held, and `day_six.py`; the second **nobody** |
+  | `DataFolderProvider` | a file's size, time or name in another's place | **nobody**: what may be read is held (`lent.rs`), what the system's Files shows is not |
+  | `GuideActivity` | the page may reach the network; its file stays behind | held; the second **nobody** |
+
+  Worth a walk of their own, in this order: the approval's prompt (an emulator takes a lock and a fingerprint from `adb`: `locksettings set-pin`, `emu finger touch`),
+  the data folder (`content query --uri content://<id>.data/…`), and a split deck before the emulator's camera.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
