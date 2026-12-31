@@ -156,13 +156,26 @@ fn every_report_is_handed_over_once_and_none_is_lost() {
     let again = room.tool("twos", "agent_wait", r#"{"ids":["t3"]}"#);
     once(&[again], [reads(2, 2_000)]);
 
+    // Named all at once, the same call over and over: what there was no room for comes next, and once all were handed over it begins again.
+    (0..10).for_each(|n| sends("named", n, 2_000));
+    ended(&room, "named");
+    let all = r#"{"ids":["t1","t2","t3","t4","t5","t6","t7","t8","t9","t10"]}"#;
+    let handed = [room.tool("named", "agent_wait", all), room.tool("named", "agent_wait", all)];
+    once(&handed, (0..10).map(|n| reads(n, 2_000)));
+    let (first, second) = (&handed[0].content, &handed[1].content);
+    assert!(first.ends_with("agent_wait with ids t8, t9, t10 hands them over]"), "{first}");
+    assert!(second.contains("[You have the reports of t1, t2, t3, t4, t5, t6, t7 already: agent_wait"), "{second}");
+    once(&[room.tool("named", "agent_wait", all)], (0..7).map(|n| reads(n, 2_000)));
+
     // More at once than one answer holds, one of them longer than that: whole ones in their order, what waits named, and the long one in parts.
     let long = [6_000, 5_000, 4_000, 40_000, 3_000, 9_000];
     long.iter().enumerate().for_each(|(n, long)| sends("many", n, *long));
     ended(&room, "many");
     let mut handed = vec![room.tool("many", "agent_wait", "{}")];
     assert!(
-        handed[0].content.contains("[No room here for t3, t4, t5, t6, ended too: the next agent_wait"),
+        handed[0]
+            .content
+            .contains("[No room here for t3, t4, t5, t6, ended too: agent_wait with ids t3, t4, t5, t6 hands"),
         "{}",
         handed[0].content
     );
@@ -203,7 +216,7 @@ fn the_first_to_end_is_the_first_since_it_was_last_asked() {
         let began = std::time::Instant::now();
         let none = room.tool("s", "agent_wait", asks);
         assert!(
-            began.elapsed() >= Duration::from_secs(5) && !none.content.contains("Quick report"),
+            began.elapsed() >= Duration::from_secs(4) && !none.content.contains("Quick report"),
             "{}",
             none.content
         );

@@ -218,9 +218,12 @@ impl Crews {
             let has = |id: &String| now.task(id).is_some_and(|t| crew.handing(me, |handing| handing.has(t)));
             ids.iter().filter(|id| !has(id)).cloned().collect()
         };
-        // Of all of them, those whose report is still owed; and the first to end is the first since this was last asked.
+        // Those whose report is still owed, of the named ones too: the same ids named again hand over what there was no room for, and the
+        // first to end is the first since this was last asked. Where every named one was handed over, they begin again.
         let owed = new(&now);
-        let waits = if every || !all && !owed.is_empty() { owed } else { ids.clone() };
+        let had: Vec<String> =
+            ids.iter().filter(|id| !every && !owed.is_empty() && !owed.contains(id)).cloned().collect();
+        let waits = if owed.is_empty() && !every { ids.clone() } else { owed };
         if waits.is_empty() {
             let had = format!(
                 "You have the reports of all {} agents you started. agent_wait with ids hands one over again.",
@@ -238,7 +241,13 @@ impl Crews {
         let ended = got.iter().filter(|t| t.state.ended()).count();
         // What the reports say is in this answer: read.
         let inbox = crew.inbox(me);
-        let said = crew.handing(me, |handing| handing.waited(&got, inbox));
+        let mut said = crew.handing(me, |handing| handing.waited(&got, inbox));
+        if !had.is_empty() {
+            let had = had.join(", ");
+            said += &format!(
+                "\n\n[You have the reports of {had} already: agent_wait with those ids alone hands them over again]"
+            );
+        }
         ok(said, format!("{ended} of {} agents ended", got.len()))
     }
 
