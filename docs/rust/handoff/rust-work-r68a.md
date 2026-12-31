@@ -797,3 +797,8 @@ Critic A had said yes to the evening's four (08:53 UTC); they are in this tree. 
 - **LATER 62 is built** (322a90164f): Ai's undo says each step and whose, and stops before the person's; `ais_undo_stops_before_a_step_of_the_persons` passes. Its row in LATER.md still reads as open.
 
 Run: those tests, `claude_tests` (22), `one_evening` (8), clippy on neue-runs, `crews_law`. Nothing else, for nothing else changed. In hand: nothing.
+
+**16:20 UTC**: `docs/rust/start/unnamed.txt`, lines 512 to 815, read for the lead (3697168796): nothing there is missing from Rust, 94 reasons mended, and B1465 is told wrongly (Kotlin does not
+name a held control either). **B1236 in Rust**, the commit before this note: a "(from ...)" copy goes out in the very sync that makes it, and a deletion of it stands against the same copy the
+other device made. Seen red without either half. Sync's tests of neue-pages (154), `sync_apart`, `critic_apart`, `sync_ahead`, lanes `sync-plan` and `sync-engine` (670 cases, 0 differ), clippy, `stale`, `coverage`.
+Not run: `day_five.py` with a Kotlin device. Beside one of the old app the first half holds by itself, but a copy deleted before that device has sent its own comes back once, as before: it is told of no other way.
