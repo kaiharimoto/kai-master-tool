@@ -106,6 +106,7 @@ const ROWS: &str = "scroll:duel:rows";
 const ROWS_SHARE: f32 = 0.45;
 /// What the card under them keeps, dp.
 const CARD_LEFT: f32 = 72.0;
+const TABS_LEFT: f32 = 44.0;
 /// A window narrower than this says less in its bar, dp (`narrow`).
 const NARROW: f32 = 1500.0;
 /// What the page may be asked to open with.
@@ -275,7 +276,9 @@ impl Duel {
                 bar::own_rows(kit, app, Some(duels), wide)
             }
         };
-        let most = kit.px((card.top + card.height - CARD_LEFT).max(0.0));
+        // A replay's judgement is worth more than two lines of the card: its tabs alone stand under it.
+        let left = if duels.replay.is_some() { TABS_LEFT } else { CARD_LEFT };
+        let most = kit.px((card.top + card.height - left).max(0.0));
         let (rows, used) = held(kit, app, rows, wide, most);
         let used = used as f32 / kit.density;
         (card.top, card.height) = (card.top.max(used), card.height - (used - card.top).max(0.0));
