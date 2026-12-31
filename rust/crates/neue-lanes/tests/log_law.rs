@@ -45,8 +45,6 @@ const OWN: &[(&str, &str)] = &[
     // The operator's own files, and the tool that was called.
     ("neue-operator/src/center.rs", "{name}"),
     ("neue-operator/src/operate/mod.rs", "{name}"),
-    // The installer that an update downloaded, as the release names it.
-    ("neue-app/src/system.rs", "{name}"),
 ];
 
 fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
