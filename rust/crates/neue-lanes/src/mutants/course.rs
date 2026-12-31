@@ -1452,7 +1452,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-study",
         file: VIDEO,
-        from: "kotlin::trim(t.strip_prefix(last.as_str()).unwrap_or(&t)).to_string()",
+        from: "kotlin::trim(more.unwrap_or(&t)).to_string()",
         to: "t.clone()",
         what: "a caption rolled up said twice",
     },
