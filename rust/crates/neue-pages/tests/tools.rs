@@ -612,6 +612,17 @@ impl Trainer for NoPython {
     fn close(&self) {}
 }
 
+/// The one departure from Kotlin's answers here (improvement 91): asked to move a card within a section it is not in, Kotlin changes nothing
+/// and does not say why. Ours does, and is given back as Kotlin's where it says that and nothing else.
+fn as_kotlin_says(call: &Value, ours: &mut Value) {
+    let op = &call["input"]["ops"][0];
+    let why = format!("Nothing changed.\nCould not move {0}: {0} is not there.", text(op, "card"));
+    if text(op, "op") == "move" && op["section"] == op["to_section"] && text(ours, "content") == why {
+        ours["content"] = "Nothing changed.".into();
+        ours.as_object_mut().expect("an answer").remove("error");
+    }
+}
+
 fn held(name: &str) {
     let file = repository().join(format!("fixtures/tools/{name}.json"));
     let whole = std::fs::read_to_string(kept(&file)).expect("the fixture");
@@ -659,6 +670,7 @@ fn held(name: &str) {
                 answers.skip();
                 continue;
             }
+            as_kotlin_says(call, &mut ours);
             answers.line(&call_line(answers.next(), &ours));
             let found = differs(call, &ours);
             if !found.is_empty() {
