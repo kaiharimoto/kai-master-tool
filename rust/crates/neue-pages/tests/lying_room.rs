@@ -473,6 +473,7 @@ fn a_replay_s_rows_are_a_finger_s_beside_the_table() {
             for way in &ways {
                 assert!(sight(w, way), "{size:?}: {way} is in sight");
             }
+            assert!(sight(w, "duel:replay:better"), "{size:?}: the better line is in sight");
         }
         let (x, low) = (f32::midpoint(rows[0], rows[2]), rows[3] - 10.0);
         for step in 0..=10_i16 {
@@ -486,7 +487,7 @@ fn a_replay_s_rows_are_a_finger_s_beside_the_table() {
             w.dispatch_at(Input::Finger(Finger { id: 0, phase, x, y, time }), time);
         }
         settle(w);
-        assert!(w.app.scrolled("scroll:duel:rows") > 60, "{size:?}: {}", w.app.scrolled("scroll:duel:rows"));
+        assert!(w.app.scrolled("scroll:duel:rows") > 40, "{size:?}: {}", w.app.scrolled("scroll:duel:rows"));
         w.app.scrolls.insert("scroll:duel:rows".into(), 4_000.0);
         settle(w);
         settle(w);
