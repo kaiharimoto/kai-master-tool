@@ -479,3 +479,45 @@ pub fn node(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, 
 pub fn high(width: i32) -> i32 {
     neue_kit::layout::kotlin_round(width as f32 * 9.0 / 16.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::model::deck::Deck;
+    use neue_core::present::present_model::Element;
+    use neue_kit::fonts::Fonts;
+    use neue_kit::tokens::{Look as Colours, tokens};
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+
+    /// Without a small picture its original stands on a slide as well: the slide is kept once one is here, and painted again
+    /// as a wider one comes.
+    #[test]
+    fn a_slide_sharpens_as_a_cards_original_is_decoded_wider() {
+        let pool = fx_ref::cards();
+        let id = pool[0].id.0;
+        let builder = BuilderState::new(pool, Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let present = <Presentations as crate::shell::Held>::make(&app);
+        let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Colours::Light, false), 1.0);
+        let card = Element { cards: vec![id], w: 300.0, h: 438.0, ..Element::new("e", Element::CARD) };
+        let slide = Slide { elements: vec![card], ..Slide::new("s") };
+        let p = Arc::new(Presentation { slides: vec![slide], ..Presentation::new("p", "") });
+        let sees = |app: &App| {
+            let cards = Cards::new(&kit, app, &present, Place::Canvas, &p);
+            painted(&cards, &p, 0, (640, 360), &Look::default()).expect("a picture");
+            (present.stands.paints(), cards.waiting.get())
+        };
+        assert_eq!((sees(&app), sees(&app)), ((1, true), (2, true)), "nothing of it is here");
+        let decode = |width: i32| {
+            skia_safe::surfaces::raster_n32_premul((width, width * 3 / 2)).map(|mut made| made.image_snapshot())
+        };
+        app.faces.put_sharp(id, 100, decode(100));
+        assert_eq!((sees(&app), sees(&app).0), ((3, false), 3), "kept, though its small picture is not here");
+        app.faces.put_sharp(id, 300, decode(300));
+        assert_eq!((sees(&app).0, sees(&app).0), (4, 4));
+    }
+}
