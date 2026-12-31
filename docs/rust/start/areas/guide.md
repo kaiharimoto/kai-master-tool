@@ -19,6 +19,9 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 | `pdf_ink.rs`, `svg_ink.rs` | Two painters of those drawings. The third is `neue-pages/src/reader/drawing.rs` |
 | `guide_reading_html.rs` | The other page: words that flow, for a guide with a home of its own |
 | `book_notes.rs`, `book_suggestions.rs`, `guide_review.rs` | What the person keeps beside a book |
+| `chapter_past.rs` | A chapter as it was before Ai wrote over it: a few of each, on this device alone |
+| `read_back.rs` | The whole guide read by code before a swarm that wrote on it is done: a list for the swarm to answer |
+| `guide_aloud.rs`, and `neue-pages/src/reader/aloud.rs` | The guide as a screen reader is told it, off the page that flows |
 | `neue-pages/src/reader/` | The reader |
 | `neue-pages/src/tools/guide.rs` | `reader_guide`, Ai's one way in |
 
@@ -28,7 +31,7 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
    keeps an unknown block, and loses an unknown field at its next save.
 2. `book_checks.rs`: what makes it wrong or thin. Its words with numbers in them join `number_texts`, so that each is held to a proof.
 3. `book_flow/`: how it is laid out on a page and in the scroll's three widths. The PDF, the page and the reader draw it from there.
-4. `guide_reading_html.rs`: the same in flowing words.
+4. `guide_reading_html.rs`: the same in flowing words. A screen reader hears the block from there, so it needs nothing of its own.
 5. `neue-pages/src/reader/`: `editing.rs` for what of it can be typed over, `item.rs` if it is pressed.
 6. `docs/guide/FORMAT.md` (deck lists, a card's art in the margin and names are there too), and what Ai is told of it: `reader_guide`'s words in `neue-core/src/ai/ai_tools.rs`, and the `write-guide` skill
    in `neue-core/src/ai/skills/`.
@@ -38,6 +41,9 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 ## What breaks when done wrong
 
 - **A stable id lost.** Notes, suggestions and links hang on a chapter's, a section's and a block's id. A rewrite keeps them.
+- **Something of a chapter lost in a rewrite without a word.** A chapter written again that would take blocks out is refused with their names, until
+  each is named as meant to go (`drops`), and what stood is kept first (`restore_chapter` puts it back). What a review took back is
+  kept no longer. `neue-core --test guide_rewrite`.
 - **A save over what somebody else wrote.** Every write takes the book's lock, reads the file again and changes only its part
   (`reader/shelf.rs`). A phone never writes a book the desk is writing.
 - **Something of the person's in an export.** Notes, suggestions, private reviews and the chapters named `swarm-` stay home.
@@ -47,5 +53,5 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 - **Notes left behind**: whatever deletes or copies a deck's book does the same with what stands beside it.
 - **A custom home's page trusted**: it runs shut in, with no way back into the app.
 
-Its tests: in `neue-pages/tests/` `reader`, `guide_edits`, `guide_reviews`, `guide_pass`, `reader_shots`; the lanes that start `guide-`.
+Its tests: in `neue-core/tests/` `guide_rewrite`, `read_back`, `guide_aloud`; in `neue-pages/tests/` `reader`, `guide_edits`, `guide_reviews`, `guide_pass`, `reader_shots`; the lanes that start `guide-`.
 Look at a chapter's body on a phone, on a desk and in the PDF, not at the cover.

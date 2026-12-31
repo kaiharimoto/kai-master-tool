@@ -38,6 +38,8 @@ and results. It may never write, reach a file or a network, or say what is hidde
 - **A script on the window's thread**, or one that cannot be stopped.
 - **A script written where an instrument answers.** Ai is told to look for one first; a number only a script printed is said to be a script's, and
   is no proof.
+- **The worlds read on the window's thread.** Each is a file, and a slow disk holds the page: they are read in `neue-pages/src/world/reading.rs`, and the
+  page says so meanwhile.
 - **A window moved past the reducer**: the desk's file and the screen part.
 - **Python switched on by anything but the person.** It has the whole disk.
 

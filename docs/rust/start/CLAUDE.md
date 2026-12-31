@@ -121,7 +121,7 @@ presses by place ("the third there is"), so a new thing to press moves the press
 it still does something worth keeping, and where a place is no more, give the step another number in the file by hand.
 
 Run the test again without it: it has to pass. (While a state that was never drawn is written, the test that asks for every state's picture
-may be red once. A folder with no such test says nothing of a state nobody drew: see that the picture is there.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
+may be red once. `--test every_picture` asks it of every folder, in a moment.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
 a line in its `shots.json`, most often with a flag of its own that `neue-pages/tests/common/<page>.rs` reads to bring the page there; and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
@@ -197,6 +197,8 @@ truly the exception, and then write why beside it.
 | Words can be read over their ground in every look | the same |
 | Everything that can be pressed has a name and a state, and does something or says why not | `neue-pages --test screen_reader`, `--test every_press` |
 | Nothing is cut off at the largest text on the smallest phone | `--test large_letters` |
+| A page painted again only where it changed is the page painted whole | `neue-pages --test partly` |
+| All the work can be done by the keyboard and what is said | `--test by_keys` |
 | With nobody there, the app draws nothing | `neue-host --test rest`; what may wake it: `neue-lanes --test rest_law` |
 
 **People's own hands**
@@ -206,6 +208,7 @@ truly the exception, and then write why beside it.
 | Ai's `run_action` never does what is the person's alone (`DeskAction::person_only`) | `neue-core --test ai_tools`, `neue-pages --test tools_law` |
 | Every tool offered is answered, and judged by every tier it needs | `neue-pages --test tools_law` |
 | Only the person starts, keeps, undoes and answers for a crew or a schedule | `neue-ai --test person_law`, `neue-pages --test crews_law` |
+| Only the person answers what Ai asks, and turns a rule made of its mistakes on or off | `neue-pages --test tray`, `--test lint` |
 | Only the person's click puts a guide on their site, or takes it down | `neue-lanes --test site_law` |
 | Only the person turns the operator on; it shares no tool with Ai | `neue-operator --test law` |
 | Ai can neither start, read nor grade the lab's trials | `neue-pages --test lab_law` |
@@ -217,6 +220,8 @@ truly the exception, and then write why beside it.
 | Law | Test |
 | --- | --- |
 | A hidden card stays hidden: from the other player, from Ai, from the search, over the network, in a refusal's words | `neue-lanes --test hidden_law`, `--test hidden_net`; two Ais at one table: `neue-core --test ai_vs_ai` |
+| A stored name goes into Ai's words on one line, so that none can speak as the app | `neue-lanes --test names_law` |
+| The app calls nobody by a name they did not give | `neue-lanes --test owner_words` |
 | No key, address or connection leaves this device by sync | `neue-core --test sync` |
 | Only `neue-net` opens a connection, to a host on its list | `neue-net --test law`, `cargo xtask deps` |
 | The data folder is reached through `DataRoot` and nothing else | `cargo test -p neue-profile --features testing` |
@@ -228,6 +233,8 @@ truly the exception, and then write why beside it.
 | --- | --- |
 | No `unsafe`, no warnings, no `as` in `neue-core` | clippy |
 | Every thread has a name and says how it ended: `neue_pages::work::Work`, never `thread::spawn` | `neue-kit --test law` |
+| Each reader of a journal is told of each kind of its entries | `neue-lanes --test journal_law` |
+| A call to a model that was cut off is counted | `neue-ai --test traced_law` |
 | Every dependency's licence is allowed, and the notices name it | `cargo xtask deps`, `cargo xtask notices --check` |
 | Only the release and its trial build the app that opens real data | `cargo test -p xtask` |
 

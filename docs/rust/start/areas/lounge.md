@@ -16,6 +16,10 @@ their browser, at the app's own table. Two devices on one network can also duel 
 | `neue-pages/src/lounge/client.rs`, `lobby.rs`, `guest.rs` | A member's side, the same in a browser and in the app |
 | `neue-pages/src/lounge/desk.rs` | The person's own way in from the duel page, and the lobby as they see it |
 | `neue-pages/src/lounge/host/ai.rs` | Ai at a room's seat or in its talk: a session each, with nothing of another's |
+| `neue-core/src/duel/lounge/room_kept.rs`, `neue-pages/src/lounge/host/kept.rs` | A room's duel on the disk after every move, sealed, so that an app that crashed goes on with it |
+| `neue-pages/src/lounge/host/guests.rs` | Who has been here, for the host: when, with how many decks, and one let go of |
+| `neue-pages/src/lounge/sides.rs` | The strip a deck is sided on between two games, here and at a table of two devices |
+| `neue-app/src/lounge/pictures.rs` | The cards' pictures asked of their maker, one at a time and never sooner than it says |
 | `neue-pages/src/pages/duel/net.rs` | Two devices, as the app holds them: the host's side and the guest's |
 | `neue-guest/` | The page's window in a browser, and its little script |
 
@@ -40,6 +44,12 @@ alone.
 - **The page grown past 5 MB** as sent: `page.sh` refuses it.
 - **An address believed from a header** that did not come through the tunnel.
 - **The person's own things in the page**: the name of a file, a deck nobody brought, what Ai knows.
+- **A room's file readable by the one at the computer.** It has both hands and the shuffle's numbers in it. It is sealed with a key among the app's
+  others, and without a key none is kept.
+- **A guest who goes by the host's name**, or by a name that reads as it (`hosts_name.rs`). Every name from a browser is one plain line, and quoted to
+  Ai.
+- **A browser that forgot its friend.** They are known by a cookie of the door's too; what is kept of them is let go of by the host's press.
 
 Its tests: in `neue-pages/tests/` `lounge_*`, `duel_net`, `duel_link`; in `neue-net/tests/` `lounge_door`, `table`, `tunnel`; the lanes that
-start `lounge-`; `neue-lanes --test guest_law`, for what is in the page at all.
+start `lounge-`; `neue-core --test room_kept --test hosts_name --test net_match`; `neue-lanes --test guest_law`, for what is in the page at all. A whole
+evening of eight friends in real browsers, hours of it in minutes, is `tools/lounge/evening.py`; its head says what it needs.

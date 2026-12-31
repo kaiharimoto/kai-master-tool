@@ -20,6 +20,7 @@ choose, each device writing only its own list.
 | `neue-profile` | `DataRoot`: the only way to a file |
 | `neue-store/src/schema.rs`, `decks.rs`, `prefs.rs`, `backup.rs`, `secrets.rs` | The database, its rows, the zip, the keys |
 | `neue-pages/src/sync/` | A sync running: this device's side, the window's half, when it is due |
+| `neue-pages/src/backups.rs`, `backups/whose.rs` | The dialog; whose a backup is, for what is known of its conversations |
 
 ## Add a setting
 
@@ -99,6 +100,15 @@ Beside what [the first page](../CLAUDE.md#stored-data-outlives-every-version) sa
   left out at its default (no `never`). The three there are (`MAY_BE_EMPTY` in
   `synced_prefs.rs`) are told apart by a neighbour that came with them.
 - **A key in a synced place.** Keys go in `secrets/`, by `neue-store/src/secrets.rs`, which nothing else reads.
+
+- **A place that goes away taken for one that has nothing.** A sync that cannot ask what two edits began from joins nothing and tries again: taken for
+  gone, what one device took out would come back everywhere.
+- **A damaged backup let in by halves.** What still reads of it is offered, with what does not named (`read_rest` in `neue-store/src/backup.rs`).
+  Something that is safe only as a whole, as a campaign without its log or a study without its notes, is left out whole: a new store of that kind joins
+  them in `whole_of`.
+- **A conversation put back from another device's backup** says that it came from elsewhere before it is in its place, or what was read in it would pass for
+  known here.
+- **A file that a sync brings doing something.** It shows. What sets something going is kept in `ai/run/`, which stays here ([nights](nights.md)).
 
 Its tests: `neue-core --test sync`; `neue-store --test old_shapes --test homes --test kotlin_backups --test secrets`;
 `neue-host --test faults`; `neue-pages --test sync --test keeping`; the lanes that start `sync-`, `stored-`, `backup-`.

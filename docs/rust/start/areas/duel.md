@@ -20,6 +20,11 @@ what a deck can end on.
 | `neue-pages/src/pages/duel/duels.rs` | The duel while the app is open. Every change goes through `Duels::act` |
 | `neue-pages/src/pages/duel/mod.rs`, `around.rs`, `bar.rs` | The page; what stands round the table; the row over it with its menus |
 | `neue-pages/src/pages/duel/hands.rs`, `table.rs`, `wiring.rs` | The one place the table hears a press; the table drawn; its keys |
+| `neue-core/src/duel/net/net_match.rs` | A match, game after game: the score, who is ready and with what, who goes first, what is dealt |
+| `neue-pages/src/pages/duel/own_match.rs`, `net_games.rs`, `net_siding.rs` | The match at one table; at a table of two devices, and its siding |
+| `neue-pages/src/pages/duel/net_again.rs` | A table of two devices opened again after the host's app ended under it |
+| `neue-core/src/duel/battle_sent.rs` | What an attack comes to where the table is only sent, and has no log to read |
+| `neue-pages/src/pages/duel/matches.rs`, `seat_calls.rs` | Ai against Ai; a seat whose model is a plan's command-line app, which asks for its tools at a server of the seat's own |
 
 **Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`; at a table of
 two devices always one's own; for whoever watches Ai against Ai both, and in a room of the Lounge what they chose to see of what they were sent.
@@ -45,11 +50,20 @@ two devices always one's own; for whoever watches Ai against Ai both, and in a r
 A step or a condition is a new word in `effects/card_script.rs` with its reading in `fx_codec.rs`, its doing in `fx_steps.rs` or
 `fx_filters.rs`, its words in `fx_words.rs`, and what may be wrong with it in `fx_check.rs`. Scripts are stored: a word is never renamed.
 
-## What comes first after the switch
+## Change something of a match
 
-A match between two devices: the next game, siding, and each game counted in Prep (B176). It is designed in
-`docs/rust/handoff/two-device-match.md`, decided by the lead on 26 December, and is the first slice after the referee's mends. It is Rust's alone;
-with an app of before at either end the table goes on as it does today.
+One set of rules, `NetMatch`, serves the match at one table and the one of two devices, and takes the score, who chooses and what may be sided from the
+Lounge's (`lounge/lounge_match.rs`). **The host decides**, and an app of before at the other end says nothing of any of it: then the table goes on as it
+always did, and nothing is asked of it that it cannot answer (`plays`). A new message is a word such an app passes over, and never a higher `PROTO`,
+or it could not sit down.
+
+- **What is sided is told to nobody**, nor that something was, nor who goes first before the deal. The host's record of a game stays in memory until the
+  match is over, for it holds the deck the other is still to play.
+- Being ready names its game, so what comes late or twice counts for nothing.
+- Each device counts its own games in its own Prep.
+
+Played from both ends by `tools/rewrite/pair-duel.py`; held by `neue-core --test net_match`, `neue-pages --test duel_net --test duel_own_match` and
+`neue-lanes --test hidden_net`. Why it is so: `docs/rust/handoff/two-device-match.md`.
 
 ## What breaks when done wrong
 
@@ -66,7 +80,11 @@ with an app of before at either end the table goes on as it does today.
   change of the engine or of a player is meant and moves them, take the folder that moved out with its step, and say so: the lanes and
   `duel-gate` hold the rest.
 - **A changed player on the ladder.** A new way of searching is a new version, and plays at the table only once it beats the one in use
-  (`search/ladder/`). Never change one that has games.
+  (`search/ladder/`). Never change one that has games. Where a fault of the rules themselves had to be mended, the games of before are kept and
+  counted with no later ones, and `cargo run --release -p xtask -- ladder-play` plays the bench anew.
+- **An app's player told more than a player sees**: what lies face-down on the chain, which card was Set this turn, which of two unknown places is
+  which. `neue-core --test match_mends` has a test for each time it was wrong.
+- **A game of the app's own counted as a person's.** The games of a night ([nights](nights.md)) and of a series are kept apart from the records.
 
 Its tests: the `duel_*` files in `neue-pages/tests/`, some seven minutes, of which `duel_shots` takes two or three; the lanes that start `duel-`, `fx-`, `search-`, `mapper-`, `match-`;
 `neue-core --test ai_vs_ai`.
