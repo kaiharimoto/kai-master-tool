@@ -188,6 +188,27 @@ pub struct Said {
 }
 
 impl Said {
+    /// What a dialog says as it opens: the words on it in their order, without its title, which is its name already, and without what
+    /// a list with a name of its own holds, which is come to by that.
+    pub fn words(&self) -> String {
+        fn within<'a>(said: &'a Said, title: &str, out: &mut Vec<&'a str>) {
+            for inner in &said.inside {
+                match inner.what {
+                    What::Words | What::Heading if inner.name != title && !inner.name.is_empty() => {
+                        out.push(&inner.name)
+                    }
+                    What::List if !inner.name.is_empty() => {}
+                    _ => within(inner, title, out),
+                }
+            }
+        }
+        let mut out = Vec::new();
+        within(self, &self.name, &mut out);
+        let ends = |words: &str| words.ends_with(['.', '?', '!', ':', ';', ',']);
+        let stopped = out.iter().map(|words| if ends(words) { (*words).to_string() } else { format!("{words}.") });
+        stopped.collect::<Vec<_>>().join(" ")
+    }
+
     /// It and everything in it, in the order it is read.
     pub fn all(&self) -> Vec<&Said> {
         let mut out = vec![self];

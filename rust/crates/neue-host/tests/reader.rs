@@ -336,3 +336,16 @@ fn what_is_not_picked_out_says_nothing_of_it() {
     assert!(cards.len() > 40 && cards.iter().filter(|on| **on == Some(true)).count() == 1, "{cards:?}");
     assert!(cards.iter().all(|on| *on != Some(false)), "{cards:?}");
 }
+
+/// A dialog says its own words as it opens, and its title once (B1515): without a description NVDA puts one together of all the
+/// words it finds, the title among them.
+#[test]
+fn a_dialog_describes_itself_without_its_title() {
+    let mut host = scene();
+    host.listens(true);
+    host.dispatch(Input::Chosen(DeskAction::Help));
+    let page = host.telling().expect("the help");
+    let (_, dialog) = found(&page, Role::Dialog, "Keyboard and mouse");
+    let says = dialog.description().expect("its words");
+    assert!(says.starts_with("Every shortcut in Neue Master Tool") && !says.contains("Keyboard and mouse"), "{says}");
+}
