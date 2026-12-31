@@ -144,7 +144,7 @@
 {"bounds":[42.0,278.0,609.0,320.0],"props":{"Text":"[Studying · Lanterns from the beginning]"}}
 {"bounds":[42.0,336.0,683.0,389.0],"props":{"Text":"[Paused. · 2 of 4 chapters · 2 of 3 replays]"}}
 {"bounds":[42.0,405.0,992.0,458.0],"props":{"Text":"[Kept on this computer: 3 of 4 pages, 6 pictures, 2 replays.]"}}
-{"bounds":[42.0,474.0,1038.0,633.0],"props":{"Text":"[1 chapter video without captions wait to be heard. Download the speech model in Settings › Assistant › Voice & teaching › Seminar speech model, and they are next.]"}}
+{"bounds":[42.0,474.0,1038.0,633.0],"props":{"Text":"[1 chapter video without captions waits to be heard. Download the speech model in Settings › Assistant › Voice & teaching › Seminar speech model, and it is next.]"}}
 {"bounds":[63.0,686.0,164.0,739.0],"props":{"Text":"[Go on]"}}
 {"bounds":[227.0,686.0,470.0,739.0],"props":{"Text":"[Take the exam]"}}
 {"bounds":[533.0,686.0,806.0,739.0],"props":{"Text":"[Take it untaught]"}}

@@ -116,31 +116,32 @@
 {"bounds":[1722.0,261.0,2385.0,307.0],"props":{"Text":"[to win a match · 33%–71% · 11 practice games]"}}
 {"bounds":[1608.0,323.0,2512.0,415.0],"props":{"Text":"[Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
 {"bounds":[1608.0,427.0,2512.0,519.0],"props":{"Text":"[Practise to get better: going second against Glass Heron, where you are 0–2.]"}}
-{"bounds":[1608.0,531.0,2512.0,623.0],"props":{"Text":"[Practise to know your chances: 5 Game 1s going first against Lantern Parade, which tell the most.]"}}
+{"bounds":[1608.0,531.0,2512.0,623.0],"props":{"Text":"[Practise to know your chances. These tell you the most: 5 Game 1s going first against Lantern Parade.]"}}
 {"bounds":[1608.0,635.0,2398.0,681.0],"props":{"Text":"[10% of the room is decks you have not named, at 45%.]"}}
-{"bounds":[1608.0,693.0,2512.0,785.0],"props":{"Text":"[Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.]"}}
-{"bounds":[1608.0,825.0,1760.0,862.0],"props":{"Text":"[Countdown]"}}
-{"bounds":[1608.0,874.0,2144.0,920.0],"props":{"Text":"[Settle the Main Deck]"}}
-{"bounds":[2144.0,879.0,2304.0,916.0],"props":{"Text":"[2026-12-27]"}}
-{"bounds":[2304.0,879.0,2512.0,916.0],"props":{"Text":"[in 5 days]"}}
-{"bounds":[1608.0,932.0,2144.0,978.0],"props":{"Text":"[Settle the Side Deck and its plans]"}}
-{"bounds":[2144.0,937.0,2304.0,974.0],"props":{"Text":"[2026-12-31]"}}
-{"bounds":[2304.0,937.0,2512.0,974.0],"props":{"Text":"[in 9 days]"}}
-{"bounds":[1608.0,990.0,2144.0,1036.0],"props":{"Text":"[Decklist due]"}}
-{"bounds":[2144.0,995.0,2304.0,1032.0],"props":{"Text":"[2027-01-01]"}}
-{"bounds":[2304.0,995.0,2512.0,1032.0],"props":{"Text":"[in 10 days]"}}
-{"bounds":[1608.0,1048.0,2144.0,1094.0],"props":{"Text":"[Print the decklist]"}}
+{"bounds":[1608.0,693.0,2350.0,739.0],"props":{"Text":"[45% of the room is not said yet, and is not counted.]"}}
+{"bounds":[1608.0,751.0,2512.0,843.0],"props":{"Text":"[Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.]"}}
+{"bounds":[1608.0,883.0,1760.0,920.0],"props":{"Text":"[Countdown]"}}
+{"bounds":[1608.0,932.0,2144.0,978.0],"props":{"Text":"[Settle the Main Deck]"}}
+{"bounds":[2144.0,937.0,2304.0,974.0],"props":{"Text":"[2026-12-27]"}}
+{"bounds":[2304.0,937.0,2512.0,974.0],"props":{"Text":"[in 5 days]"}}
+{"bounds":[1608.0,990.0,2144.0,1036.0],"props":{"Text":"[Settle the Side Deck and its plans]"}}
+{"bounds":[2144.0,995.0,2304.0,1032.0],"props":{"Text":"[2026-12-31]"}}
+{"bounds":[2304.0,995.0,2512.0,1032.0],"props":{"Text":"[in 9 days]"}}
+{"bounds":[1608.0,1048.0,2144.0,1094.0],"props":{"Text":"[Decklist due]"}}
 {"bounds":[2144.0,1053.0,2304.0,1090.0],"props":{"Text":"[2027-01-01]"}}
 {"bounds":[2304.0,1053.0,2512.0,1090.0],"props":{"Text":"[in 10 days]"}}
-{"bounds":[1608.0,1106.0,2144.0,1152.0],"props":{"Text":"[Regional Qualifier]"}}
-{"bounds":[2144.0,1111.0,2304.0,1148.0],"props":{"Text":"[2027-01-03]"}}
-{"bounds":[2304.0,1111.0,2512.0,1148.0],"props":{"Text":"[in 12 days]"}}
-{"bounds":[1608.0,1192.0,1967.0,1229.0],"props":{"Text":"[What the policy means for it]"}}
-{"bounds":[1608.0,1241.0,2048.0,1287.0],"props":{"Text":"[7 rounds of Swiss, then Top 8.]"}}
-{"bounds":[1608.0,1299.0,2512.0,1391.0],"props":{"Text":"[6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
-{"bounds":[1608.0,1403.0,2512.0,1495.0],"props":{"Text":"[Matches are best of three: the first to win two duels wins the match.]"}}
-{"bounds":[1608.0,1507.0,2442.0,1553.0],"props":{"Text":"[The loser of a duel decides who goes first in the next one.]"}}
-{"bounds":[1608.0,1565.0,2512.0,1600.0],"props":{"Text":"[At 50 minutes the match is over: if no one has won two duels, both players take a loss.]"}}
+{"bounds":[1608.0,1106.0,2144.0,1152.0],"props":{"Text":"[Print the decklist]"}}
+{"bounds":[2144.0,1111.0,2304.0,1148.0],"props":{"Text":"[2027-01-01]"}}
+{"bounds":[2304.0,1111.0,2512.0,1148.0],"props":{"Text":"[in 10 days]"}}
+{"bounds":[1608.0,1164.0,2144.0,1210.0],"props":{"Text":"[Regional Qualifier]"}}
+{"bounds":[2144.0,1169.0,2304.0,1206.0],"props":{"Text":"[2027-01-03]"}}
+{"bounds":[2304.0,1169.0,2512.0,1206.0],"props":{"Text":"[in 12 days]"}}
+{"bounds":[1608.0,1250.0,1967.0,1287.0],"props":{"Text":"[What the policy means for it]"}}
+{"bounds":[1608.0,1299.0,2048.0,1345.0],"props":{"Text":"[7 rounds of Swiss, then Top 8.]"}}
+{"bounds":[1608.0,1357.0,2512.0,1449.0],"props":{"Text":"[6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
+{"bounds":[1608.0,1461.0,2512.0,1553.0],"props":{"Text":"[Matches are best of three: the first to win two duels wins the match.]"}}
+{"bounds":[1608.0,1565.0,2442.0,1600.0],"props":{"Text":"[The loser of a duel decides who goes first in the next one.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[At 50 minutes the match is over: if no one has won two duels, both players take a loss.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Siding is card for card between duels, never before Game 1, counted in view of your opponent, in under 3 minutes.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[No notes may be read during a match, between games included — not even a siding plan.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[After each round, take the side cards out and restore your deck to its registered list.]"}}

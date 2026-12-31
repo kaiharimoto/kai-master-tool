@@ -88,53 +88,54 @@
 {"bounds":[1148.0,124.0,1437.0,144.0],"props":{"Text":"[to win a match · 33%–71% · 11 practice games]"}}
 {"bounds":[1096.0,152.0,1628.0,172.0],"props":{"Text":"[Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
 {"bounds":[1096.0,178.0,1582.0,198.0],"props":{"Text":"[Practise to get better: going second against Glass Heron, where you are 0–2.]"}}
-{"bounds":[1096.0,204.0,1713.0,224.0],"props":{"Text":"[Practise to know your chances: 5 Game 1s going first against Lantern Parade, which tell the most.]"}}
+{"bounds":[1096.0,204.0,1741.0,224.0],"props":{"Text":"[Practise to know your chances. These tell you the most: 5 Game 1s going first against Lantern Parade.]"}}
 {"bounds":[1096.0,230.0,1440.0,250.0],"props":{"Text":"[10% of the room is decks you have not named, at 45%.]"}}
-{"bounds":[1096.0,256.0,1730.0,276.0],"props":{"Text":"[Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.]"}}
-{"bounds":[1096.0,296.0,1162.0,312.0],"props":{"Text":"[Countdown]"}}
-{"bounds":[1096.0,318.0,1722.0,338.0],"props":{"Text":"[Settle the Main Deck]"}}
-{"bounds":[1722.0,320.0,1792.0,336.0],"props":{"Text":"[2026-12-27]"}}
-{"bounds":[1792.0,320.0,1896.0,336.0],"props":{"Text":"[in 5 days]"}}
-{"bounds":[1096.0,344.0,1722.0,364.0],"props":{"Text":"[Settle the Side Deck and its plans]"}}
-{"bounds":[1722.0,346.0,1792.0,362.0],"props":{"Text":"[2026-12-31]"}}
-{"bounds":[1792.0,346.0,1896.0,362.0],"props":{"Text":"[in 9 days]"}}
-{"bounds":[1096.0,370.0,1722.0,390.0],"props":{"Text":"[Decklist due]"}}
-{"bounds":[1722.0,372.0,1792.0,388.0],"props":{"Text":"[2027-01-01]"}}
-{"bounds":[1792.0,372.0,1896.0,388.0],"props":{"Text":"[in 10 days]"}}
-{"bounds":[1096.0,396.0,1722.0,416.0],"props":{"Text":"[Print the decklist]"}}
+{"bounds":[1096.0,256.0,1419.0,276.0],"props":{"Text":"[45% of the room is not said yet, and is not counted.]"}}
+{"bounds":[1096.0,282.0,1730.0,302.0],"props":{"Text":"[Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.]"}}
+{"bounds":[1096.0,322.0,1162.0,338.0],"props":{"Text":"[Countdown]"}}
+{"bounds":[1096.0,344.0,1722.0,364.0],"props":{"Text":"[Settle the Main Deck]"}}
+{"bounds":[1722.0,346.0,1792.0,362.0],"props":{"Text":"[2026-12-27]"}}
+{"bounds":[1792.0,346.0,1896.0,362.0],"props":{"Text":"[in 5 days]"}}
+{"bounds":[1096.0,370.0,1722.0,390.0],"props":{"Text":"[Settle the Side Deck and its plans]"}}
+{"bounds":[1722.0,372.0,1792.0,388.0],"props":{"Text":"[2026-12-31]"}}
+{"bounds":[1792.0,372.0,1896.0,388.0],"props":{"Text":"[in 9 days]"}}
+{"bounds":[1096.0,396.0,1722.0,416.0],"props":{"Text":"[Decklist due]"}}
 {"bounds":[1722.0,398.0,1792.0,414.0],"props":{"Text":"[2027-01-01]"}}
 {"bounds":[1792.0,398.0,1896.0,414.0],"props":{"Text":"[in 10 days]"}}
-{"bounds":[1096.0,422.0,1722.0,442.0],"props":{"Text":"[Regional Qualifier]"}}
-{"bounds":[1722.0,424.0,1792.0,440.0],"props":{"Text":"[2027-01-03]"}}
-{"bounds":[1792.0,424.0,1896.0,440.0],"props":{"Text":"[in 12 days]"}}
-{"bounds":[1096.0,462.0,1252.0,478.0],"props":{"Text":"[What the policy means for it]"}}
-{"bounds":[1096.0,484.0,1288.0,504.0],"props":{"Text":"[7 rounds of Swiss, then Top 8.]"}}
-{"bounds":[1096.0,510.0,1492.0,530.0],"props":{"Text":"[6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
-{"bounds":[1096.0,536.0,1524.0,556.0],"props":{"Text":"[Matches are best of three: the first to win two duels wins the match.]"}}
-{"bounds":[1096.0,562.0,1459.0,582.0],"props":{"Text":"[The loser of a duel decides who goes first in the next one.]"}}
-{"bounds":[1096.0,588.0,1635.0,608.0],"props":{"Text":"[At 50 minutes the match is over: if no one has won two duels, both players take a loss.]"}}
-{"bounds":[1096.0,614.0,1818.0,634.0],"props":{"Text":"[Siding is card for card between duels, never before Game 1, counted in view of your opponent, in under 3 minutes.]"}}
-{"bounds":[1096.0,640.0,1660.0,660.0],"props":{"Text":"[No notes may be read during a match, between games included — not even a siding plan.]"}}
-{"bounds":[1096.0,666.0,1624.0,686.0],"props":{"Text":"[After each round, take the side cards out and restore your deck to its registered list.]"}}
-{"bounds":[1096.0,692.0,1547.0,712.0],"props":{"Text":"[The winner reports the result, within 5 minutes of the end of the round.]"}}
-{"bounds":[1096.0,718.0,1542.0,738.0],"props":{"Text":"[From Tier 2, sleeves are required, identical across Main and Side Deck.]"}}
-{"bounds":[1096.0,744.0,1577.0,764.0],"props":{"Text":"[From Tier 2, a decklist is required; once it is handed in it cannot be changed.]"}}
-{"bounds":[1096.0,770.0,1556.0,790.0],"props":{"Text":"[KDE-US Tournament Policy v2.5. The event's own documents outrank it.]"}}
-{"bounds":[1096.0,810.0,1191.0,826.0],"props":{"Text":"[Ready to register]"}}
-{"bounds":[1096.0,836.0,1160.0,852.0],"props":{"Text":"[Not yet]"}}
-{"bounds":[1172.0,834.0,1305.0,854.0],"props":{"Text":"[The deck is not legal]"}}
-{"bounds":[1172.0,854.0,1590.0,894.0],"props":{"Text":"[Made-up Quarry is a Link monster, which Genesys does not allow.\nMade-up Rudder is a Link monster, which Genesys does not allow.]"}}
-{"bounds":[1096.0,904.0,1160.0,920.0],"props":{"Text":"[Not yet]"}}
-{"bounds":[1172.0,902.0,1371.0,922.0],"props":{"Text":"[Plans that are not card for card]"}}
-{"bounds":[1172.0,922.0,1634.0,962.0],"props":{"Text":"[Marsh Choir, going second: Side card for card: your Side Deck stays at 15\nRiver Clock, going second: 1 more in]"}}
-{"bounds":[1096.0,972.0,1160.0,988.0],"props":{"Text":"[Not yet]"}}
-{"bounds":[1172.0,970.0,1461.0,990.0],"props":{"Text":"[Plans naming cards the deck no longer holds]"}}
-{"bounds":[1172.0,990.0,1343.0,1010.0],"props":{"Text":"[Marsh Choir, going second]"}}
-{"bounds":[1096.0,1020.0,1160.0,1036.0],"props":{"Text":"[To do]"}}
-{"bounds":[1172.0,1018.0,1305.0,1038.0],"props":{"Text":"[A decklist is required]"}}
-{"bounds":[1172.0,1038.0,1550.0,1058.0],"props":{"Text":"[Tier 2: hand it in before the deadline; it cannot change after.]"}}
-{"bounds":[1096.0,1068.0,1160.0,1080.0],"props":{"Text":"[To do]"}}
-{"bounds":[1172.0,1066.0,1302.0,1080.0],"props":{"Text":"[Sleeves are required]"}}
+{"bounds":[1096.0,422.0,1722.0,442.0],"props":{"Text":"[Print the decklist]"}}
+{"bounds":[1722.0,424.0,1792.0,440.0],"props":{"Text":"[2027-01-01]"}}
+{"bounds":[1792.0,424.0,1896.0,440.0],"props":{"Text":"[in 10 days]"}}
+{"bounds":[1096.0,448.0,1722.0,468.0],"props":{"Text":"[Regional Qualifier]"}}
+{"bounds":[1722.0,450.0,1792.0,466.0],"props":{"Text":"[2027-01-03]"}}
+{"bounds":[1792.0,450.0,1896.0,466.0],"props":{"Text":"[in 12 days]"}}
+{"bounds":[1096.0,488.0,1252.0,504.0],"props":{"Text":"[What the policy means for it]"}}
+{"bounds":[1096.0,510.0,1288.0,530.0],"props":{"Text":"[7 rounds of Swiss, then Top 8.]"}}
+{"bounds":[1096.0,536.0,1492.0,556.0],"props":{"Text":"[6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
+{"bounds":[1096.0,562.0,1524.0,582.0],"props":{"Text":"[Matches are best of three: the first to win two duels wins the match.]"}}
+{"bounds":[1096.0,588.0,1459.0,608.0],"props":{"Text":"[The loser of a duel decides who goes first in the next one.]"}}
+{"bounds":[1096.0,614.0,1635.0,634.0],"props":{"Text":"[At 50 minutes the match is over: if no one has won two duels, both players take a loss.]"}}
+{"bounds":[1096.0,640.0,1818.0,660.0],"props":{"Text":"[Siding is card for card between duels, never before Game 1, counted in view of your opponent, in under 3 minutes.]"}}
+{"bounds":[1096.0,666.0,1660.0,686.0],"props":{"Text":"[No notes may be read during a match, between games included — not even a siding plan.]"}}
+{"bounds":[1096.0,692.0,1624.0,712.0],"props":{"Text":"[After each round, take the side cards out and restore your deck to its registered list.]"}}
+{"bounds":[1096.0,718.0,1547.0,738.0],"props":{"Text":"[The winner reports the result, within 5 minutes of the end of the round.]"}}
+{"bounds":[1096.0,744.0,1542.0,764.0],"props":{"Text":"[From Tier 2, sleeves are required, identical across Main and Side Deck.]"}}
+{"bounds":[1096.0,770.0,1577.0,790.0],"props":{"Text":"[From Tier 2, a decklist is required; once it is handed in it cannot be changed.]"}}
+{"bounds":[1096.0,796.0,1556.0,816.0],"props":{"Text":"[KDE-US Tournament Policy v2.5. The event's own documents outrank it.]"}}
+{"bounds":[1096.0,836.0,1191.0,852.0],"props":{"Text":"[Ready to register]"}}
+{"bounds":[1096.0,862.0,1160.0,878.0],"props":{"Text":"[Not yet]"}}
+{"bounds":[1172.0,860.0,1305.0,880.0],"props":{"Text":"[The deck is not legal]"}}
+{"bounds":[1172.0,880.0,1590.0,920.0],"props":{"Text":"[Made-up Quarry is a Link monster, which Genesys does not allow.\nMade-up Rudder is a Link monster, which Genesys does not allow.]"}}
+{"bounds":[1096.0,930.0,1160.0,946.0],"props":{"Text":"[Not yet]"}}
+{"bounds":[1172.0,928.0,1371.0,948.0],"props":{"Text":"[Plans that are not card for card]"}}
+{"bounds":[1172.0,948.0,1634.0,988.0],"props":{"Text":"[Marsh Choir, going second: Side card for card: your Side Deck stays at 15\nRiver Clock, going second: 1 more in]"}}
+{"bounds":[1096.0,998.0,1160.0,1014.0],"props":{"Text":"[Not yet]"}}
+{"bounds":[1172.0,996.0,1461.0,1016.0],"props":{"Text":"[Plans naming cards the deck no longer holds]"}}
+{"bounds":[1172.0,1016.0,1343.0,1036.0],"props":{"Text":"[Marsh Choir, going second]"}}
+{"bounds":[1096.0,1046.0,1160.0,1062.0],"props":{"Text":"[To do]"}}
+{"bounds":[1172.0,1044.0,1305.0,1064.0],"props":{"Text":"[A decklist is required]"}}
+{"bounds":[1172.0,1064.0,1550.0,1080.0],"props":{"Text":"[Tier 2: hand it in before the deadline; it cannot change after.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Sleeves are required]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Identical across the Main and Side Decks.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[To do]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Side Deck coverage]"}}
