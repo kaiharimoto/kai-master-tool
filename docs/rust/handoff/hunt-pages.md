@@ -1,11 +1,11 @@
-# The pages' hunter: where it stands, 31 December, 09:50 UTC
+# The pages' hunter: where it stands, 31 December, 14:00 UTC
 
 1. **Done, reviewer A's yes to all of it**: the list of 30 December (71, 70, 46, 61, 45, 47, 58, 63, 66) and its mends, the law over the pictures, the deck's counts under a pane. 7ad73a1464 and cae2e27b07 both stay out at the join.
-2. **Read, yes to all up to here**: r713 to b1ca007c98; r78a to 6ca9a087d1; r72a-decks to 6712a28ed5; r76b's painting in part, points 1 to 6, to 45325fb61b.
-3. **The keys of a painter** (0f84dacfb8): read; a painter is handed what it was made from, so nothing can be left out. The runs over it are under way.
-4. **How the painting was held**: every page's twins, all states, two other seeds, some 57,000 frames in part: no stale point.
-5. **Random runs over the joined tree** (r710a-sync at b9611b335a): 3,719 of 80 steps, all 22 groups of pages at eight sizes. Nothing stopped the app.
-6. **Next**: B1495, the World's words' small picture of a card, after the switch. It is Rust alone. The same runs again once r76b, r78a and r713 are in the joined tree.
+2. **Read, yes to all**: r713 to b1ca007c98; r78a to 6ca9a087d1; r72a-decks to 6712a28ed5; r76b, painting in part and the foil, to 9085e2ad61. No reading waits.
+3. **How the painting was held**: every page's twins, all states, two other seeds, some 57,000 frames in part: no stale point; and the long part of `partly.rs` once more on the joined tree at 34172bf646.
+4. **Random runs over the joined tree**, all pages at eight sizes, 80 steps each: 3,719 at b9611b335a, 4,122 at dac002a1e4 with today's work in, and Ai, Settings, Prep and Decks again at 34172bf646. Nothing stopped the app.
+5. **In hand**: nothing.
+6. **Next**: B1495, the World's words' small picture of a card, after the switch. It is Rust alone, reviewer A reads.
 7. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
 8. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader. r713 heard the app with Orca.
 9. **Beware**: two worktrees must not share a `target` folder unless every source is touched between.
