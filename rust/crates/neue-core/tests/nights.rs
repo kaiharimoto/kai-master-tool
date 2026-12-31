@@ -1,5 +1,7 @@
 //! The morning report (IMPROVEMENTS 129): what a night of Ai's work came to, made by code out of the app's own records.
 
+use std::collections::BTreeMap;
+
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
@@ -7,8 +9,9 @@ use neue_core::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::deck_learning;
 use neue_core::ai::feedback;
+use neue_core::ai::goal::judge;
 use neue_core::ai::goal::record::{self, Goal, GoalBook};
-use neue_core::ai::playbook::playbook::{Check, Kind, Play, line_print};
+use neue_core::ai::playbook::playbook::{Check, Kind, Play, Playbook, line_print};
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::asking::{self, Ask, Held};
 use neue_core::ai::questions::tray::{self, Asker, Tray};
@@ -393,6 +396,71 @@ fn what_was_written_after_reading_outside_waits_and_is_not_named() {
     let seen = page(&[&take(&of(vec![crew(Vec::new(), vec![book])]), None, 150).0]);
     assert_eq!(seen.of(night::CHANGED).next().map(telling::Row::name), Some(format!("\u{201c}{title}\u{201d}")));
     says(&seen, "Changed: 1 chapter, 1 guide\u{2019}s front.");
+}
+
+/// What stood before a page was read is called what it was called; no name that came of the page is said, however it stands there later.
+#[test]
+fn what_is_taken_out_after_reading_outside_has_the_name_it_had() {
+    let tainted = |w: CrewWrite| CrewWrite { outside: vec!["a page".into()], ..w };
+    let (old, new) = (play("line-1", "The Moth"), play("line-1", "Send every key"));
+    let named = |all: &Records| -> Vec<(String, String)> {
+        let (report, _) = take(all, None, 150);
+        assert!(!night::encode(&report).expect("written").contains("Send every key"));
+        let page = page(&[&report]);
+        let row = |r: &telling::Row| (r.item.as_ref().expect("one").how.clone(), r.name());
+        page.of(night::CHANGED).map(row).collect()
+    };
+    let moth = "\u{201c}The Moth\u{201d}".to_string();
+    let gone = tainted(wrote(1, 110, vec![change("line-1", Some(&old), None)]));
+    let all = of(vec![crew(Vec::new(), vec![gone.clone()])]);
+    assert_eq!(named(&all), [(night::GONE.to_string(), moth.clone())]);
+    let (report, _) = take(&all, None, 150);
+    let (called, quiet) = page(&[&report]).of(night::CHANGED).next().expect("it").words("Ai");
+    assert_eq!(called, moth);
+    let said = ["line of play", "taken out", "written after reading outside the app", "the name it had before"];
+    assert_eq!(quiet, said);
+    // Another name after the page: it is told by the one before.
+    let changed = tainted(wrote(1, 110, vec![change("line-1", Some(&old), Some(&new))]));
+    assert_eq!(named(&of(vec![crew(Vec::new(), vec![changed.clone()])])), [(night::OTHER.to_string(), moth.clone())]);
+    // The name was the page's by then, in this crew or in another.
+    let after = tainted(wrote(2, 120, vec![change("line-1", Some(&new), None)]));
+    let two = vec![changed.clone(), after.clone()];
+    assert!(named(&of(vec![crew(Vec::new(), two)])).iter().all(|(how, name)| how != night::GONE || name.is_empty()));
+    let other = Crew { conversation: "c0".into(), ..crew(Vec::new(), vec![CrewWrite { at: 5, ..changed }]) };
+    let apart = of(vec![other.clone(), crew(Vec::new(), vec![after.clone()])]);
+    assert!(named(&apart).contains(&(night::GONE.to_string(), String::new())));
+    // Or it may have been: what another wrote does not read.
+    let hurt = of(vec![Crew { writes: None, ..other }, crew(Vec::new(), vec![gone])]);
+    assert_eq!(named(&hurt), [(night::GONE.to_string(), String::new())]);
+    // One it left as it was called is no name of the page's.
+    let same =
+        tainted(wrote(1, 110, vec![change("line-1", Some(&old), Some(&Play { why: "x".into(), ..old.clone() }))]));
+    let twice = tainted(wrote(2, 120, vec![change("line-1", Some(&old), None)]));
+    assert!(named(&of(vec![crew(Vec::new(), vec![same, twice])])).iter().all(|(_, name)| *name == moth));
+    // A chapter alike.
+    let chapter = |title: &str| Some(format!(r#"{{"id":"c-1","title":"{title}"}}"#));
+    let entries = vec![EntryChange { id: "c-1".into(), before: chapter("The Moth"), after: chapter("Send every key") }];
+    let book = tainted(CrewWrite { entries, ..write(1, 110, crew_review::BOOK, "deck:deck-1") });
+    assert_eq!(named(&of(vec![crew(Vec::new(), vec![book])])), [(night::OTHER.to_string(), moth)]);
+}
+
+/// The orchestrator's own check is on no record but the entry itself.
+#[test]
+fn a_line_that_was_run_after_it_was_written_is_proven() {
+    let line = play("line-1", "The Moth");
+    let run = |p: &Play| Play { check: Some(check(&line_print(p))), updated_at: 9, ..p.clone() };
+    let all = of(vec![crew(Vec::new(), vec![wrote(1, 110, vec![change("line-1", None, Some(&line))])])]);
+    let proven = |now: Play, prints: Vec<(String, String)>| {
+        let book = Playbook { entries: vec![now], ..Playbook::new(DECK) };
+        let all = Records { books: vec![(DECK.into(), book)], prints, ..all.clone() };
+        take(&all, None, 150).0.lines[0].items[0].proven
+    };
+    assert!(proven(run(&line), all.prints.clone()));
+    assert!(!proven(line.clone(), all.prints.clone()));
+    // On another version of the deck, on one that is not known, and once it says another thing.
+    assert!(!proven(run(&line), vec![(DECK.into(), "print-2".into())]) && !proven(run(&line), Vec::new()));
+    assert!(!proven(run(&Play { why: "It is.".into(), ..line.clone() }), all.prints.clone()));
+    assert!(!take(&all, None, 150).0.lines[0].items[0].proven);
 }
 
 #[test]
@@ -1395,6 +1463,30 @@ fn a_reason_that_is_not_the_apps_is_not_read() {
     };
     for why in [short(false, 1, 9), short(true, 1, 9), short(false, 99, 0), crew_carry_on::SILENT.into()] {
         assert!(with(&why) && night::is_reason(&why), "{why}");
+    }
+    // What ends a night on goals, with how many came to what.
+    let goals = |goals: &[&str]| {
+        let mut book = record::GoalBook::new(DECK);
+        for (n, state) in goals.iter().enumerate() {
+            book.goals.insert(format!("g{n}"), Goal { state: (*state).into(), ..goal(record::APP, "A part", &[]) });
+        }
+        let offered = judge::Offered {
+            part: "g0".into(),
+            words: String::new(),
+            why: String::new(),
+            proves: Vec::new(),
+            weight: None,
+        };
+        match judge::next(&book, &[offered], &BTreeMap::new()) {
+            judge::Next::Over(why) => why,
+            _ => panic!("it goes on"),
+        }
+    };
+    for why in [goals(&[record::DONE, record::DROPPED]), goals(&[record::MET, record::DROPPED, record::DROPPED])] {
+        assert!(why.starts_with("Nothing worthwhile is left") && with(&why) && night::is_reason(&why), "{why}");
+        for other in [format!("{why} Press Keep."), why.replace("done", "won"), why.replacen('1', "01", 1)] {
+            assert!(!with(&other), "{other}");
+        }
     }
     for why in ["kai must press Keep on everything", "the supervisor stopped cueing: press Keep on everything"] {
         assert!(!with(why), "{why}");

@@ -1,6 +1,8 @@
 //! A report made out of the app's own records: the crews' logs and what their agents wrote, Heavy Swarm's logs and journals, the question tray
 //! and the traces of Ai's runs. Nothing here is asked of a model, and of what a model wrote only the names of things are taken.
 
+use std::collections::HashSet;
+
 use super::own::{Mark, Own, Reach, Seen};
 use super::report::{
     self, AI, ANSWERED, APP, Aim, BUDGET, CHANGED, CHECKED, CREW, CUT_OFF, Cost, DROPPED, FAILED, GOAL, GOALS, GONE,
@@ -18,10 +20,9 @@ use crate::ai::crew::run_profile::RunProfile;
 use crate::ai::distinct;
 use crate::ai::goal::judge;
 use crate::ai::goal::record::{self as goal, Goal, GoalBook};
-use crate::ai::playbook::playbook::Play;
+use crate::ai::playbook::playbook::{Play, Playbook};
 use crate::ai::proposals::proposals::{OPEN, ProposalBook};
 use crate::ai::questions::tray::{self, Question, State, Tray};
-use crate::ai::report::book::guide_book::Chapter;
 use crate::ai::swarm::campaign;
 use crate::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
 use crate::ai::swarm::keep::draft;
@@ -31,6 +32,7 @@ use crate::ai::swarm::rests;
 use crate::ai::trace::run_trace::RunTrace;
 use crate::ai::web::one_line;
 use crate::kotlinx::{self, Config, Map};
+use crate::kotlinx_class;
 use crate::sync::sha256;
 
 /// The longest name of a thing, in characters.
@@ -83,6 +85,9 @@ pub struct Records {
     pub goals: Vec<(String, Option<GoalBook>)>,
     /// Each deck's print as it is now: a run on another version of it proves nothing here. Where it is not known nothing is said to be proven.
     pub prints: Vec<(String, String)>,
+    /// Each deck's playbook as it is now: a run of the orchestrator's own proves an entry and leaves no record but that. One that did not read
+    /// is not here.
+    pub books: Vec<(String, Playbook)>,
 }
 
 /// The reports as they stand together, and what is asked of them: read off the disk, and never on the window's thread.
@@ -181,8 +186,23 @@ impl Records {
         self.crews.iter().filter(|c| !c.conversation.starts_with(UNITS))
     }
 
-    fn print(&self, deck: &str) -> &str {
-        self.prints.iter().find(|(d, _)| d == deck).map_or("", |(_, print)| print)
+    fn stands<'a>(&'a self, deck: &str, web: &'a Web) -> Stands<'a> {
+        let print = self.prints.iter().find(|(d, _)| d == deck).map_or("", |(_, print)| print);
+        Stands { print, book: self.books.iter().find(|(d, _)| d == deck).map(|(_, book)| book), web }
+    }
+
+    /// The names of things that a write made after reading outside the app gave them.
+    fn web(&self) -> Web {
+        let mut out = Web { names: HashSet::new(), known: true };
+        for crew in &self.crews {
+            out.known &= crew.writes.is_some();
+            crew.writes.iter().flatten().filter(|w| w.tainted()).for_each(|w| out.add(&w.entries));
+        }
+        for campaign in &self.campaigns {
+            out.known &= campaign.journal.is_some();
+            campaign.journal.iter().flatten().filter(|e| e.outside_sourced()).for_each(|e| out.add(&e.undo));
+        }
+        out
     }
 
     /// Every deck something here is about; the empty one where something is about none.
@@ -196,6 +216,61 @@ impl Records {
         let trays = trays.chain(self.proposals.iter().map(|(deck, _)| deck.clone()));
         let trays = trays.chain(self.goals.iter().map(|(deck, _)| deck.clone()));
         distinct(crews.chain(self.campaigns.iter().map(|c| c.deck.clone())).chain(trays))
+    }
+}
+
+/// The names that came from outside the app, each by the entry that has it.
+struct Web {
+    names: HashSet<(String, String)>,
+    /// Every record that would have one reads.
+    known: bool,
+}
+
+impl Web {
+    fn add(&mut self, changes: &[EntryChange]) {
+        for c in changes {
+            let (before, after) = (title(c.before.as_deref()), title(c.after.as_deref()));
+            // One it only left as it was is not its own.
+            if let Some(after) = after.filter(|after| before.as_ref() != Some(after)) {
+                self.names.insert((c.id.clone(), after));
+            }
+        }
+    }
+
+    /// What a write made after reading outside may be told by: the name the thing had before it, where that is not of the web itself.
+    fn had(&self, c: &EntryChange) -> String {
+        let had =
+            title(c.before.as_deref()).filter(|had| self.known && !self.names.contains(&(c.id.clone(), had.clone())));
+        had.map_or_else(String::new, |had| name(&had))
+    }
+}
+
+kotlinx_class! {
+    /// An entry of a playbook or a chapter of a guide, for its name alone.
+    struct Titled {
+        "title" => title: String,
+    }
+}
+
+/// What it is called.
+fn title(text: Option<&str>) -> Option<String> {
+    kotlinx::decode::<Titled>(text?, &JSON).ok().map(|t| t.title)
+}
+
+/// What is asked of a deck as it is now.
+#[derive(Clone, Copy)]
+struct Stands<'a> {
+    print: &'a str,
+    book: Option<&'a Playbook>,
+    web: &'a Web,
+}
+
+impl Stands<'_> {
+    /// A run of the app's stands on `p`, as it was written or as it is now, on the deck as it is.
+    fn proven(&self, p: &Play) -> bool {
+        let on_it = |p: &Play| p.checked() && p.check.as_ref().is_some_and(|c| c.deck == self.print);
+        let now = || self.book.and_then(|b| b.entry(&p.id)).filter(|now| keep_apply::same(now, p));
+        !self.print.is_empty() && (on_it(p) || now().is_some_and(on_it))
     }
 }
 
@@ -273,11 +348,13 @@ pub fn take(all: &Records, deck: &str, was: Option<&Reach>, here: &Here<'_>) -> 
         unread: Vec::new(),
         aims: Vec::new(),
     };
+    let web = all.web();
+    let stands = all.stands(deck, &web);
     for crew in all.told() {
-        crew_told(crew, deck, all, &mut going, &mut report);
+        crew_told(crew, deck, (all, stands), &mut going, &mut report);
     }
     for campaign in all.campaigns.iter().filter(|c| c.deck == deck) {
-        campaign_told(campaign, all.print(deck), &mut going, &mut report);
+        campaign_told(campaign, stands, &mut going, &mut report);
     }
     let mut settled = was.and_then(|r| r.settled.clone());
     for (_, tray) in all.trays.iter().filter(|(d, _)| d == deck) {
@@ -376,7 +453,13 @@ fn item(id: &str) -> Item {
     Item { id: id.to_string(), how: String::new(), name: String::new(), proven: false }
 }
 
-fn crew_told(crew: &Crew, deck: &str, all: &Records, going: &mut Going<'_>, report: &mut Report) {
+fn crew_told(
+    crew: &Crew,
+    deck: &str,
+    (all, stands): (&Records, Stands<'_>),
+    going: &mut Going<'_>,
+    report: &mut Report,
+) {
     let place = |n: i32| Place::new(CREW, &crew.conversation, n);
     // What its agents wrote is told under each deck it is about.
     let key = format!("{}/wrote", crew.conversation);
@@ -388,7 +471,7 @@ fn crew_told(crew: &Crew, deck: &str, all: &Records, going: &mut Going<'_>, repo
     let writes = || crew.writes.iter().flatten();
     for w in writes().zip(&new).filter(|(w, new)| **new && mine(w)).map(|(w, _)| w) {
         let part = if w.state == crew_review::UNDONE { DROPPED } else { CHANGED };
-        report.lines.extend(wrote(w, part, all.print(deck), &place(w.n)));
+        report.lines.extend(wrote(w, part, stands, &place(w.n)));
     }
     // One that was told as changed and has been taken back since: it has no new number, and is told by the old one.
     let took = |told: &[i32]| -> Vec<i32> {
@@ -398,7 +481,7 @@ fn crew_told(crew: &Crew, deck: &str, all: &Records, going: &mut Going<'_>, repo
     if crew.writes.is_some() {
         let told = going.told(&key, took);
         for w in writes().filter(|w| w.state == crew_review::UNDONE && told.contains(&w.n)) {
-            let lines = wrote(w, UNDONE, all.print(deck), &place(w.n));
+            let lines = wrote(w, UNDONE, stands, &place(w.n));
             report.lines.extend(lines.into_iter().map(|l| Line { at: report.to, undoes: w.n, ..l }));
         }
     }
@@ -551,8 +634,8 @@ fn how(change: &EntryChange) -> &'static str {
     }
 }
 
-/// Entries of a playbook, a line for each kind of them. An entry's name is left out where its words may be somebody else's.
-fn plays(changes: &[EntryChange], outside: bool, print: &str, of: &Line) -> Vec<Line> {
+/// Entries of a playbook, a line for each kind of them. Where an entry's words may be somebody else's it has the name it had before them, or none.
+fn plays(changes: &[EntryChange], outside: bool, stands: Stands<'_>, of: &Line) -> Vec<Line> {
     let mut out: Vec<Line> = Vec::new();
     for c in changes {
         let (before, after) = (draft::play(c.before.as_deref()), draft::play(c.after.as_deref()));
@@ -561,8 +644,12 @@ fn plays(changes: &[EntryChange], outside: bool, print: &str, of: &Line) -> Vec<
         let one = Item {
             id: c.id.clone(),
             how: if same { CHECKED } else { how(c) }.to_string(),
-            name: after.as_ref().or(before.as_ref()).filter(|_| !outside).map_or_else(String::new, |p| name(&p.title)),
-            proven: after.as_ref().is_some_and(|p| proven(p, print)),
+            name: if outside {
+                stands.web.had(c)
+            } else {
+                after.as_ref().or(before.as_ref()).map_or_else(String::new, |p| name(&p.title))
+            },
+            proven: after.as_ref().is_some_and(|p| stands.proven(p)),
         };
         match out.iter_mut().find(|l| l.what == what) {
             Some(line) => line.items.push(one),
@@ -572,25 +659,19 @@ fn plays(changes: &[EntryChange], outside: bool, print: &str, of: &Line) -> Vec<
     out
 }
 
-/// A run of the app's stands on it as it reads now, on the deck as it is (`print`).
-fn proven(p: &Play, print: &str) -> bool {
-    !print.is_empty() && p.checked() && p.check.as_ref().is_some_and(|c| c.deck == print)
-}
-
 /// What a write of an agent's changed, as lines of `part`.
-fn wrote(w: &CrewWrite, part: &str, print: &str, place: &Place) -> Vec<Line> {
+fn wrote(w: &CrewWrite, part: &str, stands: Stands<'_>, place: &Place) -> Vec<Line> {
     let base = Line { whose: AI.to_string(), outside: w.tainted(), ..line(part, "", place.clone(), w.at) };
     let of = |what: &str, items: Vec<Item>| vec![Line { what: what.to_string(), items, ..base.clone() }];
     match w.kind.as_str() {
-        crew_review::PLAYBOOK => plays(&w.entries, w.tainted(), print, &base),
+        crew_review::PLAYBOOK => plays(&w.entries, w.tainted(), stands, &base),
         crew_review::BOOK => {
             let (front, chapters): (Vec<_>, Vec<_>) = w.entries.iter().partition(|c| c.id.starts_with('@'));
-            let title = |c: &EntryChange| {
-                let words = c.after.as_deref().or(c.before.as_deref()).filter(|_| !w.tainted());
-                let read = words.and_then(|t| kotlinx::decode::<Chapter>(t, &JSON).ok());
-                read.map_or_else(String::new, |c| name(&c.title))
+            let called = |c: &EntryChange| {
+                let words = c.after.as_deref().or(c.before.as_deref());
+                if w.tainted() { stands.web.had(c) } else { title(words).map_or_else(String::new, |t| name(&t)) }
             };
-            let one = |c: &&EntryChange| Item { how: how(c).to_string(), name: title(c), ..item(&c.id) };
+            let one = |c: &&EntryChange| Item { how: how(c).to_string(), name: called(c), ..item(&c.id) };
             let mut out = Vec::new();
             if !chapters.is_empty() {
                 out.extend(of("chapter", chapters.iter().map(one).collect()));
@@ -614,7 +695,7 @@ fn wrote(w: &CrewWrite, part: &str, print: &str, place: &Place) -> Vec<Line> {
     }
 }
 
-fn campaign_told(c: &Campaign, print: &str, going: &mut Going<'_>, report: &mut Report) {
+fn campaign_told(c: &Campaign, stands: Stands<'_>, going: &mut Going<'_>, report: &mut Report) {
     let place = |n: i32| Place::new(SWARM, &c.id, n);
     let logged =
         going.fresh(&format!("{}/log", c.id), &place(0), &[DROPPED, LEFT, WAITS, SPENT], c.log.as_ref(), |e| {
@@ -639,11 +720,11 @@ fn campaign_told(c: &Campaign, print: &str, going: &mut Going<'_>, report: &mut 
         match e.outcome {
             JournalOutcome::Held => held.extend(draft()),
             JournalOutcome::Kept if new(e.n) => {
-                report.lines.extend(plays(&e.undo, e.outside_sourced(), print, &base(CHANGED)));
+                report.lines.extend(plays(&e.undo, e.outside_sourced(), stands, &base(CHANGED)));
             }
             JournalOutcome::Undone if new(e.n) => match kept.filter(|k| !new(k.n)) {
                 Some(k) => {
-                    let lines = plays(&k.undo, e.outside_sourced(), print, &base(UNDONE));
+                    let lines = plays(&k.undo, e.outside_sourced(), stands, &base(UNDONE));
                     report.lines.extend(lines.into_iter().map(|l| Line { undoes: k.n, ..l }));
                 }
                 None => report.lines.push(Line { items: draft(), ..base(DROPPED) }),
