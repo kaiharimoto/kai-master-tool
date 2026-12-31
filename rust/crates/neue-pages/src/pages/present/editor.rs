@@ -255,10 +255,26 @@ impl Editor {
             }
         }
         app.with(|present: &mut Presentations, app| {
-            let done = self.hands(app, present, drawn, input, time);
+            let done = Self::steps(app, present, &input) || self.hands(app, present, drawn, input, time);
             self.follow(present);
             done
         })
+    }
+
+    /// The keys for what stands on the slide ([`desk_shortcuts::OURS`]), while nothing is written.
+    fn steps(app: &App, present: &mut Presentations, input: &Input<'_>) -> bool {
+        let (Input::Key(key, false, false, false) | Input::Again(key, false, false, false)) = input else {
+            return false;
+        };
+        if present.writing.is_some() || app.covered() {
+            return false;
+        }
+        match *key {
+            "bracketright" => actions::step(present, true),
+            "bracketleft" => actions::step(present, false),
+            "enter" if matches!(input, Input::Key(..)) => actions::write(present),
+            _ => false,
+        }
     }
 
     fn hands(

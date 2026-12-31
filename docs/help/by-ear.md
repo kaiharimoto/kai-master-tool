@@ -59,6 +59,11 @@ Each move is said. **Ctrl Z** takes the last one back.
 **Ctrl 9**, Tab to **Begin a session**, Enter. The hand is read out, with the question and its five answers. Press **1** to **5**: you hear your answer said back, then the next hand. **D** draws a card,
 **C** names the card that decided it, **B** says that the hand bricked. Tab to a card to hear its text. **R** goes to the results.
 
+## Go through slides
+
+**Ctrl 6**. **Up and Down** turn the slides, each said by its number and title. **]** and **[** go through what stands on one: "Text, 2 of 44: deck". The arrows then move that, and you hear how far it is from the
+left and the top. **Escape** lets it go. **Shift F5** shows the slides from the one you are on, and the arrows go through them.
+
 ## Duel a friend in a browser
 
 The Lounge's page is one picture to a browser, so it has to be told that you listen. It says when it is ready. The first Tab comes to **Have the page read by a screen reader**: press Enter there, or F2 at any
@@ -73,7 +78,7 @@ time. After that it is the same table with the same keys. Type a move with `/`; 
 - **On a Mac**, once the window filled the screen no key reached it.
 - **A button that is off** is passed over by Tab, and so is the reason it is off.
 - **A choice taken with Enter** is not said by Orca. NVDA says "checked".
-- **Making slides**: you hear which slide you are on, but what stands on it cannot be reached without a pointer.
+- **On a slide**, a new thing cannot be placed where you want it but by moving it a step at a time.
 - **Not heard yet**: a whole player's guide, the Mapper with boards in it, and the app on an Android phone or tablet.
 
 If something is not said, tell which reader you use, which page you were on, what you pressed and what you heard.

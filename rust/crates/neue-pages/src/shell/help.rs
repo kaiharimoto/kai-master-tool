@@ -181,6 +181,9 @@ fn shortcuts(kit: &Kit, room: f32, ai_on: bool) -> Node {
                 rows.push(line(kit, row.description, &chord, half));
             }
         }
+        for own in desk_shortcuts::OURS.iter().filter(|own| own.scope == *scope) {
+            rows.push(line(kit, own.description, &desk_shortcuts::kbd(&own.chord, cfg!(target_os = "macos")), half));
+        }
         rows
     })
 }
