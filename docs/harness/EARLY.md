@@ -184,6 +184,8 @@ hunt/platform: B1586 at `49badce110`, with the sync's merge; tests alone `7e2752
 
 **21:43 UTC.** The trial of a data folder on a share (B1601; `5fa3be33c2`, `307796496e`, `e03e49a520` on `rust-work/r68a`) has critic A's yes. It is started by the lead on r68a's own branch, after 1.90.3's runs. It is one computer alone: it says nothing of two keeping each other out, and its Windows lines have never run, so a first red may be the script's own.
 
+**21:45 UTC.** hunt/pages: yes to pick 12 whole (`7d64fd8bf6`, `08591ba1b4`, `1418325f4e`; 260 random decks, each at rest where a deck that never moved stands) and to r76b's `6787684375`, `8565a986b7` and `250d782dc5`; with that all of `rust-work/r76b` is read. r76b measures what a frame of the glide costs. Random walks on `789b4229e4`: the tray, the start card, the night's report and the Lounge's page, 826 in all, nothing fell.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
