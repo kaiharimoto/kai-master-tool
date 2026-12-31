@@ -8,8 +8,11 @@ use neue_pages_common as common;
 use common::ai;
 use common::decks::shots_of;
 use common::window::Window;
+use neue_core::ai::chat::SESSION_JSON;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlinx;
 use neue_kit::reader::{Does, Said, What};
+use neue_pages::ai::run::Told;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::prep::Prep;
@@ -93,6 +96,25 @@ impl Walker {
 
     fn stands_on(&self) -> String {
         self.on().map(|s| s.name).unwrap_or_default()
+    }
+
+    /// What is said without the keys being on it, since it was last asked and of late.
+    fn said(&self) -> Vec<String> {
+        self.0.hands.app.aloud.said().into_iter().map(|said| said.name).collect()
+    }
+
+    /// The same, of all that came by now, once it is waited for.
+    fn waited(&mut self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for _ in 0..200 {
+            self.0.hands.wait(50);
+            for words in self.said() {
+                if !out.contains(&words) {
+                    out.push(words);
+                }
+            }
+        }
+        out
     }
 
     fn cards(&self) -> usize {
@@ -245,7 +267,14 @@ fn ai_is_asked_and_its_answer_heard() {
     w.typed("What does the deck want?");
     w.key("enter");
     assert!(w.hears("What does the deck want?"));
+    assert!(w.said().iter().any(|said| said.ends_with(" is working.")), "{:?}", w.said());
     assert_eq!(ai::draft(&w.0), "", "it is sent");
+    let mut session = made.0.borrow().begun.last().expect("begun").session.clone();
+    let turn = r#"{"role":"ASSISTANT","parts":[{"type":"text","text":"It wants **two** more [[Made-up Kettle]]."}]}"#;
+    session.turns.push(kotlinx::decode(turn, &SESSION_JSON).expect("a turn"));
+    let over = Told::Over { problem: None, out_of_steps: false };
+    ai::tell(&mut w.0, &made, [Told::Session(Box::new(session)), over]);
+    assert!(w.said().iter().any(|said| said == "Ai: It wants two more Made-up Kettle."), "{:?}", w.said());
     drop(made);
     let told = |name: &str| {
         let shot = shots_of("ai").into_iter().find(|shot| shot.name == name).expect("a talk");
@@ -311,4 +340,34 @@ fn a_field_that_took_the_keys_has_enter_and_the_space() {
         assert!(w.0.hands.app.menu.is_none(), "a space in a message is a space");
     }
     assert_eq!(ai::draft(&w.0), "how many ");
+}
+
+/// What nobody's keys are on is said as it comes, once each, and gone again: nothing is kept for nobody.
+#[test]
+fn what_comes_by_itself_is_said() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.to("Search");
+    w.typed("made-up chisel");
+    w.key("enter");
+    assert_eq!(w.said(), ["Added Made-up Chisel. 71 cards"]);
+    w.key("escape");
+    w.chord("z", true, false);
+    assert!(w.said().iter().any(|said| said.starts_with("Removed Made-up Chisel")), "{:?}", w.said());
+    w.waited();
+    assert!(w.said().is_empty());
+    w.0.hands.app.listened = false;
+    w.chord("y", true, false);
+    assert!(w.said().is_empty());
+
+    let mut w = Walker::over(PageId::Duel, FORMS[0]);
+    w.press("Test hand");
+    assert_eq!(w.waited(), ["Turn 1"]);
+    w.key("d");
+    let drawn = w.waited();
+    w.key("n");
+    let phase = w.waited();
+    w.chord("z", true, false);
+    let back = w.waited();
+    assert!(matches!(&drawn[..], [one] if one.starts_with("Player 1 draws ")), "{drawn:?}");
+    assert_eq!((phase, back), (vec!["Standby Phase".to_string()], vec!["Taken back: Standby Phase".to_string()]));
 }

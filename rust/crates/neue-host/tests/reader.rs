@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
+use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::Input;
@@ -259,4 +259,25 @@ fn the_result_the_arrows_are_at_is_followed_from_the_search() {
     host.dispatch(Input::Key("down", false, false, false));
     host.lay_out();
     assert!(first.is_some() && at(&host).is_some() && at(&host) != first, "{first:?}");
+}
+
+#[test]
+fn what_comes_by_itself_is_told_as_live_words_and_only_while_somebody_listens() {
+    let mut host = scene();
+    host.app.says("nobody hears this");
+    host.listens(true);
+    let live = |page: &TreeUpdate| -> Vec<(NodeId, String)> {
+        let said = page.nodes.iter().filter(|(_, node)| node.live() == Some(Live::Polite));
+        said.map(|(id, node)| (*id, node.label().unwrap_or_default().to_string())).collect()
+    };
+    assert!(live(&host.telling().expect("the page")).is_empty());
+    host.app.says("Standby Phase");
+    host.dispatch(Input::Tick);
+    let first = live(&host.telling().expect("it is told"));
+    assert_eq!(first.iter().map(|(_, words)| words.as_str()).collect::<Vec<_>>(), ["Standby Phase"]);
+    // The same words again are another thing, or a reader would say nothing.
+    host.app.says("Standby Phase");
+    host.dispatch(Input::Tick);
+    let both = live(&host.telling().expect("it is told"));
+    assert!(both.len() == 2 && both[0] == first[0] && both[0].0 != both[1].0, "{both:?}");
 }
