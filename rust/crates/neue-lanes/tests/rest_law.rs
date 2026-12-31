@@ -10,6 +10,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "../../../shipped.rs"]
+mod sources_own;
+
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
     ("neue-ai/src/talks.rs", "never: it is handed the window's waker, for a conversation that could not be saved"),
@@ -577,15 +580,14 @@ fn shipped() -> Vec<(String, String)> {
         .iter()
         .flat_map(|path| {
             let text = fs::read_to_string(path).expect("a source");
-            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
-            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            let names = sources_own::modules_of_tests(&text);
             let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
             let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
             // Or by a path, from the folder this file is in.
             let by_path =
                 text.split("#[cfg(test)]\n#[path = \"").skip(1).filter_map(|rest| rest.split_once("\"]\nmod "));
             let by_path = by_path.map(|(at, _)| path.parent().expect("a folder").join(at));
-            names.map(|(name, _)| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
+            names.iter().map(|name| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
         })
         .collect();
     files
@@ -594,9 +596,7 @@ fn shipped() -> Vec<(String, String)> {
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");
-            let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
-            // Tests that some systems alone can run.
-            let text = text.split("\n#[cfg(all(test, ").next().unwrap_or_default();
+            let text = sources_own::own(&text);
             let code = text.lines().filter(|line| !line.trim_start_matches(' ').starts_with("//"));
             (name, code.collect::<Vec<_>>().join("\n"))
         })
