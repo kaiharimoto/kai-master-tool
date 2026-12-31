@@ -242,7 +242,7 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
             ],
         ),
         (SettingsTopic::Site, &["Your site", "Repository", "Token", "The guide that is up"]),
-        (SettingsTopic::Updates, &["Version", "Setup", "Report an issue"]),
+        (SettingsTopic::Updates, &["What Neue asks for by itself", "Version", "Setup", "Report an issue"]),
         (SettingsTopic::Diagnostics, &["Diagnostics", "Phone preview", "Data folder"]),
         (SettingsTopic::Licences, &["Licences"]),
     ];
@@ -608,6 +608,10 @@ fn an_issue_the_data_folder_and_the_setup_are_opened_from_here() {
     let asked = window.asked();
     let [Ask::Browse(url)] = &asked[..] else { panic!("{asked:?}") };
     assert!(url.contains("/issues/new?") && url.contains("0.4.0"), "{url}");
+    // What the app asks for by itself is said here, with the page that says all of it.
+    assert!(window.mentions("Card dates and banlists, from Yugipedia"));
+    window.click("settings:privacy");
+    assert!(matches!(&window.asked()[..], [Ask::Browse(url)] if url.ends_with("/privacy.html")));
     window.click("settings:setup");
     assert!(start::open(&window.hands.app));
     window.key("escape");
@@ -1018,11 +1022,15 @@ fn a_page_with_no_room_for_both_lists_its_topics_in_the_settings_place() {
     window.click("settings:family:5");
     assert!(rows(&window).is_empty());
     window.click(&topic_name(SettingsTopic::Updates));
-    assert_eq!(rows(&window), ["Version", "Setup", "Report an issue"]);
+    assert_eq!(rows(&window), ["What Neue asks for by itself", "Version", "Setup", "Report an issue"]);
     assert!(window.says("Topics"));
     window.click("settings:topics");
     window.click("settings:topics");
-    assert_eq!(rows(&window), ["Version", "Setup", "Report an issue"], "Done leaves it as it was");
+    assert_eq!(
+        rows(&window),
+        ["What Neue asks for by itself", "Version", "Setup", "Report an issue"],
+        "Done leaves it as it was"
+    );
     window.click("settings:topics");
     window.key("escape");
     assert!(!rows(&window).is_empty(), "and so does Esc");

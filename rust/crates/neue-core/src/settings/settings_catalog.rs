@@ -329,6 +329,12 @@ const ROWS: &[(SettingsTopic, &str, &str, Option<&str>)] = &[
     (SettingsTopic::Site, "Repository", "github pages branch target", None),
     (SettingsTopic::Site, "Token", "publishing credential secret key site website", None),
     (SettingsTopic::Site, "The guide that is up", "update open take down unpublish live published guide", None),
+    (
+        SettingsTopic::Updates,
+        "What Neue asks for by itself",
+        "network internet privacy requests ygoprodeck yugipedia github",
+        None,
+    ),
     (SettingsTopic::Updates, "Version", "check updates release install download", None),
     (SettingsTopic::Updates, "Setup", "repeat wizard onboarding revisit", None),
     (SettingsTopic::Updates, "Report an issue", "bug feedback github", None),
