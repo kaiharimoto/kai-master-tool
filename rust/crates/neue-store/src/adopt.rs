@@ -1127,8 +1127,7 @@ pub(crate) fn put_back_held(
     }
     settled(folder, &paths(&puts)).map_err(|error| Stops::Midway(error.to_string()))?;
     // Everything is in its place: what cannot be counted now is no reason to say that nothing is.
-    let since = files_in(folder).unwrap_or_default();
-    let since = since.iter().filter(|file| files.binary_search(file).is_err()).count();
+    let since = files_in(folder).map_or(0, |all| all.iter().filter(|file| files.binary_search(file).is_err()).count());
     Ok(Back { place: place.to_string(), put: puts.len(), aside, since })
 }
 
