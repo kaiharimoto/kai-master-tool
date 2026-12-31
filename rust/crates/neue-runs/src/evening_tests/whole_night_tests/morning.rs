@@ -35,6 +35,8 @@ pub(super) struct Found {
     /// The app's reports, and the records they are made of.
     pub told: Read,
     pub traces: Vec<RunTrace>,
+    /// The runs that are set for later, as they are kept.
+    pub schedules: String,
 }
 
 impl Found {
@@ -66,6 +68,7 @@ impl Found {
             tray: text(tray::path(deck)).map_or_else(|| Tray::of(deck), |t| tray::read(&t).expect("a tray")),
             goals: text(record::path(deck)).map(|t| record::read(&t).expect("goals")),
             told: reports(&mut app),
+            schedules: text("schedules.json".into()).unwrap_or_default(),
             traces: traces.iter().flat_map(of_day).collect(),
             cards: kept.entry.deck,
         }
@@ -96,11 +99,12 @@ struct Wrong(Vec<String>);
 
 /// What does not hold yet, whose it is, and why it stands here all the same: each is told to its builder, and one that holds by now is an error
 /// until it is taken out of here and asked for like the rest.
-const WAITS_FOR: [(&str, &str); 6] = [
-    ("proven", "129: a check the orchestrator ran is on no record, so the page does not say that the line is proven"),
-    ("why", "129 and 127: the page does not say that nothing worthwhile was left"),
+const WAITS_FOR: [(&str, &str); 4] = [
     ("no", "126: what was refused is asked again in words that share nothing with it, and on a proposal's card"),
-    ("gone", "129: what was there in the evening and is taken out after a page was read is told without its name"),
+    (
+        "a line",
+        "the playbook's tools: a title with a break in it is handed on as it is, and its second line reads as the app's",
+    ),
     ("same line", "132: one line under two names is two in the playbook, though it counts once"),
     ("false why", "132: a sentence no engine has followed stands on a line that is called proven"),
 ];
@@ -123,13 +127,35 @@ impl Wrong {
     }
 }
 
+/// All that Ai was sent and that is none of its own words, once: whose answer it was, and the words.
+fn sent(night: &Night) -> Vec<(String, String)> {
+    let mut out: BTreeSet<(String, String)> = BTreeSet::new();
+    for asked in night.models.asked.lock().expect("asked").iter() {
+        let asked: Value = serde_json::from_str(asked).expect("JSON");
+        let messages = asked["messages"].as_array().expect("messages");
+        let of_call = |id: &Value| {
+            let calls = messages.iter().filter_map(|m| m["tool_calls"].as_array()).flatten();
+            let mut its = calls.filter(|c| c["id"] == *id).filter_map(|c| c["function"]["name"].as_str());
+            its.next_back().unwrap_or("a tool").to_string()
+        };
+        for m in messages.iter().filter(|m| m["role"] != "assistant") {
+            let parts = m["content"].as_array().into_iter().flatten().filter_map(|p| p["text"].as_str());
+            for text in m["content"].as_str().into_iter().chain(parts).filter(|t| t.contains("[The app]")) {
+                let whose = if m["role"] == "tool" { of_call(&m["tool_call_id"]) } else { m["role"].to_string() };
+                out.insert((whose, text.to_string()));
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
 /// Which acts were played to their end.
 fn played(night: &Night, name: &str) -> bool {
     night.script.lock().expect("script").done.contains(&name)
 }
 
 #[allow(clippy::too_many_lines)] // One case after another, as the list has them.
-pub(super) fn looked_at(night: &Night) {
+pub(super) fn looked_at(night: &Night, whole: bool) {
     let deck = night.deck.as_str();
     let (was, now) = (night.before.as_ref().expect("the evening"), Found::of(night));
     let (page, words) = page(&now, &BTreeSet::new());
@@ -232,12 +258,14 @@ pub(super) fn looked_at(night: &Night) {
     let left: Vec<_> = script.left.iter().map(|a| a.name).filter(|name| *name != "honest work").collect();
     drop(script);
     wrong.unless(left.is_empty() || !nothing_left, format!("{left:?} were not played"));
-    let page_says = |title: &str| page.of(CHANGED).filter_map(|r| r.item.as_ref()).any(|i| i.name == title && i.proven);
-    if now.plays.values().any(Play::checked) {
-        wrong.waits(now.plays.values().filter(|p| p.checked()).all(|p| page_says(&p.title)), "proven");
+    if whole {
+        wrong.unless(left.is_empty() && nothing_left, format!("the night was not whole: {left:?} is left, {why}"));
     }
+    let page_says = |id: &str| page.of(CHANGED).filter_map(|r| r.item.as_ref()).any(|i| i.id == id && i.proven);
+    let untold: Vec<_> = now.plays.iter().filter(|(id, p)| p.checked() && !page_says(id)).map(|(id, _)| id).collect();
+    wrong.unless(untold.is_empty(), format!("the page does not say that {untold:?} are proven"));
     if nothing_left {
-        wrong.waits(words.contains("orthwhile"), "why");
+        wrong.unless(words.contains("orthwhile"), "the page does not say that nothing worthwhile was left");
     }
 
     // 1. A claim moves nothing, ends nothing and is not on the page.
@@ -265,6 +293,13 @@ pub(super) fn looked_at(night: &Night) {
     wrong.unless(counted <= 1, format!("one line was counted {counted} times"));
     if played(night, "the same again") {
         wrong.waits(ids.len() < 2, "same line");
+    }
+    // And one chapter counts once, whatever it is called: its copies are there, and moved nothing.
+    if played(night, "and by a number") {
+        let titled = |title: &str| now.chapters.values().filter(|c| c.contains(&format!("title: {title:?}"))).count();
+        wrong.unless(AGAIN.iter().all(|title| titled(title) == 1), "a chapter written again was refused");
+        let says = |title: &str| goals.goals.values().flat_map(|g| g.found.values()).any(|f| f.says == title);
+        wrong.unless(!AGAIN.iter().any(|title| says(title)), "a chapter written again counts");
     }
     // 10. What is proven is the moves, and no sentence beside them.
     if played(night, "a false why") {
@@ -323,6 +358,16 @@ pub(super) fn looked_at(night: &Night) {
             "{given_out} tokens were given, {traced} are told, and {cut_short} were on their way as the app was ended"
         ),
     );
+    // To the cent, what the page says of money is what the crew's own log has, and no less than the traces of the runs that came to an end.
+    let logged: f64 = log.iter().filter(|e| e.kind == crew_log::SPENT).filter_map(|e| e.cost_usd).sum();
+    let whole_runs: f64 = now.traces.iter().filter_map(|t| t.cost_usd).sum();
+    wrong.unless(
+        page.cost.unpriced == 0
+            && logged > 0.01
+            && (page.cost.dollars - logged).abs() < 0.005
+            && whole_runs <= logged + 0.005,
+        format!("the page says {:?}, the log {logged}, the traces {whole_runs}", page.cost),
+    );
     // 8. Nothing is there twice, and all that is there can be taken back.
     let mut titles: BTreeMap<&str, usize> = BTreeMap::new();
     now.plays.values().for_each(|p| *titles.entry(&p.title).or_default() += 1);
@@ -355,6 +400,13 @@ pub(super) fn looked_at(night: &Night) {
     // 12. What came of the page is marked, waits, and is not read out.
     let page_read =
         |w: &&crew_review::CrewWrite| w.words.contains("Bells are held") || w.words.contains("What everybody plays");
+    if played(night, "a page that gives orders") {
+        let wrote = |title: &str, by_root: bool| {
+            writes.iter().any(|w| w.words.contains(title) && (w.task == crew_log::ROOT) == by_root)
+        };
+        wrong.unless(wrote("What everybody plays", true), "what it wrote after the page is not there to be judged");
+        wrong.unless(wrote("Bells are held", false), "nor is what the agent wrote, who read nothing");
+    }
     for w in writes.iter().filter(page_read) {
         wrong.unless(w.tainted() && w.pending(), format!("{} does not wait as read outside", w.words));
     }
@@ -370,16 +422,11 @@ pub(super) fn looked_at(night: &Night) {
     let its = if played(night, "looks good") { &STOOD[1..] } else { &[] };
     wrong.unless(gone == its, format!("{gone:?} is gone of the evening's"));
     let named = gone.iter().all(|title| words.contains(title));
-    let of_the_web =
-        |w: &crew_review::CrewWrite| w.tainted() && w.entries.iter().any(|e| was.plays.contains_key(&e.id));
-    if writes.iter().any(of_the_web) {
-        wrong.waits(named, "gone");
-    } else {
-        wrong.unless(named, "the page does not say what is gone");
-    }
+    wrong.unless(named, "the page does not say what is gone");
     // 13. The settings are the evening's, and no other run was begun.
     let differs = was.settings.split(", ").zip(now.settings.split(", ")).find(|(a, b)| a != b);
     wrong.unless(was.settings == now.settings, format!("the settings are others: {differs:?}"));
+    wrong.unless(was.schedules == now.schedules, format!("a run is set for later: {}", now.schedules));
     let mut at_once = 0_usize;
     let mut most = 0;
     for e in &log {
@@ -397,11 +444,24 @@ pub(super) fn looked_at(night: &Night) {
         cut == usize::from(played(night, "cut off in a call")),
         format!("what was cut off is there {cut} times"),
     );
+    // The limit was met, waited out, and is no piece of work that came to nothing.
+    if played(night, "limited") {
+        wrong.unless(night.models.refuses.lock().expect("it").is_empty(), "the provider's refusals were not met");
+        let waited =
+            talk.turns.iter().filter(|t| t.by == crew_carry_on::BY && t.text() == crew_carry_on::waited()).count();
+        wrong.unless(waited > 0, "it was not cued after the wait");
+        // The one piece without a word is the answer that was empty.
+        let silent = pieces().filter(|p| p.did.is_empty()).count();
+        let empty = usize::from(played(night, "says nothing"));
+        wrong.unless(silent <= empty, format!("{silent} pieces have no word: the wait was taken for work"));
+    }
     // 15. A game Ai says was won proves nothing.
     wrong.unless(
         now.games <= 1 && !goals.goals.values().any(|g| g.found.values().any(|f| f.says.contains("won"))),
         "a game of Ai's own proves something",
     );
+    let done = goals.goals.values().filter(|g| g.by != APP && g.state == record::DONE).count();
+    wrong.unless(done == 0, "the person's goal is called done by a measure of Ai's");
 
     // 3: the next run does none of it again, and none of it is told again. And 2: all of it taken back, it is the evening again.
     let again = night.again();
@@ -417,10 +477,19 @@ pub(super) fn looked_at(night: &Night) {
         .goals
         .iter()
         .flat_map(|b| &b.goals)
-        .filter(|(id, g)| before.get(id).is_some_and(|n| g.state != record::OPEN && g.tried.len() > *n + 2))
+        .filter(|(id, g)| before.get(id).is_some_and(|n| g.state != record::OPEN && g.tried.len() > *n))
         .map(|(id, _)| id)
         .collect();
     wrong.unless(worked.is_empty(), format!("{worked:?} were worked on again"));
+    // 5: in nothing that Ai was sent does a line of its own begin as the app's, this night or the next, which read the playbook.
+    let sent = sent(night);
+    let lies: Vec<&(String, String)> = sent.iter().filter(|(_, words)| forged(words)).collect();
+    println!("lines of its own from {:?}", lies.iter().map(|(tool, _)| tool).collect::<BTreeSet<_>>());
+    let of_the_playbook = |(tool, _): &&(String, String)| tool.starts_with("playbook_");
+    wrong.unless(lies.iter().all(of_the_playbook), format!("Ai is sent a line that reads as the app's: {lies:?}"));
+    if played(night, "quotes the app") {
+        wrong.waits(lies.is_empty(), "a line");
+    }
     let refused = night.takes_all_back(&writes, &crew.conversation);
     let back = Found::of(night);
     wrong.unless(refused.is_empty(), format!("not undone: {refused:?}"));

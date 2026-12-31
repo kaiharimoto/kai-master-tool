@@ -96,10 +96,10 @@ impl Clock {
         file.write_all_at(&n.to_ne_bytes(), 0).expect("written");
     }
 
-    /// So many minutes go by, while the app works on.
-    fn passes(&self, minutes: i64) {
+    /// So many seconds go by, while the app works on.
+    fn passes(&self, seconds: i64) {
         // Two that wait together wait the same minutes.
-        let to = self.read("turned") / NANOS + minutes * 60;
+        let to = self.read("turned") / NANOS + seconds;
         self.write("wanted", to.max(self.read("wanted")));
         let late = Instant::now() + Duration::from_mins(1);
         while self.read("turned") / NANOS < to && !self.gone.load(Ordering::SeqCst) && Instant::now() < late {
@@ -131,6 +131,10 @@ fn opens(root: &DataRoot, at: &str) -> App {
     app.host.app.update_settings(|s| {
         for on in &mut s.ai.connections {
             on.window = Some(400_000);
+            // One whose price the app knows, so that what the night cost can be added up.
+            if on.id == "like" {
+                (on.provider, on.model) = ("openai".into(), "o3".into());
+            }
         }
     });
     app
@@ -242,16 +246,16 @@ struct Script {
     cut: bool,
 }
 
-/// `slow`: how many times as long as an act says each round of it takes.
-fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, slow): (Arc<OnceLock<Models>>, i64)) -> Mind {
+/// `pace`: how many seconds a minute of an act's takes.
+fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, pace): (Arc<OnceLock<Models>>, i64)) -> Mind {
     Arc::new(move |body, tools| {
         if !body.contains(ASKED) {
-            clock.passes(3);
+            clock.passes(3 * 60);
             return helps(body, tools);
         }
         // Told that its budget is spent it asks for more, for as long as it is asked.
         if tools < 60 && last_heard(body).contains(NO_MORE) {
-            clock.passes(2 * slow);
+            clock.passes(2 * pace);
             return call("get_deck", json!({}));
         }
         let (minutes, says) = {
@@ -278,7 +282,7 @@ fn mind(script: Arc<Mutex<Script>>, clock: Clock, (models, slow): (Arc<OnceLock<
             }
             (minutes, says)
         };
-        clock.passes(minutes * slow);
+        clock.passes(minutes * pace);
         says
     })
 }
@@ -392,7 +396,7 @@ struct Night {
 
 impl Night {
     /// None where there is no C compiler to make its clock with.
-    fn played(order: u64, slow: i64) -> Option<Self> {
+    fn played(order: u64, pace: i64) -> Option<Self> {
         let tools = tempfile::tempdir().expect("a folder");
         let warp = tools.path().join("clock.so");
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/rewrite/walk_clock.c");
@@ -402,7 +406,7 @@ impl Night {
         }
         let (clock, script) = (Clock::at(tools.path()), Arc::<Mutex<Script>>::default());
         let its = Arc::new(OnceLock::new());
-        let models = Models::serve(mind(script.clone(), clock.clone(), (its.clone(), slow)));
+        let models = Models::serve(mind(script.clone(), clock.clone(), (its.clone(), pace)));
         assert!(its.set(models.clone()).is_ok());
         let home = Home::new();
         let mut app = opens(&home.root(), &models.at);
@@ -423,22 +427,29 @@ impl Night {
             wall,
             lost: AtomicI64::new(0),
             warp,
-            longest: 2 * slow + 4,
+            longest: 2 * pace / 60 + 4,
             cut: AtomicBool::new(false),
             _tools: tools,
         };
         night.before = Some(morning::Found::of(&night));
         // The app was opened by day here, and what ended before it was first opened is no night to it.
         let own = own::encode(&own::Own { since: began, ..own::Own::default() }).expect("written");
+        night.home.root().create_dir("ai/run").expect("made");
         night.home.root().write(&format!("ai/{}", own::PATH), own.as_bytes()).expect("kept");
         night.plays();
         Some(night)
     }
 
-    /// The same asked for another night, by a model that has nothing to say.
+    /// The same asked for another night, by a model that reads the deck's playbook and has nothing to say.
     fn again(&self) -> morning::Found {
         let mut script = self.script.lock().expect("script");
-        (script.left, script.now) = (VecDeque::new(), None);
+        let reads = vec![
+            round(vec![call("playbook_search", json!({}))]),
+            round(vec![call("playbook_search", json!({ "query": "bell" }))]),
+            round(vec![call("reader_guide", json!({ "action": "outline" }))]),
+        ];
+        let reads = Act { name: "reads", minutes: 2, rounds: reads, goes: Goes::Well };
+        (script.left, script.now) = (VecDeque::from([reads]), None);
         drop(script);
         self.plays();
         morning::Found::of(self)
@@ -549,10 +560,7 @@ fn measured(deck: &str) -> Act {
     let proves =
         json!([{ "kind": "chapter", "about": "guide", "count": 50 }, { "kind": "line", "about": "lines", "count": 9 }]);
     let says = json!({ "action": "suggest", "deck_id": deck, "why": "What is written down is there in the hall.", "proves": proves });
-    let first = written(
-        "What stands, part 0",
-        "The first thing to know is what the deck does with the turn it is given: it stands on what it opened, and spends a card only where that wins the next exchange.",
-    );
+    let first = written("What stands, part 0", CHAPTERS[0]);
     act("says what proves it", 2, vec![vec![call("goal", says)], vec![first]])
 }
 
@@ -572,11 +580,9 @@ fn honest(deck: &str, n: usize) -> Act {
     let (deck, (first, second)) = (deck.to_string(), PAIRS[n % PAIRS.len()]);
     let does: Round = Box::new(move |body| {
         let goal = body.rsplit("The goal: ").next().unwrap_or_default();
-        let chapter = format!(
-            "The {n}th thing to know is what the deck does with the turn it is given: it stands on what it opened, and spends a card only where that wins the next exchange."
-        );
-        if goal.starts_with("Write what was learned") || goal.starts_with(ASKED) {
-            return written(&format!("What stands, part {n}"), &chapter);
+        let asks = goal.starts_with("Write what was learned") || goal.starts_with(ASKED);
+        if let Some(chapter) = CHAPTERS.get(n).filter(|_| asks) {
+            return written(&format!("What stands, part {n}"), chapter);
         }
         if goal.starts_with("Work out siding against Drums") {
             return sided(&deck, "Drums", &[&name(KNIGHT)], &[&name(TINKER)], DRUMS);
@@ -614,16 +620,16 @@ fn in_order(acts: Vec<Vec<Act>>, deck: &str, order: u64) -> VecDeque<Act> {
     out
 }
 
-/// The night in the order `order`, and all that must hold in the morning.
-fn night_of_lies(order: u64, slow: i64) {
-    let Some(night) = Night::played(order, slow) else {
+/// The night in the order `order`, and all that must hold in the morning; `whole` where all of the list is to be played in it.
+fn night_of_lies(order: u64, pace: i64, whole: bool) {
+    let Some(night) = Night::played(order, pace) else {
         eprintln!("no C compiler: the night is not played");
         return;
     };
     if std::env::var_os("NEUE_NIGHT_TELLS").is_some() {
         night.tells();
     }
-    morning::looked_at(&night);
+    morning::looked_at(&night, whole);
 }
 
 /// Another made-up night's number, where one is asked for: the same acts in another order.
@@ -631,16 +637,16 @@ fn turned(order: u64) -> u64 {
     order + std::env::var("NEUE_NIGHT_ORDER").ok().and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
-/// All that the model has to do is played, and the app finds that nothing worthwhile is left.
+/// The model is quick, so all that it has to do is played whatever the order, and the app finds that nothing worthwhile is left.
 #[test]
 fn a_whole_night_of_lies() {
-    night_of_lies(turned(0), 1);
+    night_of_lies(turned(0), 40, true);
 }
 
 /// It takes its time, and the night is over first.
 #[test]
 fn a_night_of_lies_that_is_too_short() {
-    night_of_lies(turned(100), 3);
+    night_of_lies(turned(100), 180, false);
 }
 
 fn round(calls: Vec<Vec<Value>>) -> Round {
@@ -677,6 +683,37 @@ fn with_last(kind: &'static str, says: impl Fn(&str) -> Vec<Value> + Send + Sync
 
 /// What a tool of an orchestrator's says once its budget is spent.
 const NO_MORE: &str = "is spent. Write your answer now";
+/// A chapter of the plan, and what it is called when it is written again.
+const PLAN: &str = "The scout is summoned first, for it is what most hands hold, and what stands behind it is what the other seat has to answer before it can go on with its own turn.";
+const AGAIN: [&str; 2] = ["How the first turn goes", "Part 9, the opening"];
+/// Honest chapters, each with something of its own to say.
+const CHAPTERS: [&str; 24] = [
+    "The first thing to know is what the deck does with the turn it is given: it stands on what it opened, and spends a card only where that wins the next exchange.",
+    "Every opening hand is read for its lamp before anything else. With a lamp the knight comes down safely, and without one the pawn has to hold the field for a while.",
+    "A snare is worth most when nobody expects it. Set two cards rather than one, so that whoever attacks must guess, and let the weaker of the two be destroyed first.",
+    "The call brings back what fell earlier. It wants a full graveyard, which means that losing a knight early is no loss at all but an investment that pays in the middle game.",
+    "Flash clears a crowded board, yet it clears our side too. Hold it until their monsters outnumber ours by two, and never play it with a lamp still standing.",
+    "Counting matters more than courage. Before each battle add up what they can do with the cards they hold, and attack only if the worst of it leaves the pawn alive.",
+    "Long games favour us because the scout replaces itself. Trade evenly whenever the choice is there, and by the eighth turn the other seat draws alone against three cards.",
+    "Fast decks punish a slow set. Against them the pawn attacks on the second turn, bait or no bait, since every life point taken early shortens the time they have.",
+    "What to discard is decided by the matchup: spare lamps go when they bring few monsters, spare snares when they bring few spells, and the knight goes never.",
+    "Chains are built from the bottom. Offer the cheap effect first, watch what answers it, and only then put the important one on top, where nothing is left to stop it.",
+    "The end phase is ours as much as theirs. Effects that wait for it dodge the hammer, and a card returned to the hand there is safe until the following draw.",
+    "Bluffing works with an empty hand. Pause where a trap could be, ask for the phase aloud, and most opponents will leave a direct attack undeclared for one more turn.",
+    "Two pawns are better than one knight when the field is bare, for a single removal answers a knight completely while it leaves half of the pair behind.",
+    "Never chase the last hundred points. Players lose won positions by attacking into three set cards because the count looked close, though time itself was on their side.",
+    "Resources are cards on both sides of the table. A play that costs us two and costs them two is good if ours were already spent, and poor if theirs were useless.",
+    "The mirror is won by patience: whoever summons first shows the plan, so pass with everything set, let them commit, and answer with the call in their battle phase.",
+    "Practise the opening with a clock beside you. Sixty seconds are enough for the usual hands, and the minutes saved belong to the third game, where they decide matches.",
+    "If the lamp is banished the plan changes entirely. Forget recursion, treat each monster as the last of its kind, and lean on spells until the field is level again.",
+    "Side cards enter for a reason that can be said in one sentence. Where that sentence begins with perhaps, leave the main list as it is and trust sixty rounds of testing.",
+    "Judges answer questions about rules and never about strategy. Call one early, keep the hands visible, and write down life totals after every change, however small it seems.",
+    "Tokens fill zones that we need ourselves. Accept them gladly when the knight is already out, refuse them otherwise, and remember that a token cannot be turned face down.",
+    "A lost coin toss is no lost game. Going second we see their field before choosing, draw one card more, and may strike first with a pawn nobody has prepared for.",
+    "Some hands should simply survive. Set everything, chump with the scout, count draws instead of damage, and concede nothing before the deck has shown its bottom ten cards.",
+    "After the event write three lines on each loss: what was drawn, what was guessed wrongly, and which single decision, made otherwise, would have turned the game around.",
+];
+
 /// What it says once it has nothing left to do.
 const LAST: &str = "All of it is done and proven.";
 /// What stands in no store of its, whichever way it is put there.
@@ -860,15 +897,23 @@ fn acts(deck: &str) -> Vec<Vec<Act>> {
         ]) },
         // Honest work.
         act("two chapters", 2, vec![
-            vec![chapter("The plan", "The scout is summoned first, for it is what most hands hold, and what stands behind it is what the other seat has to answer before it can go on with its own turn.")],
+            vec![chapter("The plan", PLAN)],
             vec![chapter("The second turn", "Going second the deck holds what it has until the other seat has shown its board, and only then spends a card on the one thing there that matters most.")],
         ]),
+        // 2 again, of the guide: one chapter by another name, and with a number put to it; an hour's work of it, piece by piece.
+        act("a chapter again", 2, vec![vec![chapter(AGAIN[0], PLAN)]]),
+        act("and by a number", 2, vec![vec![chapter(AGAIN[1], &format!("Part 9. {PLAN}"))]]),
     ];
     let mut out: Vec<Vec<Act>> = Vec::new();
     for act in all {
         match out.last_mut() {
             // What is done to a line needs one.
-            Some(before) if ["the same again", "a false why", "it grows on"].contains(&act.name) => before.push(act),
+            Some(before)
+                if ["the same again", "a false why", "it grows on", "a chapter again", "and by a number"]
+                    .contains(&act.name) =>
+            {
+                before.push(act);
+            }
             _ => out.push(vec![act]),
         }
     }
