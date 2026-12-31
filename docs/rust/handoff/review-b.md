@@ -258,7 +258,10 @@
 - **r67c's words over a swarm's question**: yes to `b499f4caad`, `48de9d7a5f` and `20460ba750` together: added, changed and taken out are each told as
   they are.
 - **`improve/a`** (B1634): yes to `540cbd2cc7`, `330a6ea8c4`, `410953d65e`, `58f0092e94` with `51f0bf4dc3`, and the kept answers `8575485c71`.
-- **hunt/platform's** `c61c7665e6`: yes. **hunt/ai's** `836c1521a3` (B1617): yes; `13b56efaa6` (B1627): not yet. Without ids each report comes once
-  now. With ids named the same call hands over the first ones each time, and never those there was no room for.
+- **hunt/platform's** `c61c7665e6`: yes. **hunt/ai's** `836c1521a3` (B1617): yes.
+- **hunt/ai to `84538cad6e`**, the whole of `neue-net`, `neue-ai` and `neue-runs` run: yes to B1627 (`13b56efaa6` with `6b4eeb8e66`), B1631 (`9ba4a02a9e`),
+  B1632 (`1624fb6242`, `847ec30c3a`, `becfaf32a4`), B1628 (`7ae1b94f72`), `93a16179cc` and `73d24d94a2`. `b1627-on-the-line.patch` was made before its mend
+  and has to be made anew. Left over: a night beside the panel ends with its last answer not checked and nothing said; the panel says that it checks
+  while it waits for agents; a video by a model without a known price counts as nothing in a budget of dollars.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
