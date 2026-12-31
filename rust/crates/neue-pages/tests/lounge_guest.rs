@@ -971,6 +971,25 @@ fn what_comes_by_itself_in_the_lounge_is_said_once() {
     drop(door);
 }
 
+/// What is said of a line that went stands on paper of its own under the page's row, and cuts nothing of the words below it.
+#[test]
+fn the_words_of_a_lost_line_cover_no_others() {
+    for shape in
+        [DESK, (Form::Phone { tall: true }, (1082, 2202), 2.625), (Form::Phone { tall: true }, (984, 1722), 2.625)]
+    {
+        let (mut t, door) = opened();
+        let mut b = come_in(&mut t, &door, shape);
+        b.cut(true);
+        let all = b.hands.page.readings();
+        let at = |words: &str| {
+            all.iter().find(|said| said.value.starts_with(words)).unwrap_or_else(|| panic!("{words}")).exact
+        };
+        let (lost, here, name) = (at("Reconnecting"), at("2 here"), at("Mira"));
+        let paper = 4.0 * shape.2;
+        assert!(name[3] <= lost[1] - paper && lost[3] + paper <= here[1], "{name:?} {lost:?} {here:?} at {}", shape.2);
+    }
+}
+
 /// At the table the log says what is said in the room, and the page does not say it a second time.
 #[test]
 fn what_is_said_in_the_room_is_heard_once_at_the_table() {

@@ -1088,13 +1088,14 @@ impl Page for GuestPage {
         let now = app.held::<Duels>().map_or(0, Duels::now);
         let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
         let words = format!("{RECONNECTING}\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
-        let (x, y) = (kit.px(16.0), kit.px(8.0));
+        let (x, y) = (kit.px(16.0), kit.px(4.0));
         let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
             crate::pages::duel::over(kit),
             Modifier::Padding(x, y, x, y),
         ]);
-        let banner = banner.outside(vec![Modifier::Padding(0, kit.px(56.0), 0, 0)]);
+        // Right under the page's own row: what stands below keeps its words whole.
+        let banner = banner.outside(vec![Modifier::Padding(0, kit.px(ROW), 0, 0)]);
         Node::stack((Bias::CENTER, Bias::START), vec![held, banner]).with(Modifier::FillMaxSize)
     }
 
