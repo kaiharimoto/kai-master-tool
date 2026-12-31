@@ -40,6 +40,7 @@ Everything is in `rust/crates/`. A rule goes as far down this list as it can.
 | Duel, the effects engine, the search, Gameplay Mapper | [duel](areas/duel.md) |
 | Ai: the panel, tools, memory, providers | [ai](areas/ai.md) |
 | Crews, schedules, Sleep, Heavy Swarm, the phone remote | [crews](areas/crews.md) |
+| A night's work on a deck: its goals, the tray *Your yes or no*, the rules made of Ai's mistakes, the morning report, what is weak | [nights](areas/nights.md) |
 | The guide's book, its reader and its exports | [guide](areas/guide.md) |
 | Present | [present](areas/present.md) |
 | Ai World | [world](areas/world.md) |

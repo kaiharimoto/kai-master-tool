@@ -15,6 +15,7 @@ left on screen.
 | `neue-core/src/ai/ai_modes.rs` | What a conversation of each kind may do |
 | `neue-core/src/ai/prompt/`, `skills/` | What Ai is told |
 | `neue-core/src/ai/memory/`, `playbook/`, `evidence/`, `brain/` | What it remembers, how a deck plays, the proof behind each number |
+| `neue-core/src/ai/goal/`, `questions/`, `lint/`, `report/night/`, `better/` | What a night works towards, asks, is refused and tells: [a page of its own](nights.md) |
 | `neue-pages/src/tools/` | What each tool does. `mod.rs` lists the groups, `policy.rs` decides whether a call may be made |
 | `neue-pages/src/ai/` | The panel: the conversation, its box, setup, memory, test scores |
 | `neue-ai/src/` | The wire of each provider (`anthropic.rs`, `open_ai.rs`, `gemini.rs`, `cli_backend.rs`), a conversation that runs (`talk.rs`) |
@@ -34,12 +35,14 @@ left on screen.
 3. **What it does**: a line in the `answer` of its group in `neue-pages/src/tools/`, returning `Answer::ok(what the model reads, one line for
    the chat)` or `Err(words that teach)`. Long work is done off the window's thread and answered as `Reply::Waits`. A new group is one line in
    `Host::new`.
-4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law`, then the
+4. A tool that writes about a deck asks [the deck's rules](nights.md#hold-one-more-of-ais-doors-to-the-rules) last. One that changes what the person
+   made by hand is a question to them first: [the tray](nights.md#have-ai-ask-before-something-of-yours-is-changed).
+5. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law`, then the
    [kept answers](../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
    `ai-tiers` says what it is allowed as.
    `cargo test -p neue-pages --test tools` moves too, by words that count or list the tools: `agent_roles` names each one a look-only agent
    has, and `context_status` says how much of the conversation the tools take. `NEUE_ANSWERS_WRITE=1` writes them.
-5. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks.
+6. **Its test**: in `neue-pages/tests/tools_learn.rs` and its neighbours a tool is called as the panel calls it, on made-up decks.
 
 ## Add a kind of conversation
 
@@ -64,6 +67,14 @@ must go back to it (`wire/`). Its host goes on the list of `neue-net`.
 - **What an agent, a schedule or Claude wrote read as the person's.** Such a turn says who wrote it (`ChatTurn`'s `by`). What the person said is
   asked of `person_words`, and it alone can prove a number or be remembered of them.
 - **Work kept back from Ai sent to an app that reads the disk**: an exam, a blind judging. Ask `blind_work` first.
+- **A name put into Ai's words as it is stored.** A deck's, a web's and a group's go in by `named()`, on one line, or a name can begin a line that
+  reads as the app's (`neue-lanes --test names_law`).
+- **A skill's file written past `skill_files.rs`**: what it said before is lost, and nobody can go back.
+- **What an advisor disputed written before a tool was run on it** (`check/disputed.rs`), however sure the model is.
+- **What Ai wrote into memory by itself after a chat left unmarked.** `memory/remembered.rs` knows each such entry by its print, and the person has
+  Undo beside it.
+- **A person's name in what the app says of whoever owns it.** It is *the owner*, and the host of a Lounge *the host*, unless they said a name
+  (`neue-lanes --test owner_words`).
 - **A changed prompt in a running conversation.** Its first instructions are written once; a change is told in the next message.
 - **A model's name written from memory.** They come from `providers/model_names.rs`, and never stand in a commit.
 
