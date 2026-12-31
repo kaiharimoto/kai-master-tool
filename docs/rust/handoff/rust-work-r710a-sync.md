@@ -65,6 +65,8 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 53 | B1469, LATER 78, B1236's first half, B1576, a device's name of forty letters at most | e3d93d7080 to 77cc21395b |
 | 54 | The lead's line at `c0780e5e75`, the base of 1.90.3 | 7673395822 |
 | 55 | B1550's tests, a rule read again, the kept games and the random inputs whatever fell before, reviewer A's four of B477, the phone's walk, what the laws found | the commits after it |
+| 56 | The lead's line at `9212221541`, the last of 1.90.3 | 33aee1aeeb |
+| 57 | B1609 and three tests that a slow Windows and a slow Mac showed, one of them hunt/ai's (`9220c3ee9b`) | 64e34918d3 |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and notes alone.
 
@@ -166,7 +168,8 @@ hold. What was found:
 
 **Tests gone since the pieces were made** (`tools/rewrite/tests-lost.py fc173d07f9`): four of the first start's copy had been lost as `26fc2baa45` was laid, and are back (`cbe68c121d`). Three more are
 gone and rightly: `a_scheduled_report_carried_from_a_synced_conversation_has_its_writes_wait` is B477's and comes with it, and two of improvement 133 asked what is said where 126, 127 and 132 are not there
-yet (`f0055e5a1d`). A fourth was renamed: `more_than_the_tray_holds_are_laid_out_quickly`.
+yet (`f0055e5a1d`). A fourth was renamed: `more_than_the_tray_holds_are_laid_out_quickly`. After the line at `9212221541` one
+more is renamed: `the_classic_settings_are_replaced_only_over_what_reads`, as a later version's key goes over a restore now (B1566).
 
 ## What order would have been better
 
