@@ -1045,6 +1045,8 @@ fn choose_row(app: &mut App, at: usize) {
             "Read the deck guide" => page::open(app, None),
             "Record a seminar" | "Stop seminar" => seminar::bar::toggle(app),
             "Read past seminars" => seminar::list::open(app),
+            nights::dialog::TITLE => nights::dialog::open(app),
+            tray::dialog::TITLE => tray::dialog::open(app),
             // Every tool the directory lists is above.
             _ => {}
         },
