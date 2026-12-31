@@ -1,18 +1,22 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
 - **Where this stands, 31 December** (the lead's ten lines; the last word is the newest commit of this branch):
-  1. **For after the switch, ready but for a yes**: B1475 (`2137ec4a98`, reviewer A: "reads right", its run to come), B1476 (`59e99c2cf4`, not read yet).
-  2. **Tests alone**: `neue-store`, 3,302 mistakes planted in every file, a test for each that mattered. No shipped line but a hook for tests in `adopt.rs`.
-  3. **In hand**: `neue-net`, 2,933 planted, 658 that a few tests missed asked again of all; then `neue-host` and `neue-runs`, which are not begun.
-  4. **The merge of a sync**: built, behind a gate that opens when every device's app knows it; [its design](#the-merge-of-a-sync-its-design) answers reviewer A's
-     six points. No yes yet. It joins last.
-  5. **What it does beside an app of 1.3.9**: nothing else than today, to the letter in 55,200 plays; Kotlin's own answers in the lanes stand as they are.
+  1. **Done, for after the switch, each with a reader's yes**: B1475 (`2137ec4a98` and `f50505dac6`), B1476 (`59e99c2cf4`, `8ac5e68b70`, `b092dac73d`) and B1502
+     (`c3a99d4fd4`, whose own words say B1497). Reviewer B read them.
+  2. **Done, tests alone**: mistakes planted in every file of `neue-store` (3,302), `neue-net` (2,933), `neue-runs` (937) and `neue-host` (1,222), and a test for
+     each that mattered. Read by A (`neue-store`) and B (`neue-net`, `8b3b980eb8`; `neue-runs`, `b31126b7a5`); `neue-host`'s (`3cce4867be`) nobody has read yet.
+  3. **Done, to join last of all**, once no Kotlin app syncs: the merge of a sync, with reviewer A's yes to its [design](#the-merge-of-a-sync-its-design) and to its
+     commits: `303348e1b2`, `8466ba9642`, `2631037241`, `94851d6786`, `140b4104af`, `3e8019f9f6`, and its plays' tool, `c89ee71cf8`.
+  4. **The two are kept apart** but for one line: `3cce4867be` also moves a comment over `peer_names` in `sync_engine.rs`. Joined before the merge, leave that line out.
+  5. **What the merge does beside an app of before**: nothing else than today, to the letter in 55,200 plays; Kotlin's own answers in the six lanes of a sync stand (1,333
+     cases, at `3cce4867be`).
   6. **For kai, when it joins, and nothing before**: may a device whose files were put back from a backup, without what it had agreed, lose what cannot be told from
      its person taking it out? Recommended: yes, as today; Neue's own way back puts both back and loses nothing.
   7. **Not run**: anything of this on Windows or a Mac; Kotlin's engine as one of the devices of a mixed play (it and the older Rust one end 32,200 plays alike).
-  8. **Next step for whoever comes after**: reviewer A's answer on the design; then `tools/mistakes/pages.py` with `MISTAKES_CRATE=neue-host`.
-  9. Nothing here waits for a machine, a key or an account. Nothing is half joined: what is pushed builds and its tests pass, unless the commit says otherwise.
-  10. **The two are kept apart**: the merge is every commit whose subject says "for once no Kotlin app syncs", and the plays' tool; the rest may be joined without them.
+  8. **Seen, and left**: a Java runtime's own crash report is dated 1970 in the journal, in both apps, since its time is asked once the file is gone
+     (`adopt_reports`, `adoptReports`). The Rust app hands in no place to look for one, so nothing of it is met there.
+  9. **In hand**: nothing. Nothing here waits for a machine, a key or an account, and what is pushed builds and passes its crates' tests.
+  10. **Next step for whoever comes after**: a reader for `3cce4867be`; then the same planting in `neue-operator` and `neue-ai`, which this page has not tried so.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
