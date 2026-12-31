@@ -953,6 +953,49 @@ class Versions(day.Day):
         phone.wait(2)
         phone.picture("15-opened-again")
 
+    def lends(self):
+        """The data folder as the system's Files is given it: what is there, how long and how old, read and never written, and no keys."""
+        phone, home = self.phone, "files/neue-rs-preview"
+        about, seconds = "a made-up note\n", 1_700_000_000
+        for path, words in (("ai/walk/two words.md", about), ("ai/walk/a.ydk", "#main\n"), ("secrets/walk.txt", "made up"), ("ai/credentials.walk", "made up")):
+            phone.shell(f"run-as {phone.pkg} sh -c 'mkdir -p \"$(dirname \"{home}/{path}\")\"; printf %s \"$1\" > \"{home}/{path}\"' - '{words}'")
+        # One of another day than now: a time that is always now would pass for right.
+        phone.shell(f"run-as {phone.pkg} touch -m -d 2023-11-14T22:13:20Z '{home}/ai/walk/a.ydk'")
+
+        def rows(of):
+            said = phone.shell(f"content query --uri 'content://{phone.pkg}.data/{of}'")
+            kinds = r"document_id=(.*?), _display_name=(.*?), mime_type=(.*?), _size=(\w+), last_modified=(\d+), flags=(\d+)"
+            return said, {one[0]: one[1:] for one in re.findall(kinds, said)}
+
+        root = phone.shell(f"content query --uri content://{phone.pkg}.data/root")
+        # 2 is that it stands on this device alone, 16 that it can say what is in what. One that may be written has 1.
+        right = "root_id=data" in root and re.search(r"flags=18\b", root)
+        self.held(bool(right), "the system is told of one folder, only to be read" if right else f"the root is not as it should be: {root.strip()[:300]}")
+        said, inside = rows("document/data%2Fai%2Fwalk/children")
+        notes, deck = inside.get("data/ai/walk/two words.md"), inside.get("data/ai/walk/a.ydk")
+        if len(inside) != 2 or not notes or not deck:
+            raise Gone(f"the folder is not listed as it is: {said.strip()[:400]}")
+        self.held(notes[0] == "two words.md" and notes[1] == "text/markdown" and deck[0] == "a.ydk", f"each by its name and its kind: {notes[:2]}, {deck[:2]}")
+        self.held((notes[2], deck[2]) == (str(len(about)), "6"), f"and its length: {notes[2]} and {deck[2]} bytes")
+        now = int(phone.shell("date +%s"))
+        held = deck[3] == str(seconds * 1000) and abs(int(notes[3]) - now * 1000) < 120_000
+        self.held(held, "and when it was changed" if held else f"and not when it was changed: {deck[3]} and {notes[3]}, where it is {now}")
+        self.held(notes[4] == deck[4] == "0", "nothing can be done to them" if notes[4] == deck[4] == "0" else f"something may be done to them: {notes[4]}, {deck[4]}")
+        at = f"content://{phone.pkg}.data/document/data%2Fai%2Fwalk%2Ftwo%20words.md"
+        read = phone.shell(f"content read --uri '{at}'")
+        self.held(read == about, "its words are read" if read == about else f"its words are not read: {read.strip()[:200]}")
+        phone.shell(f"echo over it | content write --uri '{at}'")
+        still = phone.file("ai/walk/two\\ words.md")
+        self.held(still == about.encode(), "and nothing is written over them" if still == about.encode() else f"it was written over: {still}")
+        _, top = rows("document/data/children")
+        _, ai = rows("document/data%2Fai/children")
+        keys = [one for one in (*top, *ai) if "secrets" in one or "credentials" in one]
+        self.held("data/ai" in top and "data/ai/walk" in ai and not keys, f"no keys are among what is listed: {', '.join(sorted(top))[:200]}" if not keys else f"keys are listed: {keys}")
+        for hidden in ("secrets%2Fwalk.txt", "ai%2Fcredentials.walk", "ai%2Fwalk%2F..%2F..%2Fsecrets%2Fwalk.txt"):
+            read = phone.shell(f"content read --uri 'content://{phone.pkg}.data/document/data%2F{hidden}'")
+            self.held("made up" not in read, f"{hidden} is not handed over" if "made up" not in read else f"{hidden} is handed over")
+        phone.shell(f"run-as {phone.pkg} rm -r {home}/ai/walk {home}/secrets/walk.txt {home}/ai/credentials.walk")
+
     def handed(self):
         """A deck opened with this app by Android's own ACTION_VIEW. The file is lent by the app itself: no other app's grant is tried."""
         phone = self.phone
@@ -1153,6 +1196,7 @@ class Versions(day.Day):
         self.step("ended and opened", self.ends_and_opens)
         self.step("a file handed over", self.handed)
         self.step("a phone's pictures", self.pictures)
+        self.step("the data folder", self.lends)
         self.step("read aloud", self.reads_aloud)
         phone.wait(2)
         self.step("crashes looked for", self.stood)
