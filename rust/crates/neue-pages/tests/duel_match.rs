@@ -617,8 +617,10 @@ fn each_cue_is_a_task_of_the_matchs_own_crew() {
 /// The Stop of a match's crew ends the cue it is in, however long its model would think; the match goes on without it.
 #[test]
 fn the_crews_own_stop_ends_a_cue_and_not_the_match() {
-    let (Played { mut t, sent, .. }, acts) = begun_with_crews([Plays::Hangs, Plays::Script], rules());
+    let slow = MatchRules { cue_millis: 40_000, ..rules() };
+    let (Played { mut t, sent, .. }, acts) = begun_with_crews([Plays::Hangs, Plays::Script], slow);
     let asked = |n: usize| move |_: &Table| sent_to(&sent[0]) >= n;
+    let since = Instant::now();
     for n in 1..=2 {
         until(&mut t, "the first seat asked", asked.clone()(n));
         assert!(t.duel().matches.running(), "the match goes on");
@@ -626,6 +628,8 @@ fn the_crews_own_stop_ends_a_cue_and_not_the_match() {
         stop();
     }
     over(&mut t);
+    // Two cues nobody ended would have taken their own time, more than a minute.
+    assert!(since.elapsed() < Duration::from_mins(1), "a stopped cue ran on: {:?}", since.elapsed());
     let ended = t.duel().matches.ended.clone().expect("said");
     assert!(!ended.starts_with("Stopped by the person"), "{ended}");
     assert!(notes(&t).iter().any(|n| n.contains("The check was stopped.")), "{:?}", notes(&t));
