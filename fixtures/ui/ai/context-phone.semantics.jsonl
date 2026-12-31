@@ -192,10 +192,10 @@
 {"bounds":[760.0,650.0,907.0,692.0],"props":{"Text":"[128k]"}}
 {"bounds":[933.0,650.0,1038.0,692.0],"props":{"Text":"[99%]"}}
 {"bounds":[42.0,697.0,734.0,750.0],"props":{"Text":"[What the app showed]"}}
-{"bounds":[760.0,703.0,907.0,745.0],"props":{"Text":"[101]"}}
+{"bounds":[760.0,703.0,907.0,745.0],"props":{"Text":"[100]"}}
 {"bounds":[933.0,703.0,1038.0,745.0],"props":{"Text":"[0%]"}}
 {"bounds":[42.0,750.0,734.0,803.0],"props":{"Text":"[The conversation]"}}
-{"bounds":[760.0,756.0,907.0,798.0],"props":{"Text":"[147]"}}
+{"bounds":[760.0,756.0,907.0,798.0],"props":{"Text":"[146]"}}
 {"bounds":[933.0,756.0,1038.0,798.0],"props":{"Text":"[0%]"}}
 {"bounds":[42.0,866.0,237.0,908.0],"props":{"Text":"[Already done]"}}
 {"bounds":[42.0,908.0,1038.0,1014.0],"props":{"Text":"[The first 10 messages are summarised. Ai can still recall their words.]"}}
