@@ -367,13 +367,12 @@ fn removed(s: &[char], pattern: fn(&[char], usize) -> Option<usize>) -> String {
     out
 }
 
-/// `(cannot|must (first )?be|can only be|must be|can be) special summoned` at `at`: where it ends. Each alternative is
+/// `(must (first )?be|can only be|must be|can be) special summoned` at `at`: where it ends; Kotlin's `cannot be` is [`no_summon`]'s. Each alternative is
 /// tried in its order, the optional `first ` taken first, and each with the rest of the pattern.
 fn summon_condition(s: &[char], at: usize) -> Option<usize> {
     let rest = |from: usize| lit(s, from, " special summoned");
-    lit(s, at, "cannot be")
+    lit(s, at, "must first be")
         .and_then(rest)
-        .or_else(|| lit(s, at, "must first be").and_then(rest))
         .or_else(|| lit(s, at, "must be").and_then(rest))
         .or_else(|| lit(s, at, "can only be").and_then(rest))
         .or_else(|| lit(s, at, "can be").and_then(rest))

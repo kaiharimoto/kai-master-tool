@@ -111,7 +111,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "effect-kinds",
         file: KINDS,
-        from: "lit(s, at, \"cannot be\")",
+        from: "lit(s, at, \"cannot be \")",
         to: "lit(s, at, \"cannot\")",
         what: "\"cannot be Special Summoned\" read as a card that Special Summons",
     },
