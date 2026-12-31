@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import random
 import re
 import shutil
 import sqlite3
@@ -110,8 +111,13 @@ class Evening:
         self.wall, self.steady = time.time_ns(), time.monotonic_ns()
         app.more = {} if given.kotlin else {"WALK_CLOCK_FASTER": str(self.faster), "WALK_CLOCK_WALL": str(self.wall), "WALK_CLOCK_STEADY": str(self.steady),
                     "WALK_CLOCK_BEGINS": str(BEGINS * 10**9), "TZ": "UTC", "MALLOC_ARENA_MAX": "1", "LD_PRELOAD": str(app.home / "clock.so")}
-        self.failed, self.rows, self.next, self.owner, self.whole, self.pages = [], [], CONTROL, {}, {}, {}
+        self.failed, self.rows, self.owner, self.whole, self.pages = [], [], {}, {}, {}
+        # Dealt from anywhere in the pool, so that a card that is somebody's differs from one that is nobody's yet in that alone. Those that
+        # are the bits of a fraction a page draws with (910,000,128, 384 and 640, and the next ones) are never dealt.
+        self.undealt = [FIRST + i for i in range(CONTROL, MANY) if (FIRST + i) % 256 > 3]
+        random.shuffle(self.undealt)
         self.strays, self.deals = [0, 0, 0], {}
+        self.chance = {"hidden": [0, 0], "undealt": [0, 0]}
         self.new, self.over, self.tunnels = [], [], 0
         self.finished, self.played, self.stop, self.pause, self.hold = 0, {}, False, threading.Event(), threading.Event()
         self.lock, self.busy = threading.RLock(), 0
@@ -249,10 +255,9 @@ class Evening:
     def deck(self, who):
         """A new deck of cards that nobody else has, or ever had."""
         with self.lock:
-            if self.next + 14 > MANY:
+            if len(self.undealt) < 14:
                 raise Trouble("there are no cards left for another deck")
-            mine = [FIRST + self.next + i for i in range(14)]
-            self.next += 14
+            mine, self.undealt = self.undealt[:14], self.undealt[14:]
             self.deals[who] = set(mine)
             self.owner.update(dict.fromkeys(mine, who))
         return "#main\n" + "\n".join(str(c) for c in (mine * 3)[:40]) + "\n#extra\n!side\n"
@@ -474,6 +479,11 @@ class Evening:
                     self.wrong(f"{who} holds {len(cards)} cards in memory that are {owner}'s and were never shown")
                     if self.given.show:
                         print("   ", *self.friends("stands", who, cards[0]), *self.friends("sent", who, cards[0]), sep="\n      ")
+            # The same looked for among cards that are nobody's yet: a number that comes of the pool comes as often from there.
+            unseen, undealt = [n for n in self.owner if hidden(n)], set(self.undealt)
+            for kind, among, found in (("hidden", unseen, sum(map(len, strays.values()))), ("undealt", undealt, sum(n in undealt for n in had))):
+                self.chance[kind][0] += found
+                self.chance[kind][1] += len(among)
             self.strays[0] += sum(map(len, strays.values()))
             self.strays[1] += len(control)
             self.strays[2] += 1
@@ -573,6 +583,8 @@ class Evening:
             if not self.given.stays and len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
                 self.wrong(f"{who}'s page grew from {pages[0][0]:.0f} MB to {max(p[0] for p in pages):.0f}")
         self.says("pages were looked into {2} times: {0} cards were found that were another's and never shown, and {1} that nobody has".format(*self.strays))
+        for kind, (found, of) in self.chance.items():
+            self.says(f"of {of} looks for a card that was {'another\'s and never shown' if kind == 'hidden' else 'nobody\'s yet'}, {found} found its number: {1000 * found / max(1, of):.1f} in a thousand")
         for words in sorted(self.saw):
             self.says(words)
         self.says(f"played: {self.played}, {self.finished} ended, {len(records)} written down")
@@ -1064,7 +1076,8 @@ def goes_on(of, name, tables):
     before = of.replays(name)
     of.friends("asks", next(iter(tables)), {"t": "end"})
     of.until(lambda: len(of.replays(name)) > len(before), f"had {name}'s duel among the replays once it was ended", 20)
-    if left := [path.name for path in (of.app.data / "lounge/rooms").glob("*") if path.stat().st_size and len(of.under_way()) == 0]:
+    # One that goes between this look and the next is what is waited for.
+    if (left := [path.name for path in (of.app.data / "lounge/rooms").glob("*")]) and not of.under_way():
         of.until(lambda: not list((of.app.data / "lounge/rooms").glob("*")), f"took {left} away with the last duel", 20)
 
 

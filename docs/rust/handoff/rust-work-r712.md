@@ -699,9 +699,10 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   which offers it at a room's table since 6b0aa4dd14; on a phone typed). The phones' walk chooses that every move waits. Not met there: the guests' list,
   which `a_guest_is_let_go_of_from_the_settings` has with ten friends at a real door.
 - **At the join**: hunt/duel moves the siding strip out of `lounge/lobby.rs` to `lounge/sides.rs`; both touch `net.rs` and `duels.rs`.
-- **B1470**: every choice of what waits has its place in New duel now, wrapped where the width ends. Its four pictures are the branch's last commit.
-- **Two commits of kept answers**, for the switch and not before: 200d9f2b3f and the last one. What lies between moves none.
-- **Next**: reviewer C reads B1474 as built and B1470; the evening and the phones' walk in all three browsers on GitHub's machine. Nothing is half done.
+- **B1470**: every choice of what waits has its place in New duel now, wrapped where the width ends. Its four pictures are 96d4f7c155, alone.
+  *The Lounge* is not in *Where* on them, only because the test's app has no Lounge to open; kai's shows it, as the old pictures did.
+- **Two commits of kept answers**, for the switch and not before: 200d9f2b3f and 96d4f7c155. What lies between moves none.
+- **Next**: reviewer C has said yes to all of it up to 96d4f7c155; the evening and the phones' walk in all three browsers on GitHub's machine. Nothing is half done.
 
 # The page on a phone with Safari 15 (B1473, 31 December)
 
