@@ -1,9 +1,9 @@
 //! What is said of a newer version (`update/NeueUpdates.kt`, `NeueApp.kt`'s `UpdateDialog`): asked for as the app opens and
 //! by hand, on the preview's own track alone ([`Track::PREVIEW`]), its notes shown, and its page opened in the browser.
 //!
-//! Its installer is fetched and checked ([`installers`]) and opened by the system, by hand: putting it in place of the app
-//! that runs, as Kotlin's scripts do, waits for their port (R6.8a). How GitHub is asked is the window's to hand over
-//! ([`fetched_by`], [`installers_by`]); a scene and a test have no way to it, and it is never reached from one.
+//! Its installer is fetched and checked ([`installers`]). An installed app on Windows or a Mac puts it over itself by Kotlin's scripts
+//! and opens again ([`goes_over`]); elsewhere the system opens it, and the person goes on in it. How GitHub is asked is the window's
+//! to hand over ([`fetched_by`], [`installers_by`]); a scene and a test have no way to it, and it is never reached from one.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -60,6 +60,9 @@ pub struct Updates {
     installs: Option<Arc<installers::Fetch>>,
     /// How much of the installer is here, of a hundred, while it comes (`downloading`, `progress`).
     coming: Option<u64>,
+    /// Whether this app is put aside for it and opened again by a script of its own; else the installer is opened, and the person goes on
+    /// in it.
+    in_place: bool,
     /// Whether Android would not take it from this app until the person allows that.
     leave: bool,
     came: (Sender<Came>, Receiver<Came>),
@@ -77,6 +80,7 @@ impl Held for Updates {
         Updates {
             installs: None,
             coming: None,
+            in_place: false,
             leave: false,
             came: channel(),
             checking: false,
@@ -96,6 +100,15 @@ pub fn fetched_by(app: &mut App, fetch: Fetch) {
 /// An installer is fetched with `fetch` from now on.
 pub fn installers_by(app: &mut App, fetch: Arc<installers::Fetch>) {
     app.with(|updates: &mut Updates, _| updates.installs = Some(fetch));
+}
+
+/// Whether a newer version is put over this one by itself from now on, and opened (`inPlace`).
+pub fn goes_over(app: &mut App, by_itself: bool) {
+    app.with(|updates: &mut Updates, _| updates.in_place = by_itself);
+}
+
+fn in_place(app: &App) -> bool {
+    app.held::<Updates>().is_some_and(|updates| updates.in_place)
 }
 
 /// How much of the newer version's installer is here, of a hundred, while it comes.
@@ -413,7 +426,9 @@ impl Dialog for Newer {
             let then = format!("Allow installing updates for {NAME}, then press Download again.");
             return Some(format!("You have {}. The new version is downloaded. {then}", app.version));
         }
-        let then = if wanted(app).is_some() {
+        let then = if wanted(app).is_some() && in_place(app) {
+            "It installs over this one and reopens."
+        } else if wanted(app).is_some() {
             "The installer downloads and opens."
         } else if has {
             "Its page has the installer."
@@ -460,7 +475,10 @@ impl Dialog for Newer {
             let here = coming(app).map(|part| format!("Downloading {part}%"));
             let style = ActionStyle { primary: true, disabled: here.is_some(), ..ActionStyle::default() };
             let press = Press::new(INSTALL).unless(here.is_some(), Some("Downloading"));
-            row.push(kit.action(here.as_deref().unwrap_or("Download"), style).pressing(press));
+            row.push(
+                kit.action(here.as_deref().unwrap_or(if in_place(app) { "Install" } else { "Download" }), style)
+                    .pressing(press),
+            );
         }
         row
     }

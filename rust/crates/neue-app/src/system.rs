@@ -10,9 +10,12 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use neue_host::system::{Answer, Opens, Pasted, Saves, System};
+use neue_host::system::{Answer, Installs, Opens, Pasted, Saves, System};
 use neue_profile::DataRoot;
 use rfd::{AsyncFileDialog, FileHandle, MessageDialog};
+
+use crate::crashes;
+use crate::launch::{self, Launches};
 
 type Tell = Arc<dyn Fn(Answer) + Send + Sync>;
 
@@ -27,12 +30,19 @@ pub struct Desk {
     tell: Tell,
     /// Kept while the window lives: on X11 what was copied is given out by whoever copied it.
     clipboard: Option<arboard::Clipboard>,
+    /// What puts a newer version over this one; none where the system or the person does.
+    launch: Option<Launches>,
 }
 
 impl Desk {
     /// Its dialogs' ends told to `tell`.
     pub fn new(tell: impl Fn(Answer) + Send + Sync + 'static) -> Self {
-        Desk { tell: Arc::new(tell), clipboard: None }
+        Desk { tell: Arc::new(tell), clipboard: None, launch: None }
+    }
+
+    /// A newer version put over this one by `launch`.
+    pub fn updated_by(self, launch: Option<Launches>) -> Self {
+        Desk { launch, ..self }
     }
 
     /// `dialog` waited for on a thread of its own, and what was `chosen` with it told.
@@ -281,11 +291,20 @@ impl System for Desk {
         self.open_own(Path::new(&folder.describe()))
     }
 
-    fn install(&mut self, file: &Path) -> Result<(), String> {
+    fn install(&mut self, file: &Path) -> Result<Installs, String> {
+        if launch::a_script_waits() {
+            return Err("an update or a restart is already under way".to_string());
+        }
+        match self.launch.as_ref().map(|launch| launch.update(file)) {
+            Some(Ok(())) => return Ok(Installs::ByItself),
+            // By hand it may go all the same: the folder it is in may be another user's to write to.
+            Some(Err(why)) => crashes::event(&format!("the update could not be put over this app by itself: {why}")),
+            None => {}
+        }
         let file = file.to_str().ok_or("its place is not text")?;
         // Windows' own installer takes the file by name; the rest open it as they open anything.
         let (program, arguments) = if cfg!(windows) { ("msiexec", vec!["/i", file]) } else { opener(file) };
-        start(program, &arguments)
+        start(program, &arguments).map(|()| Installs::ByHand)
     }
 }
 

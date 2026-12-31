@@ -14,7 +14,7 @@ use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
 use neue_host::log::Log;
-use neue_host::system::{Answer, Opens, Pasted, Saves, System};
+use neue_host::system::{Answer, Installs, Opens, Pasted, Saves, System};
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::backups;
@@ -464,8 +464,8 @@ impl System for Stands {
     fn words(&mut self) -> Result<Option<String>, String> {
         Ok(None)
     }
-    fn install(&mut self, _: &std::path::Path) -> Result<(), String> {
-        Ok(())
+    fn install(&mut self, _: &std::path::Path) -> Result<Installs, String> {
+        Ok(Installs::ByHand)
     }
     fn show(&mut self, _: &DataRoot, _: &str) -> Result<(), String> {
         Ok(())
