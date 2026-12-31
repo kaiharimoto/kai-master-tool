@@ -643,4 +643,8 @@ fn what_the_device_has_no_memory_for_is_said() {
         let body = body.split("\n    }\n").next().unwrap_or(body);
         assert!(body.contains("OutOfMemoryError e) {"), "{body}");
     }
+    // And a photo is gone from the app's folder however it went.
+    let photo = java.split("private void photographed(").nth(1).and_then(|rest| rest.split("\n    }\n").next());
+    let last = photo.and_then(|photo| photo.split("} finally {").nth(1)).expect("it ends one way");
+    assert!(last.contains("file.exists() && !file.delete()"));
 }
