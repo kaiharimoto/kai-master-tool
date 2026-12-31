@@ -802,3 +802,13 @@ Run: those tests, `claude_tests` (22), `one_evening` (8), clippy on neue-runs, `
 name a held control either). **B1236 in Rust**, the commit before this note: a "(from ...)" copy goes out in the very sync that makes it, and a deletion of it stands against the same copy the
 other device made. Seen red without either half. Sync's tests of neue-pages (154), `sync_apart`, `critic_apart`, `sync_ahead`, lanes `sync-plan` and `sync-engine` (670 cases, 0 differ), clippy, `stale`, `coverage`.
 Not run: `day_five.py` with a Kotlin device. Beside one of the old app the first half holds by itself, but a copy deleted before that device has sent its own comes back once, as before: it is told of no other way.
+
+**16:50 UTC, the note of the day**: every small mistake in neue-core's `ai/remote` (b74a14954f), whole files and not the changed lines alone.
+
+- 986 tried; 3 do not compile. The five lanes caught 846, `questions.rs` 62 of the rest, and the new tests 40. **35 get through and change nothing**: a search from the other end of a
+  list that has no doubles, a default in place of the same default, a blank test on words already trimmed, a nonce past its time that `consume` refuses anyway.
+- **No fault in what ships.** Held now: the exact words and bytes a phone signs for a yes, a no and several at once; that no name in a list holds a line break; that what is too long for a
+  phone has no print to sign; a Start good to the end of its day; the door forgetting an address, and a place, once its connection has ended.
+- `run.py build --base 4b825dc642cb6eb9a060e54bf8d69288fbee4904 <path>` (git's empty tree) takes whole files. `remote_signed.rs` cannot judge in that build: it reads the source, which the tool rewrites.
+- Run: `remote_edges` (5), the two tests in the files, clippy on neue-core, fmt, `stale`, `coverage`, `rest_law`. No lane was asked again: no line that ships changed.
+- **In hand: nothing.** Critic A has f252ed4727 (B1236), 0dea1523b1 and b74a14954f to read.
