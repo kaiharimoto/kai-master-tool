@@ -1,3 +1,16 @@
+# The pages' hunter: where it stands, 31 December, 05:00 UTC
+
+1. **Done, reviewer A's yes to all**: the list of 30 December (71, 70, 46, 61, 45, 47, 58, 63, 66) and its two mends, the lead's three, the law over the pictures. 7ad73a1464 and cae2e27b07 both stay out at the join.
+2. **Done, not read yet**: "Leave out a deck's count that a pane out over the deck would cut" with its picture alone after it, and the law's own loophole closed.
+3. **Read, yes**: r713, the screen reader (eleven commits); r78a, the phone (8ab33809b9, 7a1d035e1a, 487675fbff, 2f7335e744); r72a-decks, Decks lying down, *Mute*, a camera's pictures in time.
+4. **Asked of them, holding nothing up**: r78a, three tests and the deck's name that takes a tap where nobody sees it; r72a, the first piece of sound after *Unmute* silent too.
+5. **In hand**: r76b's painting of what changed alone. Its form has my yes with eight points; points 1 to 5 are built and wait for my reading; point 6 only after that.
+6. **Next**: random runs over the joined tree, all pages at eight sizes, as soon as r710a-sync says that it stands. Then r713's walk with a real screen reader.
+7. **For kai to see before it joins**: "Odds 54% and rounds" at the top of an event's plan on a phone (r78a); *Mute* in the bar of a take and by Shift M (r72a).
+8. **A gap with no number yet**: the World's words draw no small picture of a card before its name, as Kotlin's do.
+9. **Not tried by me anywhere**: Windows, a Mac, a real phone, a real screen reader.
+10. The random walker is a test of this session's own, kept nowhere: `zz_walk.rs`, from any state of any page, a hand of presses, drags, keys, sizes and letters.
+
 # hunt/pages: bugs in the pages
 
 - **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1126.
@@ -288,4 +301,5 @@ Not tried on a real phone, tablet or Windows. No row of `BUGS.md` or `LATER.md` 
   setup on a phone, and the boards of cards, a field and a line.
 - **One gap that such a reason hid**: in the World, Kotlin draws a small picture of the card before each card's name in words (`LocalCardChips`, `InlineWords`); this app draws the name alone. `board-14`'s two
   lines are set aside by name for it. The number is the lead's to give.
+- Reviewer A's: what passes a shot by with no word of which (`.skip(`, `.take(`, a `continue`) falls too, but where it is known and why.
 - **Left out**: the picture a script saved with words in Java's own font (`board-13`, `hands.png`), and `board-16`, whose words are Kotlin's reader's own exception.
