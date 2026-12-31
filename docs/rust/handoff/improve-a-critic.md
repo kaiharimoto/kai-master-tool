@@ -970,5 +970,8 @@ chapters.
 **22:50 UTC.** YES: hunt/platform `2e9265f66c` (B1637) and `125d7079eb` (B1638), read, their Java run nowhere. One should: a photo that
 cannot be read stays in the app's folder until the next.
 
-Expected: what comes back on B1584's patch.
+**23:00 UTC.** YES: hunt/platform `d2051f2c52`. `507b817d86`: its door and its made-up desk yes, the walk not yet: it can end green with no
+finger let in, and with five wrong fingers that nobody felt.
+
+Expected: hunt/platform's walk mended; what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
