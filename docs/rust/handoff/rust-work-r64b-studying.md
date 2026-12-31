@@ -453,6 +453,7 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 # The next jobs (from 31 December; `docs/harness/EARLY.md`, "The next jobs")
 
 129 is done and in no commit after "Begin again from the lead's line" (717a70e88e): take it by its commits, up to `6689d237e4`. Critic A and security said yes to it; `usability/practice` draws its page anew.
+When 127's `aff51d213e` (`hunt/ai`) is under it, `neue-core/tests/nights.rs` needs `runs: String::new()` where it makes a `record::Found` by hand.
 
 Looked at first, then built where it still held. Reviewer B said yes to 16 and 6; what they found in 5 and 13 is mended.
 
