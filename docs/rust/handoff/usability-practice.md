@@ -1,16 +1,16 @@
 # usability/practice
 
-## As it stands (31 December, 04:20 UTC)
+## As it stands (31 December, 06:05 UTC)
 
-1. **The redesigns** are done and in the joined tree (`rust-work/r710a-sync`), with reviewer A's yes to every run. Their table is below.
-2. **The new parts of Ai, met as a stranger does:** done, at a desk and a phone's size, by the folder of `hunt/ai`'s scripted night. What was found and what came of it: [the morning after](../../usability/the-morning-after.md).
-3. **Built here on the joined tree f0055e5a1d, with reviewer A, no yes yet:** 411082aa2b (the morning report drawn anew), 12042b57eb (*More* leads to it), 4a87f724fe (it opens the tray). They stand on r64b's 6689d237e4.
-4. **d5389b0fa9 waits for kai**: with Ai's panel closed, a word beside the face says that a report or questions wait. Leave it out if kai says no; nothing needs it.
-5. **The two guides that waited** are written and walked beside a pretend model: `docs/help/using-ai.md`, `docs/help/writing-a-guide.md` (381f167b4c), nine pictures. A key from Google or a plan was not tried. Nobody else has followed them yet.
-6. **Pictures:** written on f0055e5a1d, 153 moved. 134 are to the last point as I looked at them on 2f9c9ab56c, and the other 19 were looked at now: clocks, dates, *Done* at the foot of two sheets, one longer sentence, and one fault, half a digit in `ways/narrower-column` (told to hunt/pages). They pass with the clock three days on.
-7. **None of them is kept:** r710a-sync asks for them once, in one commit alone, when it writes that the tree stands still. `touch fixtures/SWITCHED`, the eleven `*_shots` and `frame` tests of neue-pages with `NEUE_ANSWERS_WRITE=1`, then again without, and take `SWITCHED` out.
-8. **Checks:** neue-pages' nights, ai_directory, ai_more, crews_law and tools_law, and the eleven picture tests. Not yet: clippy of the workspace on the last commit, and neue-pages whole.
-9. **Next:** reviewer A's findings; the pictures, on r710a-sync's word; then meet r67c's one question for all that a swarm wrote after reading outside, by the same night's folder.
+1. **Everything built here has a reader's yes.** Reviewer A's: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9, 381f167b4c, 73db8f366c, and every redesign before them. Reviewer C's: r64b's 9180a31531.
+2. **In the joined tree** (`rust-work/r710a-sync` at 1817fa9f54): all of it but 73db8f366c, which picks onto that tip cleanly. Take commits from here, not the branch: joining it whole clashes in `shell/bar.rs`, where that tip is the right one.
+3. **Waits for kai**, and is in the joined tree already: with Ai's panel closed, a word beside the face says that a report or questions wait (d5389b0fa9, there 106f6c8ef4). I recommend keeping it. If kai says no, undo that commit; nothing else needs it.
+4. **Waits for kai too:** the line in `docs/help/using-ai.md` that says how the show after the fifth answer ends. I recommend keeping it.
+5. **The new parts of Ai, met as a stranger does:** [the morning after](../../usability/the-morning-after.md). The two guides, `using-ai.md` and `writing-a-guide.md`, were walked beside a pretend model. A key or a plan was not tried, and nobody else has followed them.
+6. **neue-pages whole**, on 7c330afc7b: 3,498 passed. What failed was kept pictures, kept answers (`shootout_asked`, `tools`), and six tests in `duel_combos`, `sets`, `mapper_runs` and `siding_questions`, which r710a-sync's later commits say they mend; I have not run them there.
+7. **Not run:** the APK, neue-android, the guest page in a browser, and the other crates' tests.
+8. **Pictures: none kept yet.** They are written once, in a commit alone, when r710a-sync says the tree stands still: `touch fixtures/SWITCHED`, every `*_shots` test and `frame` of neue-pages (18) with `NEUE_ANSWERS_WRITE=1`, again without, take `SWITCHED` out. Eleven were written and looked at on f0055e5a1d; the other seven (ai, effects, foil, present_takes, reader, readme, zen) were not.
+9. **Next:** those pictures, on that word; then r67c's one question for all that one swarm wrote of a deck after reading outside, met by the scripted night at a desk and a phone's size: is a person through it in five minutes, and do they know what they said yes to?
 10. **How to open that night in the app:** let `a_whole_night_of_lies` copy its folder before it is judged, put `fx_ref::cards()` in its store (`neue_store::cards::replace_all`) and `start.seen` in its settings, and start the app with that folder as its data.
 
 **The redesigns are at `51d58dfd9`, in this branch's history and no longer at its tip.** From the commit after it the branch is the lead's base
