@@ -1,6 +1,7 @@
 //! What a chapter of the guide was before Ai wrote over it or took it out (`docs/IMPROVEMENTS.md` 17): the way back from a bad rewrite, which
 //! ended with the review of the run that made it. A few versions of each chapter, `chapters/<deck>.json`, beside the book and never in
-//! it: the older app reads the book whole. Not Kotlin's.
+//! it: the older app reads the book whole. Not Kotlin's. They stay on the device where the chapter was written over: no sync takes them, and by the
+//! same rule no backup.
 //!
 //! What the person writes by hand is not kept here: the reader has their own undo. What they wrote before Ai wrote over it is. And
 //! what a review took back is kept no longer ([`taken_back`], [`undone`]): it would come back unasked, by a run that knows nothing of it.
@@ -40,7 +41,7 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
-    /// A deck's chapters as they were. Of two devices' lists the newer stands, whole: joined, what one of them took back would come back.
+    /// A deck's chapters as they were, on this device alone: another's list would bring back what a review took back here.
     #[derive(Debug, Clone, PartialEq)]
     pub struct ChapterPast {
         /// [`VERSION`].

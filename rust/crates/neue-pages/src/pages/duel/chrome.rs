@@ -22,12 +22,14 @@ use neue_kit::kit::Role;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::duels::Duels;
 use super::rails::keys;
 use super::scene::seen_box;
 use super::table::{Layers, View};
+use crate::builder::Form;
 use crate::parts;
 use crate::shell::App;
 use crate::shell::Row;
@@ -291,7 +293,8 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let s = v.state();
     let short = v.layout().phases_compact();
     let own = v.layout().phase_boxes();
-    let low = own.iter().any(|b| b.slot.height < PHASE_MIN);
+    // Nor are their own boxes as tall as two lines on a phone lying down.
+    let low = v.app.builder.form == (Form::Phone { tall: false }) || own.iter().any(|b| b.slot.height < PHASE_MIN);
     let (boxes, lines) = if short && (enlarged(v) || low) { boxes_by_words(v.layout()) } else { (own, 2) };
     let ends = if s.solo { "Next turn" } else { "End turn" };
     // One size for the whole column, the longest of its words the one that decides.
@@ -411,13 +414,8 @@ pub(super) fn attack_band(v: &View<'_>, out: &mut Layers<'_>, attacker: i32) {
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(game) =
-        v.duels.in_play().filter(|_| v.duels.replay.is_none() && v.duels.battle_let_go != Some(v.duels.turn()))
-    else {
-        return;
-    };
     let pool = v.pool();
-    let Some(outcome) = DuelBattle::pending(game, &pool) else { return };
+    let Some(outcome) = v.duels.battle_owed(v.app) else { return };
     // Beside the life points it changes, in the column's middle when it changes none.
     let anchor = outcome.damaged.and_then(|seat| l.score_of(seat)).unwrap_or(l.turn);
     let words = DuelBattle::words(s, &outcome, &pool)
@@ -507,7 +505,7 @@ pub(super) fn strip_ground(v: &View<'_>, out: &mut Layers<'_>, seat: i32, kind: 
     let mut inside = Vec::new();
     let start = Modifier::Padding(kit.px(8.0), 0, 0, 0);
     if !kit.touch {
-        inside.push(strip_head(v, seat, kind).outside(vec![
+        inside.push(strip_head(v, seat, kind, kit.px(ground.width - 8.0)).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Height(kit.px(STRIP_HEAD)),
             start.clone(),
@@ -530,7 +528,7 @@ pub(super) fn strip_ground(v: &View<'_>, out: &mut Layers<'_>, seat: i32, kind: 
         out.put(
             Z_STRIP + 0.5,
             (ground.left, top),
-            strip_head(v, seat, kind).outside(vec![
+            strip_head(v, seat, kind, kit.px(ground.width - 8.0)).outside(vec![
                 Modifier::Width(kit.px(ground.width)),
                 Modifier::HeightIn(kit.px(TOUCH_ICON), INFINITY),
                 held,
@@ -541,7 +539,8 @@ pub(super) fn strip_ground(v: &View<'_>, out: &mut Layers<'_>, seat: i32, kind: 
     }
 }
 
-fn strip_head(v: &View<'_>, seat: i32, kind: PileKind) -> Node {
+/// The open pile's head, in a row `room` pixels wide.
+fn strip_head(v: &View<'_>, seat: i32, kind: PileKind, room: i32) -> Node {
     let (kit, s) = (v.kit, v.state());
     let n = s.seat(seat).map(|st| st.pile(kind).len()).unwrap_or_default();
     let head = format!("{} \u{b7} {} \u{b7} {n}", words::seat_name(s, seat), kind.label());
@@ -556,23 +555,41 @@ fn strip_head(v: &View<'_>, seat: i32, kind: PileKind) -> Node {
         row.push(glyph(kit, "duel:strip:later", "\u{2193}", "Later rows", off(first >= last, "The last rows")));
     }
     if kind == PileKind::Deck {
-        let shut = action(kit, "duel:strip:shuffle", "Shuffle and close", ActionStyle::default(), None);
-        row.push(shut.weighted(1.0, false));
+        let does = |words, caption| action(kit, "duel:strip:shuffle", words, ActionStyle::default(), caption);
+        let close = glyph(kit, "duel:strip:close", "\u{d7}", "Close", None);
+        let wide = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+        // What the pile is called has an even share with it, where that is all its words; on a phone it is not, and "S…" says
+        // nothing (B1403): they come first there, and are fewer before they are cut.
+        let glyphs: i32 = row.iter().filter(|node| node.weight.is_none()).chain([&close]).map(wide).sum();
+        let shares = i32::try_from(row.iter().filter(|node| node.weight.is_some()).count()).unwrap_or(0);
+        let whole = does("Shuffle and close", None);
+        row.push(match wide(&whole) {
+            its if its <= (room - glyphs) / (shares + 1) => whole.weighted(1.0, false),
+            its if its <= room - glyphs => whole,
+            _ => does("Shuffle", Some("Shuffle and close")),
+        });
+        row.push(close);
+        return Node::row(0, Bias::CENTER, row);
     }
     row.push(glyph(kit, "duel:strip:close", "\u{d7}", "Close", None));
     Node::row(0, Bias::CENTER, row)
 }
 
-/// `ShuffleOffer`: a deck looked through and closed: "Shuffle" stands on its foot for a few seconds.
+/// `ShuffleOffer`: a deck looked through and closed: "Shuffle" stands on its foot for a few seconds, as wide as the card or, where
+/// that is a phone's, as its word (B1403), inside the table.
 pub(super) fn shuffle_offer(v: &View<'_>, out: &mut Layers<'_>) {
-    let kit = v.kit;
+    let (kit, l) = (v.kit, v.layout());
     let Some(slot) = v.duels.offer_shuffle.and_then(|(seat, _)| v.layout().pile(seat, PileKind::Deck)) else { return };
     let shuffle = action(kit, SHUFFLE, "Shuffle", ActionStyle::default(), Some("Shuffle the Deck"));
+    let size = measure(&shuffle, Constraints::up_to(INFINITY, INFINITY)).bounds;
+    let (wide, tall) = (size.width as f32 / kit.density, size.height as f32 / kit.density);
+    let wide = wide.max(slot.width);
+    let left = (slot.left + (slot.width - wide) / 2.0).min(l.width - wide).max(0.0);
     out.put(
         45.0,
-        (slot.left, slot.bottom() - 26.0),
+        (left, (slot.bottom() - 26.0).min(l.height - tall).max(0.0)),
         Node::stack((Bias::CENTER, Bias::CENTER), vec![shuffle]).outside(vec![
-            Modifier::Width(kit.px(slot.width)),
+            Modifier::Width(kit.px(wide)),
             Modifier::HeightIn(kit.px(26.0), INFINITY),
             over(kit),
         ]),
@@ -626,6 +643,18 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let mut rows = Vec::new();
     // Upright on a phone the inspector is a drawer, and a finger has no other way to it from the card.
     if kit.touch && l.drawers && (menu.is_some() || v.duels.watching()) {
+        // Which card it is, for whoever may know it: its picture alone is small in a hand, and *Read it* was three presses.
+        if let Some(card) = s.card(uid).filter(|_| v.reads(uid)) {
+            let name = kit.nu_text(&v.name_of(card), Role::Label, kit.colors.ink, Some(2), TextAlign::Left);
+            let (side, up, down) = (kit.px(8.0), kit.px(12.0), kit.px(4.0));
+            let name = name.is(Is::a(What::Heading)).outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Named(format!("{VERB}name")),
+                Modifier::Press(Press::hold()),
+                Modifier::Padding(side, up, side, down),
+            ]);
+            rows.push(name);
+        }
         rows.push(chip(kit, format!("{VERB}read"), "Read it", None, false, true));
     }
     if let Some(menu) = &menu {
@@ -692,9 +721,10 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
     let at = lp_pad_slot(v.layout(), seat, kit.touch, kit.text_scale);
     let lp = s.seat(seat).map(|st| st.lp).unwrap_or_default();
     let (text, caret) = parts::written(v.writing, LP_FIELD, &v.duels.lp_typed);
-    let field = kit
-        .dense_typed(text, "-1000", caret)
-        .outside(vec![Modifier::Press(Press::field(LP_FIELD)), Modifier::Named(LP_FIELD.into())]);
+    let field = kit.dense_typed(text, "-1000", caret).outside(vec![
+        Modifier::Press(Press::field(LP_FIELD).told("Life points, or a change to them")),
+        Modifier::Named(LP_FIELD.into()),
+    ]);
     let mut rows = vec![Node::row(
         kit.px(8.0),
         Bias::CENTER,

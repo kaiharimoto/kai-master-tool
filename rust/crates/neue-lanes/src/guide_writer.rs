@@ -80,6 +80,7 @@ impl Setting {
             app_version: &self.version,
             review_deck,
             sided: self.side.is_some().then_some(&sided),
+            ruled: None,
         })
     }
 }

@@ -248,6 +248,23 @@ impl DeckSiding {
         used.or_else(|| all().find(linked)).or_else(|| all().find(called))
     }
 
+    /// The matchups that mean one of `opponents` (each its deck's id and its name) and are not the one [`Self::against`] reads, so no page sides
+    /// by them, each with the name of whom it means: a deck may hold a second plan from before one was kept for each opponent (B23).
+    #[must_use]
+    pub fn beside(&self, opponents: &[(&str, &str)]) -> Vec<(String, &Matchup)> {
+        let used: Vec<&str> =
+            opponents.iter().filter_map(|(id, name)| Some(self.against(Some(id), Some(name))?.id.as_str())).collect();
+        let plain = |text: &str| kotlin::lowercase(kotlin::trim(text));
+        let means = |m: &Matchup| {
+            let is = |(id, name): &&(&str, &str)| {
+                m.deck_id.as_deref().map_or_else(|| plain(&m.name) == plain(name), |d| d == *id)
+            };
+            opponents.iter().find(is).map(|(_, name)| (*name).to_string())
+        };
+        let left = self.matchups.iter().filter(|m| !used.contains(&m.id.as_str()));
+        left.filter_map(|m| Some((means(m)?, m))).collect()
+    }
+
     /// `put`: `matchup` in place of the one with its id, else last.
     #[must_use]
     pub fn with_matchup(mut self, matchup: Matchup) -> Self {

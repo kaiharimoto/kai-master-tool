@@ -135,7 +135,10 @@ fn table(app: &App) -> Table {
 
 /// The deck called `id` as it is kept, and its name.
 fn stored(app: &App, id: &str) -> Option<(Deck, String)> {
-    tools::stored(app, id).ok().flatten().map(|kept| (kept.entry.deck, kept.entry.name))
+    tools::stored(app, id).ok().flatten().map(|kept| {
+        let name = kept.entry.named();
+        (kept.entry.deck, name)
+    })
 }
 
 fn names(cards: &CardIndex, ids: &[CardId]) -> Vec<String> {
@@ -218,7 +221,7 @@ fn prompt_memory(app: &mut App, (kind, id): (MemoryKind, Option<&str>), scope: &
     let entries = tools::read_file(app, &ai_memory::path(kind, id)).map(|text| ai_memory::parse(&text).entries);
     let Some(entries) = entries.filter(|all| !all.is_empty()) else { return String::new() };
     let in_scope = tools::scope(app).map(|s| s.name);
-    let open = app.builder.deck_id.is_some().then(|| app.builder.name.clone());
+    let open = app.builder.deck_id.is_some().then(|| app.builder.named());
     let mut named: Vec<String> = Vec::new();
     for name in open.into_iter().chain(in_scope) {
         if !named.contains(&name) {
@@ -291,7 +294,7 @@ fn take(app: &mut App, plan: &TrialPlan, connection: &AiConnection, now: i64) ->
     let others = web.iter().flat_map(|w| &w.entries).filter(|e| e.deck_id != id);
     let field = others.filter_map(|e| stored(app, &e.deck_id)).map(|(_, name)| name).collect();
     let (kind, of, scope, scope_label) = match &web {
-        Some(web) => (MemoryKind::Web, web.id.clone(), "web", format!("web \u{201c}{}\u{201d}", web.name)),
+        Some(web) => (MemoryKind::Web, web.id.clone(), "web", format!("web \u{201c}{}\u{201d}", web.named())),
         None => (MemoryKind::Deck, id.to_string(), "deck", format!("deck \u{201c}{deck_name}\u{201d}")),
     };
     let here = now + (app.zone)(now);
@@ -551,7 +554,7 @@ impl Labs {
                 dollars(prefs.run_cents.into())
             ),
             format!(
-                "In all: {} of kai's {} dollars ({} tokens).",
+                "In all: {} of the {} dollars allowed ({} tokens).",
                 dollars(day.all_cents),
                 dollars(prefs.total_cents.into()),
                 day.all_tokens
@@ -562,7 +565,7 @@ impl Labs {
             let counted = self.made(&t.id).iter().filter(|(run, _)| run.counts()).count();
             let (arms, of, owed) = (t.arms.join(" vs "), t.repeats * 2, self.to_pick(&t.id).len());
             lines.push(format!(
-                "Trial {}: {arms}, {counted} of {of} runs counted, {owed} pairs for kai to pick \u{2014} {}",
+                "Trial {}: {arms}, {counted} of {of} runs counted, {owed} pairs for the owner to pick \u{2014} {}",
                 t.id, t.why
             ));
         }

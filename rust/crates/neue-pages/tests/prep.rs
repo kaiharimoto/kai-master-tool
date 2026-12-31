@@ -1334,6 +1334,28 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
     let (id, rounds) = (game.id, doc(&window).games.iter().filter(|g| g.round.is_some()).count());
     window.click(&format!("prep:unlog:{id}"));
     assert_eq!(doc(&window).games.iter().filter(|g| g.round.is_some()).count(), rounds - 1);
+    assert_eq!(note(&window), "Round 6 against Unknown is taken out");
+}
+
+/// One tap where a thumb goes by took a round out for good, and one taken out of the middle had no way back to its place.
+#[test]
+fn a_round_taken_out_comes_back_as_it_was_and_one_written_wrong_is_written_again() {
+    let mut window = on(Tab::Day);
+    let was = doc(&window);
+    let second = was.games.iter().find(|g| g.round == Some(2)).cloned().expect("a second round");
+    window.click(&format!("prep:unlog:{}", second.id));
+    assert!(!kept(&window).games.contains(&second));
+    window.is_set(&[("l", "Round 2")]);
+    window.click("shell:note");
+    assert_eq!(kept(&window).games, was.games, "as it was, and in the library");
+    window.is_set(&[("l", "Round 4")]);
+    window.click(&format!("prep:unlog:{}", second.id));
+    window.click("prep:round-foe:0");
+    window.click("prep:round:0");
+    window.is_set(&[("l", "Round 4")]);
+    window.click("shell:note");
+    assert_eq!(kept(&window).games.iter().filter(|g| g.round.is_some()).count(), 2);
+    assert_eq!(field(&window, "prep:in:round"), "Marsh Choir", "who it was against is still chosen");
 }
 
 #[test]
@@ -1705,12 +1727,23 @@ fn an_event_nobody_chose_is_changed_and_still_not_chosen() {
 }
 
 #[test]
-fn what_is_typed_of_a_round_goes_with_its_tab_and_a_deck_saved_elsewhere_is_there() {
+fn who_a_round_is_against_stays_while_a_plan_is_looked_up_and_a_deck_saved_elsewhere_is_there() {
     let mut window = on(Tab::Day);
     write(&mut window, "prep:in:round", "Paper Comet");
     tab(&mut window, 0);
     tab(&mut window, 4);
+    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+    window.go(PageId::Siding);
+    window.go(PageId::Prep);
+    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+    // At another event the round is against nobody yet; back at this one it is as it was.
+    let event = doc(&window).active.expect("an event");
+    window.hands.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    tab(&mut window, 4);
     assert_eq!(field(&window, "prep:in:round"), "");
+    window.hands.app.with(|prep: &mut Prep, app| prep.select(app, &event));
+    window.settled();
+    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
     window.go(PageId::Builder);
     let mut other = window.deck(&window.ids()[1]);
     (other.entry.id, other.entry.name) = ("new".into(), "Kept elsewhere".into());

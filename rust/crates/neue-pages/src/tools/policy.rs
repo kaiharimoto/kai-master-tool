@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::Asked;
-use neue_core::ai::chat::{Activity, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse};
+use neue_core::ai::chat::{Activity, AiSession, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse};
 use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::claim_scope;
 use neue_core::ai::crew::crew_log;
@@ -16,14 +16,20 @@ use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
+use neue_core::ai::goal_tools::GOAL;
 use neue_core::ai::held::{held_now, limited};
 use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
+use neue_core::ai::lint::notice;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
+use neue_core::ai::memory::reflection;
+use neue_core::ai::question_tools;
+use neue_core::ai::questions::cards;
 use neue_core::ai::report::book::reader_guide_tool;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
+use neue_core::ai::web::one_line;
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
@@ -33,6 +39,7 @@ use neue_store::decks;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
+use crate::lint;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
 use crate::present::holder::Presentations;
@@ -42,7 +49,7 @@ use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
 pub(crate) const SWARM: &str = "swarm-";
-const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
+const DRAFTED: [&str; 3] = ["playbook_write", "playbook_check", "reader_guide"];
 
 /// `MoodTracker.finding`: tools whose answer is something found.
 const FINDING: [&str; 5] = ["search_cards", "web_search", "ygopro_tournament_decks", "ygopro_player", "list_decks"];
@@ -111,7 +118,7 @@ const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
-        let caller = Caller { within: Within::default(), ..caller };
+        let caller = Caller { within: Within::default(), outside: Vec::new(), ..caller };
         let input = call.input.clone();
         Judged {
             call,
@@ -131,6 +138,16 @@ impl Judged {
     /// An agent of a crew that is no study.
     fn agent(&self) -> Option<&Agent> {
         self.caller.agent.as_ref().filter(|_| self.caller.study.is_none())
+    }
+
+    /// Whose write is under way, where it is one that a crew's review holds.
+    pub(super) fn writes(&self) -> Option<Wrote<'_>> {
+        self.writer().filter(|_| !self.before.is_empty())
+    }
+
+    /// Whose write it is in a crew's review: an agent's, or its root's.
+    fn writer(&self) -> Option<Wrote<'_>> {
+        self.agent().map(Wrote::Agent).or_else(|| self.root.as_deref().map(Wrote::Root))
     }
 }
 
@@ -179,11 +196,16 @@ impl Host {
     /// `run(call)` up to its tool, from `at`.
     pub(super) fn judge(&mut self, app: &mut App, j: &mut Judged, at: At) -> Next {
         let name = j.call.name.clone();
-        let Some(spec) = self.tools(app).into_iter().find(|t| t.name == name) else {
+        // What a run says of its deck's goals no conversation is offered: its own run is given it, and the tool looks at whose it is.
+        let its_own = || Some(name.as_str()).filter(|n| *n == GOAL && j.caller.of.is_some()).and_then(ai_tools::named);
+        let Some(spec) = self.tools(app).into_iter().find(|t| t.name == name).or_else(its_own) else {
             return no(format!("There is no tool {name} in this version of the app."));
         };
         match at {
-            At::Start => self.start(app, j, spec),
+            At::Start => {
+                self.keeps_to_its_deck(app, j, spec);
+                self.start(app, j, spec)
+            }
             At::Budgeted => {
                 self.show(app, j, spec);
                 self.permit(app, j, spec)
@@ -221,18 +243,72 @@ impl Host {
                 if let Some(why) = self.in_a_world(app, j) {
                     return Next::Step(Step::Over(Answer::fail(why)));
                 }
+                if name == question_tools::HOLD {
+                    self.question_of(app, j);
+                }
+                // What it would change is asked of the person first, where a plan stands; and what a rule refuses is kept with where it
+                // comes from.
+                if name == question_tools::HOLD || name == notice::DRAFT || lint::DOORS.contains(&&*name) {
+                    j.caller.outside = self.told_by(app, j);
+                }
+                if name == GOAL {
+                    // What this desk does not know the whole of may have read anything.
+                    let of = j.writer().map(|by| match by {
+                        Wrote::Agent(agent) => agent.crew.clone(),
+                        Wrote::Root(crew) => crew.to_string(),
+                    });
+                    j.caller.within.read_outside = self.outside_of(app, j).is_some_and(|read| !read.is_empty())
+                        || of.is_some_and(|of| !self.crews.records(&of));
+                }
+                j.caller.for_the_person = self.for_the_person(j);
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
             }
         }
     }
 
-    /// What a reviewed call may change, as it stands now.
-    pub(super) fn pictured(&self, app: &App, j: &mut Judged) -> Result<(), String> {
+    /// What a reviewed call may change, as it stands now, put down before it is changed: a write the app is ended in the middle of is in the
+    /// review when it opens again.
+    pub(super) fn pictured(&mut self, app: &App, j: &mut Judged) -> Result<(), String> {
         if let Some(needs) = &j.needs {
+            let again = !j.before.is_empty();
             j.before = self.crews.snapshot(app, &j.call.name, needs)?;
+            if let Some(by) = j.writes() {
+                let (name, before) = (&j.call.name, &j.before);
+                if again {
+                    self.crews.writes_now(by, name, before)
+                } else {
+                    self.crews.begins_write(by, name, before)
+                }?;
+            }
         }
         Ok(())
+    }
+
+    /// The deck `conversation`'s swarm is about, where it keeps to that one whatever is open: its id and its name.
+    pub(crate) fn deck_kept_to(&self, app: &App, conversation: &str, agent: bool) -> Option<(String, String)> {
+        let (deck, always) = self.crews.deck_of(conversation)?;
+        if !(always || agent || self.is_aside()) {
+            return None;
+        }
+        let name = learn::known_name(app, &deck).unwrap_or_else(|| "this deck".to_string());
+        Some((deck, name))
+    }
+
+    /// A call of a swarm's is about the deck it was begun on: put in where it names none, or "open", which the person may have changed.
+    fn keeps_to_its_deck(&self, app: &App, j: &mut Judged, spec: &ToolSpec) {
+        let on = match (&j.caller.agent, &self.talk.session) {
+            _ if j.caller.study.is_some() || j.caller.of.is_none() && j.caller.agent.is_none() => None,
+            // A unit of a campaign's has its own.
+            (Some(agent), _) if agent.unit.is_some() => None,
+            (Some(agent), _) => self.deck_kept_to(app, &agent.crew, true),
+            (None, Some(session)) => self.deck_kept_to(app, &session.id, false),
+            (None, None) => None,
+        };
+        if let Some((deck, _)) = on.as_ref().filter(|_| !DECK_OF_ITS_OWN.contains(&spec.name.as_str())) {
+            given_deck(spec, &mut j.input, deck);
+        }
+        j.caller.about = on;
     }
 
     fn start(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
@@ -257,6 +333,25 @@ impl Host {
         }
         if let Some(agent) = j.agent().cloned() {
             return self.agents(app, j, spec, &agent);
+        }
+        // A conversation read back once it is over: with the memory tools alone, out of sight, and whatever the panel is on by now.
+        if let Some(back) = j.caller.read_back.clone() {
+            if !reflection::TOOLS.contains(&name) {
+                return no(reflection::refusal(name));
+            }
+            if j.input.get(BROKEN_ARGS).is_some() {
+                return no(broken(name));
+            }
+            if let Some(why) = tool_spec::problem(spec, &j.input) {
+                return no(why);
+            }
+            self.rooted(app, j, spec, &back.session.id);
+            return self.permit(app, j, spec);
+        }
+        if self.is_aside()
+            && let Some(why) = Self::beside(spec)
+        {
+            return no(why);
         }
         let mode = self.talk.session.as_ref().map(|s| s.mode.clone());
         // At the duel table only the table's tools answer, whatever list a command-line app was given. A study's calls are its own,
@@ -303,6 +398,18 @@ impl Host {
         self.permit(app, j, spec)
     }
 
+    /// A call of a swarm's orchestrator that goes on outside the panel: why it is refused, or none. The screen is the person's, and the deck it
+    /// means where it names none is its swarm's own, whatever they have open.
+    fn beside(spec: &ToolSpec) -> Option<String> {
+        if claim_scope::HEADLESS.contains(&spec.name.as_str()) {
+            return Some(format!(
+                "{} moves the screen, and the person has another conversation there: work without it, and name the deck by its deck_id.",
+                spec.name
+            ));
+        }
+        None
+    }
+
     /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
     /// which the log shows only where its thinking is shown. The answer's steps say no more than that it was done, then
     /// (`cameOf`).
@@ -321,16 +428,22 @@ impl Host {
         self.talk.working = Some(line);
         self.talk.tool = Some(spec.name.clone());
         j.shown = true;
-        let Some(id) = self.talk.session.as_ref().map(|s| s.id.clone()) else { return };
+        if let Some(id) = self.talk.session.as_ref().map(|s| s.id.clone()) {
+            self.rooted(app, j, spec, &id);
+        }
+    }
+
+    /// A call of the conversation called `id`: a write of a profiled crew's root is marked for its crew's review.
+    fn rooted(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec, id: &str) {
         if j.caller.operator.is_none()
             && !run_profile::PROOF_TOOLS.contains(&spec.name.as_str())
-            && self.crews.profile_of(&id).is_some()
+            && self.crews.profile_of(id).is_some()
             && writes(spec, &j.input)
         {
-            let claimed = self.claim_needs(app, &spec.name, &j.input);
+            let claimed = self.claim_needs(app, &spec.name, j);
             j.needs = Some(review_targets::resources(&spec.name, &j.input, claimed)).filter(|needs| !needs.is_empty());
         }
-        j.root = Some(id);
+        j.root = Some(id.to_string());
     }
 
     /// An agent of a crew, in a context of its own: its role's tools alone, whatever the panel is doing.
@@ -342,7 +455,7 @@ impl Host {
         // One deck for the checks and the tool alike: a write naming none, or "open", is given the one it is judged on.
         match &agent.unit {
             Some(unit) => given_deck(spec, &mut j.input, unit.deck()),
-            None => self.with_deck(app, name, &mut j.input),
+            None => self.with_deck(app, name, j),
         }
         let input = &j.input;
         // An agent of Ai's code runs only the packages its recipe names, of the open deck.
@@ -354,7 +467,8 @@ impl Host {
                 return no(format!("This agent runs only the packages its recipe names: {names}."));
             }
             let deck = given(input, "deck_id").filter(|d| !d.is_empty() && *d != "open");
-            if deck.is_some_and(|d| app.builder.deck_id.as_deref() != Some(d)) {
+            let open = j.caller.about.as_ref().map(|(id, _)| id).or(app.builder.deck_id.as_ref());
+            if deck.is_some_and(|d| open.map(String::as_str) != Some(d)) {
                 return no("This agent runs the open deck's packages only.");
             }
         }
@@ -372,8 +486,17 @@ impl Host {
                 "{name} is not drafted in a Heavy Swarm unit: write to the playbook with playbook_write."
             ));
         }
+        // One store a unit: a chapter is written on what is proven already, and a study of the deck writes no guide.
+        let writes_a_chapter = agent.unit.as_ref().is_some_and(|unit| unit.chapter().is_some());
+        if writes && swarm && (name == "reader_guide") != writes_a_chapter && name != "playbook_check" {
+            return no(if writes_a_chapter {
+                "This unit writes its chapter with reader_guide, and the playbook stays as it is. Say in your report what it lacks."
+            } else {
+                "This unit studies for the playbook: the guide's chapters are other units' work."
+            });
+        }
         // A draft claims nothing, and is the advisor's to judge: only another write is claimed and reviewed here.
-        let needs = if writes && !swarm { self.claim_needs(app, name, input) } else { None };
+        let needs = if writes && !swarm { self.claim_needs(app, name, j) } else { None };
         if writes && !swarm {
             let claims = self.crews.claims_of(agent);
             if let Some(why) = claim_scope::write_refusal(name, needs.as_deref(), &claims) {
@@ -455,7 +578,12 @@ impl Host {
         let input = Some(&j.input);
         let studying = j.caller.study.is_some();
         let prefs = app.settings().ai.clone();
-        let ran = self.talk.run_connection.as_ref().or_else(|| prefs.connection());
+        // One read back goes by the connection it was held on, as its own request does.
+        let ran = match &j.caller.read_back {
+            Some(back) => prefs.connections.iter().find(|c| Some(&c.id) == back.session.connection.as_ref()),
+            None => self.talk.run_connection.as_ref(),
+        };
+        let ran = ran.or_else(|| prefs.connection());
         // Each with its limit as it is now too, so one the person lowers while a run goes on holds from then.
         let ran = ran.map(|on| held_now(on, &prefs));
         let agents = j.caller.agent.as_ref().and_then(|a| a.connection.as_ref()).map(|on| held_now(on, &prefs));
@@ -474,7 +602,7 @@ impl Host {
         let crew = match &j.caller.agent {
             Some(agent) => Some(agent.crew.clone()),
             None if studying => None,
-            None => self.talk.session.as_ref().map(|s| s.id.clone()),
+            None => j.caller.speaks_in(&self.talk).map(|s| s.id.clone()),
         };
         // Stricter than the person's settings, never looser. A proof the app computes is never a profile's to block.
         let proves = run_profile::PROOF_TOOLS.contains(&spec.name.as_str());
@@ -504,19 +632,60 @@ impl Host {
         Next::Step(Step::Judge(At::Allowed))
     }
 
-    /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write.
+    /// What whoever asks has read outside the app, as its crew wrote it down; none where nobody asks.
+    fn outside_of(&self, app: &App, j: &Judged) -> Option<Vec<String>> {
+        match (&j.caller.agent, j.caller.speaks_in(&self.talk)) {
+            (Some(agent), _) => Some(self.crews.outside_of(app, &agent.crew, &agent.task)),
+            (None, Some(session)) => Some(self.crews.outside_of(app, &session.id, crew_log::ROOT)),
+            (None, None) => None,
+        }
+    }
+
+    /// Whether this is the panel's own answer to a turn of the person's ([`Caller::for_the_person`]).
+    fn for_the_person(&self, j: &Judged) -> bool {
+        let Caller { agent, study, read_back, operator, lab, .. } = &j.caller;
+        let another = agent.is_some() || study.is_some() || read_back.is_some() || operator.is_some() || *lab;
+        !another && !j.profiled && self.talk.session.as_ref().is_some_and(cards::answers_the_person)
+    }
+
+    /// Which deck a held question is about: the run's to say, whatever the model did.
+    fn question_of(&self, app: &App, j: &mut Judged) {
+        let filled = |deck: &str| Some(deck.to_string()).filter(|deck| !kotlin::is_blank(deck));
+        let crew = j
+            .caller
+            .agent
+            .as_ref()
+            .map(|a| a.crew.clone())
+            .or_else(|| self.talk.session.as_ref().map(|s| s.id.clone()));
+        let unit = j.caller.agent.as_ref().and_then(|a| a.unit.as_ref()).and_then(|unit| filled(unit.deck()));
+        let study = j.caller.study.as_ref();
+        let deck = unit
+            .or_else(|| study.and_then(|study| filled(&study.deck)))
+            // A crew started for one deck is about that one, whichever is opened meanwhile.
+            .or_else(|| self.crews.profile_of(&crew?).and_then(|profile| profile.one_deck()))
+            .or_else(|| self.claim_deck(app, question_tools::HOLD, j));
+        j.input.put("deck_id", Element::string(deck.unwrap_or_default()));
+    }
+
+    /// What whoever asks a question read outside the app, for the person to be told beside it. A study reads a course and nothing else.
+    fn told_by(&self, app: &App, j: &Judged) -> Vec<String> {
+        let course = j.caller.study.as_ref().map(|study| vec![format!("the course {}", study.course)]);
+        course.or_else(|| self.outside_of(app, j)).unwrap_or_default()
+    }
+
+    /// `ReadOutside`: what a task that read outside changes in a world marks it, and what every world shares is not its to write. Any
+    /// other change is told the same of its caller, for what is kept of one that a rule refuses.
     fn in_a_world(&self, app: &mut App, j: &mut Judged) -> Option<String> {
         let name = j.call.name.as_str();
-        if j.caller.study.is_some() || !(world::CHANGES.contains(&name) || name == "world_new") {
+        if j.caller.study.is_some() || ai_tools::read_only().iter().any(|read| read == name) {
             return None;
         }
-        let outside = match (&j.caller.agent, &self.talk.session) {
-            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
-            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
-            (None, None) => return None,
-        };
+        let outside = self.outside_of(app, j)?;
         j.caller.within.read_outside = !outside.is_empty();
         j.caller.within.in_crew = j.caller.agent.is_some() || j.profiled;
+        if !(world::CHANGES.contains(&name) || name == "world_new") {
+            return None;
+        }
         world::before(app, name, &j.input, j.caller.within)
     }
 
@@ -536,7 +705,7 @@ impl Host {
             duel.filter(|_| on(scope_targets::DUEL)),
             shown.filter(|_| on(scope_targets::PRESENT)),
         ];
-        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.name.clone(), place }
+        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place }
     }
 
     /// Whether that is still what it was when the person was asked. A deck with no id yet that was saved meanwhile is the same.
@@ -560,7 +729,10 @@ impl Host {
     fn question(&self, app: &mut App, spec: &ToolSpec, j: &Judged, tiers: &[ToolTier]) -> (String, String) {
         let deck =
             self.deck_asked(app, j).map(|name| format!(" The deck is \u{201c}{name}\u{201d}.")).unwrap_or_default();
-        asking(app, spec, &j.input, tiers, &deck)
+        let (title, detail) = asking(app, spec, &j.input, tiers, &deck);
+        // Nobody sees it at work, so its card says what it comes of, and what it would keep.
+        let of = j.caller.read_back.as_ref().map(|back| read_back_of(&back.session, &j.input));
+        (title, of.unwrap_or_default() + &detail)
     }
 
     /// `deckAsked`: the deck a change is about, by name: the call names none and it is the open one, or it names it.
@@ -569,9 +741,9 @@ impl Host {
         let [only] = &targets[..] else { return None };
         let id = only.strip_prefix("deck:")?;
         if id.is_empty() || app.builder.deck_id.as_deref() == Some(id) {
-            return Some(app.builder.name.clone());
+            return Some(app.builder.named());
         }
-        Some(decks::by_id(app.library.as_deref()?, id).ok()??.entry.name)
+        Some(decks::by_id(app.library.as_deref()?, id).ok()??.entry.named())
     }
 
     /// `outsideRefusal`: why a task of a crew under a profile that read from outside the app may not do this at all.
@@ -580,11 +752,7 @@ impl Host {
         if !j.profiled || !review_targets::NOT_AFTER_OUTSIDE.contains(&name) {
             return None;
         }
-        let outside = match (&j.caller.agent, &self.talk.session) {
-            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
-            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
-            (None, None) => return None,
-        };
+        let outside = self.outside_of(app, j)?;
         review_targets::outside_refusal(name, &outside)
     }
 
@@ -609,11 +777,16 @@ impl Host {
 
     /// What is written down once a tool has answered, and what is said in its answer's place when that could not be.
     pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
-        match self.written_down(app, j, &answer) {
+        let mut answer = match self.written_down(app, j, &answer) {
             Ok(waits) if waits.is_empty() => answer,
             Ok(waits) => Answer { content: waits + &answer.content, ..answer },
             Err(why) => Answer::fail(why),
+        };
+        // A crew's root is told that Claude wrote to it, as an agent is of any note.
+        if let Some(root) = j.root.as_ref().filter(|_| j.caller.operator.is_none()) {
+            answer.content.push_str(&self.crews.claudes_note(root));
         }
+        answer
     }
 
     /// What the answer is to say of a write it gave that waits for the person, or nothing; the failure is said in its place.
@@ -639,6 +812,9 @@ impl Host {
         let outside = j.runs && (answer.outside || world::reads_outside(app, name, &j.input));
         if name == "world_new" && !answer.is_error && j.caller.within.read_outside {
             world::made(app, &j.input);
+        }
+        if let Some(by) = j.writes().filter(|_| answer.is_error) {
+            self.crews.failed(by);
         }
         if answer.is_error && !outside {
             return Ok(String::new());
@@ -668,7 +844,7 @@ impl Host {
             (None, Some(root)) => (Wrote::Root(root), root.as_str(), crew_log::ROOT),
             (None, None) => return Ok(String::new()),
         };
-        let knowledge = if answer.is_error { None } else { self.reach(app, name, &j.input, crew).map(Read::Knowledge) };
+        let knowledge = if answer.is_error { None } else { self.reach(app, name, j, crew).map(Read::Knowledge) };
         // What Claude's own call reads goes to Claude, never into the panel's conversation.
         let into = j.agent().is_some() || j.caller.operator.is_none();
         let reads = read.iter().chain(&knowledge).filter(|_| into);
@@ -691,35 +867,41 @@ impl Host {
 
     /// What of Ai's knowledge a tool gave, or none: a deck not named may be the conversation's, the builder's or the
     /// one Ai plays, a swarm unit's any.
-    fn reach(&self, app: &mut App, name: &str, input: &Object, conversation: &str) -> Option<KnowledgeReach> {
+    fn reach(&self, app: &mut App, name: &str, j: &Judged, conversation: &str) -> Option<KnowledgeReach> {
         let pinned = self.talk.session.as_ref().filter(|s| s.pins_guide()).and_then(|s| s.deck_id.clone());
         let mode = self.talk.session.as_ref().map(|s| s.mode.as_str());
         let at_table = learn::deck_in_view(app, mode == Some(MODE_DUEL));
         let mut decks: BTreeSet<String> =
             pinned.into_iter().chain(app.builder.deck_id.clone()).chain(at_table).collect();
+        let about = j.caller.about.as_ref();
+        decks.extend(about.map(|(id, _)| id.clone()));
         if conversation.starts_with(SWARM) {
             decks.clear();
         }
-        let web = scope(app).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
-        KnowledgeReach::of(name, input, &decks, web.as_deref())
+        let web = scope_on(app, about).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
+        KnowledgeReach::of(name, &j.input, &decks, web.as_deref())
     }
 
     // ---- what a call touches ---------------------------------------------------------------------------------------
 
     /// `claimNeeds`: what a write needs a claim on. The memory tool's "deck" is the web's notes for a deck in a web.
-    fn claim_needs(&self, app: &mut App, name: &str, input: &Object) -> Option<Vec<String>> {
+    fn claim_needs(&self, app: &mut App, name: &str, j: &Judged) -> Option<Vec<String>> {
+        let (input, on) = (&j.input, j.caller.about.as_ref());
         if name == "memory" && given(input, "scope") == Some("deck") {
-            let scope = scope(app)?;
+            let scope = scope_on(app, on)?;
             let kind = if scope.kind == MemoryKind::Web { "web" } else { "notes" };
             return Some(vec![format!("{kind}:{}", scope.id)]);
         }
-        let web = web_in_view(app);
+        let web = web_in_view(app, on);
         let world = app.held::<Worlds>().and_then(|w| Some(w.open.as_ref()?.id.clone()));
-        claim_scope::needed(name, input, self.claim_deck(app, name).as_deref(), web.as_deref(), world.as_deref())
+        claim_scope::needed(name, input, self.claim_deck(app, name, j).as_deref(), web.as_deref(), world.as_deref())
     }
 
     /// `claimDeck`: the deck a call is about: the one a run writes the guide of, for the tools that write it.
-    fn claim_deck(&self, app: &App, name: &str) -> Option<String> {
+    fn claim_deck(&self, app: &App, name: &str, j: &Judged) -> Option<String> {
+        if let Some((deck, _)) = &j.caller.about {
+            return Some(deck.clone());
+        }
         let pinned = self.talk.session.as_ref().filter(|s| s.pins_guide()).filter(|s| {
             neue_core::ai::chat::DECK_MODES.contains(&s.mode.as_str())
                 || matches!(name, "reader_guide" | "memory" | "session_report")
@@ -728,13 +910,13 @@ impl Host {
     }
 
     /// `withDeck`: the deck a write is judged on, put in where it names none or the open one.
-    fn with_deck(&self, app: &App, name: &str, input: &mut Object) {
-        let named = given(input, "deck_id").is_some_and(|d| !d.is_empty() && d != "open");
+    fn with_deck(&self, app: &App, name: &str, j: &mut Judged) {
+        let named = given(&j.input, "deck_id").is_some_and(|d| !d.is_empty() && d != "open");
         if claim_scope::DECK_WRITES.contains(&name)
             && !named
-            && let Some(deck) = self.claim_deck(app, name)
+            && let Some(deck) = self.claim_deck(app, name, j)
         {
-            input.put("deck_id", Element::string(deck));
+            j.input.put("deck_id", Element::string(deck));
         }
     }
 
@@ -755,10 +937,10 @@ impl Host {
             let own = |t: String| if t == scope_targets::COURSE { scope_targets::course(&study.course) } else { t };
             return Some(targets.into_iter().map(own).collect());
         }
-        let deck = self.claim_deck(app, name);
+        let deck = self.claim_deck(app, name, j);
         match memory {
             Some("deck") => {
-                let target = scope(app).map_or_else(
+                let target = scope_on(app, j.caller.about.as_ref()).map_or_else(
                     || "deck:".to_string(),
                     |s| {
                         if s.kind == MemoryKind::Web { scope_targets::notes(&s.id) } else { format!("deck:{}", s.id) }
@@ -767,7 +949,7 @@ impl Host {
                 Some(vec![target])
             }
             Some("guide") => Some(vec![format!("deck:{}", deck.unwrap_or_default())]),
-            _ => scope_targets::of(name, input, deck.as_deref(), web_in_view(app).as_deref()),
+            _ => scope_targets::of(name, input, deck.as_deref(), web_in_view(app, j.caller.about.as_ref()).as_deref()),
         }
     }
 }
@@ -780,6 +962,18 @@ fn given_deck(spec: &ToolSpec, input: &mut Object, deck: &str) {
         input.put("deck_id", Element::string(deck));
     }
 }
+
+/// The tools whose deck, where none is named, is another than the open one: the event's, a seat's at the table, a new show's.
+const DECK_OF_ITS_OWN: &[&str] = &[
+    "set_event",
+    "log_game",
+    "matchup_matrix",
+    "expected_winrate",
+    "present_edit",
+    "duel_setup",
+    "duel_combo",
+    "duel_opponent",
+];
 
 /// What a call is judged by.
 struct Judges {
@@ -813,20 +1007,33 @@ pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
         None
     };
     let open = app.held::<Presentations>().filter(|_| page == PageId::Present).and_then(Presentations::open);
-    let told = open.and_then(|p| p.deck.as_ref()).and_then(|deck| Some((deck.deck_id.clone()?, deck.name.clone())));
+    let told =
+        open.and_then(|p| p.deck.as_ref()).and_then(|deck| Some((deck.deck_id.clone()?, one_line::joined(&deck.name))));
     app.with(|webs: &mut Webs, app| {
         let web = field.or_else(|| webs.selected().map(|w| w.id.clone()));
         let builder = &app.builder;
+        let open = builder.named();
         let (deck, name) = match &told {
             Some((deck, name)) => (Some(deck.as_str()), name.as_str()),
-            None => (builder.deck_id.as_deref(), builder.name.as_str()),
+            None => (builder.deck_id.as_deref(), open.as_str()),
         };
         memory_scope::of(page_name(page), deck, name, web.as_deref(), webs.library())
     })
 }
 
+/// [`scope`] of a swarm's call: the deck it is `on`, or its web, whatever page is open; else as things stand.
+pub(crate) fn scope_on(app: &mut App, on: Option<&(String, String)>) -> Option<MemoryScope> {
+    let Some((deck, name)) = on else { return scope(app) };
+    app.with(|webs: &mut Webs, _| {
+        memory_scope::of(page_name(PageId::Builder), Some(deck.as_str()), name, None, webs.library())
+    })
+}
+
 /// The web a call that names none is about.
-fn web_in_view(app: &mut App) -> Option<String> {
+fn web_in_view(app: &mut App, on: Option<&(String, String)>) -> Option<String> {
+    if on.is_some() {
+        return scope_on(app, on).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
+    }
     let scoped = scope(app).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
     scoped.or_else(|| app.with(|webs: &mut Webs, _| webs.selected().map(|w| w.id.clone())))
 }
@@ -878,10 +1085,10 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
     let deck = |app: &App| -> Result<String, String> {
         let id = string("deck_id").ok_or("NullPointerException")?;
         let stored = app.library.as_deref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
-        Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.name))
+        Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.named()))
     };
     let web = |app: &mut App| {
-        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (w.name.clone(), w.entries.len())))
+        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (w.named(), w.entries.len())))
     };
     let gone = "This cannot be undone.";
     Ok(match spec.name.as_str() {
@@ -915,6 +1122,17 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
     })
 }
 
+/// What a card of a conversation read back says first: which it was, and the words that would be kept.
+fn read_back_of(session: &AiSession, input: &Object) -> String {
+    let title = one_line::joined(&session.title);
+    let of = if kotlin::is_blank(&title) { String::new() } else { format!(", \u{201c}{title}\u{201d}") };
+    let says = |key: &str, does: &str| {
+        given(input, key).map(|text| format!(" It would {does}: {}.", one_line::quoted(text, 300))).unwrap_or_default()
+    };
+    let does = says("old_text", "take out") + &says("text", "write");
+    format!("This comes of the chat you left{of}, read back once it was over.{does} ")
+}
+
 fn asking(app: &App, spec: &ToolSpec, input: &Object, tiers: &[ToolTier], deck: &str) -> (String, String) {
     let name = &spec.name;
     let outward = tiers.contains(&ToolTier::Outward);
@@ -929,6 +1147,6 @@ fn asking(app: &App, spec: &ToolSpec, input: &Object, tiers: &[ToolTier], deck: 
     };
     (
         format!("Let {} go ahead? {}", super::name(app), describe(name, input)),
-        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Ai."),
+        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Assistant \u{203a} Permissions."),
     )
 }

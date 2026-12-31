@@ -14,7 +14,7 @@ use neue_profile::DataRoot;
 use crate::shell::App;
 
 /// Ai's folder.
-pub(super) const FOLDER: &str = "ai";
+pub(crate) const FOLDER: &str = "ai";
 
 /// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
 pub(super) fn said(root: &DataRoot, path: &str) -> Option<String> {
@@ -49,7 +49,7 @@ pub(crate) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
 
 /// `files.readToChange(path, decode)`: the same as `parse` makes it, refused too when that makes nothing of it: damaged, or a
 /// newer version's, it is not an empty one, and what is written from nothing would take its place.
-pub(super) fn known_as<T>(app: &App, path: &str, parse: impl Fn(Option<&str>) -> Option<T>) -> Result<T, String> {
+pub(crate) fn known_as<T>(app: &App, path: &str, parse: impl Fn(Option<&str>) -> Option<T>) -> Result<T, String> {
     parse(known(app, path)?.as_deref()).ok_or_else(|| unknown(path))
 }
 
@@ -92,7 +92,7 @@ pub(super) fn there(app: &App, path: &str) -> bool {
 }
 
 /// The files below a folder of Ai's, by their paths from it, in order.
-pub(super) fn names(app: &App, dir: &str) -> Vec<String> {
+pub(crate) fn names(app: &App, dir: &str) -> Vec<String> {
     let dir = format!("{FOLDER}/{dir}/");
     let Some(root) = &app.folder else { return Vec::new() };
     let all = root.files(dir.trim_end_matches('/')).unwrap_or_default();
@@ -116,6 +116,7 @@ pub(crate) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
 
 /// `files.write(path, text, whole = true)`: whatever is there; for what is new and whole, never for what was made from the old words.
 pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String> {
+    crate::lint::wrote(path);
     app.unread.borrow_mut().remove(path);
     let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
     let path = format!("{FOLDER}/{path}");

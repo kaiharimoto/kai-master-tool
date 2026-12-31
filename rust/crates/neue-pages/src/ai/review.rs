@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::deck_learning;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_review::{self, MemoryChange};
@@ -26,7 +27,7 @@ use super::cards::Names;
 use super::context::form;
 use super::memory::{self, on_disk, to_disk};
 use super::state::AiState;
-use super::{lessons, living};
+use super::{lessons, living, skill_files};
 use crate::shell::{After, App, Dialog};
 use crate::shootout::Shootouts;
 use crate::study;
@@ -439,6 +440,11 @@ impl Review {
     /// `text` put in the place of the file at `path`; none is no file.
     fn put_back(app: &mut App, path: &str, text: Option<&str>) -> Result<(), String> {
         let Some(root) = app.folder.clone() else { return Err("there is no folder to keep it in".into()) };
+        if let Some(name) = skill_files::named(path) {
+            let (by, how) = (skill_versions::PERSON, skill_versions::BACK);
+            let at = crate::library::now();
+            return skill_files::change(&root, name, &Change { at, by, how, text, ..Change::default() });
+        }
         match text {
             Some(text) => to_disk(&root, path, text)?,
             None if on_disk(&root, path)?.is_none() => {}

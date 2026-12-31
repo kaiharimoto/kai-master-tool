@@ -10,14 +10,19 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use neue_core::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep};
+use neue_core::ai::brain::{
+    brain_checks,
+    insight::hypotheses,
+    sleep::{sleep, sleep_half},
+};
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::ai::code::{code_package, code_reading, code_tools};
 use neue_core::ai::course::{course, page_snapshot, replay_library};
-use neue_core::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
+use neue_core::ai::crew::{crew_awake, crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::feedback;
+use neue_core::ai::goal::{asked, manager, record};
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::predict::predictions;
 use neue_core::ai::proposals::proposals;
@@ -27,7 +32,7 @@ use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::keep::{draft, keep_journal};
 use neue_core::ai::swarm::measure::gate_ledger;
-use neue_core::ai::swarm::{campaign, campaign_log};
+use neue_core::ai::swarm::{campaign, campaign_log, day_stop};
 use neue_core::ai::trace::run_trace;
 use neue_core::companion::session::CompanionSession;
 use neue_core::crash::crash_entry::crash_journal;
@@ -39,12 +44,13 @@ use neue_core::duel::effects::goldfish::goldfish_result::GoldfishDoc;
 use neue_core::duel::house_rulings::HouseRulingBook;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::mapper::mapper_files;
-use neue_core::duel::matches::series::{playbook_series_record, series_compare};
+use neue_core::duel::matches::series::{nights, playbook_series_record, series_compare};
+use neue_core::duel::net::net_match;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::search_version;
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
-use neue_core::kotlinx;
+use neue_core::kotlinx::{self, Config, Map};
 use neue_core::present::present_codec;
 use neue_core::present::record::take;
 use neue_core::shootout::store::{shootout_log, shootout_priors};
@@ -96,6 +102,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/exams/*.sitting.json", Whole, |t| author_exam::write_sitting(&author_exam::read_sitting(Some(t), None)?).ok()),
     ("ai/exams/*.json", Whole, |t| author_exam::write(&author_exam::read(Some(t))).ok()),
     ("ai/proposals/*.json", Whole, |t| proposals::encode(&proposals::decode(Some(t))).ok()),
+    ("ai/goals/*.json", Whole, |t| record::write(&record::read(t)?).ok()),
     ("ai/predictions.json", Whole, |t| predictions::write(&predictions::read(Some(t))).ok()),
     ("ai/feedback.jsonl", Lines, |t| Some(feedback::write(&feedback::read(Some(t))))),
     ("ai/traces/*.jsonl", Lines, |t| Some(lines(t, |one| run_trace::line(run_trace::read(one).first()?).ok()))),
@@ -103,11 +110,14 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/brain/*/items.json", Whole, |t| sleep::write_marks(&sleep::read_marks(Some(t))?).ok()),
     ("ai/brain/*/archive.json", Whole, |t| sleep::write_archive(&sleep::read_archive(Some(t))?).ok()),
     ("ai/brain/*/sleep/*.json", Whole, |t| sleep::write_record(&sleep::read_record(Some(t))?).ok()),
+    ("ai/brain/*/deep.json", Whole, |t| sleep_half::write(&sleep_half::read(t)?).ok()),
     ("ai/brain/*/hypotheses.json", Whole, |t| hypotheses::write(&hypotheses::read(Some(t))).ok()),
     ("ai/brain/*/admitted.json", Whole, |t| code_tools::write_admitted(&code_tools::read_admitted(Some(t))).ok()),
     ("ai/brain/*/playbook-series.json", Whole, |t| {
         Some(playbook_series_record::write(&playbook_series_record::read(Some(t))?))
     }),
+    ("ai/brain/*/nights.json", Whole, |t| Some(nights::write(&nights::read(t)?))),
+    ("ai/brain/nights.json", Whole, |t| Some(nights::Switch::read(Some(t))?.write())),
     ("ai/code/*/manifest.json", Whole, |t| Some(code_package::write_manifest(&code_package::read_manifest(Some(t))?))),
     ("ai/code/*/readings/*.json", Whole, |t| Some(code_reading::write(&code_reading::read(Some(t))?))),
     ("ai/code/*/*.json", Whole, |t| code_package::write(&code_package::read(Some(t))?).ok()),
@@ -116,6 +126,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/replays/library.json", Whole, |t| replay_library::write_index(&replay_library::read_index(Some(t))).ok()),
     ("ai/seminars/*/*.json", Whole, |t| seminar_codec::write(&seminar_codec::read(Some(t))?).ok()),
     ("ai/crews/*/log-*.jsonl", Lines, |t| Some(lines(t, |one| crew_log::line(crew_log::read(one).first()?).ok()))),
+    ("ai/crews/*/goal.json", Whole, |t| Some(manager::write(&manager::read(t)?))),
     ("ai/crews/*/wrote.json", Whole, |t| crew_review::write(&crew_review::read(Some(t))).ok()),
     ("ai/crewhistory/ended-*.jsonl", Lines, |t| {
         Some(lines(t, |one| crew_clearing::line_of(crew_clearing::read(one).first()?).ok()))
@@ -124,8 +135,11 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/crewhistory/*/*.json", Whole, |t| crew_history::write(&crew_history::read(Some(t))?).ok()),
     ("ai/schedules.json", Whole, |t| schedules::write(&schedules::read(Some(t))).ok()),
     ("ai/run/confirmed.json", Whole, |t| schedules::write_confirmed(&schedules::read_confirmed(Some(t))).ok()),
+    ("ai/run/awake.json", Whole, |t| Some(crew_awake::write(crew_awake::read(Some(t))))),
+    ("ai/run/goals.json", Whole, |t| Some(asked::write(&asked::read(t)?))),
     ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
     ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
+    ("ai/swarm/*/day-stop.json", Whole, |t| day_stop::write(&day_stop::read(Some(t)).ok()??).ok()),
     ("ai/swarm/*/log.jsonl", Lines, |t| {
         Some(lines(t, |one| campaign_log::line(campaign_log::read(Some(one)).first()?).ok()))
     }),
@@ -136,8 +150,12 @@ const KINDS: &[(&str, Shape, Again)] = &[
         Some(lines(t, |one| gate_ledger::line(gate_ledger::read(Some(one)).first()?).ok()))
     }),
     ("ai/swarm/*/drafts/*.json", Whole, |t| draft::write(&draft::read(Some(t))?).ok()),
+    ("ai/remote/started.json", Whole, |t| {
+        kotlinx::encode(&kotlinx::decode::<Map<String, i64>>(t, &Config::DEFAULT).ok()?, &Config::DEFAULT).ok()
+    }),
     ("ai/remote/devices.json", Whole, |t| remote_devices::write(&remote_devices::read(Some(t))).ok()),
     ("duel/current.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
+    ("duel/net/current.json", Whole, |t| Some(net_match::write_table(&net_match::read_table(t)?))),
     ("duel/replays/*.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
     ("duel/rulings.json", Whole, |t| Some(HouseRulingBook::read(t)?.encode())),
     ("duel/records/*.json", Whole, |t| Some(duel_results::encode(&duel_results::decode(t)?))),

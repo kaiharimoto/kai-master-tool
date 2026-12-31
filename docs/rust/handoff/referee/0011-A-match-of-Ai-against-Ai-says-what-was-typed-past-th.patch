@@ -25,10 +25,10 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  create mode 100644 rust/crates/neue-core/src/duel/record/hand_count.rs
 
 diff --git a/rust/crates/neue-core/src/duel/matches/ai_match.rs b/rust/crates/neue-core/src/duel/matches/ai_match.rs
-index 661eb7aa02..976426f8ea 100644
+index 0c576d9f08..1cf3b8be89 100644
 --- a/rust/crates/neue-core/src/duel/matches/ai_match.rs
 +++ b/rust/crates/neue-core/src/duel/matches/ai_match.rs
-@@ -24,6 +24,7 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
+@@ -23,6 +23,7 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
  use crate::duel::log::DuelGame;
  use crate::duel::provenance::Provenance;
  use crate::duel::record::duel_results::{self, CONCEDE, DuelResult, Engine, LIMIT, LP};
@@ -36,7 +36,7 @@ index 661eb7aa02..976426f8ea 100644
  use crate::duel::search::seat_door::{CueKind, DoorPlayer};
  use crate::duel::text::words::seat_name;
  use crate::kotlin;
-@@ -507,15 +508,23 @@ impl AiMatch {
+@@ -487,15 +488,23 @@ impl AiMatch {
              noted.filter(|n| g.state.conceded.is_some() && (n.contains("forfeits") || n.contains("decked out")));
          let said = limit.map(|why| match_referee::limit_words(&g.state, why)).or(forfeit);
          let end = (Some(ending), said.as_deref());
@@ -62,7 +62,7 @@ index 661eb7aa02..976426f8ea 100644
          if limit.is_none() {
              self.table.say(&words)?;
          }
-@@ -523,6 +532,14 @@ impl AiMatch {
+@@ -503,6 +512,14 @@ impl AiMatch {
      }
  }
  

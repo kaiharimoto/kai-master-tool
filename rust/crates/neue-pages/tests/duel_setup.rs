@@ -149,6 +149,28 @@ fn a_long_decks_name_stays_in_the_window() {
     assert!(edge.chunks(4).all(|p| p == &edge[..4]), "nothing is written at the window's edge");
 }
 
+/// The last of what waits had no width on a phone, and could not be chosen (B1470).
+#[test]
+fn every_choice_of_what_waits_has_its_place() {
+    for (form, size, density) in [
+        (Form::Phone { tall: true }, (360, 740), 1.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+        (Form::Desk, (1920, 1080), 1.0),
+    ] {
+        let mut t = Table::bare(form, size, density);
+        t.click("duel:test");
+        t.key("ctrl shift n");
+        t.click("duel:setup:where:1");
+        for (i, kept) in ["off", "activations", "summons", "always"].into_iter().enumerate() {
+            let name = format!("duel:setup:windows:{i}");
+            let at = t.window.hands.page.press_at(&name).expect("it is there");
+            assert!((at[2] - at[0]) / density > 60.0 && at[2] <= size.0 as f32, "{size:?}: {name} at {at:?}");
+            t.click(&name);
+            assert_eq!(t.window.hands.app.settings().duel.windows, kept);
+        }
+    }
+}
+
 /// Two duels of one moment are two deals, and the roll is as it is set.
 #[test]
 fn each_deal_is_its_own() {

@@ -221,7 +221,7 @@ impl Sheet<'_> {
         let style = neue_kit::kit::ActionStyle { toggled: Some(asked.is_none()), ..PLAIN };
         asks.push(self.said(&own, style, OWN, "Set the weights yourself"));
         let first = if self.phone {
-            let name = "scroll:mapper:asks";
+            let name = "scroll:across:mapper:asks";
             self.row(6.0, asks)
                 .outside(vec![Modifier::FillMaxWidth, Modifier::HorizontalScrolled(self.app.scrolled(name))])
                 .named(name)

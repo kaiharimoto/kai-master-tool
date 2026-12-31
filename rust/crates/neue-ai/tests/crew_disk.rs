@@ -167,6 +167,126 @@ fn a_write_over_what_could_not_be_read_never_begins() {
     assert!(disk.get(GUIDE).is_some_and(|text| text.contains("The person's own line") && !text.contains("agent")));
 }
 
+/// The app ended by force while a write is under way: what was written is in the review when it opens again, once, resting on what its
+/// task had read; and what was not written is not.
+#[test]
+fn a_write_the_app_is_ended_in_is_in_the_review_when_it_opens_again() {
+    let left = |disk: &Disk| disk.named("crews/writing/") > 0;
+    for ended in ["before", "after it wrote", "after the review"] {
+        let disk = Arc::new(Disk::default());
+        disk.put(GUIDE, "- The person's own line.\n");
+        let reviews = Reviews::new(disk.clone());
+        // Another write of the same task's, over and done.
+        let before = reviews.snapshot("memory", &guide()).expect("read");
+        reviews.begins(WORKER, "memory", &before, 1).expect("begun");
+        disk.put(GUIDE, "- The person's own line.\n- The first.\n");
+        reviews.wrote(WORKER, ("memory", "x"), &before, None, 1).expect("written down");
+        assert!(!left(&disk), "nothing is under way");
+
+        reviews.outside().taint("s", "t1", &["a made-up page".to_string()]).expect("written");
+        let before = reviews.snapshot("memory", &guide()).expect("read");
+        reviews.begins(WORKER, "memory", &before, 2).expect("begun");
+        let mark = format!("crews/writing/{}", disk.list("crews/writing")[0]);
+        let under_way = disk.get(&mark).expect("written down");
+        if ended != "before" {
+            disk.put(GUIDE, "- The person's own line.\n- The first.\n- The second.\n");
+        }
+        if ended == "after the review" {
+            reviews.wrote(WORKER, ("memory", "y"), &before, None, 2).expect("written down");
+            disk.put(&mark, &under_way);
+        }
+        drop(reviews);
+
+        let again = Reviews::new(disk.clone());
+        // What cannot be written down waits for the next time.
+        disk.fill(&["wrote.json"]);
+        assert_eq!(again.finishes().len(), usize::from(ended == "after it wrote"), "{ended}");
+        disk.fill(&[]);
+        assert_eq!(left(&disk), ended == "after it wrote", "{ended}");
+        assert_eq!((again.finishes(), again.finishes()), (Vec::new(), Vec::new()));
+        assert!(!left(&disk));
+        let all = again.of("s");
+        assert_eq!(all.len(), if ended == "before" { 1 } else { 2 }, "{ended}");
+        if let [_, second] = &all[..] {
+            assert!(second.pending() && second.outside == ["a made-up page"], "{second:?}");
+            again.undo("s", second.n, &Nobody, 3).expect("undone");
+        }
+        assert_eq!(disk.get(GUIDE).as_deref(), Some("- The person's own line.\n- The first.\n"), "{ended}");
+    }
+}
+
+/// A write whose review could not be written down is put in it before its task writes again, and nothing more is written until it can be. What a call wrote before
+/// it failed is there too.
+#[test]
+fn a_write_the_review_does_not_have_is_never_written_over() {
+    let disk = Arc::new(Disk::default());
+    let reviews = Reviews::new(disk.clone());
+    let notes = vec!["notes:d-1".to_string()];
+    let first = reviews.snapshot("memory", &guide()).expect("read");
+    reviews.begins(WORKER, "memory", &first, 1).expect("begun");
+    disk.put(GUIDE, "- The first.\n");
+    disk.fill(&["wrote.json"]);
+    assert_eq!(reviews.wrote(WORKER, ("memory", "x"), &first, None, 1), Err(FULL.into()));
+    let second = reviews.snapshot("memory", &notes).expect("read");
+    assert_eq!(reviews.begins(WORKER, "memory", &second, 2), Err(FULL.into()), "its tool does not run");
+    disk.fill(&[]);
+    reviews.begins(WORKER, "memory", &second, 2).expect("begun");
+    disk.put("decks/d-1.md", "- The second.\n");
+    reviews.failed(WORKER).expect("written down");
+    let all = reviews.of("s");
+    let paths: Vec<&str> = all.iter().map(|w| w.path.as_str()).collect();
+    assert_eq!((paths, all.iter().all(CrewWrite::pending)), (vec![GUIDE, "decks/d-1.md"], true));
+    assert_eq!(disk.named("crews/writing/"), 0);
+    // What is no note is said once, and is not in the way for good.
+    disk.put("crews/writing/s.t1.json", "{\"crew\":");
+    assert!(reviews.begins(WORKER, "memory", &second, 3).is_err());
+    assert_eq!(reviews.begins(WORKER, "memory", &second, 3), Ok(()));
+}
+
+/// The app does so itself as it opens, before its crews are asked anything.
+#[test]
+fn the_app_finishes_it_as_it_opens() {
+    let (disk, room) = (Arc::new(Disk::default()), Room::new());
+    let before = {
+        let reviews = Reviews::new(disk.clone());
+        let before = reviews.snapshot("memory", &guide()).expect("read");
+        reviews.begins(WORKER, "memory", &before, 1).expect("begun");
+        before
+    };
+    assert_eq!(before, [("guide:d-1".to_string(), None)]);
+    disk.put(GUIDE, "- An agent's.\n");
+    let crews = on(&disk, &room);
+    assert_eq!((crews.reviews().waiting("s"), disk.named("crews/writing/")), (1, 0));
+}
+
+/// Of two agents at once each has its own; a tool that failed leaves none; and one that cannot be written down is not run.
+#[test]
+fn each_write_under_way_is_known_by_whose_it_is() {
+    let disk = Arc::new(Disk::default());
+    let reviews = Reviews::new(disk.clone());
+    let other = Writer { task: "t2", ..WORKER };
+    let before = reviews.snapshot("memory", &guide()).expect("read");
+    for by in [WORKER, other] {
+        reviews.begins(by, "memory", &before, 1).expect("begun");
+    }
+    reviews.failed(other).expect("nothing was written");
+    // One that was stopped in the middle is in the review at once, and has nothing under way.
+    let third = Writer { task: "t3", ..WORKER };
+    let own = reviews.snapshot("memory", &["notes:d-1".to_string()]).expect("read");
+    reviews.begins(third, "memory", &own, 1).expect("begun");
+    disk.put("decks/d-1.md", "- The third agent's.\n");
+    reviews.cut_off(third).expect("written down");
+    reviews.cut_off(third).expect("nothing is under way");
+    assert_eq!((reviews.waiting("s"), disk.named("crews/writing/")), (1, 1));
+    disk.put(GUIDE, "- The first agent's.\n");
+    let again = Reviews::new(disk.clone());
+    assert_eq!(again.finishes(), Vec::<String>::new());
+    let tasks: Vec<String> = again.of("s").into_iter().map(|w| w.task).collect();
+    assert_eq!(tasks, ["t3", "t1"]);
+    disk.fill(&["crews/writing/"]);
+    assert_eq!(again.begins(WORKER, "memory", &before, 2), Err(FULL.into()));
+}
+
 /// The review's own record: there and unreadable, it is never begun again, and nothing is decided of it.
 #[test]
 fn a_review_that_cannot_be_read_is_never_begun_again() {

@@ -2,6 +2,10 @@
 //! trials and the same made-up model, and the same words sent to it, the same answers from the lab, and the same files left in
 //! the lab's folder and in Ai's.
 
+#[allow(dead_code)] // The played crews read more of it.
+#[path = "../../neue-ai/tests/common/only_here.rs"]
+mod only_here;
+
 use neue_pages_common as common;
 
 use std::collections::BTreeMap;
@@ -176,7 +180,8 @@ impl ModelBackend for Scripted {
             format!("{role}\n{}", t.parts.iter().map(part).collect::<Vec<_>>().join("\n"))
         };
         let history: Vec<String> = request.history.iter().map(turn).collect();
-        let tools: Vec<String> = request.tools.iter().map(|t| format!("{}: {}", t.name, t.description)).collect();
+        let kotlins = request.tools.iter().filter(|t| !only_here::TOOLS.contains(&t.name.as_str()));
+        let tools: Vec<String> = kotlins.map(|t| format!("{}: {}", t.name, t.description)).collect();
         let by = format!("{} {} {} {}", self.by.0, request.model, request.effort, self.by.1);
         scene.note(
             "asked",
@@ -445,7 +450,11 @@ fn left(app: &App) -> BTreeMap<String, Value> {
     let root = app.folder.clone().expect("a folder");
     let all = ["ai", "lab"].into_iter().flat_map(|at| root.files(at).expect("listed"));
     let said = |file: &String| {
-        let read = String::from_utf8(root.read(file).expect("read")).expect("text");
+        let mut read = String::from_utf8(root.read(file).expect("read")).expect("text");
+        // A trial keeps the names of the tools it began with, one a line.
+        for name in only_here::TOOLS.iter().filter(|_| file.ends_with("/snapshot.json")) {
+            read = read.replacen(&format!(",\n        \"{name}\""), "", 1);
+        }
         plain(&mut new_same(), &Value::String(plainly(&read)))
     };
     all.filter(|f| !f.starts_with("ai/traces/")).map(|f| (f.clone(), said(&f))).collect()
@@ -474,7 +483,9 @@ fn scene(given: &Value) -> Played {
     }))
 }
 
-fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTreeMap<String, Value>) {
+/// A scene played, or nothing where a midnight fell into it: what a day has spent is counted by the day (B1450).
+fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> Option<(Vec<Value>, BTreeMap<String, Value>)> {
+    let begun = day(library::now());
     let played = scene(given);
     let mut w = opens(cards, &played);
     let mut held = 0;
@@ -504,6 +515,9 @@ fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTre
         let said = said.map_or(Value::Null, |s| played.0.text(&s));
         let last = played.0.text(&last);
         played.0.note(asked(step), &json!({ "said": said, "last": last }));
+        if day(library::now()) != begun {
+            return None;
+        }
         let log = played.0.log.lock().unwrap();
         let ours_to_say = if answers::writing() { 0 } else { log.len() };
         for (n, (ours, its)) in log.iter().zip(kotlin).enumerate().take(ours_to_say).skip(held) {
@@ -512,7 +526,8 @@ fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTre
         held = log.len();
     }
     let log = std::mem::take(&mut *played.0.log.lock().unwrap());
-    (log, left(&w.hands.app))
+    let left = left(&w.hands.app);
+    (day(library::now()) == begun).then_some((log, left))
 }
 
 #[test]
@@ -529,7 +544,7 @@ fn a_trial_is_run_as_kotlin_ran_it() {
         let kotlin = was["scenes"].as_array().expect("scenes").iter().find(|s| s["name"] == name);
         let kotlin = kotlin.unwrap_or_else(|| panic!("{name} was not played by Kotlin"));
         let its = kotlin["log"].as_array().expect("a log");
-        let (log, left) = play(&cards, scene, its);
+        let (log, left) = std::iter::repeat_with(|| play(&cards, scene, its)).flatten().next().expect("played");
         if answers::writing() {
             now.push((name.to_string(), log, left));
             continue;

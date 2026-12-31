@@ -181,6 +181,69 @@ for b in sys.argv[1:]:
 open(p, 'w').write('\n'.join(L))
 ```
 
+## ndk.sh: the Android app's Rust half held to the linter as Android builds it
+
+```bash
+#!/bin/bash
+# ndk.sh [<tree>]: the Android shell looked over as Android builds it, for one kind of processor (GitHub's own run has both).
+. "$(dirname "$0")/env.sh"
+cd "${1:-$T}/rust" || exit 1
+export ANDROID_NDK_HOME=/root/android-sdk/ndk/27.3.13750724; export ANDROID_NDK=$ANDROID_NDK_HOME
+export LIBCLANG_PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/musl/lib"
+cargo ndk --platform 26 -t x86_64 clippy --locked -p neue-android -- -D warnings > "$OUT/ndk.txt" 2>&1; echo "ndk $?"
+grep -E "^error|^warning: unused|Finished|could not" -A6 "$OUT/ndk.txt" | cut -c1-200 | head -30
+```
+
+## midnight.sh: a test program begun so many seconds before a midnight that is made up. `$OUT/clock.so` is `cc -shared -fPIC -O2 -o clock.so tools/rewrite/walk_clock.c -ldl`
+
+```bash
+#!/bin/bash
+# midnight.sh <test program> <seconds before midnight> [args]: the program begun so many seconds before a midnight that is made up.
+. "$(dirname "$0")/env.sh"
+p=$(realpath "$1"); b=$2; shift 2
+w=$(date +%s%N); s=$(python3 -c "import time;print(time.clock_gettime_ns(time.CLOCK_MONOTONIC))")
+m=$(python3 -c "print(($w//86400000000000+1)*86400000000000-int($b*1e9))")
+cd "$T/rust/crates/neue-pages" && env LD_PRELOAD="$OUT/clock.so" WALK_CLOCK_FASTER=1 WALK_CLOCK_WALL=$w WALK_CLOCK_STEADY=$s WALK_CLOCK_BEGINS=$m "$p" "$@"
+```
+
+## sweep.py: every test program of some crates across five made-up midnights. `falls anyway` can be the made-up clock's own doing
+
+```python
+#!/usr/bin/env python3
+"""sweep.py <crate>…: every test program of these crates, once with no midnight near and then with one after 1/6 … 5/6 of the time it took. Says what falls at a midnight alone."""
+import json,os,re,subprocess,sys,time
+here=os.path.dirname(os.path.abspath(__file__)); T="/home/user/merge-wt3/rust"; so=f"{here}/out/clock.so"
+env=dict(os.environ,CARGO_INCREMENTAL="0",CARGO_PROFILE_DEV_DEBUG="0",CARGO_PROFILE_DEV_OPT_LEVEL="1",CARGO_BUILD_JOBS="3")
+DAY=86_400*10**9
+def run(exe,crate,before):
+    w,s=time.time_ns(),time.monotonic_ns(); b=(w//DAY+1)*DAY-int(before*1e9)
+    e=dict(env,LD_PRELOAD=so,WALK_CLOCK_FASTER="1",WALK_CLOCK_WALL=str(w),WALK_CLOCK_STEADY=str(s),WALK_CLOCK_BEGINS=str(b),CARGO_MANIFEST_DIR=crate)
+    t=time.monotonic()
+    try: p=subprocess.run([exe],cwd=crate,env=e,capture_output=True,text=True,errors="replace",timeout=900)
+    except subprocess.TimeoutExpired: return time.monotonic()-t,{"(900 s)"},""
+    out=p.stdout+p.stderr
+    return time.monotonic()-t,set(re.findall(r"^test (\S+) .*?\.\.\. FAILED",out,re.M))|({"(ended %d)"%p.returncode} if p.returncode not in (0,101) else set()),out
+for c in sys.argv[1:]:
+    built=subprocess.run(["cargo","test","--locked","-p",c,"--no-run","--message-format=json"],cwd=T,env=env,capture_output=True,text=True)
+    if built.returncode: print(f"{c}: not built\n{built.stderr[-600:]}",flush=True); continue
+    exes=[]
+    for l in built.stdout.splitlines():
+        m=json.loads(l)
+        if m.get("reason")=="compiler-artifact" and m.get("executable") and m["profile"]["test"]: exes.append((m["target"]["name"],m["executable"],os.path.dirname(m["manifest_path"])))
+    print(f"== {c}: {len(exes)} programs",flush=True)
+    for name,exe,crate in exes:
+        took,base,_=run(exe,crate,40_000)
+        found={}
+        if took>=0.05 and took<600:
+            for k in range(1,6):
+                _,fell,out=run(exe,crate,max(took*k/6,0.02))
+                for f in fell-base:
+                    found.setdefault(f,[]).append(round(took*k/6,1))
+                    open(f"{here}/out/sweep-{c}-{name}.txt","w").write(out)
+        print(f"{c} {name}: {took:.1f} s"+(f", falls anyway: {sorted(base)}" if base else "")+(f"  MIDNIGHT: {found}" if found else ""),flush=True)
+print("sweep-ended",flush=True)
+```
+
 ## Taking them out of this page
 
 ```python

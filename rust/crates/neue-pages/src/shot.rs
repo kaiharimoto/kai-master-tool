@@ -711,7 +711,7 @@ fn painted(painter: Painter) -> Node {
 }
 
 fn ground(colour: Color) -> Painter {
-    Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    Painter::unknown(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_anti_alias(true).set_color(colour);
         canvas.draw_rect(faces::skia_rect(bounds), &paint);
@@ -728,7 +728,7 @@ fn mark(kit: &Kit) -> Painter {
         (24.0, 36.0, 32.0, 46.0, true),
     ];
     let (ink, paper) = (kit.colors.ink, kit.colors.paper);
-    Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    Painter::unknown(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_anti_alias(true).set_color(ink);
         let r = faces::skia_rect(bounds);
@@ -783,7 +783,7 @@ fn face(kit: &Kit, model: &Model, faces: &Faces, card: &Card, at: At) -> Node {
             let read = || Mask::read(&image, &card.frame_type);
             let lights = faces.lights();
             let name = shine.stamps().then(|| lights.mask(card.id.0, image.width(), read)).flatten();
-            on.push(painted(Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+            on.push(painted(Painter::unknown(Rc::new(move |canvas: &Canvas, bounds: Rect| {
                 let size = (bounds.width, bounds.height);
                 let (x, y, w, h) = decode::fitted((image.width(), image.height()), size);
                 fitted(
@@ -822,7 +822,7 @@ fn face(kit: &Kit, model: &Model, faces: &Faces, card: &Card, at: At) -> Node {
 /// under 72 dp wide.
 fn nameless(kit: &Kit, name: &str, width: f32) -> Node {
     let (paper, ink, edge) = (kit.colors.paper, kit.colors.ink, kit.px(1.0) as f32);
-    let ground = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
+    let ground = Painter::unknown(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let r = faces::skia_rect(bounds);
         let mut paint = Paint::default();
         paint.set_anti_alias(true).set_color(ink);
@@ -849,7 +849,7 @@ fn art(image: Image, frame: ArtFrame) -> Painter {
     // `toInt()` of each.
     let whole = |v: f32| (v as i32) as f32;
     let from = skia_safe::Rect::from_xywh(whole((left + right - side) / 2.0), whole(top), whole(side), whole(side));
-    Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| fitted(canvas, &image, from, bounds)))
+    Painter::unknown(Rc::new(move |canvas: &Canvas, bounds: Rect| fitted(canvas, &image, from, bounds)))
 }
 
 /// The part `from` of `image` in `into`, as smoothly as Compose draws it (`FilterQuality.High`).

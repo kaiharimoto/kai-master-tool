@@ -32,6 +32,7 @@ pub mod book_writer;
 pub mod chapter_past;
 pub mod engine_layout;
 pub mod glossary_symbols;
+pub mod guide_aloud;
 pub mod guide_book;
 pub mod guide_card_art;
 pub mod guide_card_index;

@@ -5,6 +5,7 @@
 use neue_core::ai::brain::brain_checks::BrainCheck;
 use neue_core::ai::brain::insight::hypotheses::Hypothesis;
 use neue_core::ai::brain::sleep::sleep::{Archived, BrainMarks, SleepRecord};
+use neue_core::ai::brain::sleep::sleep_half::Half;
 use neue_core::ai::chat::AiSession;
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_package::{CodeManifest, CodePackage};
@@ -12,6 +13,7 @@ use neue_core::ai::code::code_reading::CodeReading;
 use neue_core::ai::course::course::Course;
 use neue_core::ai::course::page_snapshot::PageSnapshot;
 use neue_core::ai::course::replay_library::Added;
+use neue_core::ai::crew::crew_awake::KeptAwake;
 use neue_core::ai::crew::crew_clearing::{EndedCrew, Looks};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_log::CrewEntry;
@@ -22,6 +24,9 @@ use neue_core::ai::eval::{self, EvalRun};
 use neue_core::ai::evidence::ledger::Proven;
 use neue_core::ai::exam::author_exam::ExamRun;
 use neue_core::ai::feedback::Tap;
+use neue_core::ai::goal::asked::AskedHere;
+use neue_core::ai::goal::manager::GoalRun;
+use neue_core::ai::goal::record::GoalBook;
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::meta::field_store::{self, FieldSnapshot};
 use neue_core::ai::playbook::playbook::Playbook;
@@ -39,6 +44,7 @@ use neue_core::ai::report::session_report::SessionReport;
 use neue_core::ai::seminar::seminar::Seminar;
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::campaign_log::CampaignEntry;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::swarm::keep::draft::Draft;
 use neue_core::ai::swarm::keep::keep_journal::JournalEntry;
 use neue_core::ai::swarm::measure::gate_ledger::GateEntry;
@@ -64,8 +70,10 @@ use neue_core::duel::mapper::mapper_files::MapperPresets;
 use neue_core::duel::mapper::puzzle::map_puzzle::{self, MapPuzzle};
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSuite};
 use neue_core::duel::mapper::train::{gate_set, train_ladder, train_loop};
+use neue_core::duel::matches::series::nights::{Nights, Switch};
 use neue_core::duel::matches::series::playbook_series_record::PlaybookSeriesRecord;
 use neue_core::duel::matches::series::series_compare::SeriesRun;
+use neue_core::duel::net::net_match::OpenTable;
 use neue_core::duel::record::duel_results::DuelResult;
 use neue_core::duel::search::ladder::ladder::{self, LadderBook};
 use neue_core::duel::search::search_version::SearchVersion;
@@ -134,6 +142,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/exams/*.sitting.json", of::<ExamRun>),
     ("ai/exams/*.json", of::<Vec<ExamRun>>),
     ("ai/proposals/*.json", of::<ProposalBook>),
+    ("ai/goals/*.json", of::<GoalBook>),
     ("ai/predictions.json", |m| parts(m, &[("predictions", of::<Vec<Prediction>>)])),
     ("ai/feedback.jsonl", of::<Tap>),
     ("ai/traces/*.jsonl", of::<RunTrace>),
@@ -141,9 +150,12 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/brain/*/items.json", of::<BrainMarks>),
     ("ai/brain/*/archive.json", of::<Vec<Archived>>),
     ("ai/brain/*/sleep/*.json", of::<SleepRecord>),
+    ("ai/brain/*/deep.json", of::<Half>),
     ("ai/brain/*/hypotheses.json", of::<Vec<Hypothesis>>),
     ("ai/brain/*/admitted.json", of::<Map<String, Admission>>),
     ("ai/brain/*/playbook-series.json", of::<PlaybookSeriesRecord>),
+    ("ai/brain/*/nights.json", of::<Nights>),
+    ("ai/brain/nights.json", of::<Switch>),
     ("ai/code/*/manifest.json", of::<CodeManifest>),
     ("ai/code/*/readings/*.json", of::<CodeReading>),
     ("ai/code/*/*.json", of::<CodePackage>),
@@ -152,20 +164,26 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/replays/library.json", of::<Vec<Added>>),
     ("ai/seminars/*/*.json", of::<Seminar>),
     ("ai/crews/*/log-*.jsonl", of::<CrewEntry>),
+    ("ai/crews/*/goal.json", of::<GoalRun>),
     ("ai/crews/*/wrote.json", of::<Vec<CrewWrite>>),
     ("ai/crewhistory/ended-*.jsonl", of::<EndedCrew>),
     ("ai/crews/clearing.json", of::<Looks>),
     ("ai/crewhistory/*/*.json", of::<CrewHistory>),
     ("ai/schedules.json", of::<Vec<Schedule>>),
     ("ai/run/confirmed.json", of::<Confirmed>),
+    ("ai/run/awake.json", of::<KeptAwake>),
+    ("ai/run/goals.json", of::<AskedHere>),
     ("ai/run/routes-seen.json", of::<Seen>),
     ("ai/swarm/*/campaign.json", of::<Campaign>),
+    ("ai/swarm/*/day-stop.json", of::<DayStop>),
     ("ai/swarm/*/log.jsonl", of::<CampaignEntry>),
     ("ai/swarm/*/journal.jsonl", of::<JournalEntry>),
     ("ai/swarm/*/gates.jsonl", of::<GateEntry>),
     ("ai/swarm/*/drafts/*.json", of::<Draft>),
+    ("ai/remote/started.json", of::<Map<String, i64>>),
     ("ai/remote/devices.json", of::<Vec<RemoteDevice>>),
     ("duel/current.json", of::<DuelRecord>),
+    ("duel/net/current.json", of::<OpenTable>),
     ("duel/replays/*.json", of::<DuelRecord>),
     ("duel/rulings.json", of::<HouseRulingBook>),
     ("duel/records/*.json", of::<DuelResult>),
@@ -211,6 +229,8 @@ pub const FILES: &[(&str, Make)] = &[
 /// the kind, the keys down to it (`*` for any of a map's, a list's items each), and what is put there, one document's after
 /// another's.
 pub const HELD: &[(&str, &[&str], &[&str])] = &[
+    ("ai/chapters/*.json", &["version"], &["0"]),
+    ("ai/goals/*.json", &["version"], &["0"]),
     ("NeuePreferences", &["ai", "connections", "id"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "active"], &[r#""c""#]),
     ("NeuePreferences", &["ai", "effort"], &[r#""low""#]),
@@ -271,6 +291,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("ai/schedules.json", &["everyMinutes"], &["60"]),
     ("ai/swarm/*/campaign.json", &["state"], &[r#""running""#]),
     ("companion/match.json", &["version"], &["1"]),
+    // A score that a match can come to.
+    (
+        "duel/net/current.json",
+        &["before"],
+        &[r#"{"bestOf":3,"wins":[1,0],"games":1,"siding":true,"sided":[true,false],"chooser":1,"first":1}"#],
+    ),
     ("effects/*.json", &["vocab"], &["1"]),
     ("world/*/apps/*/app.json", &["size", "w"], &["500.0"]),
     ("world/*/apps/*/app.json", &["size", "h"], &["400.0"]),
@@ -281,6 +307,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("world/*/desk.json", &["tabs", "tabs", "id"], &[r#""t1""#]),
     ("BoardLibrary.decode", &["keys"], &["1"]),
     ("InboxMessage.ai", &["from"], &[r#""ai:w""#]),
+    // One of several alone is sent as itself, and a sample's list has one.
+    (
+        "RemoteFeed.decode",
+        &["asks", "parts"],
+        &["[]", r#"[{"deck":"d","deckName":"D","title":"one"},{"deck":"d","deckName":"D","title":"two"}]"#],
+    ),
 ];
 
 /// The fields no document of a kind holds set, by how they begin.

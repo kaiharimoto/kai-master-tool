@@ -29,8 +29,12 @@ pub const CRASH: &str = "crash";
 pub const UPDATE: &str = "update";
 /// `NOTICE`.
 pub const NOTICE: &str = "notice";
+/// A Heavy Swarm campaign was paused, ended, rests, stands or waits for the person; its `about` names it.
+pub const CAMPAIGN: &str = "campaign";
+/// A deck's goal is over, or waits for the person's word; its `about` names it.
+pub const GOAL: &str = "goal";
 /// `APP_KINDS`: what the app's own code says.
-pub const APP_KINDS: &[&str] = &[CREW_ENDED, TASK_ENDED, QUESTION, CRASH, UPDATE, NOTICE];
+pub const APP_KINDS: &[&str] = &[CREW_ENDED, TASK_ENDED, QUESTION, CRASH, UPDATE, NOTICE, CAMPAIGN, GOAL];
 
 /// `AI_DONE`.
 pub const AI_DONE: &str = "ai_done";
@@ -419,12 +423,13 @@ impl<F: InboxFiles> OperatorInbox<F> {
 
     /// `holdTurn(conversation, turnAt, taint)`: the hold Claude's turn leaves, the moment it is accepted.
     pub fn hold_turn(&mut self, conversation: &str, turn_at: i64, taint: &[String], now: i64) -> InboxMessage {
-        self.code(AI_TURN, TURN_WORDS, conversation, turn_at, taint, now)
+        self.code(AI_TURN, TURN_WORDS, conversation, turn_at, (taint, 0), now)
     }
 
-    /// `endTurn(conversation, turnAt, words)`: the end of a turn that brought no answer, whose read lets its hold go.
-    pub fn end_turn(&mut self, conversation: &str, turn_at: i64, words: &str, now: i64) -> InboxMessage {
-        self.code(AI_TURN_END, &one_line::flat(words, WORDS), conversation, turn_at, &[], now)
+    /// `endTurn(conversation, turnAt, words)`: the end of a turn that brought no answer, whose read lets its hold go. `changes` is
+    /// what was kept in the conversation by then, which a thread that moves nothing is told by.
+    pub fn end_turn(&mut self, conversation: &str, turn_at: i64, words: &str, changes: i64, now: i64) -> InboxMessage {
+        self.code(AI_TURN_END, &one_line::flat(words, WORDS), conversation, turn_at, (&[], changes), now)
     }
 
     fn code(
@@ -433,7 +438,7 @@ impl<F: InboxFiles> OperatorInbox<F> {
         words: &str,
         conversation: &str,
         turn_at: i64,
-        taint: &[String],
+        (taint, changes): (&[String], i64),
         now: i64,
     ) -> InboxMessage {
         self.prune_ai(now);
@@ -441,6 +446,7 @@ impl<F: InboxFiles> OperatorInbox<F> {
             about: vec![format!("crew:{conversation}"), turn_key(conversation, turn_at)],
             from: format!("{AI_FROM}{conversation}/root"),
             taint: taint.to_vec(),
+            changes,
             reply_to: turn_at,
             ..InboxMessage::new(self.next(), now, kind, words)
         });

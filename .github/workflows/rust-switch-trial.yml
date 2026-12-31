@@ -137,7 +137,11 @@ jobs:
           case ${{ matrix.name }} in
             linux) rust/packaging/app/linux/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name.deb" "$ffmpeg" ;;
             macos-*) rust/packaging/app/macos/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name-${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}.dmg" "$ffmpeg" ;;
-            windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" -FFmpeg "$(cygpath -w "$ffmpeg")" ;;
+            windows)
+              pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" -FFmpeg "$(cygpath -w "$ffmpeg")"
+              # The next version's, put over it as it is after the week: only the installer is another.
+              mkdir -p "$RUNNER_TEMP/next"; next="$((${VERSION%%.*} + 1)).0.0"
+              pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$next" -Out "$(cygpath -w "$RUNNER_TEMP/next/neue-master-tool-$next.msi")" -FFmpeg "$(cygpath -w "$ffmpeg")" ;;
           esac
           ls -l "$RUNNER_TEMP/out"
 
@@ -173,7 +177,7 @@ jobs:
               docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" ubuntu:24.04 \
                 bash -c 'apt-get update -q > /dev/null && exec tools/rewrite/switch-linux.sh "$@"' switch "$kotlin" "$rust" "$RUNNER_TEMP/exchange/rust-wrote.db" "$report" || ended=$? ;;
             macos-*) tools/rewrite/switch-mac.sh "$kotlin" "$rust" "$RUNNER_TEMP/scripts/mac-scripts" "$RUNNER_TEMP/exchange/rust-wrote.db" "$report" || ended=$? ;;
-            windows) pwsh tools/rewrite/switch-windows.ps1 -Kotlin "$(cygpath -w "$kotlin")" -Rust "$(cygpath -w "$rust")" -Scripts "$(cygpath -w "$RUNNER_TEMP/scripts/windows-scripts")" -Database "$(cygpath -w "$RUNNER_TEMP/exchange/rust-wrote.db")" -Report "$(cygpath -w "$report")" || ended=$? ;;
+            windows) pwsh tools/rewrite/switch-windows.ps1 -Kotlin "$(cygpath -w "$kotlin")" -Rust "$(cygpath -w "$rust")" -Scripts "$(cygpath -w "$RUNNER_TEMP/scripts/windows-scripts")" -Database "$(cygpath -w "$RUNNER_TEMP/exchange/rust-wrote.db")" -Report "$(cygpath -w "$report")" -Next "$(cygpath -w "$(ls "$RUNNER_TEMP"/next/*.msi)")" || ended=$? ;;
           esac
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
           exit $ended

@@ -20,6 +20,7 @@ fn context(known: &dyn Fn(&str) -> Option<String>) -> Context<'_> {
         app_version: "2.0.0",
         review_deck: None,
         sided: None,
+        ruled: None,
     }
 }
 

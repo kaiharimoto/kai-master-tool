@@ -36,18 +36,45 @@ pub fn guide_deck(path: &str) -> Option<&str> {
     (held && !id.is_empty() && id == ai_memory::safe_id(id)).then_some(id)
 }
 
-/// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone.
+/// A name as it reads to every disk the app is on. Windows' and a Mac's have one file for several spellings: in capitals or not, with
+/// the long s for an s, on an older Mac with signs that are not shown, and on Windows with spaces after it.
+fn told(name: &str) -> String {
+    let name: String = kotlin::lowercase(&kotlin::uppercase(name)).chars().filter(char::is_ascii).collect();
+    name.trim_end_matches(' ').to_string()
+}
+
+/// Whether a folder of Ai's is spelt as the app spells its own, in plain small letters: no other is one of Ai's.
+fn plain(folder: &str) -> bool {
+    folder.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b' ')
+}
+
+/// Ai's folders that are a device's own, or in part: a file by the name of one would stand in its place, and the app could write nothing
+/// there.
+const AI_FOLDERS: [&str; 10] =
+    ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better", "chapters"];
+
+/// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone, however it is spelt.
 #[must_use]
 pub fn ai_private(rel: &str) -> bool {
+    let (folder, file) = rel.split_once('/').map_or((None, rel), |(folder, file)| (Some(folder), file));
+    if folder.is_some_and(|folder| !plain(folder)) || (folder.is_none() && AI_FOLDERS.contains(&&*told(file))) {
+        return true;
+    }
+    let (given, rel) = (rel, folder.map_or_else(|| told(file), |folder| format!("{}/{}", told(folder), told(file))));
     rel.starts_with("credentials.")
         || rel.starts_with("run/")
         || rel.starts_with("cache/")
         || rel.starts_with("traces/")
         || rel.starts_with("crews/")
-        || (rel.starts_with("brain/") && !brain_synced(rel))
+        || (rel.starts_with("brain/") && !brain_synced(given))
         || rel.starts_with("remote/")
         || rel.starts_with("swarm/")
+        // What a chapter of the guide was before Ai wrote over it (IMPROVEMENTS 17): the way back on the device where it was written over.
+        || rel.starts_with("chapters/")
         || rel.starts_with("sessions/seat-")
+        // Whether the person has turned *What is weak* on here (improvement 133), which Kotlin has no word for; nor may a folder stand in
+        // its place.
+        || rel.strip_prefix("better/").and_then(|file| file.split('/').next()).is_some_and(|name| told(name) == "device.json")
 }
 
 /// `InboundPath.brainSynced`: a deck brain's items and archive, which travel.
@@ -127,10 +154,16 @@ pub fn safe(path: &str) -> Option<&str> {
         return None;
     }
     let (first, rest) = path.split_once('/').map_or((path, None), |(first, rest)| (first, Some(rest)));
-    if DEVICE_FOLDERS.contains(&first) {
+    let own = &*told(first);
+    if DEVICE_FOLDERS.contains(&own) {
         return None;
     }
-    if first == "ai" && ai_private(rest.unwrap_or("")) {
+    if own == "ai" && (first != "ai" || ai_private(rest.unwrap_or(""))) {
+        return None;
+    }
+    // A show's takes have one spelling, which [`take_syncs`] knows.
+    let inside = rest.filter(|_| own == "present").and_then(|rest| rest.split('/').nth(1));
+    if inside.is_some_and(|folder| folder != "takes" && told(folder) == "takes") {
         return None;
     }
     Some(path)
@@ -150,6 +183,14 @@ pub fn restorable(path: &str) -> Option<&str> {
     }
     let rel = path.strip_prefix("ai/")?;
     (shaped(path) && swarm_backed_up(rel)).then_some(path)
+}
+
+/// Whether the file `rel`, below the duel's folder, travels: not what this device has on its table and has written down of it, nor
+/// anything in a folder by the name of one, which would stand in its place; nor what a table between two devices keeps.
+#[must_use]
+pub fn duel_syncs(rel: &str) -> bool {
+    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
+        && of_a_table(&format!("duel/{rel}")) != Some(OfTable::Seats)
 }
 
 /// `TakePaths.syncs`: whether `rel`, below Present's folder, is anything but a take.
@@ -271,11 +312,41 @@ impl Route {
     }
 }
 
+/// What of a duel between two devices a file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfTable {
+    /// In the folder of tables and the seats at them, which is this device's alone.
+    Seats,
+    /// The duel in play, one half written or a copy beside it.
+    Duel,
+}
+
+/// What of a table the file `name` of the data folder is, however a disk of any kind lets it be spelt: in capitals or not, with signs that
+/// are not shown, with spaces or full stops after it.
+#[must_use]
+pub fn of_a_table(name: &str) -> Option<OfTable> {
+    let plain = |part: &str| {
+        let part: String = kotlin::lowercase(&kotlin::uppercase(part)).chars().filter(char::is_ascii).collect();
+        part.trim_end_matches([' ', '.']).to_string()
+    };
+    let mut parts = name.split(['/', '\\']).map(plain).filter(|part| !part.is_empty());
+    let (folder, inside) = (parts.next()?, parts.next()?);
+    if folder != "duel" {
+        None
+    } else if inside == "net" {
+        Some(OfTable::Seats)
+    } else {
+        (inside.contains("current.json") && parts.next().is_none()).then_some(OfTable::Duel)
+    }
+}
+
 /// `BackupCenter.restore`'s branches, in their order (`rust/crates/neue-store/tests/backup_pins.rs` pins the Kotlin).
 #[must_use]
 pub fn route(name: &str) -> Route {
     let is_safe = safe(name).is_some();
-    if name.starts_with("deckversions/") && is_safe {
+    if of_a_table(name) == Some(OfTable::Seats) {
+        Route::None
+    } else if name.starts_with("deckversions/") && is_safe {
         Route::File
     } else if name.starts_with("decks/") {
         Route::Deck
@@ -294,5 +365,285 @@ pub fn route(name: &str) -> Route {
         Route::File
     } else {
         Route::None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `name` as a disk that has one file for several spellings could be asked for it: each letter in capitals, all of them, an s that is
+    /// long, a sign that is not shown anywhere in it, and a space after it.
+    fn spellings(name: &str) -> Vec<String> {
+        let mut out = vec![name.to_uppercase(), format!("{name} "), format!("{name}\u{200c}")];
+        for (at, letter) in name.char_indices() {
+            let (before, after) = (&name[..at], &name[at + letter.len_utf8()..]);
+            out.push(format!("{before}\u{200c}{letter}{after}"));
+            if letter.is_ascii_lowercase() {
+                out.push(format!("{before}{}{after}", letter.to_ascii_uppercase()));
+            }
+            if letter == 's' {
+                out.push(format!("{before}\u{17f}{after}"));
+            }
+        }
+        out
+    }
+
+    fn refused(path: &str) {
+        assert_eq!((safe(path), route(path)), (None, Route::None), "{path}");
+    }
+
+    #[test]
+    fn what_is_this_devices_own_is_so_however_it_is_spelt() {
+        for own in ["run", "remote", "crews", "swarm", "cache", "traces", "chapters"] {
+            refused(&format!("ai/{own}/x.json"));
+            for folder in spellings(own) {
+                refused(&format!("ai/{folder}/x.json"));
+            }
+        }
+        for folder in spellings("brain") {
+            refused(&format!("ai/{folder}/deck/admitted.json"));
+        }
+        for folder in spellings("better") {
+            refused(&format!("ai/{folder}/device.json"));
+        }
+        for name in spellings("device.json") {
+            refused(&format!("ai/better/{name}"));
+            refused(&format!("ai/better/{name}/x"));
+        }
+        refused("ai/better/device.json");
+        for own in super::AI_FOLDERS {
+            refused(&format!("ai/{own}"));
+            for name in spellings(own).into_iter().filter(|name| !name.ends_with(' ')) {
+                refused(&format!("ai/{name}"));
+            }
+        }
+        for name in spellings("credentials.").into_iter().filter(|name| !name.ends_with(' ')) {
+            refused(&format!("ai/{name}json"));
+        }
+        for name in spellings("seat-").into_iter().filter(|name| !name.ends_with(' ')) {
+            refused(&format!("ai/sessions/{name}1.json"));
+        }
+        for folder in spellings("ai") {
+            refused(&format!("{folder}/run/x.json"));
+        }
+        for folder in spellings("secrets") {
+            refused(&format!("{folder}/x.json"));
+        }
+        for name in spellings("current.json") {
+            assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
+        }
+        for name in spellings("net") {
+            assert!(!duel_syncs(&format!("{name}/seat-7.txt")), "{name}");
+        }
+        for folder in spellings("takes") {
+            refused(&format!("present/show/{folder}/t.json"));
+        }
+        assert_eq!(route("present/show/takes/t.json"), Route::None);
+    }
+
+    #[test]
+    fn what_the_app_names_itself_is_taken() {
+        for path in [
+            "ai/SOUL.md",
+            "ai/guides/My_Deck-2.book.json",
+            "ai/guide-recovery/My_Deck/1.json",
+            "ai/brain/My_Deck/items.json",
+            "ai/sessions/Seats.json",
+            "ai/skills/Opening Hands/SKILL.md",
+            "ai/better/skills/opening-hands/5-a1b2c3d4e5f6.json",
+            "ai/questions/My_Deck.json",
+            "ai/rules/My_Deck.json",
+            "ai/goals/My_Deck.json",
+            "ai/remembered/decks/My_Deck.json",
+            "duel/replays/Current one.json",
+            "present/Takes/slides.json",
+        ] {
+            assert_eq!(safe(path), Some(path));
+        }
+        assert!(duel_syncs("replays/Current one.json") && take_syncs("Takes/slides.json"));
+    }
+
+    /// Every file the app writes in Ai's folder, by the function that names it: the source it is in, the name, and whether it travels. **A new one has a
+    /// row here**, or the test after this falls.
+    fn ais_own() -> Vec<(&'static str, String, bool)> {
+        use crate::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep};
+        use crate::ai::code::{code_package, code_reading, code_tools};
+        use crate::ai::course::{course, replay_library};
+        use crate::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
+        use crate::ai::evidence::ledger;
+        use crate::ai::exam::author_exam;
+        use crate::ai::memory::ai_memory::{self, MemoryKind};
+        use crate::ai::memory::persona;
+        use crate::ai::playbook::playbook;
+        use crate::ai::predict::predictions;
+        use crate::ai::proposals::proposals;
+        use crate::ai::remote::remote_devices;
+        use crate::ai::report::{book, session_report};
+        use crate::ai::seminar::seminar;
+        use crate::ai::trace::run_trace;
+        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
+
+        const DECK: &str = "My_Deck-2";
+        let deck = Some(DECK);
+        let two = |folder: &str, name: &str| format!("{folder}/{name}");
+        let mut all = vec![
+            ("memory/ai_memory.rs", ai_memory::path(MemoryKind::User, None), true),
+            ("memory/ai_memory.rs", ai_memory::path(MemoryKind::Agent, None), true),
+            ("memory/ai_memory.rs", ai_memory::path(MemoryKind::Deck, deck), true),
+            ("memory/ai_memory.rs", ai_memory::path(MemoryKind::Web, deck), true),
+            ("memory/ai_memory.rs", ai_memory::path(MemoryKind::Guide, deck), true),
+            ("memory/persona.rs", persona::FILE.into(), true),
+            ("report/book/guide_book.rs", book::guide_book::path(DECK), true),
+            ("report/book/book_notes.rs", book::book_notes::path(DECK), true),
+            ("report/book/book_suggestions.rs", book::book_suggestions::path(DECK), true),
+            ("report/session_report.rs", session_report::path(DECK), true),
+            ("playbook/playbook.rs", playbook::path(DECK), true),
+            ("playbook/playbook.rs", deck_learning::playbook_words(DECK), true),
+            ("proposals/proposals.rs", proposals::path(DECK), true),
+            ("evidence/ledger.rs", ledger::path(DECK), true),
+            ("exam/author_exam.rs", author_exam::path(DECK), true),
+            ("exam/author_exam.rs", author_exam::sitting_path(DECK, "marsh", false), true),
+            ("eval/mod.rs", eval::path("c1"), true),
+            ("predict/predictions.rs", predictions::PATH.into(), true),
+            ("feedback/mod.rs", feedback::FILE.into(), true),
+            ("skills/skills.rs", skills::path("Opening Hands"), true),
+            ("seminar/seminar.rs", seminar::path(DECK, "s1"), true),
+            ("course/course.rs", course::course_path("marsh"), true),
+            ("course/course.rs", course::page_path("marsh", 1), true),
+            ("course/course.rs", course::notes_path("marsh", 1), true),
+            ("course/course.rs", course::snapshot_path("marsh", 1), true),
+            ("course/course.rs", course::pictures_path("marsh", 1), true),
+            ("course/course.rs", course::frames_path("marsh", 1), true),
+            ("course/course.rs", course::replay_raw_path("marsh", 1), true),
+            ("course/course.rs", course::replay_text_path("marsh", 1), true),
+            ("course/course.rs", course::replay_notes_path("marsh", 1), true),
+            ("course/replay_library.rs", replay_library::index(), true),
+            ("crew/crew_history.rs", crew_history::path("conv-1", "run-1"), true),
+            ("crew/crew_clearing.rs", two(crew_clearing::FOLDER, "conv-1/run-1.json"), true),
+            ("crew/schedules.rs", schedules::PATH.into(), true),
+            ("brain/brain_checks.rs", brain_checks::path(DECK), false),
+            ("brain/sleep/sleep.rs", sleep::archive_path(DECK), true),
+            ("brain/sleep/sleep.rs", sleep::marks_path(DECK), true),
+            ("code/code_package.rs", two(&code_package::dir(DECK), "odds.js"), true),
+            ("code/code_reading.rs", code_reading::path(DECK, "odds"), true),
+            // What is this device's alone.
+            ("brain/sleep/sleep.rs", sleep::sleeps_path(DECK), false),
+            ("brain/sleep/sleep.rs", sleep::record_path(DECK, 1), false),
+            ("brain/insight/hypotheses.rs", hypotheses::path(DECK), false),
+            ("code/code_tools.rs", code_tools::admitted_path(DECK), false),
+            ("crew/crew_log.rs", two(crew_log::FOLDER, "conv-1/log-1.jsonl"), false),
+            ("crew/crew_review.rs", crew_review::path("conv-1"), false),
+            ("crew/schedules.rs", schedules::CONFIRMED_PATH.into(), false),
+            ("crew/routes.rs", routes::SEEN_PATH.into(), false),
+            ("unsent.rs", unsent::UNSENT_PATH.into(), false),
+            ("swarm/swarm_paths.rs", swarm_paths::campaign("c1"), false),
+            ("swarm/swarm_paths.rs", swarm_paths::deck_gates(DECK), false),
+            ("swarm/swarm_paths.rs", swarm_paths::draft("c1", "d1"), false),
+            ("remote/remote_devices.rs", remote_devices::PATH.into(), false),
+            ("trace/run_trace.rs", two(run_trace::FOLDER, &run_trace::file("2026-12-31")), false),
+        ];
+        all.extend(this_apps_alone(DECK));
+        // What the page and the runs name themselves.
+        for (name, travels) in [
+            ("sessions/conv-1.json", true),
+            ("sessions/Seats.json", true),
+            ("sessions/seat-1.json", false),
+            ("images/conv-1/one.png", true),
+            ("guide-recovery/My_Deck/1.json", true),
+            ("credentials.json", false),
+            ("cache/page.txt", false),
+            ("better/device.json", false),
+            ("remote/started.json", false),
+        ] {
+            all.push(("", name.to_string(), travels));
+        }
+        all
+    }
+
+    /// Of those, what the Rust app alone writes: an older app passes it by.
+    fn this_apps_alone(deck: &str) -> Vec<(&'static str, String, bool)> {
+        use crate::ai::better::skill_versions;
+        use crate::ai::brain::sleep::sleep_half;
+        use crate::ai::crew::crew_awake;
+        use crate::ai::goal::{asked, manager, record};
+        use crate::ai::lint::rule;
+        use crate::ai::memory::ai_memory::{self, MemoryKind};
+        use crate::ai::memory::remembered;
+        use crate::ai::questions::{doing, tray};
+        use crate::ai::report::{book, night};
+        use crate::ai::swarm::day_stop;
+
+        vec![
+            ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck))), true),
+            ("questions/tray.rs", tray::path(deck), true),
+            ("lint/rule.rs", rule::path(deck), true),
+            ("goal/record.rs", record::path(deck), true),
+            ("report/night/report.rs", format!("{}/1-abc.json", night::report::dir(deck)), true),
+            ("better/skill_versions.rs", skill_versions::path("Opening Hands", "1-abc"), true),
+            // What is this device's alone.
+            ("questions/doing.rs", doing::PATH.into(), false),
+            ("goal/asked.rs", asked::PATH.into(), false),
+            ("goal/manager.rs", manager::path("conv-1"), false),
+            ("crew/crew_awake.rs", crew_awake::PATH.into(), false),
+            ("report/night/own.rs", night::own::PATH.into(), false),
+            ("report/night/own.rs", night::own::SEEN.into(), false),
+            ("report/book/chapter_past.rs", book::chapter_past::path(deck), false),
+            ("better/skill_versions.rs", skill_versions::HERE.into(), false),
+            ("better/skill_versions.rs", skill_versions::UNREAD.into(), false),
+            ("brain/sleep/sleep_half.rs", sleep_half::path(deck), false),
+            ("swarm/day_stop.rs", day_stop::path("c1"), false),
+        ]
+    }
+
+    /// None of what the app itself writes there is kept at home by mistake, nor sent by one.
+    #[test]
+    fn all_of_ais_folder_travels_but_what_is_this_devices_own() {
+        let wrong: Vec<String> = ais_own()
+            .into_iter()
+            .map(|(from, name, travels)| (from, format!("ai/{name}"), travels))
+            .filter(|(_, name, travels)| safe(name).is_some() != *travels || ai_private(&name[3..]) == *travels)
+            .map(|(from, name, travels)| format!("{name}, of {from}: travels {travels}"))
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A source of Ai's that names a file, and has no row above, is one of these: what it names is no file of Ai's folder, and why.
+    const ELSEWHERE: [(&str, &str); 5] = [
+        ("chessy/chessy_pack.rs", "pictures that come with the app"),
+        ("meta/field_store.rs", "the field's own folder"),
+        ("remote/door_throttle.rs", "an address of the desk's"),
+        ("remote/remote_mail.rs", "the letters' folder in the person's cloud"),
+        ("swarm/swarm_feed.rs", "the letters' folder too"),
+    ];
+
+    /// Whether `line` names a file or a folder to others: `pub fn path(…) -> String` and its like, or a constant of one.
+    fn names_one(line: &str) -> bool {
+        let ends = |name: &str, all: &[&str]| all.iter().any(|end| name == *end || name.ends_with(&format!("_{end}")));
+        if let Some(name) = line.strip_prefix("pub fn ").and_then(|rest| rest.split('(').next()) {
+            return ends(name, &["path", "dir", "folder"]) && line.contains("-> String");
+        }
+        let name = line.strip_prefix("pub const ").and_then(|rest| rest.split(':').next());
+        name.is_some_and(|name| ends(name, &["PATH", "DIR", "FOLDER", "FILE"])) && line.contains(": &str =")
+    }
+
+    #[test]
+    fn whatever_names_a_file_of_ais_is_held_above() {
+        let ai = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ai");
+        let (mut folders, mut found) = (vec![ai.clone()], Vec::new());
+        while let Some(folder) = folders.pop() {
+            for at in std::fs::read_dir(folder).expect("read").map(|at| at.expect("read").path()) {
+                if at.is_dir() {
+                    folders.push(at);
+                } else if std::fs::read_to_string(&at).expect("read").lines().any(names_one) {
+                    found.push(at.strip_prefix(&ai).expect("beneath").to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+        let own = ais_own();
+        let held =
+            |name: &String| own.iter().any(|(from, ..)| from == name) || ELSEWHERE.iter().any(|(from, _)| from == name);
+        let missed: Vec<&String> = found.iter().filter(|name| !held(name)).collect();
+        assert!(found.len() > 30 && missed.is_empty(), "{}: {missed:#?}", found.len());
     }
 }

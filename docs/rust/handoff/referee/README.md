@@ -1,10 +1,10 @@
 # The referee's and the players' mends, for the day after the switch
 
-Twenty-two patches, Rust alone, in order, each with the test that failed first. Until the switch nothing of them goes into a crate of the lead's line.
+Twenty-two patches, Rust alone, in order, each with the test that failed first. Until the switch nothing of them goes into a crate.
 
-**The base they need**: the lead's line at `f3272875cc` (30 December, 08:47 UTC). There all twenty-two apply clean, and `rust-work/r62-book` holds
-them as commits, the first twenty-two after its last *Begin again from the lead's line*. **Patch 1 not applying is the sign of a wrong base**: `git am
---abort`, and find what is missing. If a later one does not, the line has moved since, and the file it names says where.
+**The base they need**: `rust-work/r62-book` at `15657aa4e`, which is the lead's base of 26 December, 05:15 UTC (`c93e80b3c`), with B1076 and B1077 joined. There all
+twenty-two apply clean. **Patch 1 not applying is the sign of a wrong base**: `git am --abort`, and find what is missing. If a later one does not, the line has
+moved since, and the file it names says where.
 
 ```bash
 git am docs/rust/handoff/referee/*.patch
@@ -43,10 +43,10 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
 ## What was kept and must be written anew, in this order
 
 1. **The patches.** `cargo test -p neue-core --test match_mends --test ai_vs_ai --test field_over`.
-2. **The games of the old pairing in three lanes' inputs and in two files of Ai's tools**, or their cases would only say that nothing counts. In the repository's root:
+2. **The games of the old pairing in three lanes' inputs**, or their cases would only say that nothing counts. In the repository's root:
 
    ```python
-   import re, hashlib
+import re, hashlib
    F = 'fixtures/parity/'
    m = open(F + 'manifest.json').read()
    for l in ['ladder-book', 'match-series', 'search-ratings']:
@@ -62,11 +62,6 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
        m = m.replace(a, b)
        open(F + l + '.json', 'wb').write(new)
    open(F + 'manifest.json', 'w').write(m)
-   for l, many in [('ladder', 144), ('matches', 1)]:  # Ai's tools: what is kept there answers as before once its games count.
-       p = f'fixtures/tools/{l}.json'
-       new, n = re.subn(rb'(pairing\\*": ?)2', rb'\g<1>3', open(p, 'rb').read())
-       assert n == many, l
-       open(p, 'wb').write(new)
    ```
 
    The script also marks one kept verdict as won by today's rules: without it the planted mistake "a candidate judged again" is no longer caught.
@@ -79,15 +74,8 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
    ```
 
    Twenty-one answers are written: `duel-stores` 1, `ladder-book` 9, `match-run` 2, `search-versions` 2, `search-worlds` 2, one in each of the others but
-   `match-series` and `search-ratings`, which step 2 alone makes whole. The whole run must then say `parity: 407 lanes, 71714 cases, 0 differing` (the numbers of
+   `match-series` and `search-ratings`, which step 2 alone makes whole. The whole run must then say `parity: 407 lanes, 69308 cases, 0 differing` (the numbers of
    that base). Before steps 2 and 3 it says 69 differing, in those twelve lanes and in no other.
-   Then two pictures of a finished match, `match-over` and `match-over-phone`, whose words say since patch 11 what was typed past the rules:
-
-   ```bash
-   NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test duel_shots
-   ```
-
-   On the phone those words take three lines more and the table stands lower, whole.
 4. **The evening and the hands**: `cargo run --release -p xtask -- duel-gate --out r.txt`, read, then `duel-gate --write` (12 minutes on four threads),
    and `duel-gate --hands --write`. The evening's print here was `1981cb6951a4e245`; the hands' was `3d65c122e156b3fe`, 100 of the 1,000 tables not as kept (patches 14 and 16).
    **Both runs without `--write` end red here, and are meant to**: "the duel gate failed: … of 1000 duels are not as kept" (731 of the evening's with the first
@@ -108,7 +96,7 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
 
 2 and 3 were played through here with a `fixtures/SWITCHED` of my own, and put back.
 
-## What was seen with all of them in, on the base of 26 December
+## What was seen with all of them in, on that base
 
 **The evening, all thousand duels** (`duel-gate --rules`, 13 minutes): 0 rules of the game broken with nothing let by as known, and no link left unresolved. 32 times the
 table chose other materials for a player.
@@ -137,5 +125,4 @@ guessing the other hand helps (4 to 2, p 0.343), or that Strong does.
 - In a match a Set monster is turned up though such an unwritten card may have negated the attack (patch 22): the match's table holds no book of the written effects.
 - In a match the first answer is still taken for the other player's choice (B57), and materials are chosen again there only, not at a person's table.
 - Several Field Spells picked and Set at once are not told of B1192.
-- On `f3272875cc` each patch was tried by itself: clippy clean, its test passing with it and failing (or not building) without it, but for 19, which is tests alone. Steps 2 and 3
-  were played there too and put back. Steps 4 and 6, the evening, the hands and the ladder, are of the base of 26 December: their numbers above were not played again.
+- Each patch was tested as it was made and the whole set at the end; after they were put in their last order, and on this base, only the end was built.

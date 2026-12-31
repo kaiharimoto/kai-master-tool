@@ -480,6 +480,55 @@ fn inline_each_side_answers_from_its_own_brain_and_the_reading_is_kept() {
     assert_eq!(crew.tasks.len(), 2, "the tidying and the probes, each seen");
 }
 
+/// A Deep sleep cut off while it is asked one at a time has paid for its answers: the next one tidies nothing again and asks only what
+/// is missing, and one whose brain changed since begins anew (LATER 57).
+#[test]
+fn a_deep_sleep_cut_off_asks_only_what_is_missing() {
+    for changed in [false, true] {
+        let bed = deep_bed();
+        let (asked, stop) = (Arc::new(Mutex::new(Vec::new())), Stop::new());
+        let (seen, ends) = (asked.clone(), stop.clone());
+        bed.room.mind(move |_, request, stop| {
+            let message = request.history[0].text();
+            let said = told(&message);
+            if said.is_some() {
+                let mut seen = held(&seen);
+                seen.push(message);
+                if seen.len() == 40 && !ends.stopped() {
+                    ends.stop();
+                    assert!(stop.wait(std::time::Duration::from_secs(20)), "told to stop");
+                    return vec![answers("too late")];
+                }
+            }
+            vec![round(vec![Part::of_text(&said.unwrap_or_default())], used(100, 10, None))]
+        });
+        assert!(bed.sleep.deep(DECK, 5, &profile(), &stop).is_err());
+        assert_eq!(bed.sleep.sleeps(DECK).iter().map(|r| (r.n, r.level.as_str())).collect::<Vec<_>>(), [(1, STANDARD)]);
+        // The one it was cut off in is in the traces with what it was sent.
+        let runs = || Traces::new(bed.room.root.clone(), bed.room.time.clone()).read(9);
+        let cut = || runs().into_iter().filter(|run| run.end == "stopped").collect::<Vec<_>>();
+        // Its own thread may write it a moment later.
+        until("traced", || !cut().is_empty());
+        let cut = cut();
+        assert!(cut.len() == 1 && cut[0].rounds.len() == 1 && cut[0].usage.read() > 0, "{cut:?}");
+        assert!(
+            bed.sleep
+                .deep_estimate(DECK)
+                .ends_with("The last one was cut off: 39 of its answers are kept, and only the rest are asked.")
+        );
+        if changed {
+            let more = Play { choice: "wait".into(), ..decisions().remove(0) };
+            bed.book(DECK, decisions().into_iter().skip(1).chain([more]).collect());
+        }
+        held(&asked).clear();
+        let done = bed.sleep.deep(DECK, 5, &profile(), &Stop::new()).expect("a sleep");
+        assert_eq!(done.n, if changed { 2 } else { 1 });
+        assert!(done.asked.iter().all(|a| a.answered));
+        assert_eq!(held(&asked).len(), if changed { done.asked.len() } else { 96 - 39 });
+        assert!(!bed.sleep.deep_estimate(DECK).contains("cut off"), "read, nothing is owed");
+    }
+}
+
 /// `aBatchWaitsInTheRecordAndIsResumedByItsIdAndKeys`.
 #[test]
 fn a_batch_waits_in_the_record_and_is_resumed_by_its_id_and_keys() {
@@ -546,6 +595,55 @@ fn deeps_probes_stop_at_the_cap() {
         assert!(r.asked.iter().any(|a| a.answered), "the ones before it were");
         assert!(r.spent <= cap + 0.01, "spent {}", r.spent);
         assert!(r.batch.is_empty() && held(&made.asked).is_empty());
+    }
+}
+
+/// What it asks for of a sleep's minutes, each being over as it begins, or an hour of them left.
+fn minutes_of(bed: &Bed, over: bool) -> Arc<Mutex<Vec<i32>>> {
+    let asked: Arc<Mutex<Vec<i32>>> = Arc::default();
+    let seen = asked.clone();
+    bed.sleep.minutes_last(Box::new(move |minutes| {
+        held(&seen).push(minutes);
+        std::time::Duration::from_hours(u64::from(!over))
+    }));
+    asked
+}
+
+/// The minutes it was given and no more: past them nothing is asked of the model, and what was not reached is said.
+#[test]
+fn a_sleep_asks_nothing_past_its_minutes() {
+    for over in [false, true] {
+        for (given, held_to) in [(5, 5), (0, 1), (100_000, 24 * 60)] {
+            let (bed, deck) = (bed(), "sleep-minutes");
+            bed.book(deck, alike());
+            let asked: Arc<Mutex<u32>> = Arc::default();
+            let seen = asked.clone();
+            bed.room.mind(move |_, _, _| {
+                *held(&seen) += 1;
+                vec![answers("Nothing to propose.")]
+            });
+            let minutes = minutes_of(&bed, over);
+            let r = bed.sleep.with_ai(deck, given, &profile(), &Stop::new()).expect("a sleep");
+            assert_eq!((r.ai_shown, r.not_reached), if over { (0, 1) } else { (1, 0) });
+            assert_eq!(*held(&asked), u32::from(!over));
+            assert_eq!(*held(&minutes), [held_to]);
+        }
+    }
+}
+
+/// A Deep sleep's probes have as many again, and what they left out ten to be asked once more: past them none is asked.
+#[test]
+fn a_deep_sleep_asks_nothing_past_its_minutes() {
+    for over in [false, true] {
+        for (given, held_to) in [(5, 5), (0, 1)] {
+            let bed = deep_bed();
+            let minutes = minutes_of(&bed, over);
+            let r = bed.sleep.deep(DECK, given, &profile(), &Stop::new()).expect("a sleep");
+            assert_eq!(r.asked.len(), 96);
+            assert!(r.asked.iter().all(|a| a.answered != over));
+            let expected = if over { vec![held_to, held_to, 10] } else { vec![held_to, held_to] };
+            assert_eq!(*held(&minutes), expected);
+        }
     }
 }
 
