@@ -150,7 +150,7 @@ If the counting window is closed, or the power goes, nothing is lost. Open Neue 
 
 **The way back today:** close Neue and open `neue-master-tool-1.3.n.msi`. Your decks are there as they are now.
 
-**From today the new Neue counts two weeks.** After them it deletes the full logs of Ai's crews that ended more than 30 days ago, for good, as you decided; one line about each stays. A backup does not hold these logs. To keep them, copy the folder
+**From day 2, when it comes to stay, the new Neue counts two weeks.** After them it deletes the full logs of Ai's crews that ended more than 30 days ago, for good, as you decided; one line about each stays. A backup does not hold these logs. To keep them, copy the folder
 `crews` out of `ai` in the data folder before then: Settings › App & support › Diagnostics & performance › *Data folder* › *Open*.
 
 ## Day 2: back to the old one, and forward again
@@ -193,7 +193,7 @@ Whatever looks or works differently from before: tell Claude what it was, and at
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Ask Ai something about a deck | It answers, and knows what you told it before | If it says that it has no connection, tell Claude. Do not set it up again |
-| 2 | In the evening, open Ai's panel (Ctrl I, or its face at the top right) and press *Swarm…*. Write what it should look into, and choose *Overnight*, then *Minutes*. Take out the number that stands there (480), type `20`, and press *Start the swarm* | It works for 20 minutes without asking you anything, then stops by itself: nobody has to stay. Its report is there | Tell Claude |
+| 2 | In the evening, open Ai's panel (Ctrl I, or its face at the top right) and press *Swarm…*. Write what it should look into, and choose *Overnight*, then *Minutes*. Take out the number that stands there (480, or the one you took last), type `20`, and press *Start the swarm* | It works for 20 minutes without asking you anything, then stops by itself: nobody has to stay. Its report is there | Tell Claude |
 | 3 | Ask Claude, if you use it at your desk, to restart Neue | Neue closes, and opens again by itself | Open it yourself, and tell Claude |
 | 4 | Shut Windows down while Neue is open, and start it again | Neue opens as always, and says nothing of a crash | Tell Claude what it says |
 
@@ -253,7 +253,7 @@ If you use TalkBack, or know somebody who does: open Builder with it, and tell C
 
 **The way back today:** as on day 6.
 
-**When every line has gone well, tell Claude: "The week is done."** Stay on the new Neue. The real one, 2.0.0, is then offered to you like any update, on every device. Before you take it on the tablet and the phone, save the
+**When every line has gone well, tell Claude: "The week is done."** Stay on the new Neue. The real one, 2.0.0, is then offered to you like any update, on every device. Press *Update* yourself: Claude at your desk cannot install this one for you. Before you take it on the tablet and the phone, save the
 deck you are working on, if you turned *Auto save* off. Keep the three files and the exported backups until Claude says that they may go.
 
 If Claude gives you a newer 1.90 in the week, open its installer over the one you have, as on day 1. You are told which days to do again.

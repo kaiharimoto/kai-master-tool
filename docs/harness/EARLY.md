@@ -73,7 +73,9 @@ work counts: where a row turns out to be done, not worth it or wrong, say so in 
 
 **02:30 UTC, before all of these**: the base before kai's week is open again (DECISIONS). release-prep/installs: Claude's update in the app itself, then the person's own; release-prep/security: conversations that come by sync; r72a-decks: what is ported and never called; reviewer C reads the three.
 Yeses since: B1448 `d1f0ca6dd7` (critic A); hunt/pages up to `dc6585132b` without `7ad73a1464` and `cae2e27b07` (reviewer A); r67c up to `0f2346d7ec` (reviewer B; `fd6c4a1647` and `92f53ad327` are one commit); 126's point of rel-security's `e27eeee8c8`; LATER 27 `f9b64c85e2` with `90cd2e621c`, and the forms of B176 and LATER 60 (reviewer C).
-129 needs `162a32f618`, `86dfe2fd13` and `6689d237e4` too (the last waits for release-prep/security's yes), 133 `1d24070423` and `3ed904cf75`. The joined tree stands on rust-work/r710a-sync, its tests under way.
+129 needs `162a32f618`, `86dfe2fd13` and `6689d237e4` too (release-prep/security: yes), 133 `1d24070423` and `3ed904cf75`. 126 ends at `8464c33c72` on rust-work/r67c (reviewer B). r64b's IMPROVEMENTS 16 (reviewer B). r68a, by hash and not by the branch's tip (critic A): LATER 36 `ca7a951866` `5022beb1a8`, LATER 67 `79f8315978`, IMPROVEMENTS 4 and 21 `63b55900f9` `5ac4717c04` `08948bc362`. 127 has `aff51d213e` too (a chapter counts by its words; critic A reads it), never `7ad6fb5b5d`.
+**The questions of a night are asked together** (usability met 23 of them after one page was read, 31 December): what one swarm wrote of one deck after reading outside is one question, each thing named and opened by a press, with Yes and No for all and *One by one*. It is the person's own yes to what they were shown. r67c builds it, reviewer B reads it.
+The joined tree stands on rust-work/r710a-sync, its tests under way.
 
 ## How to begin
 
