@@ -247,7 +247,13 @@ impl Host {
                     self.question_of(app, j);
                 }
                 if name == GOAL {
-                    j.caller.within.read_outside = self.outside_here(app, j).is_some_and(|read| !read.is_empty());
+                    // What this desk does not know the whole of may have read anything.
+                    let of = j.writer().map(|by| match by {
+                        Wrote::Agent(agent) => agent.crew.clone(),
+                        Wrote::Root(crew) => crew.to_string(),
+                    });
+                    j.caller.within.read_outside = self.outside_here(app, j).is_some_and(|read| !read.is_empty())
+                        || of.is_some_and(|of| !self.crews.records(&of));
                 }
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))

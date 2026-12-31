@@ -192,7 +192,10 @@ impl Crews {
         // A stop, an error and a spent budget are over whatever its goals say.
         let goes = !ended.stopped && !ended.failed && ended.budget_left;
         if let Some(run) = self.works_on(conversation).filter(|_| goes) {
-            let outside = !self.reviews().outside().of(conversation, crew_log::ROOT).is_empty();
+            // One this device does not know the whole of may have read anything: its words are told on as an outsider's are.
+            let read = self.reviews().outside();
+            let outside =
+                !read.of(conversation, crew_log::ROOT).is_empty() || !read.unknown_of(conversation).is_empty();
             let piece = manager::piece(&session.turns, run.turns, conversation, outside, self.now());
             let count = i32::try_from(session.turns.len()).unwrap_or(i32::MAX);
             let turns = (count, manager::answers(&session.turns, run.turns));
