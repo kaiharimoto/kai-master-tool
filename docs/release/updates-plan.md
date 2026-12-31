@@ -1,0 +1,76 @@
+# The updates from 1.90.2 on, and back
+
+For the lead, by `release-prep/installs`, 31 December 2026. Three steps: kai's 1.90.2 to 2.0.0, 2.0.0 to a build of the joined tree (`rust-work/r710a-sync`, read at `3903b9609f`), and back to 1.3.9.
+How the release itself is made is [rust-release.md](rust-release.md), and the day is [its own page](../rust/start/README.md). This page says what each step does on each system, what holds it, and **what the lead starts**.
+
+## What the lead starts, in order
+
+| | When | Start | Takes | It must say |
+| --- | --- | --- | --- | --- |
+| 1 | kai has said "The week is done." | Nothing yet. A branch from **the week's commit itself** (`fc173d07f9`, or the newest 1.90's), with one commit more: `docs/releases/2.0.0.md`. **Not from the lead's line**: since that commit it has a changed walk, workflows and `must-pass.json`, and those are no documents. `passed.py` says no to it (asked at `700a83542a`) and would want all four runs again | Minutes | `python3 -I tools/release/passed.py <its id>`: yes by the runs of 31 December, since only documents changed. Then what is released is built from what kai ran |
+| 2 | kai's yes to the release | `git push origin <that id>:main` (`main` is behind it, so it goes forward), then `gh workflow run rust-release.yml --ref main -f version=2.0.0 -f commit=<that id> -f publish=true` | Some 3 h 30, the Intel Mac the longest | `neue-v2.0.0`, a pre-release with four files; `v2.0.0`, the latest, with the APK. **Its last three steps have never run** (10 to 12): both releases are drafts until all files are there and their sums agree, so a fall before 11 shows nobody anything. **Before the run or its last job is started again, its drafts are deleted**, or a second draft of the same name stands beside the first. If the desk's is out and the APK's is not: `gh release edit v2.0.0 --draft=false --latest`, and nothing else |
+| 3 | At once after it, before kai is told | `update-by-itself.yml` with `from=1.3.9` | 30 min, an hour more if GitHub counts its asks | The released 1.3.9 finds 2.0.0, installs it by its own button and by `desk_update`, and the deck and the file are there: Windows and both Macs; on Linux the package. **This is the only try of the real download by the old app.** Red, and it is ours: nobody is told, and the way back is asked for (below) |
+| 4 | The same day | The lead's line is joined to `main`'s history again, and **[after-2.0.0.patch](after-2.0.0.patch) goes in** ([why](#two-things-that-break-on-the-day-of-200)) | Minutes | `git apply --check` is good on the line and on the joined tree |
+| 5 | The joined tree has its readers' yes and its green runs | On its last commit, together: `rust.yml`, `rust-android.yml`, `rust-switch-trial.yml` with `version=2.1.0`, `rust-release.yml` with `version=2.1.0`, `rust-update-walk.yml` | A little over 4 h | The four, `passed.py`; the walk: one version over another on all five systems, with a download cut off, a broken installer, and the older one back |
+| 6 | kai has seen what is new, and says yes | As 2, with 2.1.0 | 3 h 30 | As 2 |
+| 7 | At once after it | `update-by-itself.yml` twice: `from=2.0.0`, then `from=1.3.9` | 30 min each | As 3. The walk was written for the Kotlin app's window; `from=2.0.0` is its first Rust one. If it stops at a word of the window and not at the update, that is the walk's fault: I mend it from its pictures |
+
+Each version is above all that are published on both tracks, and is spent once it is out. 2.1.0 is a proposal: the joined tree is new features, no mend. 2.0.1 is kept free for the way back.
+
+## 1.90.2 to 2.0.0 (kai's devices alone)
+
+| System | What the person does | What happens | Held by |
+| --- | --- | --- | --- |
+| Windows | *Update*, *Install* | It closes, a script waits for it, installs, opens it again | The button: `rust-update-walk.yml` (52897765245, 52941358084). The app's own installer over an earlier one of itself: the switch trial's third version (52941352842) |
+| Mac, both | The same | The app is replaced whole; the old one stands aside until the new one is there | The same walk |
+| Linux | *Download*; the system's installer | The package goes over the old one | The same walk |
+| Android | *Download*; Android asks once whether Neue may install apps | Closes, is replaced, opens | `update-on-android.py`, with the app's own APK, Android 14 and 16, phone and tablet |
+
+- **Claude at the desk cannot do this one**: it wants the running version's own release as the way back, and 1.90.n was never published. It says so, and asks for the button. From 2.0.0 on it can.
+- A backup, "Before 2.0.0 (from 1.90.2)", is made at the first start. The great copy of the folder is not made again, since no Kotlin app was there in between.
+- If it fails on the PC: `neue-master-tool-1.90.2.msi` lies in `Neue week` until kai is told to delete it.
+
+## 2.0.0 to a build of the joined tree (everybody)
+
+**The installers are the same**: no file under `rust/packaging`, no name, id or key differs. **So are the library and the settings**: the schema stays 4, and settings, webs, Prep and decks gain no field (`neue-core/src/stored` and the kept answers `stored-*` are untouched).
+What it stores anew:
+
+| New | In 2.0.0, and in the old Neue |
+| --- | --- |
+| Files of their own under `ai/`: `goals`, `rules`, `questions`, `nights`, `remembered`, `better/skills` | Neither opens them. Both carry them in a sync and a backup, as they are. A deck deleted there leaves them behind |
+| `ai/chapters/*`, `ai/better/device.json`: this device's own | **Neither knows that they are private**: see below |
+| `ai/run/*`, `ai/swarm/*/day-stop.json`, `duel/net/current.json`, `lounge/rooms/*` | On the device alone. The duel of a table that was cut off cannot be gone on with there |
+| A field more in a proposal (`beside`), a duel's record (`byHand`) and a version of the search (`pairing`) | Read past. Lost where that app saves the file again; nothing rests on it but a note on a card and a count |
+
+- **On Android there is no way back** from it either: only a higher number.
+- Devices on 2.0.0 and on it may sync with each other. A phone still on 2.0.0 does not show what a newer desk asks for a yes or no on; that waits at the desk.
+- **Its first start is quick**: from one Rust version to the next there is a backup and no copy of the folder.
+
+## Back to 1.3.9
+
+| System | From 1.90.n or 2.0.0 | From a build of the joined tree | Tried |
+| --- | --- | --- | --- |
+| Windows | Close Neue, run `neue-master-tool-1.3.9.msi` | The same | Every switch trial, there and back and there |
+| Mac, both | Drag 1.3.9 over it | The same | The same |
+| Linux | `sudo apt install --allow-downgrades ./neue-master-tool-1.3.9….deb` | The same | The same |
+| Android | **No way.** The next number only: the Kotlin app as `v2.0.1` | The same, above whatever is out | The old APK over the new is refused, and nothing is lost (emulator) |
+
+**First, always, on a device that syncs**: Device sync, *By itself*, *Off*, in the new app. Afterwards 1.3.9 offers the newest again on its bar: it is left.
+
+**For everybody**, if 2.0.0 is bad: the lead starts `release-neue.yml` and `release.yml` on `main` with 2.0.1 (26 and 8 minutes on 30 December), after `build-app.yml` and `android-smoke.yml` are green on that commit (52 minutes and 17). **So two hours from the word to the old app offered to all**, by the
+Rust app's own button. `app/` is the same on the joined tree as on the week's commit, so this holds until `after-the-switch.sh`. Then a Rust release has to be above 2.0.1.
+
+**Being tried here now**: 1.3.9's own code writes one of every store, the joined tree opens and changes each, and 1.3.9 reads them back (`kotlin-stores.sh neue-v1.3.9`). What it says is written here when it is over.
+
+## Two things that break on the day of 2.0.0
+
+1. **The switch trial would take 2.0.0 for the Kotlin app.** It installs "the newest `neue-v`", which is ours from then on, and falls; and no Rust release goes out without that trial green on its commit. So 2.0.1, 2.1.0 or a mend in a hurry would be held up.
+   `rust-android-day.yml` takes the latest APK the same way. `after-the-switch.sh` mends the first, but on the day the way back closes, thirty days later. **[after-2.0.0.patch](after-2.0.0.patch)** has both take the newest version under 2. A workflow is no document, so it goes in after
+   2.0.0 is out, not before. `after-the-switch.sh`'s own lines for it are in the same patch; with it in, both scripts of the switch run to their ends (`try-the-switch.sh`, here, on a copy).
+2. **1.3.9 and 2.0.0 would send two of the joined tree's private things to the cloud**, on a computer that was put back to them: `ai/chapters/` (a guide's chapters as they were before Ai wrote over them) and `ai/better/device.json` (one switch). They are the person's own, in the person's own cloud, and no
+   device of the new kind takes them in; no key is among them. It cannot be mended in 1.3.9, which is out. In 2.0.0 it could, but that would no longer be the commit kai ran. **I would leave it.** Cheaper, if wanted: the joined tree keeps both under `ai/run/`, which every version holds back. That is a change of two paths before it is ever released, and none afterwards.
+
+## What nobody has tried yet
+
+- The three publishing steps, and an update from GitHub's real 2.0.0: they need the release. Steps 2 and 3 above are their first time.
+- The app's own packages, Rust over Rust, on a Mac and on Linux: the walk uses the preview's. On both the app is replaced whole, and the switch trial does that with the real ones from Kotlin's.
