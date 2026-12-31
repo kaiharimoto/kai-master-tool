@@ -933,7 +933,7 @@ impl Unit for Drafts {
         Playbook { entries: stored.entries.iter().cloned().chain([own, choice]).collect(), ..stored.clone() }
     }
     fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], rests: &[Source]) -> Result<(), String> {
-        self.0.lock().expect("held").extend(rests.iter().map(|s| format!("rests on {} {}", s.tool, s.input)));
+        self.did.lock().expect("held").extend(rests.iter().map(|s| format!("rests on {} {}", s.tool, s.input)));
         let titles = changed.iter().filter_map(|id| after.entry(id)).map(|p| format!("drafted {}", p.title));
         self.did.lock().expect("held").extend(titles);
         Ok(())
@@ -1240,7 +1240,7 @@ fn a_units_draft_keeps_the_ruling_it_looked_up() {
     let other = (1..app.builder.deck.main.len()).map(of).find(|o| !o.contains(&name)).expect("another");
     let studied = app.builder.deck_id.clone().expect("a deck");
     w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let unit = Arc::new(Drafts(Mutex::default(), studied));
+    let unit = Arc::new(Drafts { deck: studied, ..Drafts::default() });
     let looked = [("rulings", name.clone()), ("rulings", other), ("card_info", name.clone())];
     let turns: Vec<ChatTurn> = looked
         .iter()
@@ -1268,7 +1268,7 @@ fn a_units_draft_keeps_the_ruling_it_looked_up() {
     let wrote =
         asked_by(&mut w, caller, "playbook_write", &serde_json::json!({ "op": "add", "entry": entry }).to_string());
     assert!(!wrote.is_error, "{}", wrote.content);
-    let told = unit.0.lock().expect("held").clone();
+    let told = unit.did.lock().expect("held").clone();
     let [rests, drafted] = told.as_slice() else { panic!("{told:?}") };
     assert!(rests.starts_with("rests on rulings") && rests.contains(&name), "{rests}");
     assert_eq!(drafted, "drafted Its timing");
