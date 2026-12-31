@@ -218,7 +218,7 @@ fn copied(from: &Path, to: &Path) -> Result<(), String> {
     }
     let mut part = to.as_os_str().to_owned();
     part.push(".part");
-    let whole = |_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|file| file.sync_all());
+    let whole = |_| std::fs::OpenOptions::new().write(true).open(&part).and_then(|file| neue_profile::settled(&file));
     let done = std::fs::copy(from, &part).and_then(whole).and_then(|()| std::fs::rename(&part, to));
     done.map_err(|why| {
         let _ = std::fs::remove_file(&part);
@@ -400,6 +400,14 @@ mod tests {
         assert!(copied(&folder.join("none.mp4"), &to).is_err());
         assert_eq!(std::fs::read(&to).expect("read").len(), 100_000, "what was there stays");
         assert_eq!(std::fs::read_dir(&folder).expect("read").count(), 2);
+        // On a drive with no full wait, as a Mac's over the network, it is copied all the same (B1599).
+        #[cfg(unix)]
+        {
+            std::fs::write(&to, "older").expect("written");
+            // ENOTTY, which has one number on every system.
+            assert_eq!(neue_profile::refusing(25, || copied(&from, &to)), Ok(()));
+            assert_eq!(std::fs::read(&to).expect("read").len(), 100_000);
+        }
         std::fs::remove_dir_all(&folder).expect("cleared");
     }
 
