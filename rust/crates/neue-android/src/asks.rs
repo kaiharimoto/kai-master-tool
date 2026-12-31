@@ -106,6 +106,8 @@ pub mod what {
     pub const HUSHED: i32 = 40;
     /// A video in the player the person chooses: where it is.
     pub const PLAY: i32 = 41;
+    /// Not asked: a picture another app beside this one let go of over the page, read as the clipboard's is.
+    pub const DROPPED: i32 = 42;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -127,7 +129,7 @@ pub mod outcome {
 /// What the file `ask` brings is for.
 pub fn opens(ask: i32) -> Opens {
     match ask {
-        what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO => Opens::Picture,
+        what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO | what::DROPPED => Opens::Picture,
         what::BACKUP => Opens::Backup,
         what::TALK => Opens::Talk,
         what::ART => Opens::Art,
@@ -354,6 +356,10 @@ impl Asks {
     /// A file the person chose, or the picture on the clipboard, to whoever its kind is for.
     fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
         say(ASK, &format!("{}: {}, {} bytes", source(from), given(&name, "a file"), bytes.len()));
+        if from == what::DROPPED {
+            brought::dropped(&mut host.app, &name, &bytes);
+            return;
+        }
         self.or_words = false;
         if from == what::PASTE {
             brought::picture(&mut host.app, true, &name, &bytes);
@@ -372,6 +378,9 @@ impl Asks {
             // Refused, now or for good, when Android asks no more: Photo would do nothing at all (B791).
             what::PHOTO if ended == outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
             what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
+            what::DROPPED if ended == outcome::NOT_FOUND => {
+                "No picture could be read from what was dropped.".to_string()
+            }
             what::DATA_FOLDER if ended == outcome::FAILED => {
                 "No Files app on this device would show the data folder.".to_string()
             }
@@ -490,6 +499,7 @@ impl Asks {
                     from @ (what::PICTURE
                     | what::PASTE
                     | what::PHOTO
+                    | what::DROPPED
                     | what::BACKUP
                     | what::TALK
                     | what::ART
@@ -708,6 +718,7 @@ fn source(what: i32) -> &'static str {
         what::PICTURE => "a card's picture",
         what::PASTE => "the clipboard's picture",
         what::PHOTO => "a photo",
+        what::DROPPED => "a dropped picture",
         what::CHOOSE_FOLDER => "folder",
         what::COPY => "copy",
         what::BACKUP => "backup",
