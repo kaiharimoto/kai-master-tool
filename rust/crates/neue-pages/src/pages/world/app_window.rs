@@ -34,6 +34,8 @@ use crate::world::AppHost;
 pub(super) const PAGE: usize = 50;
 /// How many cards a picker offers.
 const FOUND: usize = 6;
+/// How many of a column's longest words are measured.
+const LONGEST: usize = 12;
 /// How many addresses stand under an app's words.
 const LINKS: usize = 8;
 /// What the box a widget of an app is in is called: this, its window's key, a bar and its id.
@@ -618,12 +620,17 @@ impl Screen<'_> {
         let Ui::Table { columns, rows, card_columns, .. } = table else { return false };
         let kit = self.view.kit;
         let share = width / i32::try_from(columns.len().max(1)).unwrap_or(1) - self.px(16.0);
-        let widest = |words: &str, role| words.split(' ').map(|one| kit.width_of(one, role)).max().unwrap_or(0);
+        let wide = |word: &str, role| kit.width_of(word, role);
         (0..columns.len()).any(|c| {
             let art = if i32::try_from(c).is_ok_and(|c| card_columns.contains(&c)) { self.px(28.0) } else { 0 };
-            let cells = rows.iter().take(PAGE).filter_map(|row| row.get(c));
-            widest(&columns[c], Role::Label) > share
-                || cells.into_iter().any(|cell| widest(cell, Role::Text) + art > share)
+            // Of every row, so that a page turned has the form of the one before it; the longest few alone are measured, for a table may
+            // have two thousand rows.
+            let mut words: Vec<&str> =
+                rows.iter().filter_map(|row| row.get(c)).flat_map(|cell| cell.split(' ')).collect();
+            words.sort_unstable_by_key(|word| (std::cmp::Reverse(word.chars().count()), *word));
+            words.dedup();
+            columns[c].split(' ').any(|word| wide(word, Role::Label) > share)
+                || words.iter().take(LONGEST).any(|word| wide(word, Role::Text) + art > share)
         })
     }
 

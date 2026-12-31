@@ -118,7 +118,9 @@ impl View<'_> {
         };
         // With large letters a third of the phone was too little for the last and its figure, and more than the first needs.
         let wide = |said: &str| if self.kit.large() { self.kit.width_of(said, Role::TextMedium) as f32 } else { 1.0 };
-        let switches = if elsewhere(self.worlds).is_some() { "Notices" } else { "Switch 1" };
+        let windows = format!("Switch {}", desk.desk.windows.len());
+        let switches = if elsewhere(self.worlds).is_some() { "Notices" } else { &windows };
+        let notices = format!("Notices {}", desk.notices.unread());
         let cell = |name: &str, caption: &str, share: f32, said: Vec<Node>| {
             let press = Press::new(format!("{DOCK}{name}")).caption(caption);
             let press = if name == "switch" { press.told(open.as_str()) } else { press };
@@ -129,7 +131,7 @@ impl View<'_> {
         let cells = vec![
             cell("apps", "Apps", wide("Apps"), vec![words("Apps", desk.launcher_open)]),
             cell("switch", "Switch", wide(switches), switch),
-            cell("status", last, wide("Notices 1"), says),
+            cell("status", last, wide(&notices), says),
         ];
         Node::row(0, Bias::START, cells).outside(vec![
             Modifier::Named(format!("{}world:dock", crate::shell::SWIPE)),
