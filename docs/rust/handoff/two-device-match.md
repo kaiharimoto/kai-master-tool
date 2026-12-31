@@ -1,4 +1,6 @@
-# A match between two devices (B176): the design, before any code
+# A match between two devices (B176): the design
+
+Built on `hunt/duel` (31 December 2026), in Rust alone. Where the build left the design, it says so here.
 
 For after the switch, on a branch of its own. Two friends on one Wi-Fi finish a game today and have to leave, open a table and type
 a code again; nobody can side, and nothing is counted. A stranger took 26 presses to the second game.
@@ -16,7 +18,7 @@ can be taken back until both are. The friend's deck is known only by what they p
 
 **If one leaves between games.** The other is told, the score stands on the table, and the games played stay counted in each one's Prep, and the
 host's records of them with them. Nobody wins a match by it and nothing is written of the match itself. A line that only dropped is no
-leaving: the guest comes back by its token, the score with the first update, and sides again if it was not ready yet. If the host's app
+leaving: the guest comes back by its token, the score with the first update, and sides again if it was not ready yet; a guest that was ready stays so, and is dealt to as it is back. If the host's app
 closes, the table and its score are gone, as today.
 
 **The rules are there.** `lounge_match.rs` holds the score, who chooses, when both have sided, and whether a sided deck is the one
@@ -24,7 +26,7 @@ brought, card for card. The Lounge has used it since its rooms played matches, a
 it reads the result from the duel on the table at the moment it takes the first *ready*, so a last move can be taken back until then
 (and a *ready* taken back with it). Once the next game is dealt, *Undo* never goes back past it.
 
-**The messages.** Two new, and two fields, each with a default. `PROTO` does not rise, or an app of before could not sit down.
+**The messages.** Two new, and a few fields, each with a default. `PROTO` does not rise, or an app of before could not sit down.
 
 | | From | Holds |
 | --- | --- | --- |
@@ -32,6 +34,7 @@ it reads the result from the duel on the table at the moment it takes the first 
 | `Hello.side` | guest | the Side Deck it brings, which the host holds the sided deck to |
 | `played` (new) | either | the name of the deck it played, when its player says so at the end |
 | `Update.match` | host | the score as `MatchScore`, for the line by the names; none before the first game ends |
+| `Update.game`, `Intent.game`, `TakeBack.game` | host, guest | which of the games dealt at this table it is, from 1: what was on its way as the next was dealt is refused, since a card's number and the log's length mean another thing there |
 
 The host answers a deck that is not the one brought with the `refused` there is today. What a friend sided is never sent to anybody:
 the host's app has to hold it, as it holds their hand today, and shows neither.
@@ -45,7 +48,8 @@ the host's app has to hold it, as it holds their hand today, and shows neither.
 **What Prep counts.** Each device logs its own games to its own Prep, as a duel at one screen is logged now, with *Undo* and under the same
 switch. `TestGame` has all of it already: the game's number in the match, who went first, the deck and its print, a source that is people.
 The guest has no log of the duel, only its table, which says how it ended; it leaves the opening hand out. The host's record of each
-game stays as today. Whom it was against: a deck of the event's field where the names match, else the friend's own name, and never a
+game is kept once another match begins or the table is left, and not as it ends: an end can still be taken back, and until the match is over the
+record holds a deck that is still to be played. Whom it was against: a deck of the event's field where the names match, else the friend's own name, and never a
 guess. A deck's name comes from the other device only when its player presses *Say what you played* at the end.
 
 **The way back.** No stored document gains a field, and no file is new. (One in `duel/` would sync to every device.) A match lives as long as the
