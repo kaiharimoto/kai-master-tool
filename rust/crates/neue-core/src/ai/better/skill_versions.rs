@@ -160,7 +160,7 @@ pub enum Standing {
     Alone,
     /// It stands in place of the app's, which has not changed since.
     Same,
-    /// Nobody has written down yet which text of the app's it stands in place of.
+    /// It stands in place of the app's, and nobody has written down where it came from.
     Unknown,
     /// Another device wrote it, and it stands in place of the app's: nobody has looked at that here.
     Elsewhere,
@@ -332,15 +332,15 @@ impl History {
         if self.is_here(id) { version.over } else { String::new() }
     }
 
-    /// What is there now, `text`, written down where nobody has: with the app's own of that name as it is today, `app`, for which of the
-    /// app's it was made from can no longer be known.
+    /// What is there now, `text`, written down where nobody has, with the app's own of that name as it is today, `app`. Which of the app's it
+    /// was made from can no longer be known, nor who put it there: it may have come by a sync with no version beside it, and says so
+    /// ([`Standing::Unknown`]) until the person leaves it as it is.
     #[must_use]
     pub fn found(&self, text: &str, app: Option<&str>, at: i64) -> History {
         if self.in_force(text).is_some() {
             return self.clone();
         }
-        let (how, over) = (FOUND.to_string(), app.map(print).unwrap_or_default());
-        let version = Version { at, how, text: Some(text.to_string()), over, ..Version::default() };
+        let version = Version { at, how: FOUND.to_string(), text: Some(text.to_string()), ..Version::default() };
         self.with(version).shipped(app, at)
     }
 
@@ -445,6 +445,9 @@ impl History {
         };
         if held.over == print(app) {
             return Standing::Same;
+        }
+        if held.how == FOUND {
+            return Standing::Unknown;
         }
         let versions = self.versions();
         let shipped = |over: &str| {

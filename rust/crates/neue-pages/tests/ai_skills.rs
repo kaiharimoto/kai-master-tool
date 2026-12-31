@@ -284,6 +284,26 @@ fn a_version_from_elsewhere_is_said_to_be_and_is_seen_first() {
     assert!(w.says("You went back to an earlier text"), "{:?}", w.said());
 }
 
+/// A skill in the app's place with nothing beside it that says where it came from, as a sync or an older app leaves one, says so until the
+/// person leaves it as it is.
+#[test]
+fn a_skill_nobody_wrote_down_says_that_it_stands_in_the_apps_place() {
+    const WHENCE: &str =
+        "This stands in the place of the app's own skill of this name, and where it came from was not written down.";
+    let own = built_in_skills::all().into_iter().next().expect("the app has skills");
+    let path = format!("skills/{}/SKILL.md", own.name);
+    let mut w = window();
+    put(&w, &path, "Their way.\n");
+    opens(&mut w, &path);
+    assert!(w.says(WHENCE), "{:?}", w.said());
+    press(&mut w, "ai:versions:both");
+    assert!(w.says("The app's own"), "{:?}", w.said());
+    press(&mut w, "ai:memory:read");
+    press(&mut w, "ai:versions:stays");
+    assert!(!w.says(WHENCE), "{:?}", w.said());
+    assert_eq!(get(&w, &path).as_deref(), Some("Their way.\n"));
+}
+
 /// Nothing is the person's alone.
 struct NoLaw;
 

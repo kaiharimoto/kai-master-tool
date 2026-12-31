@@ -171,6 +171,9 @@ impl Versions {
             Standing::Moved { .. } => {
                 "The app's own skill of this name has other words than the one this took the place of. A release may have changed it."
             }
+            Standing::Unknown => {
+                "This stands in the place of the app's own skill of this name, and where it came from was not written down."
+            }
             Standing::Elsewhere => {
                 "This came from another device, and stands in the place of the app's own skill of this name."
             }

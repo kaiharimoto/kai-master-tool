@@ -178,10 +178,18 @@ fn nothing_is_said_of_a_skill_that_stands_in_place_of_none() {
     assert_eq!(of.standing(Some("theirs"), Some(OLD_APP)), Standing::Unknown);
     // The app gets one of that name later: Ai's stands in its place without having seen it.
     assert_eq!(of.standing(Some("mine"), Some(NEW_APP)), Standing::Moved { was: None });
-    // One found in place of the app's is held to the app's of that day.
+    // One found in place of the app's says so, whichever the app's is, until the person has left it as it is.
     let of = History::default().found("mine", Some(OLD_APP), 10);
-    assert_eq!(of.standing(Some("mine"), Some(OLD_APP)), Standing::Same);
-    assert_eq!(of.standing(Some("mine"), Some(NEW_APP)), Standing::Moved { was: Some(OLD_APP.into()) });
+    for app in [OLD_APP, NEW_APP] {
+        assert_eq!(of.standing(Some("mine"), Some(app)), Standing::Unknown);
+    }
+    assert_eq!(of.standing(Some("mine"), None), Standing::Alone);
+    let kept = of.kept("mine", Some(OLD_APP), &person(20));
+    assert_eq!(kept.standing(Some("mine"), Some(OLD_APP)), Standing::Same);
+    assert_eq!(kept.standing(Some("mine"), Some(NEW_APP)), Standing::Moved { was: Some(OLD_APP.into()) });
+    // Written over by Ai, nobody has looked at the app's for it.
+    let next = of.changed(Some("mine"), Some(OLD_APP), &wrote(20, "next"));
+    assert_eq!(next.standing(Some("next"), Some(OLD_APP)), Standing::Moved { was: None });
     assert_eq!(of.standing(Some(NEW_APP), Some(NEW_APP)), Standing::Same, "word for word the app's");
 }
 
