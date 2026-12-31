@@ -97,7 +97,6 @@ fn a_match_ends(switch: Switch, unheard: Duration) -> String {
         &mut room.host.app,
         room.root.clone(),
         neue_store::secrets::Secrets::new(room.root.clone(), None),
-        true,
     );
     let app = &mut room.host.app;
     app.builder.renew_pool(CardIndex::build(cards()));

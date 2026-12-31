@@ -125,10 +125,10 @@ impl Reading {
                     .to_string(),
             );
         }
-        out.push(format!("The owner's pick: {}", self.kai_words()));
+        out.push(format!("kai's pick: {}", self.kai_words()));
         if self.reads_a + self.reads_b > 0 {
             out.push(format!(
-                "Reads better, the owner's word: A {}, B {}, sign test p {}.",
+                "Reads better, kai's word: A {}, B {}, sign test p {}.",
                 self.reads_a,
                 self.reads_b,
                 fmt(mcnemar(self.reads_a, self.reads_b))

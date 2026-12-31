@@ -24,12 +24,13 @@ brought, card for card. The Lounge has used it since its rooms played matches, a
 it reads the result from the duel on the table at the moment it takes the first *ready*, so a last move can be taken back until then
 (and a *ready* taken back with it). Once the next game is dealt, *Undo* never goes back past it.
 
-**The messages.** Two new, and two fields, each with a default. `PROTO` does not rise, or an app of before could not sit down.
+**The messages.** Two new, and three fields, each with a default. `PROTO` does not rise, or an app of before could not sit down.
 
 | | From | Holds |
 | --- | --- | --- |
 | `next` (new) | guest | ready, with the deck for the next game: `main`, `extra`, `side`; `first`, from the one who chooses; or no longer ready |
 | `Hello.side` | guest | the Side Deck it brings, which the host holds the sided deck to |
+| `Welcome.matches` | host | that this host plays matches: without it a guest offers none |
 | `played` (new) | either | the name of the deck it played, when its player says so at the end |
 | `Update.match` | host | the score as `MatchScore`, for the line by the names; none before the first game ends |
 

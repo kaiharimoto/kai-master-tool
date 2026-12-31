@@ -267,8 +267,7 @@ impl<'h> DeckRead<'h> {
         static REACH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^reach\s*\((.*)\)$", true));
         let w = kotlin::trim(word);
         let each = |inner: &str| -> Result<Vec<String>, String> {
-            let is = |w: &str| group_named(&self.groups, w).is_some() || self.canonical(w).is_some();
-            let all = goals::listed(inner, &is).iter().map(|x| self.members(x)).collect::<Result<Vec<_>, _>>()?;
+            let all = split_list(inner).iter().map(|x| self.members(x)).collect::<Result<Vec<_>, _>>()?;
             Ok(distinct(all.into_iter().flatten()))
         };
         if let Some(inner) = any_of(w) {

@@ -186,16 +186,6 @@ fn joined(rows: &[usize]) -> String {
     rows.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
 }
 
-/// The one departure from Kotlin's answers of this lane (LATER 66): Kotlin has no name for the full stop and writes `PERIOD`, and we write
-/// the sign on the key. Ours for that key is given back as Kotlin's, and only where it is that sign: anything else falls, as for every key.
-fn as_kotlin_names_it(key: &str, ours: String) -> String {
-    match (key, ours.strip_suffix('.')) {
-        ("period", Some(before)) => format!("{before}PERIOD"),
-        ("period", None) => format!("{ours}, which is not the full stop"),
-        _ => ours,
-    }
-}
-
 /// `desk-shortcuts`: the table, its enums and sets, `live`, `resolve`, `resolveShortcut`, `chordFor` and `kbd`.
 pub fn desk_shortcuts(input: &Value) -> Value {
     match text(input, "op") {
@@ -285,7 +275,7 @@ pub fn desk_shortcuts(input: &Value) -> Value {
                 (0..8u8)
                     .map(|m| {
                         let chord = KeyChord { key, ctrl: m & 1 != 0, shift: m & 2 != 0, alt: m & 4 != 0 };
-                        as_kotlin_names_it(key, desk_shortcuts::kbd(&chord, mac))
+                        desk_shortcuts::kbd(&chord, mac)
                     })
                     .collect()
             };

@@ -159,7 +159,7 @@ mod tests {
         "present/remote/talk.json",
     ];
 
-    const KEYS: [&str; 18] = [
+    const KEYS: [&str; 17] = [
         "secrets/credentials.bin",
         "secrets/anything/else.txt",
         "cli-run/one/mcp.json",
@@ -170,7 +170,6 @@ mod tests {
         "ai/remote/phones.json",
         "lounge/members.json",
         "lounge/credentials.old",
-        "lounge/rooms/r1-made-up.room",
         "backups/old/site.pem",
         "backups/upload.JKS",
         "Secrets/copy.txt",

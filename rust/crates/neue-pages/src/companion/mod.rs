@@ -48,15 +48,6 @@ pub const SCROLL: &str = "s:";
 /// How long the search waits for the typing to stop (`delay(120)`), in milliseconds.
 pub const SEARCH_WAIT: i64 = 120;
 
-/// The match's round clock as Prep's day shows it beside the round, once it was begun.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RoundLeft {
-    /// The seconds left, below zero once the round is over.
-    pub seconds: i64,
-    /// Whether it runs, and is not paused.
-    pub running: bool,
-}
-
 /// Which of the companion's pages is on show (`CompanionPage`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {

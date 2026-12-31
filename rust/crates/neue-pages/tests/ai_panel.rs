@@ -230,31 +230,6 @@ fn asking_first_is_answered_by_its_own_presses_alone() {
     assert_eq!(made.0.borrow().answers[1], (7, Answer::Confirmed(true)));
 }
 
-/// A model nothing is heard of for a minute is said, with Stop there, and no more once it says something; a tool at work is no silence
-/// (LATER 41).
-#[test]
-fn a_model_that_says_nothing_is_said_after_a_minute() {
-    const NOTHING: &str = "nothing heard from the model for";
-    let (mut w, made) = open(DESK);
-    send(&mut w, "Go");
-    w.hands.wait(58_000);
-    assert!(!w.mentions(NOTHING));
-    w.hands.wait(3_000);
-    assert!(w.mentions(&format!("{NOTHING} 1 minute")) && w.has("ai:stop"), "{:?}", w.said());
-    w.hands.wait(60_000);
-    assert!(w.mentions(&format!("{NOTHING} 2 minutes")));
-    tell(&mut w, &made, [Told::Event(AgentEvent::Reasoning("Lanterns".into()))]);
-    assert!(!w.mentions(NOTHING));
-    let call = r#"{"id":"c1","name":"hand_odds","input":{}}"#;
-    let call = AgentEvent::ToolRunning(neue_core::kotlinx::constant::<ToolUse>(call));
-    tell(&mut w, &made, [Told::Event(call)]);
-    w.hands.wait(600_000);
-    assert!(!w.mentions(NOTHING), "a tool is at work");
-    tell(&mut w, &made, [Told::Event(AgentEvent::ToolDone(ToolResult::new("c1", "hand_odds", "2")))]);
-    w.hands.wait(61_000);
-    assert!(w.mentions(NOTHING));
-}
-
 #[test]
 fn a_question_is_answered_by_a_choice_several_or_in_words() {
     let (mut w, made) = open(DESK);

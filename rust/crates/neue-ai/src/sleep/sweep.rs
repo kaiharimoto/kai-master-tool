@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::awake::{Limit, of_minutes};
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::blind_work;
@@ -156,7 +157,8 @@ impl Sleep {
         let sight = self.sight(&light.deck).ok_or(UNREAD)?;
         let read = |v: &_| sight.read(v);
         let (view, _) = read(&sight.view);
-        let limit = self.limit(terms.minutes.clamp(1, MAX_MINUTES));
+        // Its minutes, of those this computer is awake (B1224).
+        let limit = Limit::begin(of_minutes(terms.minutes.clamp(1, MAX_MINUTES)));
         // A part the profile leaves out is neither shown nor counted as not reached.
         let clusters = if terms.profile.merges { sleep_brief::clusters(&view) } else { Vec::new() };
         let labels = if terms.profile.distils { sleep_brief::labels(&view) } else { Vec::new() };

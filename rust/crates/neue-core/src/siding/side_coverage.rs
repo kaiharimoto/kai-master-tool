@@ -104,8 +104,6 @@ pub struct SideCoverage {
     pub equal_weights: bool,
     /// The Side Deck's cards.
     pub side_size: usize,
-    /// The opponents a second plan is kept against, which counts nowhere: whoever has the deck's plans says so.
-    pub second: Vec<String>,
 }
 
 /// Shares added up by card and turn.
@@ -211,20 +209,7 @@ pub fn of(deck: &Deck, opponents: &[Opponent], is_extra: impl Fn(CardId) -> Opti
         illegal,
         equal_weights: equal && !opponents.is_empty(),
         side_size: deck.side.len(),
-        second: Vec::new(),
     }
-}
-
-/// That a second plan is kept against these, and which one counts.
-#[must_use]
-pub fn second_words(opponents: &[String]) -> Option<String> {
-    let plans = if opponents.len() == 1 { "A second plan is" } else { "Second plans are" };
-    (!opponents.is_empty()).then(|| {
-        format!(
-            "{plans} kept against {}, and not counted: every page sides by the one made last.",
-            opponents.join(", ")
-        )
-    })
 }
 
 /// `SideCoverage.pct`.
@@ -335,9 +320,6 @@ impl SideCoverage {
         } else {
             let plans = self.illegal.iter().map(|p| format!("{}, {}: {}", p.opponent, p.turn.words(), p.words));
             out.push(format!("Plans that do not leave a legal deck: {}.", plans.collect::<Vec<_>>().join("; ")));
-        }
-        if let Some(second) = second_words(&self.second) {
-            out.push(format!("{second} get_siding shows both. Tell the person, who can remove one on Siding."));
         }
         out.join("\n")
     }

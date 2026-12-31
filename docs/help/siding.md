@@ -29,8 +29,9 @@ For the desktop, and [on a phone](#on-a-phone).
 
 ## Good to know
 
+- **The deck under your finger may move.** The first card you take out or bring in pushes the pictures of the deck down a little. Look again before you click the next one.
 - **Going to an event?** If you opened your deck on **Format**, the other decks there are in this list already. An opponent you add here stays on this page: it does not
   join the event. Add it on [Format](event.md) if it should count there.
-- **Another deck of yours:** press the name beside **Siding as** and choose it. Each deck has its own plans, and the copy on Format is a deck of its own.
+- **Another deck of yours:** open it first, and come back. Each deck has its own plans, and the copy on Format is a deck of its own.
 - Your deck must be as you registered it before the next match. Neue says so on **Prep**, **The day**.
 - You may not read notes during a match, this plan included. Once you have an event, **Drills** on the Prep page helps you learn it.

@@ -7,17 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::window::Window;
-use neue_core::ai::brain::brain_checks;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, ToolResult, ToolUse};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
 use neue_core::ai::course::replay_library;
-use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
-use neue_core::ai::evidence::ledger;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
-use neue_core::ai::questions::tray::{self, Question, State};
-use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
@@ -267,94 +262,6 @@ fn an_entry_is_written_read_changed_and_taken_out() {
     assert!(!gone.is_error && book(&w).entries.is_empty(), "{}", gone.content);
 }
 
-/// What the advisor disputes goes in nowhere on Ai's own word (IMPROVEMENTS 13): not in the playbook, the guide's notes nor its book.
-#[test]
-fn a_disputed_claim_is_written_nowhere_until_a_tool_was_run_on_it() {
-    let mut w = learning("Write it down.");
-    let claim = "The Lantern comes back from the graveyard every turn.";
-    let turns = |tool: &str, input: &str, content: &str| {
-        let Ok(Element::Object(input)) = parse(input) else { panic!("an object") };
-        let call = ToolUse { id: tool.into(), name: tool.into(), input, extra: None, extra_from: String::new() };
-        let result = ToolResult::new(tool, tool, content);
-        [
-            ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 2),
-            ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 2),
-        ]
-    };
-    let says = |w: &mut Window, more: [ChatTurn; 2]| {
-        w.hands.app.with(|host: &mut Host, _| host.talk.session.as_mut().expect("one").turns.extend(more));
-    };
-    says(&mut w, turns("consult", "{}", &format!("It does not.\nDisputed: {claim}")));
-    let writes = [
-        ("playbook_write", format!(r#"{{"op":"add","entry":{{{CARD},"why":"{claim}"}}}}"#)),
-        ("memory", format!(r#"{{"action":"add","scope":"guide","text":"{claim}"}}"#)),
-        (
-            "reader_guide",
-            format!(
-                r#"{{"action":"write_chapter","id":"plan","chapter":{{"title":"The plan","sections":[{{"title":"One","blocks":[{{"kind":"text","md":"{claim}"}}]}}]}}}}"#
-            ),
-        ),
-    ];
-    for (tool, input) in &writes {
-        let said = asked(&mut w, tool, input);
-        assert!(said.is_error && said.content.contains("the advisor you asked disputes"), "{tool}: {}", said.content);
-    }
-    says(
-        &mut w,
-        turns("card_info", r#"{"cards":["Made-up Lantern"]}"#, "Made-up Lantern: once per turn, from the graveyard."),
-    );
-    for (tool, input) in &writes {
-        let said = asked(&mut w, tool, input);
-        assert!(!said.content.contains("disputes"), "{tool}: {}", said.content);
-        assert!(*tool == "reader_guide" || !said.is_error, "{tool}: {}", said.content);
-    }
-}
-
-/// The rate the app measured of a line counts in that line's entry as it does in the guide, on the deck it was measured on (IMPROVEMENTS 5).
-#[test]
-fn a_rate_the_app_measured_may_be_written() {
-    let mut w = learning("Look at the line.");
-    let app = &w.hands.app;
-    let (id, cards) = (app.builder.deck_id.clone().expect("a deck"), &app.builder.cards);
-    let by_id = |id: CardId| cards.by_id(id);
-    let print = ledger::fingerprint(&app.builder.deck, Some(&by_id));
-    let step =
-        |card: &str| playbook::Step { card: card.into(), action: "Normal Summon".into(), result: "It stands.".into() };
-    let line = |id: &str| Play {
-        needs: vec!["Made-up Lantern".into()],
-        steps: ["Made-up Lantern", "Made-up Heron"].map(step).into(),
-        end_board: "Made-up Lantern on the field".into(),
-        body: "The Lantern first, then what it finds.".into(),
-        ..Play::new(id, Kind::Line, "Lead with it")
-    };
-    let kept = Playbook { entries: vec![line("line-1"), line("line-2")], ..Playbook::new(&id) };
-    put(&w, &format!("ai/{}", playbook::path(&id)), &playbook::write(&kept).expect("written"));
-    let write = |id: &str| {
-        format!(
-            r#"{{"op":"update","id":"{id}","entry":{{"why":"Followed, it gets there in 61.4% of hands.","source":"Ai's own study"}}}}"#
-        )
-    };
-    let measured = |w: &Window, deck: &str| {
-        let one = format!(
-            r#"[{{"item":"p:line-1","kind":"line","print":"x","deck":"{deck}","state":"checked","why":"","at":5,"followed":614,"decided":1000}}]"#
-        );
-        put(w, &format!("ai/{}", brain_checks::path(&id)), &one);
-    };
-    measured(&w, "another");
-    let refused = asked(&mut w, "playbook_write", &write("line-1"));
-    assert!(refused.is_error && refused.content.contains("61.4%"), "{}", refused.content);
-    measured(&w, &print);
-    let refused = asked(&mut w, "playbook_write", &write("line-2"));
-    assert!(refused.is_error && refused.content.contains("61.4%"), "another line's rate: {}", refused.content);
-    let kept = asked(&mut w, "playbook_write", &write("line-1"));
-    assert!(!kept.is_error, "{}", kept.content);
-    // Worked on in a conversation that computed nothing.
-    measured(&w, "another");
-    let more = r#"{"op":"update","id":"line-1","entry":{"weak_to":["Nothing we have seen."]}}"#;
-    let kept = asked(&mut w, "playbook_write", more);
-    assert!(!kept.is_error, "{}", kept.content);
-}
-
 #[test]
 fn what_a_write_leaves_out_is_said_and_nothing_is_written() {
     let mut w = learning("Look at it.");
@@ -562,8 +469,8 @@ fn a_study_keeps_to_its_own_deck_and_a_unit_with_no_campaign_writes_nothing() {
     assert_eq!(said.content, "This Heavy Swarm unit's campaign is not running here: nothing is written.");
 }
 
-/// Crews whose every agent claimed the open deck's playbook, and what each who asks read outside the app.
-struct Claimed(String, Vec<String>);
+/// Crews whose every agent claimed the open deck's playbook.
+struct Claimed(String);
 
 impl Crews for Claimed {
     fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
@@ -608,14 +515,14 @@ impl Crews for Claimed {
         Ok(())
     }
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
-        self.1.clone()
+        Vec::new()
     }
 }
 
 fn claimed(said: &str) -> Window {
     let mut w = learning(said);
     let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
-    w.hands.app.with(|host: &mut Host, _| host.crews = Box::new(Claimed(deck, Vec::new())));
+    w.hands.app.with(|host: &mut Host, _| host.crews = Box::new(Claimed(deck)));
     w
 }
 
@@ -1006,50 +913,28 @@ fn notes_are_taken_added_to_and_held_to_their_sections_by_the_step_whose_they_ar
 
 /// A Heavy Swarm unit's draft, as a list of what it was handed.
 #[derive(Debug, Default)]
-struct Drafts {
-    did: Mutex<Vec<String>>,
-    deck: String,
-    /// The chapter of the guide it writes, and what it teaches.
-    chapter: Option<(String, Vec<String>)>,
-    book: Mutex<Option<GuideBook>>,
-}
+struct Drafts(Mutex<Vec<String>>, String);
 
 impl Unit for Drafts {
     fn deck(&self) -> &str {
-        &self.deck
+        &self.1
     }
     fn overlay(&self, stored: &Playbook) -> Playbook {
         let own = Play::new("principle-90", Kind::Principle, "Its own draft");
-        let choice = Play::new("decision-91", Kind::Decision, "Its own choice");
-        Playbook { entries: stored.entries.iter().cloned().chain([own, choice]).collect(), ..stored.clone() }
+        Playbook { entries: stored.entries.iter().cloned().chain([own]).collect(), ..stored.clone() }
     }
-    fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], rests: &[Source]) -> Result<(), String> {
-        self.did.lock().expect("held").extend(rests.iter().map(|s| format!("rests on {} {}", s.tool, s.input)));
+    fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], _: &[Source]) -> Result<(), String> {
         let titles = changed.iter().filter_map(|id| after.entry(id)).map(|p| format!("drafted {}", p.title));
-        self.did.lock().expect("held").extend(titles);
+        self.0.lock().expect("held").extend(titles);
         Ok(())
     }
     fn ran(&self, p: &Play, verdict: &str, _: &str, _: Option<Check>, _: i64) -> Result<(), String> {
-        self.did.lock().expect("held").push(format!("ran {} {verdict}", p.id));
-        Ok(())
-    }
-    fn chapter(&self) -> Option<(String, Vec<String>)> {
-        self.chapter.clone()
-    }
-    fn guide(&self, stored: &GuideBook) -> GuideBook {
-        self.book.lock().expect("held").clone().unwrap_or_else(|| stored.clone())
-    }
-    fn chaptered(&self, _: &GuideBook, after: &GuideBook, _: &[Source]) -> Result<(), String> {
-        *self.book.lock().expect("held") = Some(after.clone());
-        Ok(())
-    }
-    fn measured(&self, p: &Play, held: bool, verdict: &str, _: &str, _: i64) -> Result<(), String> {
-        self.did.lock().expect("held").push(format!("measured {} {verdict} {held}", p.id));
+        self.0.lock().expect("held").push(format!("ran {} {verdict}", p.id));
         Ok(())
     }
     fn saw(&self, ids: &[String], stored: &Playbook) {
         let kept = ids.iter().filter(|id| stored.entry(id).is_some()).map(|id| format!("saw {id}"));
-        self.did.lock().expect("held").extend(kept);
+        self.0.lock().expect("held").extend(kept);
     }
 }
 
@@ -1060,7 +945,7 @@ fn at_work(unit: &Arc<Drafts>) -> impl FnOnce() -> Caller + Send + 'static {
         let agent = Agent {
             crew: "swarm-1".into(),
             task: "t1".into(),
-            role: if unit.chapter.is_some() { agent_role::chapter_writer() } else { agent_role::worker() },
+            role: neue_core::ai::crew::agent_role::named(Some("worker")).expect("a role"),
             mode: chat::MODE_CHAT.into(),
             connection: None,
             turns: Vec::new(),
@@ -1081,7 +966,7 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
         Playbook { entries: vec![Play::new("principle-1", Kind::Principle, "Kept")], next: 2, ..Playbook::new(&deck) };
     let before = playbook::write(&kept).expect("written");
     put(&w, &format!("ai/playbooks/{deck}.json"), &before);
-    let unit = Arc::new(Drafts { deck: deck.clone(), ..Drafts::default() });
+    let unit = Arc::new(Drafts(Mutex::default(), deck.clone()));
     w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
     let mut ask = |tool: &str, input: &str| asked_by(&mut w, at_work(&unit), tool, input);
     let found = ask("playbook_search", "{}");
@@ -1094,6 +979,7 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     let wrote = ask("playbook_write", &one("principle", "Hold the lantern"));
     assert!(!wrote.is_error && wrote.content.contains("A draft for the advisor's Keep"), "{}", wrote.content);
     for (tool, input, why) in [
+        ("playbook_write", one("decision", "Hold or play"), "cannot run its check yet"),
         ("playbook_write", r#"{"op":"remove","id":"principle-1"}"#.to_string(), "left to the person and Sleep"),
         ("playbook_read", r#"{"deck_id":"another","ids":["principle-1"]}"#.to_string(), " alone."),
     ] {
@@ -1102,67 +988,12 @@ fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
     }
     let ran = ask("playbook_check", r#"{"ids":["principle-90","line-7"]}"#);
     assert!(!ran.is_error && ran.content.contains("No entry line-7."), "{}", ran.content);
-    // A decision is drafted, and measured where a line is followed: with no moment of the person's to judge it at, it does not hold.
-    let wrote = ask("playbook_write", &one("decision", "Hold or play"));
-    assert!(!wrote.is_error && wrote.content.contains("one no run stands behind is refused"), "{}", wrote.content);
-    let both = ask("playbook_check", r#"{"ids":["principle-90","decision-91"]}"#);
-    assert!(both.is_error && both.content.contains("a call takes one or the other"), "{}", both.content);
-    let measured = ask("playbook_check", r#"{"ids":["Decision-91"]}"#);
-    assert_eq!(measured.summary, "Measured 1 drafted entry: 0 held", "{}", measured.content);
     assert_eq!(
-        *unit.did.lock().expect("held"),
-        [
-            "saw principle-1",
-            "drafted Hold the lantern",
-            "ran principle-90 unread",
-            "drafted Hold or play",
-            "measured decision-91 uncheckable false"
-        ]
+        *unit.0.lock().expect("held"),
+        ["saw principle-1", "drafted Hold the lantern", "ran principle-90 unread"]
     );
     let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
     assert_eq!(String::from_utf8(now).expect("text"), before, "the playbook is as it was");
-}
-
-/// A unit that writes a chapter drafts it with the guide's own tool, which holds its numbers and its cards as it does anybody's; it reads
-/// its own chapter back, writes no other and no playbook, and the guide on the disk stays as it was. A unit of the playbook's writes
-/// no guide.
-#[test]
-fn a_unit_writes_its_chapter_as_a_draft_and_nothing_else_of_the_guide() {
-    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
-    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
-    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
-    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let taught = Play { body: "It opens 41 % of hands.".into(), ..Play::new("line-1", Kind::Line, "The opening") };
-    let kept = Playbook { entries: vec![taught], next: 2, ..Playbook::new(&deck) };
-    put(&w, &format!("ai/playbooks/{deck}.json"), &playbook::write(&kept).expect("written"));
-    let chapter = Some(("the-lines".to_string(), vec!["line-1".to_string()]));
-    let unit = Arc::new(Drafts { deck: deck.clone(), chapter, ..Drafts::default() });
-    let writes = |id: &str, text: &str| {
-        let blocks = serde_json::json!([{ "type": "text", "text": text }]);
-        let sections = serde_json::json!([{ "title": "How to open", "blocks": blocks }]);
-        let chapter = serde_json::json!({ "id": id, "title": "The lines", "sections": sections });
-        serde_json::json!({ "action": "write_chapter", "chapter": chapter }).to_string()
-    };
-    let good =
-        "Open with the starter you hold, which comes in 41 % of hands. Then search the card that carries the line on.";
-    let mut ask = |unit: &Arc<Drafts>, tool: &str, input: &str| asked_by(&mut w, at_work(unit), tool, input);
-    let wrong = ask(&unit, "reader_guide", &writes("the-lines", &good.replace("41", "63")));
-    assert!(wrong.is_error && wrong.content.contains("nothing computed"), "{}", wrong.content);
-    let wrote = ask(&unit, "reader_guide", &writes("the-lines", good));
-    assert!(!wrote.is_error && wrote.content.contains("A draft for the advisor's Keep"), "{}", wrote.content);
-    let back = ask(&unit, "reader_guide", r#"{"action":"read_chapter","id":"the-lines"}"#);
-    assert!(back.content.contains("Then search the card"), "{}", back.content);
-    for action in ["set_front", "remove_chapter", "set_outline", "read_home"] {
-        let said = ask(&unit, "reader_guide", &format!(r#"{{"action":"{action}","id":"the-lines"}}"#));
-        assert!(said.is_error && said.content.contains("writes its own chapter"), "{action}: {}", said.content);
-    }
-    let said = ask(&unit, "playbook_write", r#"{"op":"add","entries":[{"kind":"principle","title":"One"}]}"#);
-    assert!(said.is_error && said.content.contains("not one of a worker's tools"), "{}", said.content);
-    let studies = Arc::new(Drafts { deck: deck.clone(), ..Drafts::default() });
-    let said = ask(&studies, "reader_guide", &writes("the-lines", good));
-    assert!(said.is_error && said.content.contains("not one of a worker's tools"), "{}", said.content);
-    let root = w.hands.app.folder.clone().expect("a folder");
-    assert!(root.read(&format!("ai/guides/{deck}.book.json")).is_err(), "nothing is in the guide before a Keep");
 }
 
 /// What a unit's gates would refuse of a matchup it is told as it writes, while it can still mend it, and nothing of the call is
@@ -1174,7 +1005,7 @@ fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
     let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
     let known = w.hands.app.builder.cards.cards().first().expect("a card").name.clone();
     w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let unit = Arc::new(Drafts { deck: deck.clone(), ..Drafts::default() });
+    let unit = Arc::new(Drafts(Mutex::default(), deck.clone()));
     let entry = |body: &str, card: &str, from: &str| {
         let mut entry = serde_json::json!({
             "kind": "matchup", "title": "Against the made-up foe", "against": "The made-up foe", "sources": [from],
@@ -1197,10 +1028,10 @@ fn a_unit_is_told_what_is_wrong_with_a_matchup_as_it_writes() {
         assert!(said.is_error && said.content.contains(why), "{}", said.content);
         assert!(said.content.starts_with("Not written, nothing of this call"), "{}", said.content);
     }
-    assert!(unit.did.lock().expect("held").is_empty(), "nothing was drafted");
+    assert!(unit.0.lock().expect("held").is_empty(), "nothing was drafted");
     let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", &entry("", &known, list));
     assert!(!wrote.is_error, "{}", wrote.content);
-    assert_eq!(*unit.did.lock().expect("held"), ["drafted Against the made-up foe"]);
+    assert_eq!(*unit.0.lock().expect("held"), ["drafted Against the made-up foe"]);
     let chat = asked_by(&mut w, Caller::default, "playbook_write", &nobody);
     assert!(!chat.is_error && chat.content.contains("No Such Lantern"), "{}", chat.content);
 }
@@ -1258,7 +1089,7 @@ fn a_unit_means_its_own_deck_with_another_open() {
     let open = w.hands.app.builder.deck_id.clone().expect("another deck");
     assert_ne!(open, studied);
     w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let unit = Arc::new(Drafts { deck: studied.clone(), ..Drafts::default() });
+    let unit = Arc::new(Drafts(Mutex::default(), studied.clone()));
     for input in ["{}", r#"{"deck_id":"open"}"#] {
         let read = asked_by(&mut w, at_work(&unit), "get_deck", input);
         assert!(!read.is_error && read.content.contains(&studied) && !read.content.contains(&open), "{}", read.content);
@@ -1266,7 +1097,7 @@ fn a_unit_means_its_own_deck_with_another_open() {
     let entry = r#"{"op":"add","entry":{"kind":"principle","title":"Hold the lantern","body":"Hold it for their starter, and never for their second monster.","sources":["Ai's own study"]}}"#;
     let wrote = asked_by(&mut w, at_work(&unit), "playbook_write", entry);
     assert!(!wrote.is_error, "{}", wrote.content);
-    assert_eq!(*unit.did.lock().expect("held"), ["drafted Hold the lantern"]);
+    assert_eq!(*unit.0.lock().expect("held"), ["drafted Hold the lantern"]);
 }
 
 /// A line proven on its deck keeps its proof while the app has not read its cards, for no line can be followed without them.
@@ -1318,226 +1149,4 @@ fn before_the_cards_are_read_a_brains_records_stay() {
     assert_eq!(String::from_utf8(now).expect("text"), had);
     let why = "The app is still reading its cards, so nothing can be checked by them: try again in a moment.";
     assert_eq!((said.content.as_str(), said.is_error), (why, true));
-}
-
-/// A ruling the unit looked up on the entry's card is kept with its draft, for the rules that ask for one, and no other look-up is.
-#[test]
-fn a_units_draft_keeps_the_ruling_it_looked_up() {
-    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
-    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
-    let app = &w.hands.app;
-    let of = |n: usize| app.builder.cards.by_id(app.builder.deck.main[n]).expect("a card").name.clone();
-    let name = of(0);
-    let other = (1..app.builder.deck.main.len()).map(of).find(|o| !o.contains(&name)).expect("another");
-    let studied = app.builder.deck_id.clone().expect("a deck");
-    w.hands.app.update_settings(|s| s.ai.heavy_swarm = true);
-    let unit = Arc::new(Drafts { deck: studied, ..Drafts::default() });
-    let looked = [("rulings", name.clone()), ("rulings", other), ("card_info", name.clone())];
-    let turns: Vec<ChatTurn> = looked
-        .iter()
-        .enumerate()
-        .flat_map(|(n, (tool, card))| {
-            let input = parse(&serde_json::json!({ "card": card }).to_string()).expect("JSON");
-            let Element::Object(input) = input else { panic!("an object") };
-            let id = format!("t{n}");
-            let call = ToolUse { id: id.clone(), name: (*tool).into(), input, extra: None, extra_from: String::new() };
-            let said = format!(
-                "{}\u{201c}{card}\u{201d}, each with its section (TCG or OCG) and source:\nIt is so.",
-                neue_core::ai::lint::claim::YUGIPEDIA
-            );
-            let said = ToolResult::new(&id, tool, &said);
-            [
-                ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 1),
-                ChatTurn::new(Role::User, vec![Part::ToolResult(said)], 2),
-            ]
-        })
-        .collect();
-    let work = at_work(&unit);
-    let caller = move || {
-        let mut caller = work();
-        caller.agent.as_mut().expect("an agent").turns = turns;
-        caller
-    };
-    let body = "Hold it for their starter, and never for their second monster.";
-    let entry = serde_json::json!({ "kind": "card", "title": "Its timing", "body": body, "cards": [name], "sources": ["Ai's own study"] });
-    let wrote =
-        asked_by(&mut w, caller, "playbook_write", &serde_json::json!({ "op": "add", "entry": entry }).to_string());
-    assert!(!wrote.is_error, "{}", wrote.content);
-    let told = unit.did.lock().expect("held").clone();
-    let [rests, drafted] = told.as_slice() else { panic!("{told:?}") };
-    assert!(rests.starts_with("rests on rulings") && rests.contains(&name), "{rests}");
-    assert_eq!(drafted, "drafted Its timing");
-}
-
-// ---- what the person taught, in Ai's words (LATER 69) -------------------------------------------------------------------
-
-const ACCOUNT: &str = r#"{"op":"add","entry":{"kind":"principle","title":"Hold one Lantern","body":"One Lantern stays in the hand.","confidence":"stated","source":"the person, 2026-12-31"}}"#;
-
-/// What the entry titled so is known by, and how sure it is.
-fn known(w: &Window, title: &str) -> (String, &'static str) {
-    let book = book(w);
-    let p = book.entries.iter().find(|p| p.title == title).expect("the entry");
-    (p.sources[0].ref_.clone(), p.confidence.word())
-}
-
-/// How the questions of the deck stand.
-fn questions(w: &Window) -> Vec<State> {
-    let id = w.hands.app.builder.deck_id.clone().expect("a deck");
-    let root = w.hands.app.folder.clone().expect("a folder");
-    let bytes = root.read(&format!("ai/{}", tray::path(&id))).unwrap_or_default();
-    tray::read(std::str::from_utf8(&bytes).expect("text"))
-        .map_or_else(Vec::new, |t| t.all().map(Question::state).collect())
-}
-
-fn press(w: &mut Window, what: &str) {
-    let name = w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with(what));
-    w.click(&name.unwrap_or_else(|| panic!("no {what}: {:?}", w.said())));
-}
-
-#[test]
-fn an_account_of_the_person_is_theirs_once_they_say_so() {
-    let mut w = learning("You should never let go of both of them at once.");
-    let said = asked(&mut w, "playbook_write", ACCOUNT);
-    assert!(
-        said.content.contains("is kept as your account of them") && said.content.contains("They are asked"),
-        "{}",
-        said.content
-    );
-    let account = known(&w, "Hold one Lantern");
-    assert!(account.0.starts_with("Ai's account of the person") && account.1 == "inferred", "{account:?}");
-    assert_eq!(questions(&w), [State::Open]);
-    w.hands.app.update_settings(|s| {
-        s.ai.enabled = true;
-        s.ai.panel_open = true;
-        s.ai.connections =
-            vec![neue_core::kotlinx::constant(r#"{"id":"c1","provider":"ollama","label":"Lamp","model":"paper"}"#)];
-    });
-    w.settled();
-    w.click("ai:tray");
-    for words in ["You told Ai this:", "Hold one Lantern", "One Lantern stays in the hand."] {
-        assert!(w.mentions(words), "{words}: {:?}", w.said());
-    }
-    press(&mut w, "tray:yes:");
-    assert_eq!(known(&w, "Hold one Lantern"), ("the person, 2026-12-31".into(), "stated"));
-    press(&mut w, "tray:back:");
-    assert_eq!((known(&w, "Hold one Lantern"), questions(&w)), (account.clone(), vec![State::Open]));
-    press(&mut w, "tray:no:");
-    assert_eq!((known(&w, "Hold one Lantern"), questions(&w)), (account, vec![State::No]));
-    // What was answered of the same words is not asked again.
-    let id = book(&w).entries[0].id.clone();
-    let same = format!(r#"{{"op":"update","id":"{id}","entry":{{"body":"One Lantern stays in the hand."}}}}"#);
-    let said = asked(&mut w, "playbook_write", &same);
-    assert!(!said.is_error && !said.content.contains("They are asked"), "{}", said.content);
-    assert_eq!(questions(&w), [State::No]);
-}
-
-/// Their yes was to the words they were shown: others are Ai's account of them again, until they say yes to those.
-#[test]
-fn a_yes_counts_for_no_words_but_those_read_out() {
-    let mut w = learning("You should never let go of both of them at once.");
-    w.hands.app.update_settings(|s| {
-        s.ai.enabled = true;
-        s.ai.panel_open = true;
-        s.ai.connections =
-            vec![neue_core::kotlinx::constant(r#"{"id":"c1","provider":"ollama","label":"Lamp","model":"paper"}"#)];
-    });
-    asked(&mut w, "playbook_write", ACCOUNT);
-    w.settled();
-    w.click("ai:tray");
-    press(&mut w, "tray:yes:");
-    let theirs = ("the person, 2026-12-31".to_string(), "stated");
-    assert_eq!(known(&w, "Hold one Lantern"), theirs);
-    let id = book(&w).entries[0].id.clone();
-    let update = |body: &str| format!(r#"{{"op":"update","id":"{id}","entry":{{"body":"{body}"}}}}"#);
-    // The same words again are theirs still, and so are words they wrote themselves.
-    asked(&mut w, "playbook_write", &update("One Lantern stays in the hand."));
-    assert_eq!(known(&w, "Hold one Lantern"), theirs);
-    asked(&mut w, "playbook_write", &update("Never let go of both of them."));
-    assert_eq!(known(&w, "Hold one Lantern"), theirs);
-    // However its id is typed.
-    let odd = update("Both Lanterns go at once.").replace(&id, &format!(" {} ", id.to_uppercase()));
-    let said = asked(&mut w, "playbook_write", &odd);
-    assert!(said.content.contains("They are asked"), "{}", said.content);
-    let account = ("Ai's account of the person, 2026-12-31".to_string(), "inferred");
-    assert_eq!((known(&w, "Hold one Lantern"), questions(&w)), (account.clone(), vec![State::Yes, State::Open]));
-    // Folded into another entry, its yes makes nothing theirs either.
-    let mut other = Playbook::clone(&book(&w));
-    other.entries[0] = Play {
-        body: "One Lantern stays in the hand.".into(),
-        confidence: playbook::Confidence::Stated,
-        sources: vec![playbook::Source { ref_: theirs.0.clone(), note: String::new() }],
-        ..other.entries[0].clone()
-    };
-    other.entries.push(Play { body: "Both go at once.".into(), ..Play::new("principle-9", Kind::Principle, "Let go") });
-    put(&w, &format!("ai/{}", playbook::path(&other.deck_id)), &playbook::write(&other).expect("written"));
-    let said = asked(
-        &mut w,
-        "playbook_write",
-        &format!(r#"{{"op":"merge","keep":"principle-9","fold":["{}"]}}"#, id.to_uppercase()),
-    );
-    assert!(!said.is_error, "{}", said.content);
-    assert_eq!(known(&w, "Let go").0, account.0, "{:?}", book(&w).entries);
-}
-
-/// Nobody wants a list of their own words read back.
-#[test]
-fn three_are_asked_of_one_write_at_most() {
-    let mut w = learning("You should never let go of both of them at once.");
-    let one =
-        |n: &str| ACCOUNT.replace("Hold one Lantern", n).replace(r#"{"op":"add","entry":"#, "").replacen("}}", "}", 1);
-    let all = ["The first way", "Another road", "A third plan", "Something else"].map(one).join(",");
-    let said = asked(&mut w, "playbook_write", &format!(r#"{{"op":"add","entries":[{all}]}}"#));
-    assert!(!said.is_error, "{}", said.content);
-    assert_eq!((book(&w).entries.len(), questions(&w).len()), (4, 3), "{}", said.content);
-}
-
-/// A yes to words that have changed since could only be a yes to others.
-#[test]
-fn a_question_goes_with_the_words_it_was_asked_of() {
-    let mut w = learning("You should never let go of both of them at once.");
-    asked(&mut w, "playbook_write", ACCOUNT);
-    let id = book(&w).entries[0].id.clone();
-    let other = format!(r#"{{"op":"update","id":"{id}","entry":{{"body":"Two of them stay in the hand."}}}}"#);
-    asked(&mut w, "playbook_write", &other);
-    assert_eq!(questions(&w), [State::Dropped, State::Open]);
-    let said = asked(&mut w, "playbook_write", &format!(r#"{{"op":"remove","id":"{id}"}}"#));
-    assert!(!said.is_error, "{}", said.content);
-    assert_eq!(questions(&w), [State::Dropped, State::Dropped]);
-}
-
-#[test]
-fn nobody_is_asked_of_what_they_wrote_nor_while_they_are_away() {
-    // Their own words need no yes.
-    let mut w = learning("One Lantern stays in the hand.");
-    let said = asked(&mut w, "playbook_write", ACCOUNT);
-    assert!(
-        !said.content.contains("They are asked") && known(&w, "Hold one Lantern").1 == "stated",
-        "{}",
-        said.content
-    );
-    assert!(questions(&w).is_empty());
-    // A turn that is not theirs: a schedule's.
-    let mut w = learning("You should never let go of both of them at once.");
-    w.hands.app.with(|host: &mut Host, _| {
-        let turns = &mut host.talk.session.as_mut().expect("open").turns;
-        turns.push(ChatTurn { by: "app:schedule".into(), ..ChatTurn::user("Go on", None, 2, Vec::new()) });
-    });
-    let said = asked(&mut w, "playbook_write", ACCOUNT);
-    assert!(
-        said.content.contains("is kept as your account of them") && !said.content.contains("They are asked"),
-        "{}",
-        said.content
-    );
-    assert!(questions(&w).is_empty());
-    // After reading outside the app.
-    let mut w = learning("You should never let go of both of them at once.");
-    w.hands.app.with(|host: &mut Host, _| host.crews = Box::new(Claimed("none".into(), vec!["web_fetch".into()])));
-    let said = asked(&mut w, "playbook_write", ACCOUNT);
-    assert!(!said.content.contains("They are asked"), "{}", said.content);
-    assert!(questions(&w).is_empty());
-    // An agent's account of what it was told is not of what the person said to anybody.
-    let mut w = claimed("You should never let go of both of them at once.");
-    let said = asked_by(&mut w, an_agent("Hold on to them."), "playbook_write", ACCOUNT);
-    assert!(!said.is_error && !said.content.contains("They are asked"), "{}", said.content);
-    assert_eq!((book(&w).entries.len(), questions(&w)), (1, Vec::new()));
 }

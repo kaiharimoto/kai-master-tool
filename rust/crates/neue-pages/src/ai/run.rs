@@ -156,11 +156,6 @@ pub enum Told {
 
 /// Ai at work: one run at a time. Dropped, it stops.
 pub trait Run {
-    /// Another of its kind, that may work beside this one; none where there is but one.
-    fn another(&self) -> Option<Box<dyn Run>> {
-        None
-    }
-
     /// Begins one.
     ///
     /// # Errors

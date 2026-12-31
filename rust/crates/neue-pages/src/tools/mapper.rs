@@ -440,10 +440,10 @@ fn variant(app: &App, i: &Object, a: &GoldfishDeck, kit: &GoldfishKit) -> Result
         let deck = GoldfishDeck {
             id: Some(s.entry.id.clone()),
             fingerprint: super::decks::print(&app.builder.cards, d),
-            name: s.entry.named(),
+            name: s.entry.name.clone(),
             ..GoldfishDeck::new(codes(&d.main), codes(&d.extra))
         };
-        return Ok((deck, format!("against {}", s.entry.named())));
+        return Ok((deck, format!("against {}", s.entry.name)));
     }
     let named = |o: &Object, key: &str| {
         tool_spec::string(o, key).map(|word| known(app, word).map(|c| kit.canonical(c))).transpose()

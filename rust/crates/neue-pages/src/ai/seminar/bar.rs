@@ -70,8 +70,6 @@ pub(crate) fn draw(kit: &Kit, app: &App) -> Option<Node> {
         let paused = own.paused();
         let voice = if own.trouble.is_some() {
             kit.words("Without your voice", true, false)
-        } else if own.hears_nothing() {
-            kit.words("The microphone hears nothing", true, false)
         } else {
             kit.label("Seminar", true)
         };

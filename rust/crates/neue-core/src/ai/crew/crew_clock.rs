@@ -138,12 +138,6 @@ pub fn closes(e: &CrewEntry) -> bool {
         || (e.kind == crew_log::ENDED && e.state.as_deref() == Some(crew_log::STOPPED))
 }
 
-/// When a log that was left last gave a sign of life. The last in its order and not the latest: a clock that was set back is so
-/// never read as time worked.
-pub(super) fn last_alive(entries: &[CrewEntry]) -> Option<i64> {
-    entries.iter().rev().find(|e| !closes(e) && e.kind != crew_log::RESUMED).map(|e| e.at)
-}
-
 fn union(mut spans: Vec<Span>) -> Vec<Span> {
     spans.sort_by_key(|(from, _)| *from);
     let mut out: Vec<Span> = Vec::new();

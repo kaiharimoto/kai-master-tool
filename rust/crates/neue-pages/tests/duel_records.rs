@@ -167,7 +167,7 @@ fn games(t: &mut Table) -> Vec<neue_core::stored::generated::TestGame> {
 fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_out() {
     let mut t = known();
     concede(&mut t, 1);
-    assert_eq!(t.note(), "Logged to Prep: a win for Paper Comet against Tin Harbour");
+    assert_eq!(t.note(), "Logged to Prep: a win against Tin Harbour");
     let logged = games(&mut t);
     let [game] = logged.as_slice() else { panic!("one game: {logged:?}") };
     assert_eq!((game.opponent.as_str(), game.deck_id.as_deref(), game.result.as_str()), ("b", Some("a"), "W"));
@@ -192,11 +192,7 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     let mut t = known();
     t.duels(|d, app| d.swap(app));
     concede(&mut t, 1);
-    assert_eq!(
-        t.note(),
-        "Logged to Prep: a loss for Tin Harbour against Paper Comet",
-        "from the chair the person sits in"
-    );
+    assert_eq!(t.note(), "Logged to Prep: a loss against Paper Comet", "from the chair the person sits in");
     t.click("shell:note");
     assert!(games(&mut t).is_empty());
     // Nor does it come back when the app opens on that duel again (B140).

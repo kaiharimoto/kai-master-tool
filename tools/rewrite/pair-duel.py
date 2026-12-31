@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """The two apps at one table for two: one hosts, the other joins by its pair code, each in a program of its own.
 
-    tools/rewrite/pair-duel.py [--kotlin DIR] --rust DIR [--host kotlin|rust|both] [--duels N] [--seed N] [--out DIR]
+    tools/rewrite/pair-duel.py --kotlin DIR --rust DIR [--host kotlin|rust|both] [--duels N] [--seed N] [--out DIR]
 
 `--kotlin` is a tree whose `app/` is Kotlin's side, today's or an older release's (`git worktree add <dir> neue-v1.3.6`);
 `PairActorTest.kt` is put into it, so not the tree you work in. `--rust` is the checkout whose `rust/` is the other side. Each side
 is a test that does as it is told over a socket (`PairActorTest`, `duel_pair.rs`). Between the two stands this script, as a wire:
 it hands the guest the host's own code with the wire's port in it, reads every message on its way, cuts the line, and puts in
-messages neither app knows. Without `--kotlin` both ends are the Rust app.
-
-After every game comes the next where both apps know of a match: a match of three first, then after most of the random duels. An app
-of before is dealt the next game by a host that knows of it, and offers none as the host.
+messages neither app knows.
 
 After every step it holds that both show one table and one log, that each side reads the other's messages and would write them
 back the same, and that nothing sent to the guest names a card the guest may not see, or the duel's seed.
@@ -33,11 +30,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ACTOR = "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/duel/PairActorTest.kt"
 PATIENCE = float(os.environ.get("PAIR_PATIENCE", "15"))
 KNOWN = {
-    "guest": {"hello", "intent", "takeback", "windows", "bye", "look", "next", "played"},
-    "host": {"welcome", "update", "refused", "rejected", "bye", "played"},
+    "guest": {"hello", "intent", "takeback", "windows", "bye", "look"},
+    "host": {"welcome", "update", "refused", "rejected"},
 }
-# All that a guest may be told of a match: numbers and yes or no, never a card.
-SCORE = {"bestOf", "games", "wins", "siding", "chooser", "sided", "first"}
 
 
 class Fault(Exception):
@@ -172,18 +167,14 @@ def start(args, out):
     control = socket.create_server(("127.0.0.1", 0))
     env = dict(os.environ, NEUE_PAIR=str(control.getsockname()[1]))
     env.pop("ANDROID_HOME", None), env.pop("ANDROID_SDK_ROOT", None)
-    def rust(log):
-        return subprocess.Popen(["cargo", "test", "-q", "-p", "neue-pages", "--test", "duel_pair", "--", "--nocapture"],
-                                cwd=os.path.join(args.rust, "rust"), env=env, stdout=open(f"{out}/{log}.log", "w"),
-                                stderr=subprocess.STDOUT)
-
-    if args.kotlin:
-        shutil.copyfile(os.path.join(HERE, "PairActorTest.kt"), os.path.join(args.kotlin, ACTOR))
-        other = subprocess.Popen([os.path.join(args.kotlin, "tools/rewrite/neue-tests.sh"), "*PairActorTest"],
-                                 cwd=args.kotlin, env=env, stdout=open(f"{out}/kotlin.log", "w"), stderr=subprocess.STDOUT)
-    else:
-        other = rust("rust-again")
-    running = [rust("rust"), other]
+    there = os.path.join(args.kotlin, ACTOR)
+    shutil.copyfile(os.path.join(HERE, "PairActorTest.kt"), there)
+    running = [
+        subprocess.Popen(["cargo", "test", "-q", "-p", "neue-pages", "--test", "duel_pair", "--", "--nocapture"],
+                         cwd=os.path.join(args.rust, "rust"), env=env, stdout=open(f"{out}/rust.log", "w"), stderr=subprocess.STDOUT),
+        subprocess.Popen([os.path.join(args.kotlin, "tools/rewrite/neue-tests.sh"), "*PairActorTest"],
+                         cwd=args.kotlin, env=env, stdout=open(f"{out}/kotlin.log", "w"), stderr=subprocess.STDOUT),
+    ]
     control.settimeout(5)
     actors, until = {}, time.time() + args.wait
     while len(actors) < 2:
@@ -198,7 +189,6 @@ def start(args, out):
             continue
         conn.settimeout(120)
         actor = Actor(conn)
-        actor.app = AGAIN if actor.app in actors else actor.app
         actors[actor.app] = actor
     return actors, running
 
@@ -229,10 +219,6 @@ def cards(x):
 def spoil(wrong, text):
     """An update with one thing wrong in it, or none at all: what this script has to notice."""
     message = json.loads(text)
-    if wrong == "siding":
-        if message.get("match"):
-            message["match"]["main"] = [900000001]
-        return json.dumps(message, separators=(",", ":"), ensure_ascii=False)
     if message["t"] != "update" or message["cursor"] < 8:
         return text
     if wrong == "drop":
@@ -266,11 +252,10 @@ class Pair:
         self.host, self.guest, self.code, self.names, self.rng = host, guest, code, names, rng
         self.did, self.missed, self.read, self.wire = [], [], 0, None
         self.visible, self.ever, self.refused, self.steps = set(), set(), [], 0
-        self.seed, self.old = None, "kotlin" in (host.app, guest.app)
 
     def open(self, roll=False, decks=(0, 1), windows=("activations", "activations")):
         for who, deck, w, name in ((self.host, decks[0], windows[0], "Aster"), (self.guest, decks[1], windows[1], "Birch")):
-            who.tell("reset", deck=deck, name=name, roll=roll, windows=w, side=SIDE)
+            who.tell("reset", deck=deck, name=name, roll=roll, windows=w)
         self.host.tell("host")
         h = self.until(lambda: (lambda s: s if s.get("code") else None)(self.host.tell("state")), "the host's code")
         at, port, secret, _ = self.code.read(h["code"])
@@ -322,20 +307,12 @@ class Pair:
 
     def sent(self, step, now, seed):
         new, self.read = self.wire.sent[self.read:], len(self.wire.sent)
-        another, self.seed = self.seed not in (None, seed), seed
         for who, text in new:
             message = json.loads(text)
-            if another and message["t"] == "update" and (message.get("lines") or [{}])[0].get("i") == 0:
-                # Another game: what was seen of the one before is nothing to it.
-                another, self.visible, self.ever = False, set(), set(now)
             for kind in [message["t"]] + [a["t"] for a in message.get("actions", [])]:
                 KINDS[kind] = KINDS.get(kind, 0) + 1
             if message["t"] not in KNOWN[who]:
                 raise Fault(f"after {step}: {who} sent {message['t']}")
-            stands = (message.get("match") or {}) if who == "host" else {}
-            said = [x for v in stands.values() for x in (v if isinstance(v, list) else [v])]
-            if set(stands) - SCORE or len(said) > 9 or any(x is not None and (not isinstance(x, int) or x > 99) for x in said):
-                raise Fault(f"HIDDEN after {step}: the guest was sent more of a match than how it stands: {stands}")
             reader = self.host if who == "guest" else self.guest
             again = reader.tell("read", text=text).get("again")
             if again is None and message["t"] in NEWER:
@@ -534,19 +511,6 @@ def scripted(p):
     said, h, g = p.do("G", "line", text="lp -50")
     must(said["ok"], "the guest that came back may not move")
     clear(p)
-    # The host's app ends with no word to anybody. It opens the table again where it was, and the guest comes back to its seat.
-    if p.host.app != "kotlin":
-        was = p.host.tell("state")["table"]
-        p.host.tell("ends")
-        p.wire.cut()
-        time.sleep(0.3)
-        p.did.append("the host's app ends")
-        must(p.host.tell("again")["ok"], "the table is not opened again")
-        line_back(p)
-        must(p.host.tell("state")["table"] == was, "the duel is not the one it was")
-        said, h, g = p.do("G", "line", text="lp -60")
-        must(said["ok"], "the guest that came back to a host started again may not move")
-        clear(p)
     # Messages neither app knows, both ways, and an old one with a field nobody knows.
     unknown(p)
     p.do("G", "line", text="end")
@@ -555,124 +519,6 @@ def scripted(p):
     _, h, g = p.do("G", "line", text="lp -8000") if h["table"].split("\n")[1][:2] != "0 " else (None, h, g)
     must(any(x.split(" ")[0] in ("0",) for x in h["table"].split("\n")[:2]), "nobody's life points are gone")
     # One side leaves: the other is told.
-    p.guest.tell("leave")
-    p.until(lambda: "left the table" in (p.host.tell("state").get("status") or ""), "word that the guest left")
-    p.close()
-
-
-def stands(p, who):
-    """What a side's page says of the match: its line, who is ready, and what it offers. An app of before says nothing."""
-    side = p.host if who == "H" else p.guest
-    return side.tell("match") if side.app != "kotlin" else {}
-
-
-def another(p, rng, sided=(0, 0)):
-    """The next game, both ready with so many cards sided; an app of before has no word in it. Whether it was dealt."""
-    if not stands(p, "H").get("offered"):
-        if p.guest.app != "kotlin" and stands(p, "G").get("offered"):
-            raise Fault("the guest is offered a game that the host is not")
-        return False
-    was = p.host.tell("state")["seed"]
-    sides = [("H", sided[0])] + ([] if p.old else [("G", sided[1])])
-    rng.shuffle(sides)
-    for who, n in sides:
-        s = stands(p, who)
-        if s.get("chooses"):
-            p.do(who, "goes", yes=rng.random() < 0.5)
-        said, _, _ = p.do(who, "side" if n and s.get("sides") else "next", n=n)
-        if not said["ok"]:
-            raise Fault(f"{who} could not be ready: {said.get('problem')}; {stands(p, who)}")
-    p.until(lambda: p.host.tell("state")["seed"] != was, "the next game")
-    _, _ = p.settle("the next game")
-    return True
-
-
-def match(p):
-    """A match of three and all that may happen between its games."""
-    def must(ok, what):
-        if not ok:
-            raise Fault(f"{what}; host {p.brief(p.host)} {stands(p, 'H')}, guest {p.brief(p.guest)}")
-
-    def loses(who):
-        p.do(who, "line", text="lp -99999")
-        clear(p)
-
-    p.open()
-    clear(p)
-    brought = [] if p.host.app == "kotlin" else p.host.tell("decks")["main"]
-    # How many cards of each deck dealt now were not in it as it was brought.
-    came = lambda: [sum(c not in was for c in now) for was, now in zip(brought, p.host.tell("decks")["main"])]
-    p.do("H", "line", text="s h1 m2")
-    clear(p)
-    loses("G")
-    if p.host.app == "kotlin":
-        must(not stands(p, "G").get("offered"), "a host of before is thought to have a next game")
-        return p.close()
-    must(stands(p, "H").get("offered"), "no next game is offered to the host")
-    if p.old:
-        must(not stands(p, "H").get("sides"), "a deck is sided against an app that cannot side its own")
-        for who in "GH":
-            must(another(p, p.rng), "no next game with an app of before")
-            clear(p)
-            loses(who)
-        p.guest.tell("leave")
-        p.until(lambda: "left" in (p.host.tell("state").get("status") or ""), "word that the guest left")
-        return p.close()
-    says = lambda who, words: must(words in (stands(p, who).get("says") or ""), f"{who} is not told {words!r}")
-    says("H", "1–0 to you, game 2 of 3")
-    says("G", "game 2 of 3")
-    must(stands(p, "G").get("chooses") and not stands(p, "H").get("chooses"), "the loser alone chooses")
-    # The guest is ready with a card that it did not bring: refused to it, and nothing else happens.
-    p.do("H", "side", n=2)
-    must(stands(p, "H")["sided"], "the host's own deck is not sided")
-    before = len(p.refused)
-    hello = json.loads(next(t for w, t in p.wire.sent if json.loads(t)["t"] == "hello"))
-    wrong = {k: hello.get(k) or [] for k in ("main", "extra", "side")}
-    p.wire.put("guest", json.dumps({"t": "next", "game": 2, "ready": True, **wrong, "main": wrong["main"][1:] + [1]}))
-    p.until(lambda: p.settle("a deck nobody brought") and len(p.refused) > before, "the refusal")
-    must(p.host.tell("state")["turn"] == 1 and stands(p, "H").get("offered"), "a deck nobody brought was dealt")
-    # The line falls while the guest sides, and the host's ready stands.
-    p.do("G", "goes", yes=False)
-    p.wire.cut()
-    p.did.append("cut")
-    line_back(p)
-    says("G", "game 2 of 3")
-    p.do("G", "goes", yes=False)
-    p.do("G", "side", n=1)
-    _, h, _ = p.do("H", "state")
-    must(h["active"] == 0 and h["turn"] == 1 and not stands(p, "H").get("offered"), "game 2 was not dealt as the guest chose")
-    must(came() == [2, 1], f"{came()} cards were sided in, for 2 and 1")
-    # What the guest did in the last game was still on its way as this one was dealt.
-    before = len(p.refused)
-    p.wire.put("guest", json.dumps({"t": "intent", "seq": 900, "actions": [{"t": "concede", "seat": 1}], "seen": h["cursor"], "game": 1}))
-    p.until(lambda: p.settle("a move of the last game") and len(p.refused) > before, "the refusal of a move of the last game")
-    must(field(p.host.tell("state"), "conceded") == "null", "a move of the last game was made in this one")
-    # An end taken back: the game goes on, and nobody is ready any more.
-    clear(p)
-    loses("H")
-    p.do("G", "next")
-    p.do("H", "undo")
-    p.until(lambda: p.guest.tell("state").get("asked") is not None, "the ask to take the end back")
-    _, h, _ = p.do("G", "answer", yes=True)
-    must(not any(stands(p, who).get("offered") for who in "HG"), "an end taken back still offers a game")
-    clear(p)
-    loses("H")
-    says("H", "1–1, game 3 of 3")
-    must(stands(p, "H").get("chooses"), "the loser alone chooses")
-    p.do("G", "next")
-    p.do("G", "unready")
-    must(another(p, p.rng, (1, 0)), "no third game")
-    clear(p)
-    loses("G")
-    says("H", "You won the match 2–1")
-    says("G", "won the match 2–1")
-    p.do("G", "played")
-    p.do("H", "played")
-    must(another(p, p.rng), "no other match")
-    clear(p)
-    must(came() == [0, 0], "another match is not begun with the decks as they were brought")
-    loses("H")
-    # One side leaves between the games.
     p.guest.tell("leave")
     p.until(lambda: "left the table" in (p.host.tell("state").get("status") or ""), "word that the guest left")
     p.close()
@@ -760,8 +606,23 @@ def moves(rng, h, seat, names):
     return rng.choice(rng.choices(list(lines.values()), weights=list(lines))[0])
 
 
-def plays(p, rng, steps, kinds):
-    """So many steps at random, both sides moving, asking, answering and falling off the line now and then."""
+def wander(p, rng, steps):
+    """A whole duel at random, both sides moving, asking, answering and falling off the line now and then."""
+    roll = rng.random() < 0.5
+    kinds = ["off", "activations", "summons", "always"]
+    p.open(roll=roll, decks=(rng.randrange(DECKS), rng.randrange(DECKS)), windows=(rng.choice(kinds), rng.choice(kinds)))
+    h, throws = p.host.tell("state"), 0
+    while roll and h.get("opening"):
+        clear(p, h.get("winner") or 0)
+        throws += 1
+        if throws > 40:
+            raise Fault(f"the opening roll never ended; host {p.brief(p.host)}, guest {p.brief(p.guest)}, table\n{h['table']}")
+        if h.get("winner") is None:
+            p.do("H", "throw")
+            clear(p, 1)
+            _, h, _ = p.do("G", "throw")
+        else:
+            _, h, _ = p.do("HG"[h["winner"]], "first", yes=rng.random() < 0.5)
     taken = 0
     for _ in range(steps):
         h = p.host.tell("state")
@@ -794,29 +655,8 @@ def plays(p, rng, steps, kinds):
             seat = h["active"] if odds < 0.85 else 1 - h["active"]
             said, _, _ = p.do("HG"[seat], "line", text=moves(rng, h, seat, list(p.names.values())))
             taken += bool(said["ok"])
-    return taken
-
-
-def wander(p, rng, steps):
-    """A whole duel at random, both sides moving, asking, answering and falling off the line now and then."""
-    roll = rng.random() < 0.5
-    kinds = ["off", "activations", "summons", "always"]
-    p.open(roll=roll, decks=(rng.randrange(DECKS), rng.randrange(DECKS)), windows=(rng.choice(kinds), rng.choice(kinds)))
-    h, throws = p.host.tell("state"), 0
-    while roll and h.get("opening"):
-        clear(p, h.get("winner") or 0)
-        throws += 1
-        if throws > 40:
-            raise Fault(f"the opening roll never ended; host {p.brief(p.host)}, guest {p.brief(p.guest)}, table\n{h['table']}")
-        if h.get("winner") is None:
-            p.do("H", "throw")
-            clear(p, 1)
-            _, h, _ = p.do("G", "throw")
-        else:
-            _, h, _ = p.do("HG"[h["winner"]], "first", yes=rng.random() < 0.5)
-    taken = plays(p, rng, steps, kinds)
     # Most duels are played to an end, which both then show.
-    while rng.random() < 0.8:
+    if rng.random() < 0.8:
         who = rng.choice("HG")
         clear(p, "HG".index(who))
         p.do(who, "line", text=rng.choice(["lp -99999", "concede"]))
@@ -824,10 +664,6 @@ def wander(p, rng, steps):
         if field(h, "conceded") == "null" and not any(x.startswith("0 ") for x in h["table"].split("\n")[:2]):
             raise Fault("the duel was given up or the last life points went, and nobody lost")
         p.do(rng.choice("HG"), "say", text="well played")
-        # And then the next one, where there is one: shorter, for it is the going from one to the other that is new.
-        if rng.random() < 0.3 or not another(p, rng, (rng.randrange(4), rng.randrange(4))):
-            break
-        taken += plays(p, rng, steps // 4, kinds)
     leaver, stays = (p.host, p.guest) if rng.random() < 0.5 else (p.guest, p.host)
     leaver.tell("leave")
     p.until(lambda: (lambda s: s.get("left") or s.get("role") is None or s.get("status"))(stays.tell("state")), "word that the other left")
@@ -836,8 +672,6 @@ def wander(p, rng, steps):
 
 
 DECKS = 2
-SIDE = 3
-AGAIN = "rust again"
 KINDS = {}
 WRONG = []
 NEWER = set()
@@ -846,39 +680,39 @@ NEWER = set()
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     root = os.path.normpath(os.path.join(HERE, "../.."))
-    ask.add_argument("--kotlin", help="without it, both ends are the Rust app")
+    ask.add_argument("--kotlin", required=True)
     ask.add_argument("--rust", default=root)
     ask.add_argument("--host", choices=("kotlin", "rust", "both"), default="both")
     ask.add_argument("--duels", type=int, default=20)
-    ask.add_argument("--only", type=int, nargs="*", help="these duels alone; 0 is the scripted one, and -1 the match of three")
+    ask.add_argument("--only", type=int, nargs="*", help="these duels alone; 0 is the scripted one")
     ask.add_argument("--steps", type=int, default=120)
     ask.add_argument("--seed", type=int, default=1)
     ask.add_argument("--wait", type=int, default=2400)
     ask.add_argument("--out", default="/tmp/pair-duel")
     ask.add_argument("--newer", nargs="*", default=[], help="messages and their fields that one side is too old to know")
-    ask.add_argument("--wrong", choices=("leak", "number", "life", "words", "drop", "siding"),
+    ask.add_argument("--wrong", choices=("leak", "number", "life", "words", "drop"),
                      help="spoil the host's messages on their way: every duel must then be at fault")
     ask.add_argument("--keep-going", action="store_true")
     args = ask.parse_args()
-    args.kotlin, args.rust = args.kotlin and os.path.abspath(args.kotlin), os.path.abspath(args.rust)
+    args.kotlin, args.rust = os.path.abspath(args.kotlin), os.path.abspath(args.rust)
     NEWER.update(args.newer)
     WRONG.extend([args.wrong] if args.wrong else [])
     os.makedirs(args.out, exist_ok=True)
     actors, running = start(args, args.out)
     names = actors["rust"].tell("names")["names"]
-    code = Code(alphabet(args.kotlin or args.rust))
+    code = Code(alphabet(args.kotlin))
     faults, played, steps, taken, refused = 0, 0, 0, 0, {}
     progress = open(f"{args.out}/progress.txt", "w")
-    hosts = ("rust",) if not args.kotlin else ("kotlin", "rust") if args.host == "both" else (args.host,)
+    hosts = ("kotlin", "rust") if args.host == "both" else (args.host,)
     for who in hosts:
-        other = next(app for app in actors if app != who)
-        for n in args.only or range(-1, args.duels + 1):
+        other = "rust" if who == "kotlin" else "kotlin"
+        for n in args.only or range(args.duels + 1):
             rng = random.Random(args.seed * 100_000 + n)
             p = Pair(actors[who], actors[other], code, names, rng)
-            title = f"{who} hosts, " + {0: "the scripted duel", -1: "the match of three"}.get(n, f"duel {args.seed}/{n}")
+            title = f"{who} hosts, " + ("the scripted duel" if n == 0 else f"duel {args.seed}/{n}")
             began = time.time()
             try:
-                taken += (scripted(p) or 0) if n == 0 else (match(p) or 0) if n < 0 else wander(p, rng, args.steps)
+                taken += (scripted(p) or 0) if n == 0 else wander(p, rng, args.steps)
                 played += 1
             except Fault as f:
                 faults += 1
@@ -894,7 +728,7 @@ def main():
                     n = None
             steps += p.steps
             print(f"{title}: {p.steps} steps, {len(p.wire.sent) if p.wire else 0} messages, {time.time() - began:.0f} s", file=progress, flush=True)
-            if n in (0, -1):
+            if n == 0:
                 print("".join(f"  not taken: {x}\n" for x in p.missed), end="", file=progress, flush=True)
             for r in p.refused:
                 refused[r] = refused.get(r, 0) + 1

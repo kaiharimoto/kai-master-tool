@@ -159,7 +159,7 @@ pub fn check() {
                 ),
                 Err(why) => say(NET, &format!("GET {url}: HTTP {}, but {why}", answer.status)),
             },
-            Err(missed) => say(NET, &format!("GET {url} failed: {}", missed.why)),
+            Err(why) => say(NET, &format!("GET {url} failed: {why}")),
         }
     });
     if let Err(why) = spawned {

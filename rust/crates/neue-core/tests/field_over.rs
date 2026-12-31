@@ -1,5 +1,5 @@
 //! B1192: a person puts another Field Spell over their own, and the one there goes to its owner's GY, as the rules have it.
-//! A puzzle, a World's table and a bare verb are refused as they were.
+//! The app's own players and a match are refused as they were.
 
 use std::rc::Rc;
 
@@ -130,9 +130,9 @@ fn nothing_else_goes_over_a_field_spell() {
     );
 }
 
-/// A line that does not ask for it, and the verbs as they always were.
+/// The road the app's search, a match and the ladder type their moves by, and the verbs asked as they always were.
 #[test]
-fn nobody_is_given_it_unasked() {
+fn the_apps_players_are_refused_as_they_were() {
     let g = table(GROUNDS);
     let catalog = bench::kit().catalog;
     let new = g.state.seats[0].hand[0];

@@ -52,11 +52,6 @@ impl Tile {
         canvas.draw_image_rect_with_sampling_options(&self.image, from, onto, nearest, &paint);
     }
 
-    /// How far past its box what is held over it fades into it, in pixels.
-    pub(crate) fn fades(&self) -> f32 {
-        2.0 * HOLD_BLUR * self.density + 1.0
-    }
-
     /// Whether it leaves nothing of what is under it to be seen, wherever `canvas` may be drawn on.
     fn covers(&self, canvas: &Canvas) -> bool {
         let onto = IRect::from_wh(self.image.width() * self.pixel, self.image.height() * self.pixel);

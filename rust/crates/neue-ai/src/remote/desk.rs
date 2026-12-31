@@ -13,9 +13,9 @@ use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::feedback;
 use neue_core::ai::remote::door_throttle;
 use neue_core::ai::remote::remote_devices::RemoteDevice;
-use neue_core::ai::remote::remote_feed::{self, Ask, Change, Crew, Profile, Question, RemoteFeed, Sched, Task};
+use neue_core::ai::remote::remote_feed::{self, Change, Crew, Profile, Question, RemoteFeed, Sched, Task};
 use neue_core::ai::remote::remote_mail;
-use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
+use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
 use neue_core::ai::swarm::keep::keeper_calibration;
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, Row, SwarmFeed};
@@ -29,11 +29,6 @@ use super::{Files, mail_desk};
 pub const AI_OFF: &str = "Ai is off on the desk: turn it on there, then try again.";
 /// `RemoteDesk.LAST_MINUTES`: each profile's minutes as it was last started, in Ai's folder. The start dialog reads it too.
 pub const LAST_MINUTES: &str = "run/start-minutes.json";
-
-/// The Starts phones began here of late, each by what it was to do, with when; this desk's alone.
-const STARTED: &str = "remote/started.json";
-/// How long the same Start is not begun again: its first press may have come though its answer was lost (LATER 43).
-const ONCE_MS: i64 = 10 * 60_000;
 
 /// Said to a phone whose start comes while Ai answers something.
 pub const BUSY: &str = "The desk is answering something now; try again when it is done.";
@@ -149,16 +144,6 @@ pub trait App: Send + Sync {
     /// `FeedbackStore.tap(target, kind, via)`: whether it was marked.
     fn tap(&self, target: &str, kind: &str, via: &str) -> bool;
 
-    /// The tray's questions that wait, as the phone is shown them.
-    fn asks(&self) -> Vec<Ask>;
-
-    /// The person's signed yes or no to one of them, by the phone called `device`: held to what stands, then done here.
-    ///
-    /// # Errors
-    ///
-    /// Why it was not taken.
-    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String>;
-
     /// Heavy Swarm, while its switch is on and it was started.
     fn swarm(&self) -> Option<&dyn Swarm>;
 }
@@ -237,7 +222,6 @@ pub struct RemoteDesk<'a> {
     app: &'a dyn App,
     files: &'a dyn Files,
     through: bool,
-    now: i64,
 }
 
 /// `RemoteDesk.profiles`: the ones the desk's own start dialog offers.
@@ -318,7 +302,7 @@ impl<'a> RemoteDesk<'a> {
     /// The desk of `app`, its own files with it.
     #[must_use]
     pub fn new(app: &'a dyn App, files: &'a dyn Files) -> Self {
-        Self { app, files, through: false, now: 0 }
+        Self { app, files, through: false }
     }
 
     /// Whether phones may come through the person's own door too (`RemoteDoor.doorEnd != null`), whose address they are told
@@ -326,12 +310,6 @@ impl<'a> RemoteDesk<'a> {
     #[must_use]
     pub fn through(self, through: bool) -> Self {
         Self { through, ..self }
-    }
-
-    /// At `now`, by its door's clock.
-    #[must_use]
-    pub fn at(self, now: i64) -> Self {
-        Self { now, ..self }
     }
 
     /// `feed()`: the desk now, as the phone is shown it.
@@ -373,7 +351,6 @@ impl<'a> RemoteDesk<'a> {
             deck: deck.as_ref().map(|d| d.id.clone()).unwrap_or_default(),
             deck_name: deck.map(|d| d.name).unwrap_or_default(),
             swarm: self.app.swarm().and_then(|s| fitted(&s.shown())),
-            asks: self.app.asks(),
         }
     }
 
@@ -439,7 +416,6 @@ impl<'a> RemoteDesk<'a> {
                     done.map(|()| "Confirmed to run on this desk.".to_string())
                 }
             },
-            RemoteMessage::Decide(m) => app.decide(m, &taken(&device.name, 60)),
             RemoteMessage::SwarmReverse(_)
             | RemoteMessage::SwarmReverseBatch(_)
             | RemoteMessage::SwarmSteer(_)
@@ -470,38 +446,9 @@ impl<'a> RemoteDesk<'a> {
             inside_only: m.inside_only,
         };
         let profile = crew_form::read(&fields, false, false)?;
-        let brief = kotlin::trim(&m.brief);
-        let what = format!("{}\n{}\n{brief}", m.profile, m.deck);
-        let mut started = self.started();
-        if let Some((_, at)) = started.0.iter().find(|(was, _)| *was == what) {
-            let title = taken(&brief.split_whitespace().collect::<Vec<_>>().join(" "), 80);
-            let ago = match self.now.wrapping_sub(*at) / 60_000 {
-                0 => "a moment ago".to_string(),
-                1 => "a minute ago".to_string(),
-                minutes => format!("{minutes} minutes ago"),
-            };
-            return Err(format!(
-                "Your desk began this swarm {ago}: \u{201c}{title}\u{201d}, under '{}'. To begin another like it, change its words or \
-                 wait ten minutes.",
-                m.profile
-            ));
-        }
         self.app.start(&m.brief, &profile)?;
-        started.0.push((what, self.now));
-        // Not kept, a second press begins it again, as it always did.
-        if let Ok(text) = kotlinx::encode(&started, &Config::DEFAULT) {
-            let _ = self.files.write(STARTED, Some(&text));
-        }
         let inside = if profile.inside_only { ", reading nothing from outside the app." } else { "." };
         Ok(format!("Started under '{}', for {} minutes{inside}", m.profile, m.minutes))
-    }
-
-    /// What phones began here within [`ONCE_MS`].
-    fn started(&self) -> Map<String, i64> {
-        let read = self.files.read(STARTED).and_then(|text| kotlinx::decode(&text, &Config::DEFAULT).ok());
-        let mut all: Map<String, i64> = read.unwrap_or_default();
-        all.0.retain(|(_, at)| (0..ONCE_MS).contains(&self.now.wrapping_sub(*at)));
-        all
     }
 
     /// The change a phone names, still as it showed it; and still waiting, for one that would be decided.

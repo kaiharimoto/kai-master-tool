@@ -107,8 +107,8 @@ pub struct Recording {
 }
 
 /// What the bar says of a take that changes by itself: the seconds left of the count-in, the seconds it has, why its sound and
-/// its camera stopped, whether another app has the microphone, and whether the person muted it.
-type Drawn = (Option<i32>, i64, Option<String>, Option<String>, bool, bool);
+/// its camera stopped, and whether another app has the microphone.
+type Drawn = (Option<i32>, i64, Option<String>, Option<String>, bool);
 
 /// A take's folder made.
 struct Begun {
@@ -448,11 +448,6 @@ impl Recording {
     /// Whether another app has the microphone, and the take is silent for as long.
     pub fn silenced(&self) -> bool {
         self.sound && self.microphone.as_ref().is_some_and(Microphone::silenced)
-    }
-
-    /// Whether the person muted it; none where the take has no sound to mute.
-    pub fn muted(&self) -> Option<bool> {
-        self.microphone.as_ref().filter(|it| self.sound && it.error().is_none()).map(Microphone::muted)
     }
 
     /// The seconds left of the count-in at `time`; all of them while it waits to begin. None once it records.
@@ -1013,26 +1008,6 @@ pub fn mark(app: &mut App) {
     }
 }
 
-/// Shift M and the bar's Mute: the microphone off while the take goes on, and on again. The take says where it has no sound, as it does
-/// where another app had the microphone.
-pub fn mute(app: &mut App) {
-    let said = app.with(|takes: &mut Takes, _| {
-        let now = (takes.steady)();
-        let recording = takes.recording.as_mut().filter(|it| !matches!(it.phase, Phase::Counting(_)))?;
-        let Some(muted) = recording.muted() else { return Some("This take has no sound to mute") };
-        let at = recording.at(now);
-        if let Some(microphone) = &recording.microphone {
-            microphone.mute(!muted);
-        }
-        let silenced = recording.silenced();
-        recording.log.silenced(at, silenced || !muted);
-        None
-    });
-    if let Some(said) = said {
-        app.note(said);
-    }
-}
-
 /// Shift R, Stop, and the show's end: the take kept, its files closed and its length written, and with `then_show` the Takes
 /// dialog wanted on it (`stopRecording`). One still counting in keeps nothing.
 pub fn stop(app: &mut App, then_show: bool) {
@@ -1339,8 +1314,8 @@ impl Takes {
                 let at = own.at(now);
                 own.log.observe(at, view(shown));
                 let silenced = own.silenced();
-                own.log.silenced(at, silenced || own.muted() == Some(true));
                 if silenced != own.drawn.4 {
+                    own.log.silenced(at, silenced);
                     notes.extend(silenced.then(|| Note::new(take_paths::TAKEN).lasting(TAKEN_MS)));
                 }
                 if own.saved >= 0 && at - own.saved >= SAVES_MS {
@@ -1351,14 +1326,7 @@ impl Takes {
         // The window is drawn for a second gone by, not for every piece of the sound.
         let Some(own) = &mut self.recording else { return changed };
         let filmed = self.camera.as_ref().filter(|_| own.pictures).and_then(|camera| camera.error());
-        let drawn = (
-            own.count(app.time),
-            own.at(now) / 1_000,
-            own.sound_stopped(),
-            filmed,
-            own.silenced(),
-            own.muted() == Some(true),
-        );
+        let drawn = (own.count(app.time), own.at(now) / 1_000, own.sound_stopped(), filmed, own.silenced());
         changed | (std::mem::replace(&mut own.drawn, drawn.clone()) != drawn)
     }
 

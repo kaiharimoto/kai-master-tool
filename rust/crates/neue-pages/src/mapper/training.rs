@@ -27,8 +27,7 @@ use neue_core::duel::mapper::train::hardware_plan::{HardwarePlan, HardwareProbe}
 use neue_core::duel::mapper::train::net_prior::{self, NetPrior, PriorNet, SLOTS};
 use neue_core::duel::mapper::train::train_ladder::{self, TrainLadder};
 use neue_core::duel::mapper::train::train_loop::{
-    self, GATE, GATING, HEADS, LADDER, NetLoader, PERSON, Progress, STATE, TrainLoop, TrainSizes, TrainState,
-    TrainStore, VOCAB,
+    self, GATE, GATING, HEADS, LADDER, NetLoader, Progress, STATE, TrainLoop, TrainSizes, TrainState, TrainStore, VOCAB,
 };
 use neue_core::duel::mapper::train::train_words;
 use neue_core::duel::mapper::train::trainer::{Found, Trainer};
@@ -404,15 +403,12 @@ impl Training {
         !same
     }
 
-    /// `switch(on)`: the person's, by the tab's switch alone. On, a Python is looked for and the machine probed. Off, a round under way stops
-    /// as its own Stop stops it, to be gone on with (LATER 58).
+    /// `switch(on)`: the person's, by the tab's switch alone. On, a Python is looked for and the machine probed.
     pub(crate) fn switch(&mut self, app: &mut App, on: bool) {
         app.update_settings(|s| s.mapper_train.on = on);
         self.looked = false;
         if on {
             self.check(app, true);
-        } else {
-            self.pause(PERSON);
         }
     }
 

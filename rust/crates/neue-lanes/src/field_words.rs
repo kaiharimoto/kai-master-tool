@@ -17,7 +17,6 @@ use serde_json::{Value, json};
 use crate::field::{decks_at, ids, pool};
 use crate::input::text;
 use crate::prep::near;
-use crate::search;
 use crate::world_desk::{int, many, or_null, steps, words};
 use crate::world_library;
 
@@ -127,10 +126,6 @@ fn describe(input: &Value) -> Value {
         }
         if c.archetype.is_none() && !c.name.contains("Quiet") {
             c.archetype = Some(c.name.clone());
-        }
-        // Kotlin counts a lock among the Special Summons, and we do not.
-        if search::only_kotlin_summons(c) {
-            c.description.push_str(" Special Summon.");
         }
     }
     let index = CardIndex::build(cards);

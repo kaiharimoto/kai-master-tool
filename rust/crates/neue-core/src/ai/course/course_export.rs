@@ -55,7 +55,7 @@ pub fn html(course: &Course, chapters: &[ChapterDoc], replays: &[ReplayDoc], not
     if !kotlin::is_blank(&course.author) {
         out.push(format!("By {} · ", esc(&course.author)));
     }
-    out.push(format!("Kept by Neue Master Tool for {} · ", esc(&course.deck_or("your deck"))));
+    out.push(format!("Kept by Neue Master Tool for {} · ", esc(course.deck_or("your deck"))));
     out.push(format!("<a href=\"{}\">{}</a></p>", attr(&course.start), esc(&course.start)));
     out.push("<nav><h2>Contents</h2><ol>".to_string());
     for c in chapters {

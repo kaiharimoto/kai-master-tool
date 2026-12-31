@@ -46,7 +46,7 @@ struct Made {
 
 impl ModelBackend for Made {
     fn runs_own_loop(&self) -> bool {
-        self.on.id.starts_with("own-loop")
+        false
     }
 
     fn turn(
@@ -68,22 +68,8 @@ impl ModelBackend for Made {
 /// The clock of the computer, or one a test moves.
 pub struct Time(pub Mutex<Option<i64>>, Instant);
 
-type Then = Box<dyn FnOnce()>;
-
-thread_local! {
-    static AT_NEXT: std::cell::Cell<Option<Then>> = const { std::cell::Cell::new(None) };
-}
-
-/// What is done as this thread next asks what time it is: between two steps that nothing else of a test's stands between.
-pub fn at_the_next_look(then: impl FnOnce() + 'static) {
-    AT_NEXT.set(Some(Box::new(then)));
-}
-
 impl Clock for Time {
     fn now(&self) -> i64 {
-        if let Some(then) = AT_NEXT.take() {
-            then();
-        }
         held(&self.0).unwrap_or_else(|| 1_000_000 + i64::try_from(self.1.elapsed().as_millis()).unwrap_or(0))
     }
 
@@ -183,7 +169,7 @@ impl App for Desk {
         held(&self.plan).clone()
     }
 
-    fn cue(&self, conversation: &str, words: &str, _on: &str) -> bool {
+    fn cue(&self, conversation: &str, words: &str) -> bool {
         held(&self.cues).push((conversation.to_string(), words.to_string()));
         true
     }

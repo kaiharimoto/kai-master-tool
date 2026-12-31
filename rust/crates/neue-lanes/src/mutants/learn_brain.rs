@@ -130,8 +130,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-brain",
         file: ITEMS,
-        from: "        return through_ais(&check.cards).unwrap_or_else(|| {",
-        to: "        return None::<(BrainState, String)>.unwrap_or_else(|| {",
+        from: "        return through_ais(&check.cards)\n            .unwrap_or_else(|| (BrainState::Checked, format!(\"{}, checked{measured}\", check.tool)));",
+        to: "        return (BrainState::Checked, format!(\"{}, checked{measured}\", check.tool));",
         what: "a line proven on Ai's own script called checked",
     },
     Mutant {

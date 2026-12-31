@@ -156,10 +156,6 @@ fn a_window_follows_the_hand_on_its_bar_and_lands_at_an_edge() {
     assert_eq!(mode(&mut w, "files"), WindowMode::Snapped);
     let (half, full) = (rect(&mut w, "files"), world(&mut w, |x, _| x.desk.area.full));
     assert_eq!((half.x, half.y, half.h), (0.0, 0.0, full.h));
-    // The index came out as the hand reached the window's edge, and goes once it has left it.
-    w.point((900.0, 500.0));
-    w.hands.clock += 1_000;
-    w.settled();
     // Pulled off the edge it is as large as it was.
     let bar = w.at("world:title:files");
     drag(&mut w, bar, (bar.0 + 300.0, bar.1 + 200.0));

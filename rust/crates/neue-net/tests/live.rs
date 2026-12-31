@@ -226,18 +226,6 @@ fn an_error_keeps_its_status_and_its_words() {
     assert_eq!(live.rest(12).expect("some of them"), "{\"error\":");
 }
 
-/// With nothing to send it only asks, and how long to wait is told.
-#[test]
-fn what_sends_nothing_only_asks() {
-    let (at, asked) = server(|who, _| {
-        let _ = who.write_all(b"HTTP/1.1 503 Busy\r\nRetry-After: 7\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-    });
-    let mut live = live::ask(Ask { body: None, ..model(&at) }, &Stop::new());
-    assert!(matches!(live.got(), Got::Head(Head { status: 503, retry_after, .. }) if retry_after == "7"));
-    let asked = asked.recv().expect("asked");
-    assert!(asked.starts_with("GET /v1/chat/completions HTTP/1.1\r\n") && asked.ends_with("\r\n\r\n"), "{asked}");
-}
-
 #[test]
 fn an_answer_that_breaks_off_goes_silent_or_never_ends_is_a_failure() {
     // Fewer bytes than were promised.

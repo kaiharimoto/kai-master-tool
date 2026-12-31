@@ -196,23 +196,3 @@ fn on_a_phone_it_reads_the_same() {
     let w = open(PHONE, Some(&full(&versions, 24, last_blank)), &versions);
     assert!(w.has("ai:ladder:play") && w.says("Search v2 \u{b7} Fast"), "{:?}", w.said());
 }
-
-/// A version that won its place before the referee and the players were mended keeps it, and its row says so.
-#[test]
-fn a_version_that_won_under_earlier_rules_says_so() {
-    let verdict = search_version::GateRecord {
-        wins: 9,
-        losses: 1,
-        ties: 14,
-        p: 0.01,
-        bar: 0.05,
-        pass: true,
-        bench: String::new(),
-        at: 1,
-        pairing: 2,
-    };
-    let versions = [SearchVersion { verdict: Some(verdict), ..candidate() }];
-    let w = open(DESK, Some(&full(&versions, 0, last_blank)), &versions);
-    assert!(w.mentions("The search in use is v2"), "{:?}", w.said());
-    assert!(w.mentions("It won under earlier rules, and is asked again"), "{:?}", w.said());
-}

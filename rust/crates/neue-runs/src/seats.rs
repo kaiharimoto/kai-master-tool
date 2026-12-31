@@ -2,29 +2,23 @@
 //! seat's own, its conversation kept with Ai's and its runs traced ([`neue_ai`]). The page knows no provider, and a provider no
 //! page.
 //!
-//! A plan's command-line app plays by a server of its seat's own, as a course's step has one: that seat's tools alone, for as long as
-//! the match lasts, each call answered by the match's table while the seat is cued ([`SeatCalls`]). It is run in the folder every
-//! program of a plan's is, its own files and its shell turned off; one that has a shell all the same plays no seat.
+//! A plan's command-line app plays no seat: it runs its own loop, and a match counts and bounds each of a seat's steps.
 
 use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use neue_ai::counted::Calls;
 use neue_ai::crews::running::runs_as_cli;
-use neue_ai::mcp_desk::{self, McpHandle};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces, Tracing};
-use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
-use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
+use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::chat::AiSession;
 use neue_core::ai::queued::Queued;
-use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 use neue_pages::pages::duel::matches::{self, Connect, Connections, Ender, Model};
-use neue_pages::pages::duel::seat_calls::SeatCalls;
 use neue_pages::shell::App;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -32,12 +26,11 @@ use neue_store::secrets::Secrets;
 use super::model::Models;
 
 /// `app`'s matches reach the models of its connections from now on, what they say kept in `root`.
-/// `programs`: whether a plan's command-line app runs on this device.
-pub fn sit(app: &mut App, root: DataRoot, secrets: Secrets, programs: bool) {
+pub fn sit(app: &mut App, root: DataRoot, secrets: Secrets) {
     let clock = Arc::new(Here { ahead: app.zone });
-    let models = Models::new(root.clone(), secrets, programs).held_to(app.ai_now.clone());
-    let talks = Talks::new(root.clone()).logged(crate::event);
-    let desk = Desk { talks, traces: Traces::new(root, clock), models, version: app.version.clone() };
+    // No program plays a seat, on a desk either.
+    let models = Models::new(root.clone(), secrets, false).held_to(app.ai_now.clone());
+    let desk = Desk { talks: Talks::new(root.clone()).logged(crate::event), traces: Traces::new(root, clock), models };
     app.with(|to: &mut Connections, _| to.0 = Some(Rc::new(desk)));
 }
 
@@ -65,35 +58,17 @@ struct Desk {
     talks: Talks,
     traces: Traces,
     models: Models,
-    version: String,
-}
-
-/// A call of a seat's program, on its server's thread.
-struct Asks(SeatCalls);
-
-impl ToolRunner for Asks {
-    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
-        Ok(self.0.ask(call))
-    }
 }
 
 impl Connect for Desk {
-    fn model(&self, _: &App, connection: &AiConnection, tools: &[ToolSpec]) -> Result<Box<dyn Model>, String> {
-        let served = if runs_as_cli(connection) {
-            if let Some(why) = matches::unusable(connection) {
-                return Err(why);
-            }
-            let calls = SeatCalls::default();
-            let asks = calls.clone();
-            let served = mcp_desk::own(&self.version, tools.to_vec(), Box::new(move || Box::new(Asks(asks.clone()))));
-            Some((served.map_err(|_| "The app could not open its seat's tools to the command-line app.")?, calls))
-        } else {
-            None
-        };
+    fn model(&self, _: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
+        if runs_as_cli(connection) {
+            return Err("it runs its own loop, and a match needs a connection the app asks itself".into());
+        }
         // Whether it can be asked at all is said before anything is dealt.
-        self.models.backend(connection, served.as_ref().map(|(server, _)| server), &Stop::new())?;
+        self.models.backend(connection, None, &Stop::new())?;
         let room = neue_ai::talk::window(connection);
-        Ok(Box::new(Server { models: self.models.clone(), connection: connection.clone(), room, served }))
+        Ok(Box::new(Server { models: self.models.clone(), connection: connection.clone(), room }))
     }
 
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
@@ -103,14 +78,7 @@ impl Connect for Desk {
 
     fn traces(&self, word: &str, session: &str, connection: &AiConnection) -> Option<Box<dyn matches::Traces>> {
         let (word, session, connection) = (word.to_string(), session.to_string(), connection.clone());
-        Some(Box::new(Cues {
-            traces: self.traces.clone(),
-            word,
-            session,
-            connection,
-            run: None,
-            calls: Calls::default(),
-        }))
+        Some(Box::new(Cues { traces: self.traces.clone(), word, session, connection, run: None }))
     }
 }
 
@@ -119,8 +87,6 @@ struct Server {
     models: Models,
     connection: AiConnection,
     room: i32,
-    /// The seat's own tools as its program reaches them, for as long as the match lasts, and where a call of them goes.
-    served: Option<(McpHandle, SeatCalls)>,
 }
 
 impl Model for Server {
@@ -130,16 +96,11 @@ impl Model for Server {
 
     fn open(&mut self) -> (Box<dyn ModelBackend>, Ender) {
         let stop = Stop::new();
-        let served = self.served.as_ref().map(|(server, _)| server);
-        let model: Box<dyn ModelBackend> = match self.models.backend(&self.connection, served, &stop) {
+        let model: Box<dyn ModelBackend> = match self.models.backend(&self.connection, None, &stop) {
             Ok(model) => model,
             Err(why) => Box::new(Cannot(why)),
         };
         (model, Arc::new(move || stop.stop()))
-    }
-
-    fn calls(&self) -> Option<SeatCalls> {
-        self.served.as_ref().map(|(_, calls)| calls.clone())
     }
 }
 
@@ -168,13 +129,11 @@ struct Cues {
     session: String,
     connection: AiConnection,
     run: Option<Tracing>,
-    /// Its calls, from one cue to the next.
-    calls: Calls,
 }
 
 impl matches::Traces for Cues {
     fn begins(&mut self) {
-        self.run = Some(self.traces.begin(&self.word, &self.session, &self.connection).of(&self.calls));
+        self.run = Some(self.traces.begin(&self.word, &self.session, &self.connection));
     }
 
     fn hears(&mut self, event: &AgentEvent) {
@@ -187,10 +146,6 @@ impl matches::Traces for Cues {
         if let Some(run) = self.run.take() {
             run.end(cut);
         }
-    }
-
-    fn counts(&mut self, model: Box<dyn ModelBackend>) -> Box<dyn ModelBackend> {
-        self.calls.counts(model, &self.connection, self.traces.clock())
     }
 }
 
@@ -283,18 +238,10 @@ mod tests {
         String::from_utf8_lossy(&said).into_owned()
     }
 
-    /// The last message of a request, whose own it is and in whatever order its keys stand.
-    fn last(asked: &str) -> (String, String) {
-        let body = asked.split_once("\r\n\r\n").map_or("", |(_, body)| body);
-        let said: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
-        let last = said["messages"].as_array().and_then(|all| all.last()).cloned().unwrap_or_default();
-        (last["role"].as_str().unwrap_or_default().to_string(), last["content"].to_string())
-    }
-
     /// What the player does about the last thing the table told it; none for a word.
     fn moves(asked: &str) -> Option<&'static str> {
-        let (role, last) = last(asked);
-        if role == "tool" {
+        let last = asked.rfind("\"role\":\"").map_or("", |at| &asked[at..]);
+        if last.starts_with("\"role\":\"tool\"") {
             return None;
         }
         let turn: String = last.split_once("turn ").map_or("", |(_, rest)| rest).chars().take(2).collect();
@@ -309,7 +256,7 @@ mod tests {
     }
 
     fn last_is_an_answer(asked: &str) -> bool {
-        last(asked).0 == "tool"
+        asked.rfind("\"role\":\"").is_some_and(|at| asked[at..].starts_with("\"role\":\"tool\""))
     }
 
     /// A made-up server and what it is sent, a request at a time.
@@ -382,7 +329,7 @@ mod tests {
         host.app.waker.bind(|| {});
         host.app.builder.renew_pool(CardIndex::build(cards()));
         host.app.update_settings(|s| s.ai.enabled = true);
-        sit(&mut host.app, root.clone(), Secrets::new(root.clone(), None), true);
+        sit(&mut host.app, root.clone(), Secrets::new(root.clone(), None));
         (folder, root, host)
     }
 
@@ -460,104 +407,6 @@ mod tests {
         }
     }
 
-    /// A plan's program, made up, asking the made-up models at `models`, and the connection it is on.
-    #[cfg(target_os = "linux")]
-    fn on_a_plan(base: &std::path::Path, models: &str) -> AiConnection {
-        std::fs::create_dir_all(base.join("home")).expect("made");
-        let at = crate::evening_tests::plans::program(base, "claude", models);
-        AiConnection {
-            id: "plan".into(),
-            base_url: None,
-            program: Some(at.display().to_string()),
-            ..connection("claude-code", "")
-        }
-    }
-
-    /// A seat on a plan's program plays to the end by a server of its own: it is offered its seat's tools and no other, goes on with one
-    /// conversation, and neither it nor the other seat hears a card of the other's. Nothing it was handed is left.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_plans_program_plays_a_seat_and_is_told_its_own_alone() {
-        let (_folder, root, mut host) = window();
-        let base = tempfile::tempdir().expect("a folder");
-        let ((a, to_a), (b, to_b)) = (server(Does::Plays), server(Does::Plays));
-        // It goes first by this deal, so it is cued more than once.
-        let on = [connection("custom", &a), on_a_plan(base.path(), &b)];
-        seated(&mut host, on, MatchRules { turn_cap: 8, pace_ms: 0, ..MatchRules::default() });
-        over(&mut host);
-        let ended = duels(&host).matches.ended.clone().expect("said");
-        assert!(ended.contains("won on life points"), "{ended}");
-        assert!(duels(&host).matches.usage.iter().all(|u| u.input >= 2_000), "what each spent is counted");
-        let sent = [to_a, to_b].map(|to| to.try_iter().collect::<Vec<_>>());
-        for (seat, sent) in sent.iter().enumerate() {
-            let words = sent.join("\n");
-            assert!(words.contains(NAMES[seat]), "seat {seat} reads its own hand");
-            assert!(!words.contains(&format!("{} ", NAMES[1 - seat])), "seat {seat} was sent a card of the other's");
-        }
-        let body = sent[1][0].split_once("\r\n\r\n").expect("a request").1;
-        let body: serde_json::Value = serde_json::from_str(body).expect("JSON");
-        let named = |t: &serde_json::Value| t["function"]["name"].as_str().expect("a name").to_string();
-        let mut offered: Vec<String> = body["tools"].as_array().expect("tools").iter().map(named).collect();
-        let mut own: Vec<String> = neue_core::duel::matches::ai_match::tools().into_iter().map(String::from).collect();
-        offered.sort();
-        own.sort();
-        assert_eq!(offered, own, "its seat's tools and no other");
-        let home = |file: &str| std::fs::read_to_string(base.path().join("home").join(file)).unwrap_or_default();
-        let runs = home("args");
-        assert!(runs.lines().count() > 1 && runs.lines().skip(1).all(|run| run.contains("--resume")), "{runs}");
-        assert!(
-            runs.lines().all(|run| run.contains("--tools=") && run.contains("--max-turns")),
-            "no shell and no files of its own: {runs}"
-        );
-        assert!(root.files("cli-run").unwrap_or_default().is_empty());
-        let (kept, tokens) = (written(&root), home("tokens"));
-        assert!(!tokens.is_empty() && tokens.lines().all(|token| !kept.contains(token) && !runs.contains(token)));
-    }
-
-    /// One that is still at it when its cue's time is up is ended, and nothing of it runs on beside the match.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn a_plans_program_is_ended_with_its_cue() {
-        let (_folder, root, mut host) = window();
-        let base = tempfile::tempdir().expect("a folder");
-        let ((a, asked), (b, _to_b)) = (server(Does::Hangs), server(Does::Plays));
-        let on = [on_a_plan(base.path(), &a), connection("custom", &b)];
-        seated(&mut host, on, MatchRules { cue_millis: 4_000, pace_ms: 0, ..MatchRules::default() });
-        over(&mut host);
-        assert!(duels(&host).matches.ended.is_some());
-        assert!(asked.try_iter().count() > 0, "its model was asked");
-        let pids = std::fs::read_to_string(base.path().join("home/pids")).expect("it ran");
-        let runs = |pid: &str| {
-            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-            stat.rsplit_once(") ").is_some_and(|(_, rest)| !rest.starts_with('Z'))
-        };
-        let until = Instant::now() + Duration::from_secs(5);
-        while pids.lines().any(runs) || !root.files("cli-run").unwrap_or_default().is_empty() {
-            assert!(Instant::now() < until, "it runs on, or left what it was handed");
-            thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    /// One with a shell could read the other seat's hand off this computer, and one on a phone is not there.
-    #[test]
-    fn a_program_with_a_shell_plays_no_seat() {
-        let (_folder, root, mut host) = window();
-        let on = [connection("codex", ""), matches::search()];
-        let choice = MatchChoice {
-            seats: [seat(0), seat(1)],
-            connections: on,
-            seed: Some(21),
-            rules: MatchRules::default(),
-            series: None,
-        };
-        let why = matches::start(&mut host.app, &choice).expect("refused");
-        assert!(why.contains("can read this computer's files, where the duel is kept"), "{why}");
-        sit(&mut host.app, root.clone(), Secrets::new(root, None), false);
-        let choice = MatchChoice { connections: [connection("claude-code", ""), matches::search()], ..choice };
-        let why = matches::start(&mut host.app, &choice).expect("refused");
-        assert!(why.contains("runs on the desktop app only"), "{why}");
-    }
-
     #[test]
     fn a_server_that_never_answers_is_let_go_of_when_its_time_is_up() {
         // On a slow computer the time may be up before anything was asked: then there was nothing to let go of.
@@ -566,7 +415,7 @@ mod tests {
 
     /// Whether either server was asked before a cue's time was up.
     fn let_go_of(cue_millis: i64) -> bool {
-        let (_folder, root, mut host) = window();
+        let (_folder, _, mut host) = window();
         let ((a, asked), (b, to_b)) = (server(Does::Hangs), server(Does::Hangs));
         begun(&mut host, [&a, &b], MatchRules { cue_millis, pace_ms: 0, ..MatchRules::default() });
         let since = Instant::now();
@@ -575,12 +424,7 @@ mod tests {
         assert!(duels(&host).matches.ended.is_some());
         // Its own thread may write it down a moment later.
         thread::sleep(Duration::from_millis(500));
-        let asked = asked.try_iter().count() + to_b.try_iter().count();
-        // Each that was let go of is paid for, and in the traces.
-        let runs = traced(&root);
-        let counted = runs.iter().filter(|run| run.usage.read() > 0).count();
-        assert!(asked == 0 || counted > 0, "{runs:?}");
-        asked > 0
+        asked.try_iter().count() + to_b.try_iter().count() > 0
     }
 
     /// Each seat on a connection of its own, by its key's name.
@@ -649,7 +493,7 @@ mod tests {
         keyed(&root);
         let connect = host.app.held::<matches::Connections>().and_then(|c| c.0.clone()).expect("the desk");
         let on = AiConnection { id: "a".into(), ..connection("openai", "") };
-        let mut seat = connect.model(&host.app, &on, &[]).expect("a seat");
+        let mut seat = connect.model(&host.app, &on).expect("a seat");
         Secrets::new(root.clone(), None).remove(&secret_name("a")).expect("taken away");
         let mut said = Vec::new();
         let _ = seat.open().0.turn(&TurnRequest::new("", Vec::new(), Vec::new()), None, &mut |event| {
@@ -660,7 +504,7 @@ mod tests {
         assert_eq!(message, "No key saved for OpenAI.");
         let plain = AiConnection { id: "a".into(), ..connection("anthropic", "http://example.com") };
         keyed(&root);
-        let why = connect.model(&host.app, &plain, &[]).map(|_| ()).expect_err("refused");
+        let why = connect.model(&host.app, &plain).map(|_| ()).expect_err("refused");
         assert!(why.starts_with("example.com is not encrypted"), "no key goes there in the open: {why}");
     }
 

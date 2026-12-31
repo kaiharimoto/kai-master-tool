@@ -930,31 +930,3 @@ fn a_duels_last_move_is_kept_as_the_app_closes() {
         drop(dir);
     }
 }
-
-/// A page painted in part is painted whole once it rests, and once a minute where something on it never does.
-#[test]
-fn a_page_painted_in_part_is_painted_whole_once_it_rests() {
-    let (_folder, root) = root();
-    let mut host = open(&root);
-    host.set_window(1920, 1080, 1.0);
-    let mut surface = skia_safe::surfaces::raster_n32_premul((1920, 1080)).expect("a surface");
-    let mut frame = |host: &mut Host| {
-        host.lay_out().expect("a page");
-        let boxes = host.changed();
-        host.paint_changed(surface.canvas(), boxes.as_deref());
-        boxes
-    };
-    assert_eq!(frame(&mut host), None, "its first is all of it");
-    assert!(frame(&mut host).is_some(), "nothing changed");
-    // Painted by somebody who does not say, what stands in the window is not known.
-    let mut other = skia_safe::surfaces::raster_n32_premul((1920, 1080)).expect("a surface");
-    host.lay_out().expect("a page");
-    host.paint(other.canvas());
-    assert_eq!(frame(&mut host), None);
-    assert!(frame(&mut host).is_some());
-    host.take_redraw();
-    std::thread::sleep(Duration::from_millis(1_600));
-    host.tick();
-    assert!(host.take_redraw(), "it is asked for");
-    assert_eq!(frame(&mut host), None, "and painted whole");
-}

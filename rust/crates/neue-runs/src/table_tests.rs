@@ -260,7 +260,7 @@ fn what_the_engine_disproved_is_never_told_at_a_table() {
         assert!(bodies.len() == 3 && bodies.iter().all(|body| body.contains(RIGHT)), "{}", bodies[0]);
         assert_eq!(bodies.iter().any(|body| body.contains(WRONG)), !on, "{}", bodies[2]);
         assert_eq!(bodies[2].contains("card-2 is not played from: a check on this deck contradicts it."), on);
-        crate::seats::sit(&mut room.host.app, folder.clone(), Secrets::new(folder.clone(), None), true);
+        crate::seats::sit(&mut room.host.app, folder.clone(), Secrets::new(folder.clone(), None));
         let connect = room.host.app.held::<Connections>().and_then(|c| c.0.clone()).expect("a match's seats");
         let learned = connect.learned(&room.host.app, &dealt);
         let titles: Vec<String> = learned.playbook.expect("its book").entries.into_iter().map(|e| e.title).collect();

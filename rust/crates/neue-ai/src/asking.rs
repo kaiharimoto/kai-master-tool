@@ -113,8 +113,7 @@ impl<'a> Asker<'a> {
         request.model.clone_from(&self.connection.model);
         request.effort = of.effort.to_string();
         let mut came = Came { measured: true, ..Came::default() };
-        let mut counted = trace.counted(&mut *self.model, self.connection);
-        let mut model = Unstopped(&mut counted, self.stop);
+        let mut model = Unstopped(&mut *self.model, self.stop);
         let end = agent.run(&mut model, runner, &request, &mut |event| {
             trace.event(&event);
             match event {

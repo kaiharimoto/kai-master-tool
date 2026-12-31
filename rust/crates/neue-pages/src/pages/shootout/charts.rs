@@ -70,7 +70,7 @@ impl Marks<'_> {
 /// A box drawn by `draws`, the colours handed to it: ink, quiet and paper.
 fn drawn(kit: &Kit, draws: impl Fn(&Marks<'_>, [Color; 3]) + 'static) -> Modifier {
     let (density, colours) = (kit.density, [kit.colors.ink, kit.colors.quiet, kit.colors.paper]);
-    Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: Rect| {
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         let saved = canvas.save();
         canvas.translate((at.x as f32, at.y as f32));
         draws(&Marks { canvas, density, width: at.width as f32, height: at.height as f32 }, colours);

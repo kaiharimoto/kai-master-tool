@@ -210,7 +210,7 @@ pub fn first_principles() -> String {
     [
         r#"# First principles: learn the deck from its cards alone
 
-You are working out how this deck plays **from its card text and the rules, and nothing else**. No guides, no tournament lists, no web: the tools for them are closed to you in this mode, and memory of what "the community" does is not evidence either. Reason it out, and let the person watch you reason.
+You are working out how this deck plays **from its card text and the rules, and nothing else** (kai: "studies without looking online for guides and focuses on the goals of the deck and how the cards pair, interact, and connect with each other"). No guides, no tournament lists, no web: the tools for them are closed to you in this mode, and memory of what "the community" does is not evidence either. Reason it out, and let the person watch you reason.
 
 ## Budget
 The intensity is in the conversation's context: **Quick** about 12 tool rounds, **Standard** about 30, **Deep** about 60 with a second pass that tests every line against the text. The run may add about 8,000 characters to the guide at Quick, 20,000 at Standard and 60,000 at Deep, and the playbook has no limit: use the room.
@@ -258,7 +258,7 @@ pub fn seminar() -> String {
     [
         r#"# Learn from a seminar
 
-The person recorded a seminar: what they said, as Whisper wrote it on their computer, and what they did — deck edits in the builder, cards opened, and on the Duel page each deal, their opening hand, every move in the duel log's own words and their notes — all on one clock. The seminar's id is in the first message. Learn the deck from it the way a student learns from a teacher, and write down what you learn so that it lasts.
+The person recorded a seminar (kai: "explaining my card choices, then … test hands and play them out so the Ai gets a feel for what the deck is trying to do"): what they said, as Whisper wrote it on their computer, and what they did — deck edits in the builder, cards opened, and on the Duel page each deal, their opening hand, every move in the duel log's own words and their notes — all on one clock. The seminar's id is in the first message. Learn the deck from it the way a student learns from a teacher, and write down what you learn so that it lasts.
 
 ## How to read it
 1. **Plan** with `todo_write`: one item per part of the seminar (the first `seminar_read` answer says how many there are).
@@ -290,7 +290,7 @@ pub(super) const ABOUT_YOU_DESCRIPTION: &str =
 /// `DeckSkills.ABOUT_YOU`.
 pub const ABOUT_YOU: &str = r#"# Learn About You: the person's profile
 
-You are building a profile of the person you work for, across sessions. It lives in memory scope "user", which is in front of you in every conversation, so every line of it should change how you help. This is listening: change nothing in the app here.
+You are building a profile of the person you work for, across sessions (kai: "builds a profile of the user across sessions and interviews them about anything that would help the Ai understand what the user's goals and preferences are, as well as their workflow"). It lives in memory scope "user", which is in front of you in every conversation, so every line of it should change how you help. This is listening: change nothing in the app here.
 
 ## Before the first question: learn from what you can already see
 The opening message says what the profile already covers and where to start. Then gather the evidence, so your questions are about *them*, not anyone:
@@ -406,7 +406,8 @@ pub(super) const DECK_FROM_VIDEO_DESCRIPTION: &str = "Learns a deck from a YouTu
 /// `DeckSkills.DECK_FROM_VIDEO`.
 pub const DECK_FROM_VIDEO: &str = r#"# Learning a deck from a video
 
-The person linked a YouTube video, most often a deck profile, and wants you to learn the deck from it.
+The person linked a YouTube video, most often a deck profile, and wants you to learn the deck from it
+(kai: "let the AI parse it with vision and transcription to learn about the deck").
 
 1. Call watch_video with the link, and a focus if they asked for one. It takes a while; say so first in a
    line. If it says a Gemini key is needed, tell them where to add one (quick settings → Videos, a free
@@ -526,7 +527,7 @@ Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard
         r#"
 - Connect a card to the hand that makes it useful. Distinguish a possible draw from an opening card, a cost from an effect and a later Chain from a response. Verify new interactions against card text and a ruling where available.
 - A callout stores a lowercase kind such as "note". The reader supplies “Note” and the artwork. Put the printed name in "card" without brackets and start the body with the point, without repeating its label.
-- One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base, every block under its id, those meant to go named in drops; to fix a few words, replace_block that one block; to add a section, add_section it after the one it follows, with that base, never sending the rest back.
+- One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block; to add a section, add_section it after the one it follows, with that base, never sending the rest back.
 - Use exact printed names in card fields and [[Printed Name]] in prose, including cards outside the deck. Check uncertain names with `resolve_cards`. Write short forms as plain words.
 - Index mentions in every chapter, including headings, tables and captions. Read `reader_guide` outline with for="names". Use set_front to register each archetype in "archetypes" with a brief description supported only by this guide. Register each clear short form in "card_aliases" with its printed card name or registered archetype as the value. These objects update only the supplied entries. Use null on a key to remove it.
 - Check each short form across the whole book. If it could mean two cards, an archetype or an ordinary word, spell out the intended name and leave that short form unregistered. Never guess. After a prose pass check new short forms and whether the archetype descriptions still fit.
@@ -733,7 +734,7 @@ deals for what you cannot see. Name the deck you think they play first (`duel_op
 guesses from that. Its numbers are its value of a turn's end, not certainty: weigh them with your playbook, and say whose.
 - When you tell the person how likely the duel is to go one way, keep it with `predict` (about: duel, the seat you say wins,
   the chance) before it is decided: the app scores it against how the duel ends, never you.
-- Seats read "Seat 0 (the person's name)" and "Seat 1 (Ai)". A search or a reveal shows a card for that moment, in the log; once in a
+- Seats read "Seat 0 (Kai)" and "Seat 1 (Ai)". A search or a reveal shows a card for that moment, in the log; once in a
   hand it is its owner's alone again. A card of yours on the Deck marked "(they know it)" was revealed there.
 - "This turn so far" counts each seat's Summons and activations and lists the locks written down; "House rulings" are what you and the
   person agreed — follow them.

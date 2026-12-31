@@ -431,7 +431,7 @@ pub fn windows_keeper(exe: &str, quit: &str) -> String {
     let literal = |v: &str| format!("\"{}\"", v.replace('"', "\"\""));
     let image = image_of(exe).replace('\'', "''");
     let lines = [
-        "' Neue Master Tool: keep it running (Settings > Sharing & integrations > Claude at your desk). Turning the switch off removes this file."
+        "' Neue Master Tool: keep it running (Settings > Claude at your desk). Turning the switch off removes this file."
             .to_string(),
         "' A quit by the person leaves the quit file: nothing is started until the app is opened again.".to_string(),
         format!(
@@ -469,9 +469,8 @@ fn xml(v: &str) -> String {
 /// `windowsTask(keeper, startIso)`: the scheduled task as Windows' own XML: per user, never twice at once, on battery too.
 #[must_use]
 pub fn windows_task(keeper: &str, start_iso: &str) -> String {
-    let what = xml(
-        "Starts Neue Master Tool again if it is not running. Settings > Sharing & integrations > Claude at your desk > Keep Neue running.",
-    );
+    let what =
+        xml("Starts Neue Master Tool again if it is not running. Settings > Claude at your desk > Keep Neue running.");
     let arguments = xml(&format!("//B \"{keeper}\""));
     kotlin::trim_margin(&format!(
         r#"

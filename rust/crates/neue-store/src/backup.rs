@@ -13,16 +13,12 @@ use std::io::{Cursor, Read as _, Write as _};
 use neue_core::ai::course::course;
 use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::ai::tool_tiers::stricter;
-use neue_core::backup::paths::OfTable;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
-use neue_core::duel::net::net_replay;
 use neue_core::kotlinx::{self, Failure};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, PrepDoc, TierPrefs, UiPreferences, WebLibrary};
-use neue_core::sync::sync::{self, ConflictRule};
-use neue_core::sync::sync_merges;
 use neue_profile::names::Names;
 use neue_profile::together::{self, Together};
 use neue_profile::{DataRoot, Refusal};
@@ -161,111 +157,6 @@ fn read_within(bytes: &[u8], mut room: Room) -> Result<Backup, ReadError> {
         .and_then(backup::manifest)
         .ok_or(ReadError::NotABackup)?;
     Ok(Backup { manifest, entries })
-}
-
-/// What still reads of a damaged backup.
-#[derive(Debug, Clone)]
-pub struct Rest {
-    /// All that reads of it. What it says of itself is empty where that is lost: it was made at no time.
-    pub backup: Backup,
-    /// The entries that do not read, by name, but for those of what is left out whole.
-    pub damaged: Vec<String>,
-    /// How many Heavy Swarm campaigns are left out whole, and how many course studies: each is safe only with all of its files.
-    pub campaigns: usize,
-    /// The course studies.
-    pub courses: usize,
-    /// Whether the file ends before it should, so that nobody can say what else was in it.
-    pub cut: bool,
-}
-
-impl Rest {
-    /// How many decks still read as decks.
-    #[must_use]
-    pub fn decks(&self) -> usize {
-        let decks = self.backup.entries().filter(|(name, _)| paths::route(name) == paths::Route::Deck);
-        decks.filter(|(_, data)| text(data).and_then(backup::deck).is_some()).count()
-    }
-}
-
-/// Where the course studies are, each in a folder of its own.
-const COURSES: &str = "ai/courses/";
-
-/// The folder of the campaign or the course study the entry `name` is of.
-fn whole_of(name: &str) -> Option<&str> {
-    let rest = |within: usize| name.get(within..)?.find('/').and_then(|ends| name.get(..within + ends));
-    if name.starts_with(COURSES) {
-        return rest(COURSES.len());
-    }
-    campaign_of(name).and_then(|_| rest("ai//".len() + swarm_paths::ROOT.len()))
-}
-
-/// The folders of `entries` that are safe only as a whole and are not whole: a campaign whose log is lost would run again and spend, and a
-/// course study goes by its `course.json`, which counts chapters as noted whose notes are files of their own. One is broken by any of
-/// its files that is `damaged`, a campaign by a log that is not there, and in a file that was `cut` the one it was cut in, whose files stand together.
-fn broken_wholes(entries: &[(String, Vec<u8>)], damaged: &[String], cut: bool) -> HashSet<String> {
-    let named = |of: &str, file: &str| entries.iter().any(|(name, _)| name.strip_prefix(of) == Some(file));
-    let mut broken: HashSet<String> = damaged.iter().filter_map(|name| whole_of(name)).map(str::to_string).collect();
-    let campaigns = entries.iter().filter_map(|(name, _)| name.strip_suffix("/campaign.json"));
-    broken.extend(campaigns.filter(|of| !named(of, "/log.jsonl")).map(str::to_string));
-    let last = entries.last().filter(|_| cut).and_then(|(name, _)| whole_of(name));
-    broken.extend(last.map(str::to_string));
-    broken
-}
-
-/// [`read`] of a backup that is damaged: all of it that reads, each entry held to its length and its sum as ever, and what does not
-/// by name. By the zip's own list one entry that does not read costs that entry alone. Without the list, as in a file cut short,
-/// nothing after the first that does not read can be found.
-///
-/// # Errors
-///
-/// Contents out of proportion, nothing in it that reads, or nothing that shows it is a backup.
-pub fn read_rest(bytes: &[u8]) -> Result<Rest, ReadError> {
-    let mut room = Room::of(bytes.len());
-    let (mut entries, mut damaged, mut cut) = (Entries::default(), Vec::new(), false);
-    if let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(bytes)) {
-        for i in 0..archive.len() {
-            let called = archive.name_for_index(i).and_then(Result::ok).map(Cow::into_owned);
-            let mut data = Vec::new();
-            let read = archive.by_index(i).ok().and_then(|file| {
-                let folder = file.is_dir();
-                file.take(room.next() + 1).read_to_end(&mut data).ok().map(|_| folder)
-            });
-            // What a damaged one unpacked to counts too.
-            room.take(data.len())?;
-            match (read, called) {
-                (Some(true), _) => {}
-                (Some(false), Some(name)) => entries.met(name, data),
-                (_, name) => damaged.push(name.unwrap_or_default()),
-            }
-        }
-    } else {
-        match walked(bytes, &mut room, &mut |name, data| entries.met(name, data)) {
-            Err(ReadError::Zip(_)) => cut = true,
-            other => other?,
-        }
-    }
-    let mut entries = entries.all;
-    let said_whole = entries.iter().any(|(name, _)| name == backup::MANIFEST) || !damaged.is_empty();
-    // It is written last, so a file with none and nothing damaged was cut off between two entries.
-    cut |= !said_whole;
-    let broken = broken_wholes(&entries, &damaged, cut);
-    let stays = |name: &str| whole_of(name).is_none_or(|of| !broken.contains(of));
-    entries.retain(|(name, _)| stays(name));
-    damaged.retain(|name| stays(name));
-    let campaigns = broken.iter().filter(|of| !of.starts_with(COURSES)).count();
-    let said = entries.iter().find(|(name, _)| name == backup::MANIFEST).and_then(|(_, data)| text(data));
-    let manifest = said.and_then(backup::manifest);
-    let says_itself = manifest.is_some();
-    let manifest = manifest.or_else(|| backup::manifest("{}")).ok_or(ReadError::NotABackup)?;
-    let rest =
-        Rest { backup: Backup { manifest, entries }, damaged, cut, campaigns, courses: broken.len() - campaigns };
-    if rest.backup.entries().all(|(name, _)| name == backup::MANIFEST) {
-        return Err(ReadError::Zip("nothing in it reads".to_string()));
-    }
-    // Any zip may be cut short: a backup shows itself by a deck or by settings that read.
-    let settings = || rest.backup.get(backup::NEUE_UI).and_then(text);
-    let settings = || settings().is_some_and(|t| kotlinx::decode::<NeuePreferences>(t, &backup::CONFIG).is_ok());
-    if says_itself || rest.decks() > 0 || settings() { Ok(rest) } else { Err(ReadError::NotABackup) }
 }
 
 /// Every entry of a zip handed to `met` from the first on, by what stands before and after each and not by the list at the end, as
@@ -607,20 +498,8 @@ pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i
 /// written is left and said; where the disk is full it stops there ([`Restored::full`]).
 #[must_use]
 pub fn restore_work(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Restored {
-    restore_work_but(connection, root, backup, now, &[])
-}
-
-/// [`restore_work`] of all but the files `out`, by their entries' names: each stays as it is here, and is left out as one that
-/// could not be written.
-pub fn restore_work_but(
-    connection: &Connection,
-    root: &DataRoot,
-    backup: &Backup,
-    now: i64,
-    out: &[String],
-) -> Restored {
     let puts: Puts<'_> = &mut |together, name, data| put(root, together, name, data);
-    work_on(connection, root, backup, now, System { windows: cfg!(windows), names: &Names::default(), puts, out })
+    work_on(connection, root, backup, now, System { windows: cfg!(windows), names: &Names::default(), puts })
 }
 
 /// What writes a file of a restore: a test's disk is full when it says so.
@@ -632,8 +511,6 @@ struct System<'a> {
     windows: bool,
     names: &'a Names,
     puts: Puts<'a>,
-    /// The entries whose files are not to be put back.
-    out: &'a [String],
 }
 
 /// [`restore_work`] on `system`: the decks at once, then the files, written ahead some at a time. A disk that fills has the decks back.
@@ -656,7 +533,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
                 let out = campaign_of(name).is_some_and(|id| unpaused.contains(id));
                 files.push((name, data, out));
             }
-            paths::Route::Ai | paths::Route::File => files.push((name, data, system.out.iter().any(|out| out == name))),
+            paths::Route::Ai | paths::Route::File => files.push((name, data, false)),
             paths::Route::Deck | paths::Route::None => {}
         }
     }
@@ -666,8 +543,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
         left = rest;
         let written =
             some.iter().filter(|(name, _, out)| !out && in_the_way(root, name, system.windows, system.names).is_none());
-        let written: Vec<_> =
-            written.map(|(name, data, _)| (*name, as_restored(root, name, data).into_owned())).collect();
+        let written: Vec<_> = written.map(|(name, data, _)| (*name, as_restored(name, data).into_owned())).collect();
         together.ahead(written);
         for (name, data, out) in some {
             if done.full {
@@ -679,7 +555,7 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
             } else if *out {
                 done.refused(name, false);
             } else {
-                match (system.puts)(&mut together, name, &as_restored(root, name, data)) {
+                match (system.puts)(&mut together, name, &as_restored(name, data)) {
                     Ok(()) => {
                         system.names.made(name);
                         done.files += 1;
@@ -695,25 +571,8 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
 }
 
 /// The bytes the entry `name` of a backup is put back with: a campaign's as they are.
-fn as_restored<'a>(root: &DataRoot, name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
-    if paths::route(name) == paths::Route::AiCampaign {
-        return Cow::Borrowed(data);
-    }
-    with_now(root, name, data).map_or_else(|| as_put_back(name, data), Cow::Owned)
-}
-
-/// A deck's questions or its goals with what is there now: what the person has said no to or put aside since the backup stays so, and what was
-/// tried and found since is not forgotten. None for every other file, and where one of the two does not read.
-fn with_now(root: &DataRoot, name: &str, data: &[u8]) -> Option<Vec<u8>> {
-    let rule = sync::rule(name);
-    if !matches!(rule, ConflictRule::Questions | ConflictRule::Goals) {
-        return None;
-    }
-    let now = root.read(name).ok()?;
-    let (now, was) = (text(&now)?, text(data)?);
-    let both =
-        if rule == ConflictRule::Goals { sync_merges::goals(now, was).ok()? } else { sync_merges::questions(now, was) };
-    both.map(String::into_bytes)
+fn as_restored<'a>(name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
+    if paths::route(name) == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) }
 }
 
 /// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
@@ -960,16 +819,6 @@ fn travels(folder: &str, rel: &str) -> bool {
     }
 }
 
-/// How much of a duel's file its header's id is looked for in: it is the first thing written there.
-const BEGINNING: usize = 512;
-
-/// Whether a duel's file is of a duel between two devices, by the id at its head.
-fn of_two_devices(data: &[u8]) -> bool {
-    let head = String::from_utf8_lossy(&data[..data.len().min(BEGINNING)]).into_owned();
-    let id = head.split_once("\"header\"").and_then(|(_, rest)| rest.split_once("\"id\""));
-    id.and_then(|(_, rest)| rest.split('"').nth(1)).is_some_and(net_replay::named)
-}
-
 /// The folders, in the order a backup writes them.
 const FOLDERS: &[&str] = &["ai", "custom-art", "present", "duel", "world", "shootout", "deckversions", "effects"];
 
@@ -1060,13 +909,8 @@ pub fn write_with(
     for folder in FOLDERS {
         for name in root.files(folder).map_err(WriteError::Wall)? {
             let rel = name.strip_prefix(&format!("{folder}/")).unwrap_or(&name);
-            let of = paths::of_a_table(&name);
-            if travels(folder, rel) && of != Some(OfTable::Seats) {
-                let data = root.read(&name).map_err(WriteError::Wall)?;
-                if of == Some(OfTable::Duel) && of_two_devices(&data) {
-                    continue;
-                }
-                add(&mut zip, &name, &data)?;
+            if travels(folder, rel) {
+                add(&mut zip, &name, &root.read(&name).map_err(WriteError::Wall)?)?;
                 file_count += 1;
             }
         }
@@ -1204,78 +1048,6 @@ mod tests {
         assert_eq!(to_root.read("ai/MEMORY.md").expect("the notes"), b"- kept\n");
     }
 
-    /// Every kind a backup holds, there and back: what stays behind is what its folder's own rule says stays.
-    #[test]
-    fn every_kind_a_backup_holds_is_in_it_and_comes_back() {
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let (from, from_root) = store(&dir.path().join("a"));
-        let ids = |ids: &[i32]| ids.iter().copied().map(CardId).collect::<Vec<_>>();
-        let deck = Deck { main: ids(&[1, 1]), extra: ids(&[2]), side: ids(&[3, 4]) };
-        decks::save(&from, "d1", "Made-up", &deck, None, "", 50).expect("a deck");
-        decks::save(&from, "d1", "Made-up", &deck, None, "", 70).expect("saved again");
-        let stored = [
-            (documents::CLASSIC_UI, r#"{"format":"OCG","searchEffects":false}"#),
-            (documents::WEBS, r#"{"webs":[{"id":"w1","name":"Lake","entries":[]}]}"#),
-            (documents::PREP, r#"{"events":[],"active":"e1"}"#),
-        ];
-        for (key, text) in stored {
-            prefs::upsert(&from, key, text).expect("stored");
-        }
-        let travel = ["present/p1.json", "world/w1/files/a.js", "effects/asked.json", "effects/goldfish/d1.json"];
-        let stay = ["present/p1/takes/t1/take.json", "world/w1/.py/a.py", "effects/mapper/d1/train/loop.json"];
-        for name in travel.iter().chain(&stay) {
-            written(&from_root, name, b"{}").expect("written");
-        }
-        let backup = read(&write(&from, &from_root, &made("Before it")).expect("written")).expect("read");
-        let is = &backup.manifest;
-        assert_eq!((is.format, is.app.as_str(), is.version.as_str(), is.at), (1, "Neue Master Tool", "0.0.1", 1000));
-        assert_eq!((is.reason.as_str(), is.device.as_str(), is.decks, is.files), ("Before it", "made-up", 1, 4));
-        let kept = backup.get("decks/d1.json").and_then(text).and_then(backup::deck).expect("the deck");
-        assert_eq!((kept.created_at, kept.updated_at), (50, 70), "a person reading it is told when");
-        for name in stay {
-            assert!(backup.get(name).is_none(), "{name} stays");
-        }
-
-        let (to, to_root) = store(&dir.path().join("b"));
-        let done = restore(&to, &to_root, &backup, 900).expect("restored");
-        assert_eq!((done.decks, done.files, done.left.len()), (1, 4, 0));
-        let mut settings = done.settings.clone();
-        settings.sort_unstable();
-        let mut all = [backup::NEUE_UI, backup::CLASSIC_UI, backup::WEBS, backup::PREP];
-        all.sort_unstable();
-        assert_eq!(settings, all);
-        assert_eq!(decks::by_id(&to, "d1").expect("asked").expect("the deck").entry.deck, deck);
-        let classic = prefs::classic_ui(&to).expect("read").value;
-        assert_eq!((classic.format.serial_name(), classic.search_effects), ("OCG", false));
-        assert_eq!(prefs::webs(&to).expect("read").value, prefs::webs(&from).expect("read").value);
-        assert_eq!(prefs::webs(&to).expect("read").value.webs.len(), 1);
-        assert_eq!(prefs::prep(&to).expect("read").value.active.as_deref(), Some("e1"));
-        for name in travel {
-            assert_eq!(to_root.read(name).expect(name), b"{}");
-        }
-    }
-
-    /// B1256: what the window has newer than the library is what a backup holds.
-    #[test]
-    fn what_the_window_has_newer_is_what_is_backed_up() {
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let (connection, root) = store(dir.path());
-        prefs::upsert(&connection, documents::WEBS, r#"{"webs":[{"id":"w1","name":"Old","entries":[]}]}"#).expect("ok");
-        prefs::upsert(&connection, documents::PREP, r#"{"active":"old"}"#).expect("stored");
-        let newer = Newer {
-            webs: kotlinx::decode(r#"{"webs":[{"id":"w1","name":"New","entries":[]}]}"#, &backup::CONFIG).ok(),
-            prep: Some(documents::prep(Some(r#"{"active":"new"}"#)).value),
-        };
-        let held = |newer: &Newer| {
-            let backup = read(&write_with(&connection, &root, &made(""), newer).expect("written")).expect("read");
-            [backup::WEBS, backup::PREP].map(|entry| backup.get(entry).and_then(text).expect("words").to_string())
-        };
-        let [webs, prep] = held(&newer);
-        assert!(webs.contains("\"New\"") && !webs.contains("\"Old\"") && prep.contains("\"new\""), "{webs} {prep}");
-        let [webs, prep] = held(&Newer::default());
-        assert!(webs.contains("\"Old\"") && prep.contains("\"old\""), "{webs} {prep}");
-    }
-
     #[test]
     fn a_document_this_build_cannot_read_whole_is_backed_up_as_it_is_stored() {
         let dir = tempfile::tempdir().expect("a temporary folder");
@@ -1350,39 +1122,6 @@ mod tests {
         assert!(root.read("secrets/key.bin").is_err() && root.files("ai").expect("listed").is_empty());
     }
 
-    /// What a table of two devices has is this device's alone, whichever way a backup goes; a duel on this screen is carried as ever.
-    #[test]
-    fn a_table_of_two_devices_is_in_no_backup() {
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let (from, root) = store(&dir.path().join("a"));
-        root.create_dir("duel/net").expect("a folder");
-        let duel = |id: &str| format!("{{\n  \"header\": {{\n    \"id\": \"{id}\",\n    \"seed\": 7 }} }}");
-        let put = |name: &str, text: &str| root.write(name, text.as_bytes()).expect("written");
-        put("duel/net/current.json", "{\"token\":\"t\"}");
-        put("duel/net/seat-7.txt", "t");
-        put("duel/rulings.json", "{}");
-        let names = || {
-            let backup = read(&write(&from, &root, &made("By hand")).expect("written")).expect("read");
-            backup.entries().map(|(name, _)| name.to_string()).filter(|n| n.starts_with("duel/")).collect::<Vec<_>>()
-        };
-        put("duel/current.json", &duel("n1800000000000"));
-        assert_eq!(names(), ["duel/rulings.json"]);
-        put("duel/current.json", &duel("d1800000000000"));
-        assert_eq!(names(), ["duel/current.json", "duel/rulings.json"]);
-        // Nor does one written elsewhere put a table here, however its name is spelt.
-        let (to, there) = store(&dir.path().join("b"));
-        let bytes = zipped(&[
-            ("duel/net/current.json", b"{}"),
-            ("duel/NET/seat-7.txt", b"t"),
-            ("Duel/net/seat-8.txt", b"t"),
-            ("duel/net./seat-9.txt", b"t"),
-            ("duel/rulings.json", b"{}"),
-            ("manifest.json", br#"{"format":1,"version":"1.0.69"}"#),
-        ]);
-        assert_eq!(restore(&to, &there, &read(&bytes).expect("a backup"), 5).expect("restored").files, 1);
-        assert_eq!(there.files("duel").expect("listed"), ["duel/rulings.json"]);
-    }
-
     #[test]
     fn a_campaign_comes_back_with_its_record_and_waits_for_the_person() {
         let dir = tempfile::tempdir().expect("a temporary folder");
@@ -1398,8 +1137,6 @@ mod tests {
             ("ai/swarm/c2/campaign.json", "{\"id\":\"c2\"}"),
             // No campaign: what its gates said of a deck, and what the person kept by hand.
             ("ai/swarm/gates-d1/gates.jsonl", "{\"n\":3}\n"),
-            // Which chapters of its guide the study wrote: without it each would pass for the person's own.
-            ("ai/swarm/gates-d1/taught.json", "[]"),
             ("ai/swarm/hand-d1/journal.jsonl", "{\"n\":4}\n"),
         ];
         for (name, text) in kept.iter().chain(&[("ai/swarm/c1/drafts/d.json", "{}"), ("ai/swarm/desk-id", "desk-1")]) {
@@ -1416,7 +1153,6 @@ mod tests {
             assert_eq!(text(name), *was, "{name}");
         }
         assert!(text("ai/swarm/c1/log.jsonl").starts_with(&format!("{log}\n")), "nothing of its log is lost");
-        assert_eq!(text("ai/swarm/c2/log.jsonl").lines().count(), 1, "the line that pauses it, and nothing else");
         for (id, lines, n) in [("c1", 2, 8), ("c2", 1, 1)] {
             let all = campaign_log::read(Some(&text(&format!("ai/swarm/{id}/log.jsonl"))));
             let last = all.last().expect("a line");
@@ -1462,13 +1198,10 @@ mod tests {
             let dir = tempfile::tempdir().expect("a temporary folder");
             let (connection, root) = store(dir.path());
             let puts: Puts<'_> = &mut |together, name, data| put(&root, together, name, data);
-            let done =
-                work_on(&connection, &root, &backup, 900, System { windows, names: &Names::default(), puts, out: &[] });
+            let done = work_on(&connection, &root, &backup, 900, System { windows, names: &Names::default(), puts });
             assert_eq!(root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             assert_eq!(left, if windows { odd.map(|name| (name, UNNAMED)).to_vec() } else { Vec::new() });
-            assert_eq!(done.unnamed(), if windows { odd.to_vec() } else { Vec::new() });
-            assert_eq!((done.folded().len(), done.unwritten().len(), done.decks_left()), (0, 0, 0));
             assert_eq!(done.files, if windows { 1 } else { 4 });
         }
     }
@@ -1491,18 +1224,11 @@ mod tests {
             let (connection, root) = store(dir.path());
             written(&root, &format!("{at}/Here.md"), b"written since").expect("written");
             let puts: Puts<'_> = &mut |together, name, data| put(&root, together, name, data);
-            let done = work_on(
-                &connection,
-                &root,
-                &backup,
-                900,
-                System { windows: false, names: &Names::new(folds), puts, out: &[] },
-            );
+            let done =
+                work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::new(folds), puts });
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             let second = [("world/w1/files/notes.md", FOLDED), ("world/w1/files/here.md", FOLDED)];
             assert_eq!(left, if folds { second.to_vec() } else { Vec::new() });
-            assert_eq!(done.folded(), if folds { second.map(|(name, _)| name).to_vec() } else { Vec::new() });
-            assert!(done.unnamed().is_empty());
             for (name, text) in &all {
                 let held = root.list(at).expect("listed").contains(&name[at.len() + 1..].to_string());
                 assert_eq!(held, !left.iter().any(|(out, _)| out == name), "{name}");
@@ -1533,45 +1259,12 @@ mod tests {
         let done = restore_work(&connection, &root, &backup, 900);
         assert_eq!((steps() - before, done.decks), (1, 30));
         assert_eq!(done.left, [("decks/odd.json".to_string(), "not a deck".to_string())]);
-        assert_eq!(done.decks_left(), 1);
         // The library refuses one of them.
         let refuses = "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN NEW.id = 'd7' BEGIN SELECT RAISE(ABORT, 'no'); END";
         connection.execute_batch(refuses).expect("a trigger");
         let done = restore_work(&connection, &root, &backup, 901);
         assert_eq!((done.decks, done.unwritten()), (29, vec!["decks/d7.json"]));
-        assert_eq!(done.decks_left(), 1, "one that could not be written is not one that does not read");
         assert_eq!(decks::by_id(&connection, "d8").expect("asked").map(|deck| deck.entry.updated_at), Some(901));
-    }
-
-    /// The library with no room for one deck: nothing after it is tried, the settings among it, and it is said.
-    #[test]
-    fn a_library_with_no_room_stops_a_restore() {
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let (connection, root) = store(dir.path());
-        let big = format!(r#"{{"id":"d2","name":"Big","notes":"{}"}}"#, "x".repeat(400_000));
-        let begun = campaign_log::line(&campaign_log::entry(1, 5, campaign_log::kinds::RESUMED, "")).expect("a line");
-        let entries: [(&str, &[u8]); 7] = [
-            ("decks/d1.json", br#"{"id":"d1","name":"Before it"}"#),
-            ("decks/d2.json", big.as_bytes()),
-            ("decks/d3.json", br#"{"id":"d3","name":"After it"}"#),
-            ("ai/swarm/c1/log.jsonl", begun.as_bytes()),
-            ("ai/MEMORY.md", b"- kept"),
-            ("prefs/neue.ui.json", br#"{"scale":1.25}"#),
-            ("manifest.json", br#"{"format":1}"#),
-        ];
-        let backup = read(&zipped(&entries)).expect("one");
-        let pages: i64 = connection.query_row("PRAGMA page_count", [], |row| row.get(0)).expect("counted");
-        connection.query_row(&format!("PRAGMA max_page_count = {}", pages + 8), [], |_| Ok(())).expect("said");
-        let done = restore(&connection, &root, &backup, 900).expect("it stops, and says so");
-        assert_eq!((done.full, done.decks, done.files), (true, 1, 0));
-        assert!(done.settings.is_empty() && done.left.is_empty(), "{done:?}");
-        assert!(root.files("ai").expect("listed").is_empty());
-        // The library said it of the settings: the same is said.
-        connection.execute_batch("CREATE TABLE fills (x BLOB)").expect("room for one more");
-        let why = connection.execute("INSERT INTO fills VALUES (zeroblob(400000))", []).expect_err("no room");
-        assert!(RestoreError::from(why).is_full());
-        let other = connection.execute("INSERT INTO nowhere VALUES (1)", []).expect_err("no table");
-        assert!(!RestoreError::from(other).is_full());
     }
 
     /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.
@@ -1597,13 +1290,7 @@ mod tests {
             let refused = || Refusal::Io { path: name.to_string(), error: full.clone() };
             if name == "ai/decks/d1.md" { Err(refused()) } else { put(&root, together, name, data) }
         };
-        let done = work_on(
-            &connection,
-            &root,
-            &backup,
-            900,
-            System { windows: false, names: &Names::default(), puts, out: &[] },
-        );
+        let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
         // With no room for one there is none for the next: nothing after it is tried (B1001).
         assert_eq!(tried, ["ai/swarm/c1/log.jsonl", "ai/decks/d1.md"]);
         assert_eq!((done.full, done.decks, done.left.len()), (true, 2, 0), "the decks go first, and are all back");
@@ -1663,179 +1350,6 @@ mod tests {
         }
     }
 
-    /// IMPROVEMENTS 113: what still reads of a damaged one, and what does not, by name.
-    #[test]
-    fn what_reads_of_a_damaged_backup_is_all_but_what_does_not() {
-        let log = "ai/swarm/night/log.jsonl";
-        let names: [(&str, &[u8]); 6] = [
-            ("decks/a.json", br#"{"id":"a","name":"Lanterns lanterns"}"#),
-            ("decks/b.json", br#"{"id":"b","name":"Herons and herons"}"#),
-            ("ai/MEMORY.md", b"kept kept kept"),
-            ("ai/swarm/night/campaign.json", b"{}"),
-            (log, b"one line one line"),
-            ("manifest.json", br#"{"format":1,"decks":2,"at":7}"#),
-        ];
-        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-        for (name, data) in names {
-            zip.start_file(name, plain).expect("an entry");
-            zip.write_all(data).expect("its bytes");
-        }
-        let whole = zip.finish().expect("a zip").into_inner();
-        let place = |of: &[u8]| whole.windows(of.len()).position(|at| at == of).expect("it is there");
-        let hurt = |at: usize| {
-            let mut hurt = whole.clone();
-            hurt[at] ^= 0x10;
-            assert!(matches!(read(&hurt), Err(ReadError::Zip(_))), "read as whole");
-            read_rest(&hurt).expect("the rest of it")
-        };
-        let said = |rest: &Rest| rest.backup.entries().map(|(name, _)| name.to_string()).collect::<Vec<_>>();
-        let all: Vec<String> = names.iter().map(|(name, _)| (*name).to_string()).collect();
-
-        let whole_again = read_rest(&whole).expect("all of it");
-        assert_eq!((said(&whole_again), whole_again.damaged.len(), whole_again.cut), (all.clone(), 0, false));
-
-        let one = hurt(place(b"Lanterns"));
-        assert_eq!((one.damaged.clone(), one.cut, one.decks()), (vec!["decks/a.json".to_string()], false, 1));
-        assert_eq!((said(&one), one.backup.manifest.at), (all[1..].to_vec(), 7));
-        // Its own head hurt, and not its bytes.
-        assert_eq!(hurt(place(b"decks/b.json") - 30).damaged, ["decks/b.json"]);
-        // A campaign without its log would run again: none of it comes back.
-        let night = hurt(place(b"one line"));
-        assert_eq!((night.damaged.len(), night.campaigns, night.courses), (0, 1, 0));
-        assert!(said(&night).iter().all(|name| !name.contains("swarm")));
-        // What it says of itself hurt: its decks show what it is.
-        let nameless = hurt(place(br#"{"format""#) + 2);
-        assert_eq!(
-            (nameless.damaged.as_slice(), nameless.backup.manifest.at),
-            (["manifest.json".to_string()].as_slice(), 0)
-        );
-
-        // Cut short: what stands before the cut, which nobody can name the rest after, in an entry and between two.
-        for at in [place(b"kept kept") + 3, place(b"ai/MEMORY.md") - 30] {
-            assert!(read(&whole[..at]).is_err());
-            let rest = read_rest(&whole[..at]).expect("what stands before the cut");
-            assert_eq!((said(&rest), rest.damaged.len(), rest.cut, rest.decks()), (all[..2].to_vec(), 0, true, 2));
-        }
-        // Cut between a campaign and its log, or right after its log: it is not known to be whole.
-        for at in [place(log.as_bytes()) - 30, place(b"manifest.json") - 30] {
-            let rest = read_rest(&whole[..at]).expect("what stands before the cut");
-            assert_eq!((said(&rest), rest.cut, rest.campaigns), (all[..3].to_vec(), true, 1));
-        }
-        // Any other zip is none, cut or hurt; nor is one with nothing left that shows it.
-        assert!(matches!(read_rest(&whole[..place(b"Lanterns")]), Err(ReadError::Zip(_))));
-        assert!(matches!(read_rest(&zipped(&[("a.txt", b"made up")])), Err(ReadError::NotABackup)));
-        assert!(matches!(read_rest(b"not a zip"), Err(ReadError::Zip(_))));
-    }
-
-    /// A course study counts on notes that are files of their own: one of them lost, none of it comes back, and its neighbour does.
-    #[test]
-    fn a_course_that_lost_a_note_is_left_out_whole() {
-        let names: [(&str, &[u8]); 6] = [
-            ("decks/a.json", br#"{"id":"a","name":"Lanterns"}"#),
-            ("ai/courses/one/course.json", b"{}"),
-            ("ai/courses/one/notes/1.md", b"first note"),
-            ("ai/courses/two/course.json", b"{}"),
-            ("ai/courses/two/notes/1.md", b"other note"),
-            ("manifest.json", br#"{"format":1,"decks":1,"at":7}"#),
-        ];
-        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-        for (name, data) in names {
-            zip.start_file(name, plain).expect("an entry");
-            zip.write_all(data).expect("its bytes");
-        }
-        let whole = zip.finish().expect("a zip").into_inner();
-        let place = |of: &[u8]| whole.windows(of.len()).position(|at| at == of).expect("it is there");
-        let said = |rest: &Rest| rest.backup.entries().map(|(name, _)| name.to_string()).collect::<Vec<_>>();
-        let mut hurt = whole.clone();
-        hurt[place(b"first note")] ^= 0x10;
-        let rest = read_rest(&hurt).expect("the rest");
-        assert_eq!((rest.courses, rest.campaigns, rest.damaged.len()), (1, 0, 0));
-        assert_eq!(said(&rest), [names[0].0, names[3].0, names[4].0, names[5].0]);
-        let rest = read_rest(&whole[..place(b"other note")]).expect("what stands before the cut");
-        assert_eq!(
-            (said(&rest), rest.courses, rest.cut),
-            (names[..3].iter().map(|n| n.0.to_string()).collect(), 1, true)
-        );
-    }
-
-    /// An entry by itself, as zip lays one down: `extra` bytes after its name, and what is said of it before it or after.
-    fn entry(name: &str, data: &[u8], extra: &[u8], after: Option<bool>) -> Vec<u8> {
-        let mut sum = flate2::Crc::new();
-        sum.update(data);
-        let mut packed = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-        packed.write_all(data).expect("packed");
-        let packed = packed.finish().expect("packed");
-        let is = [sum.sum(), u32::try_from(packed.len()).expect("small"), u32::try_from(data.len()).expect("small")];
-        let said = |is: [u32; 3]| is.map(u32::to_le_bytes).concat();
-        let two = |n: usize| u16::try_from(n).expect("small").to_le_bytes();
-        let mut out = ENTRY.to_le_bytes().to_vec();
-        for one in [20, if after.is_some() { SAID_AFTER } else { 0 }, DEFLATED, 0, 0] {
-            out.extend(two(one));
-        }
-        out.extend(said(if after.is_some() { [0; 3] } else { is }));
-        out.extend([two(name.len()), two(extra.len())].concat());
-        out.extend([name.as_bytes(), extra, &packed].concat());
-        if let Some(marked) = after {
-            out.extend(if marked { AFTER.to_le_bytes().to_vec() } else { Vec::new() });
-            out.extend(said(is));
-        }
-        out
-    }
-
-    /// Walked: bytes after a name are passed by, what is said after an entry has its mark or not, and of a name met twice the
-    /// later is kept in the first one's place, the manifest wherever it is.
-    #[test]
-    fn entries_walked_are_read_however_they_are_laid_down() {
-        for after in [None, Some(true), Some(false)] {
-            let walks = |odd: &[u8]| {
-                let all = [
-                    entry("ai/MEMORY.md", b"the first", odd, after),
-                    entry("manifest.json", br#"{"format":1,"decks":2}"#, b"", after),
-                    entry("ai/USER.md", b"another", b"", after),
-                    entry("ai/MEMORY.md", b"the later", odd, after),
-                ];
-                all.concat()
-            };
-            for odd in [&b""[..], b"\x01\x02\x03", &[7; 300]] {
-                let bytes = walks(odd);
-                let held = read(&bytes).expect("a backup");
-                let held: Vec<(&str, &[u8])> = held.entries().filter(|(name, _)| name.starts_with("ai/")).collect();
-                assert_eq!(held, [("ai/MEMORY.md", &b"the later"[..]), ("ai/USER.md", b"another")], "{after:?}");
-                assert_eq!(manifest_in(Cursor::new(&bytes)).map(|is| is.decks), Some(2));
-            }
-            // Packed in another way, or not packed and with its length said only after it: where it ends is anybody's guess.
-            for (at, way) in [(8, 12), (8, 0)] {
-                let mut bytes = walks(b"");
-                bytes[at] = way;
-                if way == 12 || after.is_some() {
-                    assert!(matches!(read(&bytes), Err(ReadError::Zip(_))), "{way} {after:?}");
-                }
-            }
-        }
-    }
-
-    /// A folder where a file of the backup would be, and a file where a folder of it would: each is left by name, as taken.
-    #[test]
-    fn what_stands_in_the_way_of_a_file_is_left_there() {
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let (connection, root) = store(dir.path());
-        root.create_dir("world/w1/files/a.js").expect("a folder");
-        written(&root, "world/w2/files", b"a file").expect("written");
-        let entries: [(&str, &[u8]); 4] = [
-            ("world/w1/files/a.js", b"x"),
-            ("world/w2/files/b.js", b"x"),
-            ("world/w3/files/c.js", b"x"),
-            ("manifest.json", br#"{"format":1}"#),
-        ];
-        let done = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 5).expect("restored");
-        let taken = ["world/w1/files/a.js", "world/w2/files/b.js"];
-        assert_eq!(done.left, taken.map(|name| (name.to_string(), TAKEN.to_string())));
-        assert_eq!((done.files, done.unwritten()), (1, taken.to_vec()));
-        assert_eq!(root.read("world/w2/files").expect("read"), b"a file");
-    }
-
     /// As Windows refuses a file another program has open: it stays, and the rest comes back (B1085).
     #[cfg(windows)]
     #[test]
@@ -1885,13 +1399,7 @@ mod tests {
                 put(&root, together, name, data)
             }
         };
-        let done = work_on(
-            &connection,
-            &root,
-            &backup,
-            900,
-            System { windows: false, names: &Names::default(), puts, out: &[] },
-        );
+        let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
         assert_eq!(
             under(&dir.path().join("data/ai")),
             ["swarm/c2/campaign.json", "swarm/c2/log.jsonl", "swarm/gates-d1/gates.jsonl"]
@@ -2032,17 +1540,6 @@ mod tests {
         for field in AI_SYNCED.iter().filter(|field| !guards.contains(field)) {
             assert_eq!(now.get(field), theirs.get(field), "{field}");
         }
-        // The other way round too: what is set here stays over a backup that says nothing of it.
-        let bounds = |mut settings: NeuePreferences, x: f32| {
-            settings.window =
-                kotlinx::decode(&format!(r#"{{"x":{x},"y":1,"width":2,"height":3}}"#), &backup::CONFIG).ok();
-            settings
-        };
-        let turned = kept_on_this_device(bounds(here.clone(), 5.0), &bounds(from.clone(), 7.0));
-        assert_eq!(turned.window.as_ref().map(|at| at.x), Some(7.0), "the window is this screen's");
-        for field in AI_DEVICE {
-            assert_eq!(fields(&turned.ai).get(field), theirs.get(field), "{field}");
-        }
         // Where Ai was never set up it still is not, and the person is told.
         let new = kept_on_this_device(from, &settings("{}"));
         assert!(new.ai.connections.is_empty() && new.ai.active.is_none() && !new.ai.always_allow);
@@ -2088,19 +1585,7 @@ mod tests {
         for name in [path, "ai/MEMORY.md", "duel/replays/r.json"] {
             assert_eq!(&*as_put_back(name, b"not a course"), b"not a course", "{name}");
         }
-        for other in
-            ["ai/other.json", "ai/courses/c/notes.json", "ai/coursesold/course.json", "world/w1/files/course.json"]
-        {
-            assert_eq!(&*as_put_back(other, text("STUDYING").as_bytes()), text("STUDYING").as_bytes(), "{other}");
-        }
-        // And so through a restore itself.
-        let dir = tempfile::tempdir().expect("a temporary folder");
-        let (connection, root) = store(dir.path());
-        let studying = text("STUDYING");
-        let bytes = zipped(&[(path, studying.as_bytes()), ("manifest.json", br#"{"format":1}"#)]);
-        restore(&connection, &root, &read(&bytes).expect("one"), 5).expect("restored");
-        let put = String::from_utf8(root.read(path).expect("read")).expect("words");
-        assert_eq!(course::read(Some(&put)).expect("a course").state, course::CourseState::Paused);
+        assert_eq!(&*as_put_back("ai/other.json", text("STUDYING").as_bytes()), text("STUDYING").as_bytes());
     }
 
     #[test]

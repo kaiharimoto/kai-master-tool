@@ -130,7 +130,7 @@ impl Dialog for Frame {
         let (kept_wide, kept_high) = ((right - left) * image.width() as f32, (foot - top) * image.height() as f32);
         let (crop, colours) = (self.crop, (kit.colors.ink, kit.colors.paper));
         let handle = kit.px(5.0) as f32;
-        let draw = Painter::still(Rc::new(move |canvas: &Canvas, b: Bounds| {
+        let draw = Painter(Rc::new(move |canvas: &Canvas, b: Bounds| {
             canvas.save();
             canvas.translate((b.x as f32, b.y as f32));
             marks::framed(canvas, &image, (b.width as f32, b.height as f32), crop, handle, colours);

@@ -179,8 +179,7 @@ pub(crate) fn run(
         ..AgentLoop::default()
     };
     let mut went = Went { said: String::new(), spent: Usage::default(), rounds: Usage::default() };
-    let mut counted = trace.counted(model, connection);
-    let end = agent.run(&mut Unstopped(&mut counted, stop), &mut By(runs), request, &mut |event| {
+    let end = agent.run(&mut Unstopped(model, stop), &mut By(runs), request, &mut |event| {
         trace.event(&event);
         match event {
             AgentEvent::Appended(turn) if turn.role == Role::Assistant && !kotlin::is_blank(&turn.text()) => {
@@ -307,7 +306,7 @@ impl Asker<'_> {
             traces: self.traces,
             stop: self.stop,
         };
-        let checked = helper.check(&item.prompt, self.index, false, None)?;
+        let checked = helper.check(&item.prompt, self.index, false)?;
         let graded = match &item.grader {
             Grader::Planted { has_error, about } => eval::planted(*has_error, about, &checked.claims),
             other => eval::grade(other, ""),

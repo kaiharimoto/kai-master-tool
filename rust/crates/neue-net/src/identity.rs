@@ -582,22 +582,6 @@ mod tests {
     }
 
     #[test]
-    fn no_two_certificates_have_one_number_and_one_shown_with_others_is_refused() {
-        let made = || Identity::make("made up", 0).expect("made");
-        let number = |of: &Identity| {
-            let (_, _, mut whole) = next(&mut of.certificate.as_slice()).expect("reads");
-            let (_, _, mut inside) = next(&mut whole).expect("reads");
-            let _version = next(&mut inside).expect("a version");
-            next(&mut inside).expect("a number").2.to_vec()
-        };
-        let (one, other) = (made(), made());
-        assert!(number(&one) != number(&other) && number(&one).len() > 8);
-        let shown = |of: &Identity| CertificateDer::from(of.certificate.clone());
-        assert_eq!(alone(&shown(&one), &[]).ok(), Some(fingerprint(&one.certificate)));
-        assert!(alone(&shown(&one), &[shown(&other)]).is_err());
-    }
-
-    #[test]
     fn a_number_keeps_one_nought_where_it_would_read_as_less_than_nothing() {
         let first = |serial: [u8; 3]| {
             let mut whole = [1; 16];

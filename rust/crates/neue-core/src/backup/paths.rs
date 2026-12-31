@@ -50,8 +50,7 @@ fn plain(folder: &str) -> bool {
 
 /// Ai's folders that are a device's own, or in part: a file by the name of one would stand in its place, and the app could write nothing
 /// there.
-const AI_FOLDERS: [&str; 10] =
-    ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better", "chapters"];
+const AI_FOLDERS: [&str; 8] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses"];
 
 /// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone, however it is spelt.
 #[must_use]
@@ -69,12 +68,7 @@ pub fn ai_private(rel: &str) -> bool {
         || (rel.starts_with("brain/") && !brain_synced(given))
         || rel.starts_with("remote/")
         || rel.starts_with("swarm/")
-        // What a chapter of the guide was before Ai wrote over it (IMPROVEMENTS 17): the way back on the device where it was written over.
-        || rel.starts_with("chapters/")
         || rel.starts_with("sessions/seat-")
-        // Whether the person has turned *What is weak* on here (improvement 133), which Kotlin has no word for; nor may a folder stand in
-        // its place.
-        || rel.strip_prefix("better/").and_then(|file| file.split('/').next()).is_some_and(|name| told(name) == "device.json")
 }
 
 /// `InboundPath.brainSynced`: a deck brain's items and archive, which travel.
@@ -186,11 +180,10 @@ pub fn restorable(path: &str) -> Option<&str> {
 }
 
 /// Whether the file `rel`, below the duel's folder, travels: not what this device has on its table and has written down of it, nor
-/// anything in a folder by the name of one, which would stand in its place; nor what a table between two devices keeps.
+/// anything in a folder by the name of one, which would stand in its place.
 #[must_use]
 pub fn duel_syncs(rel: &str) -> bool {
     !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
-        && of_a_table(&format!("duel/{rel}")) != Some(OfTable::Seats)
 }
 
 /// `TakePaths.syncs`: whether `rel`, below Present's folder, is anything but a take.
@@ -312,41 +305,11 @@ impl Route {
     }
 }
 
-/// What of a duel between two devices a file is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OfTable {
-    /// In the folder of tables and the seats at them, which is this device's alone.
-    Seats,
-    /// The duel in play, one half written or a copy beside it.
-    Duel,
-}
-
-/// What of a table the file `name` of the data folder is, however a disk of any kind lets it be spelt: in capitals or not, with signs that
-/// are not shown, with spaces or full stops after it.
-#[must_use]
-pub fn of_a_table(name: &str) -> Option<OfTable> {
-    let plain = |part: &str| {
-        let part: String = kotlin::lowercase(&kotlin::uppercase(part)).chars().filter(char::is_ascii).collect();
-        part.trim_end_matches([' ', '.']).to_string()
-    };
-    let mut parts = name.split(['/', '\\']).map(plain).filter(|part| !part.is_empty());
-    let (folder, inside) = (parts.next()?, parts.next()?);
-    if folder != "duel" {
-        None
-    } else if inside == "net" {
-        Some(OfTable::Seats)
-    } else {
-        (inside.contains("current.json") && parts.next().is_none()).then_some(OfTable::Duel)
-    }
-}
-
 /// `BackupCenter.restore`'s branches, in their order (`rust/crates/neue-store/tests/backup_pins.rs` pins the Kotlin).
 #[must_use]
 pub fn route(name: &str) -> Route {
     let is_safe = safe(name).is_some();
-    if of_a_table(name) == Some(OfTable::Seats) {
-        Route::None
-    } else if name.starts_with("deckversions/") && is_safe {
+    if name.starts_with("deckversions/") && is_safe {
         Route::File
     } else if name.starts_with("decks/") {
         Route::Deck
@@ -395,7 +358,7 @@ mod tests {
 
     #[test]
     fn what_is_this_devices_own_is_so_however_it_is_spelt() {
-        for own in ["run", "remote", "crews", "swarm", "cache", "traces", "chapters"] {
+        for own in ["run", "remote", "crews", "swarm", "cache", "traces"] {
             refused(&format!("ai/{own}/x.json"));
             for folder in spellings(own) {
                 refused(&format!("ai/{folder}/x.json"));
@@ -404,14 +367,6 @@ mod tests {
         for folder in spellings("brain") {
             refused(&format!("ai/{folder}/deck/admitted.json"));
         }
-        for folder in spellings("better") {
-            refused(&format!("ai/{folder}/device.json"));
-        }
-        for name in spellings("device.json") {
-            refused(&format!("ai/better/{name}"));
-            refused(&format!("ai/better/{name}/x"));
-        }
-        refused("ai/better/device.json");
         for own in super::AI_FOLDERS {
             refused(&format!("ai/{own}"));
             for name in spellings(own).into_iter().filter(|name| !name.ends_with(' ')) {
@@ -433,9 +388,6 @@ mod tests {
         for name in spellings("current.json") {
             assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
         }
-        for name in spellings("net") {
-            assert!(!duel_syncs(&format!("{name}/seat-7.txt")), "{name}");
-        }
         for folder in spellings("takes") {
             refused(&format!("present/show/{folder}/t.json"));
         }
@@ -451,11 +403,6 @@ mod tests {
             "ai/brain/My_Deck/items.json",
             "ai/sessions/Seats.json",
             "ai/skills/Opening Hands/SKILL.md",
-            "ai/better/skills/opening-hands/5-a1b2c3d4e5f6.json",
-            "ai/questions/My_Deck.json",
-            "ai/rules/My_Deck.json",
-            "ai/goals/My_Deck.json",
-            "ai/remembered/decks/My_Deck.json",
             "duel/replays/Current one.json",
             "present/Takes/slides.json",
         ] {
@@ -543,7 +490,6 @@ mod tests {
             ("remote/remote_devices.rs", remote_devices::PATH.into(), false),
             ("trace/run_trace.rs", two(run_trace::FOLDER, &run_trace::file("2026-12-31")), false),
         ];
-        all.extend(this_apps_alone(DECK));
         // What the page and the runs name themselves.
         for (name, travels) in [
             ("sessions/conv-1.json", true),
@@ -553,47 +499,10 @@ mod tests {
             ("guide-recovery/My_Deck/1.json", true),
             ("credentials.json", false),
             ("cache/page.txt", false),
-            ("better/device.json", false),
-            ("remote/started.json", false),
         ] {
             all.push(("", name.to_string(), travels));
         }
         all
-    }
-
-    /// Of those, what the Rust app alone writes: an older app passes it by.
-    fn this_apps_alone(deck: &str) -> Vec<(&'static str, String, bool)> {
-        use crate::ai::better::skill_versions;
-        use crate::ai::brain::sleep::sleep_half;
-        use crate::ai::crew::crew_awake;
-        use crate::ai::goal::{asked, manager, record};
-        use crate::ai::lint::rule;
-        use crate::ai::memory::ai_memory::{self, MemoryKind};
-        use crate::ai::memory::remembered;
-        use crate::ai::questions::{doing, tray};
-        use crate::ai::report::{book, night};
-        use crate::ai::swarm::day_stop;
-
-        vec![
-            ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck))), true),
-            ("questions/tray.rs", tray::path(deck), true),
-            ("lint/rule.rs", rule::path(deck), true),
-            ("goal/record.rs", record::path(deck), true),
-            ("report/night/report.rs", format!("{}/1-abc.json", night::report::dir(deck)), true),
-            ("better/skill_versions.rs", skill_versions::path("Opening Hands", "1-abc"), true),
-            // What is this device's alone.
-            ("questions/doing.rs", doing::PATH.into(), false),
-            ("goal/asked.rs", asked::PATH.into(), false),
-            ("goal/manager.rs", manager::path("conv-1"), false),
-            ("crew/crew_awake.rs", crew_awake::PATH.into(), false),
-            ("report/night/own.rs", night::own::PATH.into(), false),
-            ("report/night/own.rs", night::own::SEEN.into(), false),
-            ("report/book/chapter_past.rs", book::chapter_past::path(deck), false),
-            ("better/skill_versions.rs", skill_versions::HERE.into(), false),
-            ("better/skill_versions.rs", skill_versions::UNREAD.into(), false),
-            ("brain/sleep/sleep_half.rs", sleep_half::path(deck), false),
-            ("swarm/day_stop.rs", day_stop::path("c1"), false),
-        ]
     }
 
     /// None of what the app itself writes there is kept at home by mistake, nor sent by one.

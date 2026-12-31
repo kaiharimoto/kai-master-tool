@@ -240,20 +240,9 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
    `every-test.py`, nor `true-words.sh`. The whole games were empty files there.
 4. Shift M, a word in the bar; `PRESENT_MUTE` is the person's alone. A take stores nothing new: `MIC_OFF` and `MIC_ON`, as for a call.
 5. The bar wraps on an upright phone. Before it, *Stop* had no room there either once *Mute* was in.
-6. **LATER 72** is 6e4c10f732 with 95ebd9b2f2, in Rust alone, and may be taken by itself: each picture carries the camera's own time, and is as late as it is behind the one
+6. **LATER 72** is one commit in Rust alone and may be taken by itself: each picture carries the camera's own time, and is as late as it is behind the one
    that came soonest. With a real FFmpeg held still for 0.4 s: 89 of 89 kept, 35 ms apart; without it 81 of 90 and a gap of 418 ms.
 7. FFmpeg here is Ubuntu's 6.1, and the app ships 8.1.2: `neue-takes --test by_hand -- --ignored` wants a run beside that one, on each system. A real
    camera was never opened.
 8. Android's half (`Rust.java`, `TakeCamera.java`, `platform.rs`) was **not compiled**: there is no SDK here. `rust-android.yml` has to say so.
-9. **LATER 48's Decks** is e908538569, in Rust alone: on a phone lying down the search and the tags scroll away with the decks, 304 dp for them in place of 80. As it
-   opens nothing moved, and no picture did.
-10. A folder of pictures with no test for undrawn states (`takes`) lets one pass unseen: a small test for every folder is worth a row.
-11. **The pages' mends are one patch**, `docs/rust/handoff/pages.patch`, for the line before the switch: `git apply` it from the root. It holds this branch's
-    own and reviewer C's `tests/areas.patch` (do not lay that too), and nothing of *Mute*, whose words in `RECORDING.md` come with its code. Against
-    C's, two things changed: `lounge/desk.rs` has a row of its own, for it is the lobby and not Ai's, and `VERBS` in `text/complete.rs` is one more
-    list that passes a new verb by.
-12. **What nothing in the app calls**: [the list](uncalled.md), made by `tools/release/uncalled.sh`. Five gaps beside the two known. It has the form of the one left, too.
-13. **Three of its gaps are mended**, each alone: B1458 (6df38011d1) and B1459 (ea500abaa7), and B1460 (3c8cf14c47), the wheel's glide, each read with a yes.
-14. **For after the switch**: B1462, the seats of Ai against Ai as tasks of the crews, is built here and not read yet. Left: B1465, the tip under a held
-    finger, whose form is in the list; then the list's way over the phone's own library.
-15. A slide of Present is painted again when its cards' pictures change, by `Faces::print`. Whatever else keeps a picture of a face may ask the same.
+9. A folder of pictures with no test for undrawn states (`takes`) lets one pass unseen: a small test for every folder is worth a row.

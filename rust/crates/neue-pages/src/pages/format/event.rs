@@ -299,9 +299,7 @@ impl Against<'_> {
     }
 
     fn siding(&self, sheet: &Sheet<'_>, words: &str) -> Node {
-        let press = Press::new(format!("{SIDE}{}", self.deck.entry.id));
-        let press = press.told(format!("Siding against {}, {words}", self.deck.entry.name));
-        sheet.kit.action(words, ActionStyle::default()).pressing(press)
+        sheet.kit.action(words, ActionStyle::default()).pressing(Press::new(format!("{SIDE}{}", self.deck.entry.id)))
     }
 
     /// Its line, a few under one another.

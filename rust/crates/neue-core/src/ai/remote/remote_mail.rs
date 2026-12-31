@@ -23,9 +23,6 @@ pub const SEEN: &str = "remote/mail-seen.json";
 pub const SEQ: &str = "remote/mail-seq.txt";
 /// `RemoteMail.MAX_AGE_MS`.
 pub const MAX_AGE_MS: i64 = 3 * 24 * 3_600_000;
-/// How long a swarm's Start is good for after it was signed (LATER 42): one that comes later may be one the person has forgotten. The other
-/// messages are each held to what stands on the desk by then.
-const START_MS: i64 = 24 * 3_600_000;
 /// `RemoteMail.MOST`: letters read a phone, and replies kept.
 pub const MOST: usize = 30;
 /// `RemoteMail.LETTER_BYTES`: the largest letter file read at all.
@@ -266,11 +263,6 @@ pub fn judge<'a>(
                 match next.0.iter_mut().find(|(p, _)| p == phone) {
                     Some((_, n)) => *n = letter.seq,
                     None => next.0.push((phone.to_string(), letter.seq)),
-                }
-                if matches!(m, RemoteMessage::Start(_)) && now.wrapping_sub(letter.at) > START_MS {
-                    return Err(
-                        "this Start was signed more than a day ago. Send it again if you still want it".to_string()
-                    );
                 }
                 remote_messages::shape(&m, profiles).map_or(Ok(m), Err)
             });

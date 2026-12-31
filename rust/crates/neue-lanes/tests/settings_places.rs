@@ -10,14 +10,26 @@ use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, Set
 
 const ARROW: &str = " \u{203a} ";
 
-/// Sentences that name Settings and no place in it, how many there are in a file, and why none is owed.
-const NO_PLACE: &[(&str, usize, &str)] = &[
-    ("neue-core/src/ai/ai_settings.rs", 1, "of any setting that guards Ai, told to Ai"),
-    ("neue-core/src/ai/lab/lab_desk.rs", 2, "told to Claude, who cannot press there"),
-    ("neue-core/src/ai/providers/setup_guide.rs", 1, "of all that the setup asks"),
-    ("neue-core/src/operator/operator_reach.rs", 2, "told to Claude, who cannot press there"),
-    ("neue-pages/src/showcase.rs", 1, "a label with no room for more, of a sensor that is most often not there"),
-    ("neue-pages/src/start.rs", 1, "of all that the setup asks"),
+/// The words Kotlin says as well, held to it by a lane or a fixture: they change in both at the switch, and are listed in
+/// `docs/rust/bugs/B950.md`. How many there are in a file.
+const AFTER_THE_SWITCH: &[(&str, usize)] = &[
+    ("neue-ai/src/crews/schedule_runs.rs", 1),
+    ("neue-core/src/ai/brain/sleep/sleep_profile.rs", 1),
+    ("neue-core/src/ai/crew/schedules.rs", 2),
+    ("neue-core/src/ai/lab/lab_budget.rs", 1),
+    ("neue-core/src/ai/swarm/keep/keeper_verdict.rs", 1),
+    ("neue-core/src/ai/tool_tiers.rs", 2),
+    ("neue-core/src/duel/lounge/lounge_probe.rs", 1),
+    ("neue-core/src/operator/operator_door.rs", 1),
+    ("neue-core/src/operator/operator_probe.rs", 1),
+    ("neue-core/src/operator/unattended.rs", 2),
+    ("neue-core/src/site/site_publish.rs", 1),
+    ("neue-core/src/sync/cloud_sign_in.rs", 1),
+    ("neue-core/src/sync/cloud_stores.rs", 3),
+    ("neue-pages/src/lab/desk.rs", 1),
+    ("neue-pages/src/tools/brains.rs", 1),
+    ("neue-pages/src/tools/policy.rs", 1),
+    ("neue-pages/src/world/runs.rs", 1),
 ];
 
 /// The system's own settings, not the app's.
@@ -46,7 +58,7 @@ fn said(source: &str) -> String {
             None => out += &format!("{}\n", kotlin::trim_start(line)),
         }
     }
-    out.replace("\\u{203a}", "\u{203a}").replace(" > ", ARROW)
+    out.replace("\\u{203a}", "\u{203a}").replace("Settings > ", "Settings \u{203a} ")
 }
 
 /// What is wrong with a place, `rest` the words after "Settings ›"; none when it is there.
@@ -72,8 +84,9 @@ fn astray(source: &str) -> Vec<String> {
     calls.collect()
 }
 
-/// Every file of the app's by its name, and its words.
-fn every(crates: &Path) -> Vec<(String, String)> {
+#[test]
+fn every_place_in_settings_a_sentence_sends_to_is_there() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates");
     let mut files = Vec::new();
     for entry in fs::read_dir(crates).expect("the crates") {
         let src = entry.expect("a crate").path().join("src");
@@ -82,24 +95,19 @@ fn every(crates: &Path) -> Vec<(String, String)> {
         }
     }
     files.sort();
-    let of = |file: PathBuf| {
-        let name = file.strip_prefix(crates).expect("in the crates").to_string_lossy().replace('\\', "/");
-        // What makes the places.
-        (name != "neue-pages/src/places.rs").then(|| (name, said(&fs::read_to_string(&file).expect("a source"))))
-    };
-    files.into_iter().filter_map(of).collect()
-}
-
-#[test]
-fn every_place_in_settings_a_sentence_sends_to_is_there() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates");
     let (mut found, mut lost) = (0, BTreeMap::<String, Vec<String>>::new());
-    for (name, words) in every(crates) {
-        let source = fs::read_to_string(crates.join(&name)).expect("a source");
+    for file in files {
+        let name = file.strip_prefix(crates).expect("in the crates").to_string_lossy().replace('\\', "/");
+        // What makes them.
+        if name == "neue-pages/src/places.rs" {
+            continue;
+        }
+        let source = fs::read_to_string(&file).expect("a source");
         found += source.matches("places::to(SettingsTopic").count();
         for row in astray(&source) {
             lost.entry(name.clone()).or_default().push(row);
         }
+        let words = said(&source);
         let from = format!("Settings{ARROW}");
         for (at, _) in words.match_indices(&from) {
             let rest = &words[at + from.len()..];
@@ -114,37 +122,15 @@ fn every_place_in_settings_a_sentence_sends_to_is_there() {
         }
     }
     assert!(found > 20, "{found} sentences: they are said another way now");
-    let lost: Vec<String> = lost.iter().map(|(file, said)| format!("{file}:\n  {}", said.join("\n  "))).collect();
-    assert!(lost.is_empty(), "say the family, the topic and the row as Settings draws them:\n{}", lost.join("\n"));
-}
-
-/// Where a sentence tells somebody to go to Settings, or that a thing is there, it says where in Settings.
-#[test]
-fn a_sentence_that_sends_to_settings_says_where_in_it() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("the crates");
-    let mut bare = BTreeMap::<String, Vec<String>>::new();
-    for (name, words) in every(crates) {
-        for way in ["in Settings", "to Settings", "open Settings", "Open Settings"] {
-            for (at, _) in words.match_indices(way) {
-                let rest = &words[at + way.len()..];
-                if rest.starts_with(ARROW) || rest.starts_with(|c: char| c.is_alphanumeric()) {
-                    continue;
-                }
-                let line = words[..at].rfind('\n').map_or(0, |n| n + 1);
-                let shown: String = words[line..].chars().take_while(|c| *c != '\n').take(200).collect();
-                bare.entry(name.clone()).or_default().push(shown);
-            }
-        }
-    }
-    let kept: BTreeMap<&str, usize> = NO_PLACE.iter().map(|(file, many, _)| (*file, *many)).collect();
-    let new: Vec<String> = bare
+    let kept: BTreeMap<&str, usize> = AFTER_THE_SWITCH.iter().copied().collect();
+    let new: Vec<String> = lost
         .iter()
         .filter(|(file, said)| kept.get(file.as_str()) != Some(&said.len()))
         .map(|(file, said)| format!("{file} ({}):\n  {}", said.len(), said.join("\n  ")))
         .collect();
-    assert!(new.is_empty(), "say where in Settings:\n{}", new.join("\n"));
-    let gone: Vec<&&str> = kept.keys().filter(|file| !bare.contains_key(**file)).collect();
-    assert!(gone.is_empty(), "take them off the list: {gone:?}");
+    assert!(new.is_empty(), "say the family, the topic and the row as Settings draws them:\n{}", new.join("\n"));
+    let done: Vec<&&str> = kept.keys().filter(|file| !lost.contains_key(**file)).collect();
+    assert!(done.is_empty(), "right by now, so take them off the list: {done:?}");
 }
 
 /// Kotlin's words for a place are for the tests that hold a window to its picture: the app never asks for them.

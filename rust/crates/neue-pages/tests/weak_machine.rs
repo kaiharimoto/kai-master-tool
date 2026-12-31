@@ -17,7 +17,6 @@ use neue_core::duel::state::PileKind;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
 use neue_kit::tokens::Look;
-use neue_pages::above::{self, Above};
 use neue_pages::builder::Form;
 use neue_pages::chessy::pictures::Pictures;
 use neue_pages::chessy::stage;
@@ -265,93 +264,41 @@ struct Tried {
     kit: Kit,
     placed: Placed,
     ground: WindowGround,
-    above: Option<Above>,
-    was: Option<(Placed, Above)>,
     surface: Surface,
-    /// Where what changed is painted, before it is put in `surface`.
-    sheet: Surface,
     time: i64,
-    /// How many frames were painted in part, of how many.
-    parted: (u32, u32),
 }
 
 impl Tried {
-    /// How long a frame took in which `input` came, the clock's turn after it as a window has it (the cards near a hand lean by that, and
-    /// a light goes on), and whether anything was drawn for it.
+    /// How long `input` took, and whether anything was drawn for it.
     fn does(&mut self, input: Input<'_>) -> Option<f64> {
-        self.time += 17;
-        self.framed.app.ambient.input(self.time);
-        let begun = Instant::now();
-        let heard = self.hears(input);
-        let turned = self.hears(Input::Tick);
-        let shone = self.framed.app.faces.lights().take_repaint();
-        (heard || turned || shone).then(|| {
-            self.paints();
-            ms(begun.elapsed())
-        })
-    }
-
-    /// `input` heard and the page laid out for it: whether it is to be drawn.
-    fn hears(&mut self, input: Input<'_>) -> bool {
         let size = self.framed.size;
+        self.time += 17;
+        let begun = Instant::now();
         let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
         let outcome = self.framed.shell.input(&mut self.framed.app, &drawn, input, self.time);
         for _ in 0..SETTLES {
             if !outcome.redraw {
                 break;
             }
-            let placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
-            let before = std::mem::replace(&mut self.placed, placed);
-            self.was = self.above.take().map(|above| (before, above)).or(self.was.take());
+            self.placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
             let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
             if !self.framed.shell.settle(&mut self.framed.app, &drawn) {
                 break;
             }
         }
-        outcome.redraw || outcome.repaint
+        let shone = self.framed.app.faces.lights().take_repaint();
+        (outcome.redraw || outcome.repaint || shone).then(|| {
+            self.paints();
+            ms(begun.elapsed())
+        })
     }
 
     fn paints(&mut self) {
-        let (app, size) = (&self.framed.app, self.framed.size);
-        let (kit, lights) = (&self.kit, app.faces.lights());
+        let app = &self.framed.app;
         let material = (app.look().0 == Look::Material).then(|| &app.settings().material);
-        let of = (&self.framed.shell, app);
-        self.parted.1 += 1;
-        let (begun, shaded) = (Instant::now(), lights.shaded_anew());
-        // `WHOLE`: as it was before a part of a page could be painted.
-        let mut was = self.was.take();
-        let was = was.as_mut().map(|(page, above)| (&*page, std::mem::take(above)));
-        let boxes = above::changed(&mut self.ground, &mut self.above, (kit, material), of, (&self.placed, was), size)
-            .filter(|_| std::env::var("WHOLE").is_err());
-        let asked = ms(begun.elapsed());
-        let drew = boxes.clone();
-        if let Some(boxes) = boxes {
-            self.parted.0 += 1;
-            lights.paints_in(&boxes);
-            self.ground.paint_in(self.sheet.canvas(), kit, &mut self.placed, &boxes);
-            lights.painted_in();
-            above::draw(self.sheet.canvas(), kit, of, &self.placed, size);
-            // Row by row, as the window's own buffer is given them.
-            let wide = size.0 as usize * 4;
-            let from = self.sheet.peek_pixels().expect("pixels");
-            let mut to = self.surface.peek_pixels().expect("pixels");
-            let (from, to) = (from.bytes().expect("bytes"), to.bytes_mut().expect("bytes"));
-            for one in boxes {
-                for y in one.top as usize..one.bottom as usize {
-                    let row = y * wide + one.left as usize * 4..y * wide + one.right as usize * 4;
-                    to[row.clone()].copy_from_slice(&from[row]);
-                }
-            }
-        } else {
-            lights.paints(self.surface.canvas());
-            self.ground.paint_again(self.surface.canvas(), kit, &mut self.placed);
-            above::draw(self.surface.canvas(), kit, of, &self.placed, size);
-        }
-        if std::env::var("SAY").is_ok() {
-            let anew = lights.shaded_anew() - shaded;
-            println!("  frame {:.1} asked {asked:.1} shaded {anew} {drew:?}", ms(begun.elapsed()));
-        }
-        lights.settle();
+        app.faces.lights().paints(self.surface.canvas());
+        self.ground.paint(self.surface.canvas(), &self.kit, material, self.framed.size, &mut self.placed);
+        app.faces.lights().settle();
     }
 }
 
@@ -389,10 +336,7 @@ fn what_is_slowest_on_each_page() {
             let begun = Instant::now();
             let placed = framed.shell.lay_out(&kit, &framed.app, size.0, size.1);
             let laid = ms(begun.elapsed());
-            let sheet = surfaces::raster_n32_premul(size).expect("a sheet");
-            let ground = WindowGround::default();
-            let (above, was, parted) = (None, None, (0, 0));
-            let mut tried = Tried { framed, kit, placed, ground, above, was, surface, sheet, time: 1_000_000, parted };
+            let mut tried = Tried { framed, kit, placed, ground: WindowGround::default(), surface, time: 1_000_000 };
             tried.paints();
             let first = ms(begun.elapsed());
             let begun = Instant::now();
@@ -438,12 +382,11 @@ fn what_is_slowest_on_each_page() {
                     }
                 }
             }
-            let parted = format!("{} of {} in part", tried.parted.0, tried.parted.1);
             moves.sort_by(f64::total_cmp);
             let slow = moves.get(moves.len() * 9 / 10).copied().unwrap_or_default();
             let list = lists.into_iter().fold(0.0, f64::max);
             println!(
-                "TRIED {name} first {first:.1} laid {laid:.1} again {again:.1} moves {slow:.1} middle {:.1} lists {list:.1} {parted}",
+                "TRIED {name} first {first:.1} laid {laid:.1} again {again:.1} moves {slow:.1} middle {:.1} lists {list:.1}",
                 middle(moves)
             );
         }

@@ -319,8 +319,7 @@ impl ShootoutLog {
         out
     }
 
-    /// `adjusted(id, to, at)`: the person's answer changed, the first one kept, and a reason that
-    /// spoke for it alone gone with it; one changed once Ai had answered the
+    /// `adjusted(id, to, at)`: the person's answer changed, the first one kept; one changed once Ai had answered the
     /// hand counts from then on as given having seen Ai's.
     #[must_use]
     pub fn adjusted(&self, id: &str, to: &str, at: i64) -> Option<Self> {
@@ -335,10 +334,8 @@ impl ShootoutLog {
             return Some(self.clone());
         }
         let answered = t.ai.is_some() || self.trials.iter().any(|a| a.judge == AI && a.of.as_deref() == Some(id));
-        let named = |name: Option<&str>| Answer::ENTRIES.into_iter().find(|a| Some(a.name()) == name);
         let mut next = StoredTrial {
             adjusted: Some(at),
-            tags: shootout_reasons::after_change(&t.tags, named(t.given()), named(Some(to))),
             first: t.first.clone().or_else(|| t.given().map(ToString::to_string)),
             saw_ai: t.saw_ai || answered,
             ..t.clone()

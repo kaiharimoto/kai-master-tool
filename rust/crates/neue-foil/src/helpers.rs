@@ -100,11 +100,8 @@ impl Helpers {
 
     /// [`crate::shade`] by these and whoever asks, however small.
     pub fn shade(&self, foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
-        self.of(Sheet::new(foil, back, place))
-    }
-
-    fn of(&self, sheet: Sheet) -> Vec<u8> {
-        let height = sheet.place.size.1;
+        let sheet = Sheet::new(foil, back, place);
+        let height = place.size.1;
         if self.0.is_empty() || height == 0 {
             let mut out = vec![0; sheet.bytes(&(0..height))];
             sheet.shade(&(0..height), &mut out);
@@ -122,10 +119,14 @@ impl Helpers {
     }
 }
 
-/// `sheet` by as many cores as it is worth.
-pub(crate) fn shade(sheet: Sheet) -> Vec<u8> {
+/// `foil` over `place` by as many cores as it is worth.
+pub(crate) fn shade(foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
     const NONE: Helpers = Helpers(Vec::new());
-    if sheet.place.size.0 * sheet.place.size.1 < ALONE { NONE.of(sheet) } else { Helpers::all().of(sheet) }
+    if place.size.0 * place.size.1 < ALONE {
+        NONE.shade(foil, back, place)
+    } else {
+        Helpers::all().shade(foil, back, place)
+    }
 }
 
 #[cfg(test)]

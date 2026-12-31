@@ -5,7 +5,6 @@
 
 use crate::ai::playbook::playbook::Playbook;
 use crate::ai::playbook::playbook_search::{self, ByState, Position};
-use crate::ai::web::one_line;
 use crate::duel::ai::combos::Combo;
 use crate::kotlin;
 
@@ -47,10 +46,7 @@ pub fn block(
     combo_budget: usize,
 ) -> String {
     let entries = entries(guide);
-    let deck = format!(
-        "\u{201c}{}\u{201d}",
-        if kotlin::is_blank(deck_name) { "this deck".to_string() } else { one_line::joined(deck_name) }
-    );
+    let deck = format!("\u{201c}{}\u{201d}", if kotlin::is_blank(deck_name) { "this deck" } else { deck_name });
     let mut out: Vec<String> = Vec::new();
     if !entries.is_empty() {
         out.push(if theirs {

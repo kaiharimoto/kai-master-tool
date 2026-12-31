@@ -81,15 +81,8 @@ impl Written {
         self.now = ours;
     }
 
-    /// What step `n`, kept as `kept` and taken now as `does`, answers, says and leaves.
-    pub fn step(
-        &mut self,
-        n: usize,
-        kept: &Value,
-        (does, answer): (Value, Value),
-        said: Value,
-        ours: Map<String, Value>,
-    ) {
+    /// What step `n`, kept as `kept`, answers, says and leaves.
+    pub fn step(&mut self, n: usize, kept: &Value, answer: Value, said: Value, ours: Map<String, Value>) {
         let mut left = Map::new();
         for (key, is) in &ours {
             let was = self.now.get(key).unwrap_or(&Value::Null);
@@ -108,8 +101,8 @@ impl Written {
                 left.insert(key.clone(), fresh);
             }
         }
-        if does != kept[0] || answer != kept[1] || said != kept[2] || kept[3].as_object() != Some(&left) {
-            self.lines.push((n, Line::Step([does, answer, said], left)));
+        if answer != kept[1] || said != kept[2] || kept[3].as_object() != Some(&left) {
+            self.lines.push((n, Line::Step([kept[0].clone(), answer, said], left)));
         }
         self.now = ours;
     }
@@ -178,17 +171,11 @@ fn only_what_is_another_is_written_of_a_step() {
     own.step(
         1,
         &json!([["x"], null, null, { "words": [1, 1, []] }]),
-        (json!(["x"]), Value::Null),
+        Value::Null,
         Value::Null,
         state(&["one", "more"], "a"),
     );
-    own.step(
-        2,
-        &json!([["y"], null, null, { "view": "b" }]),
-        (json!(["y"]), Value::Null),
-        Value::Null,
-        state(&["one", "more"], "b"),
-    );
+    own.step(2, &json!([["y"], null, null, { "view": "b" }]), Value::Null, Value::Null, state(&["one", "more"], "b"));
     let said: Vec<(usize, String)> = own
         .lines
         .iter()

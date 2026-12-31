@@ -375,7 +375,7 @@ impl Takeovers {
             ink::sweep(&Pen { canvas, colours, px }, (w, h), tall, share, framed);
         };
         under.outside(vec![
-            Modifier::Through(Through::unknown(Rc::new(glitches))),
+            Modifier::Through(Through(Rc::new(glitches))),
             Modifier::Ground(Ground::Paper(kit.colors.paper)),
             Modifier::FillMaxSize,
         ])
@@ -448,13 +448,13 @@ fn seed(time: i64) -> i32 {
 /// Something drawn over the whole window.
 fn over(draws: impl Fn(&Canvas) + 'static) -> Node {
     let draws = move |canvas: &Canvas, _: Rect| draws(canvas);
-    Node::space().outside(vec![Modifier::Draw(Painter::unknown(Rc::new(draws))), Modifier::FillMaxSize])
+    Node::space().outside(vec![Modifier::Draw(Painter(Rc::new(draws))), Modifier::FillMaxSize])
 }
 
 /// A line of ink just inside a box.
 fn edge(kit: &Kit, dp: f32) -> Modifier {
     let (ink, wide) = (kit.colors.ink, dp * kit.density);
-    Modifier::Draw(Painter::unknown(Rc::new(move |canvas: &Canvas, r: Rect| ink::bordered(canvas, area(r), ink, wide))))
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, r: Rect| ink::bordered(canvas, area(r), ink, wide))))
 }
 
 fn area(r: Rect) -> Area {
@@ -463,7 +463,7 @@ fn area(r: Rect) -> Area {
 
 /// A box moved sideways by `by` pixels, a fraction of one too.
 fn thrown(by: f32) -> Modifier {
-    Modifier::Through(Through::unknown(Rc::new(move |canvas: &Canvas, _: Rect, own: &Picture| {
+    Modifier::Through(Through(Rc::new(move |canvas: &Canvas, _: Rect, own: &Picture| {
         let saved = canvas.save();
         canvas.translate((by, 0.0));
         canvas.draw_picture(own, None, None);
@@ -523,7 +523,7 @@ fn mono(kit: &Kit, words: &str, of: Mono) -> Node {
         Node::space().outside(vec![
             Modifier::Width(wide as i32),
             Modifier::Height(high),
-            Modifier::Draw(Painter::unknown(Rc::new(draws))),
+            Modifier::Draw(Painter(Rc::new(draws))),
         ])
     };
     Node::build((Bias::START, Bias::START), built).outside(vec![Modifier::Says(words.to_string())])
@@ -539,7 +539,7 @@ fn breach(kit: &Kit, stage: Stage, t: f32) -> Node {
     let bar = Node::space().outside(vec![
         Modifier::FillMaxWidth,
         Modifier::Height(kit.px(10.0)),
-        Modifier::Draw(Painter::unknown(Rc::new(bar))),
+        Modifier::Draw(Painter(Rc::new(bar))),
     ]);
     let done = if t >= film::CHAOS_AT { 100 } else { film::breach(t) as i32 };
     let said = vec![mono(kit, film::breach_step(t), of(Tone::Soft)), mono(kit, &format!("{done}%"), of(Tone::Soft))];
@@ -560,7 +560,7 @@ fn breach(kit: &Kit, stage: Stage, t: f32) -> Node {
         Modifier::Padding(0, kotlin_round(stage.h * stage.pick(0.07, 0.09)), 0, 0),
         Modifier::Width(stage.wide(kit, 0.88, 0.46, 520.0)),
         thrown(shakes * stage.pick(14.0, 30.0) * px),
-        Modifier::Draw(Painter::unknown(Rc::new(boxed))),
+        Modifier::Draw(Painter(Rc::new(boxed))),
         Modifier::Padding(across, down, across, down),
     ]);
     Node::stack((Bias::CENTER, Bias::START), vec![own]).with(Modifier::FillMaxSize)
@@ -600,7 +600,7 @@ fn her_own(kit: &Kit, her: &LiveChessy, all: &Rc<Assets>, stage: Stage, t: f32) 
         Modifier::Describes(CHESSY_NAME.to_string()),
     ]);
     Node::place(vec![(at(x), at(y))], vec![read])
-        .outside(vec![Modifier::Draw(Painter::unknown(Rc::new(paint))), Modifier::FillMaxSize])
+        .outside(vec![Modifier::Draw(Painter(Rc::new(paint))), Modifier::FillMaxSize])
 }
 
 /// A line of hers in her own box, beside her, or above and under her on a tall window.
@@ -637,7 +637,7 @@ fn restore(kit: &Kit, name: &str, stage: Stage, t: f32) -> Node {
     let bar = Node::space().outside(vec![
         Modifier::FillMaxWidth,
         Modifier::Height(kit.px(10.0)),
-        Modifier::Draw(Painter::unknown(Rc::new(bar))),
+        Modifier::Draw(Painter(Rc::new(bar))),
     ]);
     let done = format!("{}%", film::restored(t) as i32);
     let label = |words: &str, lines| kit.nu_text(words, Role::Label, ink_of, lines, TextAlign::Left);
@@ -712,7 +712,7 @@ fn typed(kit: &Kit, t: f32) -> Node {
         Node::space().outside(vec![
             Modifier::Width(wide as i32),
             Modifier::Height(high),
-            Modifier::Draw(Painter::unknown(Rc::new(draws))),
+            Modifier::Draw(Painter(Rc::new(draws))),
         ])
     };
     Node::build((Bias::START, Bias::START), built).outside(vec![Modifier::Says(whole)])
