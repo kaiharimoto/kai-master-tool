@@ -689,7 +689,16 @@ fn knocked(door: &Door, seed: i64, lasts: Duration, least: usize) -> Result<(usi
     let mut tries = |s: &str| {
         let at = Instant::now();
         let fell = catch_unwind(AssertUnwindSafe(|| door.2(s)));
-        let took = at.elapsed();
+        let mut took = at.elapsed();
+        // One measure says as much of the computer as of the reader: what is slow is slow every time.
+        for _ in 0..4 {
+            if fell.is_err() || took <= SLOWEST {
+                break;
+            }
+            let at = Instant::now();
+            door.2(s);
+            took = took.min(at.elapsed());
+        }
         slowest = slowest.max(took);
         let shown = || format!("{} bytes: {:?}", s.len(), s.chars().take(1_500).collect::<String>());
         if let Err(why) = fell {
