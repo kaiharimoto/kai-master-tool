@@ -1122,7 +1122,7 @@ These need odd input, or are only words.
 | B1513 | A note with something to press is read with its button before its words in Prep ("Undo, Logged: …"); in the builder the words come first. | the notes' order for a screen reader: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
 | B1514 | The first start is read with its list of eleven steps first and its question after. | the first start's order for a screen reader: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
 | B1515 | NVDA says the title of every dialog twice, so of the card read large, the help and the guide too. Orca says it once. | `neue-kit`, a dialog's name: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
-| B1517 | At Claude's desk a call that keeps, undoes or holds may name a campaign and a conversation at once, though only one of them is decided. It is to name one. | `neue-operator`, `neue-host`: `desk_crew` | Open in both, for after the switch: hunt/platform |
+| B1517 | At Claude's desk a call that keeps, undoes or holds may name a campaign and a conversation at once, though only one of them is decided. It is to name one. | `neue-operator`, `neue-host`: `desk_crew` | Open in both, for after the switch: mended in Rust at `3d55a9a312` (hunt/platform), and release-prep/security reads it |
 
 ## In tests, CI and tools
 
