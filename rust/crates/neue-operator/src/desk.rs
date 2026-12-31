@@ -8,11 +8,13 @@ use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
+use neue_core::edition::SWITCHED;
 use neue_core::json::Object;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::operator_inbox::InboxMessage;
 use neue_core::operator::operator_log::{OperatorCall, OperatorRefusal};
 use neue_core::operator::paired_measures::MeasuredDeck;
+use neue_core::operator::unattended;
 use neue_core::stored::generated::OperatorPrefs;
 use neue_core::update::release_track::{ReleaseAsset, Update};
 use neue_profile::DataRoot;
@@ -75,11 +77,25 @@ pub trait Launch: Send + Sync {
     fn end(&self);
 }
 
-/// Where a version's installer is kept (`Unattended.keptName`), under the preview's own name: its folder takes no file named as
-/// the shipping app's are.
+/// Where a version's installer is kept (`Unattended.keptName`): by Kotlin's name in the app itself, and by the preview's own in the
+/// preview, whose folder takes no file named as the shipping app's are.
 #[must_use]
 pub fn kept_name(version: &str, extension: &str) -> String {
-    format!("neue-rs-{version}.{extension}")
+    name_in(SWITCHED, version, extension)
+}
+
+fn name_in(switched: bool, version: &str, extension: &str) -> String {
+    if switched { unattended::kept_name(version, extension) } else { format!("neue-rs-{version}.{extension}") }
+}
+
+/// The installer of `version` among the files `there`. The app itself kept its first ones by the preview's name, and one of them is
+/// the way back from the first update after.
+#[must_use]
+pub fn kept_among(there: &[String], version: &str, extension: &str) -> Option<String> {
+    [SWITCHED, false]
+        .map(|switched| name_in(switched, version, extension))
+        .into_iter()
+        .find(|name| there.contains(name))
 }
 
 /// A version put in place of the one that runs. An installer is named as it is kept in `updates/`.
@@ -334,5 +350,20 @@ pub trait Desk: Send + Sync + 'static {
     /// `measureDecks()`.
     fn measure_decks(&self) -> Vec<MeasuredDeck> {
         Vec::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_app_itself_keeps_an_installer_by_kotlins_name() {
+        assert_eq!(name_in(true, "2.0.1", "msi"), "neue-master-tool-2.0.1.msi");
+        assert_eq!(name_in(false, "1.90.3", "msi"), "neue-rs-1.90.3.msi");
+        let there = ["neue-rs-2.0.0.msi".to_string(), kept_name("2.0.1", "msi")];
+        assert_eq!(kept_among(&there, "2.0.0", "msi").as_deref(), Some("neue-rs-2.0.0.msi"), "one kept before");
+        assert_eq!(kept_among(&there, "2.0.1", "msi"), Some(kept_name("2.0.1", "msi")));
+        assert_eq!(kept_among(&there, "1.9.9", "msi"), None);
     }
 }
