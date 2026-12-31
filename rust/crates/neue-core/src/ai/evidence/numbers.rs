@@ -10,6 +10,7 @@
 
 use std::sync::LazyLock;
 
+use super::told_shares;
 use crate::ai::calc::calc;
 use crate::kotlin::{self, regex::Regex};
 
@@ -31,15 +32,6 @@ const SIGN: &str = "(?:[%\u{ff05}\u{fe6a}\u{66a}]|per[\\s\u{a0}-]?cent(?![A-Za-z
 /// Nothing that would make the number before it another one. A full stop that ends a sentence is no part of it.
 const ENDS: &str = r"(?![A-Za-z0-9]|\.\d)";
 const NUMBER: &str = r"(?<![A-Za-z0-9.])(\d{1,3}(?:\.\d+|,\d{1,2})?)";
-/// A number in words, to a hundred.
-const SAID: &str = "(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\\s\u{a0}-]+(?:one|two|three|four|five|six|seven|eight|nine)(?![A-Za-z]))?|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine|(?:(?:a|one)\\s+)?hundred)(?![A-Za-z])";
-/// What a share is a share of.
-const COUNTED: &str =
-    "(?:(?:opening|sample|test|dealt)\\s+)?(?:hands?|games?|matches|times|openings|duels|deals|tries)(?![A-Za-z])";
-/// What a number of is no share: "one in two turns", "two of three copies".
-const NO_SHARE: &str =
-    "(?!\\s+(?:turns?|cards?|copies|copy|zones?|steps?|phases?|columns?|chains?|levels?|hands?\\s+left)(?![A-Za-z]))";
-
 static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{NUMBER}{GAP}{SIGN}"), true));
 static ODDS: LazyLock<Regex> = LazyLock::new(|| {
     let between = "[\\s\u{a0}-]+";
@@ -52,36 +44,6 @@ static ANY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-?\d+(?:\.\d+)?(?:[e
 static RANGE: LazyLock<Regex> = LazyLock::new(|| {
     let to = "(?:[\u{2013}\u{2014}-]|to)";
     Regex::new(&format!(r"{NUMBER}{GAP}{to}{GAP}(\d{{1,3}}(?:\.\d+|,\d{{1,2}})?){GAP}{SIGN}"), true)
-});
-/// "sixty per cent", "sixty-five %".
-static SAID_PERCENT: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(&format!(r"(?<![A-Za-z0-9.-])({SAID}){GAP}-?{SIGN}"), true));
-/// "two in three", "nine out of 10". In digits alone it is [`ODDS`].
-static SAID_ODDS: LazyLock<Regex> = LazyLock::new(|| {
-    let between = "[\\s\u{a0}-]+";
-    let to = format!("{between}(?:in|out\\s+of){between}(?:every\\s+)?");
-    Regex::new(
-        &format!(
-            r"(?<![\w.-])(?:({SAID}){to}({SAID}|\d+){ENDS}|(\d+){to}({SAID})){NO_SHARE}(?!\s+{COUNTED}\s+(?:in|of)\s)"
-        ),
-        true,
-    )
-});
-/// "two hands in three", "9 games out of 10".
-static SHARE_IN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        &format!(
-            r"(?<![\w.-])({SAID}|\d+)\s+{COUNTED}\s+(?:in|out\s+of)\s+(?:every\s+)?({SAID}|\d+){ENDS}{NO_SHARE}(?!\s+{COUNTED})"
-        ),
-        true,
-    )
-});
-/// "9 of 10 hands", "nine of the ten games", and not "best two of three games".
-static SHARE_OF: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        &format!(r"(?<![\w.-])(?<!best\s)({SAID}|\d+)\s+of\s+(?:the\s+|every\s+)?({SAID}|\d+)\s+{COUNTED}"),
-        true,
-    )
 });
 static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?<![\w.])(\d+)\s*/\s*(\d+){ENDS}"), false));
 /// "9/10 hands": a share of what is counted, never "3/3 copies" or a date.
@@ -106,61 +68,6 @@ pub const BARE_TOOLS: &[&str] = &["calculate", "world_run"];
 /// `String.toDouble()` on what a pattern of digits took: always a number. A comma in it is a decimal one.
 fn number(text: &str) -> f64 {
     kotlin::to_double_or_null(&text.replace(',', ".")).unwrap_or(f64::NAN)
-}
-
-/// What [`SAID`] took, or digits.
-fn told(text: &str) -> f64 {
-    const ONES: [&str; 20] = [
-        "",
-        "one",
-        "two",
-        "three",
-        "four",
-        "five",
-        "six",
-        "seven",
-        "eight",
-        "nine",
-        "ten",
-        "eleven",
-        "twelve",
-        "thirteen",
-        "fourteen",
-        "fifteen",
-        "sixteen",
-        "seventeen",
-        "eighteen",
-        "nineteen",
-    ];
-    const TENS: [&str; 10] = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
-    let text = kotlin::lowercase(text);
-    if text.ends_with("hundred") {
-        return 100.0;
-    }
-    let worth = |word: &str| {
-        let at = |list: &[&str]| list.iter().position(|w| *w == word).and_then(|n| u8::try_from(n).ok()).map(f64::from);
-        at(&ONES).or_else(|| at(&TENS).map(|tens| tens * 10.0))
-    };
-    let words = text.split(|c: char| !c.is_ascii_alphanumeric() && c != '.').filter(|w| !w.is_empty());
-    words.map(|w| worth(w).unwrap_or_else(|| number(w))).sum()
-}
-
-/// The shares of `text` in the ways Kotlin did not read: where each stands, what was written, what it is, and its decimals.
-fn told_shares(text: &str) -> Vec<(usize, String, f64, i32)> {
-    let percent = SAID_PERCENT.find_all(text).into_iter();
-    let mut out: Vec<_> = percent.map(|m| (m.start, m.value().to_string(), told(m.group(1)) / 100.0, 2)).collect();
-    for (which, re) in [&*SAID_ODDS, &*SHARE_IN, &*SHARE_OF].into_iter().enumerate() {
-        for m in re.find_all(text) {
-            // The two ways of the first: the number before in words, or in digits.
-            let first = if which == 0 && m.group(1).is_empty() { 3 } else { 1 };
-            let (part, all) = (told(m.group(first)), told(m.group(first + 1)));
-            // "one in one turn" and "one of one" are said of no chance.
-            if all > 1.0 && part <= all {
-                out.push((m.start, m.value().to_string(), part / all, 3));
-            }
-        }
-    }
-    out
 }
 
 /// What of a tool's answer `content` is a number it worked out: of `calculate` what stands after the last "=", and nothing where the sum before
@@ -208,8 +115,20 @@ pub fn claimed(text: &str) -> Vec<Claimed> {
             }
         }
     }
-    for (start, written, value, decimals) in told_shares(text) {
-        out.push((start, Claimed { written, value, decimals }));
+    for m in told_shares::of(text) {
+        // "One in three: 33.3%" is one number said twice, and is asked for once.
+        let again = |(at, c): &(usize, Claimed)| {
+            let end = *at + c.written.len();
+            let between = if *at >= m.end { m.end..*at } else { end..m.start };
+            let near = between.start <= between.end && between.len() <= NEAR && found(c, &[m.value]);
+            near && !text[between.clone()].contains(['\n', '!', '?']) && !text[between].contains(". ")
+        };
+        if !out.iter().any(again) {
+            out.push((
+                m.start,
+                Claimed { written: text[m.start..m.end].to_string(), value: m.value, decimals: m.decimals },
+            ));
+        }
     }
     let inside = |at: usize| ranges.iter().any(|r| (r.start..r.end).contains(&at));
     for m in DECIMAL.find_all(text).into_iter().filter(|m| !inside(m.start)) {
@@ -247,7 +166,7 @@ pub fn values(source: &str, bare: bool) -> Vec<f64> {
             }
         }
     }
-    out.extend(told_shares(source).into_iter().map(|(_, _, value, _)| value));
+    out.extend(told_shares::of(source).into_iter().map(|share| share.value));
     for m in KEYED.find_all(source) {
         if !PROBABILITY_KEY.contains_match_in(m.group(1)) {
             continue;
@@ -270,6 +189,9 @@ pub fn values(source: &str, bare: bool) -> Vec<f64> {
     }
     out
 }
+
+/// How far apart, in bytes, two ways of saying one number may stand.
+const NEAR: usize = 120;
 
 /// `10.0.pow(-d)`: a power of ten exact below 10^22, so its reciprocal is the nearest double, as Java's `pow` gives it.
 fn tenth_power(d: i32) -> f64 {
