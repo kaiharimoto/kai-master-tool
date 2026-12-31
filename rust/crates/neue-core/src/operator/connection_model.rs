@@ -1,6 +1,7 @@
 //! Which model a connection asks, chosen by Claude at the desk: all that a settings patch may name of `ai.connections` (IMPROVEMENTS 2, kai's word of
 //! 31 December). Kotlin refuses every patch that names them. What the desk does with it is `neue-operator`'s `operate/prefs.rs`.
 
+use crate::ai::cli::CliWeb;
 use crate::ai::web::one_line;
 use crate::json::{Element, Object};
 use crate::stored::generated::AiConnection;
@@ -57,6 +58,22 @@ fn is_model(name: &str) -> bool {
         && name.starts_with(|c: char| c.is_ascii_alphanumeric())
         && name.chars().all(plain)
         && !name.contains("..")
+}
+
+/// Whether a connection called `called` that asks `was` may be made to ask `model`. A model that reads the web by itself does so whatever
+/// the web tier says, and is only chosen where the person had such a one already.
+///
+/// # Errors
+///
+/// Why not.
+pub fn may_ask(called: &str, was: &str, model: &str) -> Result<(), String> {
+    if CliWeb::by_itself(was) || !CliWeb::by_itself(model) {
+        return Ok(());
+    }
+    let (model, called) = (one_line::quoted(model, MODEL_MOST), one_line::quoted(called, 60));
+    Err(format!(
+        "{model} reads the web by itself, whatever Ai's web setting says, and the model {called} asks now does not. Only the owner can choose such a model for it, in Settings."
+    ))
 }
 
 /// A connection's model as the 30-day law and the record of Claude's settings name it.
