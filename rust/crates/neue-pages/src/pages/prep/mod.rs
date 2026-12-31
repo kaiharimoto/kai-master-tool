@@ -59,6 +59,8 @@ pub(super) struct Prep {
     drill: drills::Drills,
     /// The round being mended, by its game's id: who and how, chosen below, are of that round while there is one.
     mending: Option<String>,
+    /// Who the next round was against when that began, given back as it ends.
+    waits: String,
     /// The deck expected in the field, as it is typed.
     expected: String,
 }
@@ -273,7 +275,8 @@ impl Prep {
     /// No round is being mended, and what was written of it goes.
     fn mended(&mut self, app: &mut App) {
         if self.mending.take().is_some() {
-            app.with(|prep: &mut Kept, _| prep.set_against(""));
+            let waits = std::mem::take(&mut self.waits);
+            app.with(|prep: &mut Kept, _| prep.set_against(&waits));
         }
     }
 
