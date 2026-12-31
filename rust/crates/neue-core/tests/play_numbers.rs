@@ -37,6 +37,14 @@ fn a_number_that_stood_is_not_asked_for_again_as_its_entry_is_worked_on() {
     let why = refused(&new, Some(&was), &[]).expect("refused");
     assert!(why.contains("\u{201c}88%\u{201d}") && !why.contains("76.9%"), "{why}");
     assert!(refused(&line("It wins 76.9% of games."), Some(&was), &[]).is_some());
+    // Nor where what was said before it is another: it is a number of that then.
+    let after = |lead: &str| line(&format!("{lead} You see it in 76.9% of hands."));
+    for (lead, other) in
+        [("The Warden opens the best hands.", "The Bell opens the best hands."), ("Going first:\n", "Going second:\n")]
+    {
+        assert_eq!(refused(&Play { weak_to: vec!["The Bell.".into()], ..after(lead) }, Some(&after(lead)), &[]), None);
+        assert!(refused(&after(other), Some(&after(lead)), &[]).is_some(), "{other}");
+    }
     // Of another line it says nothing.
     for other in [
         Play { needs: vec!["Made-up Bell".into()], ..more.clone() },
@@ -64,8 +72,15 @@ fn what_a_line_reaches_is_held_to_its_run_whichever_sentence_says_so() {
     let was = line("It goes off.");
     let more = line("It goes off. That is 76.9% of hands.");
     assert!(refused(&more, Some(&was), &[odds()]).is_some(), "odds of a hand are no run of a line");
-    let run = Source::new("line_reach", "{}", "line-1 followed in 769 of 1000 hands: 76.9 %");
-    assert_eq!(refused(&more, Some(&was), &[run]), None);
+    let run = |item: &str| {
+        Source::new(
+            "line_reach",
+            &format!(r#"{{"item":"{item}","hands":1000}}"#),
+            "followed in 769 of 1000 hands: 76.9 %",
+        )
+    };
+    assert_eq!(refused(&more, Some(&was), &[run("p:line-1")]), None);
+    assert!(refused(&more, Some(&was), &[run("p:line-2")]).is_some(), "the rate of another line");
 }
 
 #[test]

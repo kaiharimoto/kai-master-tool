@@ -361,7 +361,7 @@ impl Helper<'_> {
             &|| false,
         )?;
         let (looked, calculated) = heard.into_inner();
-        let texts: Vec<String> = cards.into_iter().map(|(_, text)| text).chain(deck).collect();
+        let texts: Vec<String> = cards.into_iter().map(|(_, text)| text).collect();
         let grounded = fact_check::ground(fact_check::parse(&ran.said), &looked, &texts, &calculated);
         let claims = if ran.out_of_steps {
             // What it finished stands, and what it did not reach is listed as unchecked, never as ok and never dropped.

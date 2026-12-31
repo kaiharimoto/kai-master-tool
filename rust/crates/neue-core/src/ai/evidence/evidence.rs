@@ -501,7 +501,7 @@ pub fn judge(
     carried: &[Proven],
     admitted: &dyn Fn(&Source) -> bool,
 ) -> Verdict {
-    judged(entry, "", sources, deck, now, carried, admitted)
+    judged(entry, entry, sources, deck, now, carried, admitted)
 }
 
 /// The sentences of `text`, a line's end being one's too.
@@ -521,24 +521,18 @@ pub(crate) fn sentences(text: &str) -> Vec<&str> {
     out
 }
 
-/// [`judge`], where `stood` is what the entry said before: a number in a sentence that stood there is not asked for again.
+/// [`judge`], where only the numbers of `new`, some of the entry's own sentences, are asked for.
 #[allow(clippy::too_many_lines)]
 pub(crate) fn judged(
     entry: &str,
-    stood: &str,
+    new: &str,
     sources: &[Source],
     deck: &str,
     now: i64,
     carried: &[Proven],
     admitted: &dyn Fn(&Source) -> bool,
 ) -> Verdict {
-    let claims = if stood.is_empty() {
-        numbers::claimed(entry)
-    } else {
-        let stood = sentences(stood);
-        let new = sentences(entry).into_iter().filter(|s| !stood.contains(s));
-        new.flat_map(numbers::claimed).collect()
-    };
+    let claims = numbers::claimed(new);
     if claims.is_empty() {
         return Verdict::Words;
     }

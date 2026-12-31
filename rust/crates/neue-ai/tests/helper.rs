@@ -261,6 +261,11 @@ fn an_answers_claims_are_held_to_what_was_looked_up() {
     let last = room.asked().pop().expect("asked");
     assert!(last.history[0].text().contains("2 Pond Newt (900000001)"));
     assert_eq!(room.ran().last().map(String::as_str), Some("get_deck"));
+    // The deck it was handed is nothing it looked up: with no card named and no tool asked, its word alone settles nothing.
+    let bare = "You open on two of them in the deck more often than not, and that is what makes it quick going first.";
+    let word = r#"{"claims":[{"claim":"you open on two of them","verdict":"ok"}]}"#;
+    let held = room.with(vec![answer(word)], |h| h.check(bare, &index, false, Some("d-1"))).expect("not stopped");
+    assert_eq!(held.claims[0].verdict, Verdict::Unsure, "{held:?}");
     // At the table it reads the table too, by the coach's own instructions.
     let table =
         room.with(vec![uses("duel_state"), answer("Not a word of JSON")], |h| h.check(REPLY, &index, true, None));
