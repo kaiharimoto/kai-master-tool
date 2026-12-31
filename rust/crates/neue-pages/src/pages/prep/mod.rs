@@ -9,6 +9,7 @@ mod ledger;
 mod plan;
 mod practice;
 
+pub use decklist::is_alone as list_is_alone;
 pub(super) use plan::{call_words, cut_words, games_words, next_words};
 
 use neue_core::input::back_chain::{BackFlags, Unwind};

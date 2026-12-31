@@ -139,6 +139,8 @@ pub struct App {
     pub keyboard: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
+    /// The Duel Companion's round clock, as the host last read it ([`crate::companion::RoundLeft`]).
+    pub round: Option<crate::companion::RoundLeft>,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
     /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
@@ -320,6 +322,7 @@ impl App {
             android: false,
             keyboard: false,
             device: "This computer".into(),
+            round: None,
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),

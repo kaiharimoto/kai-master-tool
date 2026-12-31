@@ -67,7 +67,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::art_library::{self, Library, Manners, Ways};
 use neue_pages::builder::Form;
 use neue_pages::chessy;
-use neue_pages::companion::{Ask, Companion, page as companion_page};
+use neue_pages::companion::{Ask, Companion, RoundLeft, page as companion_page};
 use neue_pages::cursor;
 use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
@@ -189,6 +189,8 @@ struct Other {
     companion: Option<Companion>,
     pressed: Option<String>,
     shown: Option<i64>,
+    /// The same beside the round on Prep's day.
+    day_round: Option<RoundLeft>,
     /// The pictures its cards wait for.
     wanted: Vec<(i32, String)>,
 }
@@ -293,6 +295,8 @@ pub struct Host {
     hidden: bool,
     /// The second the round clock last showed.
     shown: Option<i64>,
+    /// The same beside the round on Prep's day.
+    day_round: Option<RoundLeft>,
     /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
     frame: Duration,
     metered: Option<Instant>,
@@ -392,6 +396,7 @@ impl Host {
             focused: true,
             hidden: false,
             shown: None,
+            day_round: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
             metered: None,
             missed_at: None,
@@ -422,6 +427,7 @@ impl Host {
         std::mem::swap(&mut self.companion, &mut other.companion);
         std::mem::swap(&mut self.pressed, &mut other.pressed);
         std::mem::swap(&mut self.shown, &mut other.shown);
+        std::mem::swap(&mut self.day_round, &mut other.day_round);
         std::mem::swap(&mut self.wanted, &mut other.wanted);
         self.other = Some(other);
         true
@@ -458,6 +464,7 @@ impl Host {
                     companion: None,
                     pressed: None,
                     shown: None,
+                    day_round: None,
                     wanted: Vec::new(),
                 }));
             }
@@ -593,14 +600,15 @@ impl Host {
 
     /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
     /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
-    /// screen, a duel with another device (`tableHoldsTheScreen`), and a take's video being made, which a phone gone to sleep
+    /// screen, a decklist shown alone, a duel with another device (`tableHoldsTheScreen`), and a take's video being made, which a phone gone to sleep
     /// would stop.
     pub fn keeps_screen_on(&self) -> bool {
         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
         let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
+        let reads = neue_pages::pages::prep_list_is_alone(&self.app);
         let renders = present::takes::renders(&self.app);
         let duels = self.app.held::<Duels>().is_some_and(Duels::holds_the_screen);
-        self.companion.is_none() && (shows || rests || renders || duels)
+        self.companion.is_none() && (shows || rests || reads || renders || duels)
     }
 
     /// The pointer over the window.
@@ -759,6 +767,36 @@ impl Host {
             self.invalidate();
         }
         next
+    }
+
+    /// The match's round clock beside the round on Prep's day, by the companion's own time; and its end said once, on whatever page.
+    /// When it should next be looked at: each second while it is on show and runs, else as the round ends. Nobody looking, it waits,
+    /// and an end that came meanwhile is said when somebody looks again.
+    fn round_tick(&mut self) -> Option<Instant> {
+        if self.hidden || !(self.focused || self.app.builder.form == Form::Desk) {
+            return None;
+        }
+        let (timer, now) = (self.matches.session.timer, (self.clocks)());
+        let left = (!timer.fresh()).then(|| RoundLeft { seconds: timer.seconds_at(now), running: timer.running() });
+        let was = std::mem::replace(&mut self.app.round, left);
+        let seen = self.companion.is_none() && prep::day_on_show(&self.app);
+        if seen && self.day_round != left {
+            self.day_round = left;
+            self.invalidate();
+        }
+        let left = left?;
+        if left.seconds <= 0 && was.is_some_and(|was| was.seconds > 0) && self.companion.is_none() {
+            self.app.note("The round's time is over");
+            self.invalidate();
+        }
+        // Under the companion nothing of it is on show, and the companion says itself that the time is over.
+        if self.companion.is_some() || !left.running || !seen && left.seconds <= 0 {
+            return None;
+        }
+        // The end is as many whole seconds after the next one.
+        let whole = if seen { 0 } else { (left.seconds - 1) * 1000 };
+        let wait = u64::try_from(timer.next_second(now).saturating_add(whole)).unwrap_or(1).max(1);
+        Some(Instant::now() + Duration::from_millis(wait))
     }
 
     /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
@@ -1942,6 +1980,7 @@ impl Host {
             self.hears();
         }
         let companion = self.companion_tick();
+        let round = self.round_tick();
         let again = self.asks_again();
         // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
         if open {
@@ -1978,6 +2017,7 @@ impl Host {
             .chain(self.keep_at)
             .chain(beside)
             .chain(companion)
+            .chain(round)
             .chain(again)
             .chain(meter)
             .min()
@@ -1999,7 +2039,8 @@ impl Host {
         let step = self.ground.due(nanos(now), moves).map(|due| Duration::from_nanos(due.unsigned_abs()));
         let next = self.shell.wakes(&self.app, now);
         let next = next.map(|at| Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
-        step.into_iter().chain(next).min().map(|wait| Instant::now() + wait)
+        let next = step.into_iter().chain(next).min().map(|wait| Instant::now() + wait);
+        next.into_iter().chain(self.round_tick()).min()
     }
 
     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that

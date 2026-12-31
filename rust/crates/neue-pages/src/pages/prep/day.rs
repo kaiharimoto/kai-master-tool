@@ -1,6 +1,7 @@
 //! The day (`DayTab`): what to bring and do, each ticked as it is done; the rounds as they are played, with what the odds
 //! said before each; and how those calls have done (`PredictionsScored`).
 
+use neue_core::companion::session::round_time;
 use neue_core::kotlin;
 use neue_core::prep::backtest::{self, Score};
 use neue_core::prep::prep_model::{DRAW, LOSS, REASON_TIME, SOURCE_PERSON, WIN};
@@ -204,7 +205,7 @@ fn log(sheet: &Sheet<'_>) -> Node {
         lines.append(&mut written);
     }
     let hint = format!("report it within {} minutes", policy::REPORT_MINUTES);
-    lines.push(sheet.head(&format!("Round {}", next(&rounds)), Some(&hint)));
+    lines.push(sheet.head(&format!("Round {}{}", next(&rounds), left(sheet.app)), Some(&hint)));
     let field = foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
     let against = sheet.prep.against();
     let picks = field.iter().enumerate().map(|(i, f)| {
@@ -226,6 +227,13 @@ fn log(sheet: &Sheet<'_>) -> Node {
     lines.push(sheet.quiet(words));
     lines.push(scores(sheet, &scored));
     sheet.column(10.0, lines)
+}
+
+/// What the Duel Companion's clock shows of the round, after its number; nothing before it is begun.
+fn left(app: &App) -> String {
+    let Some(round) = app.round else { return String::new() };
+    let paused = if round.running { "" } else { " paused" };
+    format!(" \u{b7} {}{paused}", round_time(round.seconds))
 }
 
 /// `"%.3f".format(x)`.
