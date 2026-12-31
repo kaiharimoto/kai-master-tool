@@ -481,6 +481,18 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/report/book/chapter_past.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"version":1,"kept":{"c1@5":{"chapter":"c1","at":5,"by":"write_chapter","text":{"id":"c1","title":"High water","summary":"a lantern","sections":[{"id":"s1","title":"The tide","blocks":[{"type":"text","text":"It comes in twice.","id":"b1"},{"type":"later","id":"b2","words":"of a later app"}]}]}},"c1@90":{"chapter":"c1","at":90,"by":"remove_chapter","text":{"id":"c1","title":"Low water"}}}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::book::chapter_past::read(Some(t))?;
+            Some(ai::report::book::chapter_past::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/report/book/guide_book.rs read",
         lanes: &["guide-writer"],
         samples: &[],
