@@ -711,3 +711,45 @@ fn ctrl_z_takes_no_step_of_a_deck_that_is_not_on_the_page() {
         assert_ne!(w.0.hands.app.builder.deck, deck);
     }
 }
+
+/// Whoever makes an opponent by ear hears what the name suggests as the letters make it another, that it suggests nothing, what the
+/// search finds, and what was taken or given back (B1565).
+#[test]
+fn what_an_opponents_name_suggests_is_said() {
+    let mut w = Walker::over(PageId::Format, FORMS[0]);
+    w.press("Lantern Parade, 20%, main 40, extra 15, side 15");
+    w.0.go(PageId::Siding);
+    w.to("New opponent");
+    w.key("enter");
+    w.waited();
+    w.typed("Zzzzz");
+    // "Z" suggests some, "Zz" none, and the letters after it say nothing new.
+    let said = w.waited();
+    assert!(
+        matches!(&said[..], [some, none] if some.starts_with("Suggested: ") && none.starts_with("No archetype")),
+        "{said:?}"
+    );
+    for _ in 0..5 {
+        w.key("backspace");
+    }
+    w.waited();
+    w.typed("Made-up Lantern");
+    let said = w.waited().join(" / ");
+    assert!(said.contains("Suggested: Made-up Lantern"), "{said}");
+    w.to("Or search the pool");
+    w.typed("qqq");
+    assert_eq!(w.waited().last().map(String::as_str), Some("No card by that name."));
+    for _ in 0..3 {
+        w.key("backspace");
+    }
+    w.waited();
+    w.typed("Made-up A");
+    let said = w.waited().join(" / ");
+    assert!(said.contains("Found: Made-up A"), "{said}");
+    w.key("tab");
+    let card = w.stands_on();
+    w.key("enter");
+    assert_eq!(w.waited(), [format!("{card} added, 1 of 3")]);
+    w.key("enter");
+    assert_eq!(w.waited(), [format!("{card} taken out, 0 of 3")]);
+}
