@@ -76,3 +76,18 @@ fn the_model_of_one_of_two_called_alike_is_nobodys() {
     let all = ["a", "b", "b"].map(one);
     assert_eq!(["a", "b", "c"].map(|id| connection_model::model_of(&all, id)), [Some("m"), None, None]);
 }
+
+/// Such a model reads outside whatever the web tier says: it would open what the person may have shut.
+#[test]
+fn a_model_that_reads_the_web_by_itself_is_only_put_where_there_is_one() {
+    let web = ["maker/new-2:online", "Sonar-pro", "new-2-search", "perplexity/new", "new-deep-research", "compound"];
+    for model in web {
+        for was in ["old-1", ""] {
+            let why = connection_model::may_ask("Made-up", was, model).expect_err(model);
+            assert!(why.contains(model) && why.contains("Made-up") && why.contains("reads the web by itself"), "{why}");
+        }
+        assert_eq!(connection_model::may_ask("Made-up", "old-1:online", model), Ok(()));
+        assert_eq!(connection_model::may_ask("Made-up", model, "new-2"), Ok(()), "the other way is always open");
+    }
+    assert_eq!(connection_model::may_ask("Made-up", "old-1", "new-2"), Ok(()));
+}

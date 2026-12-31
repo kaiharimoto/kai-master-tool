@@ -365,7 +365,7 @@ fn ai_tool() -> ToolSpec {
 }
 
 /// What Kotlin's `desk_set_prefs` does not say, for it cannot: a connection's model may be chosen (IMPROVEMENTS 2).
-pub const MODELS: &str = " One thing of a connection may change: the model it asks, by the connection's id, {\"ai\":{\"connections\":{\"<id>\":{\"model\":\"<model>\"}}}}. With anything else of a connection beside it the whole patch is refused. The owner is told from what to what.";
+pub const MODELS: &str = " One thing of a connection may change: the model it asks, by the connection's id, {\"ai\":{\"connections\":{\"<id>\":{\"model\":\"<model>\"}}}}. With anything else of a connection beside it the whole patch is refused. A model that reads the web by itself is refused where the present one does not. A dearer model costs the owner more, and nothing but their budget holds it. The owner is told from what to what.";
 
 fn set_prefs() -> ToolSpec {
     operating(

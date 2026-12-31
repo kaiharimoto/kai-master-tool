@@ -33,8 +33,9 @@ fn choose(
         let was = connection_model::model_of(all, id).map(str::to_string);
         let was = was.ok_or_else(|| format!("Not applied: no connection has the id {}.", one_line::quoted(id, 60)))?;
         let Some(of) = all.iter_mut().find(|c| c.id == *id).filter(|_| was != *model) else { continue };
-        of.model.clone_from(model);
         let called = if kotlin::is_blank(&of.label) { &of.provider } else { &of.label };
+        connection_model::may_ask(called, &was, model).map_err(|why| format!("Not applied: {why}"))?;
+        of.model.clone_from(model);
         let from = if kotlin::is_blank(&was) { "its provider's own".to_string() } else { one_line::quoted(&was, 120) };
         words.push(format!("{} asks {model} now, and asked {from} before", one_line::quoted(called, 60)));
         let json = |text: &str| json::to_text(&Element::string(text));

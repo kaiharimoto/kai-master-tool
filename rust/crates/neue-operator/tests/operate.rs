@@ -547,6 +547,9 @@ fn claude_chooses_a_connections_model_and_nothing_else_of_it() {
         r#"{"c-1":{"model":"a\nb"}}"#,
         r#"{"c-1":{"model":"a/../b"}}"#,
         r#"{"c-1":{"model":"a?key=1"}}"#,
+        // One that reads the web by itself, where the present one does not: the person may have shut the web.
+        r#"{"c-1":{"model":"new-2:online"}}"#,
+        r#"{"c-2":{"model":"new-2"},"c-1":{"model":"new-2-search"}}"#,
     ] {
         h.no(names::SET_PREFS, &patch(bad));
         assert_eq!(*h.host.app.settings(), before, "{bad}");
