@@ -1,15 +1,15 @@
 # improve/a: the builder of improvement pair A
 
-**Where it stands** (31 December, 05:30 UTC; ten lines, kept as it goes on).
+**Where it stands** (31 December, 06:30 UTC; ten lines, kept as it goes on).
 1. **132** (a rule for every mistake) is built and read whole: critic A's yes up to `205bfbabc0`, release-prep/security's to its three points at `7ac7d98beb`. usability/practice's four points are in `205bfbabc0`.
 2. **126**, picked from r67c up to `a257865609`: reviewer B's yes. The picks fall away where r67c is joined.
 3. **B1446** and **B1449** are mended, critic A's yes to both. B1449: `90f0cfaeea`, `6b51290cd0`, `1c6f764b01`, `d393f2c850`, `2b907656f3`.
 4. **LATER 40** (what Ai does by itself after a chat): critic A's yes to `415d0f50d3`, `dd82013695`, `9748402719`, `cd2fc747ad`, `6b11b17040`; `bda660513b` is the small change critic A asked for and did not need to see.
-5. **LATER 56** (the panel says a duel's conversation is Ai's own words): critic A's yes to `674ef3df77`.
-6. **IMPROVEMENTS 115** was done on 25 December (`345173ea53`): nothing to build.
-7. **Kai is shown before it joins**: the brain's "From a chat on <day> · Undo" and "Taken out · Put back · Leave it out"; the panel's line of LATER 56; Siding's "A rule stands against this plan · See the rules"; the question a drafted rule asks in the tray.
-8. **The kept answers** are `ba94a8894c`, alone and last: eight files of `fixtures/parity/`, three of `fixtures/tools/`, no picture. Critic A has the list of what moved and why. Made anew at the join.
-9. **Full check** of `ba94a8894c`: under way, its outcome is written here when it ends.
+5. **LATER 56** (the panel says a duel's conversation is Ai's own words): critic A's yes to `674ef3df77`. On an upright phone too since `5f9d463f11`, which critic A has to read.
+6. **IMPROVEMENTS 29** (every reader of a journal says what it does with each kind): `75259d35d5`, one test, critic A has it. 115 was done on 25 December (`345173ea53`). 30 to 35 were only looked through; the lead has a line on each.
+7. **Kai is shown before it joins**: the brain's "From a chat on <day> · Undo" and "Taken out · Put back · Leave it out"; the panel's line of LATER 56; Siding's "A rule stands against this plan · See the rules"; the question a drafted rule asks in the tray. Pictures: [improve-a/](improve-a/).
+8. **The kept answers** are `ba94a8894c` and, for one sentence of the brain's, `2af951d545`. Critic A compared each case. Made anew at the join. After the switch: give the draft of `swarm-keep` a line of its own, for it is now the very line the playbook holds.
+9. **Full check**: on `ba94a8894c` one red, `crew_history_law`, by a field's name (mended in `9829d3ae60`), stopped before the pages. A new one runs on `c8cce209cd`; its outcome is written here.
 10. **Next step**: 9, then what the lead gives. Nothing is half built and nothing is unpushed.
 
 **30 December: 132, a rule for every mistake.** The branch began again from the lead's line at `78dc1dadc1`. What is built and decided is in
