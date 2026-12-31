@@ -932,5 +932,10 @@ stored, and four reasons mended: `critic-a-names/`.
 31 December, r68a's `f252ed4727` (B1236): its first half is right (the copy is sent in the sync that makes it). Its second goes back: with a third
 device the devices can end holding different decks. The probes are in `critic-a-b1236/`. Round 1 of 3.
 
-Expected: B1525 and B1526, from r67b-apps, on the line's tip; and release-prep/security's two pages again.
+31 December, the evening, by 17:15 UTC:
+- Yes, and on the line: B1525, B1526, B1538 (`098d84e7ac`). Yes: release-prep/security's `222e5e08cb` and `b37206bafe`; r68a's `b74a14954f`.
+- No: r68a's `f252ed4727` as a whole; its first half alone comes after the week.
+- Back once: `43cb9dda28`, for Emscripten's own copyright line.
+
+Expected: B1550 (r68a, four rows of Settings), first of all; `43cb9dda28` again, as laid on the line.
 B477 is right as built and waits for kai's own yes.
