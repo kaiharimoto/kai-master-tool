@@ -49,6 +49,11 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
     copies may be 31 days old (`max-age=2678400`).
   - Which: `art_again::due`, by the card's `tcgDate`, when the file was kept and when it was last asked about. From 28 days before
     the release, once a week; the first look 60 days after it or later is the last. So a card kept long before is asked about once even now.
+  - How many, by a made-up library of 10,000 cards with 18 out a week, all its pictures kept on one day (a test holds the counts): the first
+    time 306 cards where that was a month ago, 486 after a hundred days, 1,170 after a year; from then on about 252 a week. Two pictures a
+    card where the large ones are wanted, one after another, 90 ms apart at the least: 486 cards are a minute and a half or
+    more, and 252 three quarters of one. A card counts where its file was kept before its release or within 60 days after it, not
+    before it alone, since their server's own copies may be a month old.
   - How: a thread of the art library's own (`art_library/looks.rs`), at its pace, once nothing is waited for; the pool gone through at the
     start and once a day. By hand it asks without a condition, so that the answer is sure.
   - Both sizes, the large ones by itself only where they are wanted. Where they are not and one is here, it is let go of as its small one is replaced.
