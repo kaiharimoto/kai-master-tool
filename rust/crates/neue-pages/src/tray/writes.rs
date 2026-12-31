@@ -235,6 +235,11 @@ fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<(CrewWrite, usize)>
         return all;
     };
     let Some(engine) = crews::engine(app) else { return all };
+    let writes = engine.writes(of);
+    // The person took out what went in by itself: the rest of that run is theirs to say, and so is whatever it writes from now on.
+    if writes.iter().any(|k| proven_alone::taken_back(k) && k.resource == w.resource) {
+        return all;
+    }
     let cards = app.builder.cards.clone();
     let card = |name: &str| cards.by_name(name).filter(|c| c.name == name);
     let counted = |names: &[String], at_least: i32| {
@@ -254,12 +259,8 @@ fn goes_in(app: &mut App, of: &str, w: &CrewWrite) -> Option<(CrewWrite, usize)>
     }));
     let here = Here { refused: &no, stood: &stood, ..bare };
     // Guide and lines are one count, a deck in a run; a line has none today.
-    let had: usize = engine
-        .writes(of)
-        .iter()
-        .filter(|k| proven_alone::proved(k) && k.resource == w.resource)
-        .map(|k| k.added.len())
-        .sum();
+    let had: usize =
+        writes.iter().filter(|k| proven_alone::proved(k) && k.resource == w.resource).map(|k| k.added.len()).sum();
     let room = proven_alone::MOST.saturating_sub(had);
     let proofs = |entry: &str| asked_for(app, &deck, entry);
     let parted = proven_alone::guide(w, &proofs, (room, !engine.knows(of)), &here);
@@ -607,7 +608,8 @@ pub(super) fn run(q: &Question) -> Option<String> {
 
 /// How many entries of `q` were proven and wait for want of room.
 pub(super) fn over(q: &Question) -> i32 {
-    data(q).map_or(0, |d| d.over)
+    // A tray may come by a sync: no more of it can be proven than it has.
+    data(q).map_or(0, |d| d.over.clamp(0, i32::try_from(d.added.len()).unwrap_or(i32::MAX)))
 }
 
 /// What the app kept by itself, read once for as long as the reviews are the same.

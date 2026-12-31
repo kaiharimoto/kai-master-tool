@@ -569,7 +569,11 @@ impl Reviews {
         // Whoever kept them, the app too: this is the person's own no.
         let mut next = all.clone();
         for w in next.iter_mut().filter(|w| w.n == n || with_it.contains(&w.n)) {
-            let why = if w.n == n { String::new() } else { format!("taken back with write {n}, which it checked") };
+            let why = match w.n {
+                own if own != n => format!("taken back with write {n}, which it checked"),
+                _ if proven_alone::proved(w) => proven_alone::TAKEN.to_string(),
+                _ => String::new(),
+            };
             (w.state, w.why) = (UNDONE.to_string(), why);
         }
         self.put(conversation, &core::write(&next).map_err(|why| why.what)?)
