@@ -214,5 +214,14 @@ mod tests {
         let came =
             std::iter::repeat_with(|| heard.next(&|| true)).take_while(|come| matches!(come, Ok(Some(_)))).count();
         assert_eq!(came, 5);
+        // One that is never long about a piece and never done is waited for so long, all told.
+        let (_dir, slow) = made("while :; do printf 0000; sleep 0.05; done");
+        let mut heard = slow.hears(Vec::new(), 1).expect("begun");
+        heard.left = Duration::from_millis(500);
+        let came = std::iter::repeat_with(|| heard.next(&|| true))
+            .take_while(|come| matches!(come, Ok(Some(_))))
+            .take(200)
+            .count();
+        assert!((1..100).contains(&came), "{came}");
     }
 }
