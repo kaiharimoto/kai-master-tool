@@ -179,6 +179,13 @@ fn the_bar_says_that_a_report_waits() {
         assert!(!w.has("ai:nights") && !w.has("ai:tray"), "on any other day nothing stands there");
         there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, "The first")], HERE)]));
         assert!(w.says(says), "{:?}", w.said());
+        // With the panel open its own line says so, and the bar does not say it again.
+        w.hands.app.update_settings(|s| s.ai.panel_open = true);
+        settles(&mut w);
+        let lines = w.hands.page.presses().iter().filter(|(p, _)| p.name == "ai:nights").count();
+        assert_eq!(lines, 1, "{:?}", w.said());
+        w.hands.app.update_settings(|s| s.ai.panel_open = false);
+        settles(&mut w);
         let presses = w.hands.page.presses();
         assert!(presses.iter().all(|(_, r)| r[2] <= size.0 as f32), "it fits");
         w.click("ai:nights");
