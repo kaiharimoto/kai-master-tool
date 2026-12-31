@@ -547,7 +547,9 @@ impl Shell {
         self.focus.follows(drawn.placed);
         // Ai's box may have taken the keys since the last input, by a thread's word.
         let took = self.one_field(app);
+        app.by_key = matches!(input, Input::Key(..) | Input::Again(..) | Input::LetGo(_) | Input::Holding(_));
         let mut outcome = self.answer(app, drawn, input, time);
+        app.by_key = false;
         outcome.redraw |= took | self.one_field(app);
         self.stands_still(app);
         self.tells_found(app);
@@ -792,7 +794,10 @@ impl Shell {
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         let at = self.pointer().filter(|_| !app.covered() && !app.builder.form.touch());
         let rests = at.is_some_and(|at| self.shown_mut().rests(app, drawn, at));
-        self.shown_mut().settle(app, drawn) || rests || dressed || moved || over || panel
+        let settled = self.shown_mut().settle(app, drawn);
+        let stood = app.keys_on.take().filter(|_| !app.covered());
+        let stood = stood.is_some_and(|(name, text)| self.stand(app, drawn, &name, text).redraw);
+        settled || stood || rests || dressed || moved || over || panel
     }
 
     /// A box whose words grew shorter stands at their end from now on (`ScrollState.maxValue`): it is drawn there already, and

@@ -170,6 +170,8 @@ pub(super) struct World {
     writing: Option<Writing>,
     /// How far whoever listens has been told.
     told: aloud::Told,
+    /// The window a key brought to the front, or put away: the keys go into it, or to its icon, once it is laid out (B1616).
+    wants: Option<String>,
     /// What each field but the editor's says.
     drafts: HashMap<&'static str, String>,
     /// The launcher shows every world.
@@ -227,6 +229,7 @@ impl Default for World {
             hands: Hands::default(),
             writing: None,
             told: aloud::Told::default(),
+            wants: None,
             drafts: HashMap::new(),
             all_worlds: false,
             launching: false,
@@ -338,6 +341,28 @@ fn tab_of(action: DeskAction) -> Option<i32> {
         DeskAction::WorldTab9,
     ];
     TABS.into_iter().zip(1..).find(|(tab, _)| *tab == action).map(|(_, n)| n)
+}
+
+/// Where the keys go as the window of `key` comes to the front by a key: the line the Terminal is typed in, else the first control past
+/// the window's own bar. One that is put away, and none left, has them on its icon.
+fn goes_into(drawn: &Drawn<'_>, key: &str, front: bool) -> Option<(String, bool)> {
+    let presses = drawn.placed.presses();
+    let icon = || {
+        presses.iter().find(|(press, _)| press.name == format!("{ICON}{key}")).map(|_| (format!("{ICON}{key}"), false))
+    };
+    if !front {
+        return icon();
+    }
+    let window = presses.iter().position(|(press, _)| press.name == format!("{WINDOW}{key}"))?;
+    let (_, room) = presses[window];
+    let bar = drawn.placed.whole(&format!("world:bar:{key}")).map_or(room[1], |bar| bar[3]);
+    let held = presses[window + 1..].iter().filter(|(press, at)| {
+        let inside = at[0] >= room[0] && at[2] <= room[2] && at[1] >= bar - 1.0 && at[3] <= room[3];
+        inside && !press.holds() && !press.off && !press.dragged && !press.hands
+    });
+    let held: Vec<(&str, bool)> = held.map(|(press, _)| (press.name.as_str(), press.text)).collect();
+    let line = held.iter().find(|(name, _)| *name == PROMPT).or(held.first());
+    line.map(|(name, text)| ((*name).to_string(), *text))
 }
 
 /// `runWorld`: the World's own actions, from its keys, the palette and the menus alike; `held` while the key that walks the
@@ -456,9 +481,18 @@ impl World {
 
     /// The page with the worlds beside it, then what follows from either.
     fn with<R>(&mut self, app: &mut App, change: impl FnOnce(&mut World, &mut App, &mut Worlds) -> R) -> R {
+        // One that is opened while something is written leaves the keys there. An empty line is nothing written: the Terminal's has
+        // the keys as it opens. And the launcher's search has done its work by then.
+        let own = self.writing.as_ref().is_some_and(|w| w.name != SEARCH && !w.field.text().is_empty());
+        let typing = own || crate::ai::hands::field(app).is_some();
         let done = on_worlds(app, |w, app| {
+            let before = w.desk.desk.front.clone();
             let done = change(self, app, w);
             self.follows(app, w);
+            let now = &w.desk.desk.front;
+            if app.by_key && !typing && *now != before {
+                self.wants = now.as_ref().or(before.as_ref()).cloned();
+            }
             done
         });
         self.on = true;
@@ -1256,6 +1290,9 @@ impl Page for World {
             changed |= self.settles_thoughts(app, w);
             changed |= self.settles_browser(app, w);
             aloud::follow(app, w, &mut self.told);
+            if let Some(key) = self.wants.take() {
+                app.keys_on = goes_into(drawn, &key, w.desk.desk.front.as_ref() == Some(&key));
+            }
             changed | self.scrolls(app, w, drawn)
         });
         let of_effects = |framed: &[String]| framed.iter().any(|app| app == BuiltInApp::Effects.id());

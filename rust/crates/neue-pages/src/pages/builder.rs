@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 
 use crate::effects::asks;
+use neue_core::deck::group_drafts::GroupDraft;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::layout::pane_budget::{Holds, Panes};
@@ -298,7 +299,7 @@ impl Page for Builder {
         let begun = std::mem::replace(&mut self.drawing, drawing) != drawing && drawing;
         let mut turned = begun && ai::hands::show_groups(app);
         // A new one is named first: its letters were the page's own keys (B1611). A finger's keyboard comes when it is asked for.
-        if begun && !app.builder.form.touch() && app.builder.draft.as_ref().is_some_and(|draft| draft.is_new()) {
+        if begun && !app.builder.form.touch() && app.builder.draft.as_ref().is_some_and(GroupDraft::is_new) {
             app.builder.let_go_of_search();
             self.writing =
                 kept(&app.builder, drafting::DRAFT_NAME).map(|says| Writing::new(drafting::DRAFT_NAME, &says, false));
