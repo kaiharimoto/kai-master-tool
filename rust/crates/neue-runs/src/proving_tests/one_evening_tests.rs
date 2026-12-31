@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::crew::run_profile::{self, OVERNIGHT, RunProfile};
 use neue_core::ai::operator_words;
 use neue_pages::ai::{AiState, apart, hands};
+use neue_pages::desk::Input;
 use neue_pages::shell::Note;
 
 use super::*;
@@ -232,5 +233,24 @@ fn a_no_in_the_tray_is_a_no_on_the_card() {
             assert_eq!(room.host.app.builder.deck.main.len(), 39);
             assert!(trays(&room).all().all(|q| q.state() != State::No));
         }
+    }
+}
+
+/// Claude starts a crew while the person writes: what they had written stays in the box, and what they type on goes on after it (IMPROVEMENTS 33).
+#[test]
+fn a_crew_claude_starts_leaves_what_the_person_was_writing() {
+    for spoken in [false, true] {
+        let (mut room, _) = Room::new(asks_once);
+        if spoken {
+            room.says("Good evening");
+            room.answered();
+        }
+        press(&mut room, "ai:box");
+        room.host.dispatch(Input::Typed("half a"));
+        overnight(&mut room, 480);
+        room.host.dispatch(Input::Typed(" thought"));
+        room.until("it asks", |room| room.host.app.held::<AiState>()?.asked().map(|_| ()));
+        let all = on_show(&mut room);
+        assert!(all.iter().any(|w| w == "half a thought"), "spoken: {spoken}: {all:?}");
     }
 }
