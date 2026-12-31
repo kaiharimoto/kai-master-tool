@@ -164,8 +164,7 @@ impl Listener<'_> {
     fn window(&mut self, sound: &[f32], at: i64, end: i64) -> Result<(), String> {
         let (ways, w) = (&self.files.ways, self.w);
         let begun = ways.now();
-        let mut said = ways.segments(&w.model, sound, &w.hints, &w.language)?;
-        said.retain(|raw| !listening::invented(&raw.text));
+        let said = ways.segments(&w.model, sound, &w.hints, &w.language)?;
         let took = ways.now() - begun;
         self.windows += 1;
         self.spent += took;

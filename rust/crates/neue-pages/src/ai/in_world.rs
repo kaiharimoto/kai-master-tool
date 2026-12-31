@@ -42,6 +42,8 @@ pub(super) struct InWorld {
     wishes: Wishes,
     /// The conversation as it was last shown there, by [`AiState::told_at`].
     shown: Option<u64>,
+    /// What of its asking it has gone to say there: once for each, and again as the page is come back to.
+    waits: Option<u64>,
 }
 
 /// `words` made what `now` says: as it comes it only ever grows.
@@ -70,7 +72,18 @@ pub(super) fn hear(app: &mut App) -> bool {
         }
     }
     let tool = app.held::<Host>().and_then(|host| host.talk.tool.clone());
-    app.with(|ai: &mut AiState, app| app.with(|w: &mut Worlds, _| ai.shows(w, tool))) || heard
+    app.with(|ai: &mut AiState, app| {
+        app.with(|w: &mut Worlds, app| {
+            // `LaunchedEffect(asking)`: a question, or a yes waited for, while the page is on screen.
+            let waits = ai.asks.as_ref().map(|ask| ask.id).filter(|_| w.desk.avatar.shown);
+            let goes = waits.is_some() && waits != ai.in_world.waits;
+            ai.in_world.waits = waits;
+            if goes {
+                w.waiting(app);
+            }
+            ai.shows(w, tool) || goes
+        })
+    }) || heard
 }
 
 /// `askInWorld(question)`. With no connection yet the panel opens on its setup, the question in its box.

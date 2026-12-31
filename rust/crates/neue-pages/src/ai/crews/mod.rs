@@ -135,6 +135,16 @@ pub trait Engine: Send + Sync {
         let _ = conversation;
         Ok(())
     }
+    /// `reviews.arrived(conversations)`: their files are about to come from another device: what was read there is not known here.
+    /// Where no agent runs nothing is kept of it.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: their files are not to be put in place.
+    fn arrived(&self, conversations: &[String]) -> Result<(), String> {
+        let _ = conversations;
+        Ok(())
+    }
     /// The person keeps the write `n`.
     ///
     /// # Errors
@@ -181,12 +191,6 @@ pub trait Engine: Send + Sync {
     ///
     /// It could not be written down.
     fn confirm(&self, schedule: &str) -> Result<bool, String>;
-    /// One of another computer's shown to the person whole, and once they say yes run here instead, on `device`: whether they did.
-    ///
-    /// # Errors
-    ///
-    /// It changed meanwhile, or could not be written down.
-    fn take_over(&self, schedule: &str, device: &str) -> Result<bool, String>;
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
 }
@@ -452,6 +456,15 @@ pub(in crate::ai) fn left_behind(app: &App) -> Option<impl FnOnce() -> Vec<(Stri
 /// Whoever runs them, for a screen that asks it something away from the window.
 pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
     app.held::<Crews>()?.engine.clone()
+}
+
+/// Told of the conversations a sync is about to bring ([`Engine::arrived`]).
+pub(crate) type Arrivals = Arc<dyn Fn(&[String]) -> Result<(), String> + Send + Sync>;
+
+/// All that a sync has of the crews: to say what it brings, and nothing it could decide or start with. None where no crews are.
+pub(crate) fn arrivals(app: &App) -> Option<Arrivals> {
+    let engine = engine(app)?;
+    Some(Arc::new(move |conversations| engine.arrived(conversations)))
 }
 
 /// Sleep, where it runs.

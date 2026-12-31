@@ -5,7 +5,6 @@
 use neue_core::ai::chat::{self, AiSession, MODE_DUEL, MODE_REFACTOR, MODE_WRITE};
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
-use neue_core::ai::crew::schedules;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::memory_scope::MemoryScope;
@@ -101,10 +100,6 @@ pub(crate) fn message(
     lines.extend(renamed.map(|name| {
         format!("The person renamed you: you are {name} from now on, whatever the instructions above call you.")
     }));
-    // A scheduled run's, gone on with for the first time.
-    if session.connection.is_none() && schedules::is_run(session) {
-        lines.push(schedules::NOT_YOURS.to_string());
-    }
     // A guide run reads its own deck's voice and notes, whatever the builder shows.
     let pinned = session.pins_guide();
     let builder = &app.builder;

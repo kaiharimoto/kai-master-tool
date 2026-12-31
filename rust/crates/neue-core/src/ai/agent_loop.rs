@@ -662,13 +662,7 @@ const BY_STOP: &str = "Interrupted while it ran, by the person's Stop";
 /// there is no rest.
 #[must_use]
 pub fn ended_there(r: &ToolResult) -> bool {
-    ended_by_hand(r) || r.is_error && r.content == NOT_RUN
-}
-
-/// The same, by the person's Stop alone.
-#[must_use]
-pub fn ended_by_hand(r: &ToolResult) -> bool {
-    r.is_error && (r.content == STOPPED || r.content.starts_with(BY_STOP))
+    r.is_error && (r.content == NOT_RUN || r.content == STOPPED || r.content.starts_with(BY_STOP))
 }
 
 /// `AgentLoop.unanswered(call, ran, running, stopped)`: what a call that never got its result is told.

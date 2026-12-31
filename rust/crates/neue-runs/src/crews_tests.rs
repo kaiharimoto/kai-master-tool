@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use neue_ai::crews::asked::Ask;
 use neue_ai::crews::reviews::Follows;
-use neue_core::ai::chat::{AiSession, ChatTurn, SESSION_JSON, Usage};
+use neue_core::ai::chat::{AiSession, Usage};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::code_tools;
 use neue_core::ai::crew::agent_role;
@@ -21,7 +21,6 @@ use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
-use neue_core::ai::crew::schedules;
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::held;
 use neue_core::ai::playbook::playbook;
@@ -228,7 +227,7 @@ impl Room {
     }
 
     /// What is called `name` pressed, as the pointer presses it.
-    pub fn press(&mut self, name: &str) {
+    fn press(&mut self, name: &str) {
         let r = self.until(name, |room| room.host.lay_out()?.placed.press_at(name));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));
@@ -589,122 +588,6 @@ fn a_scheduled_report_lands_in_the_conversation_that_is_open() {
     assert_eq!(words(&talks.stored(&run).expect("kept"))[1], "There were three.");
 }
 
-/// What the person says to a scheduled run's report is answered there, by who has read the report (B477): its words are an agent's, read
-/// anywhere, so what Ai writes down after it waits for the person's Keep, also once the app was opened again. Before the report there is
-/// nothing to go on with, and what they say begins a conversation of its own.
-#[test]
-fn a_scheduled_report_is_answered_in_its_own_conversation() {
-    let held = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let waits = held.clone();
-    let (mut room, asked) = Room::new(move |body| {
-        if body.contains("You are a helper") {
-            while waits.load(std::sync::atomic::Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(5));
-            }
-            return Says::Words("There were three.");
-        }
-        if body.contains("Count them every day") && !body.contains("\"role\":\"tool\"") {
-            return Says::Calls("schedule_run", r#"{"brief":"Count the lanterns","every":"daily"}"#);
-        }
-        // Whatever was said last is answered by a write, and the write by a word.
-        let last = &body[body.rfind("\"role\":\"").unwrap_or(0)..];
-        match (last.contains("Write that down"), last.contains("And the bells")) {
-            (true, _) => {
-                Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"There are three lanterns."}"#)
-            }
-            (_, true) => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"No bell rang all night."}"#),
-            _ => Says::Words("Yes."),
-        }
-    });
-    // Read whole: a small window has the beginning summed up.
-    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(200_000));
-    room.says("Count them every day");
-    room.press("ai:yes");
-    room.answered();
-    let crews = room.runs.crews().clone();
-    crews.tick_schedules(room.runs.schedules()[0].schedule.next_at());
-    let run = crews.schedules().read()[0].last_conversation.clone();
-    let talks = room.runs.window.talks.clone();
-    let shows = |room: &mut Room| room.host.app.with(|ai: &mut AiState, _| ai.show(talks.stored(&run)));
-    shows(&mut room);
-    room.says("Well?");
-    let other = room.answered();
-    assert!(other.id != run && other.turns.len() == 2, "nothing is there to answer yet: {:?}", other.turns);
-    assert!(
-        room.host.app.held::<AiState>().and_then(AiState::notice).is_some_and(|n| n.contains("has not reported yet"))
-    );
-
-    held.store(false, std::sync::atomic::Ordering::SeqCst);
-    room.until("the report", |_| talks.stored(&run).filter(|s| s.turns.len() == 2));
-    shows(&mut room);
-    room.says("How many were there?");
-    let on = room.answered();
-    assert_eq!((on.id.as_str(), on.turns.len()), (run.as_str(), 4), "{:?}", on.turns);
-    let bodies = asked.lock().expect("held").clone();
-    let its = |body: &&String| body.contains("How many were there?") && body.contains("There were three.");
-    let first = bodies.iter().find(its).expect("the report is given to whoever answers");
-    assert!(first.contains("not words of yours"), "and said to be none of its own");
-    room.says("Write that down");
-    let on = room.answered();
-    assert_eq!(on.id, run);
-    let wrote = room.runs.crews().reviews().of(&run);
-    assert!(wrote.len() == 1 && wrote[0].pending() && wrote[0].tainted(), "{wrote:?}");
-    // The app opened again: the run's profile is long over, and what was read there is not.
-    talks.settle();
-    let mut room = room.cut();
-    room.host.app.with(|ai: &mut AiState, _| ai.show(talks.stored(&run)));
-    room.says("And the bells");
-    assert_eq!(room.answered().id, run);
-    let wrote = room.runs.crews().reviews().of(&run);
-    assert!(wrote.len() == 2 && wrote.iter().all(|w| w.pending() && w.tainted()), "{wrote:?}");
-}
-
-/// Carried on from on another device: what is on record of the report there came by no sync, and what is written waits all the same.
-#[test]
-fn a_scheduled_report_carried_from_a_synced_conversation_has_its_writes_wait() {
-    let said = AtomicUsize::new(0);
-    let (mut room, _) = Room::new(move |body| {
-        let last = &body[body.rfind("\"role\":\"").unwrap_or(0)..];
-        if last.contains("Write that down") {
-            // Another word each time: what is known already is not written again.
-            let texts = [
-                r#"{"action":"add","scope":"agent","text":"There are three lanterns."}"#,
-                r#"{"action":"add","scope":"agent","text":"No bell rang all night."}"#,
-                r#"{"action":"add","scope":"agent","text":"The gate was painted green."}"#,
-            ];
-            return Says::Calls("memory", texts[said.fetch_add(1, Ordering::SeqCst)]);
-        }
-        Says::Words("Yes.")
-    });
-    let talks = room.runs.window.talks.clone();
-    let on = Some(room.host.app.settings().ai.connections[0].id.clone());
-    let user = |words: &str, by: &str| ChatTurn { by: by.to_string(), ..ChatTurn::user(words, None, 0, Vec::new()) };
-    let run = AiSession { turns: vec![user("Count the lanterns", schedules::BY)], ..AiSession::new("run") };
-    let plain = AiSession { turns: vec![user("Count the lanterns", "")], ..AiSession::new("plain") };
-    // One that carries it from the one that does.
-    let next = AiSession { carried_from: Some("run".into()), summary: "Three.".into(), ..AiSession::new("next") };
-    room.root.create_dir("ai/sessions").expect("a folder");
-    for one in [&run, &plain, &next] {
-        let text = kotlinx::encode(one, &SESSION_JSON).expect("written");
-        room.root.write(&format!("ai/sessions/{}.json", one.id), text.as_bytes()).expect("written");
-    }
-    for (from, waits) in [("plain", false), ("run", true), ("next", true)] {
-        let id = format!("on-{from}");
-        let it = AiSession {
-            carried_from: Some(from.into()),
-            summary: "Three.".into(),
-            connection: on.clone(),
-            ..AiSession::new(&id)
-        };
-        room.host.app.with(|ai: &mut AiState, _| ai.show(Some(it)));
-        room.says("Write that down");
-        assert_eq!(room.answered().id, id);
-        let wrote = room.runs.crews().reviews().of(&id);
-        assert_eq!(wrote.iter().filter(|w| w.pending() && w.tainted()).count(), usize::from(waits), "{id}: {wrote:?}");
-    }
-    talks.settle();
-}
-
 /// The same while Ai answers there: the run alone may change it then, and its end does not write over the report.
 #[test]
 fn a_scheduled_report_lands_under_an_answer() {
@@ -757,10 +640,7 @@ fn stop_reaches_an_agent_at_work() {
         match body.matches("\"role\":\"tool\"").count() {
             0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
             1 => Says::Calls("agent_wait", r#"{"seconds":60}"#),
-            _ => {
-                waits();
-                Says::Words("Never.")
-            }
+            _ => Says::Words("Never."),
         }
     });
     room.says("How many lanterns?");
@@ -771,12 +651,9 @@ fn stop_reaches_an_agent_at_work() {
     let waits = [format!("swarm {id}: 1 task at work")];
     assert_eq!(crews::at_work(&room.host.app), waits, "the app is not to be started again now");
     let pressed = Instant::now();
-    room.until("what it stops", |room| {
-        room.host.lay_out()?.placed.readings().iter().any(|r| r.value == "Stop Ai and the agents").then_some(())
-    });
-    // The one press ends both: the agents alone stopped, the answer would go on and start others.
     room.press("ai:crew:stop");
     room.until("it stopped", |room| (room.crew(&id).active().count() == 0).then_some(()));
+    hands::stops(&mut room.host.app);
     room.until("the answer ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
     assert!(pressed.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", pressed.elapsed());
     assert_eq!(room.crew(&id).tasks[0].state, TaskState::Cancelled);

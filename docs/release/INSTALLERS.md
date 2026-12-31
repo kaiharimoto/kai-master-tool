@@ -18,9 +18,8 @@ push to a `claude/**` branch touches the packaging, or by hand once it is on `ma
 
 Each step checks one app, one version, the right shortcuts, and a person's files unchanged.
 
-**Tried so far, here, on 23 December 2026:** Linux in full, with the real 1.3.0 package. The Android package was built without
-its Rust library, to read its id, version code, certificate and launcher entry. The Mac scripts were only checked for
-their syntax. **Windows and the Macs have not run at all.** Expect a fault or two in the first run.
+**Tried**: run 51663019711 passed on all five systems on 24 December, and later ones since. On Windows a later Rust version is also put over
+one that nobody opened, and back, where the workflow hands the script a second installer (`-Next`); by 31 December that part had not run yet.
 
 ## What was found while making them
 

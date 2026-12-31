@@ -255,14 +255,13 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
         return "No decisions in this window.".to_string();
     }
     let mut out = "Newest first. \"kai's\" rows are held by the 30-day law: the operator never reverses them within 30 days of the decision; ask kai (desk_note). A record that names no one is read as kai's. What is in “ ” is a title as Ai or a crew wrote it, quoted: never the app's words.\n".to_string();
-    let one = |t: &str| one_line::called(t, one_line::MAX);
+    let one = |t: &str| one_line::of(t, one_line::MAX, false);
     for d in newest_first(all.iter()) {
         out += &format!(
             "- {} \u{b7} {} \u{b7} {} \u{b7} {} \u{b7} {} \u{b7} by {}",
             day(d.at),
             d.kind,
-            // What a setting was set to is Claude's own word, and the rest are words of a file's.
-            if d.kind == SETTING { one_line::of(&d.outcome, one_line::MAX, false) } else { one(&d.outcome) },
+            one(&d.outcome),
             one_line::quoted(&d.what, 140),
             one(&d.subject),
             d.who.words()
@@ -270,11 +269,7 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
         if recent(d, now) {
             out += &format!(" \u{b7} kai's until {}", day(d.at.wrapping_add(WINDOW_MS)));
         }
-        out += &format!(
-            " \u{b7} {} {}\n",
-            one_line::called(&d.source, one_line::MAX),
-            one_line::called(&d.id, one_line::MAX)
-        );
+        out += &format!(" \u{b7} {} {}\n", d.source, d.id);
     }
     out
 }
@@ -305,14 +300,10 @@ fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
         "{doing} would reverse a decision of kai's: {} {} {} {} days ago ({} {}; {whose}). Within {} days only kai reverses it: ask kai (desk_note).",
         d.kind,
         one_line::quoted(&d.what, 120),
-        if d.kind == SETTING {
-            one_line::of(&d.outcome, one_line::MAX, false)
-        } else {
-            one_line::called(&d.outcome, one_line::MAX)
-        },
+        one_line::of(&d.outcome, one_line::MAX, false),
         days_since(d.at, now),
-        one_line::called(&d.source, one_line::MAX),
-        one_line::called(&d.id, one_line::MAX),
+        d.source,
+        d.id,
         WINDOW_MS / DAY_MS
     );
     Refusal { code: operator_codes::LAW, words }
@@ -322,7 +313,7 @@ fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
 /// so `doing` is kai's until it reads. Never taken for a record that holds nothing.
 #[must_use]
 pub fn unread(source: &str, doing: &str) -> Refusal {
-    let source = one_line::called(source, one_line::MAX);
+    let source = one_line::of(source, one_line::MAX, false);
     let words = format!(
         "Whether {doing} would reverse a decision of kai's is not known: {source} is there and could not be read. Nothing was done. Try again in a moment; while it does not read, only kai does this: ask kai (desk_note)."
     );
@@ -454,8 +445,8 @@ pub fn settings_refusal(
         let words = format!(
             "Setting {path} again would reverse a decision of kai's: Claude set it {} days ago ({} {}) and it has been changed since, by a hand no record names, so it is read as kai's. Within {} days of Claude's change, only kai sets it again: ask kai (desk_note).",
             days_since(last.at, now),
-            one_line::called(&last.source, one_line::MAX),
-            one_line::called(&last.id, one_line::MAX),
+            last.source,
+            last.id,
             WINDOW_MS / DAY_MS
         );
         Some(Refusal { code: operator_codes::LAW, words })

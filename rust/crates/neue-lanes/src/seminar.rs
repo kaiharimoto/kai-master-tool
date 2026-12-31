@@ -231,7 +231,6 @@ fn sound(input: &Value) -> Value {
                 .collect();
             speeches(&seminar_listening::place(long(input, "start"), long(input, "end"), &raw))
         }
-        "invented" => json!(seminar_listening::invented(text(input, "text"))),
         "merge" => {
             let (kept, added, at) = (speeches_at(input, "kept"), speeches_at(input, "added"), long(input, "at"));
             json!([

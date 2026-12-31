@@ -123,15 +123,6 @@ pub trait Crews {
     ///
     /// It could not be kept, in words: the answer is not given, since what is written after it would pass for untainted.
     fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String>;
-    /// Somebody goes on in the conversation of a scheduled run, whose report they read (B477): its root has read what the run's agents did,
-    /// and the report, and the run's own profile binds it no more once the run is over.
-    ///
-    /// # Errors
-    ///
-    /// It could not be written down: the report is not to be given to it.
-    fn goes_on(&mut self, _conversation: &str) -> Result<(), String> {
-        Ok(())
-    }
     /// `reviews.wrote` and `wroteRoot`: a write with its undo, for the review; by an agent, or by the crew's root.
     ///
     /// # Errors

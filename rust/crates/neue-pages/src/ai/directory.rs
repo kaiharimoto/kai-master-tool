@@ -64,22 +64,6 @@ pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
     read(&String::from_utf8(root.read(&file(id)).ok()?).ok()?)
 }
 
-/// Whether a scheduled run's report is in what is carried on from the conversation `from`, or from one before it. Read off the
-/// conversations themselves: one that came by a sync is on no record here.
-pub(super) fn carries_a_report(root: &DataRoot, from: &str) -> bool {
-    let mut from = Some(from.to_string());
-    let mut seen = Vec::new();
-    while let Some(id) = from.filter(|id| !seen.contains(id)) {
-        let Some(before) = load(root, &id) else { return false };
-        if schedules::is_run(&before) {
-            return true;
-        }
-        seen.push(id);
-        from = before.carried_from;
-    }
-    false
-}
-
 /// `sessionOf(text)`: a conversation's file, read; none where it does not read.
 pub(super) fn read(text: &str) -> Option<AiSession> {
     kotlinx::decode(text, &SESSION_JSON).ok()

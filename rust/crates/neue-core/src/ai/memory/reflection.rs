@@ -4,7 +4,7 @@
 
 use crate::ai::chat::{AiSession, ChatTurn, MODE_CHAT, Part, Role};
 use crate::ai::check::fact_check;
-use crate::ai::crew::{schedules, taint};
+use crate::ai::crew::taint;
 use crate::ai::{take, take_last};
 
 /// `REFLECT_AFTER`: how many messages of the person's a conversation needs before it is read back.
@@ -38,16 +38,12 @@ const REPORTS: [&str; 4] = ["agent_wait", "agent_inbox", "consult", "delegate"];
 /// read back by itself.
 #[must_use]
 pub fn read_outside(session: &AiSession, recorded: bool) -> bool {
-    // A scheduled run's report is all that its conversation holds of what its agent read, on whichever device it is gone on with.
-    schedules::is_run(session)
-        || session.turns.iter().flat_map(|turn| &turn.parts).any(|part| match part {
-            Part::ToolUse(call) => {
-                taint::reads_outside(&call.name) || (!recorded && REPORTS.contains(&call.name.as_str()))
-            }
-            Part::Context(said) => !recorded && said.text.starts_with(fact_check::CORRECTS),
-            Part::Activity(seen) => taint::provider_reads(&seen.name),
-            _ => false,
-        })
+    session.turns.iter().flat_map(|turn| &turn.parts).any(|part| match part {
+        Part::ToolUse(call) => taint::reads_outside(&call.name) || (!recorded && REPORTS.contains(&call.name.as_str())),
+        Part::Context(said) => !recorded && said.text.starts_with(fact_check::CORRECTS),
+        Part::Activity(seen) => taint::provider_reads(&seen.name),
+        _ => false,
+    })
 }
 
 fn fresh(session: &AiSession) -> impl Iterator<Item = &ChatTurn> {

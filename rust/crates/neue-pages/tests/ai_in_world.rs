@@ -10,8 +10,10 @@ use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_CHAT, MODE_WORLD, SESSION_JSON};
 use neue_core::kotlinx;
 use neue_core::world::desk::app_ref::BuiltInApp;
+use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::desk::avatar_status::AiNow;
 use neue_core::world::desk::desk_model::DeskOp;
+use neue_core::world::desk::world_notices::NoticeKind;
 use neue_core::world::world::YOU;
 use neue_pages::ai::hands;
 use neue_pages::ai::run::{Asked, Told};
@@ -145,4 +147,40 @@ fn with_no_connection_the_panel_opens_on_its_setup_with_the_question_in_its_box(
     w.settled();
     assert!(ai(&w).session().is_none());
     assert_eq!(draft(&w), ASKED);
+}
+
+/// B1458: what Ai asks is told on its own computer, once for each asking, and again to whoever comes back to the page while it
+/// waits; never while the page is away, nor after the answer.
+#[test]
+fn a_question_is_told_on_the_page_once_and_again_to_whoever_comes_back_to_it() {
+    let (mut w, made) = world();
+    let told = |w: &mut Window| {
+        let waiting = |x: &mut Worlds| x.desk.notices.tray.iter().filter(|n| n.kind == NoticeKind::Waiting).count();
+        w.hands.app.with(|x: &mut Worlds, _| waiting(x))
+    };
+    asks(&mut w, "how often?");
+    w.hands.app.with(|x: &mut Worlds, app| x.arrive(app, BuiltInApp::Editor, &AiDoes::Write("a.js".into())));
+    w.settled();
+    assert_eq!(told(&mut w), 0);
+    let sure = |id| {
+        let what = Asked::Confirm { title: "Delete it?".into(), detail: String::new(), action: "Delete".into() };
+        Told::Asks { id, what }
+    };
+    tell(&mut w, &made, [sure(4)]);
+    assert_eq!(told(&mut w), 1);
+    assert!(w.mentions("Ai is waiting on you"), "{:#?}", w.said());
+    (0..4).for_each(|_| w.settled());
+    assert_eq!(told(&mut w), 1, "once for one asking");
+    tell(&mut w, &made, [sure(5)]);
+    assert_eq!(told(&mut w), 2);
+    w.go(PageId::Decks);
+    w.settled();
+    tell(&mut w, &made, [sure(6)]);
+    assert_eq!(told(&mut w), 2, "nobody is on the page to be told");
+    w.go(PageId::World);
+    w.settled();
+    assert_eq!(told(&mut w), 3, "it still waits");
+    answered(&mut w, &made, "One in four.");
+    w.settled();
+    assert_eq!(told(&mut w), 3);
 }
