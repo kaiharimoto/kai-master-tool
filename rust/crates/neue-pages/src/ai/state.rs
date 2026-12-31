@@ -44,6 +44,7 @@ use super::in_world::InWorld;
 use super::joined;
 use super::notice::Ended;
 use super::pictures::Pictures;
+use super::proposed::No;
 use super::queue::{Attached, Message, Queue};
 use super::recheck;
 use super::reflect::{self, Reflections};
@@ -300,9 +301,8 @@ pub struct AiState {
     pub(crate) made: HashSet<String>,
     /// What the games since say of the proposals applied, by the proposal.
     pub(super) since: HashMap<String, String>,
-    /// What the person said no to about the cards of each proposal on screen, and Ai's word on how it is another: none for one that they
-    /// said no to itself.
-    pub(super) beside: HashMap<String, (Vec<String>, Option<String>)>,
+    /// What the person said no to about the cards of each proposal on screen, and how that stands to it.
+    pub(super) beside: HashMap<String, (Vec<String>, No)>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     /// The answers nothing checked ([`AiState::not_checked`]), and what they were read from.
@@ -639,6 +639,11 @@ impl AiState {
             return Ok(());
         }
         super::directory::keep(app.folder.as_ref().ok_or("there is no folder")?, session)
+    }
+
+    /// The proposals on screen held to their books and to the person's noes once more.
+    pub(crate) fn looks_again(&mut self) {
+        self.unsettled = self.rows.iter().any(|row| matches!(row, Entry::Proposed(_)));
     }
 
     /// What it waits on the person for.

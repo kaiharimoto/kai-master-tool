@@ -555,6 +555,14 @@ pub(super) fn change(app: &App, id: &str, raw: &[&Object]) -> Result<Deed, Strin
         .ok_or_else(|| "Nothing was held. The ops leave the deck as it is.".to_string())
 }
 
+/// The change `p` proposes, on its deck as it stands; none where it would change nothing there any more.
+pub(crate) fn deed_of(app: &App, p: &Proposal) -> Option<Deed> {
+    let ops: Vec<Object> = p.ops.iter().map(op_of).collect();
+    let (base, tried) = tried(app, &p.deck_id, &ops.iter().collect::<Vec<_>>()).ok()?;
+    let cards = &app.builder.cards;
+    cards::deed(&cards::moved(&base, &tried.deck, cards), &print(cards, &base))
+}
+
 /// What the person has said about the change `deed` or its cards: why it is not proposed, or what stands beside it on its card. `there`: they are,
 /// and their newer word goes before their older one, so a no to the very change is shown and refuses nothing.
 fn said_of(

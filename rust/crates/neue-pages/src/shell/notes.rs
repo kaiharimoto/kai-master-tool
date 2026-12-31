@@ -94,6 +94,8 @@ impl Notes {
     /// Says `note`, and with it one that is to stay ([`Note::staying`]): the words of both, and the press of the one that stays.
     pub fn beside(&mut self, note: Note) {
         match self.own.take().filter(|own| own.stays) {
+            // Said already, it is not said twice.
+            Some(own) if own.words.contains(&note.words) => self.say(own),
             Some(own) => {
                 let (words, lasts) = (format!("{} {}", own.words, note.words), own.lasts.max(note.lasts));
                 self.say(Note { words, lasts, ..own });

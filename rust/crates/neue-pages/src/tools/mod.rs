@@ -18,7 +18,7 @@ pub mod crews;
 mod decks;
 mod duel;
 mod duel_words;
-mod edits;
+pub(crate) mod edits;
 mod effects;
 pub(crate) mod files;
 mod goals;

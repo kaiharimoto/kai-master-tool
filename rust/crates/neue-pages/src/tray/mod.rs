@@ -31,6 +31,7 @@ use neue_core::operator::held_questions;
 use neue_core::operator::operator_inbox::QUESTION;
 use neue_store::decks;
 
+use crate::ai::AiState;
 use crate::library::now;
 use crate::operator;
 use crate::shell::{self, App};
@@ -240,6 +241,10 @@ pub(crate) fn ready(app: &mut App) -> bool {
 pub(crate) fn read_again(app: &mut App) {
     if app.held::<Trays>().is_some() {
         app.with(|trays: &mut Trays, app| *trays = read_all(app));
+    }
+    // A no to a change is one on its card too.
+    if app.held::<AiState>().is_some() {
+        app.with(|ai: &mut AiState, _| ai.looks_again());
     }
 }
 
@@ -506,9 +511,19 @@ pub(crate) fn applied(app: &mut App, deck: &str, deed: &Deed) -> Result<(), Stri
         let hand = Hand::here(app);
         take_back(app, deck, &id, &hand)?;
     }
+    settled(app, deck, deed, "You applied that change.")
+}
+
+/// **The person said on its card what becomes of the change `deed`**: a question of it needs no answer any more, for `why`. What they have answered
+/// stands.
+///
+/// # Errors
+///
+/// The tray does not read, or was not written.
+pub(crate) fn settled(app: &mut App, deck: &str, deed: &Deed, why: &str) -> Result<(), String> {
     let was = of(app, deck)?;
     let same: Vec<String> = was.all().filter(|q| q.changes_as(deed)).map(|q| q.id.clone()).collect();
-    let next = same.iter().fold(was.clone(), |tray, id| asking::drop(&tray, id, "You applied that change.", now()));
+    let next = same.iter().fold(was.clone(), |tray, id| asking::drop(&tray, id, why, now()));
     keep(app, deck, &was, &next)
 }
 
