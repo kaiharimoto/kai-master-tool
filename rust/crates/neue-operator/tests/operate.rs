@@ -481,6 +481,14 @@ fn a_note_and_an_action_run_as_kais_do() {
     assert!(h.ok(names::ACTION, r#"{"action":"Hide frame times"}"#).contains("Hide frame times"));
     let near = h.no(names::ACTION, r#"{"action":"frame rate"}"#);
     assert!(near.contains("\u{201c}Show frame times\u{201d}"), "{near}");
+    // One that changes a setting would pass round the law: it is set by its path. One for a file would leave a window standing.
+    for (row, says) in [
+        ("Play Genesys", "desk_set_prefs"),
+        ("Hide the side deck", "desk_set_prefs"),
+        ("Export as a .ydk file", "a file"),
+    ] {
+        assert!(h.no(names::ACTION, &format!(r#"{{"action":"{row}"}}"#)).contains(says), "{row}");
+    }
     // One that is goes by its name, where the lock and the law know it.
     let named = h.no(names::ACTION, r#"{"action":"Decks"}"#);
     assert!(named.contains("is the action GO_DECKS"), "{named}");

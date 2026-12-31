@@ -55,7 +55,7 @@ pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
 pub use page::{Bar, Beside, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Pointer, Room};
-pub use palette::{Command, keys};
+pub use palette::{Command, SETS, keys};
 pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
@@ -605,12 +605,17 @@ impl Shell {
     /// The palette's row that says `words`, in any case (improvement 28); else the words of those that are nearest.
     pub fn command(&self, app: &App, words: &str) -> Result<palette::Command, Vec<String>> {
         let asked = neue_core::kotlin::trim(words).to_lowercase();
-        let rows = commands::commands(app, &self.pages, self.on, "");
+        let rows = self.commands(app);
         if let Some(row) = rows.iter().find(|row| row.label.to_lowercase() == asked) {
             return Ok(row.clone());
         }
         let near = |row: &&palette::Command| asked.split(' ').any(|word| word.chars().count() > 2 && row.answers(word));
         Err(rows.iter().filter(near).map(|row| row.label.clone()).collect())
+    }
+
+    /// Every row of the palette with nothing typed.
+    pub fn commands(&self, app: &App) -> Vec<palette::Command> {
+        commands::commands(app, &self.pages, self.on, "")
     }
 
     /// `deed` done with no key pressed, as one of the desk's actions is ([`Shell::act`]).

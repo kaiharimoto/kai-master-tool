@@ -387,6 +387,7 @@ fn run_command(host: &mut Host, words: &str) -> Operated {
         return Err(DISMISS_FIRST.to_string());
     }
     let label = host.command(words, |app, row| match row.action {
+        _ if row.kais.is_some() => row.kais.map(|why| format!("\u{201c}{}\u{201d} is not run here. {why}", row.label)),
         // Run by its name, an action meets the lock and the law that hold it.
         Some(action) => {
             Some(format!("\u{201c}{}\u{201d} is the action {}: run it by that name.", row.label, action.name()))

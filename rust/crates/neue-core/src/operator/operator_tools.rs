@@ -303,7 +303,7 @@ fn prefs() -> ToolSpec {
 }
 
 /// What Kotlin's `desk_action` does not say, for it cannot: the palette's commands that are no action are run by their words.
-pub const PALETTE: &str = " A command of the palette that has no such name is run by its words, e.g. Show frame times; words it does not have are answered with the nearest.";
+pub const PALETTE: &str = " A command of the palette that has no such name is run by its words, e.g. Show frame times; words it does not have are answered with the nearest. Not run so: one that is an action, one that changes a setting (desk_set_prefs does that) and one that opens a file window.";
 
 fn action() -> ToolSpec {
     operating(
