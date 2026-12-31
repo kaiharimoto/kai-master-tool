@@ -874,6 +874,10 @@ again after EINTR, as `sync_all` does.
 **21:05 UTC**: B1599 and B1600 are in 1.90.3; rel-security's yes to d3b4dec9d9. Read for after the switch, a yes to each: 5ee2b3a50c (B1625), b6af94f5a1, and a06c0ea105 with 546b1fe2ea, which mends its test. Each run
 here, and the first two seen to fall with their mend taken out. B1601's page is `r68a/on-a-share.md` beside this one; nothing of it is built. **In hand: nothing.**
 
-**21:25 UTC, B1601**: fcb8bf608a says the refusal in plain words, for the joined tree. The trial is the commit before this one, `tools/rewrite/on-a-share.py`; its job is text beside this page
+**21:10 UTC, B1601**: fcb8bf608a says the refusal in plain words, for the joined tree. The trial is the commit before this one, `tools/rewrite/on-a-share.py`; its job is text beside this page
 (`r68a/rust-on-a-share.yml.txt`), for the lead to put in and start. Tried with a plain folder on Linux alone (`--pretend`): the lines that make a share have never run. What Offline Files does to a person, and
 what a file for each computer could say of it afterwards, is in `r68a/on-a-share.md`. **In hand: nothing.**
+
+**21:50 UTC**: critic A's yes to fcb8bf608a, and its *not yet* to 5fa3be33c2, all of it right. Mended by the commit before this one: it takes down only what is its own, each step by itself; a rename in two steps is found (a fourth
+planted fault), a save that never goes through is one that does not hold, and a second program that gets the folder fails the run. The page now asks for the folder held anew after a cut, and for the
+file of each computer with the opening. The lines that make a share have still never run.

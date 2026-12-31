@@ -2,7 +2,8 @@
 
 31 December 2026. Nothing is built. *Read* is from our code, SQLite's source as it is built here (3.50.2) or a page named below; nothing was tried on Windows or on a share.
 
-**My view: open there, in the app itself, on Windows, after the switch, and only with the folder held.** A school or a company chooses such a folder for the person (Folder Redirection of AppData), and
+**My view: open there, in the app itself, on Windows, after the switch, and only with the folder held: at the opening, and anew after every cut, before a byte is written.** A lock alone is not enough for
+two computers with copies of their own, so the file for each computer and a backup on this one come with the opening, and not after it (critic A). A school or a company chooses such a folder for the person (Folder Redirection of AppData), and
 Kotlin opens it. A refusal protects nothing they have: it is an app without their decks. The preview goes on refusing.
 
 ## Today
@@ -22,7 +23,7 @@ Kotlin opens it. A refusal protects nothing they have: it is an app without thei
 | **The rename** | A new file beside, put in its place, three tries more | One step at the server. A cut line may leave it done and called failed | The next write is the same file again. Not a loss |
 | **The wait for the disk** | `settled` | The server is asked to; whether it does is its own affair | Cannot be seen. A power cut at the server may lose the last write |
 | **SQLite's journal** | The old kind, beside the file, never WAL: nothing turns WAL on, and WAL is the one that cannot work there | Works as far as the server's locks are true. SQLite says that this differs from server to server, and that it does not test it | A journal left by a cut line is played back at the next opening, as after a crash |
-| **The drive that goes away** | `library_again`: held anew, opened anew, and where another wrote meanwhile, theirs stands and the open deck is kept beside it | The same case | Built. Never tried with a share |
+| **The drive that goes away** | `library_again` holds the folder anew and opens the library anew; where another wrote meanwhile, theirs stands and the open deck is kept beside it. It looks **only once a write to the library or the settings has failed** | The lock went with the connection. What goes by path, as Ai's files do, may be written once the line is back, with the folder another's by then | Not enough as it is. After a cut nothing may be written, by any door, until the folder is held anew; where it cannot be, nothing is. Today it goes on without, but over a folder taken from Kotlin |
 
 ## The two that worry me
 
@@ -65,11 +66,15 @@ That is worth having on any drive that travels, not on a share alone: a folder k
 
 1. **A trial, before a line of the app.** It is written: `tools/rewrite/on-a-share.py`, and the job as text beside this page, `rust-on-a-share.yml.txt`. A Windows runner shares a folder with itself; the
    app's own doors try the lock from two programs, the rename over a file being read and one kept open, a thousand saves with their time beside the same on its own disk, and the share taken away in the
-   middle of a save and brought back. Three faults are planted first and must be found. It shows no slow line, no other server and no Offline Files. **Tried only with a plain folder on Linux**
+   middle of a save and brought back. Four faults are planted first and must be found, a rename in two steps among them. **Such a share is one computer**: that two computers keep each other out is still untried
+   after it, and wants two machines. It shows no slow line, no other server and no Offline Files. **Tried only with a plain folder on Linux**
    (`--pretend`): what makes the share has never run.
-2. `Lexical` learns `\\server\share` as a drive, for the app itself and not for the preview, with the wall's tests for both. `localhost\C$` stays shut for the preview.
-3. What is started *in* a folder there: `cmd.exe` cannot stand on a `\\` path, so Python, Claude Code and the like want their working folder on this computer.
-4. The words above, and the second file.
+2. **The hold, for as long as the app lives**, and this before anything opens there: whether the lock still stands is asked at the one door all writes go through, once a write or a read there has met a line that was cut,
+   and nothing passes it until the folder is held anew.
+3. **With the opening, and not later**: the file for each computer (`open/...`), and backups kept on this computer by themselves, for with Offline Files the lock is true and worth nothing.
+4. `Lexical` learns `\\server\share` as a drive, for the app itself and not for the preview, with the wall's tests for both. `localhost\C$` stays shut for the preview.
+5. What is started *in* a folder there: `cmd.exe` cannot stand on a `\\` path, so Python, Claude Code and the like want their working folder on this computer.
+6. The words above. Only then does the refusal go.
 
 Most of it is the wall's tests. If the trial shows a lock that lies or a rename in two steps, my view turns: then refuse with the last words above, and offer to put the
 folder on this computer.

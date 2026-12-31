@@ -1,6 +1,6 @@
 # What a data folder on a share would hold (B1601, docs/rust/handoff/r68a/on-a-share.md), by hand alone: Windows shares a folder with itself,
 # and the app's own doors lock it, save in it a thousand times and have it taken away in the middle of a save. Made-up data; it releases
-# nothing and writes nothing to the repository.
+# nothing and writes nothing to the repository. It is one computer: whether two keep each other out is not tried here.
 name: A data folder on a share
 
 on:
