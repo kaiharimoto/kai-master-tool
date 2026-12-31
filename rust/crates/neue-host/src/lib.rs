@@ -104,6 +104,8 @@ const MISSED_FOR_MS: i64 = 60_000;
 
 /// How long nothing is painted before a page that was painted in part is painted whole.
 const HEALS_AFTER: Duration = Duration::from_millis(1_500);
+/// And how long that is put off at the most, while something on it goes on moving.
+const HEALS_WITHIN: Duration = Duration::from_mins(1);
 
 /// How often at most the library's file is looked at for what the app's own threads wrote to it.
 const LOOKS_AGAIN: Duration = Duration::from_secs(30);
@@ -303,6 +305,8 @@ pub struct Host {
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
+    /// Since when no page was painted whole; none while the last was.
+    parted_since: Option<Instant>,
     /// When a page last painted in part is painted whole ([`Host::heals`]).
     heals_at: Option<Instant>,
     /// What the device is by its own size, where the system says it: its window may be narrower (B794).
@@ -402,6 +406,7 @@ impl Host {
             frame: Duration::from_secs_f64(1.0 / 60.0),
             metered: None,
             missed_at: None,
+            parted_since: None,
             heals_at: None,
             device: None,
             wanted: Vec::new(),
@@ -1186,7 +1191,10 @@ impl Host {
     pub fn paint_changed(&mut self, canvas: &Canvas, boxes: Option<&[IRect]>) {
         let Some(laid) = &mut self.laid else { return };
         let lights = self.app.faces.lights();
-        self.heals_at = boxes.map(|_| Instant::now() + HEALS_AFTER);
+        // Something that never rests, Ai's face, does not put it off for ever.
+        let now = Instant::now();
+        self.parted_since = boxes.and(self.parted_since.or(Some(now)));
+        self.heals_at = self.parted_since.map(|since| (now + HEALS_AFTER).min(since + HEALS_WITHIN));
         if let Some(boxes) = boxes {
             lights.paints_in(boxes);
             self.ground.paint_in(canvas, &laid.kit, &mut laid.placed, boxes);
