@@ -1125,6 +1125,8 @@ fn a_yes_to_a_plan_is_spent_once_it_is_done() {
     );
     let failed = asking::became(&yes, &id, &Became::Failed("It moved.".into()), &Here { now: 3, ..DESK });
     assert_ne!(key(&failed, &first), key(&none, &first), "what could not be done answers nothing");
+    let became = |tray: &Tray| siding::tried(tray, tray.get(&id).expect("it")).map(|e| e.kind.clone());
+    assert_eq!((became(&yes), became(&failed)), (None, Some(tray::FAILED.to_string())));
     let told = telling::known(&failed).expect("told");
     assert!(told.contains("could not be done, so the plan was not changed: \u{201c}It moved.\u{201d}"), "{told}");
     assert_ne!(key(&none, &first), siding::key(&none, OF, (&first, &next, "p2"), &own), "of another list");

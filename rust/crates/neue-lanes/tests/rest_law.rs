@@ -124,6 +124,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         2,
         "once, for the window to be put away and for Windows to end the process, as the app ends",
     ),
+    (
+        "neue-app/src/lounge/pictures.rs",
+        1,
+        "a friend's page behind another's: the maker of the pictures is asked for one at a time, and three seconds is the most one waits",
+    ),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     (
         "neue-app/src/second.rs",
