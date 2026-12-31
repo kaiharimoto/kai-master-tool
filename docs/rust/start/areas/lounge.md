@@ -14,6 +14,8 @@ their browser, at the app's own table. Two devices on one network can also duel 
 | `neue-net/src/lounge_door.rs`, `ws.rs`, `tunnel.rs`, `table.rs` | The sockets |
 | `neue-pages/src/lounge/host.rs`, `center.rs` | The Lounge on the person's computer, and its door opened and shut |
 | `neue-pages/src/lounge/client.rs`, `lobby.rs`, `guest.rs` | A member's side, the same in a browser and in the app |
+| `neue-pages/src/lounge/host/ai.rs`, `desk.rs` | Ai at a room's seat or in its talk: a session each, with nothing of another's |
+| `neue-pages/src/pages/duel/net.rs` | Two devices, as the app holds them: the host's side and the guest's |
 | `neue-guest/` | The page's window in a browser, and its little script |
 
 The page is the app: `neue-pages` built for WebAssembly. What a friend never comes to is left out by `crate::GUESTS_ALONE`, which is true there
@@ -39,4 +41,4 @@ alone.
 - **The person's own things in the page**: the name of a file, a deck nobody brought, what Ai knows.
 
 Its tests: in `neue-pages/tests/` `lounge_*`, `duel_net`, `duel_link`; in `neue-net/tests/` `lounge_door`, `table`, `tunnel`; the lanes that
-start `lounge-`.
+start `lounge-`; `neue-lanes --test guest_law`, for what is in the page at all.

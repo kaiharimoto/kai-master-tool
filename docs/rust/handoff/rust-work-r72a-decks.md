@@ -229,3 +229,20 @@ the screen's own density. `lying` sets the far Decks' counts aside, for Kotlin's
 914 by 411 dp lying down.
 
 28 December. LATER 30 to 34 were walked in the Rust app at 2.6 times the letters; what was read is with the lead. Nothing of this branch is open.
+
+## 31 December
+
+1. **The pages for afterwards were enough**: Mute (improvement 119) was built by them alone in a copy `switched.sh` made. What they left out is mended in
+   `docs/rust/start/` and listed in its `proof.md`, *A third stranger*.
+2. Mute stands in three commits that go together, after the switch: the code, the pictures, and alone the kept answers (`desk-shortcuts`,
+   `desk-menu-bar`), which are red before the switch, since Kotlin's exporter writes them there.
+3. In the copy: every lane, `coverage`, `stale`, `rest_law`, the kit's law, clippy over the workspace, and `neue-pages`' tests of keys, tools and takes. Not
+   `every-test.py`, nor `true-words.sh`. The whole games were empty files there.
+4. Shift M, a word in the bar; `PRESENT_MUTE` is the person's alone. A take stores nothing new: `MIC_OFF` and `MIC_ON`, as for a call.
+5. The bar wraps on an upright phone. Before it, *Stop* had no room there either once *Mute* was in.
+6. **LATER 72** is one commit in Rust alone and may be taken by itself: each picture carries the camera's own time, and is as late as it is behind the one
+   that came soonest. With a real FFmpeg held still for 0.4 s: 89 of 89 kept, 35 ms apart; without it 81 of 90 and a gap of 418 ms.
+7. FFmpeg here is Ubuntu's 6.1, and the app ships 8.1.2: `neue-takes --test by_hand -- --ignored` wants a run beside that one, on each system. A real
+   camera was never opened.
+8. Android's half (`Rust.java`, `TakeCamera.java`, `platform.rs`) was **not compiled**: there is no SDK here. `rust-android.yml` has to say so.
+9. A folder of pictures with no test for undrawn states (`takes`) lets one pass unseen: a small test for every folder is worth a row.
