@@ -83,7 +83,8 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
 - **`settings_shots`' shot `licences`** (`c33249cc5f`, by the lead's word): that one card is set aside in `Shot::aside`, and its every word held in
   `settings.rs`. It goes once the studio's pictures are Rust's own. All of neue-pages passes, on Linux. After a change of a word or a row on a
   page, all of neue-pages is run before it is called done.
-- Reviewer C reads B1344, B1556, B887 and that.
+- Reviewer C's yes to B1344, B887 and `a274e87793`, and to B1556 with their own mend of the wheel over the pool's edge (`aaef570c33`). They read the shot
+  of *Licences* yet.
 - **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
   `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
