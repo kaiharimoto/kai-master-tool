@@ -7,11 +7,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::window::Window;
+use neue_core::ai::brain::brain_checks;
 use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
 use neue_core::ai::course::replay_library;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::evidence::ledger;
 use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
@@ -260,6 +262,35 @@ fn an_entry_is_written_read_changed_and_taken_out() {
     assert_eq!(book(&w).entries[0].body, "It opens 40% of hands, so keep it safe.");
     let gone = asked(&mut w, "playbook_write", &format!("{{\"op\":\"remove\",\"id\":\"{id}\"}}"));
     assert!(!gone.is_error && book(&w).entries.is_empty(), "{}", gone.content);
+}
+
+/// The rate the app measured of a line counts in the playbook as it does in the guide, on the deck it was measured on (IMPROVEMENTS 5).
+#[test]
+fn a_rate_the_app_measured_may_be_written() {
+    let mut w = learning("Look at the line.");
+    let app = &w.hands.app;
+    let (id, cards) = (app.builder.deck_id.clone().expect("a deck"), &app.builder.cards);
+    let by_id = |id: CardId| cards.by_id(id);
+    let print = ledger::fingerprint(&app.builder.deck, Some(&by_id));
+    let write = r#"{"op":"add","entry":{"kind":"principle","title":"Lead with it","body":"Followed, it gets there in 61.4% of hands.","source":"Ai's own study"}}"#;
+    let measured = |w: &Window, deck: &str| {
+        let one = format!(
+            r#"[{{"item":"p:line-1","kind":"line","print":"x","deck":"{deck}","state":"checked","why":"","at":5,"followed":614,"decided":1000}}]"#
+        );
+        put(w, &format!("ai/{}", brain_checks::path(&id)), &one);
+    };
+    measured(&w, "another");
+    let refused = asked(&mut w, "playbook_write", write);
+    assert!(refused.is_error && refused.content.contains("61.4%"), "{}", refused.content);
+    measured(&w, &print);
+    let kept = asked(&mut w, "playbook_write", write);
+    assert!(!kept.is_error, "{}", kept.content);
+    // Worked on in a conversation that computed nothing.
+    let id = book(&w).entries[0].id.clone();
+    measured(&w, "another");
+    let more = format!(r#"{{"op":"update","id":"{id}","entry":{{"why":"Nothing else is as safe."}}}}"#);
+    let kept = asked(&mut w, "playbook_write", &more);
+    assert!(!kept.is_error, "{}", kept.content);
 }
 
 #[test]

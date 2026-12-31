@@ -16,11 +16,13 @@ use neue_core::ai::evidence::evidence::{self, Verdict as Judged};
 use neue_core::ai::learn_tools;
 use neue_core::ai::playbook::line_check::{self, Verdict};
 use neue_core::ai::playbook::matchup_words;
+use neue_core::ai::playbook::play_numbers;
 use neue_core::ai::playbook::playbook::{Check, Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked};
+use neue_core::ai::swarm::keep::keep_gates::text;
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -406,16 +408,6 @@ fn draft(o: &Object) -> Draft {
     }
 }
 
-/// An entry's words, every field: what its numbers are judged in.
-fn text(p: &Play) -> String {
-    let steps: Vec<String> = p.steps.iter().map(|s| format!("{} {}", s.action, s.result)).collect();
-    let (through, weak) = (p.through.join(" "), p.weak_to.join(" "));
-    let steps = steps.join(" ");
-    [&p.title, &p.body, &p.situation, &p.choice, &p.why, &p.end_board, &through, &weak, &steps]
-        .map(String::as_str)
-        .join("\n")
-}
-
 /// How entries of one deck are read as the model wrote them.
 struct Reader<'a> {
     app: &'a App,
@@ -550,10 +542,12 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     }
     // A number in an entry carries its proof, as in the guide; only words that are new are judged.
     let fresh = |p: &&Play| op != Some("merge") && book.entry(&p.id).map(text) != Some(text(p));
-    let said_by = evidence::sources(desk.proof());
+    let mut said_by = evidence::sources(desk.proof());
+    // The rates the app measured of the deck's lines, on the deck as it is, as for the guide.
+    said_by.extend(super::memory::measured(desk.app, of)?);
     let mut refused = Vec::new();
     for p in out.changed.iter().filter_map(|id| out.book.entry(id)).filter(fresh) {
-        if let Judged::Refused(why) = evidence::judge(&text(p), &said_by, "", at, &[], &|_| false) {
+        if let Judged::Refused(why) = play_numbers::judge(p, book.entry(&p.id), &said_by, "", at) {
             refused.push(format!("{}: {why}", p.id));
         }
     }
@@ -629,7 +623,7 @@ fn drafted(
             p.kind.word()
         )));
     }
-    let proved = written().filter_map(|p| match evidence::judge(&text(p), said_by, "", at, &[], &|_| false) {
+    let proved = written().filter_map(|p| match play_numbers::judge(p, stored.entry(&p.id), said_by, "", at) {
         Judged::Proved(proven) => Some(proven.proofs),
         _ => None,
     });

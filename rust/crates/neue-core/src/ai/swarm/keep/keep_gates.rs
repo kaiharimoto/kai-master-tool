@@ -10,8 +10,9 @@ use super::{keep_apply, seminar_cite};
 use crate::ai::brain::brain_items::{BrainState, PERSON, said_by_person, source_of};
 use crate::ai::brain::sleep::sleep::{BrainView, Probes, rev};
 use crate::ai::brain::sleep::sleep_gate::{self, Reads};
-use crate::ai::evidence::evidence::{self, Source, Verdict};
+use crate::ai::evidence::evidence::{Source, Verdict};
 use crate::ai::playbook::matchup_words::{self, Held};
+use crate::ai::playbook::play_numbers;
 use crate::ai::playbook::playbook::{Confidence, Play, Playbook};
 use crate::ai::playbook::playbook_edits;
 use crate::ai::providers::providers::{self, Wire};
@@ -226,14 +227,10 @@ fn scope(draft: &Draft, c: &Context<'_>) -> Option<String> {
 }
 
 fn number(draft: &Draft, c: &Context<'_>, op: &DraftOp, p: &Play) -> Option<String> {
-    let words = text(p);
-    // Only words that are new: an edit keeps what was proven.
-    if play(op.before.as_deref()).is_some_and(|was| text(&was) == words) {
-        return None;
-    }
     let mut pool = c.sources.to_vec();
     pool.extend(draft.evidence.iter().map(|s| Source::new(&s.tool, &s.input, &s.content)));
-    match evidence::judge(&words, &pool, &draft.deck, c.now, &[], &|_| false) {
+    // Only words that are new: an edit keeps what was proven.
+    match play_numbers::judge(p, play(op.before.as_deref()).as_ref(), &pool, &draft.deck, c.now) {
         Verdict::Refused(why) => Some(format!("{}: {why}", op.id)),
         Verdict::Words | Verdict::Proved(_) => None,
     }
