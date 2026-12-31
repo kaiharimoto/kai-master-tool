@@ -187,9 +187,10 @@
 - **LATER 68** on `rust-work/r67c`: yes at `3669c102b3`. The three answers of `swarm-keep` that differ are its own and are to be written.
 - **B1458** on `rust-work/r72a-decks`: yes at `6df38011d1`, its test run with the mend and without. B1459 is reviewer A's.
 - **B1460** on `rust-work/r72a-decks`: yes at `3c8cf14c47`, its test run with the mend and without; it rests whatever is opened over it on the way.
-- **`rust-work/r67b-apps`**, all of it: yes at `62a302afaf`. IMPROVEMENTS 107, B950, B1454, LATER 37 and LATER 74. Its lanes and pictures wait to be
-  written. For kai: the Lounge says "the host" until a name is typed in Settings.
-- **LATER 69, chapters read out as a reader reads them, and one question for all that one swarm wrote**, on `rust-work/r67c`: yes at `68f716e2cc`, after
+- **`rust-work/r67b-apps`**, all of it: yes at `fcd245b03e`. IMPROVEMENTS 107 (as `rust-work/r712` says it: a new install has no name, a stored one stays), B950,
+  B1454, LATER 37 and LATER 74. Its lanes and pictures wait to be written. To mend before strangers use it: a host whose name has a mark in it, such as
+  an apostrophe, is not let into their own Lounge, and the setup does not say so.
+- **LATER 69, chapters read out as a reader reads them, and one question for all that one swarm wrote**, on `rust-work/r67c`: yes at `e9277b66d5`, after
   three rounds. A yes counts for the words shown and for no others; what speaks against a thing stands in the list while it is shut.
 - **Waits for me**: nothing. The kept answers of `swarm-keep` (three, LATER 68's) are still to be written on `rust-work/r67c`, last and alone.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
