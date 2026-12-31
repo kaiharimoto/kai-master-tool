@@ -127,7 +127,6 @@ pub(super) fn words_of(b: &Block) -> Vec<String> {
     out
 }
 
-
 /// A block's prose, and the block without it: what else it holds.
 ///
 /// # Errors
