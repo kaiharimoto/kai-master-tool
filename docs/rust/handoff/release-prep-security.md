@@ -15,7 +15,10 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   `cargo xtask parity` whole, Windows and the Mac.
 - **Yes given, one point each, by reading**: 126 `e27eeee8c8`, 127 `30ddab1497`, 129 `6689d237e4`, 130 `ef52dd3ad8` and `b84534efec`, 132 `7ac7d98beb`,
   133 `67a5fc8c32`; and B1452, `dc9b48d358` with `a7c344a767`.
-- **Next.** The joined tree on `rust-work/r710a-sync` read whole once every mend is in it, with the three tests its builder has from here.
+- **The joined tree** at `f6ab07d837`, everything it brings that touches files, syncs, phones, money, the network or what Ai may do:
+  read, nothing found. By reading alone; nothing of it was built or run here.
+- **Next.** A last yes or no to that tree once the lead's line is joined there: B1452 and B1456 are not in it yet, and two of the
+  three tests its builder has from here wait for them. IMPROVEMENTS 122 is in it already, before kai has seen the card.
 - **Waiting for kai**: the checklist's K5, K13 and K14, and the half sentence of the public privacy page.
 
 ## Before that
