@@ -202,10 +202,11 @@ impl App for Window {
     fn confirm(&self, title: &str, detail: &str, action: &str, stop: &Stop) -> bool {
         let (to, said) = channel();
         let gone = Arc::new(AtomicBool::new(false));
-        let (ends, over, wishes) = (to.clone(), gone.clone(), self.wishes.clone());
+        let (over, wishes) = (gone.clone(), self.wishes.clone());
+        // The window lets go of a question that is over, and of all of them as it closes: the only end there is to answer by goes with it, or
+        // this would wait for ever.
         let ended = stop.also(move || {
             over.store(true, Ordering::Release);
-            let _ = ends.send(false);
             wishes.wake();
         });
         let (title, detail, action) = (title.to_string(), detail.to_string(), action.to_string());

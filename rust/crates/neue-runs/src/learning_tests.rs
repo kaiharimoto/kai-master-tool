@@ -52,15 +52,21 @@ fn a_deck_is_studied_sat_and_slept_on_one_at_a_time() {
         let waits = room.learns.studies("c-1", "Made up", "deck-1", &until, Box::new(|_| panic!("beside its exam")));
         assert!(matches!(&waits, Studied::Waits(why) if !why.is_empty()), "{waits:?}");
         assert_eq!(room.learns.studies("c-2", "", "deck-2", &until, Box::new(|_| Ok(()))), Studied::Ran);
-        let twice = room.learns.sits("c-1", "deck-1").expect_err("one exam of a course at a time");
-        assert!(twice.contains("going already"), "{twice}");
+        for (course, deck) in [("c-1", "deck-1"), ("c-1", "deck-9"), ("c-9", "deck-1")] {
+            let twice = room.learns.sits(course, deck).expect_err("one exam of a course, and of a deck, at a time");
+            assert_eq!(twice, "an exam of this course or its deck is going already");
+        }
+        drop(room.learns.sits("c-9", "deck-9").expect("another course, of another deck"));
         drop(exam);
         let (learns, inside) = (room.learns.clone(), Arc::new(Mutex::new(None)));
         let (seen, sleeps) = (inside.clone(), crews::sleeps(&room.host.app).expect("here"));
         let body = Box::new(move |_: Works| {
             // Nor beside itself: the same course by the same name is another study of it.
             let own = learns.studies("c-1", "", "deck-1", &ends_with(&Stop::new()), Box::new(|_| panic!("twice")));
-            assert!(matches!(&own, Studied::Waits(why) if why.contains("going already")), "{own:?}");
+            assert!(
+                matches!(&own, Studied::Waits(why) if why == "a course study of this course or its deck is going already"),
+                "{own:?}"
+            );
             *seen.lock().expect("held") = learns.sits("c-1", "deck-1").err().zip(sleeps.light("deck-1").err());
             Err("The page did not load.".to_string())
         });
