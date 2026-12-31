@@ -13,11 +13,11 @@ use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::{App, Note, pasting};
-use neue_pages::{backups, brought, imports, installers, study, sync, webs};
+use neue_pages::{backups, brought, imports, installers, study, sync, updates, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
-use crate::{Host, Leaves};
+use crate::{Host, Leaves, guard};
 
 /// What a file is opened for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -260,21 +260,7 @@ impl Host {
                     self.unopened(Path::new(&folder.describe()));
                 }
             }
-            Ask::OpenInstaller(name) => {
-                let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(&name)));
-                let opened = match file {
-                    Some(Ok(file)) => system.install(&file),
-                    Some(Err(why)) => Err(why.to_string()),
-                    None => Err("this window has no folder of its own".to_string()),
-                };
-                match opened {
-                    Ok(Installs::ByItself) => self.leaves = Some(Leaves::HandedOver),
-                    Ok(Installs::ByHand) => {
-                        self.app.note("The installer is open. Close Neue, then go on in it.".to_string());
-                    }
-                    Err(why) => self.app.note(format!("Could not start the installer: {why}")),
-                }
-            }
+            Ask::OpenInstaller(name) => self.installs(system, &name),
             Ask::Browse(url) => {
                 let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };
                 if let Err(why) = opened {
@@ -321,6 +307,29 @@ impl Host {
                 self.app.note("That is a phone's to do");
             }
             Ask::Companion | Ask::Rotate | Ask::TakePhoto | Ask::PickDay { .. } => {}
+        }
+    }
+
+    /// The installer the app fetched as `name`, put over it or opened. What a close would cut short is said first, and waits for another
+    /// press; a sync goes on again by itself.
+    fn installs(&mut self, system: &mut (dyn System + 'static), name: &str) {
+        let mut busy = guard::blockers(&self.app);
+        busy.retain(|one| one != guard::SYNC);
+        if updates::waits(&mut self.app, &busy) {
+            return;
+        }
+        let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(name)));
+        let opened = match file {
+            Some(Ok(file)) => system.install(&file),
+            Some(Err(why)) => Err(why.to_string()),
+            None => Err("this window has no folder of its own".to_string()),
+        };
+        match opened {
+            Ok(Installs::ByItself) => self.leaves = Some(Leaves::HandedOver),
+            Ok(Installs::ByHand) => {
+                self.app.note("The installer is open. Close Neue, then go on in it.".to_string());
+            }
+            Err(why) => self.app.note(format!("Could not start the installer: {why}")),
         }
     }
 

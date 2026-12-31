@@ -124,6 +124,8 @@ type Work = (&'static str, fn(&App) -> bool);
 /// How the two that say which and how many begin.
 const SWARM: &str = "swarm ";
 const UNITS: &str = "Heavy Swarm: ";
+/// What goes on again by itself.
+pub(crate) const SYNC: &str = "a sync";
 
 /// Kotlin's list (`restartBlockers`), in its order and its words: `tests/waits.rs` holds it to that list. Something new that a
 /// restart would cut short is a line in both.
@@ -161,7 +163,7 @@ const WORK: [Work; 33] = [
     ("a seminar recording", seminar::bar::recording),
     ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
     ("a backup", |app| backups::working(app).is_some()),
-    ("a sync", sync::running),
+    (SYNC, sync::running),
     ("your site being updated", site::busy),
     ("an update downloading", |app| updates::coming(app).is_some()),
     (UNSAVED, |app| owes_deck(app) && !app.builder.prefs.auto_save),

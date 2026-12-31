@@ -63,6 +63,8 @@ pub struct Updates {
     /// Whether this app is put aside for it and opened again by a script of its own; else the installer is opened, and the person goes on
     /// in it.
     in_place: bool,
+    /// What goes on that closing for it would cut short, once the person was told: the next press goes on all the same.
+    waits: Option<String>,
     /// Whether Android would not take it from this app until the person allows that.
     leave: bool,
     came: (Sender<Came>, Receiver<Came>),
@@ -81,6 +83,7 @@ impl Held for Updates {
             installs: None,
             coming: None,
             in_place: false,
+            waits: None,
             leave: false,
             came: channel(),
             checking: false,
@@ -105,6 +108,20 @@ pub fn installers_by(app: &mut App, fetch: Arc<installers::Fetch>) {
 /// Whether a newer version is put over this one by itself from now on, and opened (`inPlace`).
 pub fn goes_over(app: &mut App, by_itself: bool) {
     app.with(|updates: &mut Updates, _| updates.in_place = by_itself);
+}
+
+/// The installer is here, minutes after the press as it may be, and `busy` goes on, which closing for it would cut short: whether it waits
+/// for the person's next press. They are told once, in its window or where that is closed by a note.
+pub fn waits(app: &mut App, busy: &[String]) -> bool {
+    if busy.is_empty() || !in_place(app) || app.with(|updates: &mut Updates, _| updates.waits.take()).is_some() {
+        return false;
+    }
+    if asking(app) {
+        app.with(|updates: &mut Updates, _| updates.waits = Some(busy.join(", ")));
+    } else {
+        app.note("The update is downloaded and waits, since it closes Neue. Press Update when you are ready.");
+    }
+    true
 }
 
 fn in_place(app: &App) -> bool {
@@ -300,6 +317,7 @@ fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>) 
 pub fn open(app: &mut App) {
     if available(app).is_some() && !app.dialog_is::<Newer>() {
         app.scrolls.remove(NOTES);
+        app.with(|updates: &mut Updates, _| updates.waits = None);
         app.open_dialog(Newer);
     }
 }
@@ -425,6 +443,13 @@ impl Dialog for Newer {
         if app.held::<Updates>().is_some_and(|updates| updates.leave) {
             let then = format!("Allow installing updates for {NAME}, then press Download again.");
             return Some(format!("You have {}. The new version is downloaded. {then}", app.version));
+        }
+        if let Some(busy) = app.held::<Updates>().and_then(|updates| updates.waits.as_ref()) {
+            return Some(format!(
+                "You have {}. The new version is downloaded. Installing it closes Neue and ends what goes on: {busy}. Press Install \
+                 again to go on.",
+                app.version
+            ));
         }
         let then = if wanted(app).is_some() && in_place(app) {
             "It installs over this one and reopens."
