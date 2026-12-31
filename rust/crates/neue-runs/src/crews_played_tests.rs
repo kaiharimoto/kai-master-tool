@@ -65,8 +65,16 @@ const PRICED: &str = "o3";
 // What this app has that Kotlin never had, and so never wrote down: the question tray. It is left out of what is compared,
 // each thing by its name, and nothing else is. What the tray does with a crew is `proving_tests`'.
 
-/// The files the tray leaves, by the scene that leaves them: none until what a crew wrote after it read outside is asked about too.
-const LEFT_HERE: [(&str, &str); 0] = [];
+/// The files the tray leaves, by the scene that leaves them.
+const LEFT_HERE: [(&str, &str); 7] = [
+    ("a write after reading outside waits for the person", "ai/questions/_general.json"),
+    ("a write after reading outside waits for the person", "ai/questions/lantern-deck.json"),
+    ("a write after reading outside waits for the person", "ai/run/desk-id"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study as a crew waits beside a worker of the same deck", "ai/run/desk-id"),
+    ("a self-study goes on beside a worker of the same deck", "ai/questions/lantern-deck.json"),
+    ("a self-study goes on beside a worker of the same deck", "ai/run/desk-id"),
+];
 
 /// The scenes whose run comes to its end as the app looks for it, and so has a morning report (IMPROVEMENTS 129), which Kotlin never had.
 const REPORTED: [&str; 2] = [
