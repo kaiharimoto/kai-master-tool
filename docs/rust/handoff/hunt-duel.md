@@ -341,24 +341,25 @@ one by one. Nothing of it joins before kai's week has ended well, and kai sees i
 
 ## B1341: the host's app ended in the middle of a duel
 
-**Where it stands (31 December 2026).** Done but for a last look: Reviewer C's yes to dae930b52c "with two small mends", which are 31e8c2b876,
-bb9ea7c94c and the commit after 69237a4ff4.
+**Where it stands (31 December 2026).** Done: Reviewer C's yes to dae930b52c "with two small mends", and to the mends, 31e8c2b876,
+bb9ea7c94c and 0228a768f6.
 
 1. **What it is**: `neue-pages/src/pages/duel/net_again.rs`, with `OpenTable` in `neue-core/src/duel/net/net_match.rs`. The table is written as the guest sits
    down, at each deal and as their setting for waiting changes, and goes when the table is left or another duel is dealt.
 2. **The file** is `duel/net/current.json`, on this device alone: no sync takes it along and no backup carries it, either way.
+   A duel of two devices that is over and still on the table is in no backup either: until it is kept in Replays, this device alone has it.
 3. **Not by itself**: nothing is opened to the network until the person presses *Open the table again*.
 4. **Lost all the same**: who was ready between two games, and the replays of a match's earlier games, which only memory held.
 5. **Tests**: four in `duel_net.rs`, and `pair-duel.py`'s scripted duel ends the host's app, a Kotlin guest coming back among them.
 
 ## B1453: a room's deck that is dealt and never sided
 
-Mended in Rust (31 December 2026), one commit, 8ae983280d, not read yet: a room judges a siding by `net_match::check`, as a table of two devices does, so what
+Mended in Rust (31 December 2026), one commit, 8ae983280d, Reviewer C's yes: a room judges a siding by `net_match::check`, as a table of two devices does, so what
 was brought always passes. `lounge_match::check` and its lane are as they were. Test: `a_deck_as_it_was_brought_is_played_on_with`
 (`lounge_host.rs`). Its row in `BUGS.md` is on the lead's line and not on this branch: Kotlin's half is open.
 
 ## What comes next
 
-Everything the lead ordered on 31 December is built and pushed: B176, 105, B1341, B1453. **Next**: whatever Reviewer C asks of the last two, and
-r710a-sync's questions about 131 before that. Nothing else is begun. To run it all: `duel_net`, `duel_link`, `duel_own_match`, `lounge_host`
+Everything the lead ordered on 31 December is built and pushed: B176, 105, B1341, B1453. Reviewer C has said yes to every
+commit of theirs; the pictures (`hunt-duel/`) and their test nobody has read. **Next**: r710a-sync's questions about 131, if any. Nothing else is begun. To run it all: `duel_net`, `duel_link`, `duel_own_match`, `lounge_host`
 (`neue-pages`), `net_match` (`neue-core`), `server` (`neue-operator`), and `tools/rewrite/pair-duel.py` as its README says.
