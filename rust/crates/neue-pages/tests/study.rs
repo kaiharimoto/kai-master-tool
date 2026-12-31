@@ -528,7 +528,10 @@ impl WebSurface for Made {
     }
 
     fn captions(&mut self) -> Result<Vec<(f64, String)>, Fault> {
-        let cues = self.page["video"]["captions"].as_array().cloned().unwrap_or_default();
+        // A player may load its captions as it plays.
+        let after = &self.page["video"]["after"];
+        let cues = if self.time > 0.0 && after.is_array() { after } else { &self.page["video"]["captions"] };
+        let cues = cues.as_array().cloned().unwrap_or_default();
         Ok(cues.iter().map(|c| (c[0].as_f64().expect("when"), c[1].as_str().expect("words").to_string())).collect())
     }
 
@@ -2520,5 +2523,108 @@ fn a_page_kept_again_changes_no_words_that_notes_rest_on() {
         ("with a video", json!({ "hasVideo": true })),
     ] {
         assert_eq!(kept(rests), (true, true), "{what}");
+    }
+}
+
+/// The briefs of the steps on `when`, of a study whose course is as `files` leave it and whose model is asked `rule` first.
+fn briefs(when: &str, rule: Option<Value>, files: &Value) -> (Vec<String>, Window) {
+    let (cards, mut given, _) = short(&[]);
+    given["files"] = files.clone();
+    if let Some(rule) = rule {
+        given["model"].as_array_mut().unwrap().insert(0, rule);
+    }
+    let (played, mut w) = begun(&cards, &given, None);
+    if files.is_null() {
+        begins(&mut w, &played, text(&given, "start"));
+    } else {
+        studies(&mut w, Studies::reopen);
+    }
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let log = played.0.seen.lock().unwrap().log.clone();
+    let of = log.iter().filter(|l| l["did"] == "a step").map(|l| l["brief"].as_str().unwrap().to_string());
+    (of.filter(|b| b.contains(when)).collect(), w)
+}
+
+/// A part of the playbook or the guide cut short is taken once more, told that it was begun, and then stands: never left half made at the
+/// first cut, and never paid for a third time. Cut at its length or out of its rounds.
+#[test]
+fn a_part_cut_short_is_taken_once_more_and_no_more_than_that() {
+    let looks = json!([{ "name": "course_state", "input": {} }]);
+    for when in ["this part is the principle entries", "this part is the notes of chapters"] {
+        for rule in [
+            json!({ "when": [when], "rounds": [], "say": "Cut.", "finish": "length" }),
+            json!({ "when": [when], "rounds": vec![looks.clone(); 130], "say": "Done." }),
+        ] {
+            let (asked, mut w) = briefs(when, Some(rule), &Value::Null);
+            assert_eq!(asked.len(), 2, "{when}");
+            assert!(
+                asked[1].starts_with(&asked[0]) && asked[1].len() > asked[0].len(),
+                "told that it was begun: {}",
+                asked[1]
+            );
+            assert_eq!(course(&mut w).state, CourseState::Done);
+        }
+        let (asked, _) = briefs(when, None, &Value::Null);
+        assert_eq!(asked.len(), 1, "{when}, not cut");
+    }
+}
+
+/// A chapter of two parts, the first of them noted: the notes there stay as the second is taken, and what no part cited is asked for once
+/// more at the end.
+#[test]
+fn the_notes_of_a_first_part_stay_as_the_second_is_taken() {
+    let body = |n: usize| format!("## Part {n}\n\n{}\n\n", "ward ".repeat(1_600));
+    let page: String = (1..=3).map(body).collect();
+    let chapters = json!([{ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "state": "READ", "kind": "TEXT",
+        "saved": true, "scanned": true, "videoChecked": true, "watched": true, "notedThrough": 1, "words": 4_800 }]);
+    let notes = "- The first part's own (ch. 1 \u{a7}1).\n";
+    let mut files = recorded(&chapters, &json!({}));
+    let (page_at, notes_at) = (course::page_path("c1", 1), course::notes_path("c1", 1));
+    files[format!("ai/{page_at}")] = page.into();
+    files[format!("ai/{notes_at}")] = notes.into();
+    let of = |rule: &str, notes: &str| {
+        let add = call("course_notes", &json!({ "chapter": 1, "notes": notes, "append": true }));
+        json!({ "when": [rule], "rounds": [[add]], "say": "Done." })
+    };
+    // The parts leave the third section out, though it was asked for by name.
+    let (asked, mut w) = briefs("chapter 1 ", Some(of("master chapter 1 of", "- Another (ch. 1 \u{a7}2).")), &files);
+    let kept = String::from_utf8(root_of(&w).read(&format!("ai/{notes_at}")).unwrap()).unwrap();
+    assert!(kept.starts_with(notes) && kept.contains("- Another"), "{kept}");
+    let left: Vec<_> = asked.iter().filter(|b| b.contains("the notes on chapter 1 ")).collect();
+    assert_eq!(left.len(), 2, "as its part ends, and at the end of all: {asked:#?}");
+    assert!(left.iter().all(|b| b.contains("\u{a7}3") && !b.contains("\u{a7}1 ")), "{left:#?}");
+    assert_eq!(course(&mut w).chapter(1).unwrap().state, course::ChapterState::Noted);
+}
+
+/// A replay of which nothing was noted is no noted one.
+#[test]
+fn a_replay_with_no_notes_is_not_noted() {
+    let rule = json!({ "when": ["notes on replay 1 of"], "rounds": [], "say": "Done." });
+    let (_, mut w) = briefs("notes on replay 1 of", Some(rule), &Value::Null);
+    let its = course(&mut w);
+    let first = its.replay(1).unwrap();
+    assert!(
+        !first.exam && first.state == course::ChapterState::Failed && first.error == "No notes were written.",
+        "{first:?}"
+    );
+}
+
+/// Captions that a player loads as it plays are read again at its end, where nothing here can listen.
+#[test]
+fn captions_that_come_as_it_plays_are_kept() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let cues = |n: usize| json!([[0.0, heard_words(0, n, "written")]]);
+    for (first, after, more) in [(80, 200, true), (80, 70, false)] {
+        let mut given = given.clone();
+        let page = format!("{}/two", text(&given, "start"));
+        given["site"][page.as_str()]["video"] = film(&json!({ "captions": cues(first), "after": cues(after) }));
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let its = course(&mut w);
+        let kept = root_of(&w).read(&format!("ai/{}", course::page_path(&its.id, 2))).unwrap();
+        let many = String::from_utf8(kept).unwrap().matches("written").count();
+        assert_eq!(many, if more { after } else { first });
     }
 }
