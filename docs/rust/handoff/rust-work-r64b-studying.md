@@ -523,3 +523,46 @@ tray's `against` is the nearest), what works differently now (133). Each is a ne
 neue-lanes and neue-pages that read these files, clippy over the crates touched, 26 planted mistakes in what was built after the form: 22 noticed at first, the other 4 once tests were added. The pictures were looked at, desk and phone.
 **Not run**: the whole of parity. `ai-words` differs by a deck's folders, `ai-catalogue` and `ai-tiers` by the tray's and the goals' tools, the operator's by `desk_report`: all are written with the last commit.
 `docs/release/STORES.md` is made again there too.
+
+# A course's video without captions (B1518), 31 December
+
+## For kai: the first real try on your PC
+
+- **Before it.** Listening needs a speech model, downloaded once. Standard, the one chosen from the start, is 148 MB; Fast is 78, Accurate 488.
+  It is asked for at *Settings › Assistant › Voice & teaching › Seminar speech model*, and is the same one the microphone uses: if you have
+  spoken to Ai in this app, it is there already. Without it the study goes on, and says at the course: "1 chapter video without captions wait for the
+  voice model: download it in …". Once it is there, those chapters are watched next; a study that had ended by then is gone on with by its
+  *Go on*.
+- **What you see.** The study's own browser plays the video, without sound, at one and a half times its pace; the study says "Watching chapter 3:
+  …". Then "Listening to chapter 3: …" and "Transcribing the video's sound on this computer…". There is no bar that says how far it is. After
+  that the chapter's text holds what was said, each part with its moment in the video, and the pictures kept.
+- **How long it takes.** An hour of video plays for 40 minutes, and that cannot be hurried. Writing it out then took, on the 4 slower cores of the
+  machine this was tried on, 65 seconds for 14 minutes of video with Standard: about 5 minutes for the hour. With 8 cores it should be
+  less; **that is reckoned, not measured**. Fast took 36 seconds for the same 14 minutes.
+- **What is good to know.** The computer is busy while it writes out. Pause and Stop end it at once. Nothing of the sound leaves the computer, and no file
+  of it is kept. Names of cards may come out as they sound, so the first notes made of a video are worth a look.
+- **When it goes wrong.** The chapter's text and the course's page say so ("Part of chapter 3's video was not heard, so its notes may miss something. Its sound could not be read."),
+  and the study goes on with the next. In 1.90.3 only the chapter's text says it.
+- **Tried**: once whole on Linux, with a made-up film on a page of that machine. **Not tried**: Windows, a Mac, a real course.
+
+## For whoever goes on with it
+
+- `neue-takes/src/listen.rs` hands the recording to the `FFmpeg` beside the app and takes its sound in pieces; `neue-app/src/study.rs` (`Ears`) writes each out;
+  `neue-pages/src/study/watch.rs` (`written_out`) says what became of it. The page decides what is in a recording, so the arguments let in what a
+  browser records and nothing else: do not loosen them.
+- The whole way by hand: `NEUE_FFMPEG`, `NEUE_WHISPER_MODEL` (the Fast model's file) and `NEUE_VIDEO` (a `WebM` of somebody speaking), then
+  `cargo test -p neue-app --bin neue-preview a_recording -- --ignored --nocapture`.
+- **Open**: `FFmpeg` ends without an error on a recording that is damaged or cut short, so what is missing is not said. The seconds that came of it, held
+  against how far the video played over its pace, would tell.
+
+# Courses that behave badly, 31 December
+
+- **Done**, each with a test in a real Chromium or in the study's own: words counted in a writing without spaces (d50d2b4d0e); a login in a frame, a shadow root or another
+  language (e9213f9ef4); a page that brings its next part as one scrolls (c8aae4f9b0); a film with no sound, or whose site keeps it back, played for its pictures
+  (5ded06744b); one that does not say how long it is (090de14172); what was not heard told on the course's page (0a8bb8a4d8). Reviewer B has them.
+- **Looked at and right as they were**: a page that drips, one that grows by itself, one that loads itself again, one that puts up an alert, redirects in a circle. A page that hangs
+  or never stops working is given up after its tries and passed over.
+- **What to know**: the scripts in `neue-net/src/browser/scripts/` were Kotlin's to the letter and are not any more: the login, the links, the pictures and the listening. `whole.js` goes
+  before the links and the pictures and scrolls once a page, as long as it grows, 20 seconds and 60,000 pixels at most: an answer is waited for 30.
+- **Not looked at**: a login that opens in a window of its own, a video inside another site's frame that has no sound, Windows, a Mac, any real course.
+- A seminar that hears nothing (kai's yes, 15) and a match of Ai against Ai kept as it goes (LATER 51) were in the joined tree already.
