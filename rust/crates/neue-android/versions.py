@@ -6,7 +6,7 @@ go on Android 14 alone.
     versions.py --here <out-folder>                                            on the stand-in: the script tried, nothing measured
 
 What is looked at: the surface and its GL; the page between the system's bars, upright and lying down; Back by its key and by a
-finger's swipe, with something open and with nothing; a field low on the page over the keyboard, and what is typed in it; Settings, the
+finger's swipe, with something open and with nothing; every page, upright and lying down, with letters of their own size and twice it; a field low on the page over the keyboard, and what is typed in it; Settings, the
 duel and its dialog; the system's picker; a file another app hands over; the scanner; Ai at work out of sight, the question for
 notifications and the notification; the app swiped away while Ai answers; the app ended by the system and opened again; and a crash told at the next start.
 
@@ -29,6 +29,7 @@ from day import Gone
 
 ANSWERS = 40  # seconds the made-up model takes: long enough to answer Android's question and put the app away
 NOTICES = "android.permission.POST_NOTIFICATIONS"
+PAGES = ("builder", "decks", "siding", "format", "prep", "present", "duel", "world", "shootout", "mapper", "settings")
 
 
 class Device(day.Emulator):
@@ -592,6 +593,60 @@ class Versions(day.Day):
         self.comes_home()
         self.duels(1)
 
+    def every_page(self, lying, letters):
+        """Every page with nothing done on it, at its top and drawn up: a picture of each, and what stands past the page's sides."""
+        phone = self.phone
+        way = "lying" if lying else "upright"
+        for name in PAGES:
+            self.comes_home()
+            if f"shell:go:{name}" in phone.page()["boxes"]:
+                phone.tap(f"shell:go:{name}")
+            else:
+                phone.more(name)
+            phone.wait(1.5)
+            page = phone.page()
+            wide, tall = page["size"]
+            phone.picture(f"p-{way}-{letters}-{name}")
+            past = sorted(n for n, (l, t, right, b) in page["boxes"].items() if right > l and b > t and (l < 0 or right > wide))
+            self.note(f"- {name}, {way} at {letters} %: {len(page['boxes'])} boxes" + (f"; past its sides {' '.join(past)[:300]}" if past else ""))
+            for _ in range(3):
+                phone.swipe(wide * 3 // 5, tall * 3 // 4, wide * 3 // 5, tall // 4)
+            phone.wait(1.2)
+            phone.picture(f"p-{way}-{letters}-{name}-down")
+            self.held(phone.in_front(), f"{name}, {way} at {letters} %, is still in front")
+
+    def rotated(self, wanted):
+        """Rotate goes round three ways, one of which follows the phone: pressed until it stands as it is `wanted`."""
+        self.comes_home()
+        for _ in range(3):
+            if self.phone.page()["form"] == wanted:
+                break
+            self.phone.more("rotate")
+            self.phone.wait(5)
+        form = self.phone.page()["form"]
+        self.held(form == wanted, f"Rotate made it a {form}")
+
+    def pages(self):
+        """Every page upright and lying down, with letters of their own size and twice it, as Android's own setting makes them."""
+        phone = self.phone
+        turns = phone.page()["form"].startswith("phone")
+        try:
+            for lying in (False, True) if turns else (False,):
+                if lying:
+                    self.rotated("phone lying down")
+                for letters in (100,) if self.here else (100, 200):
+                    if not self.here:
+                        phone.shell(f"settings put system font_scale {letters / 100}")
+                        phone.wait(4)
+                    self.step(f"every page {'lying' if lying else 'upright'} at {letters} %",
+                              lambda lying=lying, letters=letters: self.every_page(lying, letters))
+        finally:
+            if not self.here:
+                phone.shell("settings put system font_scale 1.0")
+                phone.wait(4)
+        if turns:
+            self.rotated("phone upright")
+
     def lies(self):
         """The app laid down by its own Rotate, the page between the bars and beside the camera's hole, and let go again."""
         phone = self.phone
@@ -959,6 +1014,7 @@ class Versions(day.Day):
         self.step("Settings and the duel", self.looks)
         self.step("a life total", lambda: self.writes_a_life_total("upright"))
         self.step("lying down", self.lies)
+        self.step("every page", self.pages)
         if self.here:
             self.kept("on the stand-in")
             phone.ends()
