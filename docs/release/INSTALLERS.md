@@ -12,7 +12,7 @@ push to a `claude/**` branch touches the packaging, or by hand once it is on `ma
 
 | | What it does |
 | --- | --- |
-| Windows, both Macs | Installs the newest Kotlin release. Puts the Rust app over it with the Kotlin app's **own** update script. Goes back with the old installer. Then runs the operator's update, which must put the old app back, since the Rust one does not write `alive.json` yet |
+| Windows, both Macs | Installs the newest Kotlin release. Puts the Rust app over it with the Kotlin app's **own** update script. Goes back with the old installer. Then runs the operator's update twice: an app that says it is alive (`alive.json`, written while Claude at your desk is on) is kept, and a silent one is put back |
 | Linux | The same by `apt`, there, back and removed |
 | Android | The Rust APK over the Kotlin one on an emulator: same installation, same launcher entry. Then the Kotlin one over that, which Android must refuse |
 

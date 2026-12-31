@@ -14,9 +14,9 @@ systems; it cannot see what is not a seam, which each of these was.
 | --- | --- | --- | --- |
 | `operator/unattended.rs` `windows_manual`, with `mac_install::script` for it | `Download.jvm.kt` | The person's own update | Known before |
 | `neue-ai/src/crews/outside.rs` `Outside::arrived` | `NeueSyncLocal.apply` | What another device's conversation read is not marked unknown here | Known before |
-| `neue-pages/src/world/desk.rs` `Worlds::waiting`, with `world_notices::waiting` | `WorldPage.kt`, `LaunchedEffect(asking)` | Ai asks something on the World page: its figure does not walk to Thoughts, and the notice never comes. `world_pins.rs:105` pins Kotlin's line, which is not a caller | Gap 1 |
-| `neue-pages/src/present/stand.rs` `Stands::forget` | None: Compose draws again by itself | A card's picture changed, and Present's slides show the old one until something of the presentation is edited. Tried: ten slides of ten | Gap 2 |
-| `neue-core/src/layout/deck_zoom.rs` `approach` | `DeckColumn.kt`, `ZoomGlide` | The wheel sizes the deck in jumps, where Kotlin's glides | Gap 3 |
+| `neue-pages/src/world/desk.rs` `Worlds::waiting`, with `world_notices::waiting` | `WorldPage.kt`, `LaunchedEffect(asking)` | Ai asks something on the World page: its figure does not walk to Thoughts, and the notice never comes. `world_pins.rs:105` pins Kotlin's line, which is not a caller | Gap 1, mended (B1458) |
+| `neue-pages/src/present/stand.rs` `Stands::forget` | None: Compose draws again by itself | A card's picture changed, and Present's slides show the old one until something of the presentation is edited. Tried: ten slides of ten | Gap 2, mended (B1459): `forget` is gone, and a kept slide knows by itself whether its faces are still those |
+| `neue-core/src/layout/deck_zoom.rs` `approach` | `DeckColumn.kt`, `ZoomGlide` | The wheel sizes the deck in jumps, where Kotlin's glides | Gap 3, mended (B1460) |
 | `neue-ai/src/crews/seat.rs` `CrewSeat` | `DuelMatches.kt`, `players` | A seat of Ai vs Ai is no task of a crew: not in the crew's log nor `desk_runs`, in no lane. The match plays the same | Gap 4 |
 | `neue-core/src/input/desk_touch.rs` `LABEL_LINGER_MS` | `Overlays.android.kt`, `PlatformTip` | On a phone or a tablet a finger held on a control names it no more: Kotlin shows the control's tip clear of the finger, the lift then clicks nothing, and the words stay a second and a half. `start/unnamed.txt:601` says Rust's half is in `neue-android`; there is none | Gap 5, by reading: no device here |
 
