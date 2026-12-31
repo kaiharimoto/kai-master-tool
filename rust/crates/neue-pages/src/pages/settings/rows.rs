@@ -57,6 +57,7 @@ const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
+const PRIVACY: &str = "settings:privacy";
 const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
 const PHONE: &str = "settings:phone";
@@ -613,6 +614,17 @@ impl Sheet<'_> {
 
     fn updates(&mut self) {
         let (kit, app) = (self.kit, self.app);
+        let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+        // What stands here is what `tools/release/network-watch.py` holds the app to: a request more there is a word more here.
+        let privacy = self.action(PRIVACY, "Privacy", goes, None);
+        self.row(
+            "What Neue asks for by itself",
+            "The card list and the pictures of cards you look at, from YGOPRODeck. Card dates and banlists, from Yugipedia. \
+             Whether there is a newer version, from GitHub, each time it opens. These requests don't include your name or \
+             your deck lists, but YGOPRODeck can tell which cards you looked at.",
+            None,
+            privacy,
+        );
         let checking = updates::checking(app);
         let mut said = vec![kit.words(&app.version, false, false)];
         if checking {
@@ -621,7 +633,6 @@ impl Sheet<'_> {
         said.push(self.action(CHECK_UPDATES, "Check now", ActionStyle::default(), checking.then_some("Checking")));
         let said = Node::row(self.px(12.0), Bias::CENTER, said);
         self.row("Version", &updates::status(app), None, said);
-        let goes = ActionStyle { goes: true, ..ActionStyle::default() };
         let again = self.action(SETUP, "Show again", goes, None);
         self.row(
             "Setup",
@@ -786,6 +797,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),
             REPORT => updates::report(app),
+            PRIVACY => updates::privacy(app),
             PHONE => app.preview = app.preview.is_none().then(Viewport::default),
             PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),

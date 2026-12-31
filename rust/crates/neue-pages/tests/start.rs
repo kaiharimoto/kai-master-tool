@@ -99,6 +99,11 @@ fn someone_new_hears_of_everything_in_order_and_marks_each() {
     window.is_set(&[("l", "01"), ("tm", "Paper or ink"), ("lq", "02"), ("tq", "What you play")]);
     assert!(!window.has("start:back") && !window.has("start:skip") && window.has("start:next"));
     assert_eq!(seen(&window), "", "it is seen once it is over, and no sooner");
+    // What the app asks the network for by itself is said before anything else is.
+    assert!(window.mentions("YGOPRODeck can tell which cards you looked at"));
+    window.click("start:privacy");
+    assert!(matches!(&window.asked()[..], [Ask::Browse(url)] if url.ends_with("/privacy.html")));
+    assert!(start::open(&window.hands.app), "and the setup stays as it was");
     // Each in turn, and what it is called over it.
     let titles = [
         "What do you play?",
@@ -709,7 +714,8 @@ fn what_is_typed_in_the_setup_is_seen_over_the_keyboard() {
     for ((form, size, keyboard), letters) in looks.into_iter().flat_map(|look| [(look, 1.0), (look, 1.3)]) {
         for name in ["settings:sync:url", "settings:sync:user", "settings:sync:word", "settings:sync:name"] {
             let mut window = sized(form, size, 1.0);
-            start::show(&mut window.hands.app, vec![StartStep::Sync, StartStep::Play], 0);
+            // Sync is never the first thing somebody new is asked, where the welcome stands over the step.
+            start::show(&mut window.hands.app, vec![StartStep::Look, StartStep::Sync, StartStep::Play], 1);
             window.settled();
             window.hands.brings(form, size, letters, "settings:sync:place:2");
             window.tap("settings:sync:place:2");
@@ -728,6 +734,24 @@ fn what_is_typed_in_the_setup_is_seen_over_the_keyboard() {
             }
         }
     }
+}
+
+/// A finger that comes down on Sync's row of servers, which a phone has no room for, draws the row along or the page up, by the way it goes.
+#[test]
+fn a_finger_on_the_row_of_servers_moves_the_row_across_and_the_page_down() {
+    let mut window = sized(PHONE, (360, 640), 1.0);
+    start::show(&mut window.hands.app, vec![StartStep::Look, StartStep::Sync, StartStep::Play], 1);
+    window.settled();
+    window.tap("settings:sync:place:2");
+    window.settled();
+    let row = "scroll:dialog:across:sync:servers";
+    let stands = window.hands.page.press_at("settings:sync:preset:1").expect("a server");
+    let (x, y) = ((stands[0] + stands[2]) / 2.0, (stands[1] + stands[3]) / 2.0);
+    window.hands.drag((x, y), (x - 80.0, y), 20);
+    let moved = |window: &Window, name: &str| window.hands.app.scrolls.get(name).copied().unwrap_or_default();
+    assert!(moved(&window, row) > 0.0 && moved(&window, BODY) == 0.0, "{:?}", window.hands.app.scrolls);
+    window.hands.drag((x, y), (x, y - 120.0), 20);
+    assert!(moved(&window, BODY) > 40.0, "{:?}", window.hands.app.scrolls);
 }
 
 #[test]
