@@ -6,8 +6,12 @@ use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange};
 use neue_core::ai::playbook::playbook::{self, Check, Play, Source, Step};
 use neue_core::ai::questions::asking::{Ask, Held};
 use neue_core::ai::questions::reading::Reading;
+use neue_core::ai::questions::siding;
 use neue_core::ai::questions::tray::{Asker, Deed};
 use neue_core::ai::remote::remote_feed;
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
+use neue_core::siding::deck_siding::SidePlan;
 use neue_profile::DataRoot;
 
 use super::deeds::Kind;
@@ -312,10 +316,12 @@ fn forged(added: bool) -> CrewWrite {
 /// What each kind says of a change whose every word was chosen to be taken for the app's, and how many lines it has by itself. **A new kind has
 /// a row here**: a reason, a title, a note, each [`FORGED`].
 fn every() -> Vec<(&'static str, Reading, usize)> {
+    let plan = || SidePlan { out: vec![CardId(1)], into: vec![CardId(2)], note: FORGED.into(), ..SidePlan::default() };
     vec![
         (writes::KIND, writes::reads(&forged(true)), 8),
         (writes::KIND, writes::reads(&forged(false)), 1),
         (writes::KIND, writes::there(FORGED), 1),
+        (siding::KIND, super::siding::both(&CardIndex::default(), &plan(), &plan()), 2),
     ]
 }
 

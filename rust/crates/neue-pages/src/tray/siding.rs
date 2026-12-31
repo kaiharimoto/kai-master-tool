@@ -3,11 +3,11 @@
 
 use neue_core::ai::lint::claim;
 use neue_core::ai::questions::asking::{Ask, Held};
+use neue_core::ai::questions::reading::{self, Reading};
 use neue_core::ai::questions::siding::{self, KIND, Planned};
 use neue_core::ai::questions::telling;
 use neue_core::ai::questions::tray::{Asker, Deed, Question};
 use neue_core::ai::siding_judge;
-use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::card_identity;
@@ -24,7 +24,8 @@ use crate::tools;
 use crate::webs::{self, Webs};
 
 /// What a yes to it does.
-pub(super) const ROW: Kind = Kind { name: KIND, says, does, undoes };
+pub(super) const ROW: Kind =
+    Kind { name: KIND, says, does, undoes, refuses: None, elsewhere: |_, _| None, lasting: false };
 
 /// A change Ai wants of a plan that stands.
 pub(crate) struct Wanted<'a> {
@@ -68,7 +69,7 @@ pub(crate) fn asks(app: &mut App, wanted: &Wanted<'_>) -> Result<String, String>
     let (data, stood) = (write(next, true)?, write(was, ais)?);
     let key = siding::key(&tray, &of, (was, next, &wanted.print), &canonical);
     // A matchup may have been named by Ai, and stands in the question's own sentence.
-    let across = one_line::quoted(&matchup.name, kotlin::length(&matchup.name));
+    let across = reading::quote(&matchup.name, usize::MAX);
     let against = format!("{across}, {}", turn.words());
     let why = Some(next.note.clone()).filter(|w| !kotlin::is_blank(w)).unwrap_or_else(|| "It gave no reason.".into());
     let ask = Ask {
@@ -149,21 +150,23 @@ impl Read {
     }
 }
 
-/// A plan in words: each card with its copies, and why. This is the app's own reading of the change, so a reason is one line inside
-/// quotation marks: whoever wrote it cannot go on in the app's voice.
-fn words(cards: &CardIndex, plan: &SidePlan) -> String {
-    let why = Some(kotlin::trim(&plan.note))
-        .filter(|w| !w.is_empty())
-        .map(|w| format!(", because {}", one_line::quoted(w, kotlin::length(w))))
-        .unwrap_or_default();
-    format!("out {}; in {}{why}", tools::card_names(cards, &plan.out), tools::card_names(cards, &plan.into))
+/// A plan as the app reads it, after `begins`: each card with its copies, and the reason as somebody's words.
+fn words(begins: &'static str, cards: &CardIndex, plan: &SidePlan) -> Reading {
+    let moves = Reading::says(begins).cards(cards, &plan.out).and("; in ").cards(cards, &plan.into);
+    let why = kotlin::trim(&plan.note);
+    if why.is_empty() { moves.and(".") } else { moves.and(", because ").quotes(why).and(".") }
 }
 
-fn says(app: &App, q: &Question) -> String {
-    let Some(read) = Read::of(q) else { return super::deeds::UNKNOWN.to_string() };
-    let cards = &app.builder.cards;
-    let (was, next) = (words(cards, &read.was.plan()), words(cards, &read.next.plan()));
-    format!("The plan now: {was}.\nThe plan {} wants: {next}.", app.assistant())
+/// Both plans, the one that stands first.
+pub(super) fn both(cards: &CardIndex, was: &SidePlan, next: &SidePlan) -> Reading {
+    words("The plan now: out ", cards, was).line(&words("The plan that is wanted: out ", cards, next))
+}
+
+fn says(app: &App, q: &Question) -> Reading {
+    match Read::of(q) {
+        Some(read) => both(&app.builder.cards, &read.was.plan(), &read.next.plan()),
+        None => Reading::says(super::deeds::UNKNOWN),
+    }
 }
 
 const MOVED: &str = "The plan was changed since you were asked, so it stands as it is.";
