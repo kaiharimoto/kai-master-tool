@@ -24,7 +24,10 @@
 15. **kai's pick 7**: over the question stands how much the app proved, which is in, with an Undo (`tray:out:`), and why more than twenty a run wait. It stands too where nothing
     waits, the five newest runs. Undo takes out those entries alone, and names what somebody changed since, which stays. On a phone the head says that Undo is on the desk. Proved is
     `proven_alone::guide`, unchanged but for a count. Waits for reviewer B. For kai: the head in its three states.
-16. Next: whole runs of pages, runs and ai since the joined tree; what kai says yes to among the questions about the night and the tray; what reviewer B finds.
+16. **The card of Ask me first**, two more of the lead's: *Show all*, a number to each list, and a yes to a file of a World is to what it held: 5e9b393c6a and what stands after it.
+    `world_app` is not held so yet. An Undo makes no room for others: 6d22e733bb.
+17. **For kai, seven pictures**: `for-kai-r67c/`, the head of a swarm's question (1 to 4), the card of Ask me first (5, 6), the tray by keys (7).
+18. Next: the last batches of the pages' tests; what kai says
 
 # R6.7c, every tool Ai has, answered
 
