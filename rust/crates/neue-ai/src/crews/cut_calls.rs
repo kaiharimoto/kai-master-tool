@@ -19,9 +19,12 @@ use crate::counted::{Before, Cut, read};
 /// What the log says of a call that was asked beside a task's own conversation, or the root's.
 pub const BESIDE: &str = "asked beside its conversation";
 
+/// The same of a video, by a model that the price list does not have: it counts as nothing in a budget of dollars, and the person is told.
+pub const UNPRICED: &str = "a video, asked beside its conversation and not priced";
+
 /// Whether `e` is a call of `from`'s own conversation, cut off or not.
 fn is_own(e: &CrewEntry, from: &str) -> bool {
-    e.kind == crew_log::SPENT && e.from == from && e.text != BESIDE
+    e.kind == crew_log::SPENT && e.from == from && e.text != BESIDE && e.text != UNPRICED
 }
 
 fn usage_of(e: &CrewEntry) -> Usage {
@@ -111,7 +114,12 @@ fn said(log: &[CrewEntry]) -> Option<String> {
         1 => Some(format!("1 {what} was cut off: counted at the {how} it can have cost.")),
         n => Some(format!("{n} {what}s were cut off: counted at the {how} they can have cost.")),
     };
-    let both = [line(count(RECKONED), "call", "most"), line(count(AT_LEAST), "run", "least")];
+    let videos = match log.iter().filter(|e| e.kind == crew_log::SPENT && e.text == UNPRICED).count() {
+        0 => None,
+        1 => Some("1 video was not priced.".to_string()),
+        n => Some(format!("{n} videos were not priced.")),
+    };
+    let both = [line(count(RECKONED), "call", "most"), line(count(AT_LEAST), "run", "least"), videos];
     Some(both.into_iter().flatten().collect::<Vec<_>>().join(" ")).filter(|words| !words.is_empty())
 }
 
