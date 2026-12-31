@@ -29,7 +29,7 @@ use neue_core::duel::net::{duel_host, duel_wire};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::state::{CardInst, DuelState, PileKind};
 use neue_core::duel::view::DuelSight;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
@@ -46,7 +46,12 @@ fn app(o: &Value) -> Table {
     let i = usize::try_from(o["deck"].as_u64().expect("a deck")).expect("small");
     let deck = &bench::decks()[i];
     let ids = |all: &[i32]| all.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
-    app.builder.deck = Deck { main: ids(&deck.main), extra: ids(&deck.extra), ..Deck::default() };
+    // A Side Deck of cards that are not in the deck, where one is asked for.
+    let sided = usize::try_from(o["side"].as_u64().unwrap_or(0)).expect("small");
+    let new = |c: &&Card| !c.is_extra_deck() && !deck.main.contains(&c.id.0);
+    let side = fx_ref::cards().iter().filter(new).map(|c| c.id).take(sided).collect();
+    app.builder.deck = Deck { main: ids(&deck.main), extra: ids(&deck.extra), side };
+    app.builder.name = "A made-up deck".into();
     let open = |guests| table::open_at(Ipv4Addr::LOCALHOST, guests).map(Some);
     table_over(app, Network { open, dial: table::dial, talk: table::talk });
     app.update_settings(|s| {
@@ -122,6 +127,17 @@ fn does(t: &mut Table, o: &Value) -> bool {
             d.leave_table();
             true
         }),
+        "next" => press(t, "duel:games:next"),
+        "unready" => press(t, "duel:games:not-yet"),
+        "goes" => press(t, if yes { "duel:games:first:0" } else { "duel:games:first:1" }),
+        "played" => press(t, "duel:games:say"),
+        // So many cards out and as many in, on the board, and ready with it.
+        "side" => {
+            let open = press(t, "duel:games:side");
+            press(t, "lounge:side:undo");
+            open && (0..o["n"].as_u64().unwrap_or(0)).all(|_| press(t, "lounge:pile:0:0") && press(t, "lounge:pile:2:0"))
+                && press(t, "lounge:side:done")
+        }
         "state" => true,
         other => panic!("no such thing: {other}"),
     }
@@ -152,6 +168,19 @@ fn state(t: &mut Table, ok: bool) -> Value {
             out["visible"] = json!(seen(&g));
         }
         out
+    })
+}
+
+/// What the page says and offers of the games of a match.
+fn matched(t: &mut Table) -> Value {
+    t.still();
+    let said = t.window.said();
+    let line = said.iter().find(|w| w.contains(" of 3") && !w.contains('\u{b7}') || w.contains("won the match"));
+    let has = |name: &str| t.window.has(name);
+    let sided = said.iter().find(|w| w.starts_with("Your deck is sided"));
+    json!({
+        "says": line, "sided": sided, "offered": has("duel:games:next") || has("duel:games:not-yet"),
+        "sides": has("duel:games:side"), "chooses": has("duel:games:first:0"),
     })
 }
 
@@ -292,6 +321,11 @@ fn does_as_it_is_told() {
                 let names: serde_json::Map<String, Value> =
                     fx_ref::cards().iter().map(|c| (c.id.0.to_string(), json!(c.name))).collect();
                 json!({ "names": names })
+            }
+            Some("match") => matched(t.as_mut().expect("a table")),
+            Some("decks") => {
+                let game = t.as_ref().expect("a table").duel().game.as_ref();
+                json!({ "main": game.map(|g| g.header.seats.iter().map(|s| s.main.clone()).collect::<Vec<_>>()) })
             }
             Some("read") => {
                 let read = duel_wire::decode(o["text"].as_str().unwrap_or_default());

@@ -74,6 +74,29 @@ impl Sides {
         self.of == *siding
     }
 
+    /// Nothing sided.
+    pub(crate) fn as_it_came(&self) -> Self {
+        Sides { first: self.first, ..Sides::of(&self.of) }
+    }
+
+    /// The same three piles for another game of the match.
+    pub(crate) fn again(&self, siding: &Siding) -> Self {
+        Sides { of: siding.clone(), piles: self.piles.clone(), first: true }
+    }
+
+    /// `out` moved into the Side Deck and `into` out of it, a copy each, as far as they are there: a plan laid out.
+    pub(crate) fn plans(&mut self, app: &App, out: &[CardId], into: &[CardId]) {
+        *self = Sides { first: self.first, ..Sides::of(&self.of) };
+        for (cards, piles) in [(out, &[0, 1][..]), (into, &[2][..])] {
+            for id in cards {
+                let at = piles.iter().find_map(|p| Some((*p, self.piles[*p].iter().position(|c| c == id)?)));
+                if let Some((pile, at)) = at {
+                    self.moves(app, pile, at);
+                }
+            }
+        }
+    }
+
     /// The deck as it is said to be sided.
     pub(crate) fn side(&self) -> Side {
         let [main, extra, side] = self.piles.each_ref().map(|pile| pile.iter().map(|id| id.0).collect());

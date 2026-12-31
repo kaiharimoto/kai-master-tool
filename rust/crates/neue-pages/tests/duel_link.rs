@@ -718,6 +718,21 @@ fn a_guest_brings_its_deck_its_name_and_what_waits_for_it() {
     assert_eq!(greeting().token.as_deref(), Some("seat-two"));
 }
 
+/// A host's app of before has no next game: the guest is told so when it comes back to one that is over, and is offered nothing.
+#[test]
+fn a_host_of_before_offers_no_next_game() {
+    let (mut t, mut host) = sits();
+    host.acts(0, lp(0, -8_000));
+    say(&mut t, &host.sends(0, None));
+    assert!(t.window.mentions("wins") && !t.window.has("duel:games:next") && !t.window.mentions("game 2"));
+    assert!(!t.duel().holds_the_screen());
+    let mut back = app();
+    joins(&mut back);
+    say(&mut back, &welcome("Robin"));
+    say(&mut back, &host.sends(0, None));
+    assert!(back.note().contains("this game is over"), "{}", back.note());
+}
+
 /// The log the guest has is what it was sent: added to, sent again, and shorter when something is taken back.
 #[test]
 fn a_guests_log_is_the_hosts() {

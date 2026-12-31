@@ -17,6 +17,7 @@ use skia_safe::textlayout::TextAlign;
 use super::chrome::{action, chip, glyph, key_of, over, over_words};
 use super::duels::{Aim, Duels};
 use super::marks;
+use super::net_games;
 use super::table::{View, line_of};
 use crate::faces::{self, Shown};
 use crate::shell::App;
@@ -306,7 +307,7 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
 /// `DuelOverBar`: who won, and how, and what comes `after`, the one sentence under the other where they do not fit side by side.
 pub(super) fn over_bar(
     kit: &Kit,
-    duels: &Duels,
+    (duels, app): (&Duels, &App),
     s: &DuelState,
     end: (Option<i32>, &str),
     (width, height): (i32, i32),
@@ -319,7 +320,14 @@ pub(super) fn over_bar(
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
     words.extend(after.map(|after| kit.words(after, false, true)));
-    Node::flow(kit.px(12.0), Along::Start, 0, words).outside(vec![
+    let first = Node::flow(kit.px(12.0), Along::Start, 0, words);
+    let offers = net_games::offers(kit, duels, app);
+    let held = if offers.is_empty() {
+        first
+    } else {
+        Node::column(0, Bias::START, std::iter::once(first).chain(offers).collect())
+    };
+    held.outside(vec![
         Modifier::WidthIn(0, width),
         Modifier::HeightIn(0, height),
         over(kit),

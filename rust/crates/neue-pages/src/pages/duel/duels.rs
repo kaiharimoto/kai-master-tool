@@ -1260,7 +1260,7 @@ impl Duels {
         went |= pings < self.pinged;
         self.pinged = pings;
         went |= self.keep_look(app) | self.looks_in_the_deck(app);
-        went |= self.pass_by_itself(app);
+        went |= self.pass_by_itself(app) | self.minute_turned();
         went |= self.says_it_is_on_its_way();
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
@@ -1283,6 +1283,7 @@ impl Duels {
             .flatten()
             .chain(self.passes_at(app))
             .chain(self.slow_at())
+            .chain(self.minute_turns())
             .chain(self.rolls_at())
             .chain(self.pings().into_iter().map(|(_, until)| until))
             .min()
