@@ -13,6 +13,7 @@ use neue_core::duel::ai::secrets::{self, Redactor};
 use neue_core::duel::effects::script_book::ScriptBook;
 use neue_core::duel::folds::DuelFolds;
 use neue_core::duel::log::DuelGame;
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::text::words;
 use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -33,6 +34,7 @@ use super::table::{View, line_of};
 use crate::ai::AiState;
 use crate::ai::at_table::{self as ais, Said};
 use crate::ai::{face, hands};
+use crate::lounge::client::Client;
 use crate::parts::{Writing, written};
 use crate::shell::{App, Drawn};
 
@@ -493,7 +495,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     // Kotlin's own window says it too, unless the person's own Ai is there to be asked.
     let has_none = v.duels.in_room() && !v.duels.ai_in_room();
     if has_none && roomy && (v.app.guest || !v.app.settings().ai.enabled) {
-        let words = kit.words("Ai is not in this room: kai can let it in from the room's page", false, true);
+        let host = v.app.held::<Client>().map_or("the host", |client| hosts_name::of(&client.lounge));
+        let words = format!("Ai is not in this room: {host} can let it in from the room's page");
+        let words = kit.words(&words, false, true);
         inside.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, kit.px(6.0), x, 0)]));
     }
     if !watching {

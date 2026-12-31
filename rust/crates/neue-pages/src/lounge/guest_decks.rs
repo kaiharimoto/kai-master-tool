@@ -3,6 +3,7 @@
 //!
 //! Kotlin's editor has the builder's filters beside its search; they are not here, since the builder's own are not yet (R7.13).
 
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_decks;
 use neue_core::duel::lounge::lounge_wire::{Check, DeckDelete, DeckGet, DeckSave, LoungeWire};
 use neue_core::kotlin;
@@ -126,7 +127,7 @@ pub(super) struct Decks {
 
 /// Said of anything else that is pasted.
 const NO_CODE: &str = "Paste a code that starts ydke://";
-const AWAY: &str = "Not connected to kai's computer just now";
+const AWAY: &str = "Not connected to the host's computer just now";
 
 fn is_code(said: &str) -> bool {
     kotlin::trim(said).starts_with("ydke://")
@@ -206,9 +207,11 @@ impl Decks {
     }
 
     fn list(&self, kit: &Kit, app: &App, client: &Client) -> Node {
-        let mut words = "Kept on kai's computer for this browser. For another one, save them as files.".to_string();
+        let mut words =
+            "Kept on the host's computer for this browser. For another one, save them as files.".to_string();
         if !client.rules.is_empty() {
-            words += &format!(" Legal marks a deck legal in {}, kai's rules.", client.rules);
+            words +=
+                &format!(" Legal marks a deck legal in {}, {}'s rules.", client.rules, hosts_name::of(&client.lounge));
         }
         let (upload, new) = (ActionStyle { opens: true, ..primary() }, plain());
         let presses = vec![act(kit, UPLOAD, "Upload .ydk", upload, None), act(kit, NEW, "New deck", new, None)];

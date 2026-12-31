@@ -266,12 +266,12 @@ impl<'a> Players<'a> {
 
     /// `unavailable()`, but for what the day has spent: why Ai cannot play now.
     pub(crate) fn why_not(&self) -> Option<String> {
-        let Some(c) = self.connection() else { return Some("kai has no Ai connection set up".into()) };
+        let Some(c) = self.connection() else { return Some("the host has no Ai connection set up".into()) };
         if unusable(c).is_some() {
-            let why = "kai's Ai runs on a plan's command-line app; the Lounge's tables need an API connection";
+            let why = "the host's Ai runs on a plan's command-line app; the Lounge's tables need an API connection";
             return Some(why.into());
         }
-        (self.cap() <= 0).then(|| "kai keeps Ai out of the Lounge".into())
+        (self.cap() <= 0).then(|| "the host keeps Ai out of the Lounge".into())
     }
 
     pub(crate) fn waker(&self) -> Waker {

@@ -2,6 +2,7 @@
 //! type, the address they open, Cloudflare's tunnel that carries that address here, the local network, and what Ai may spend a
 //! day at the rooms' tables.
 
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_probe::{self, Verdict};
 use neue_core::kotlin;
@@ -86,7 +87,7 @@ impl Fields {
     fn read(&mut self, app: &App) {
         let prefs = &app.settings().lounge;
         self.address.clone_from(&prefs.address);
-        self.nick.clone_from(&prefs.nick);
+        self.nick = hosts_name::given(&prefs.nick).unwrap_or_default().to_string();
         self.port = prefs.port.to_string();
     }
 
@@ -146,7 +147,7 @@ fn keep(app: &mut App, fields: &mut Fields, name: &str) {
         }
         NICK => {
             let nick = kotlin::trim(&fields.nick).to_string();
-            app.update_settings(|s| s.lounge.nick = if nick.is_empty() { "kai".into() } else { nick });
+            app.update_settings(|s| s.lounge.nick = hosts_name::stored(&nick));
         }
         _ => return,
     }
@@ -405,12 +406,12 @@ impl Sheet<'_> {
         self.row("Passcode", &help, None, parts);
 
         let set = !kotlin::is_blank(&prefs.address);
-        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.labrynth.info", (200.0, 320.0), false)];
+        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.example.com", (200.0, 320.0), false)];
         parts.extend(set.then(|| self.does(COPY, "Copy", None)));
         let parts = self.in_lines(parts);
         self.row(
             "Address",
-            "What friends open, such as https://duel.labrynth.info: a name on your domain that Cloudflare's tunnel carries to \
+            "What friends open, such as https://duel.example.com: a name on your domain that Cloudflare's tunnel carries to \
              this computer. docs/LOUNGE.md walks through setting it up.",
             None,
             parts,
@@ -503,7 +504,7 @@ impl Sheet<'_> {
 
         let mut parts = vec![
             self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false),
-            self.dense(NICK, &fields.nick, "kai", (120.0, 180.0), false),
+            self.dense(NICK, &fields.nick, hosts_name::NONE, (120.0, 180.0), false),
         ];
         if open {
             let client = self.app.held::<crate::lounge::client::Client>();

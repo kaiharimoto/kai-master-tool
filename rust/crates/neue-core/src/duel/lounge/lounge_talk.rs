@@ -39,7 +39,7 @@ pub fn system(name: &str, seat: Option<&str>) -> String {
     );
     let primer = kotlin::trim(rules_primer::TEXT).replacen("# ", "## ", 1);
     let said = format!(
-        "You are {name}, kai's assistant, in a room of kai's Lounge, where friends duel Yu-Gi-Oh! on a manual simulator from their browsers while others watch.
+        "You are {name}, the host's assistant, in a room of the Lounge, the host's own duel tables, where friends duel Yu-Gi-Oh! on a manual simulator from their browsers while others watch.
 People in the room ask you things in the duel's log: a ruling, what a card does, how the duel stands, what someone might do.
 
 ## Who reads you

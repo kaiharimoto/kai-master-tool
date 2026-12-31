@@ -22,11 +22,12 @@ use neue_core::ai::tool_spec;
 use neue_core::duel::action::{DuelAction, Note};
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::ai_spend::AiSpend;
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_rules::{LoungeAsk, SeatAi};
 use neue_core::duel::lounge::lounge_wire::{AiSeat, AskAi, LoungeWire, Talk, TalkEntry};
 use neue_core::duel::lounge::room_ai::{self, Cued, Next, RoomAiMemo};
 use neue_core::duel::lounge::room_table::{PUBLIC, RoomTable};
-use neue_core::duel::lounge::rooms::Room;
+use neue_core::duel::lounge::rooms::{Lounge, Room};
 use neue_core::duel::lounge::{lounge_decks, lounge_talk};
 use neue_core::duel::matches::ai_match::{CueResult, Cut};
 use neue_core::duel::matches::match_prompt;
@@ -44,7 +45,9 @@ use crate::work::Came;
 /// `ai-spend.json`: what the day has spent.
 const SPEND: &str = "ai-spend.json";
 /// Why Ai sits or answers nowhere in a room.
-const NOT_IN: &str = "Ai is not on in this room: kai turns it on";
+fn not_in(lounge: &Lounge) -> String {
+    format!("Ai is not on in this room: {} turns it on", hosts_name::of(lounge))
+}
 
 /// Whose conversation of a room's: everyone's, or one member's own.
 type Whose = (String, Option<String>);
@@ -195,7 +198,7 @@ impl LoungeHost {
         }
         let room = self.lounge.member(me).and_then(|m| self.lounge.room(m.room.as_deref()));
         if !room.is_some_and(|room| room.ai) {
-            return Err(NOT_IN.into());
+            return Err(not_in(&self.lounge));
         }
         let id = w.deck.clone().ok_or("Choose the deck Ai plays")?;
         let kept = self.read_deck(me, &id).ok_or("That deck is gone")?;
@@ -599,7 +602,7 @@ impl LoungeHost {
             return self.send(session, refused("Go into a room first"));
         };
         if !room.ai {
-            return self.send(session, refused(NOT_IN));
+            return self.send(session, refused(not_in(&self.lounge)));
         }
         if let Some(why) = self.ai_unavailable(around) {
             return self.send(session, refused(why));

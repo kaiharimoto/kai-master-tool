@@ -3,6 +3,7 @@
 //! The same in a friend's browser and in the app's own window; the host also keeps a room's watchers to the public table,
 //! lets Ai into it, closes it and sends people away. Ai sits down with a deck of whoever asks it to, where it is let in.
 
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{
     AiSeat, Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Side, Siding, Sit, Swap,
@@ -436,7 +437,8 @@ fn match_row(kit: &Kit, client: &Client, room: &Room, me: &Member) -> Node {
     let score = room.score.as_ref().filter(|m| m.games > 0 || m.best_of > 1);
     parts.extend(score.map(|m| kit.words(&lounge_match::words(m, &names), false, false)));
     if room.legal_only {
-        let rules = if client.rules.is_empty() { "kai's rules" } else { &client.rules };
+        let rules = Some(&client.rules).filter(|r| !r.is_empty()).cloned();
+        let rules = rules.unwrap_or_else(|| format!("{}'s rules", hosts_name::of(&client.lounge)));
         parts.push(quiet(kit, &format!("Only decks legal in {rules}")));
     }
     Node::flow(kit.px(12.0), Along::Start, 0, parts)
@@ -458,7 +460,7 @@ fn seat_row(
     } else if room.siding() {
         Some(if sided { format!("Ready for game {game}") } else { format!("Siding for game {game}") })
     } else if seat.ai {
-        Some(format!("Ai, on kai's connection \u{b7} plays {}", seat.deck_name))
+        Some(format!("Ai, on {}'s connection \u{b7} plays {}", hosts_name::of(lounge), seat.deck_name))
     } else if seat.ready {
         Some(format!("Ready with {}", seat.deck_name))
     } else {
@@ -517,7 +519,7 @@ fn ai_row(kit: &Kit, lounge: &Lounge, room: &Room, me: &Member) -> Node {
              your connection, within today's budget."
                 .to_string()
         }
-        _ if !room.ai => "Ai is not in this room. kai can let it in.".to_string(),
+        _ if !room.ai => format!("Ai is not in this room: {} can let it in.", hosts_name::of(lounge)),
         Some(why) => format!("Ai is allowed here, but cannot play now: {why}."),
         None => "Ai is here. Ask it anything in the duel's log (to everyone, or just you from a seat), or press Ai sits here on \
                  an empty seat to play against it."
@@ -617,7 +619,7 @@ fn people(kit: &Kit, lounge: &Lounge, me: Option<&Member>) -> Node {
             Some(room) => format!("watching {}", room.name),
             None => "in the lobby".to_string(),
         };
-        let name = format!("{}{}", m.nick, if m.host { " (host)" } else { "" });
+        let name = format!("{}{}", m.nick, if m.host && !hosts_name::is_none(&m.nick) { " (host)" } else { "" });
         let mut line = vec![kit.words(&name, false, !m.online), quiet(kit, &at).weighted(1.0, true)];
         if me.is_some_and(|me| me.host) && !m.host {
             line.push(does(kit, format!("{KICK}{i}"), "Send away", plain(), None));

@@ -878,13 +878,31 @@ fn a_stranger_and_another_version_are_told_so() {
 fn the_host_sends_someone_away_and_their_token_with_them() {
     let mut l = Lounge::new();
     l.with(|host, around| host.host_joins(9, " ", around));
-    assert_eq!(l.host.lounge.member(HOST).unwrap().nick, "kai");
+    assert_eq!(l.host.lounge.member(HOST).unwrap().nick, "Host");
     let (ash, token) = l.joins(ASH, "Ash");
     let (_, _) = l.joins(MIRA, "Mira");
-    assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only kai"));
+    assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only the host"));
     l.say(9, &LoungeWire::Kick(Kick { who: ash.clone() }));
     assert!(l.took(ASH).iter().any(|w| matches!(w, LoungeWire::Rejected(_))) && l.shut.contains(&ASH));
     assert_ne!(l.back(5, "Ash", Some(&token)).0, ash, "a token let go of is nobody's");
+}
+
+/// A name the host gave is what everybody is told; without one it is *the host*, and a guest who took that word first takes nothing else.
+#[test]
+fn a_friend_is_told_of_the_host_by_the_name_they_gave_and_of_nobody_else() {
+    for (stored, nick, says) in [("kai", "Host 2", "the host"), ("kai ", "kai", "kai"), ("Rowan", "Rowan", "Rowan")] {
+        let mut l = Lounge::new();
+        let (ash, _) = l.joins(ASH, "Host");
+        l.joins(MIRA, "Mira");
+        l.with(|host, around| host.host_joins(9, stored, around));
+        assert_eq!(l.host.lounge.member(HOST).unwrap().nick, nick);
+        let refused = l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() }));
+        assert_eq!(refused, format!("Only {says} sends people away"));
+        l.say(9, &LoungeWire::Kick(Kick { who: ash }));
+        let last = l.took(ASH).pop();
+        let said = format!("{} asked you to leave", if says == "the host" { "The host" } else { says });
+        assert!(matches!(last, Some(LoungeWire::Rejected(r)) if r.reason == said));
+    }
 }
 
 #[test]
@@ -893,7 +911,7 @@ fn guests_are_known_again_when_the_app_was_closed_and_their_tokens_are_kept_as_h
     let (ash, token) = l.joins(ASH, "Ash");
     let deck = l.deck(ASH, &deck(1));
     l.with(LoungeHost::close);
-    assert!(matches!(&l.took(ASH)[..], [.., LoungeWire::Rejected(r)] if r.reason == "kai closed the Lounge"));
+    assert!(matches!(&l.took(ASH)[..], [.., LoungeWire::Rejected(r)] if r.reason == "The host closed the Lounge"));
     let file = String::from_utf8(l.root.read("lounge/members.json").unwrap()).unwrap();
     assert!(file.contains(&ash) && !file.contains(&token));
     l.host = LoungeHost::new(Some(l.root.clone()), chance);
@@ -1115,11 +1133,11 @@ fn ai_is_said_to_be_off_wherever_it_is_asked_for() {
     l.table();
     l.with(|host, around| host.host_joins(9, "kai", around));
     let sit = LoungeWire::AiSeat(AiSeat { seat: 0, on: true, deck: None });
-    assert_eq!(l.refusal(ASH, &sit), "Ai is off on kai's computer");
+    assert_eq!(l.refusal(ASH, &sit), "Ai is off on the host's computer");
     let ask = LoungeWire::AskAi(AskAi { text: "why?".into(), private: false });
     assert!(l.refusal(ASH, &ask).starts_with("Ai is not on in this room"));
     l.say(9, &LoungeWire::RoomSet(RoomSet { ai: Some(true), ..set(&l.room()) }));
-    assert_eq!(l.refusal(ASH, &ask), "Ai is off on kai's computer");
+    assert_eq!(l.refusal(ASH, &ask), "Ai is off on the host's computer");
 }
 
 #[test]

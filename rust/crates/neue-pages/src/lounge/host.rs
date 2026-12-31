@@ -16,6 +16,7 @@ mod ai;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_decks::{self, Kept as KeptDeck};
 use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk, SetRoom};
@@ -71,7 +72,7 @@ const STALE_MS: i64 = 60_000;
 /// Where they are kept.
 const MEMBERS: &str = "members.json";
 /// Why Ai is at no table.
-const AI_OFF: &str = "Ai is off on kai's computer";
+const AI_OFF: &str = "Ai is off on the host's computer";
 
 /// A card by its passcode.
 pub type Cards<'a> = &'a dyn Fn(CardId) -> Option<&'a Card>;
@@ -325,7 +326,7 @@ impl LoungeHost {
             self.put_away(&room, around);
         }
         for (session, _) in std::mem::take(&mut self.sessions) {
-            self.send(session, rejected("kai closed the Lounge"));
+            self.send(session, rejected(&format!("{} closed the Lounge", self.host_first())));
             self.shut(session);
         }
         self.lounge = Lounge::default();
@@ -485,7 +486,8 @@ impl LoungeHost {
     fn hi(&mut self, session: u64, w: &Hi, around: &Around<'_>) {
         if w.proto != lounge_wire::PROTO {
             let ours = lounge_wire::PROTO;
-            let why = format!("This page is another version of the Lounge ({}, kai's {ours}). Reload it.", w.proto);
+            let why =
+                format!("This page is another version of the Lounge ({}, the host's {ours}). Reload it.", w.proto);
             self.send(session, rejected(&why));
             return self.shut(session);
         }
@@ -511,7 +513,13 @@ impl LoungeHost {
             return self.send(session, refused(why));
         }
         if back.is_none() && !self.room_for_another() {
-            return self.send(session, refused("The Lounge keeps no more guests. Ask kai to let someone go."));
+            return self.send(
+                session,
+                refused(format!(
+                    "The Lounge keeps no more guests. Ask {} to let someone go.",
+                    hosts_name::of(&self.lounge)
+                )),
+            );
         }
         // A seat whose time ran out this moment is let go before anyone is back in it.
         self.change(&LoungeAsk::Tick { now: around.now });
@@ -568,10 +576,26 @@ impl LoungeHost {
         }
     }
 
+    /// What a host who gave no name is called here: *Host*, with a number after it where a guest took that.
+    fn no_name(&self) -> String {
+        let of = |n: usize| if n == 1 { hosts_name::NONE.to_string() } else { format!("{} {n}", hosts_name::NONE) };
+        let taken =
+            |name: &str| self.lounge.members.iter().any(|m| m.id != HOST && kotlin::equals_ignore_case(&m.nick, name));
+        (1..=lounge_rules::MAX_MEMBERS + 1).map(of).find(|name| !taken(name)).unwrap_or_default()
+    }
+
+    /// The host at the beginning of a sentence.
+    fn host_first(&self) -> &str {
+        match hosts_name::of(&self.lounge) {
+            "the host" => "The host",
+            name => name,
+        }
+    }
+
     /// `hostJoin(s, nick)`: the app's own window, let in as the host with no token or passcode: it is the person's computer.
     pub fn host_joins(&mut self, session: u64, nick: &str, around: &Around<'_>) {
-        let nick = if kotlin::is_blank(nick) { "kai" } else { nick };
-        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick: nick.into(), host: true }) {
+        let nick = hosts_name::given(nick).map_or_else(|| self.no_name(), Into::into);
+        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick, host: true }) {
             self.sessions.retain(|(_, m)| m != HOST);
             self.sessions.push((session, HOST.into()));
             self.seen.remove(HOST);
@@ -623,7 +647,7 @@ impl LoungeHost {
             return;
         }
         if let Some(theirs) = self.session_of(who) {
-            self.send(theirs, rejected("kai asked you to leave"));
+            self.send(theirs, rejected(&format!("{} asked you to leave", self.host_first())));
             self.shut(theirs);
         }
         self.sessions.retain(|(_, m)| m != who);
@@ -813,7 +837,10 @@ impl LoungeHost {
         // A table with nobody at it has no player to end its duel: anyone watching may.
         let people = room.seats.iter().any(|s| s.member.is_some());
         if room.seated(me).is_none() && !m.host && people {
-            return self.send(session, refused("Only a player at the table, or kai, ends the duel"));
+            return self.send(
+                session,
+                refused(format!("Only a player at the table, or {}, ends the duel", hosts_name::of(&self.lounge))),
+            );
         }
         self.stop_ai(&room.id);
         self.note_ended(&room.id, around, true, false);
@@ -1219,7 +1246,7 @@ impl LoungeHost {
 /// `onlyLegal(room, why)`: why a deck is not one of a room's that takes only legal ones.
 fn only_legal(room: &Room, deck: &Deck, around: &Around<'_>) -> Option<String> {
     let first = Some(room).filter(|r| r.legal_only).and_then(|_| around.issues(deck).into_iter().next())?;
-    let words = Some(around.words()).filter(|w| !w.is_empty()).unwrap_or_else(|| "kai's rules".into());
+    let words = Some(around.words()).filter(|w| !w.is_empty()).unwrap_or_else(|| "the host's rules".into());
     Some(format!("{} takes only decks legal in {words}: {first}", room.name))
 }
 
