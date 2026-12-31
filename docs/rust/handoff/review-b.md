@@ -207,5 +207,12 @@
 - **B1516** (the takes' walk, an app put away): no to `d2b1eaa922`, whose upper end followed the app's own letting go, so that an app recording on
   for five seconds out of sight passed. Yes to `0ad82a169d`, which measures from the moment Android put the app away: on seven kept logs the real
   takes hold, and every planted fault and missing line falls. It counts once run 52981813419 is green on Android 13, 14 and 16.
-- **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
+- **The takes' walk is green** on Android 13, 14 and 16 (run 52981813419): B1503 and B1516 are closed.
+- **Ai's harness, read as a stranger** (joined tree, `3903b9609f`): B1519 to B1522, shown to `neue-ai` by scratch tests. Read so far: the loop, a
+  conversation's run, its summary, the helpers, the wires, the command-line apps, the tool server, the tiers and what judges a call. To read: evidence,
+  the playbook, skills, the panel's state.
+- **`start/unnamed.txt`, lines 1011 to 1420**: every name read in Kotlin (625) and its words looked for in Rust; what a person could notice was looked
+  up there. Missing: a named card's small picture in the lines of Ai World. Ten reasons were wrong or said nothing, and are mended in that file here.
+- **Waits for me**: hunt/ai's B1519 to B1522 and the two told by message, as they are built.
+  The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
