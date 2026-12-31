@@ -782,4 +782,6 @@ before any of this, on the lead's line too: the lead has it, for a number.
 **The scripted night (`011565c62d` on `hunt/ai`): not yet.** Green in two orders here and made as asked, but five cases pass without looking.
 The musts are with its builder, what it shows of the app is with the lead.
 
+**129, what the scripted night showed of it (`5379a944e3`): yes.**
+
 Expected: the night's five musts and the repeated chapter (`hunt/ai`), B1448 (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
