@@ -1720,7 +1720,7 @@ impl Placed {
     pub fn cut_words(&self) -> Vec<String> {
         let own = self.paragraph.as_ref().zip(self.text.as_ref()).and_then(|((paragraph, ..), text)| {
             let under = paragraph.height() > self.bounds.height as f32 + 3.0;
-            (paragraph.did_exceed_max_lines() || under).then(|| text.to_string())
+            (paragraph.did_exceed_max_lines() || under).then(|| text.clone())
         });
         own.into_iter().chain(self.children.iter().flat_map(Placed::cut_words)).collect()
     }

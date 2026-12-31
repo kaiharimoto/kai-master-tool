@@ -269,12 +269,11 @@ impl Duel {
         let mut layout = (*scene.layout).clone();
         let card = layout.inspector.as_mut().filter(|_| beside)?;
         let wide = kit.px(card.right());
-        let rows = match self.replay_bar(kit, app, duels, wide, true) {
-            Some(bar) => vec![bar],
-            None => {
-                duels.layout.replace(Some(scene.layout.clone()));
-                bar::own_rows(kit, app, Some(duels), wide)
-            }
+        let rows = if let Some(bar) = self.replay_bar(kit, app, duels, wide, true) {
+            vec![bar]
+        } else {
+            duels.layout.replace(Some(scene.layout.clone()));
+            bar::own_rows(kit, app, Some(duels), wide)
         };
         // A replay's judgement is worth more than two lines of the card: its tabs alone stand under it.
         let left = if duels.replay.is_some() { TABS_LEFT } else { CARD_LEFT };
