@@ -377,6 +377,16 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
    file, test and name they give is there, but `fixtures/whole/` and `neue-store/tests/stores.txt`, which the switch makes.
 3. `tests/areas.patch` mends what they left out. The one that counts: a new verb of the duel was said to reach Ai by itself. Four lists of verbs
    stand elsewhere and pass it by, and one of them, what a card nobody was shown may take, is a matter of what is hidden.
-4. In hand: nothing. Next to read, as they come: `hunt/duel` (B176, then IMPROVEMENTS 105 and B1341), `r712` (LATER 60, 65, 38, 44, IMPROVEMENTS 120
-   and 121), `release-prep/installs` (LATER 27, B608, 13).
-5. For B176 the reading goes by the sixteen promises at the end of `two-device-match.md`; the eighth first.
+4. Done: the verb lists (`neue-core/src/duel/verb_lists.rs`, `9bbe7bf84`, for after the switch): every verb is in each of the four lists, or named
+   beside it with why it is left out. A made-up verb fails all four. For reviewer A to read. `areas/duel.md` can then name the test.
+5. Yes to `midnight.md`: run with the diff laid, 47 tests; that a midnight falls into them was read, not seen.
+6. Yes to B176's form (`hunt/duel` `3a93ba1df`), with two mends: a deck exactly as brought must pass before `lounge_match::check` (61 Main, 16
+   Extra or an Extra Deck card in the Main are dealt at a table and refused between games), and a player who changed their mind thirty times must
+   still be heard as ready. The Lounge has the first of the two by reading, in both apps. No page uses the form yet.
+7. Yes to LATER 60's form (`r712` `f2649309d`), with one change to how its key is kept, told to its builder and the lead; and that the room says when
+   it was last kept.
+8. Yes to `release-prep/installs` `f9b64c85e` and `90cd2e621` (LATER 27). One lock more for `mend`. Not run by this reader: `power-cut.sh`, Windows,
+   a Mac. That B608 and LATER 13 are mended already is its builder's word; not looked up here.
+9. Next, as they come: the mends of 6 and 7 and the pages of B176 (its promises 1 to 16, the eighth first), IMPROVEMENTS 105, B1341; `r712`'s
+   LATER 65, 38, 44, IMPROVEMENTS 120 and 121.
+10. In hand: nothing half done, nothing that is not pushed.
