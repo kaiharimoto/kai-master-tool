@@ -44,7 +44,8 @@ python3 tools/mistakes/pages.py try --of 150 --seed 3
 ```
 
 The build takes about eight minutes, and 150 mistakes about thirteen on four cores. `MISTAKES_CRATE=neue-ai` before either
-does it to another crate, against that crate's own tests, in `rust/target/mistakes-ai`.
+does it to another crate, against that crate's own tests, in `rust/target/mistakes-ai`. `MISTAKES_TESTS=study,lab` before `build` has
+those tests alone built and asked, where the disk does not hold them all (some 15 GB).
 
 ## Random inputs
 
