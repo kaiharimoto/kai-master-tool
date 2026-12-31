@@ -674,7 +674,7 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   is done twice; a face-down target gives none. Between two devices without the Lounge there is still none.
 - **A move without its answer for two seconds** (LATER 44) is said to be on its way, until it is answered or the line goes.
 - **How much of the other player's moves waits** (IMPROVEMENTS 121) is chosen in the room by whoever sits there, and told to the host alone. On a phone
-  the fourth choice had no width, in New duel too: they wrap now.
+  the fourth choice would have no width, so they wrap there. In New duel it is still so, as in Kotlin (cut off on a desk): not changed here.
 - **Who has been at the Lounge** (IMPROVEMENTS 120): Settings, *Lounge hosting*, Guests. Let go of by two presses, decks and all, open or closed.
   `members.json` has `at` beside each, which older versions pass over and write back without.
 - **Found on the way**: a step of the setup was met as far down as the one before it was scrolled.

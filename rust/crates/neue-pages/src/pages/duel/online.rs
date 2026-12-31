@@ -161,19 +161,28 @@ fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
     Node::column(0, Bias::START, said)
 }
 
-fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
-    let words = options
-        .iter()
-        .enumerate()
-        .map(|(i, words)| kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}"))));
-    // What does not fit a phone's width goes on to another line.
-    Node::flow_across(0, Bias::CENTER, 0, words.collect()).outside(vec![kit.flush_start()])
+fn words(kit: &Kit, name: &str, now: usize, options: &[String]) -> Vec<Node> {
+    let word = |(i, words): (usize, &String)| {
+        kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}")))
+    };
+    options.iter().enumerate().map(word).collect()
 }
 
-/// How much of the other player's moves waits for this one, to choose from; each is called `name` and its place.
-pub(crate) fn waits(kit: &Kit, app: &App, name: &str) -> Node {
+fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
+    kit.across(0, words(kit, name, now, options)).outside(vec![kit.flush_start()])
+}
+
+/// How much of the other player's moves waits for this one, and the choices there are.
+fn waits(app: &App) -> (usize, [String; 4]) {
     let now = WAITS.iter().position(|(key, _)| *key == app.settings().duel.windows).unwrap_or(WAITS.len());
-    choices(kit, name, now, &WAITS.map(|(_, words)| words.to_string()))
+    (now, WAITS.map(|(_, words)| words.to_string()))
+}
+
+/// The same to choose from in a room's page, each called `name` and its place: what does not fit a phone's width goes on to another
+/// line.
+pub(crate) fn waits_in_a_room(kit: &Kit, app: &App, name: &str) -> Node {
+    let (now, options) = waits(app);
+    Node::flow_across(0, Bias::CENTER, 0, words(kit, name, now, &options)).outside(vec![kit.flush_start()])
 }
 
 /// The one at a place chosen. Whether there is one there.
@@ -187,6 +196,7 @@ pub(crate) fn waits_for(app: &mut App, at: usize) -> bool {
 pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     let settings = &app.settings().duel;
     let quiet = |words: &str| kit.words(words, false, true);
+    let (now, wait) = waits(app);
     let after = PASSES.iter().position(|s| *s == settings.auto_pass).unwrap_or(PASSES.len());
     let words = PASSES.map(|s| if s == 0 { "Never".to_string() } else { format!("{s} s") });
     let mut parts = vec![
@@ -194,7 +204,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
             kit,
             "Response windows",
             vec![
-                waits(kit, app, WINDOWS),
+                choices(kit, WINDOWS, now, &wait),
                 quiet(
                     "When the other player's move opens a window, the table holds for your Respond or Pass. Chat, pings \
                      and Thinking never wait.",
