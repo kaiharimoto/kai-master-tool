@@ -208,6 +208,7 @@ fn a_game_is_dealt_in_an_order_of_its_own() {
 #[test]
 fn with_an_app_of_before_the_host_goes_on_alone() {
     let mut m = NetMatch::new([deck(0), deck(1)], false);
+    assert!(!m.plays() && table().plays());
     m.ends(WON);
     assert_eq!(m.score().map(|s| (s.chooser, s.sided)), Some((Some(0), vec![false, true])));
     says(&mut m, 0, &Next { first: Some(false), ..ready(0, 2, 3) });

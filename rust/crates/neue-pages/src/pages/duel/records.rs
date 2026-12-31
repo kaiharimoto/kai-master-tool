@@ -98,6 +98,11 @@ impl Duels {
 
     /// The duel in play, looked at again where its life points or a concession are others than they were.
     pub(super) fn look_at_the_end(&mut self, app: &mut App) {
+        self.settles_the_games(app);
+        // Two people's until their match is over: looked at again then.
+        if self.hides_its_games() {
+            return;
+        }
         let Some(g) = &self.game else { return };
         let id = match &self.origin {
             None => g.header.id.clone(),
@@ -114,7 +119,7 @@ impl Duels {
     }
 
     /// `noteRead(g, origin)`: ended, its result is written, again only when it ended differently; no longer ended, it goes.
-    fn note_result(&mut self, app: &App, game: &DuelGame, id: &str) {
+    pub(super) fn note_result(&mut self, app: &App, game: &DuelGame, id: &str) {
         // A guest's own duel lies under the table it sits at.
         if self.net.guest() {
             return;

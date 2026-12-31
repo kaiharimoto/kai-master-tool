@@ -82,6 +82,12 @@ impl NetMatch {
         Self { brought, plays, before: lounge_match::start(GAMES), ended: None, said: Default::default() }
     }
 
+    /// Whether both apps know of matches: else nobody sides, and the host is ready for both.
+    #[must_use]
+    pub fn plays(&self) -> bool {
+        self.plays
+    }
+
     /// The game on the table is over. Said again it is nothing: whatever is done to the table after it, that is how it ended.
     pub fn ends(&mut self, how: Ended) {
         self.ended.get_or_insert(how);

@@ -1491,6 +1491,9 @@ impl Host {
             self.copy_early();
         }
         last.at("the duel");
+        if self.app.held::<Duels>().is_some() {
+            self.app.with(|duels: &mut Duels, app| duels.gives_back_all(app));
+        }
         self.keep_duel();
         last.done(last::DUEL, duel(&self.app));
         last.at("the World");

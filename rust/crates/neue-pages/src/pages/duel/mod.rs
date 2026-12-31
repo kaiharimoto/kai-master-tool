@@ -54,6 +54,8 @@ mod match_bar;
 mod match_dialog;
 pub mod matches;
 pub mod net;
+mod net_games;
+mod net_siding;
 mod online;
 mod open_deck;
 mod opening;
@@ -671,6 +673,7 @@ impl Duel {
                     duels.spot_recent(app, at);
                 } else {
                     return online::chose(app, duels, name)
+                        || net_games::chose(app, duels, name)
                         || picks::chose(app, duels, name)
                         || rails::chose(app, duels, name)
                         || log::chose(app, duels, name)

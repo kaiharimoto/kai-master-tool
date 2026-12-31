@@ -266,16 +266,17 @@ impl Setup {
         After::Closes
     }
 
-    /// The person's own seat at a table over the network.
-    fn mine(&self) -> SeatSetup {
+    /// The person's own seat at a table over the network, and the Side Deck they bring.
+    fn mine(&self) -> (SeatSetup, Vec<i32>) {
         let mine = &self.choices[self.seated.borrow().mine];
-        seat(&self.names[0], &mine.deck, mine.id.clone(), &mine.name)
+        let side = mine.deck.side.iter().map(|c| c.0).collect();
+        (seat(&self.names[0], &mine.deck, mine.id.clone(), &mine.name), side)
     }
 
     /// The table a code names, joined; what stops it is said over the dialog.
     fn join(&self, app: &mut App) {
-        let (code, mine) = (self.code.clone(), self.mine());
-        said(app, |duels, app| duels.join(app, &code, mine));
+        let (code, (mine, side)) = (self.code.clone(), self.mine());
+        said(app, |duels, app| duels.join(app, &code, mine, side));
     }
 
     /// A seat's line: its deck and its name, side by side on a gutter.
@@ -388,8 +389,8 @@ impl Dialog for Setup {
         } else if name == online::CODE {
             self.writing = Some(Writing::new(online::CODE, &self.code, false));
         } else if name == online::OPEN {
-            let mine = self.mine();
-            said(app, |duels, app| duels.host(app, mine));
+            let (mine, side) = self.mine();
+            said(app, |duels, app| duels.host(app, mine, side));
         } else if name == online::JOIN {
             self.join(app);
         } else if name == DEAL {

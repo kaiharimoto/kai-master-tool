@@ -340,9 +340,22 @@ impl Duels {
     /// `keepLeft()`: the duel in play kept as a replay as another takes its place. One nobody played, and one that is a replay
     /// already, is left.
     pub(super) fn keep_left(&mut self, app: &App) {
-        let origin = self.origin.as_ref();
-        let from = origin.map_or(0, |(_, at)| usize::try_from(*at).unwrap_or(0));
-        let Some(g) = self.game.as_ref().filter(|g| net_replay::keeps_left(g, from)) else { return };
+        // A game of a match that is not over waits for its end, and so does the last of one that is, to be kept with them.
+        if self.deals_the_next() {
+            return;
+        }
+        let from = self.origin.as_ref().map_or(0, |(_, at)| usize::try_from(*at).unwrap_or(0));
+        if let Some(game) = self.game.clone() {
+            self.keep_one_left(app, &game, from);
+        }
+    }
+
+    /// `game`, played from entry `from` on, kept as a replay, unless nobody played it or it is one already.
+    pub(super) fn keep_one_left(&mut self, app: &App, g: &DuelGame, from: usize) {
+        if !net_replay::keeps_left(g, from) {
+            return;
+        }
+        let origin = self.origin.as_ref().filter(|_| from > 0);
         let now = self.now();
         let name = format!("Duel of {}", stamp(app, now));
         let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
