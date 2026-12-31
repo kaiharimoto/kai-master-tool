@@ -553,19 +553,19 @@ mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop min
 
 # rust-work/r62-book: where it stands, in ten lines (31 December)
 
-1. **Done, reviewer A's yes**: the referee's patches, 128 (Heavy Swarm's units), the owner's goal in a unit's brief; IMPROVEMENTS 23, 8 and 19, and what 17 leaves out.
-2. **Mended, with reviewer A again**: the way back of 17 and the count of 22 (35d8c651f0, 16d518f0d6): what a review took back is kept no longer, what a swarm puts
-   back waits for the person's Keep, and a question with too much in it is refused at once.
-3. **Kept answers**: the last commit, alone. Words, names, sums and one figure moved in them, no result: `ai-catalogue`, `ai-skills`, `ai-words`, `guide-writer`, `lab-book`,
+1. **Done, reviewer A's yes** (at d0e8ac7123): the referee's patches, 128 (Heavy Swarm's units), the owner's goal in a unit's brief; IMPROVEMENTS 17, 23, 8, 19 and 22.
+2. **After that yes, small**: the sort they asked for in `hand/further.rs`, one word more for a share, and the studio's measures of two answers in a file of their own
+   (`neue-pages/tests/answers/`), since a picture written anew keeps whole pixels.
+3. **Kept answers**: d0e8ac7123, alone. Words, names, sums and one figure moved in them, no result: `ai-catalogue`, `ai-skills`, `ai-words`, `guide-writer`, `lab-book`,
    `lab/played.json`, three conversations of `fixtures/tools`, and 22 pictures of Ai's panel, each looked at beside the old one.
 4. **Why the pictures**: every conversation carries the tools' words, and the made-up ones stood just under 41.5k tokens; two tools now say more, so the panel says ≈42k for ≈41k.
    Whoever adds words to a tool of Ai's moves them too: make them anew once, on the joined tree.
-5. **Checked**: whole parity, 407 lanes and none differing; the 87 wrong ports of `guide-writer` and `goal-count` all caught; clippy; the crates touched.
-6. **Next step**: reviewer A's word on 2, then the lead hears.
+5. **Checked**: whole parity, 407 lanes and none differing; the 87 wrong ports of `guide-writer` and `goal-count` all caught; clippy; the crates touched, the pages whole.
+6. **Next step**: nothing in hand. **Known and left**: what the person wrote by hand in the middle of a run, and Ai wrote over, goes with the run when all of it is taken back.
 7. **After the join**: a night on goals (127) is not read back as 8 asks yet: one line in `Crews`, once both are in.
 8. **Only kai can settle**: nothing found.
 9. **Could hurt the switch**: nothing found in this work. It adds one file a deck, `ai/chapters/<deck>.json`, which the Kotlin app does not know and leaves alone.
-10. **To join**: the commits in their order; the last commit made anew on the joined tree.
+10. **To join**: the commits in their order, d0e8ac7123 left out and made anew on the joined tree.
 
 # rust-work/r62-book: IMPROVEMENTS 17, 23, 8, 22 and 19 in the Rust app (31 December)
 
