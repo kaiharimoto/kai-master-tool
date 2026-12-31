@@ -1,0 +1,42 @@
+diff --git a/docs/rust/start/unnamed.txt b/docs/rust/start/unnamed.txt
+index 1040c3ea63..ad82038b76 100644
+--- a/docs/rust/start/unnamed.txt
++++ b/docs/rust/start/unnamed.txt
+@@ -1538,7 +1538,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt
+   OpponentActions: a step inside its own file, folded into what calls it there
+   onEdit, onLink, onUnlink, onRemove: what its class is made with; Rust hands it where it is used, under another name
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/LiveFaces.kt
+-  LiveFaces: a type of the way Kotlin does it; Rust has another shape for the same
++  LiveFaces: Rust's log names no face on screen; only who reads the log for a slow night would miss it
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/MemoryGuardRunner.kt
+   guardMemory: folded into what calls it, or under a name that says what Rust's does
+   restartForMemory, earlierRestarts: a step inside its own file, folded into what calls it there
+@@ -1562,7 +1562,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/LastClose.kt
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Pictures.kt
+   MAX_PICTURE_SIDE, MAX_FETCH: a number or a word that stands in Rust where it is used
+   encodedPictureSize, encodePng, pictureFonts, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+-  fetchPicture, imageSource: folded into what calls it, or under a name that says what Rust's does
++  fetchPicture, imageSource: a picture dragged in from a browser as a link, which Rust's window is not handed (LATER 15)
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Platform.kt
+   scanSources, canTakePhoto, picksDays, groundShader: a value worked out in Rust where it is used
+   PickedFile: a type of the way Kotlin does it; Rust has another shape for the same
+@@ -1595,7 +1595,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentEditor.kt
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentPage.kt
+   rememberSlideContext, StyleChoice: drawn by Compose; the page lays the same part out where it stands
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/PresentWiring.kt
+-  dismissPresent, wantArt: folded into what calls it, or under a name that says what Rust's does
++  dismissPresent: folded into what calls it, or under a name that says what Rust's does
++  wantArt: Rust asks for no originals as a show or an export begins; until the art library is in, a card drawn large may be its small picture
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/present/Presentations.kt
+   slideStartedAt, transferError, cropping, composingProfile, slideIdState, slidesPicked, editingText, pickingCards, addingModule, viewWidth, viewHeight, moreTools, confirmFromGroups, confirmDelete, saveJob, pendingSeq, mediaRevision: a holder's own state, under another name or worked out when asked
+   mediaDir: a value worked out in Rust where it is used
+@@ -1771,7 +1772,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt
+   webPath, privateToDevice: folded into what calls it, or under a name that says what Rust's does
+   standsNow: neue-pages' sync keeps the same files in `sync/`
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncCenter.kt
+-  activeGuide, checkedVersion, checkedPlace, recoveryFiles, checkedPresent, toldNotEncrypted, manifestsAt: a holder's own state, under another name or worked out when asked
++  activeGuide, checkedVersion, checkedPlace, recoveryFiles, checkedPresent, manifestsAt: a holder's own state, under another name or worked out when asked
++  toldNotEncrypted: `told_address` in neue-pages' sync/centre.rs, once for each address
+   followChanges, keptIfSame: folded into what calls it, or under a name that says what Rust's does
+   newDevice: a step inside its own file, folded into what calls it there
+ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt

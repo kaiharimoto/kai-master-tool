@@ -916,5 +916,8 @@ night's files are then `b46cc7f579`'s and that one check, compared file by file;
 **The words a person reads**, asked by the lead (`docs/harness/NEXT.md`): [critic-a-words.md](critic-a-words.md), all the pages but the few
 it names as left.
 
+31 December, the names: lines 1421 to 1899 of `unnamed.txt` are read whole. Five things Rust does not do, none of them a loss of anything
+stored, and four reasons mended: `critic-a-names/`.
+
 Expected: nothing by name. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
