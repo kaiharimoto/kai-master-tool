@@ -1,6 +1,8 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Sixth version, 31 December, 18:50 UTC.** Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
+**Seventh version, 31 December, 22:00 UTC: not through its tests yet, so nobody builds on this tip.** Still to come: the pages' tests in batches (`ai_shots` falls and is being looked at), and the kept answers of
+rows 50 to 57, alone and last (eight lanes by usability's words; `lab`, `tools/decks`, `tools/meta` by B1469; `scores` by B1534). Everything else has run: lint for four systems, laws, lanes, whole runs.
+Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
