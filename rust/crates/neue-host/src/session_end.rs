@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use neue_core::crash::crash_entry::crash_journal::LastRun;
 
-use crate::log;
+use crate::crash;
+use crate::log::{self, Stamps, Zone};
 
 /// How long after a run's last line its session may have ended: it writes one a minute, and Windows waits some seconds for it.
 const AFTER: i64 = 120_000;
@@ -37,15 +38,17 @@ fn asks(last: i64) -> Vec<String> {
 }
 
 /// Whether `last`, which never said that it closed, was ended so, as `log` answers what it is asked; no where it does not answer.
-fn ended_by(last: &LastRun, log: impl FnOnce(&[String]) -> Option<String>) -> bool {
-    let wrote = last.lines.last().and_then(|line| log::began(line.get(..19)?));
+fn ended_by(last: &LastRun, zone: Zone, log: impl FnOnce(&[String]) -> Option<String>) -> bool {
+    let stamps = Stamps::of(&crash::version_of(&last.lines).unwrap_or_default(), zone);
+    let wrote = last.lines.last().and_then(|line| stamps.moment(line.get(..19)?, log::now()));
     !last.closed && wrote.is_some_and(|at| log(&asks(at)).is_some_and(|said| said.contains("<Event ")))
 }
 
 /// Whether a Windows session ended as `last` did, which never said that it closed. Windows alone is asked, for [`ANSWERS`] at most.
+/// `zone` is the person's.
 #[must_use]
-pub fn ended(last: &LastRun) -> bool {
-    cfg!(windows) && ended_by(last, windows)
+pub fn ended(last: &LastRun, zone: Zone) -> bool {
+    cfg!(windows) && ended_by(last, zone, windows)
 }
 
 fn windows(asks: &[String]) -> Option<String> {
@@ -91,19 +94,29 @@ mod tests {
                 said
             }
         };
-        assert!(ended_by(&run(false, minute), says(Some(EVENT))));
+        assert!(ended_by(&run(false, minute), |_| 0, says(Some(EVENT))));
         let words = asked.borrow().clone();
         assert!(words.starts_with("qe System /q:*[System[") && words.ends_with("/c:1 /f:xml"), "{words}");
         assert!(
             words.contains("@SystemTime>='2026-12-24T23:59:05.000Z' and @SystemTime<='2026-12-25T00:01:10.000Z'"),
             "over midnight as well: {words}"
         );
-        assert!(!ended_by(&run(false, minute), says(Some("\r\n"))), "nothing was written down then: it crashed");
-        assert!(!ended_by(&run(false, minute), says(None)), "not known, which is no reason to hide one");
+        assert!(!ended_by(&run(false, minute), |_| 0, says(Some("\r\n"))), "nothing was written down then: it crashed");
+        assert!(!ended_by(&run(false, minute), |_| 0, says(None)), "not known, which is no reason to hide one");
+        // What is asked is Windows' own time, UTC, whatever the line is stamped in.
+        let kotlins = LastRun {
+            lines: vec!["2026-12-24 17:00:00  started \u{b7} Neue Master Tool 1.3.9".into(), minute.into()],
+            ..run(false, "")
+        };
+        assert!(ended_by(&kotlins, |_| 3_600_000, says(Some(EVENT))));
+        assert!(asked.borrow().contains(">='2026-12-24T22:59:05.000Z'"), "{}", asked.borrow());
+        let ours = LastRun { lines: vec![kotlins.lines[0].replace("1.3.9", "1.90.3"), minute.into()], ..kotlins };
+        assert!(ended_by(&ours, |_| 3_600_000, says(Some(EVENT))));
+        assert!(asked.borrow().contains(">='2026-12-24T23:59:05.000Z'"), "{}", asked.borrow());
         let never = |_: &[String]| -> Option<String> { panic!("not asked") };
-        assert!(!ended_by(&run(true, minute), never), "it closed by itself");
-        assert!(!ended_by(&run(false, "no stamp"), never));
-        assert!(!ended_by(&run(false, "\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}"), never));
+        assert!(!ended_by(&run(true, minute), |_| 0, never), "it closed by itself");
+        assert!(!ended_by(&run(false, "no stamp"), |_| 0, never));
+        assert!(!ended_by(&run(false, "\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}"), |_| 0, never));
     }
 
     #[test]
@@ -137,7 +150,7 @@ mod tests {
         let now = i64::try_from(now).expect("a time");
         // A line a minute: the last one was written a while before.
         let last = |before: i64| run(false, &format!("{}  memory", log::stamp(now - before)));
-        assert!(ended(&last(60_000)), "Windows' log has no shutdown in the last two minutes");
-        assert!(!ended(&last(24 * 3_600_000 * 365 * 20)), "twenty years ago nobody asked for one");
+        assert!(ended(&last(60_000), |_| 0), "Windows' log has no shutdown in the last two minutes");
+        assert!(!ended(&last(24 * 3_600_000 * 365 * 20), |_| 0), "twenty years ago nobody asked for one");
     }
 }

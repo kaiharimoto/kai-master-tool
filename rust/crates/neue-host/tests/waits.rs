@@ -116,7 +116,7 @@ impl Desk {
         seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
         host.set_window(1600, 900, 1.0);
-        let guard = Guard::new(Log::started(Arc::clone(&root), "Neue 1.2.3"), "1.2.3", "Neue 1.2.3 \u{b7} here");
+        let guard = Guard::new(Log::started(Arc::clone(&root), "Neue 1.2.3", |_| 0), "1.2.3", "Neue 1.2.3 \u{b7} here");
         Self { _dir: dir, root, host, guard, gates: Vec::new() }
     }
 

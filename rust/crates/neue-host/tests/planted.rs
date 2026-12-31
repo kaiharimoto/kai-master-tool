@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use neue_host::crash::{self, Caught, CrashScene};
+use neue_host::crash::{self, Caught, CrashScene, Here};
 use neue_host::guard::Guard;
 use neue_host::health::{Health, Memory};
 use neue_host::log::Log;
@@ -44,7 +44,7 @@ fn nothing_sent_holds_a_word_of_the_persons() {
         root.create_dir(folder).expect("a folder");
         root.write(&format!("{folder}/{file}"), format!("{{\"text\":\"{words}\"}}").as_bytes()).expect("planted");
     }
-    let log = Log::started(root.clone(), "Neue (Rust preview) 1.2.3 \u{b7} here");
+    let log = Log::started(root.clone(), "Neue (Rust preview) 1.2.3 \u{b7} here", |_| 0);
     let health = Health::new(log.clone(), "1.2.3", memory);
     let says = log.clone();
     let mut host = Host::new(
@@ -100,7 +100,14 @@ fn nothing_sent_holds_a_word_of_the_persons() {
     let trace = panics::trace(&message, Some(("crates/neue-host/src/lib.rs", 1)));
     crash::leave(&root, "here", &trace);
     let caught = Caught { trace, headline: format!("panic: {message}"), thread: "main".into() };
-    crash::caught(&root, &caught, "1.2.3", "here", &log.session, &log.last_lines(), &CrashScene::default());
+    crash::caught(
+        &root,
+        &caught,
+        Here { version: "1.2.3", system: "here", zone: |_| 0 },
+        &log.session,
+        &log.last_lines(),
+        &CrashScene::default(),
+    );
     health.closed(" \u{b7} not kept: the deck");
 
     let sent = neue_store::diagnostics::files(&root);
