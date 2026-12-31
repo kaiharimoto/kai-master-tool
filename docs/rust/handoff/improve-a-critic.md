@@ -975,7 +975,7 @@ finger let in, and with five wrong fingers that nobody felt.
 
 **23:05 UTC.** YES: hunt/platform `4310d0c524`, `b67470a96e` (no finger let in ends red now). The five wrong fingers stand open.
 
-**23:10 UTC.** YES: hunt/platform `cd204999d2`, and with it the walk of `507b817d86`.
+**23:10 UTC.** YES: hunt/platform `fc6b40626b`; `cd204999d2`, and with it the walk of `507b817d86`.
 
 Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
