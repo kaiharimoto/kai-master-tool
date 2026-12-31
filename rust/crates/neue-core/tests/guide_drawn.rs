@@ -10,7 +10,7 @@ use neue_core::ai::report::book::book_marks::{self, BookMarks, MarkedRun};
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::book_pdf::{self, Print};
 use neue_core::ai::report::book::guide_book::{self, Chart, GuideBook};
-use neue_core::ai::report::book::ink::Op;
+use neue_core::ai::report::book::ink::{self, Op};
 use neue_core::ai::report::book::pen::{BookType, Faces, Pen};
 use neue_core::kotlinx;
 use neue_core::pdf::true_type::TrueType;
@@ -110,4 +110,17 @@ fn a_word_a_hair_longer_than_its_line_stands_whole() {
         book_marks::lines("Monsters", &BookMarks::NONE, (&faces.medium, &faces.medium), size, width, 0.0).len()
     };
     assert_eq!((label(12.0, 52.0), label(14.0, 52.0), label(12.0, 40.0)), (1, 1, 2));
+}
+
+#[test]
+fn a_letter_and_its_accent_written_apart_are_one() {
+    for (apart, one) in [
+        ("cafe\u{301}", "caf\u{e9}"),
+        ("Zoe\u{308}", "Zo\u{eb}"),
+        ("\u{160}ima", "\u{160}ima"),
+        ("q\u{301}", "q\u{301}"),
+        ("\u{301}", "\u{301}"),
+    ] {
+        assert_eq!(ink::normal(apart), one);
+    }
 }
