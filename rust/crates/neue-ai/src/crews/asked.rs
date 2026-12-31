@@ -232,10 +232,10 @@ impl Crews {
     }
 
     /// A tool of `conversation`'s root was refused because its budget is spent, or could not be read ([`Self::before_root_tool`]): said by
-    /// whoever tells the root so.
-    pub fn root_refused(&self, conversation: &str) {
+    /// whoever tells the root so, and `why` stands in what it is told.
+    pub fn root_refused(&self, conversation: &str, why: &str) {
         if let Some(spent) = held(&self.0.spent).get(conversation) {
-            spent.refuse();
+            spent.refuse(why);
         }
     }
 

@@ -2,7 +2,7 @@
 //!
 //! Parity lane: `ai-cli`.
 
-use super::{CLAUDE_PREFIX, CliLaunch, CliWeb, MCP_NAME, event, long, put, str, summarise, truth};
+use super::{CLAUDE_PREFIX, CliLaunch, CliWeb, MCP_NAME, event, long, put, str, summarise, texts, truth};
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{Image, StopReason, Usage};
 use crate::ai::tool_spec::content_or_null;
@@ -176,6 +176,7 @@ pub struct ClaudeStream {
     turnings: usize,
     calls: usize,
     said_back: Vec<String>,
+    answers: Vec<String>,
     /// The plan said no more for now: its own word, never the model's.
     limited: bool,
 }
@@ -224,6 +225,11 @@ impl ClaudeStream {
         &self.said_back
     }
 
+    /// What tools answered it since this was last asked, a text each. They come after the message that called them, before the next begins.
+    pub fn tool_answers(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.answers)
+    }
+
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
     /// first line (`init`) does not say so, nor does a message of its own words (`<synthetic>`): no login, a limit reached.
     #[must_use]
@@ -265,7 +271,14 @@ impl ClaudeStream {
             Some("user") if truth(o.get("isReplay")) == Some(true) => {
                 self.said_back.extend(str(&o, "uuid").map(str::to_string));
             }
-            Some("user") => self.turnings += 1,
+            Some("user") => {
+                self.turnings += 1;
+                let content = o.get("message").and_then(Element::as_object).and_then(|m| m.get("content"));
+                let blocks = if let Some(Element::Array(all)) = content { &all[..] } else { &[] };
+                let results =
+                    blocks.iter().filter_map(Element::as_object).filter(|b| str(b, "type") == Some("tool_result"));
+                self.answers.extend(results.map(|b| texts(b.get("content"))));
+            }
             Some("result") => {
                 self.turnings += 1;
                 self.ended(&o);

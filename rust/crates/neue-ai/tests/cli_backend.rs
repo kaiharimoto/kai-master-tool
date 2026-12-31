@@ -621,18 +621,30 @@ fn it_ends_where_whoever_listens_says() {
     eventually("gone", || !alive(&one.app.read("pid")) && left(&one.app).is_empty());
 }
 
-/// Under a budget that is spent, an app with a loop of its own has one round after the first in which a call was refused: each `Look` here is a
-/// call that is. Several of one round leave it that round; one in a later round ends it, and what it said stays. What it is told of the
-/// rounds is its messages, and from Codex what it says between its calls; one that says nothing at all is ended by the number of them.
+/// One that asks for tools again in the round after the one it was told in is ended, however many calls were refused in that one, and what it said
+/// stays. The app's server has refused them all before a line of the program's is here: they are told apart by its lines alone (B1622).
 #[test]
 fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
-    let claude = r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","name":"Look","input":{}}]}}"#;
+    // One call of a message, and its answer.
+    let claude = [
+        r#"out {"type":"assistant","message":{"model":"made-up-2","content":[{"type":"tool_use","id":"t","name":"mcp__neue__look","input":{}}]}}"#,
+        r#"out {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","is_error":true,"content":"It is spent. Write now."}]}}"#,
+    ];
+    let (claude, twice) = (claude.join("\n"), [claude[0], claude[0], claude[1], claude[1]].join("\n"));
+    let (claude, twice) = (claude.as_str(), twice.as_str());
     let says = |words: &str| {
         format!(
             r#"out {{"type":"stream_event","event":{{"type":"content_block_delta","delta":{{"type":"text_delta","text":"{words}"}}}}}}"#
         )
     };
-    let codex = r#"out {"type":"item.started","item":{"type":"web_search","query":"Look"}}"#;
+    let call = |of: &str| {
+        format!(
+            r#"out {{"type":"item.completed","item":{{"type":"mcp_tool_call","server":"neue","tool":"look",{of}"status":"failed"}}}}"#
+        )
+    };
+    let codex = call(r#""result":{"content":[{"type":"text","text":"It is spent. Write now."}]},"error":null,"#);
+    let (codex, older) = (codex.as_str(), call(""));
+    let other = call(r#""result":{"content":[{"type":"text","text":"Three."}]},"error":null,"#);
     let said =
         |words: &str| format!(r#"out {{"type":"item.completed","item":{{"type":"agent_message","text":"{words}"}}}}"#);
     let thought = r#"out {"type":"item.completed","item":{"type":"reasoning","text":"Hm."}}"#;
@@ -642,28 +654,26 @@ fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
     // What it would say were it not ended.
     let more = said("Went on.");
     let went = [&*more, over];
-    let silent = [vec![codex; 13], went.to_vec()].concat();
-    let ended: [(CliApp, &[&str], &str); 4] = [
+    let ended: [(CliApp, usize, &[&str], &str); 4] = [
         // Three calls of one round, then a round with one more.
-        (
-            CliApp::Claude,
-            &[INIT, ANSWERS, &one, claude, claude, claude, ANSWERS, &two, claude, NOTED, DONE],
-            "One.\n\nTwo.",
-        ),
-        (CliApp::Codex, &[&first, codex, codex, codex, &second, codex, went[0], over], "One.\n\nTwo."),
-        (CliApp::Codex, &[&first, codex, codex, thought, codex, went[0], over], "One."),
-        (CliApp::Codex, &silent, ""),
+        (CliApp::Claude, 4, &[INIT, ANSWERS, &one, twice, claude, ANSWERS, &two, claude, NOTED, DONE], "One.\n\nTwo."),
+        (CliApp::Codex, 4, &[&first, codex, codex, codex, &second, codex, went[0], over], "One.\n\nTwo."),
+        (CliApp::Codex, 3, &[&first, codex, codex, thought, codex, went[0], over], "One."),
+        // Its first round went through.
+        (CliApp::Codex, 2, &[&first, &other, &second, codex, thought, codex, went[0], over], "One.\n\nTwo."),
     ];
     // More of one message than would end an app that says nothing between its calls.
     let many = [&[INIT, ANSWERS][..], &[claude; 13], &[ANSWERS, NOTED, DONE]].concat();
-    let whole: [(CliApp, &[&str], &str); 4] = [
-        (CliApp::Claude, &many, "Noted."),
-        (CliApp::Claude, &[INIT, ANSWERS, claude, claude, claude, ANSWERS, NOTED, DONE], "Noted."),
-        (CliApp::Codex, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
-        (CliApp::Codex, &[codex, codex, codex, codex, codex, &second, over], "Two."),
+    let whole: [(CliApp, usize, &[&str], &str); 5] = [
+        (CliApp::Claude, 13, &many, "Noted."),
+        (CliApp::Claude, 3, &[INIT, ANSWERS, twice, claude, ANSWERS, NOTED, DONE], "Noted."),
+        (CliApp::Codex, 3, &[&first, codex, codex, codex, &second, over], "One.\n\nTwo."),
+        // Another tool's answer in the round after it, and an older one's calls: neither is known to be a refusal.
+        (CliApp::Codex, 1, &[&first, codex, &second, &other, over], "One.\n\nTwo."),
+        (CliApp::Codex, 3, &[&first, &older, &older, &second, &older, over], "One.\n\nTwo."),
     ];
     for (all, ends) in [(&ended[..], true), (&whole[..], false)] {
-        for (which, plan, words) in all {
+        for (which, refused, plan, words) in all {
             for held in [true, false] {
                 // One that is held to nothing would go on to its own end.
                 if ends && !held {
@@ -676,10 +686,8 @@ fn a_budget_that_is_spent_ends_an_apps_own_loop_after_one_round_more() {
                 if held {
                     one.backend.held_to(&spent);
                 }
+                (0..*refused).for_each(|_| spent.refuse("It is spent."));
                 let end = one.backend.turn(&request("x"), None, &mut |event| {
-                    if matches!(event, BackendEvent::ToolSeen { .. }) {
-                        spent.refuse();
-                    }
                     told.push(event);
                     ControlFlow::Continue(())
                 });
@@ -706,14 +714,11 @@ fn a_budget_that_is_spent_is_looked_at_between_an_apps_lines() {
     let over = Instant::now();
     let mut told = Vec::new();
     let _ = one.backend.turn(&request("x"), None, &mut |event| {
-        if event == BackendEvent::TextDelta("One.".into()) {
-            refused.refuse();
-        }
         if event == BackendEvent::TextDelta("Two.".into()) {
             let (refused, stop) = (refused.clone(), stop.clone());
             std::thread::spawn(move || {
                 std::thread::sleep(slowly);
-                refused.refuse();
+                (0..13).for_each(|_| refused.refuse("It is spent."));
                 // Were it not ended by itself, the test would be.
                 std::thread::sleep(Duration::from_secs(5));
                 stop.stop();

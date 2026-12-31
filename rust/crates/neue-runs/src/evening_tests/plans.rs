@@ -455,6 +455,11 @@ impl One {
                 if self.claude {
                     let answer = json!([{ "type": "tool_result", "tool_use_id": c["id"], "content": text }]);
                     out(&json!({ "type": "user", "message": { "role": "user", "content": answer } }));
+                } else {
+                    let result = json!({ "content": [{ "type": "text", "text": text }], "structured_content": null });
+                    out(
+                        &json!({ "type": "item.completed", "item": { "id": "item_1", "type": "mcp_tool_call", "server": "neue", "tool": name, "result": result, "error": null, "status": "completed" } }),
+                    );
                 }
             }
         }

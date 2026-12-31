@@ -70,29 +70,32 @@ pub struct CliBackend {
     spent: Option<Spent>,
 }
 
-/// So many calls refused for a budget that is spent end an answer of Codex's, whose rounds it may not tell apart. Claude Code always says where
-/// a message of its begins.
+/// So many calls refused for a budget that is spent end an answer of Codex's, whose rounds it may not tell apart, and an older one of which does
+/// not say what a tool answered. Claude Code always says both.
 const REFUSALS: usize = 12;
 
 /// When an app with a loop of its own has had its one round after it was told that its budget is spent. Its rounds are not the app's to
-/// count: a call refused in a later round than the first refused one ends it, and several of one message of Claude Code's never do.
+/// count: a call refused in a later round than the first refused one ends it, and several of one message of Claude Code's never do. Both are
+/// read from its own lines, in their order: the app's server has refused a call long before the line that asked for it may be here (B1622).
 #[derive(Default)]
 struct Told {
-    /// The round of the first refused call, and how many had been refused as it ended.
-    first: Option<(usize, usize)>,
+    /// The round of the first refused call.
+    first: Option<usize>,
+    /// A later one was refused.
+    over: bool,
 }
 
 impl Told {
-    /// Whether it is over, with `refused` calls by now, in round `round`, and by their number alone past `most`.
-    fn ends(&mut self, refused: usize, round: usize, most: Option<usize>) -> bool {
-        if refused == 0 {
-            return false;
+    /// What its tools `answered` in round `round`, by a line that is read now.
+    fn heard(&mut self, spent: &Spent, answered: &[String], round: usize) {
+        if answered.iter().any(|answer| spent.says(answer)) {
+            self.over |= round > *self.first.get_or_insert(round);
         }
-        let (first, by) = self.first.get_or_insert((round, refused));
-        if round == *first {
-            *by = refused;
-        }
-        refused > *by || most.is_some_and(|most| refused > most)
+    }
+
+    /// Whether it is over, also by the number of its refused calls alone, past `most`.
+    fn ends(&self, spent: &Spent, most: Option<usize>) -> bool {
+        self.over || most.is_some_and(|most| spent.refused() > most)
     }
 }
 
@@ -212,6 +215,14 @@ impl Stream {
         match self {
             Self::Claude(stream) => stream.line(raw),
             Self::Codex(stream) => stream.line(raw),
+        }
+    }
+
+    /// What tools answered it, by the lines since this was last asked.
+    fn answers(&mut self) -> Vec<String> {
+        match self {
+            Self::Claude(stream) => stream.tool_answers(),
+            Self::Codex(stream) => stream.tool_answers(),
         }
     }
 
@@ -406,7 +417,7 @@ impl CliBackend {
         let most = (self.app == CliApp::Codex).then_some(REFUSALS);
         loop {
             // Told that its budget is spent it had a round to write in, and asks for more: it is ended, and what it said stays.
-            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent.refused(), stream.rounds(), most)) {
+            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent, most)) {
                 spent.end();
                 let whole = kotlin::trim(&words).to_string();
                 let served = String::new();
@@ -442,6 +453,10 @@ impl CliBackend {
                 Next::Line(line) => {
                     let called = stream.calls();
                     let events = stream.line(&line);
+                    let answered = stream.answers();
+                    if let Some(spent) = &self.spent {
+                        past.heard(spent, &answered, stream.rounds());
+                    }
                     let calls = stream.calls() > called;
                     if let Some(left) = sent.line(stream, calls) {
                         if emit(BackendEvent::Taken(left)).is_break() {

@@ -528,7 +528,7 @@ fn claude_said(input: &Value) -> Value {
         out.push(told + if s.begun() { " begun" } else { "" });
     }
     if input["whole"] == true {
-        out.push(format!("said back {}", s.said_back().join(" ")));
+        out.push(format!("said back {} answers {:?}", s.said_back().join(" "), s.tool_answers()));
     }
     let used = or_null(s.used().map(usage));
     out.push(format!(
@@ -589,6 +589,9 @@ pub fn ai_cli(input: &Value) -> Value {
             let lines = words(input, "lines");
             let mut out: Vec<String> = lines.iter().map(|l| many(s.line(l).iter().map(heard))).collect();
             out.push(format!("{} steps {}", or_null(s.finished().as_ref().map(heard)), s.steps()));
+            if input["whole"] == true {
+                out.push(format!("rounds {} answers {:?}", s.rounds(), s.tool_answers()));
+            }
             json!(out)
         }
         "cli-unread" => unread(input),

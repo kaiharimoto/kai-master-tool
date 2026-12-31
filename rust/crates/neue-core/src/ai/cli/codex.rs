@@ -3,7 +3,7 @@
 //! Parity lane: `ai-cli`.
 
 use super::claude::looks_like_auth;
-use super::{CliLaunch, CliWeb, MCP_NAME, event, long, put, str};
+use super::{CliLaunch, CliWeb, MCP_NAME, event, long, put, str, texts};
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{StopReason, Usage};
 use crate::ai::take;
@@ -90,6 +90,7 @@ pub struct CodexStream {
     last_error: Option<String>,
     steps: usize,
     rounds: usize,
+    answers: Vec<String>,
 }
 
 fn failed(message: &str, auth: bool) -> BackendEvent {
@@ -118,6 +119,11 @@ impl CodexStream {
         self.rounds
     }
 
+    /// What tools answered it since this was last asked, a text each, where it says: an older Codex says of a call only that it is over.
+    pub fn tool_answers(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.answers)
+    }
+
     /// `line(raw)`: what a line of its stream says; nothing for one that is no event.
     pub fn line(&mut self, raw: &str) -> Vec<BackendEvent> {
         let mut out = Vec::new();
@@ -130,7 +136,14 @@ impl CodexStream {
                 if let Some(item) = o.get("item").and_then(Element::as_object) {
                     self.steps += usize::from(str(item, "type") != Some("error"));
                     self.rounds += usize::from(matches!(str(item, "type"), Some("agent_message" | "reasoning")));
-                    self.item(item, kind == "item.completed", &mut out);
+                    let done = kind == "item.completed";
+                    if done && str(item, "type") == Some("mcp_tool_call") {
+                        let of = |key| item.get(key).and_then(Element::as_object);
+                        let answered = of("result").map(|result| texts(result.get("content")));
+                        let failed = of("error").and_then(|e| str(e, "message")).map(str::to_string);
+                        self.answers.extend(answered.or(failed));
+                    }
+                    self.item(item, done, &mut out);
                 }
             }
             Some("error") => {

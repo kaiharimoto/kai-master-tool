@@ -2348,7 +2348,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "ended_there", "said where an answer was ended for its budget, which neue-runs plays"),
     ("ai/agent_loop.rs", "refuse", "a swarm's root is held to its budget by it, which neue-runs plays"),
-    ("ai/cli/codex.rs", "rounds", "an answer of Codex's is held to its budget by it, which neue-ai plays"),
+    (
+        "ai/agent_loop.rs",
+        "says",
+        "a program's budget is read from its lines by it, which neue-ai's cli_backend tests ask",
+    ),
     ("ai/crew/crew_carry_on.rs", "SILENT", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waited", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waits", "a night waits for its provider by it, which neue-runs plays"),
