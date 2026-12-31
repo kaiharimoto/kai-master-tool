@@ -48,10 +48,11 @@ const NEXT: &str = "tray:next";
 const OPENS: &str = "tray:open:";
 const SINGLY: &str = "tray:singly";
 const BACK_ALL: &str = "tray:back-all";
+const OLDER: &str = "tray:older";
 /// The conversation that asks opened, by its id.
 const TALK: &str = "tray:talk:";
 
-/// The most answers listed.
+/// So many answers are listed, and as many more each time they are asked for.
 const MOST: usize = 60;
 
 /// What is on show: its deck, and the ids of the questions in it.
@@ -79,6 +80,8 @@ struct Ask {
     singly: bool,
     /// Those of several that they opened, by their ids.
     opened: Vec<String>,
+    /// How many times older answers were asked for.
+    older: usize,
     /// Whether the answers are on show and not the question.
     answered: bool,
 }
@@ -527,17 +530,18 @@ fn nothing_else(kit: &Kit, app: &App) -> Node {
 }
 
 /// Every answer the person gave, the newest first.
-fn answers(kit: &Kit, app: &App) -> Vec<Node> {
+fn answers(kit: &Kit, app: &App, older: usize) -> Vec<Node> {
     let mut all: Vec<(&Of, &Question)> =
         trays(app).iter().flat_map(|of| super::answered(&of.tray).into_iter().map(move |q| (of, q))).collect();
     all.sort_by_key(|(_, q)| std::cmp::Reverse(q.answer().map(|a| a.at)));
     if all.is_empty() {
         return vec![kit.words("You have answered none yet.", false, false)];
     }
-    let more = all.len().saturating_sub(MOST);
-    let mut items: Vec<Node> = all.iter().take(MOST).map(|(of, q)| answered(kit, app, of, q)).collect();
+    let most = MOST * (older + 1);
+    let more = all.len().saturating_sub(most);
+    let mut items: Vec<Node> = all.iter().take(most).map(|(of, q)| answered(kit, app, of, q)).collect();
     if more > 0 {
-        items.push(kit.words(&format!("{more} older."), false, true));
+        items.push(does(kit, &format!("{} older, of {more}", more.min(MOST)), OLDER.into()));
     }
     items
 }
@@ -603,12 +607,26 @@ impl Dialog for Ask {
             let said = format!("The questions of {decks} cannot be read by this version. The file is left as it is.");
             parts.push(kit.words(&said, false, false));
         }
-        parts.extend(if self.answered { answers(kit, app) } else { self.waits(kit, app) });
+        parts.extend(if self.answered { answers(kit, app, self.older) } else { self.waits(kit, app) });
         if !self.answered {
             parts.extend(in_talks(kit, app));
             parts.extend(others(kit, app));
         }
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
+    }
+
+    /// Answered, they go on to the next; and there they stand on *Later*, which decides nothing, with No and Yes after it.
+    fn leads(&self, app: &App) -> Option<String> {
+        if self.answered || self.writing.is_some() {
+            return None;
+        }
+        let (of, all, waits) = self.on_show(app)?;
+        if !waits {
+            let last = waiting(app, self.singly).is_empty();
+            return Some(if last { CLOSE } else { NEXT }.to_string());
+        }
+        let shown = (all.len() > 1).then(|| super::shown(app, of, &all));
+        Some(format!("{LATER}{}", at_all(of, &all, shown.as_ref())))
     }
 
     fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
@@ -661,6 +679,7 @@ impl Dialog for Ask {
                 app.scroll_dialog(false);
             }
             BACK_ALL => self.back_all(app),
+            OLDER => self.older += 1,
             _ if name.starts_with(TALK) => match hands::opens_kept(app, &name[TALK.len()..]) {
                 Ok(()) => {
                     hands::set_open(app, true);
