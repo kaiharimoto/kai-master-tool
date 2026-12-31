@@ -81,11 +81,7 @@ impl Law for DeskLaw {
         }
     }
 
-    fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) {
-        self.0.keep_settings(&self.by_claude(changes));
-    }
-
-    fn keeps(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
+    fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
         self.0.keeps_settings(&self.by_claude(changes))
     }
 }

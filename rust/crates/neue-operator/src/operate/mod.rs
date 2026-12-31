@@ -52,6 +52,8 @@ const PAGES_KEPT_MS: i64 = 10 * 60_000;
 const SHOWN_MS: i64 = 15_000;
 
 const NO_PHONE: &str = "Open the phone preview first with PHONE_OPEN.";
+/// Before what the app said of an action.
+const SAYS: &str = " The app says: ";
 const DISMISS_FIRST: &str = "Dismiss Duel Companion first.";
 
 /// What a call came to; an error is a refusal in words.
@@ -382,6 +384,14 @@ fn late(late: Late) -> String {
 /// goes through here, one that is added later too.
 fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     let done = tools::under_law(host, |host| &mut host.app, law, |host| acted(host, law, name));
+    let done = done.unwrap_or_else(|(why, done)| {
+        // That it ran is no news of it: only what the app said, or why it was not done.
+        let more = match &done {
+            Ok(said) => said.find(SAYS).map_or("", |at| &said[at..]).to_string(),
+            Err(why) => format!(" {why}"),
+        };
+        Err(format!("{why}{more}"))
+    });
     // On the disk before it is said, as desk_set_prefs has it (B567).
     host.keep_changed();
     host.invalidate();
@@ -432,7 +442,7 @@ fn acted(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     } else {
         host.act(action).ok_or("No window is open, so nothing was done.")?;
     }
-    let says = host.app.notes.said().map(|note| format!(" The app says: {}", note.words())).unwrap_or_default();
+    let says = host.app.notes.said().map(|note| format!("{SAYS}{}", note.words())).unwrap_or_default();
     Ok(format!("Ran {}.{says}", action.name()))
 }
 
