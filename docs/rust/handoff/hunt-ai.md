@@ -10,7 +10,7 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 3. **Done, critic A's yes**: B1494 at `913b8d42cf`, a write the app was ended in the middle of; `bbe8940959`, what a run did in a conversation from elsewhere; B1463 at `1cc1b482fa` and `3165b9e48a` (r72a-decks too).
    So has `561cb6c484`, critic A's two SHOULDs on B1494.
 4. **Done, not read yet**: the night on `r710a-sync`'s joined tree, green in fifteen orders, as a patch ([the-night-on-the-joined-tree.patch](the-night-on-the-joined-tree.patch), the last chapter here).
-5. **Next**: the four orders that found the thirty places taken (3, 4, 7, 10) with r67c's mend in.
+5. **Next**: whatever critic A finds in that patch; nothing else is open here.
 6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
 7. **Red here, and known**: `whole_crews_run_as_kotlin_ran_them` (seven places, all 126's files).
 8. **Not run here**: Android, `neue-app`, Kotlin's half of B1448 (not written).
@@ -498,4 +498,5 @@ Played on `6de65a0dca` of `rust-work/r710a-sync`, where 126, 127, 129, 131 and 1
 - **Found, 126's**: once one page was read outside, each thing Ai writes is a question of the app's own and takes one of the thirty places, so Ai's questions are refused for the rest of the night (orders 3, 4, 7 and 10). Told to r67c.
 - **Known**: a question that says "the knight" names no card the app knows, so no no stands beside it.
 - **Played**: orders 0 to 14, both nights, green on that tree. Four mistakes planted in the app there, one for each thing that waited, were each caught.
-- r67c counts Ai's thirty apart since `0bc77630ed`, so with it the night is as strict in those four orders as in the others by itself.
+- **With r67c's `0bc77630ed`**, which counts Ai's thirty apart, orders 0, 3, 4, 7 and 10 were played again: green, and no question of Ai's is refused for want of a place, so nothing is looser for it any more. It clashes with that
+  tree in `tray/writes.rs` alone: the tree's own `KIND` stays, and the import of `tray` by itself goes.
