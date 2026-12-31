@@ -8,8 +8,7 @@ below.
   sends to Settings says a place that is there, `settings_places.rs` (`bd44604966`; its test wants the next commit's words
   too). B1454: a finger pans the row it is on, on Sync's page and the Mapper's (`b1c7da61dc`). LATER 37: *What Neue asks for
   by itself*, in Settings above Version and on a fresh setup's first page, with *Privacy →* (`8654347469`).
-- **Whose yes.** Reviewer B's to all of it on 31 December, 107 as mended and LATER 74 among it. Not yet read by them: the commits
-  that say the host as r712 does, below.
+- **Whose yes.** Reviewer B's to all of it on 31 December, 107 as mended, LATER 74 and the host as r712 says it among it, up to `fcd245b03e`.
 - **107 where it meets r712.** Both had given the Lounge's host their name, each its own way. r712's is kept whole (`83a3cfe08c`,
   `cd176a4f35`): a *new* install has no name, the setup asks for one, and what is stored already stays as it is. So kai is called
   kai as ever and has nothing to type, and **the question of the name falls away**. What it does not do: somebody else whose
@@ -64,7 +63,10 @@ below.
   - *With r68a's palette rows* (`04d84391fb`, `9fe9dbae21`): `run_command` is called inside `acted`, so the law stands round it. If git
     asks, their new lines go into `acted`, not into `run_action`. `whatever_claude_does_is_held_by_what_it_moves` holds a deed as such a row.
   - *Outside it*: other tools of Ai's change a setting on the way and ask no law, `present_edit` one of Present's.
-- **Next.** Reviewer B's word on the commits after `62a302afaf`, critic A's on LATER 77 as built. Nothing else is in hand.
+- **A host's name with a mark in it** (reviewer B): a host who typed an apostrophe or a sign of wonder was not let into their own Lounge.
+  What no name there may have is left out of it now, as the field is left and as they come in (`hosts_name::fitting`).
+- **Next.** Critic A's word on LATER 77 as built. Then LATER 80: the same law round Ai's other tools that change a setting on the way
+  when Claude calls them (`present_edit` one of Present's), in one place with 77's if one can hold both.
 
 # R6.7b, the command-line apps and the app's own MCP server
 
