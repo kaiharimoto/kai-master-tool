@@ -325,7 +325,7 @@ impl View {
         if let Some(wait) = AGAIN.get(*tries) {
             *tries += 1;
             let at = self.now + (*wait).max(after.clamp(0, LONGEST) * 1_000);
-            self.again = Some(self.again.map_or(at, |again| again.min(at)));
+            self.again = self.again.max(Some(at));
             self.app.faces.miss(passcode);
         } else {
             self.app.faces.fail(passcode);
@@ -621,6 +621,13 @@ mod tests {
         }
         view.told(&json!({ "is": "later", "id": 900_000_001, "at": at }));
         assert!(drawn(&mut view, at + 600_000).is_empty(), "and then it stands as it is");
+        // All that wait are asked for at once, so none sooner than it was told: that would cost it one of its times.
+        let mut view = opened(&json!({}));
+        let _ = drawn(&mut view, 1_000);
+        view.told(&json!({ "is": "later", "id": 900_000_001, "after": 41, "at": 1_000 }));
+        view.told(&json!({ "is": "later", "id": 900_000_002, "at": 1_000 }));
+        assert!(drawn(&mut view, 41_999).is_empty());
+        assert_eq!(drawn(&mut view, 42_000), [900_000_001, 900_000_002]);
         // Where the door says for how long, it is not asked before that, nor for ever later whatever it says.
         for (after, waits) in [(41, 41_000), (1, 3_000 + 2_000), (1_000_000, 600_000)] {
             let mut view = opened(&json!({}));
