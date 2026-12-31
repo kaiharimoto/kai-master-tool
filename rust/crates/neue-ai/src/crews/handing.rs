@@ -144,9 +144,7 @@ impl Handing {
         said.extend(notes);
         if !waits.is_empty() {
             let waits = waits.join(", ");
-            said.push(format!(
-                "[No room here for {waits}, ended too: the next agent_wait hands over what there is room for]"
-            ));
+            said.push(format!("[No room here for {waits}, ended too: agent_wait with ids {waits} hands them over]"));
         }
         let more = self.left.iter().filter(|e| e.kind == crew_log::NOTE).count();
         if more > 0 {
