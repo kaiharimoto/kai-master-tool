@@ -4043,6 +4043,54 @@ fn units_at_work_are_cut_at_the_amount() {
     assert_eq!((asked.load(Ordering::SeqCst), held(&bed.desk.told).len()), (before, 1));
 }
 
+/// A pause leaves the units at work to finish: they are counted and cut at the amount all the same, and nothing is said of its going on by
+/// itself. With none at work nothing is said at all.
+#[test]
+fn a_paused_campaigns_units_are_cut_at_the_amount_too() {
+    let (bed, c, _) = stops_at("deck-paused", 500);
+    let (asked, rounds) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (count, goes) = (asked.clone(), rounds.clone());
+    bed.room.mind(move |_, request, stop| {
+        if asker(request) == "planner" {
+            return vec![answers("Nothing.")];
+        }
+        count.fetch_add(1, Ordering::SeqCst);
+        while !goes.load(Ordering::SeqCst) && !stop.wait(Duration::from_millis(2)) {}
+        // Several of the loop's steps to an answer.
+        let _ = stop.wait(Duration::from_millis(50));
+        vec![round(vec![crew_room::call("a", "get_deck", &[])], used(10, 10, Some(1.0)))]
+    });
+    let steps = Arc::new(AtomicUsize::new(0));
+    let seen = steps.clone();
+    // It goes on while units are at work.
+    *held(&bed.desk.pace) = Some(Arc::new(move || {
+        thread::sleep(Duration::from_millis(5));
+        seen.fetch_add(1, Ordering::SeqCst);
+        TICK_MS
+    }));
+    bed.swarms.restore();
+    comes("two at work", || asked.load(Ordering::SeqCst) >= 2);
+    bed.swarms.pause(&c.id).expect("written");
+    rounds.store(true, Ordering::SeqCst);
+    comes("it stopped", || bed.said(&c, day_stop::SAID) > 0);
+    comes("nothing is at work", || bed.swarms.view(&c.id).running().next().is_none());
+    // Two at a dollar an answer: five, and the one the other was at.
+    let known: f64 = bed.swarms.log(&c.id).iter().filter_map(|e| e.dollars).sum();
+    assert!((5.0..=7.0).contains(&known), "{known}");
+    let (before, now) = (asked.load(Ordering::SeqCst), steps.load(Ordering::SeqCst));
+    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+    assert_eq!(asked.load(Ordering::SeqCst), before);
+    assert_eq!(*held(&bed.desk.told), ["Lanterns. Stopped for today at $5."]);
+    let (card, view) = (bed.swarms.feed().campaigns.remove(0), bed.swarms.view(&c.id));
+    assert!(card.spend.ends_with(". Stopped for today at $5"), "{}", card.spend);
+    assert_eq!((view.state, view.queued().count(), view.ended().count()), (PAUSED, 2, 0));
+    // None at work now: another amount that is reached already is nobody's news while it is paused.
+    bed.swarms.stops_at(&c.id, Some(DayStop { cents: 100 })).expect("written");
+    let now = steps.load(Ordering::SeqCst);
+    comes("many more steps", || steps.load(Ordering::SeqCst) > now + 20);
+    assert_eq!((bed.said(&c, day_stop::SAID), held(&bed.desk.told).len()), (1, 1));
+}
+
 /// One whose amount does not read asks nobody, and says so; set anew, or taken off, it goes on. It is written before the campaign is.
 #[test]
 fn an_amount_that_does_not_read_is_never_taken_for_none() {

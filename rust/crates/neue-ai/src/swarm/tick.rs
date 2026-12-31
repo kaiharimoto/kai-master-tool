@@ -115,7 +115,9 @@ impl Swarms {
 
     fn may_step(&self, c: &Campaign) -> bool {
         let prefs = self.0.app.prefs();
-        decisions::may_step(self.view(&c.id).state, prefs.heavy_swarm, prefs.enabled) && !self.day_is_over(c)
+        // What it came to while a call was waited for ends its units now, and not with the next step.
+        decisions::may_step(self.view(&c.id).state, prefs.heavy_swarm, prefs.enabled)
+            && !self.day_ends(c).unwrap_or(true)
     }
 
     /// The free lanes filled. Lanes are the desk's, shared by every campaign on it.

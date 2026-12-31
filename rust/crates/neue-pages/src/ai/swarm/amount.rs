@@ -109,11 +109,14 @@ struct Changes {
     campaign: String,
     name: String,
     amount: Amount,
+    /// What is kept does not read: nothing is asked for the campaign until it is set again.
+    unread: bool,
 }
 
-/// Opened from Settings, on the campaign `id` called `name`, which stops at `stop` now.
-pub fn open(app: &mut App, id: &str, name: &str, stop: Option<DayStop>) {
-    app.open_dialog(Changes { campaign: id.to_string(), name: name.to_string(), amount: Amount::of(stop) });
+/// Opened from Settings, on the campaign `id` called `name`, which stops at `stop` now, or whose amount does not read.
+pub fn open(app: &mut App, id: &str, name: &str, stop: Result<Option<DayStop>, &str>) {
+    let (unread, amount) = (stop.is_err(), Amount::of(stop.unwrap_or_default()));
+    app.open_dialog(Changes { campaign: id.to_string(), name: name.to_string(), amount, unread });
 }
 
 impl Dialog for Changes {
@@ -122,7 +125,8 @@ impl Dialog for Changes {
     }
 
     fn describes(&self, _: &App) -> Option<String> {
-        Some("Off, its spending only warns past your line.".to_string())
+        let off = "Off, its spending only warns past your line.";
+        Some(if self.unread { format!("{} {off}", day_stop::UNREADABLE) } else { off.to_string() })
     }
 
     fn body(&self, kit: &Kit, _: &App, _: i32) -> Option<Node> {

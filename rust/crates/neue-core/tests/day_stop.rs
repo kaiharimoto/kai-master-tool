@@ -41,13 +41,17 @@ fn its_words_say_the_amount_and_whether_it_was_reached() {
         (DayStop { cents: 5 }.amount(), DayStop { cents: 2_000 }.amount()),
         ("$0.05".to_string(), "$20".to_string())
     );
-    assert_eq!(DayStop { cents: 2_000 }.words(false), "Stops for the day at $20");
-    let words = DayStop { cents: 125_050 }.words(true);
+    assert_eq!(DayStop { cents: 2_000 }.words(false, false), "Stops for the day at $20");
+    let words = DayStop { cents: 125_050 }.words(true, false);
+    let paused = DayStop { cents: 125_050 }.words(true, true);
+    assert_eq!(paused, "Stopped for today at $1,250.50");
     assert_eq!(words, "Stopped for today at $1,250.50: it goes on by itself tomorrow");
     let day = |at: i64| at / 10;
     let line = |at| campaign_log::entry(1, at, day_stop::SAID, &words);
     let said = |log: &[_], words: &str, now: i64| day_stop::is_said(log, words, &|at| day(at) == day(now));
     assert!(said(&[line(12)], &words, 19) && !said(&[line(12)], &words, 20), "once a day");
+    assert!(said(&[line(12)], &format!("{paused}."), 19), "and not again for being paused");
+    assert!(!said(&[line(12)], "Stopped for today at $1,250", 19));
     assert!(!said(&[line(12)], "another amount", 19) && !said(&[], &words, 19));
 }
 

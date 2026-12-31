@@ -581,7 +581,14 @@ impl Swarms {
                             break;
                         }
                         let may = decisions::may_step(state, prefs.heavy_swarm, prefs.enabled);
-                        if may { self.tick(scope, &c, stop).map(|()| true) } else { Ok(false) }
+                        if may {
+                            self.tick(scope, &c, stop).map(|()| true)
+                        } else if self.has_units(&c) {
+                            // Paused, its units go on to their ends: they spend, and are cut at its amount all the same.
+                            self.day_ends(&c).map(|_| false).map_err(Cut::Failed)
+                        } else {
+                            Ok(false)
+                        }
                     }
                     Err(why) => Err(Cut::Failed(why)),
                 };

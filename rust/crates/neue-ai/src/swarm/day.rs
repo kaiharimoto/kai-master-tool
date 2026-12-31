@@ -1,12 +1,13 @@
 //! A campaign that stops for the day at an amount the person set ([`day_stop`], IMPROVEMENTS 122). At it nobody is asked: no unit, not the
 //! advisor, not the planner; what is at work is cut and queued again with its draft. The next day it goes on by itself.
 //!
-//! What the units at work have spent so far counts, not only what ended: six of them work for an hour. They are looked at once a step, and
-//! the calls under way as it is reached are paid for, so it goes past the amount by those.
+//! What the units at work have spent so far counts, not only what ended: six of them work for an hour. They are looked at once a step, while
+//! it is paused too, since a pause leaves them to finish, and between the calls a step waits for. The calls under way as it is reached are
+//! paid for, so it goes past the amount by those, and by what the units spend while a step waits for the planner or the advisor.
 
 use neue_core::ai::chat::Usage;
 use neue_core::ai::providers::prices;
-use neue_core::ai::swarm::campaign::Campaign;
+use neue_core::ai::swarm::campaign::{Campaign, PAUSED};
 use neue_core::ai::swarm::campaign_log::CampaignEntry;
 use neue_core::ai::swarm::day_stop::{self, DayStop};
 use neue_core::ai::usage::spend;
@@ -50,11 +51,20 @@ impl Swarms {
         Ok(())
     }
 
-    /// What is known to be spent today: what its log has, and with `at_work` what its units at work have come to so far.
-    fn spent_today(&self, c: &Campaign, at_work: bool) -> f64 {
+    fn is_paused(&self, c: &Campaign) -> bool {
+        self.view(&c.id).state == PAUSED
+    }
+
+    /// Whether a unit of `c` is at work.
+    pub(super) fn has_units(&self, c: &Campaign) -> bool {
+        held(&self.0.units).values().any(|u| u.campaign == c.id)
+    }
+
+    /// What is known to be spent today: what its log has, and what its units at work have come to so far.
+    fn spent_today(&self, c: &Campaign) -> f64 {
         let day = self.0.home.local(self.now()).day;
         let logged = self.view(&c.id).spent.get(&day).copied().unwrap_or(0.0);
-        let units: Vec<_> = held(&self.0.units).values().filter(|u| at_work && u.campaign == c.id).cloned().collect();
+        let units: Vec<_> = held(&self.0.units).values().filter(|u| u.campaign == c.id).cloned().collect();
         let known = self.connections();
         let so_far = units.iter().filter_map(|u| {
             let writer = u.draft().writer;
@@ -66,11 +76,11 @@ impl Swarms {
         logged + so_far.sum::<f64>()
     }
 
-    /// Whether nobody is asked for `c` any more today, by what its log has. One whose amount does not read asks nobody either.
+    /// Whether nobody is asked for `c` any more today, its units at work counted. One whose amount does not read asks nobody either.
     pub(super) fn day_is_over(&self, c: &Campaign) -> bool {
         match self.day_stop(&c.id) {
             Ok(None) => false,
-            Ok(Some(stop)) => stop.is_reached(self.spent_today(c, false)),
+            Ok(Some(stop)) => stop.is_reached(self.spent_today(c)),
             Err(_) => true,
         }
     }
@@ -83,7 +93,9 @@ impl Swarms {
     /// That it stopped is in no log. Its units are cut all the same.
     pub(super) fn day_ends(&self, c: &Campaign) -> Result<bool, String> {
         let words = match self.day_stop(&c.id) {
-            Ok(Some(stop)) if stop.is_reached(self.spent_today(c, true)) => format!("{}.", stop.words(true)),
+            Ok(Some(stop)) if stop.is_reached(self.spent_today(c)) => {
+                format!("{}.", stop.words(true, self.is_paused(c)))
+            }
             Ok(_) => return Ok(false),
             Err(why) => why,
         };
@@ -107,7 +119,7 @@ impl Swarms {
     pub(super) fn day_words(&self, c: &Campaign, spent: String) -> String {
         match self.day_stop(&c.id) {
             Ok(None) => spent,
-            Ok(Some(stop)) => format!("{spent}. {}", stop.words(self.day_is_over(c))),
+            Ok(Some(stop)) => format!("{spent}. {}", stop.words(self.day_is_over(c), self.is_paused(c))),
             Err(why) => format!("{spent}. {why}"),
         }
     }
