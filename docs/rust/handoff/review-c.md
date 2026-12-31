@@ -454,3 +454,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     Known already: a picture dragged from a web browser (LATER 15). `tests/unnamed_816_1010.patch` puts right the six reasons that hid them,
     on the line at `471f0e3d5`. The Lounge's and the operator's servers, the study's browser and a take's encoder were read by their
     declarations and comments alone; other readers have been through them line by line.
+26. B1549, `review/a-tests` `af6d49eaf`: yes. `neue-store`'s whole tests, and rows of my own: any unknown key stays in its place, in a part too; what does
+    not read is refused as before, and so is an unknown key in the settings, the webs and Prep. The row is wider than August's: v1.1.0 (`82cb0c662`)
+    kept `cardGutter`, `theme` and `lastDeckId`. A restore still refuses such a row, with words that are not so there (B1566). 1.3.9 by reading.
+27. B1507's mend in `r713` (`a7b353f1e`): yes by reading, not run.
