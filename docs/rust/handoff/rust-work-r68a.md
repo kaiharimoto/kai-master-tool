@@ -727,3 +727,7 @@ Seen red without the change: 55 and 71; 70's words are new.
 `whole_crews_run_as_kotlin_ran_them`, in the same seven places as on 30ddab1497 itself: it leaves 126's files out by name, and 126 is not under it. With critic
 A since then. **For the joining**: improve/a's `journal_law.rs` (75259d35d5) wants a line for `again` in `crash_again.rs` and in neue-host's `crash.rs`, and for `of` and
 `crashes` in `operator_digest.rs`: crashes alone, never the guard's word.
+
+**07:00 UTC**: critic A's yes to 55 (b646293dfb), 70 (31907f4d39) and 71 (5122ea2884). Its two suggestions are done: a run that waits for the person after a restart
+says so, in one quiet note and to Claude, in place of "taken up again" (the commit before this one, read by nobody yet); and 70's test was seen red with its words taken
+out. In hand: nothing.
