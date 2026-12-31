@@ -753,7 +753,7 @@ pub fn began(app: &mut App, began: &Began) {
             let webs = app.library.as_ref().and_then(|library| prefs::webs(library).ok());
             let on_format = webs.map_or(0, |webs| held.iter().filter(|deck| webs.value.holds(&deck.entry.id)).count());
             let decks = decks_here(held.len(), on_format);
-            app.notes.beside(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN).staying());
+            app.notes.beside(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
             // One note takes the place of another, so this one says again where the copy is.
             begin(app, None, move |work| {
                 let unread = start::unread(&work.root);
@@ -776,6 +776,7 @@ pub fn began(app: &mut App, began: &Began) {
         ),
         Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
     };
+    // Said this once: a note that passes, or what else the start says, does not take its place (B1525).
     app.notes.beside(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN).staying());
 }
 
@@ -1081,7 +1082,7 @@ pub fn follow(app: &mut App) -> bool {
             }
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
-            Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN).staying()),
+            Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
             // Not before: of a file that turns out damaged nothing is put back, and what was refused is owed still.
             Told::PutsBack => world::lets_go_of_refused(app),
