@@ -80,7 +80,8 @@ pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
     );
     let name = format!("{WHY}{at}");
     let why = parts::written(sheet.page.writing.as_ref(), &name, &plan.note);
-    let why = parts::notes(kit, sheet.app, &name, why, WHY_SAYS);
+    let of = if at == 0 { "Why, going first" } else { "Why, going second" };
+    let why = parts::called(parts::notes(kit, sheet.app, &name, why, WHY_SAYS), of);
     parts.push(why.outside(vec![Modifier::Padding(0, 0, 0, down)]));
     Node::column(0, Bias::START, parts)
 }

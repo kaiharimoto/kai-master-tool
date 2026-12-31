@@ -376,7 +376,10 @@ impl Reader {
             "chapter" => {
                 let at = book.chapters.iter().position(|c| c.id == what);
                 Some((
-                    at.map_or_else(|| capital(what), |i| format!("Chapter {}: {}", i + 1, book.chapters[i].title)),
+                    at.map_or_else(
+                        || if what == SOURCES { "Sources" } else { "Glossary" }.to_string(),
+                        |i| format!("Chapter {}: {}", i + 1, book.chapters[i].title),
+                    ),
                     None,
                 ))
             }
@@ -417,11 +420,6 @@ impl Reader {
             .or_else(|| id.strip_prefix("glossary/").map(|term| format!("{}, in the glossary", term.replace('-', " "))))
             .unwrap_or_else(|| "what it names".to_string())
     }
-}
-
-fn capital(words: &str) -> String {
-    let mut chars = words.chars();
-    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
 /// A line's own words without the marks a writer puts round them.

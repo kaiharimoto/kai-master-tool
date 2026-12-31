@@ -160,7 +160,14 @@ impl Sheet<'_> {
         let caret = (self.ai.writing == Some(Writing::Setup(line))).then(|| field.caret());
         let drawn = self.kit.field_typed(field.text(), label, placeholder, caret, None);
         let name = line.name();
-        drawn.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(&name))]).named(name)
+        // One with no words over it is not called by its example.
+        let called = match line {
+            Line::Name => Some("Your assistant's name".to_string()),
+            Line::Address => Some("Its address".to_string()),
+            _ => None,
+        };
+        let press = Press { label: called.filter(|_| label.is_none()), ..Press::field(&name) };
+        drawn.outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)]).named(name)
     }
 
     /// `SecretField`: the key as dots, unless it is asked to be shown while it is typed. What reads the window has the dots.
