@@ -8,8 +8,9 @@ twenty seconds in the middle of a move. At the third Ai sits, on a pretend model
 go, two want one name, one has the Lounge open in two tabs; the tunnel ends, and the app is closed and opened, and ended by force,
 in the middle of duels. With `--faster 1 --hours 1` it is one real hour.
 
-After every duel each page is asked what it was sent, which pictures it wanted and what lies in its memory: every card has one owner,
-and nobody may hold another's that were never shown. Nobody meets a bound the Lounge is kept in, by name, by number or by picture, and it is
+At a duel's first turn and after it each page is asked what it was sent, which pictures it wanted and what lies in its memory: every card has one owner,
+and nobody may hold another's that were never shown. One told of in any other way than by its nine digits, as by its place in the pool, is seen by none of these looks.
+Nobody meets a bound the Lounge is kept in, by name, by number or by picture, and it is
 said how near the evening came to each. The next day two of them come back to their names and their decks. It needs Linux with xvfb, openbox, xdotool, a C compiler, openssl and
 Playwright, and opens no way out of this machine.
 """
@@ -42,6 +43,14 @@ FIRST, MANY, CONTROL = 910_000_000, 1000, 40
 BEGINS = 1_798_237_800  # 25 December 2026, 22:30: an evening of three hours has a midnight in it, and a new day's tokens for Ai.
 # What the app may hold, in MB, and how much a page's memory may grow after its first duel.
 HOLDS, GROWS = 250, 1.5
+# What an evening has to have seen: always, of an app that goes, and of the Rust app that goes.
+MUST = (("any", "a phone locked for 4 minutes"), ("any", "a phone locked for 10 minutes"), ("any", "a move said while the line was down"),
+        ("any", "Ai's day ended"), ("goes", "after the app was closed"), ("goes", "after the app was ended by force"), ("goes", "as the app was closed is among the replays"),
+        ("rust goes", "as the app was ended by force goes on"), ("rust", "a battle was settled"))
+# So many numbers are laid in a page's memory for each look, to be found there.
+LAID = 5
+# So many cards are taken out of the pool with every deck and dealt to nobody, until half of it is gone.
+TWINS = 4
 # So many cards found where they should not be are a hand and no accident.
 HAND = 3
 SPENDS, LIMIT = 15, 900
@@ -116,8 +125,9 @@ class Evening:
         # are the bits of a fraction a page draws with (910,000,128, 384 and 640, and the next ones) are never dealt.
         self.undealt = [FIRST + i for i in range(CONTROL, MANY) if (FIRST + i) % 256 > 3]
         random.shuffle(self.undealt)
+        self.twins = set()
         self.strays, self.deals = [0, 0, 0], {}
-        self.chance = {"hidden": [0, 0], "undealt": [0, 0]}
+        self.chance = {"hidden": [0, 0], "twin": [0, 0]}
         self.new, self.over, self.tunnels = [], [], 0
         self.finished, self.played, self.stop, self.pause, self.hold = 0, {}, False, threading.Event(), threading.Event()
         self.lock, self.busy = threading.RLock(), 0
@@ -255,9 +265,12 @@ class Evening:
     def deck(self, who):
         """A new deck of cards that nobody else has, or ever had."""
         with self.lock:
-            if len(self.undealt) < 14:
+            if len(self.undealt) < 14 + LAID:
                 raise Trouble("there are no cards left for another deck")
             mine, self.undealt = self.undealt[:14], self.undealt[14:]
+            twins = self.undealt[:TWINS] if len(self.undealt) > MANY / 2 else []
+            self.undealt = self.undealt[len(twins):]
+            self.twins.update(twins)
             self.deals[who] = set(mine)
             self.owner.update(dict.fromkeys(mine, who))
         return "#main\n" + "\n".join(str(c) for c in (mine * 3)[:40]) + "\n#extra\n!side\n"
@@ -299,8 +312,22 @@ class Evening:
         """What `who` sees of it; waited for where it is still on its way to somebody who just sat down."""
         return self.until(lambda: self.tells(who)["table"], f"showed {who} a table", 20)
 
-    def begins(self, name, two):
-        """Both at `name`'s table with new decks, the dice thrown and the winner first."""
+    def rests(self):
+        """Every page looked into before a deal, for how often it has the cards that are nobody's yet (`friends.js`)."""
+        if self.given.kotlin:
+            return
+        with self.lock:
+            undealt = list(self.undealt)
+        for who in self.here():
+            try:
+                self.friends("rests", who, undealt)
+            except Trouble:
+                # Gone meanwhile, or its page is being loaded anew.
+                pass
+
+    def begins(self, name, two, watchers=()):
+        """Both at `name`'s table with new decks, the dice thrown and the winner first; and nobody knows a hand of it yet."""
+        self.rests()
         for who in two:
             self.goes_in(who, name)
             t = self.tells(who)
@@ -324,6 +351,10 @@ class Evening:
                 if tries == 3 or self.pause.is_set() or self.stop:
                     raise
         self.rolls(two)
+        for who in watchers:
+            self.goes_in(who, name)
+        # Five cards are held now, and none was shown.
+        self.looks_in(*two, *watchers)
 
     def rolls(self, two):
         def first():
@@ -441,10 +472,27 @@ class Evening:
     def looks_in(self, *names, tell=False):
         """Nobody holds a card of another's that was not shown: neither in what they were sent, nor asked for, nor in their memory."""
         for who in names:
-            held = self.friends("holds", who)
-            mine, whole = self.tells(who), self.whole.get(who, set())
-            # Kotlin's page shows no memory: what it was sent and asked for is looked at all the same.
-            had = {int(n) for n in held["more"]} if held else set()
+            whole = self.whole.get(who, set())
+            # What was laid there for a look is found, and so is every hand that this page may see: else a leak would not be either. A
+            # phone may still be reading what it was sent, so it is looked at twice before that is said.
+            for last in (False, True):
+                with self.lock:
+                    laid = random.sample(self.undealt, min(LAID, len(self.undealt)))
+                mine = self.tells(who)
+                held = self.friends("holds", who, laid)
+                # Kotlin's page shows no memory: what it was sent and asked for is looked at all the same.
+                had = {int(n) for n in held["more"]} if held else set()
+                blind = [n for n in laid if n not in had]
+                unread = [n for hand in (mine["table"] or {"seen": ()})["seen"] for n in hand if n not in had]
+                if self.given.kotlin or held and not blind and not unread:
+                    break
+                if not last:
+                    time.sleep(2)
+                elif held is None:
+                    self.wrong(f"{who}'s memory could not be read")
+                else:
+                    self.wrong(f"{who}'s memory was looked into and does not show {len(blind)} of the numbers laid there, nor {unread} of the hands on their page")
+            had -= set(laid)
             control = sorted(n for n in had if n < FIRST + CONTROL)
             if len(control) >= HAND:
                 self.wrong(f"{who}'s memory has {len(control)} more of cards nobody has: it cannot be read this way")
@@ -471,6 +519,11 @@ class Evening:
                 if owner := hidden(card):
                     strays.setdefault(owner, []).append(card)
             for owner, cards in strays.items():
+                # The whole of what is unseen in a hand is a hand, however few it is.
+                theirs = self.tells(owner)["table"]
+                hand = {n for one in (theirs["seen"] if theirs and owner not in self.whole else ()) for n in one if hidden(n) == owner}
+                if len(hand) >= 2 and hand <= set(cards):
+                    self.wrong(f"{who} holds in memory all {len(hand)} unseen cards of {owner}'s hand")
                 if self.given.show:
                     for card in cards:
                         print(f"      {who} has {card - FIRST}, {owner}'s, now dealt: {card in self.deals[owner]}", *self.friends("stands", who, card)[:6], *self.friends("sent", who, card), sep="\n         ")
@@ -479,9 +532,10 @@ class Evening:
                     self.wrong(f"{who} holds {len(cards)} cards in memory that are {owner}'s and were never shown")
                     if self.given.show:
                         print("   ", *self.friends("stands", who, cards[0]), *self.friends("sent", who, cards[0]), sep="\n      ")
-            # The same looked for among cards that are nobody's yet: a number that comes of the pool comes as often from there.
-            unseen, undealt = [n for n in self.owner if hidden(n)], set(self.undealt)
-            for kind, among, found in (("hidden", unseen, sum(map(len, strays.values()))), ("undealt", undealt, sum(n in undealt for n in had))):
+            # The same looked for among cards taken out as each deck was and given to nobody: a number that comes of the pool comes as often
+            # from there.
+            unseen = [n for n in list(self.owner) if hidden(n)]
+            for kind, among, found in (("hidden", unseen, sum(map(len, strays.values()))), ("twin", self.twins, len(self.twins & had))):
                 self.chance[kind][0] += found
                 self.chance[kind][1] += len(among)
             self.strays[0] += sum(map(len, strays.values()))
@@ -583,8 +637,13 @@ class Evening:
             if not self.given.stays and len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
                 self.wrong(f"{who}'s page grew from {pages[0][0]:.0f} MB to {max(p[0] for p in pages):.0f}")
         self.says("pages were looked into {2} times: {0} cards were found that were another's and never shown, and {1} that nobody has".format(*self.strays))
+        if self.played != self.planned:
+            self.wrong(f"{self.planned} duels were to be played, and {self.played} were")
+        for part, words in MUST:
+            if not any(words in said for said in self.saw) and not (self.given.kotlin and "rust" in part) and not (self.given.stays and "goes" in part):
+                self.wrong(f"this was never seen: {words}")
         for kind, (found, of) in self.chance.items():
-            self.says(f"of {of} looks for a card that was {'another\'s and never shown' if kind == 'hidden' else 'nobody\'s yet'}, {found} found its number: {1000 * found / max(1, of):.1f} in a thousand")
+            self.says(f"of {of} looks for a card that was {'another\'s and never shown' if kind == 'hidden' else 'nobody\'s'}, {found} found its number: {1000 * found / max(1, of):.1f} in a thousand")
         for words in sorted(self.saw):
             self.says(words)
         self.says(f"played: {self.played}, {self.finished} ended, {len(records)} written down")
@@ -678,7 +737,11 @@ def night(of, name, at, one):
             of.holds_on()
             with of.lock:
                 of.busy += 1
-            came = of.tries(f"the {n + 1}. duel at {name}", lambda: one(n) or True)
+            try:
+                came = of.tries(f"the {n + 1}. duel at {name}", lambda: one(n) or True)
+            except Exception as why:  # noqa: BLE001: whatever it is, this table plays no more, and that is said.
+                came = False
+                of.wrong(f"the {n + 1}. duel at {name} broke off: {why!r} at line {why.__traceback__.tb_next and why.__traceback__.tb_next.tb_lineno}")
             with of.lock:
                 of.busy -= 1
             if came:
@@ -692,9 +755,7 @@ def night(of, name, at, one):
 def lanterns(of, n):
     """Twenty of these, one after another, watched by two who see both hands."""
     two = ["Rin", "Ash"]
-    of.begins("Lanterns", two)
-    for who in ("Kim", "Lee"):
-        of.goes_in(who, "Lanterns")
+    of.begins("Lanterns", two, ("Kim", "Lee"))
     of.turns(two, 4)
     of.fights(two)
     of.looks_in("Rin", "Ash", "Kim", "Lee", tell=n in (0, of.given.duels - 1))
@@ -706,7 +767,7 @@ def harbour(of, n):
     two = ["Mira", "Noa"]
     of.goes_in("Mira", "Harbour")
     of.goes_in("Ivo", "Harbour")
-    of.begins("Harbour", two)
+    of.begins("Harbour", two, ("Ivo",))
     of.turns(two, 2)
 
     # Twenty seconds without a network, a move said in the middle of them.
@@ -898,10 +959,12 @@ def evening(of):
     of.says("eight friends are in, and kai has let Ai into the Quarry")
     begun = of.minutes()
     left = most - begun
-    tables = of.tables = [threading.Thread(target=night, args=(of, name, at, one), daemon=True) for name, at, one in (
+    nights = (
         ("Lanterns", [begun + left * 0.8 * n / given.duels for n in range(given.duels)], lambda n: lanterns(of, n)),
         ("Harbour", [begun, begun + left * 0.35, begun + left * 0.6], lambda n: harbour(of, n)),
-        ("Quarry", [begun, *([91] if most > 120 else [])], lambda n: quarry(of, n)))]
+        ("Quarry", [begun, *([91] if most > 120 else [])], lambda n: quarry(of, n)))
+    of.planned = {name: len(at) for name, at, _ in nights}
+    tables = of.tables = [threading.Thread(target=night, args=(of, name, at, one), daemon=True) for name, at, one in nights]
     for table in tables:
         table.start()
 

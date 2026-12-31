@@ -38,20 +38,28 @@ const hurries = faster => {
   window.wakes = () => { window.asleep = false; for (const does of slept.splice(0)) does(); document.dispatchEvent(new Event('visibilitychange')); };
 };
 
-// How often each made-up card's number stands in the page's memory: as the machine keeps a number, and as a message writes one.
-const looks = ([first, many]) => {
-  const heap = window.Module && window.Module.HEAPU8;
-  if (!heap) return null;
-  const found = new Array(many).fill(0), words = new Int32Array(heap.buffer, 0, heap.length >> 2);
-  for (const n of words) { const i = n - first; if (i >= 0 && i < many) found[i]++; }
+// Where each made-up card's number stands in the page's memory, as the machine keeps a number and as a message writes one, and at how
+// many places it did not stand at rest. Counted alone it would not do: what the pool left lying as it was read goes with time, and a
+// card that came once more would be lost among it. `rests` are the cards whose places now are those at rest, all of them for null;
+// `lays` are numbers written once into the memory for as long as this look takes, as a hand that leaked would lie there.
+const looks = ([first, many, rests, lays]) => {
+  if (!(window.Module && window.Module.HEAPU8)) return null;
+  const room = 4 * (lays.length + 1), laid = lays.length ? window.Module._room(room) : 0, heap = window.Module.HEAPU8;
+  const words = new Int32Array(heap.buffer, 0, heap.length >> 2), at = Array.from({ length: many }, () => []);
+  if (laid) words.set(lays, (laid + 3) >> 2);
+  for (let k = 0; k < words.length; k++) { const i = words[k] - first; if (i >= 0 && i < many) at[i].push(4 * k); }
   const head = String(first).slice(0, -String(many - 1).length), [a, b, c] = [...head].map(d => d.charCodeAt(0));
   const long = String(first).length;
-  for (let at = 0; at < heap.length - long; at++) {
-    if (heap[at] !== a || heap[at + 1] !== b || heap[at + 2] !== c) continue;
-    let n = 0, k = 0;
-    for (; k < long; k++) { const d = heap[at + k] - 48; if (d < 0 || d > 9) break; n = n * 10 + d; }
-    if (k === long && n >= first && n < first + many) found[n - first]++;
+  for (let k = 0; k < heap.length - long; k++) {
+    if (heap[k] !== a || heap[k + 1] !== b || heap[k + 2] !== c) continue;
+    let n = 0, d = 0;
+    for (; d < long; d++) { const digit = heap[k + d] - 48; if (digit < 0 || digit > 9) break; n = n * 10 + digit; }
+    if (d === long && n >= first && n < first + many) at[n - first].push(k);
   }
+  if (laid) heap.fill(0, laid, laid + room);
+  const rest = window.atRest = window.atRest || at.map(() => new Set());
+  const found = at.map((places, i) => places.filter(k => !rest[i].has(k)).length);
+  for (const i of rests === null ? at.keys() : rests.map(n => n - first)) rest[i] = new Set(at[i]);
   return { found, long: heap.length, script: performance.memory ? performance.memory.usedJSHeapSize : 0 };
 };
 
@@ -115,13 +123,15 @@ class Friend {
   // Told who they are, or why not.
   async settles() {
     await this.until(() => this.says.welcome || this.refused.length || this.away, 'was answered');
-    // Looked at three times, a moment apart: what is still being read then belongs to the pool as well.
-    for (let n = 0; this.says.welcome && !this.based && n < 3; n++) {
-      if (n) await wait(500);
-      const has = await this.looks();
-      if (has) this.base = has.found.map((found, i) => Math.max(found, (this.base || [])[i] || 0));
-    }
-    if (this.says.welcome) this.based = true;
+    if (this.says.welcome) await this.reads();
+  }
+
+  // The pool is read, and what is in the memory now is what every page has of a card. Of those this page was told of before, all
+  // that it has may be more than that.
+  async reads() {
+    await wait(500);
+    const known = new Set(this.told), every = Array.from({ length: MANY }, (_, i) => first + i);
+    this.based = !!(await this.looks(every.filter(n => !known.has(n))));
   }
 
   async opens() {
@@ -341,10 +351,7 @@ class Friend {
       if (!this.says.welcome) await this.page.keyboard.press('Enter');
     }
     await this.until(() => this.says.welcome, 'was let in again');
-    // Another page laid its cards out otherwise. Those it may have been told of since are counted as in the first one.
-    await wait(300);
-    const has = await this.looks(), before = this.base;
-    if (has) this.base = has.found.map((n, i) => (before && this.told.has(first + i) ? before[i] : n));
+    await this.reads();
   }
 
   // The passcode given in the page that asks for it, which was never left.
@@ -357,6 +364,7 @@ class Friend {
     for (let i = 0; i < 20; i++) await this.page.keyboard.press('Backspace');
     this.refused = [];
     await this.names(nick);
+    await this.settles();
   }
 
   away_() { return !!this.gone; }
@@ -375,14 +383,17 @@ class Friend {
     return found;
   }
 
-  async looks() { return this.page.evaluate(looks, [first, MANY]); }
+  async looks(rests, lays = []) { return this.page.evaluate(looks, [first, MANY, rests, lays]); }
 
-  // What came into its memory since it had the pool: the cards by how many more there are of each.
-  async holds() {
-    const now = await this.looks();
+  // Before a deal: where the page has the cards that are nobody's yet.
+  async rests(undealt) { if (this.based) await this.looks(undealt); }
+
+  // What came into its memory since: the cards by at how many places more.
+  async holds(lays) {
+    const now = await this.looks([], lays);
     if (!now) return null;
     const more = {};
-    if (this.base) now.found.forEach((n, i) => { if (n > this.base[i]) more[first + i] = n - this.base[i]; });
+    if (this.based) now.found.forEach((n, i) => { if (n) more[first + i] = n; });
     return { long: now.long, script: now.script, more };
   }
 
@@ -397,7 +408,7 @@ class Friend {
 
   tells() {
     const { welcome, state, seated, siding, talk } = this.says, v = this.view;
-    const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp),
+    const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, seen: v.seats.map(s => (s.hand || []).map(c => c.code).filter(Boolean)), hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp),
       monsters: v.seats.map(s => (s.monsters || []).map(c => !!c && /^FACE_?UP/i.test(c.pos))), gys: v.seats.map(s => (s.gy || []).length), attacks: (v.attacks || []).length, opening: v.opening || null, conceded: v.conceded ?? null };
     return { log: this.log, asleep: !!this.asleep, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), met: this.met.splice(0), lines: this.lines.slice(-40), nick: (((state || {}).lounge || {}).members || []).filter(m => welcome && m.id === welcome.you).map(m => m.nick)[0], open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
       told: [...this.told], asked: [...this.asked], shown: [...this.shown], siding: siding || null, talk: talk || null, peeks: this.peeks(), decks: (this.says['deck-list'] || {}).decks || [] };

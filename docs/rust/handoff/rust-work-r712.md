@@ -698,6 +698,11 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **What the evening's friends meet now**: both tables after a forced end, a battle settled by each side for itself (at the desk by the box's first line,
   which offers it at a room's table since 6b0aa4dd14; on a phone typed). The phones' walk chooses that every move waits. Not met there: the guests' list,
   which `a_guest_is_let_go_of_from_the_settings` has with ten friends at a real door.
+- **The evening's own checks** (reviewer C's mends): each look into a page's memory lays five numbers there first and has to find them, and every hand the
+  page may see; a hand is looked for at the first turn too, and all of its unseen cards are a hand, however few. A page is known by where a number stood
+  at rest, not by how often. A table that breaks off for any reason, a duel not played and a part never seen are faults. Planted: a leaked hand, a memory
+  that cannot be read, a broken table, battles left out: each falls by its own check. Not seen by any look: a card told in another way than its nine digits.
+- **The walk** asks the host's answer, not the page's: the hand's count, the field and the turn.
 - **At the join**: hunt/duel moves the siding strip out of `lounge/lobby.rs` to `lounge/sides.rs`; both touch `net.rs` and `duels.rs`.
 - **B1470**: every choice of what waits has its place in New duel now, wrapped where the width ends. Its four pictures are 96d4f7c155, alone.
   *The Lounge* is not in *Where* on them, only because the test's app has no Lounge to open; kai's shows it, as the old pictures did.
