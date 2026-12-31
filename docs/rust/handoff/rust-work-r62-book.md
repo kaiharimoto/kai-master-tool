@@ -550,3 +550,25 @@ mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop min
 | `neue-lanes/tests/coverage.rs` | everybody | rows alone |
 
 **The owner's goal**, 3a80bebb70 and 23e3f2327a, after 127 is in; reviewer A's yes on 30 December. The commit before it, "Take the goal record of another branch", is `hunt/ai`'s work laid here to build on: **leave it out**.
+
+# rust-work/r62-book: IMPROVEMENTS 17, 23, 8, 22 and 19 in the Rust app (31 December)
+
+Laid on the line of 31 December (`a8a117d94b`). Each still held in the Rust app, some of them in part.
+
+- **17, a chapter written again.** *Held already*: a chapter is read in whole blocks with paging, a rewrite names the base its last page gave, one block is replaced and a section added
+  alone. *Did not*: the base can come at the end of a read cut in its middle, or be kept while the first pages were cleared from the context. Now what a rewrite would
+  take out is asked of what is written (`book_writer::left_out`): each block that is gone is named, and goes only where `drops` names it. And there is a way back: `chapter_past.rs` keeps
+  five versions of a chapter Ai wrote over, `ai/chapters/<deck>.json`, and `restore_chapter` lists them and puts one back.
+- **23, a refused number.** *Held already*: what the chapter had passes, and an operator's write is judged by its own calls. *Now*: the refusal says where each number was looked for and
+  what was found there (`looked_for`), and `facts` lists the web's shares. A share stands behind a line that names its deck, and behind nothing else.
+- **8, chapters read back.** `read_back.rs`, by code alone: a sentence or a chapter said before, the same table in two chapters, a chapter of the outline with nothing in it. A swarm that wrote chapters
+  and calls its plan done is told it once (`Crews::reads_back`), wrapped as material; it is over with its answer, whatever that is. *Left out*: "minor cards" and
+  "lines longer than two cards" are taste, and belong to 132's rules; and a night on goals (127) ends by its goals and is not read back yet: one line there, once both are in.
+- **19, names with commas.** Held, in `hand_odds` and in the instruments. `goals::listed`: the longest name first; what is quoted is a name by itself; a passcode is its card.
+- **22, a draw and an excavation.** Held. `hand/further.rs`: `draw(X)`, `seen(X)` and `look(X)` in a condition, with `draws` and `look` for how many cards, in one exact count. Held to every deal one by one.
+
+**Found on the way**: `fixtures/lab/played.json` could be written by Kotlin alone, so whoever changed a skill of Ai's after the switch would have had a test red for good. The lab's test writes
+it now (0fceac1b97).
+
+**To join**: the commits in their order. 05f8f63417 changes the *questions* of `guide-writer` (sixteen rewrites name what they drop) and is not a kept answer. The last commit is answers alone, to be made anew.
+`brain_work::web_of` is word for word `hunt/ai`'s. `DeckLearning.FORGOTTEN` is one longer here and one longer there.
