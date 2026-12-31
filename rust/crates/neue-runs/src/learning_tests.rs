@@ -137,6 +137,7 @@ fn what_learns_about_a_deck_is_known_while_it_does() {
     let during = seen.clone();
     let body = Box::new(move |_: Works| {
         *during.lock().expect("held") = Some((own.sits_on("deck-1"), own.studies_on("deck-1")));
+        assert!(!own.studies_on("deck-2"), "another deck's is not studied");
         Ok(())
     });
     assert_eq!(learning.studies("c-1", "", "deck-1", &ends_with(&Stop::new()), body), Studied::Ran);
