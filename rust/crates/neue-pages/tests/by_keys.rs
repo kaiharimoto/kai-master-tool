@@ -211,6 +211,7 @@ fn it_is_sided() {
         for field in ["The matchup", "Why, going first"] {
             assert!(w.told().iter().any(|s| s.what == What::Field && s.name == field), "{field}: {:?}", w.names());
         }
+        assert!(!w.hears("Side Deck coverage, going first"), "its count is no mark: {:?}", w.names());
         let out = |w: &Walker| w.told().iter().filter(|s| s.more.as_deref() == Some("Take back")).count();
         let before = out(&w);
         let turn = |s: &Said| s.more.as_deref() == Some("Side out");

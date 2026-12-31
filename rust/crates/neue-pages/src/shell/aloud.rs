@@ -24,6 +24,8 @@ pub struct Aloud {
     told: RefCell<Vec<Told>>,
     /// How many were said since the app began.
     count: Cell<u64>,
+    /// The dialog open has turned to another step, and its words are to be said once they are laid out.
+    turned: Cell<bool>,
     /// Whether one came or went since this was last asked.
     changed: Cell<bool>,
 }
@@ -41,7 +43,34 @@ impl App {
     }
 }
 
+impl App {
+    /// The dialog open is at another step, under the same title: what stands there now is said once it is laid out.
+    pub fn turned_a_step(&self) {
+        if self.listened {
+            self.aloud.turned.set(true);
+            self.aloud.changed.set(true);
+        }
+    }
+}
+
 impl Aloud {
+    /// What the step just turned to says on `page`, from its heading on, once.
+    pub fn reads_step(&self, page: &Said) -> Option<String> {
+        if !self.turned.take() {
+            return None;
+        }
+        let all = page.all();
+        let dialog = all.into_iter().rfind(|said| said.what == What::Dialog)?.all();
+        let from = dialog.iter().position(|said| said.what == What::Heading)?;
+        let words = dialog[from..].iter().filter(|said| matches!(said.what, What::Heading | What::Words));
+        let stopped = |words: &str| {
+            let end = if words.ends_with(['.', '?', '!', ':']) { "" } else { "." };
+            format!("{words}{end}")
+        };
+        let words: Vec<String> = words.filter(|said| !said.name.is_empty()).map(|said| stopped(&said.name)).collect();
+        Some(words.join(" "))
+    }
+
     /// What stands now, for the page's end.
     pub fn said(&self) -> Vec<Said> {
         let said = |told: &Told| Said { id: told.id, what: What::Note, name: told.words.clone(), ..Said::default() };

@@ -636,16 +636,19 @@ fn marks(m: Option<&Matchup>) -> String {
     format!("{} {}", mark(Turn::First), mark(Turn::Second))
 }
 
-/// A matchup's name and what its marks mean, for who hears them.
+/// A matchup's name and what its marks mean, for who hears them; the row of the Side Deck's coverage says its own words.
 fn marked(name: &str, marks: &str) -> String {
     let word = |mark: &str| match mark {
-        "\u{2022}" => "sided with a reason",
-        "\u{b7}" => "sided",
-        _ => "not sided yet",
+        "\u{2022}" => Some("sided with a reason"),
+        "\u{b7}" => Some("sided"),
+        "\u{2013}" => Some("not sided yet"),
+        _ => None,
     };
-    match marks.split_once(' ') {
-        Some((first, second)) => format!("{name}, going first {}, going second {}", word(first), word(second)),
-        None => name.to_string(),
+    let turns = marks.split_once(' ').and_then(|(first, second)| Some((word(first)?, word(second)?)));
+    match turns {
+        Some((first, second)) => format!("{name}, going first {first}, going second {second}"),
+        None if marks.is_empty() => name.to_string(),
+        None => format!("{name}, {marks}"),
     }
 }
 

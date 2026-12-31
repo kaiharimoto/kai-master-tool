@@ -20,7 +20,7 @@ SEEDED = [
     ("The pages", ["ctrl+2", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "ctrl+4", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab"]),
     ("Siding", ["ctrl+3", "to:New opponent", "Return", "=Marsh", "Tab", "Tab", "Tab", "to:Add", "Return", "Tab", "Tab", "Tab",
                 "Tab", "Tab", "Tab", "Tab", "Tab"]),
-    ("A game logged", ["ctrl+5", "Tab", "Tab", "Tab", "Tab", "Tab", "to:Log a game", "Return", "Tab", "Tab", "Tab", "Tab",
+    ("A game logged", ["ctrl+5", "Tab", "Tab", "Tab", "Tab", "Tab", "to:Log", "Return", "Tab", "Tab", "Tab", "Tab",
                        "to:Won", "Return", "Tab"]),
     ("A turn played", ["ctrl+7", "to:Test hand", "Return", "d", "n", "ctrl+z", "Down", "Right", "Return", "Down", "Return",
                        "slash", "=life", "Return", "Escape", "Escape", "shift+n"]),
@@ -52,7 +52,13 @@ def main():
     model = None
     if which == "seeded":
         model = subprocess.Popen(["python3", str(pathlib.Path(__file__).parent / "answers.py"), "18765"])
-    lines = ["(as it opens) " + " | ".join(w for k, w in ear.new(3.0, 30.0) if k == "says")]
+    # No key before the window is there: a window manager gives none to one that opens while something is typed.
+    opens = []
+    for _ in range(20):
+        opens += [w for k, w in ear.new(3.0, 30.0) if k == "says"]
+        if any("frame" in w or "dialog" in w for w in opens):
+            break
+    lines = ["(as it opens) " + " | ".join(opens)]
     try:
         for title, steps in SEEDED if which == "seeded" else NEW:
             lines += ["", f"## {title}"]

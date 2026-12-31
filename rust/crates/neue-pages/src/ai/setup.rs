@@ -188,7 +188,7 @@ pub(super) struct Wizard {
 }
 
 impl Wizard {
-    fn at(&self) -> SetupStep {
+    pub(super) fn at(&self) -> SetupStep {
         self.step.unwrap_or(SetupStep::Name)
     }
 

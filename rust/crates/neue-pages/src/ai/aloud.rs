@@ -2,6 +2,7 @@
 //! and nothing of this is come to by them.
 
 use neue_core::ai::chat::MODE_DUEL;
+use neue_core::ai::providers::setup_steps::SetupStep;
 use neue_core::ai::voice::spoken;
 
 use super::notice;
@@ -21,6 +22,8 @@ struct Aloud {
     ends: Ends,
     asked: Option<u64>,
     notice: Option<String>,
+    /// The step of its setup, while that has the window.
+    step: Option<SetupStep>,
 }
 
 impl Held for Aloud {
@@ -33,7 +36,15 @@ impl Aloud {
     fn now(app: &App) -> Self {
         let Some(ai) = app.held::<AiState>() else { return Self::default() };
         let asked = ai.asks.as_ref().map(|ask| ask.id);
-        Self { open: super::hands::open(app), working: ai.running(), ends: ai.ends, asked, notice: ai.notice.clone() }
+        let step = super::hands::setting_up(app).then(|| ai.wizard.at());
+        Self {
+            step,
+            open: super::hands::open(app),
+            working: ai.running(),
+            ends: ai.ends,
+            asked,
+            notice: ai.notice.clone(),
+        }
     }
 }
 
@@ -66,6 +77,9 @@ pub(super) fn follow(app: &mut App) {
     if now.ends.short != was.ends.short {
         let why = app.held::<AiState>().and_then(|ai| ai.problem.as_ref().map(|problem| problem.message.clone()));
         app.says(&why.unwrap_or_else(|| format!("{name} stopped.")));
+    }
+    if now.step.is_some() && was.step.is_some() && now.step != was.step {
+        app.turned_a_step();
     }
     if now.notice != was.notice {
         app.says(now.notice.as_deref().unwrap_or_default());
