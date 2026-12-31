@@ -11,13 +11,19 @@ use crate::kotlin;
 
 /// Words that say whose plan it is, when it is not the reader's.
 pub(super) const THEIRS: [&str; 5] = ["they", "them", "their", "opponent", "opponents"];
-const NEVER: [&str; 4] = ["never", "not", "don", "dont"];
+/// What bars a move told of; "can't" and its like leave a "t" by itself.
+const NEVER: [&str; 8] = ["never", "not", "don", "dont", "cannot", "cant", "t", "tried"];
+/// All that may stand before "take out" and "swap" in a plan: these are said of play too, and there a card or a time stands before them.
+const PLAIN: [&str; 12] =
+    ["you", "should", "going", "first", "second", "on", "the", "play", "draw", "then", "and", "always"];
 /// Who sides, in "most lists side out 3 Card": what others do, told, and nothing to do.
 const OTHERS: [&str; 11] =
     ["lists", "decks", "builds", "players", "pilots", "people", "authors", "others", "many", "most", "some"];
 /// What a number counts that is no card: "in 3 games", "3 of four rounds".
-const NO_CARDS: [&str; 10] =
-    ["game", "games", "round", "rounds", "match", "matches", "turn", "turns", "times", "minutes"];
+const NO_CARDS: [&str; 15] = [
+    "game", "games", "round", "rounds", "match", "matches", "matchup", "matchups", "turn", "turns", "times", "minutes",
+    "hands", "percent", "ways",
+];
 
 /// The cards a plan may move, by name: out of the main deck, and in from the side deck and nowhere else.
 #[derive(Clone, Copy)]
@@ -56,7 +62,7 @@ pub(super) fn counted(w: &[String], at: usize) -> Option<usize> {
     while is(i, &["copy", "copies", "of", "your", "the"]) {
         i += 1;
     }
-    (i < w.len()).then_some(i)
+    (i < w.len() && !is(i, &NO_CARDS)).then_some(i)
 }
 
 /// Whether one of `names` stands at `at`: by its first two words where it has more, one copy or many.
@@ -77,6 +83,14 @@ pub(super) fn of_others(w: &[String], i: usize) -> bool {
     i.checked_sub(1).is_some_and(|i| OTHERS.contains(&w[i].as_str()))
 }
 
+/// Whether a card of the side deck comes in for what goes out, somewhere after `from`: "for 1 Card", "for the Card".
+fn beside(w: &[String], from: usize, side: &[String], words: fn(&str) -> Vec<String>) -> bool {
+    (from..w.len()).filter(|i| w[*i] == "for").any(|i| {
+        let at = counted(w, i + 1).unwrap_or(i + 1 + usize::from(w.get(i + 1).is_some_and(|w| w == "a" || w == "the")));
+        card(w, at, side, words)
+    })
+}
+
 /// A sentence of `text` that moves cards in or out in other words than "side".
 pub(super) fn moved(text: &str, of: Moves<'_>, words: fn(&str) -> Vec<String>) -> Option<String> {
     let moves = |sentence: &&str| {
@@ -86,14 +100,18 @@ pub(super) fn moved(text: &str, of: Moves<'_>, words: fn(&str) -> Vec<String>) -
         }
         (0..w.len()).any(|i| {
             let next = w.get(i + 1).map_or("", String::as_str);
-            let (from, names) = match (w[i].as_str(), next) {
-                ("take" | "board" | "swap", "out") => (i + 2, of.main),
-                ("bring" | "board" | "swap", "in") => (i + 2, of.side),
-                ("cut" | "swap", _) => (i + 1, of.main),
+            // Whether the verb is said of play as well, so that a count and a card are not enough.
+            let (from, names, play) = match (w[i].as_str(), next) {
+                ("take" | "swap", "out") => (i + 2, of.main, true),
+                ("board", "out") => (i + 2, of.main, false),
+                ("bring" | "board" | "swap", "in") => (i + 2, of.side, false),
+                ("cut", _) => (i + 1, of.main, false),
+                ("swap", _) => (i + 1, of.main, true),
                 _ => return false,
             };
             let barred = of_others(&w, i) || w[i.saturating_sub(4)..i].iter().any(|b| NEVER.contains(&b.as_str()));
-            !barred && counted(&w, from).is_some_and(|at| card(&w, at, names, words))
+            let plain = || w[..i].iter().all(|w| PLAIN.contains(&w.as_str())) || beside(&w, from, of.side, words);
+            !barred && counted(&w, from).is_some_and(|at| card(&w, at, names, words)) && (!play || plain())
         })
     };
     text.split(['.', ';', '!', '?', '\n']).find(moves).map(|s| kotlin::trim(s).to_string())
@@ -137,11 +155,18 @@ pub(super) fn tabled(text: &str, way: &dyn Fn(&str) -> bool, words: fn(&str) -> 
     None
 }
 
-/// Whether a line with no colon says a turn, and then "out" or "in" with a number of cards: "Going first, out 3 Card".
-pub(super) fn uncoloned(w: &[String]) -> bool {
+/// Whether a line with no colon says a turn, and then "out" or "in" with a number of cards: "Going first, out 3 Card". The card is one that goes
+/// that way, or "side" stands before it: a share of hands and a count of anything else come after those words as well.
+pub(super) fn uncoloned(w: &[String], of: Moves<'_>, words: fn(&str) -> Vec<String>) -> bool {
     (1..w.len()).any(|i| {
+        let names = match w[i].as_str() {
+            "out" => of.main,
+            "in" => of.side,
+            _ => return false,
+        };
         let digit = w.get(i + 1).is_some_and(|w| digits(w.trim_matches('x')));
-        (w[i] == "out" || w[i] == "in") && digit && counted(w, i + 1).is_some() && !idiom(w, i)
+        let sided = ["side", "siding", "sided"].contains(&w[i - 1].as_str());
+        digit && !idiom(w, i) && counted(w, i + 1).is_some_and(|at| sided || card(w, at, names, words))
     })
 }
 

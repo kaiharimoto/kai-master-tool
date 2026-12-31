@@ -45,6 +45,10 @@ fn a_plan_in_another_wording_is_not_let_past() {
         "Swap two copies of Ferry for the Bells",
         "Board in both Made-up Bell",
         "Take out one Made-up Loom",
+        "Going second, you take out 2 Made-up Loom",
+        "Against the fast build, swap 2 Ferry for 2 Made-up Bell",
+        "Here take out both Made-up Looms for the Made-up Bell",
+        "Going first, siding in 2 Unheard Of",
         "| Out | In |\n| --- | --- |\n| 3 Made-up Lantern | 1 Made-up Bell |",
         "| Card | Side out | Side in |\n|---|---|---|\n| Made-up Lantern | 3 | |",
         "Going first, out 3 Made-up Lantern",
@@ -53,6 +57,15 @@ fn a_plan_in_another_wording_is_not_let_past() {
         let said = why(body);
         assert!(said.as_ref().is_some_and(|w| w.contains("Going first, out: 2 Card Name")), "{body}: {said:?}");
     }
+}
+
+/// A line like that beside a plan that reads is not hidden by it.
+#[test]
+fn a_line_beside_a_good_plan_is_found_too() {
+    let good = "Going second, out: 2 Ferry\nGoing second, in: 2 Made-up Bell\n";
+    assert_eq!(why(good), None);
+    let said = why(&format!("{good}Going first, side in 2 Unheard Of")).expect("nobody judged it");
+    assert!(said.contains("Going first, side in 2 Unheard Of"), "{said}");
 }
 
 /// On the play is going first: such a line is read and judged like the form's own.
@@ -90,6 +103,18 @@ fn what_is_true_is_not_sent_back() {
         "| Their out | Their in |\n|---|---|\n| 3 Made-up Bell | 1 Ferry |",
         "| Turn | Play |\n|---|---|\n| 1 | 2 Made-up Bell |",
         "Keep 2 Ferry and a Made-up Loom; the cut is deep.",
+        "Going second you see it in 60% of hands.",
+        "Going first you open it in 34% of hands",
+        "Going first is worth it in 2 matchups",
+        "Going first, you side in 10% of hands",
+        "Going second, the Loom comes out 1 card up",
+        "Going first, Ferry comes in 2 of the three lines",
+        "In the mirror, take out 1 Made-up Loom with the Bell before it resolves",
+        "Use the Bell to take out both Made-up Looms",
+        "Made-up Loom lets you swap 1 Ferry for a card in the graveyard",
+        "You cannot cut 2 Ferry here",
+        "You can\u{2019}t cut 2 Ferry here",
+        "We tried to cut 2 Ferry and lost",
     ] {
         assert_eq!(why(body), None, "{body}");
     }
