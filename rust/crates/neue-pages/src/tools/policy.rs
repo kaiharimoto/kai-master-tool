@@ -23,6 +23,7 @@ use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::question_tools;
+use neue_core::ai::questions::cards;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
@@ -237,6 +238,7 @@ impl Host {
                 if name == GOAL {
                     j.caller.within.read_outside = self.outside_of(app, j).is_some_and(|read| !read.is_empty());
                 }
+                j.caller.for_the_person = self.for_the_person(j);
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
             }
@@ -580,6 +582,13 @@ impl Host {
             (None, Some(session)) => Some(self.crews.outside_of(app, &session.id, crew_log::ROOT)),
             (None, None) => None,
         }
+    }
+
+    /// Whether this is the panel's own answer to a turn of the person's ([`Caller::for_the_person`]).
+    fn for_the_person(&self, j: &Judged) -> bool {
+        let Caller { agent, study, read_back, operator, lab, .. } = &j.caller;
+        let another = agent.is_some() || study.is_some() || read_back.is_some() || operator.is_some() || *lab;
+        !another && !j.profiled && self.talk.session.as_ref().is_some_and(cards::answers_the_person)
     }
 
     /// Which deck a held question is about: the run's to say, whatever the model did.

@@ -549,24 +549,40 @@ pub(super) fn change(app: &App, id: &str, raw: &[&Object]) -> Result<Deed, Strin
         .ok_or_else(|| "Nothing was held. The ops leave the deck as it is.".to_string())
 }
 
-/// What the person has said about the change `deed` or its cards: why it is not proposed, or what stands beside it on its card.
-fn said_of(app: &App, id: &str, deed: Option<&Deed>, unlike: &str) -> Result<Option<(Beside, String)>, String> {
+/// What the person has said about the change `deed` or its cards: why it is not proposed, or what stands beside it on its card. `there`: they are,
+/// and their newer word goes before their older one, so a no to the very change is shown and refuses nothing.
+fn said_of(
+    app: &App,
+    id: &str,
+    deed: Option<&Deed>,
+    (unlike, there): (&str, bool),
+) -> Result<Option<(Beside, String)>, String> {
     // A tray that does not read refuses nothing: Apply is the person's own.
     let (Some(deed), Ok(tray)) = (deed, crate::tray::of(app, id)) else { return Ok(None) };
-    match cards::asked(&tray, deed) {
+    let asked = cards::asked(&tray, deed);
+    match asked {
+        Some((q, State::No)) if there => {
+            let noes = std::iter::once(q).chain(cards::noes(&tray, "", Some(deed), &app.builder.cards));
+            let told = format!(
+                "\nThey have said no to this very change before: {}. They have asked for it since, so the card is made with that no on it, and Apply takes the no back.",
+                telling::line(&tray, q)
+            );
+            let noes = noes.map(|q| q.id.clone()).collect();
+            return Ok(Some((Beside { noes, unlike: String::new(), asked: true }, told)));
+        }
         Some((q, State::No)) => {
             return Err(format!(
                 "Not proposed: they have said no to that very change. {}. Go by it.",
                 telling::line(&tray, q)
             ));
         }
-        Some((q, _)) => {
+        Some((q, _)) if !there => {
             return Err(format!(
                 "Not proposed: that very change waits for them as a question already, [{}]. Go on with other work.",
                 q.id
             ));
         }
-        None => {}
+        _ => {}
     }
     let noes = cards::noes(&tray, "", Some(deed), &app.builder.cards);
     if noes.is_empty() {
@@ -579,7 +595,10 @@ fn said_of(app: &App, id: &str, deed: Option<&Deed>, unlike: &str) -> Result<Opt
         ""
     };
     let told = format!("\nThe card shows what they have said no to about its cards:\n{}{how}", lines.join("\n"));
-    Ok(Some((Beside { noes: noes.iter().map(|q| q.id.clone()).collect(), unlike: unlike.to_string() }, told)))
+    Ok(Some((
+        Beside { noes: noes.iter().map(|q| q.id.clone()).collect(), unlike: unlike.to_string(), asked: false },
+        told,
+    )))
 }
 
 fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
@@ -604,7 +623,8 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     };
     let unlike = one_line::flat(string("unlike").unwrap_or_default(), asking::LINE);
     let deed = cards::deed(&cards::moved(&base, &tried.deck, &state.cards), &before);
-    let (beside, told) = match said_of(desk.app, &id, deed.as_ref(), &unlike) {
+    let there = desk.caller.for_the_person;
+    let (beside, told) = match said_of(desk.app, &id, deed.as_ref(), (&unlike, there)) {
         Ok(said) => said.map_or((None, String::new()), |(beside, told)| (Some(beside), told)),
         Err(why) => return no(why),
     };
@@ -708,7 +728,10 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
     // The deck is changed whatever becomes of the book (a full disk, a drive that went).
     app.with(|ai: &mut AiState, _| ai.made.insert(p.id.clone()));
     app.go(PageId::Builder, None);
-    let cards = &app.builder.cards;
+    let cards = app.builder.cards.clone();
+    let deed = cards::deed(&cards::moved(&before, &a.deck, &cards), &print(&cards, &before));
+    let taken = deed.map_or(Ok(()), |deed| crate::tray::applied(app, &p.deck_id, &deed));
+    let cards = &cards;
     let applied = Proposal {
         state: proposals::APPLIED.into(),
         decided_at: Some(now()),
@@ -721,7 +744,8 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         return format!("Applied, but the proposal could not be kept: {why}");
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };
-    format!("Applied: {}{problems}", a.done.join("; "))
+    let no = taken.map_or_else(|why| format!(" Your earlier no to it stands still: {why}"), |()| String::new());
+    format!("Applied: {}{problems}{no}", a.done.join("; "))
 }
 
 fn op_of(o: &ProposalOp) -> Object {

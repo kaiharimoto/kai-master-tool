@@ -160,7 +160,7 @@ fn beside(app: &mut App) -> bool {
         };
         if !noes.is_empty() {
             let unlike = if kotlin::is_blank(&beside.unlike) { "It did not say.".into() } else { beside.unlike };
-            now.insert(id, (noes, unlike));
+            now.insert(id, (noes, (!beside.asked).then_some(unlike)));
         }
     }
     app.with(|ai: &mut AiState, _| {

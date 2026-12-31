@@ -21,7 +21,7 @@ use neue_core::ai::questions::cards;
 use neue_core::ai::questions::doing::{self, Doing};
 use neue_core::ai::questions::reading;
 use neue_core::ai::questions::telling;
-use neue_core::ai::questions::tray::{self, Question, State, Tray};
+use neue_core::ai::questions::tray::{self, Deed, Question, State, Tray};
 use neue_core::ai::remote::remote_feed::Ask as Shown;
 use neue_core::ai::remote::remote_messages::Decide;
 use neue_core::kotlin;
@@ -350,6 +350,24 @@ pub(crate) fn take_back(app: &mut App, deck: &str, id: &str, hand: &Hand) -> Res
     // Each is tried, whatever becomes of another.
     let undone: Vec<Result<(), String>> = all.iter().map(|id| carry(app, deck, id)).collect();
     undone.into_iter().collect()
+}
+
+/// **The person applied the change `deed` themselves**: their no to it is taken back, and a question of it needs no answer any more. Their newer
+/// word goes before their older one.
+///
+/// # Errors
+///
+/// The tray does not read, or was not written.
+pub(crate) fn applied(app: &mut App, deck: &str, deed: &Deed) -> Result<(), String> {
+    let no = cards::asked(&of(app, deck)?, deed).filter(|(_, state)| *state == State::No).map(|(q, _)| q.id.clone());
+    if let Some(id) = no {
+        let hand = Hand::here(app);
+        take_back(app, deck, &id, &hand)?;
+    }
+    let was = of(app, deck)?;
+    let same: Vec<String> = was.all().filter(|q| q.changes_as(deed)).map(|q| q.id.clone()).collect();
+    let next = same.iter().fold(was.clone(), |tray, id| asking::drop(&tray, id, "You applied that change.", now()));
+    keep(app, deck, &was, &next)
 }
 
 /// **The person puts it off** until after the others.

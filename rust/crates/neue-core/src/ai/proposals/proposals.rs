@@ -66,6 +66,8 @@ kotlinx_class! {
         "noes" => pub noes: Vec<String> = Vec::new(),
         /// Ai's word on how this is another. Empty where it gave none, which is shown.
         "unlike" => pub unlike: String = String::new(),
+        /// One of them is to this very change, and the person asked for it since. Code says so, from whose turn was being answered.
+        "asked" => pub asked: bool = false,
     }
 }
 

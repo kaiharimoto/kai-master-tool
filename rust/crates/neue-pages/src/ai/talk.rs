@@ -672,8 +672,12 @@ impl Talk<'_> {
         if let Some((noes, unlike)) = self.ai.beside.get(&p.id) {
             parts.push(kit.label("You said no before", false));
             parts.extend(noes.iter().map(|words| kit.words(words, false, false)));
-            parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
-            parts.push(kit.words(unlike, false, false));
+            if let Some(unlike) = unlike {
+                parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
+                parts.push(kit.words(unlike, false, false));
+            } else if p.state == OPEN {
+                parts.push(kit.words("You have asked for it since. Apply takes that no back.", false, false));
+            }
         }
         match p.state.as_str() {
             APPLIED => {

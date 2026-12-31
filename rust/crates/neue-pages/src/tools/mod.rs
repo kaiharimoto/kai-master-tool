@@ -242,6 +242,9 @@ pub struct Caller {
     /// The conversation whose own run asks, in the panel or beside it ([`crate::ai::apart`]): its tools read that one, whichever is on
     /// screen. None for whoever is no conversation's own run.
     pub of: Option<String>,
+    /// The person is there: this is the panel's own answer to a turn of theirs, and no crew's, study's, schedule's or Claude's. The policy's to
+    /// say, whatever it was made with.
+    pub for_the_person: bool,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
     /// The deck its swarm is about, by its id and its name, where that is not simply the one open: the policy's to say, whatever it was made

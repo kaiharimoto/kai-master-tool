@@ -434,13 +434,16 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// through. A tool, an action or a tick that did would let Ai answer itself.
 #[test]
 fn only_the_persons_own_controls_answer() {
-    const LAW: [(&str, &[&str]); 12] = [
+    const LAW: [(&str, &[&str]); 14] = [
         ("asking::answer(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::take_back(", &["neue-pages/src/tray/mod.rs"]),
         ("asking::later(", &["neue-pages/src/tray/mod.rs"]),
         ("super::answer(app", &["neue-pages/src/tray/dialog.rs"]),
         ("super::take_back(app", &["neue-pages/src/tray/dialog.rs"]),
         ("tray::answer(", &[]),
+        // The person's own Apply of a change they had said no to: from its card's press alone, and no tool's.
+        ("tray::applied(", &["neue-pages/src/tools/edits.rs"]),
+        ("tools::apply_proposal(", &["neue-pages/src/ai/proposed.rs"]),
         // A phone's, whose signature its desk has checked: the one road from there to the window.
         ("remote::decided(", &["neue-runs/src/crews.rs"]),
         ("tray::decided(", &[]),
@@ -489,7 +492,7 @@ fn only_the_persons_own_controls_answer() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    assert_eq!(met, [true, true, true, true, true, false, true, false, true, true, true, true]);
+    assert_eq!(met, [true, true, true, true, true, false, true, true, true, false, true, true, true, true]);
 }
 
 /// The deck of the window's own cards, three of the first and two of the second, open on the builder; and their names.
@@ -602,4 +605,66 @@ fn a_no_in_words_stands_beside_a_question_and_a_card_about_the_same_card() {
     w.click("tray:close");
     shows(&mut w, &card.content);
     assert!(!w.mentions("You said no before"), "{:?}", w.said());
+}
+
+/// A conversation whose last word is `turn`'s, on the panel.
+fn talks(w: &mut Window, turns: &serde_json::Value, mode: &str) {
+    let of = serde_json::json!({ "id": "a", "createdAt": 0, "updatedAt": 0, "connection": "c1", "mode": mode, "turns": turns });
+    common::ai::show(w, neue_core::kotlinx::decode(&of.to_string(), &chat::SESSION_JSON).expect("a session"));
+    w.settled();
+}
+
+/// The person's newer word goes before their older one: what they ask for in the panel is proposed though they said no to it, and their Apply takes
+/// the no back. Nobody else's turn does that.
+#[test]
+fn what_the_person_asks_for_themselves_is_proposed_over_their_earlier_no() {
+    let (mut w, one, _) = with_cards();
+    assert!(!asks(&mut w, &about(&format!("{one} should be at two"), &cuts(&one, 1))).is_error);
+    w.click("ai:tray");
+    press(&mut w, "tray:no:");
+    w.click("tray:close");
+    let turn = |by: &str, words: &str| serde_json::json!({ "role": "USER", "at": 1, "by": by, "parts": [{ "type": "text", "text": words }] });
+    let mine = turn("", "Cut one after all");
+    let refused = |w: &mut Window, who: &str| {
+        let said = proposes(w, &cuts(&one, 1), "");
+        assert!(
+            said.is_error && said.content.contains("they have said no to that very change"),
+            "{who}: {}",
+            said.content
+        );
+    };
+    // Claude's turn, the supervisor's, a schedule's and one the app wrote; and the brief a study begins with.
+    for by in ["operator:claude", "app:crew", "app:schedule"] {
+        talks(&mut w, &serde_json::json!([mine, turn(by, "Propose that cut")]), "chat");
+        refused(&mut w, by);
+    }
+    let context =
+        serde_json::json!({ "role": "USER", "at": 2, "parts": [{ "type": "context", "text": "A claim was wrong" }] });
+    talks(&mut w, &serde_json::json!([mine, context]), "chat");
+    refused(&mut w, "the app");
+    talks(&mut w, &serde_json::json!([mine]), "study");
+    refused(&mut w, "a study's brief");
+    // An agent of a crew's, whatever the panel's last word is.
+    talks(&mut w, &serde_json::json!([mine]), "chat");
+    let input = format!(r#"{{"title":"One less","ops":{},"why":"It is slow. (judgment)"}}"#, cuts(&one, 1));
+    let study = || Caller { lab: true, ..Caller::default() };
+    assert!(call(&mut w, "deck_propose", &input, study).is_error);
+    // A held question is for one who is not there.
+    let held = asks(&mut w, &about("Is one fewer enough", &cuts(&one, 1)));
+    assert!(held.content.starts_with("The person has answered that."), "{}", held.content);
+    let card = proposes(&mut w, &cuts(&one, 1), "");
+    assert!(!card.is_error && card.content.contains("They have asked for it since"), "{}", card.content);
+    let told = serde_json::json!({ "role": "USER", "at": 3, "parts": [{ "type": "tool_result", "id": "t", "name": "deck_propose", "content": card.content, "summary": "It" }] });
+    talks(&mut w, &serde_json::json!([mine, told]), "chat");
+    for words in ["You said no before", "Apply takes that no back", "Apply"] {
+        assert!(w.mentions(words), "{words}: {:?}", w.said());
+    }
+    assert!(!w.mentions("It did not say."), "{:?}", w.said());
+    // Put aside, the no stands; applied, it is taken back and nothing waits.
+    assert_eq!(states(&w), [State::No]);
+    let before = w.hands.app.builder.deck.main.len();
+    press(&mut w, "ai:apply:");
+    w.settled();
+    assert_eq!((w.hands.app.builder.deck.main.len(), states(&w)), (before - 1, vec![State::Dropped]), "{:?}", w.said());
+    assert!(!w.mentions("Apply takes that no back") && !w.has("ai:tray"), "{:?}", w.said());
 }
