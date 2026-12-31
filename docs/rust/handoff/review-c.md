@@ -480,3 +480,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     stand): yes by reading, not run.
 36. Small, not built: at one table, "goes second" pressed for whoever chooses stays pressed if the game's end is taken back and the other player then
     loses (`own_match.rs`, `second`). The dialog shows it.
+37. B1588 (`8f15b9871`, `1afcaf7e6` on `release-prep/security`, the WebP): yes, run here, and it is in 1.90.3. 60,000 damaged files of my own and 200,000
+    made from its five, no panic; nine pictures the same to the last bit as libwebp's; `cargo xtask guest` finds nothing of it in the Lounge's page. For after the
+    week: a WebP takes more memory than a PNG while it is read, so a lower bound for it alone.
+38. B1562 to its end (`r713` `2797dc5bd`): yes. `lounge_guest` 70, `fingers` 13, `by_keys` 24, `neue-guest` 14, run here; the walks by ear and over a bad line
+    by reading. It mends what 29 says. `r712` `936d2f0aa` on top of it: yes by reading.
+39. `r713` `2797dc5bd` to `64593c41c` (B1610, B1612, B1613, B1615, B1616, B1623): yes, with `tests/b1610.patch` for two slips of the Shootout heard: a hand
+    behind a phone's note was said while nobody could answer it and not again as it came back, and Ai's answer to two hands was not said. Its test falls
+    without it. `Press::dragged` takes a Tab stop from nobody who needs it: all a window's title bar does has keys of its own. Run here: ten test programs of
+    `neue-pages`, `neue-kit` and `neue-guest`, all passed. Not heard in NVDA or Orca.
