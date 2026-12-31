@@ -66,6 +66,8 @@ struct Browser {
     /// A line that is dead and not known to be, as a phone's is that slept: what the page says goes nowhere, or what comes for it.
     says_nothing: bool,
     hears_nothing: bool,
+    /// A line where a socket is asked for and nothing ever comes of it, as a browser waits for minutes on one that carries nothing.
+    hangs: bool,
     /// What the door had it keep, which no script reads.
     cookie: Option<String>,
 }
@@ -92,6 +94,7 @@ impl Browser {
             reaches: true,
             says_nothing: false,
             hears_nothing: false,
+            hangs: false,
             cookie: None,
         }
     }
@@ -139,6 +142,7 @@ impl Browser {
                 self.told(Answer::Entered(status, words.into()));
             }
             Asks::Cards => self.told(Answer::Cards(Some(self.door.house().cards().1.to_vec()))),
+            Asks::Open if self.hangs => self.socket = None,
             Asks::Open if self.reaches => {
                 // No two browsers' connections are one.
                 static SOCKETS: AtomicU64 = AtomicU64::new(100);
@@ -784,6 +788,78 @@ fn a_line_that_died_without_a_word_is_found_out_and_another_opened() {
     b.told(Answer::Time);
     b.runs(&mut t);
     assert!(b.duels().my_seat() == 1 && b.screen() == Screen::Table && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
+/// Between two lines nothing answers for a while, and a browser says so only after minutes: what is asked for then is given up in time,
+/// and asked for again. One that is slow is waited for: the silence of the line before it is no silence of its own.
+#[test]
+fn a_socket_that_never_opens_is_given_up_and_a_slow_one_is_waited_for() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let looks = |b: &mut Browser| {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.hands.lay_out();
+    };
+    let asked = |b: &Browser, what: &Asks| b.asked.iter().filter(|a| *a == what).count();
+    for _ in 0..3 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    (b.says_nothing, b.hears_nothing) = (true, true);
+    while !b.says("Reconnecting") {
+        looks(&mut b);
+    }
+    // Nothing comes of the next one, and nobody says so.
+    b.hangs = true;
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    let (opened, shut) = (asked(&b, &Asks::Open), asked(&b, &Asks::Shut));
+    for _ in 0..6 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    assert_eq!(asked(&b, &Asks::Shut), shut + 1, "given up once within half a minute");
+    b.told(Answer::Time);
+    assert!(b.says("Reconnecting"), "{:?}", b.said());
+    // The next one opens, and its first words take ten seconds.
+    (b.hangs, b.says_nothing) = (false, false);
+    b.runs(&mut t);
+    assert_eq!(asked(&b, &Asks::Open), opened + 1);
+    let shut = asked(&b, &Asks::Shut);
+    for _ in 0..2 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    assert_eq!(asked(&b, &Asks::Shut), shut, "a slow one is waited for");
+    b.hears_nothing = false;
+    b.told(Answer::Closed(0));
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
+/// Whoever joins over a line that dies in that very moment is told so in half a minute, and the page goes on by itself.
+#[test]
+fn joining_over_a_line_that_died_is_no_wait_without_an_end() {
+    let (mut t, door) = opened();
+    let kept = come_in(&mut t, &door, DESK).kept;
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
+    b.hangs = true;
+    b.runs(&mut t);
+    assert!(b.says("Joining the Lounge"), "{:?}", b.said());
+    for _ in 0..6 {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.runs(&mut t);
+    }
+    assert!(b.says("This page keeps trying"), "{:?}", b.said());
+    b.hangs = false;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!((b.screen(), b.client().member().is_some()), (Screen::Lobby, true), "{:?}", b.said());
 }
 
 /// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.
