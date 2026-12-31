@@ -195,9 +195,11 @@ pub fn several(n: usize) -> String {
 }
 
 /// Over the question of what a swarm wrote: how much of it the app proved, so that it stays, how many `wait` for the person, which are in as well until they
-/// say, and how much of those was proved too and found no room (`over`). None where nothing was kept by itself.
+/// say, and how much of those was proved too and found no room (`over`). `adds`: all that waits was put in, and nothing taken out or changed. None where
+/// nothing was kept by itself.
 #[must_use]
-pub fn went_in(inside: usize, over: usize, wait: usize) -> Option<String> {
+pub fn went_in(inside: usize, over: usize, (wait, adds): (usize, bool)) -> Option<String> {
+    let is = if adds { "in" } else { "done" };
     let mut said = match (inside, wait) {
         (0, _) => return None,
         (1, 0) => "1 was proved and is in.".to_string(),
@@ -208,8 +210,8 @@ pub fn went_in(inside: usize, over: usize, wait: usize) -> Option<String> {
     match wait {
         0 => {}
         // One question may hold several entries, so it is not counted as one of them.
-        1 => said += " The rest is in too, until you say.",
-        n => said += &format!(" The other {n} are in too, until you say."),
+        1 => said += &format!(" The rest is {is} too, until you say."),
+        n => said += &format!(" The other {n} are {is} too, until you say."),
     }
     if over > 0 && wait > 0 {
         let were = if over == 1 { "was" } else { "were" };

@@ -879,3 +879,50 @@ fn an_undo_of_the_persons_makes_no_room_for_others() {
     });
     assert_eq!(inside(&room), 8);
 }
+
+/// A list with one thing added, one changed and one taken out says of none that it is in, and a no puts each back as it stood.
+#[test]
+fn a_no_to_all_kinds_puts_each_back_and_says_so() {
+    let mut room = room();
+    let stood = "- Hold the Moth.\n- Never open slow.\n";
+    put(&room, GUIDE, stood);
+    writes(&room, "s", &[OWN, WORDS]);
+    let rewrites = |room: &Room, from: &str, to: &str| {
+        let reviews = room.runs.crews().reviews();
+        let before = reviews.snapshot("memory", &[format!("guide:{DECK}")]).expect("read");
+        put(room, GUIDE, &read(room, GUIDE).replace(from, to));
+        reviews.wrote(WORKER, ("memory", "Wrote what the page says"), &before, None, 7).expect("put down");
+    };
+    rewrites(&room, "- Hold the Moth.\n", "- Hold two Moths.\n");
+    rewrites(&room, "- Never open slow.\n", "");
+    room.until("three", |room| {
+        on_show(room);
+        (trays(room).open().len() == 3).then_some(())
+    });
+    let changes: Vec<String> = trays(&room).open().iter().map(|q| q.changes.clone()).collect();
+    assert_eq!(
+        changes,
+        [
+            "It is in the guide already. Yes keeps it. No takes it out again.",
+            "It is changed in the guide already. Yes keeps the change. No puts back what stood before.",
+            "It is out of the guide already. Yes leaves it out. No puts it back.",
+        ]
+    );
+    press(&mut room, "ai:tray");
+    let all = shows(&mut room, "They are done already. Yes leaves them as they are. No undoes them.");
+    for words in [
+        "1 was proved and stays in. The other 3 are done too, until you say.",
+        "In the guide: \u{201c}Always side the Harbour out, 33.8% or not.\u{201d}",
+        "Changed in the guide: \u{201c}Hold two Moths.\u{201d}",
+        "Taken out of the guide: \u{201c}Never open slow.\u{201d}",
+    ] {
+        assert!(all.iter().any(|line| line == words), "{words}: {all:?}");
+    }
+    press(&mut room, "tray:no:");
+    let guide = read(&room, GUIDE);
+    for (words, there) in
+        [("Hold the Moth.", true), ("Never open slow.", true), (OWN, true), ("two Moths", false), (WORDS, false)]
+    {
+        assert_eq!(guide.contains(words), there, "{words}: {guide}");
+    }
+}

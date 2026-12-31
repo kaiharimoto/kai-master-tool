@@ -826,6 +826,19 @@ fn a_list_says_how_much_is_in_already() {
     assert!(yes.is_some() && yes == same);
 }
 
+/// Each *Read it* stands on the first line of its title: `first` begins one of the titles, and there are so many.
+fn level(window: &Window, first: &str, many: usize) {
+    let all = window.hands.page.readings();
+    let presses: Vec<_> = all.iter().filter(|r| r.value == "Read it").collect();
+    let titles: Vec<_> = all.iter().filter(|r| r.value.starts_with(&first[..5]) && !r.value.contains('\n')).collect();
+    assert_eq!((presses.len(), titles.len()), (many, many));
+    for (press, title) in presses.iter().zip(&titles) {
+        let line = press.exact[3] - press.exact[1];
+        assert!((press.exact[1] - title.exact[1]).abs() <= 1.0, "{:?} {:?}", press.exact, title.exact);
+        assert!(title.exact[3] - title.exact[1] >= line - 1.0);
+    }
+}
+
 /// A list says before any of its things how many something speaks against, and those stand first. Where it comes from stands under its title.
 #[test]
 fn a_list_begins_with_what_is_spoken_against() {
@@ -858,6 +871,8 @@ fn a_list_begins_with_what_is_spoken_against() {
         at("All that was read: "),
     ];
     assert!(order.is_sorted(), "{order:?} {said:?}");
+    // Its press stands on the title's first line, however many lines that has.
+    level(&window, "Thing q-1", 4);
     assert!(!said.iter().any(|s| s.contains("web_fetch")), "{said:?}");
 }
 

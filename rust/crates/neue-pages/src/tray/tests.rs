@@ -600,16 +600,33 @@ fn an_entry_is_read_by_its_own_words_first() {
     }
 }
 
-/// What a no does is said as it is: something that was only taken out is put back by it.
+/// What an answer does is said as it is: something that was only taken out is put back by a no, and so is what stood before a change.
 #[test]
-fn what_was_only_taken_out_is_known_for_it() {
+fn what_a_write_did_is_known() {
     let play = || Some("{}".to_string());
     let of = |before, after| CrewWrite {
         entries: vec![EntryChange { id: "line-1".into(), before, after }],
         ..forged(false)
     };
     let took = CrewWrite { removed: vec!["Hold one.".into()], ..forged(false) };
-    assert!(writes::only_out(&took) && writes::only_out(&of(play(), None)));
-    let swapped = CrewWrite { added: vec!["Hold two.".into()], ..took };
-    assert!(!writes::only_out(&swapped) && !writes::only_out(&of(play(), play())) && !writes::only_out(&forged(false)));
+    let added = CrewWrite { added: vec!["Hold two.".into()], ..forged(false) };
+    let swapped = CrewWrite { added: added.added.clone(), ..took.clone() };
+    let file = |before: Option<&str>, after: Option<&str>| CrewWrite {
+        before: before.map(Into::into),
+        after: after.map(Into::into),
+        ..forged(false)
+    };
+    for (w, did) in [
+        (added, writes::Did::Added),
+        (of(None, play()), writes::Did::Added),
+        (file(None, Some("a")), writes::Did::Added),
+        (took, writes::Did::TookOut),
+        (of(play(), None), writes::Did::TookOut),
+        (swapped, writes::Did::Changed),
+        (of(play(), play()), writes::Did::Changed),
+        (file(Some("a"), Some("b")), writes::Did::Changed),
+        (forged(false), writes::Did::Changed),
+    ] {
+        assert_eq!(writes::did(&w), did, "{w:?}");
+    }
 }

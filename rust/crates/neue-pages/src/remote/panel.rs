@@ -639,7 +639,7 @@ impl YourDesk {
         let gap = pen.kit.px((tokens().grid.unit * 2) as f32);
         let waits = self.told.is_none();
         let count = |n: i32| usize::try_from(n).unwrap_or(0);
-        let head = telling::went_in(count(a.proved), count(a.over), a.parts.len().max(1));
+        let head = telling::went_in(count(a.proved), count(a.over), (a.parts.len().max(1), !a.mixed));
         let head = head.map(|said| {
             pen.words(&format!(
                 "{said} Undo for {} is on your desk.",

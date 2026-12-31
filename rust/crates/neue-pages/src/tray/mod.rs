@@ -124,16 +124,22 @@ pub(crate) fn shown(app: &App, of: &Of, all: &[&Question]) -> Shown {
     let run = all.first().and_then(|q| writes::run(q));
     let proved = count(run.map_or(0, |run| writes::inside(app, &run, &of.deck)));
     let over = all.iter().map(|q| writes::over(q)).fold(0_i32, i32::saturating_add);
+    let mixed = all.iter().any(|q| writes::run(q).is_some() && !writes::adds(app, q));
     if let [q] = all {
-        return Shown { proved, over, ..ask(app, of, q) };
+        return Shown { proved, over, mixed, ..ask(app, of, q) };
     }
     Shown {
         proved,
         over,
+        mixed,
         deck: of.deck.clone(),
         deck_name: of.name.clone(),
         question: None,
-        change: "They are in already. Yes keeps them. No takes them out again.".to_string(),
+        change: if mixed {
+            "They are done already. Yes leaves them as they are. No undoes them.".to_string()
+        } else {
+            "They are in already. Yes keeps them. No takes them out again.".to_string()
+        },
         earlier: Vec::new(),
         title: telling::several(all.len()),
         too_long: false,
@@ -172,6 +178,7 @@ fn ask(app: &App, of: &Of, q: &Question) -> Shown {
         parts: Vec::new(),
         proved: 0,
         over: 0,
+        mixed: false,
     }
 }
 
