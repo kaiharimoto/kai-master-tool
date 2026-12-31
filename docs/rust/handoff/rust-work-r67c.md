@@ -30,9 +30,12 @@
     What waits is in already, and the words say so: where it is, what Yes does, what No does. Reviewer B's yes to all before those words.
 18. 48de9d7a5f and the commit "A chapter that is put in is no change of the book's order" are one mend: the first alone fails a test of neue-runs. Whole: core 1,091, ai 607, runs 268 at 421d66229e;
     the pages' tests, in batches as this went on, none failed at the end. `neue-runs`, core and ai were not run whole since.
-19. Whole at c79d1b39da: core 1,095, ai 607, runs 269 with one down: `a_week_goes_by_on_each_plan`, whose opening "runs" waited three minutes for a scheduled run's report. Its crew was over and
-    its agent's report in; the conversation never got the answer. Run whole again, 270 and none down; alone 20 times, 18 of them six at a time, none. So it is rare, and **why is not known**.
-20. Next: what kai says of the pictures; `world_app` held to its print.
+19. Whole at c79d1b39da: core 1,095, ai 607, runs 269 with one down, `a_week_goes_by_on_each_plan`. **It was the test's**: it asked for the time after it had opened the app, and the schedule may have
+    begun by then. Mended in 63f152a6de, a test alone. The app lost no report by it.
+20. **B1640**, found by reading beside it: a scheduled run's report whose conversation does not read was dropped without a word. It is tried five times more, a second apart; then the log and a quiet
+    note say where it stands. For after the switch. Runs 271 and ai 607 whole with it, none down.
+21. The card of Ask me first: a script's name is read as the run reads it (e99a828dec), and a yes to an app of a World is to its code as it was (488ec35e02). Wait for reviewer B.
+22. Next: what kai says of the pictures.
 
 # R6.7c, every tool Ai has, answered
 
