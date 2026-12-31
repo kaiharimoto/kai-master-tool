@@ -1,0 +1,76 @@
+diff --git a/rust/crates/neue-pages/tests/study.rs b/rust/crates/neue-pages/tests/study.rs
+index 5f8da5d165..819418b249 100644
+--- a/rust/crates/neue-pages/tests/study.rs
++++ b/rust/crates/neue-pages/tests/study.rs
+@@ -2628,3 +2628,71 @@ fn captions_that_come_as_it_plays_are_kept() {
+         assert_eq!(many, if more { after } else { first });
+     }
+ }
++
++/// The notes of the parts before stay though a step forgets to say that it adds to them: of a chapter, and of a replay.
++#[test]
++fn a_part_that_does_not_say_it_adds_takes_no_notes_away() {
++    let body = |n: usize| format!("## Part {n}\n\n{}\n\n", "ward ".repeat(1_600));
++    let page: String = (1..=2).map(body).collect();
++    let url = format!(
++        "{REPLAY}{}-1",
++        (51_000..52_000).find(|n: &i32| !course_reading::replay_held(&format!("{REPLAY}{n}-1"))).unwrap()
++    );
++    let one = json!({ "n": 1, "title": "One", "url": "https://guides.example/ben/short/one", "kind": "TEXT", "saved": true, "scanned": true,
++        "videoChecked": true, "watched": true, "words": 3_200 });
++    let with = |more: Value| {
++        let mut of = one.clone();
++        of.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
++        json!([of])
++    };
++    let replay = json!({ "replays": [{ "n": 1, "url": url, "chapter": 1, "state": "READ", "games": 1, "players": "A - B", "notedThrough": 1 }] });
++    for (tool, unit, chapters, more, page_at, notes_at) in [
++        (
++            "course_notes",
++            "ch. 1",
++            with(json!({ "state": "READ", "notedThrough": 1 })),
++            json!({}),
++            course::page_path("c1", 1),
++            course::notes_path("c1", 1),
++        ),
++        (
++            "replay_notes",
++            "replay 1",
++            with(json!({ "state": "NOTED", "depth": 9 })),
++            replay,
++            course::replay_text_path("c1", 1),
++            course::replay_notes_path("c1", 1),
++        ),
++    ] {
++        let first = format!("- The first part's own ({unit} \u{a7}1).\n");
++        let mut files = recorded(&chapters, &more);
++        files[format!("ai/{page_at}")] = page.clone().into();
++        files[format!("ai/{notes_at}")] = first.clone().into();
++        let number = if tool == "course_notes" { "chapter" } else { "replay" };
++        let says = call(tool, &json!({ number: 1, "notes": format!("- Another ({unit} \u{a7}2).") }));
++        let rule = json!({ "when": [format!("{number} 1 ")], "rounds": [[says]], "say": "Done." });
++        let (asked, w) = briefs(&format!("{number} 1 "), Some(rule), &files);
++        let kept = String::from_utf8(root_of(&w).read(&format!("ai/{notes_at}")).unwrap()).unwrap();
++        assert!(kept.starts_with(&first) && kept.contains("- Another"), "{tool}: {kept}\n{asked:#?}");
++    }
++}
++
++/// A review that finds another before the person waits for the next opening, and what the study wrote is kept for it.
++#[test]
++fn a_review_that_finds_another_waiting_is_not_lost() {
++    let (cards, given, _) = short(&[]);
++    let (played, mut w) = begun(&cards, &given, None);
++    let puts = |w: &mut Window, one: Option<neue_pages::study::Review>| {
++        w.hands.app.with(|host: &mut Host, _| std::mem::replace(&mut *host.talk.review.lock().unwrap(), one))
++    };
++    let mine = neue_pages::study::Review { before: vec![("ai/other.md".into(), None)], changes: Vec::new() };
++    puts(&mut w, Some(mine.clone()));
++    begins(&mut w, &played, text(&given, "start"));
++    settle(&mut w, &played, "the end", |w| !runs(w));
++    assert!(!course(&mut w).reviewed, "it was shown to nobody");
++    assert_eq!(puts(&mut w, None), Some(mine), "the other stands");
++    studies(&mut w, |s, _| s.dismiss());
++    studies(&mut w, Studies::reopen);
++    let changes = puts(&mut w, None).expect("its own, now").changes;
++    assert!(!changes.is_empty() && course(&mut w).reviewed);
++}

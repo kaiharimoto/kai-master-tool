@@ -977,5 +977,10 @@ finger let in, and with five wrong fingers that nobody felt.
 
 **23:10 UTC.** YES: hunt/platform `fc6b40626b`; `cd204999d2`, and with it the walk of `507b817d86`.
 
-Expected: what comes back on B1584's patch.
+**1 January, 00:20 UTC.** YES: r64b `f9dce22bed` and `12ffebf6a4`; nothing under `src/` changes what a study does (one test beside the code).
+Eight mistakes of my own: three noticed, five not. `critic-a-study/two-tests.patch`, over `5e9eb573e7`, holds three of the five: a part of a
+chapter or of a replay that does not say it adds would take the earlier parts' notes away, and a review that finds another waiting would be
+lost. Two are left with r64b: the guide, or the notes, that cannot be read just then.
+
+Expected: r64b's word on the patch; what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
