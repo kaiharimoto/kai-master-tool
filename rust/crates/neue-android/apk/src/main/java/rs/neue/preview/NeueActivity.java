@@ -170,6 +170,8 @@ public final class NeueActivity extends GameActivity {
     static final int TELLS = 39;
     /** The soft keyboard put away. */
     static final int HUSHED = 40;
+    /** A video in the player the person chooses: where it is. */
+    static final int PLAY = 41;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -779,6 +781,9 @@ public final class NeueActivity extends GameActivity {
                     case SHARE_VIDEO:
                         off(() -> shareVideo(first, new File(second)));
                         break;
+                    case PLAY:
+                        play(new File(first));
+                        break;
                     case INSTALL:
                         off(() -> install(first, new File(second)));
                         break;
@@ -1325,6 +1330,20 @@ public final class NeueActivity extends GameActivity {
             });
         } catch (Exception e) {
             Rust.answered(SHARE_VIDEO, FAILED, name, e.toString());
+        }
+    }
+
+    /** A take's video in the player the person chooses ({@code openNow}): lent where it stands, that one file and to that app alone. */
+    private void play(File video) {
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", video);
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(uri, "video/mp4");
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(view, null));
+            Rust.answered(PLAY, DONE, video.getName(), "");
+        } catch (RuntimeException e) {
+            Rust.answered(PLAY, FAILED, video.getName(), "nothing here can play it");
         }
     }
 
