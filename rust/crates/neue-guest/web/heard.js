@@ -4,7 +4,7 @@
 // button there is, which the first Tab comes to, or by F2, and this browser remembers it.
 'use strict';
 window.hears = (tell, canvas, typed, touch, kept) => {
-  const NAME = 'lounge.hears', button = document.getElementById('hears'), words = canvas.getAttribute('aria-label');
+  const NAME = 'lounge.hears', button = document.getElementById('hears'), ready = document.getElementById('ready'), words = canvas.getAttribute('aria-label');
   const page = document.createElement('div'), notes = document.createElement('div');
   // The way back, last on the page: a phone has no F2.
   const stop = document.createElement('button');
@@ -128,6 +128,7 @@ window.hears = (tell, canvas, typed, touch, kept) => {
   const turned = to => {
     on = to;
     kept.put(NAME, on ? '1' : null);
+    ready.textContent = '';
     button.hidden = on;
     attribute(canvas, 'aria-hidden', on ? true : null);
     if (on) document.body.append(page, stop, notes);
@@ -147,5 +148,12 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     return comes;
   };
   addEventListener('pointerdown', () => { first = false; }, true);
-  return { tabs, is: () => on, told, turns: () => turned(!on), begins: () => { if (kept.get(NAME) === '1') turned(true); } };
+  // The page is there. Whoever hears only that it is loading waits for ever, so that is said, with what to press; and the first Tab is
+  // the first from now on, whatever was pressed at a page that could not answer yet. Turned on meanwhile, the app hears of it now.
+  const begins = () => {
+    first = true;
+    if (on || kept.get(NAME) === '1') turned(true);
+    else ready.textContent = `${words} is ready. Press F2 to have the page read by a screen reader.`;
+  };
+  return { tabs, is: () => on, told, turns: () => turned(!on), begins };
 };
