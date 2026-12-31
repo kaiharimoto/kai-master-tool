@@ -12,15 +12,14 @@ push to a `claude/**` branch touches the packaging, or by hand once it is on `ma
 
 | | What it does |
 | --- | --- |
-| Windows, both Macs | Installs the newest Kotlin release. Puts the Rust app over it with the Kotlin app's **own** update script. Goes back with the old installer. Then runs the operator's update, which must put the old app back, since the Rust one does not write `alive.json` yet |
+| Windows, both Macs | Installs the newest Kotlin release. Puts the Rust app over it with the Kotlin app's **own** update script. Goes back with the old installer. Then runs the operator's update twice: an app that says it is alive (`alive.json`, written while Claude at your desk is on) is kept, and a silent one is put back |
 | Linux | The same by `apt`, there, back and removed |
 | Android | The Rust APK over the Kotlin one on an emulator: same installation, same launcher entry. Then the Kotlin one over that, which Android must refuse |
 
 Each step checks one app, one version, the right shortcuts, and a person's files unchanged.
 
-**Tried so far, here, on 23 December 2026:** Linux in full, with the real 1.3.0 package. The Android package was built without
-its Rust library, to read its id, version code, certificate and launcher entry. The Mac scripts were only checked for
-their syntax. **Windows and the Macs have not run at all.** Expect a fault or two in the first run.
+**Tried**: run 51663019711 passed on all five systems on 24 December, and later ones since. On Windows a later Rust version is also put over
+one that nobody opened, and back, and once more: tried on 31 December (run 52895492140), a person's files as they were each time.
 
 ## What was found while making them
 

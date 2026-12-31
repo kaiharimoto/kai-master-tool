@@ -153,6 +153,10 @@ impl Crews for Policy {
         }))
     }
 
+    fn claudes_note(&self, conversation: &str) -> String {
+        self.0.crews().claudes_note(conversation)
+    }
+
     fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
         self.0.crews().claims_of(&run_of(agent, &Stop::new()))
     }
@@ -172,6 +176,10 @@ impl Crews for Policy {
 
     fn begins_write(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
         self.0.crews().reviews().begins(writer(by), tool, before, now())
+    }
+
+    fn writes_now(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
+        self.0.crews().reviews().stands_now(writer(by), tool, before, now())
     }
 
     fn cut_off(&mut self, by: Wrote<'_>) {

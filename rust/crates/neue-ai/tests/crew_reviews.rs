@@ -293,6 +293,43 @@ fn a_conversation_that_comes_back_keeps_its_crews_files() {
     assert!(room.path("s/log-2.jsonl").exists(), "its mark says nothing any more");
 }
 
+/// What the app proved is kept as a write of its own, can be taken back, and only of the write as it was judged where it stands.
+#[test]
+fn what_the_app_proved_is_parted_from_what_waits() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    reviews.outside().mark_here("s");
+    reviews.outside().taint("s", "t1", &["web_fetch a page".to_string()]).expect("kept");
+    writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n");
+    let judged = reviews.of("s")[0].clone();
+    let one = ["One.".to_string()];
+    let proves = |w: &CrewWrite, stands: bool| reviews.proves("s", w, (&one, "so"), &|_| stands);
+    assert!(proves(&judged, false).is_err(), "its place has changed");
+    assert!(proves(&CrewWrite { words: "other".into(), ..judged.clone() }, true).is_err(), "another write");
+    assert_eq!(reviews.of("s"), std::slice::from_ref(&judged));
+    assert_eq!(proves(&judged, true), Ok(()));
+    let all = reviews.of("s");
+    let of = |w: &CrewWrite| (w.n, w.state.clone(), w.added.clone(), w.why.clone());
+    assert_eq!(of(&all[0]), (1, "pending".into(), vec!["Two.".into()], String::new()));
+    assert_eq!(of(&all[1]), (2, KEPT.into(), one.to_vec(), "The app proved it: so".into()));
+    assert!(proves(&judged, true).is_err(), "it was judged as it was before");
+    // Both are the person's to take out, the waiting one with a later one beside it; what the person kept is not.
+    writes(&room, WORKER, "guide:d-1", "- One.\n- Two.\n- Three.\n");
+    assert_eq!(reviews.undo("s", 2, &Saves(&room), 9), Ok(()));
+    assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
+    assert_eq!(reviews.taken_back("guide:d-1"), Some(vec!["Two.".to_string(), "One.".to_string()]));
+    reviews.keep("s", 3, "").expect("kept");
+    assert!(reviews.undo("s", 3, &Saves(&room), 9).is_err());
+    assert!(
+        reads(&room, "guide:d-1").is_some_and(|t| t.contains("Three.") && !t.contains("One.") && !t.contains("Two."))
+    );
+    // All of one proven is that write kept.
+    writes(&room, WORKER, "guide:d-1", "- Three.\n- One.\n");
+    let judged = reviews.of("s")[3].clone();
+    assert_eq!(proves(&judged, true), Ok(()));
+    assert_eq!((reviews.of("s").len(), reviews.of("s")[3].state.as_str()), (4, KEPT));
+}
+
 /// The playbook of a made-up deck: each entry by its id, its words and the moment its check was set, if it was.
 fn book(of: &[(&str, &str, Option<i64>)]) -> String {
     let entry = |(id, body, check): &(&str, &str, Option<i64>)| {

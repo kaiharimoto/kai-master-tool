@@ -205,6 +205,8 @@ struct Told {
     later: AtomicI64,
     /// The desk stands still as it logs that a phone paired, before it answers it.
     stands: AtomicBool,
+    /// The phones it was told of as they paired.
+    paired: Mutex<Vec<RemoteDevice>>,
 }
 
 struct TheDesk(Arc<Told>);
@@ -242,6 +244,10 @@ impl Desk for TheDesk {
         while line.ends_with("was paired") && self.0.stands.load(Ordering::SeqCst) {
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    fn paired(&self, device: &RemoteDevice) {
+        self.0.paired.lock().expect("mine").push(device.clone());
     }
 
     fn feed(&self) -> String {
@@ -386,11 +392,12 @@ impl Raw {
     }
 }
 
-/// Whether the desk says nothing to whoever comes so.
+/// Whether the desk says nothing to whoever comes so, and ends it: one that is let in and waited for hears nothing either.
 fn refused_at_the_door(one: &Open, tls: &Arc<ClientConfig>) -> bool {
     let socket = TcpStream::connect((HERE, one.port())).expect("there");
+    let began = Instant::now();
     // With TLS 1.3 the phone is done before the desk has judged it: it hears of it at its first read.
-    Raw::over(socket, tls).ok().and_then(|mut raw| raw.line()).is_none()
+    Raw::over(socket, tls).ok().and_then(|mut raw| raw.line()).is_none() && began.elapsed() < Duration::from_secs(8)
 }
 
 fn stop() -> RemoteMessage {
@@ -425,6 +432,12 @@ fn a_phone_pairs_over_its_own_certificate_and_then_talks_signed() {
     let phone = Phone::new(&one.print());
     let paired = one.pair(&phone);
     assert_eq!((paired.name.as_str(), one.server.window_left()), ("A made-up phone", 0));
+    let told = one.desk.paired.lock().expect("mine").clone();
+    assert_eq!(
+        told.iter().map(|d| (&d.fingerprint, &d.name)).collect::<Vec<_>>(),
+        [(&paired.fingerprint, &paired.name)]
+    );
+    assert!((now() - paired.paired_at).abs() < 60_000);
     let mut line = Raw::new(&one, &phone);
     let first = line.nonce();
     // Stop grants nothing: no signature.
@@ -552,6 +565,8 @@ fn a_stranger_gets_no_word_while_no_window_is_open() {
 fn a_wrong_proof_pairs_nobody() {
     let one = Open::new();
     let code = one.window();
+    assert_ne!(one.window().secret, code.secret, "each window has a secret of its own");
+    let code = one.window();
     let phone = Phone::new(&one.print());
     let pair = |code: &Code, print: &str| phone_link::pair(code, &phone.tls, "x", print, &phone.approval_public());
     let other = Code { secret: vec![7; 16], ..code.clone() };
@@ -564,6 +579,7 @@ fn a_wrong_proof_pairs_nobody() {
     assert_eq!(one.devices().len(), 1);
     one.window();
     one.server.close_window();
+    assert_eq!(one.server.window_left(), 0);
     assert!(refused_at_the_door(&one, &Phone::new(&one.print()).tls));
 }
 
@@ -706,6 +722,8 @@ fn a_phone_that_only_follows_keeps_its_line_while_a_run_goes() {
     let quick = RemoteServer::patient(one.who.clone(), Box::new(TheDesk(one.desk.clone())), idle, again);
     let at = quick.start(HERE, 0).expect("open");
     let mut line = Raw::over(TcpStream::connect(at).expect("there"), &phone.tls).expect("a handshake");
+    // It is the desk that ends it, and not this phone's patience.
+    line.0.sock.set_read_timeout(Some(Duration::from_mins(1))).expect("a time");
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(11) {
         assert!(line.line().is_some(), "closed after {:?} with a run going", began.elapsed());
@@ -714,6 +732,7 @@ fn a_phone_that_only_follows_keeps_its_line_while_a_run_goes() {
     while line.line().is_some() {
         assert!(began.elapsed() < Duration::from_secs(40), "a silent line with nothing going stays");
     }
+    assert!(began.elapsed() < Duration::from_secs(40), "a silent line with nothing going stays");
 }
 
 /// Let go of by its pin alone, while it is connected: nothing more is taken from it.
@@ -1376,27 +1395,32 @@ fn plain_start() -> Start {
 /// `aRevokedPhoneIsCutOffLiveThroughTheDoor`.
 #[test]
 fn the_door_changes_nothing_of_who_may_come_in() {
-    let one = Open::new();
-    let (url, _) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
-    let (phone, stranger) = (Phone::new(&one.print()), Phone::new(&one.print()));
-    one.window();
-    let mut sign = |data: &[u8]| phone.approval.sign(data);
-    let refused = |phone: &Phone| {
-        through(&url, &phone.tls).and_then(|mut l| l.send(&stop(), now(), &mut |d| phone.approval.sign(d))).is_err()
-    };
-    assert!(refused(&stranger) && one.devices().is_empty() && one.server.window_left() > 0);
-    let gone = one.pair(&phone);
-    assert!(refused(&stranger));
-    // Pinned to another desk: the phone refuses this one.
-    let elsewhere = identity::phone_end(phone.who.clone(), &print(&made("x"))).expect("a phone");
-    assert!(through(&url, &Arc::new(elsewhere)).is_err());
-    let mut link = through(&url, &phone.tls).expect("a line");
-    assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
-    one.server.revoke(&gone.fingerprint).expect("let go");
-    let began = Instant::now();
-    assert!(link.send(&stop(), now(), &mut sign).is_err() && began.elapsed() < Duration::from_secs(3), "cut off live");
-    assert!(refused(&phone));
-    assert_eq!(one.applied(), 1);
+    quick(Duration::from_secs(3), || {
+        let one = Open::new();
+        let (url, _) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
+        let (phone, stranger) = (Phone::new(&one.print()), Phone::new(&one.print()));
+        one.window();
+        let mut sign = |data: &[u8]| phone.approval.sign(data);
+        let refused = |phone: &Phone| {
+            through(&url, &phone.tls).and_then(|mut l| l.send(&stop(), now(), &mut |d| phone.approval.sign(d))).is_err()
+        };
+        assert!(refused(&stranger) && one.devices().is_empty() && one.server.window_left() > 0);
+        let gone = one.pair(&phone);
+        assert!(refused(&stranger));
+        // Pinned to another desk: the phone refuses this one.
+        let elsewhere = identity::phone_end(phone.who.clone(), &print(&made("x"))).expect("a phone");
+        assert!(through(&url, &Arc::new(elsewhere)).is_err());
+        let mut link = through(&url, &phone.tls).expect("a line");
+        assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
+        one.server.revoke(&gone.fingerprint).expect("let go");
+        let began = Instant::now();
+        let cut = link.send(&stop(), now(), &mut sign).is_err();
+        let took = began.elapsed();
+        assert!(cut, "cut off live");
+        assert!(refused(&phone));
+        assert_eq!(one.applied(), 1);
+        took
+    });
 }
 
 /// A door that is closed, lies, or says nothing.
@@ -1407,9 +1431,11 @@ fn a_door_that_does_not_open_is_said_so() {
     let why = |how| through(&a_door(1, how).0, &phone.tls).expect_err("no way through");
     assert_eq!(why(Answers::Closed), "The door refused the remote (403).");
     assert_eq!(why(Answers::Falsely), "What answered is no door of Neue's.");
-    let began = Instant::now();
-    assert_eq!(why(Answers::Never), "The door did not answer.");
-    assert!(began.elapsed() < phone_link::TIMEOUT + Duration::from_secs(2));
+    quick(phone_link::TIMEOUT + Duration::from_secs(2), || {
+        let began = Instant::now();
+        assert_eq!(why(Answers::Never), "The door did not answer.");
+        began.elapsed()
+    });
     // Its desk's end is not there.
     assert!(through(&a_door(1, Answers::Well).0, &phone.tls).is_err());
     for not in ["ws://192.0.2.1/remote", "https://made-up.example/remote", "x"] {

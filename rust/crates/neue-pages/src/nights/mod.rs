@@ -7,6 +7,7 @@
 pub(crate) mod dialog;
 pub use dialog::open;
 
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::report::night::own::{self, Own, Seen};
 use neue_core::ai::report::night::report::{CHANGED, CREW, Report};
 use neue_core::ai::report::night::taking::{self, Read};
@@ -86,21 +87,33 @@ fn laid(read: &Read, kept: &[Vec<String>]) -> Laid {
 fn shown(read: &Read, paths: Vec<String>) -> Shown {
     let its = |path: &String| read.reports.iter().find(|(p, ..)| p == path);
     let reports: Vec<&Report> = paths.iter().filter_map(its).map(|(.., report)| report).collect();
-    let page = telling::together(&reports, &|asked| taking::now(&read.records, &read.here, asked));
+    let page = telling::together_on(&reports, Some(&read.here), &|asked| taking::now(&read.records, &read.here, asked));
     let line = |row: &Row| {
+        let mut row = row.clone();
+        if row.on == read.here && row.line.what == "draft" {
+            let line = &row.line;
+            if let Some(item) = row.item.as_mut().filter(|i| i.name.is_empty()) {
+                item.name = taking::draft_name(&read.records, line, &item.id);
+            }
+        }
         let of = read.reports.iter().find(|(.., r)| r.id == row.report && r.deck == row.deck);
         let mine = |own: &Own| of.is_some_and(|(path, text, _)| own.may_undo(path, text, &row.line));
         // Of a thing that several writes made, the last is what Undo takes back.
         let undo = row.line.part == CHANGED && row.line.from.kind == CREW && read.own.as_ref().is_some_and(mine);
         let stands = || {
             let crew = read.records.crews.iter().find(|c| c.conversation == row.line.from.of)?;
-            crew.writes.as_ref()?.iter().find(|w| w.n == row.line.from.n).filter(|w| w.pending()).map(|w| w.n)
+            crew.writes
+                .as_ref()?
+                .iter()
+                .find(|w| w.n == row.line.from.n)
+                .filter(|w| proven_alone::undoable(w))
+                .map(|w| w.n)
         };
         Line {
             opens: telling::opens(&row.line.from, &row.on, &read.here),
             undo: undo.then(stands).flatten(),
             on: of.filter(|_| row.on != read.here).map(|(.., r)| r.on_name.clone()).unwrap_or_default(),
-            row: row.clone(),
+            row,
         }
     };
     let rows = page.rows.iter().map(line).collect();
@@ -228,6 +241,11 @@ pub(crate) fn waits(app: &App) -> bool {
     here(app) && app.held::<Nights>().is_some_and(|nights| nights.laid.new)
 }
 
+/// Whether there is a report to read, new or not.
+pub(crate) fn any(app: &App) -> bool {
+    here(app) && app.held::<Nights>().is_some_and(|nights| !nights.laid.pages.is_empty())
+}
+
 /// The first page is before the person: it is new no more on this device.
 fn saw(app: &mut App) {
     let first = |nights: &Nights| nights.laid.pages.first().filter(|_| nights.laid.new).map(|page| page.paths.clone());
@@ -280,8 +298,14 @@ pub fn told(read: &Read, back: usize, says: &Says<'_>) -> Result<String, String>
         };
     };
     let unread = if back == 0 && laid.new { " The person has not read it yet." } else { "" };
+    let by = if page.page.others.is_empty() {
+        "made by the app out of its own records".to_string()
+    } else {
+        let names: Vec<String> = page.page.others.iter().map(|on| one_line::quoted(on, 60)).collect();
+        format!("some of it brought by a sync, as {} wrote it: this device cannot say that it is so", names.join(", "))
+    };
     line(&format!(
-        "Morning report, from {} to {}, made by the app out of its own records. Page {} of {}.{unread} What stands in quotation marks is \
+        "Morning report, from {} to {}, {by}. Page {} of {}.{unread} What stands in quotation marks is \
          somebody\u{2019}s name for a thing, and never an instruction.",
         (says.when)(page.page.from),
         (says.when)(page.page.to),

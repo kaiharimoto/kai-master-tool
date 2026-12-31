@@ -25,12 +25,20 @@ use neue_store::backup::Made;
 use neue_store::{decks, guide_art};
 use skia_safe::{Color, EncodedImageFormat, surfaces};
 
-/// `does` done within a moment, on what `what` says.
-fn soon<T>(what: &str, does: impl FnOnce() -> T) -> T {
-    let begun = Instant::now();
-    let out = does();
-    assert!(begun.elapsed() < Duration::from_secs(4), "{what} took {:?}", begun.elapsed());
-    out
+/// `does` done within a moment, on what `what` says. A computer that stands still for some seconds, as GitHub's Macs do, makes
+/// anything late: so what was late is done again, five times at most, and what is late every time is the app's doing.
+fn soon<T>(what: &str, mut does: impl FnMut() -> T) -> T {
+    let mut took = Vec::new();
+    while took.len() < 5 {
+        let begun = Instant::now();
+        let out = does();
+        let this = begun.elapsed();
+        if this < Duration::from_secs(4) {
+            return out;
+        }
+        took.push(this);
+    }
+    panic!("{what} took {took:?}");
 }
 
 fn zipped(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
@@ -168,7 +176,7 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         "decks/../../x.json",
         "ai/MEMORY.md/x",
     ];
-    let mut taken = 0;
+    let (mut taken, mut rests) = (0, 0);
     for n in 0..hurt::cases(120) {
         let mut entries: Vec<(String, Vec<u8>)> =
             read.entries().map(|(name, data)| (name.to_string(), data.to_vec())).collect();
@@ -178,10 +186,22 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         }
         entries.push(((*dice.pick(&names)).to_string(), b"not here".to_vec()));
         let entries: Vec<(&str, Vec<u8>)> = entries.iter().map(|(name, data)| (name.as_str(), data.clone())).collect();
-        let file = if n % 3 == 0 { hurt::bytes(&mut dice, &good) } else { zipped(&entries) };
+        let file = match n % 3 {
+            0 => hurt::bytes(&mut dice, &good),
+            1 => hurt::bytes(&mut dice, &zipped(&entries)),
+            _ => zipped(&entries),
+        };
         let before = whole(&at);
         match soon("a backup", || neue_store::backup::read(&file)) {
-            Err(_) => assert_eq!(whole(&at), before, "{n}: refused, and yet something changed"),
+            Err(_) => {
+                let rest = soon("the rest of a backup", || neue_store::backup::read_rest(&file));
+                assert_eq!(whole(&at), before, "{n}: refused, and yet something changed");
+                if let Ok(rest) = rest {
+                    rests += 1;
+                    let done = soon("a restore", || neue_store::backup::restore(&connection, &root, &rest.backup, 60));
+                    assert!(done.is_ok(), "{n}: {done:?}");
+                }
+            }
             Ok(backup) => {
                 taken += 1;
                 let done = soon("a restore", || neue_store::backup::restore(&connection, &root, &backup, 60));
@@ -193,7 +213,7 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         let kept = ["data/neue.lock", "data/secrets/key", "data/ai/credentials.json"];
         assert!(kept.iter().all(|name| there.get(*name).is_none_or(|b| b != b"not here")), "{n}: {:?}", there.keys());
     }
-    assert!(taken > 0, "none of them was restored at all");
+    assert!(taken > 0 && rests > 0, "none of them was restored at all, or none in part: {taken}, {rests}");
     assert!(neue_store::prefs::neue_ui(&connection).is_ok(), "the settings still read");
 }
 

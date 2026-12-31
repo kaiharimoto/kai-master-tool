@@ -9,7 +9,7 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 
 use super::decks::DECK_IS_GONE;
-use super::{Answer, Caller, Desk, Group, Reply, SWARM, is_gone, units};
+use super::{Answer, Caller, Desk, Group, Reply, SWARM, edits, is_gone, units};
 use crate::tray;
 
 /// Said where the run is about no saved deck: nothing of a deck is ever held as if it were about none.
@@ -39,7 +39,7 @@ fn about(desk: &Desk<'_>, i: &Object) -> Option<String> {
 }
 
 /// Who asks, as the app knows it and never as a model says it.
-fn asker(desk: &Desk<'_>) -> Asker {
+pub(super) fn asker(desk: &Desk<'_>) -> Asker {
     let of = |who: &str, run: &str, task: &str| Asker { who: who.into(), run: run.into(), task: task.into() };
     let Caller { agent, study, operator, .. } = desk.caller;
     match (agent, study) {
@@ -67,13 +67,15 @@ fn hold(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
         let point = |text| Point { text, from: String::new(), outside, at: 0 };
         tool_spec::strings(i, key).into_iter().map(point).collect()
     };
+    let ops = tool_spec::objects(i, "ops");
+    let does = if ops.is_empty() { None } else { Some(edits::change(desk.app, &of, &ops)?) };
     let ask = Ask {
         claim: said("claim"),
         why: said("why"),
         pro: points("for"),
         con: points("against"),
         changes: said("changes"),
-        does: None,
+        does,
         by: asker(desk),
         outside: desk.caller.outside.clone(),
         unlike: said("unlike"),

@@ -32,6 +32,11 @@ mod learning;
 pub mod machine;
 mod model;
 #[cfg(test)]
+mod proving_tests;
+#[cfg(test)]
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+#[cfg(test)]
 mod read_back_tests;
 mod scores;
 pub mod seats;

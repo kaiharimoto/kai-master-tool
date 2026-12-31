@@ -21,7 +21,7 @@ use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::{ends, last_resort, memory, versions};
+use crate::{ends, last_resort, memory, versions, zone};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -89,6 +89,10 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
                 log.event("the last run was closed while its folder did not answer: not counted as a crash");
             }
             crash::at_launch(&root, last.as_ref().filter(|_| !ended && !stood), &version, &system, &[]);
+            if let Some(said) = last.as_ref().and_then(|last| crash::again(&root, last, zone::ahead)) {
+                log.event(&said);
+                background::HERE.says(said);
+            }
         };
         // Where it cannot be started, the journal waits for the next launch.
         if versions::new_here(&keeps, &own) {
@@ -150,6 +154,17 @@ pub fn event(words: &str) {
 /// The memory and the frames now, as the minute line says them.
 pub fn health() -> String {
     KEEPER.get().map_or_else(|| memory::read().words(HERE), |keeper| keeper.health.now())
+}
+
+/// What the computer has to run this on: its processor's threads, and on Windows what every program may ask for together. The window is
+/// drawn by the processor, so there is no graphics card to name.
+pub fn machine() -> String {
+    let threads = thread::available_parallelism().map_or_else(|_| "?".to_string(), |n| n.to_string());
+    let commit = memory::read().commit.map(|(all, left)| {
+        let left = left.map(|left| format!(", {left} left")).unwrap_or_default();
+        format!(" \u{b7} commit limit {all} MB{left}")
+    });
+    format!("{threads} threads{} \u{b7} drawn by the processor", commit.unwrap_or_default())
 }
 
 /// A line a minute from now on, `told` handed the memory read for each.

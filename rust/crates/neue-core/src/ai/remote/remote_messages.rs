@@ -10,7 +10,8 @@ use super::remote_approval::{self, Approval, Asked, Nonces};
 use super::remote_feed::{Change, Question};
 use crate::ai::crew::crew_form::MAX_MINUTES;
 use crate::ai::feedback::{GOOD, KINDS, NOT_GOOD, NOT_NOW};
-use crate::ai::questions::asking::ANSWER;
+use crate::ai::questions::asking::{ANSWER, MOST_OPEN};
+use crate::ai::questions::telling;
 use crate::ai::take;
 use crate::duel::text::capital;
 use crate::json::Element;
@@ -244,6 +245,9 @@ kotlinx_class! {
         "print" => pub print: String = String::new(),
         /// The signature.
         "approval" => pub approval: Option<Approval> = None,
+        /// Where several were asked at once, each that stood in the list: its id, a `/`, and the print of what was shown of it. The yes or the no is to
+        /// these and to nothing else.
+        "parts" => pub parts: Vec<String> = Vec::new(),
     }
 }
 
@@ -455,6 +459,12 @@ pub fn words(m: &RemoteMessage, name: &str, asked: &str) -> Option<String> {
     })
 }
 
+/// "id/print", neither of them empty and nothing of the lines they are signed in.
+fn named(part: &str) -> bool {
+    let mut two = part.split('/').map(|p| !kotlin::is_blank(p) && !p.contains('\n'));
+    two.next() == Some(true) && two.next() == Some(true) && two.next().is_none()
+}
+
 /// `RemoteMessages.print(c)`: a change as the phone is shown it.
 #[must_use]
 pub fn print_change(c: &Change) -> String {
@@ -529,7 +539,9 @@ pub fn approves(m: &RemoteMessage) -> Option<(&'static str, String)> {
         RemoteMessage::SwarmStart(m) => ("swarm-start", format!("{}/{}/{}", m.campaign, m.op, m.print)),
         RemoteMessage::Decide(m) => {
             let word = if m.yes { YES } else { NO };
-            ("decide", format!("{}/{}/{word}/{}/{}", hash(&m.deck), m.id, m.print, hash(&m.why)))
+            let parts =
+                if m.parts.is_empty() { String::new() } else { format!("/several:{}", hash(&m.parts.join("\n"))) };
+            ("decide", format!("{}/{}/{word}/{}/{}{parts}", hash(&m.deck), m.id, m.print, hash(&m.why)))
         }
     })
 }
@@ -670,6 +682,12 @@ pub fn shape(m: &RemoteMessage, profiles: &[String]) -> Option<String> {
             (unsigned(&m.print), "a campaign is signed as the phone showed it"),
         ]),
         RemoteMessage::Decide(m) => first(&[
+            (
+                (m.id == telling::SEVERAL) == m.parts.is_empty()
+                    || m.parts.len() > MOST_OPEN
+                    || !m.parts.iter().all(|p| named(p)),
+                "an answer to several names each as the phone showed it",
+            ),
             (unsigned(&m.print) || kotlin::is_blank(&m.id), "a yes or a no is signed as the phone showed the question"),
             (kotlin::length(&m.why) > ANSWER, "your words with an answer are at most 2,000 characters"),
         ]),

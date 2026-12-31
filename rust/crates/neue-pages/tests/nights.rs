@@ -6,6 +6,7 @@ use common::crews::{Acts, over};
 use common::window::Window;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::questions::{asking, tray};
@@ -15,6 +16,7 @@ use neue_core::ai::report::night::taking::{self, Crew, Here, Read, Records};
 use neue_core::ai::report::night::telling;
 use neue_core::ai::swarm::keep::draft;
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 use neue_pages::nights;
 use neue_pages::shell::PageId;
 
@@ -150,10 +152,50 @@ fn a_night_is_read_once_and_says_what_it_came_to() {
     assert!(seen(&w).unseen(std::slice::from_ref(&path)).is_empty());
     w.click("nights:close");
     assert!(!w.has("ai:nights"), "it was read");
+    // Its line is gone, and Ai's own More has it still.
+    w.click("ai:more");
+    settles(&mut w);
+    let presses = w.hands.page.presses();
+    let row =
+        presses.iter().find(|(p, _)| p.caption.as_deref() == Some("Morning report")).expect("a row").0.name.clone();
+    w.click(&row);
+    settles(&mut w);
+    assert!(w.has("nights:close"), "{:?}", w.said());
+    w.click("nights:close");
     // Nor is it new again by a reading off the disk that was begun before that was written there.
     neue_pages::nights::made(&mut w.hands.app);
     settles(&mut w);
     assert!(!w.has("ai:nights"), "it was read");
+}
+
+/// With Ai's panel closed the bar says that a report waits, beside the face, at the desk and on a phone; read, it says nothing.
+#[test]
+fn the_bar_says_that_a_report_waits() {
+    for (form, size, density, says) in
+        [(Form::Desk, (1280, 800), 1.0, "Morning report"), (Form::Phone { tall: true }, (945, 2100), 2.625, "Report")]
+    {
+        let (mut w, acts) = window(form, size, density);
+        w.hands.app.update_settings(|s| s.ai.panel_open = false);
+        settles(&mut w);
+        assert!(!w.has("ai:nights") && !w.has("ai:tray"), "on any other day nothing stands there");
+        there(&mut w, &acts, read(vec![("c1", 1_000, vec![write(1, "The first")], HERE)]));
+        assert!(w.says(says), "{:?}", w.said());
+        // With the panel open its own line says so, and the bar does not say it again.
+        w.hands.app.update_settings(|s| s.ai.panel_open = true);
+        settles(&mut w);
+        let lines = w.hands.page.presses().iter().filter(|(p, _)| p.name == "ai:nights").count();
+        assert_eq!(lines, 1, "{:?}", w.said());
+        w.hands.app.update_settings(|s| s.ai.panel_open = false);
+        settles(&mut w);
+        let presses = w.hands.page.presses();
+        assert!(presses.iter().all(|(_, r)| r[2] <= size.0 as f32), "it fits");
+        w.click("ai:nights");
+        settles(&mut w);
+        assert!(w.has("nights:close"), "{:?}", w.said());
+        w.click("nights:close");
+        assert!(!w.has("ai:nights"), "it was read");
+        look(&w, "bar");
+    }
 }
 
 /// Undo is asked of the crew's own review, once, for a write this device made and that still stands; what it did not make it only shows.
@@ -170,7 +212,7 @@ fn only_what_was_made_here_is_taken_back_from_here() {
     w.click("ai:nights");
     settles(&mut w);
     assert!(
-        w.mentions("The Well") && w.mentions("Its record is on that device.") && w.mentions("on Attic"),
+        w.mentions("The Well") && w.mentions("Its record is on that device.") && w.mentions("on \u{201c}Attic\u{201d}"),
         "{:?}",
         w.said()
     );
@@ -187,6 +229,27 @@ fn only_what_was_made_here_is_taken_back_from_here() {
     acts.changes(|kept| kept.nights = Some(after));
     settles(&mut w);
     assert!(undoes(&w).is_empty() && w.mentions("aken back"), "{:?}", w.said());
+}
+
+/// What the app kept by itself nobody has decided: its Undo is on the page as on the crew's own.
+#[test]
+fn what_the_app_kept_by_itself_can_be_taken_back_from_here() {
+    let (mut w, acts) = desk();
+    let why = format!("{}a run passes it", proven_alone::PROVED);
+    let alone = CrewWrite {
+        state: crew_review::KEPT.into(),
+        why,
+        outside: vec!["a page".into()],
+        ..write(1, "Lantern into the Harbour")
+    };
+    there(&mut w, &acts, read(vec![("c1", 1_000, vec![alone], HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    let of = undoes(&w);
+    assert_eq!(of.len(), 1, "{:?}", w.said());
+    acts.done();
+    w.click(&of[0]);
+    crews_did(&mut w, &acts, "undo c1 1");
 }
 
 fn crews_did(w: &mut Window, acts: &Acts, what: &str) {
@@ -219,6 +282,54 @@ fn a_night_that_brought_nothing_is_one_sentence_on_a_phone() {
     look(&w, "nights-phone");
     let wide = w.hands.page.presses().iter().map(|(_, r)| r[2]).fold(0.0, f32::max);
     assert!(wide > 0.0 && wide <= 945.0, "{wide}");
+}
+
+/// After a long night the page is still one page: what changed is a press for each kind, and nothing of it is listed before it is asked for.
+#[test]
+fn many_things_are_shown_a_kind_at_a_time() {
+    let (mut w, acts) = desk();
+    let mut all: Vec<CrewWrite> = (1..=9).map(|n| write(n, &format!("Lantern {n}"))).collect();
+    // The first was written again at the end.
+    all.push(CrewWrite { n: 10, ..write(1, "Lantern 1") });
+    let mut now = read(vec![("c1", 1_000, all, HERE)]);
+    there(&mut w, &acts, now.clone());
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("Changed: 9 lines of play.") && undoes(&w).is_empty(), "{:?}", w.said());
+    w.click("nights:show:changed:line");
+    let were = undoes(&w);
+    assert!(were.len() == 9 && w.says("Hide 9 lines of play"), "{:?}", w.said());
+    // Two clicks take back one thing, and it stays where it stood.
+    let mut takes = |w: &mut Window, press: &str, n: i32| {
+        acts.done();
+        w.click(press);
+        // The second comes at once, before anything can be another.
+        w.hands.clock -= 900;
+        w.click(press);
+        settles(w);
+        assert_eq!(acts.done().iter().filter(|did| **did == format!("undo c1 {n}")).count(), 1);
+        // The report is as it was written; the review says what stands of it.
+        let writes = now.records.crews[0].writes.as_mut().expect("its writes");
+        writes.iter_mut().filter(|one| one.n == n).for_each(|one| one.state = crew_review::UNDONE.into());
+        let after = now.clone();
+        acts.changes(|kept| kept.nights = Some(after));
+        settles(w);
+    };
+    let stood: Vec<_> = were.iter().map(|name| w.hands.page.press_at(name)).collect();
+    let second = were.iter().position(|name| name.contains(":2:c1:")).expect("the second");
+    takes(&mut w, &were[second], 2);
+    assert!(undoes(&w).len() == 8 && w.says("Taken back"), "{:?}", w.said());
+    // Of the one written twice the earlier writing stands again, in the same place.
+    let twice = were.iter().position(|name| name.contains(":10:c1:")).expect("the one written twice");
+    takes(&mut w, &were[twice], 10);
+    let now = undoes(&w).into_iter().find(|name| name.contains(":1:c1:")).expect("the first writing");
+    assert_eq!(w.hands.page.press_at(&now), stood[twice]);
+    for (name, was) in were.iter().zip(&stood).enumerate().filter(|(i, _)| ![second, twice].contains(i)).map(|(_, o)| o)
+    {
+        assert_eq!(w.hands.page.press_at(name), *was, "nothing moved");
+    }
+    w.click("nights:show:changed:line");
+    assert!(undoes(&w).is_empty());
 }
 
 /// The newest is first with all that was not seen; an earlier one is gone back to.
@@ -270,6 +381,47 @@ fn a_night_that_comes_meanwhile_moves_nothing() {
 }
 
 /// *Read it* opens the night that was just made, however soon it is pressed: never the one that was laid out before it.
+/// A reading that ends while nothing else moves is on the page all the same: the window is laid out again only for what says that it changed.
+#[test]
+fn what_was_read_is_on_the_page_though_nothing_else_moves() {
+    let (mut w, acts) = desk();
+    acts.at(|kept| {
+        kept.nights = Some(read(vec![("c1", 100, vec![write(1, "The Moth")], HERE)]));
+        kept.takes = std::time::Duration::from_millis(400);
+    });
+    nights::open(&mut w.hands.app);
+    w.hands.lay_out();
+    assert!(w.mentions("Reading"), "{:?}", w.said());
+    // As the window does: laid out again only where a tick says that something changed.
+    for _ in 0..400 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        if w.hands.dispatch(Input::Tick).redraw {
+            w.hands.lay_out();
+        }
+        if w.mentions("The Moth") {
+            return;
+        }
+    }
+    panic!("it stays on Reading: {:?}", w.said());
+}
+
+/// Whose word it is stands over a page that has another device's.
+#[test]
+fn a_page_with_another_devices_report_says_whose_it_is() {
+    let (mut w, acts) = desk();
+    there(&mut w, &acts, read(vec![("c1", 100, vec![write(1, "The Moth")], HERE)]));
+    nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(w.mentions("The app made it from its own records") && !w.mentions("came by a sync"));
+    let (mut w, acts) = desk();
+    let two = vec![("c1", 100, vec![write(1, "The Moth")], HERE), ("c2", 200, vec![write(2, "The Well")], THERE)];
+    there(&mut w, &acts, read(two));
+    nights::open(&mut w.hands.app);
+    settles(&mut w);
+    assert!(!w.mentions("The app made it from its own records"), "{:?}", w.said());
+    assert!(w.mentions("Some of it came by a sync, as \u{201c}Attic\u{201d} wrote it."), "{:?}", w.said());
+}
+
 #[test]
 fn a_night_just_made_is_the_one_that_opens() {
     let (mut w, acts) = desk();
@@ -372,6 +524,9 @@ fn what_was_answered_waits_no_more_as_the_person_comes_back() {
     w.click("ai:nights");
     settles(&mut w);
     assert!(w.mentions("Waits for you: 1 question."), "{:?}", w.said());
+    let said = w.said();
+    let at = |words: &str| said.iter().position(|s| s.starts_with(words)).expect("said");
+    assert!(at("Waits for you") < at("Nothing was changed"), "what the person is needed for comes first");
     let presses = w.hands.page.presses();
     let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("See");
     w.click(&see);
@@ -383,6 +538,65 @@ fn what_was_answered_waits_no_more_as_the_person_comes_back() {
     w.click("tray:close");
     settles(&mut w);
     assert!(!w.mentions("Waits for you: 1 question."), "{:?}", w.said());
+}
+
+/// What a swarm wrote after reading outside the app is asked in the tray: the page leads there, by one press for all of it.
+#[test]
+fn what_the_tray_asks_about_is_answered_there() {
+    let (mut w, acts) = desk();
+    let outside = |n| CrewWrite { outside: vec!["web_fetch https://lamps.example.com".into()], ..write(n, "The Moth") };
+    let all = vec![outside(1), outside(2)];
+    // Where nothing asks about them they are seen where they stand.
+    there(&mut w, &acts, read(vec![("c1", 1_000, all.clone(), HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("See 2 changes"), "{:?}", w.said());
+    let asks = |outside: &[CrewWrite], reviewed| {
+        let outside = vec![("c1".to_string(), outside.to_vec())];
+        acts.changes(|kept| (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), outside, reviewed));
+    };
+    // One the tray does not ask about is not said to be answered there.
+    asks(&all[..1], 1);
+    settles(&mut w);
+    assert!(!w.mentions("Answer 2 changes") && !w.mentions("See 2 changes"), "{:?}", w.said());
+    asks(&all, 2);
+    settles(&mut w);
+    assert!(w.mentions("Answer 2 changes") && !w.mentions("See 2 changes"), "{:?}", w.said());
+    let presses = w.hands.page.presses();
+    let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("Answer");
+    w.click(&see);
+    settles(&mut w);
+    assert!(w.has("tray:close"), "{:?}", w.said());
+    w.click("tray:close");
+    settles(&mut w);
+    assert!(w.has("nights:close"), "the page stands where it stood");
+}
+
+/// A hundred and thirty of them cost the pointer little: the tray is read once for each time the page is laid out.
+#[test]
+fn more_than_the_tray_holds_are_laid_out_quickly() {
+    let (mut w, acts) = desk();
+    let outside = |n| CrewWrite { outside: vec!["web_fetch https://lamps.example.com".into()], ..write(n, "The Moth") };
+    let all: Vec<CrewWrite> = (1..=130).map(outside).collect();
+    acts.changes(|kept| {
+        (kept.desk, kept.outside, kept.reviewed) = (Some("desk-1".into()), vec![("c1".into(), all.clone())], 1);
+    });
+    there(&mut w, &acts, read(vec![("c1", 1_000, all.clone(), HERE)]));
+    w.click("ai:nights");
+    settles(&mut w);
+    // It asks about a hundred at a time, and the rest are seen where they stand.
+    assert!(w.mentions("Answer 100 changes") && w.mentions("See 30 changes"), "{:?}", w.said());
+    let began = std::time::Instant::now();
+    // Onto a press and off it again, which lays the page out each time.
+    let answer = w.hands.page.presses().iter().find(|(p, _)| p.name.starts_with("nights:see:")).expect("it").1;
+    for _ in 0..5 {
+        w.point((answer[0] + 4.0, answer[1] + 4.0));
+        w.point((answer[0] + 4.0, answer[1] - 60.0));
+        w.settled();
+    }
+    let took = began.elapsed();
+    println!("a hundred and thirty: {took:?}");
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }
 
 /// What does not read is said, and is never said to be nothing.

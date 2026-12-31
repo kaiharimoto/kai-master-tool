@@ -1,6 +1,7 @@
 //! A playbook's write undone among the others of its review (B1448): the checks an entry got after it was written go with it. Rust's own.
 
 use super::crew_review::{self, CrewWrite, EntryChange, PLAYBOOK, UNDONE, play, proves};
+use super::proven_alone;
 use crate::ai::playbook::playbook::Playbook;
 
 /// `w` as an undo takes it back while the playbook stands as `now`: without the checks that went already, with an earlier write that they had
@@ -23,7 +24,7 @@ fn taken_along(all: &[CrewWrite], w: &CrewWrite, left: &Playbook) -> Vec<i32> {
     let gone = |c: &EntryChange| {
         proves(c) && !play(c.after.as_deref()).zip(left.entry(&c.id)).is_some_and(|(is, now)| is.check == now.check)
     };
-    let later = |o: &&CrewWrite| o.n > w.n && o.pending() && o.kind == PLAYBOOK && o.path == w.path;
+    let later = |o: &&CrewWrite| o.n > w.n && proven_alone::undoable(o) && o.kind == PLAYBOOK && o.path == w.path;
     let along = all.iter().filter(later).filter(|o| o.entries.iter().any(of_it) && o.entries.iter().all(gone));
     along.map(|o| o.n).collect()
 }

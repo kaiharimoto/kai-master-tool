@@ -190,8 +190,7 @@ pub fn stops(app: &mut App) {
 
 /// [`stops`], where `conversation` is the one that is answered: a Stop from the phone or of Claude's is no other's.
 pub fn stops_on(app: &mut App, conversation: &str) {
-    let on = |ai: &AiState| ai.running() && ai.session().is_some_and(|s| s.id == conversation);
-    if app.held::<AiState>().is_some_and(on) {
+    if app.held::<AiState>().is_some_and(|ai| ai.answers_in(conversation)) {
         stops(app);
     }
     apart::within(app, conversation, stops);
@@ -328,6 +327,16 @@ pub fn open_brain(app: &mut App, path: &str) {
     // The games logged are what its hypotheses are held to.
     app.with(|_: &mut Prep, _| ());
     let brain = Memory::new(app, path);
+    app.open_dialog(brain);
+}
+
+/// The rules made of Ai's mistakes on `deck`, in its brain.
+pub(crate) fn open_rules(app: &mut App, deck: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    app.with(|_: &mut Prep, _| ());
+    let brain = Memory::rules(app, deck);
     app.open_dialog(brain);
 }
 
@@ -514,7 +523,7 @@ pub fn settle(app: &mut App) -> bool {
     if open(app) && app.held::<Studies>().is_none() {
         app.with(|_: &mut Studies, _| ());
     }
-    let stand = proposed::settle(app) | tray::ready(app) | nights::settle(app);
+    let stand = proposed::settle(app) | tray::ready(app) | tray::writes::settle(app) | nights::settle(app);
     pictures::settle(app) || stand || learned
 }
 
@@ -591,6 +600,7 @@ pub fn hear(app: &mut App) -> bool {
     let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
     // After the run, whose answer talk mode reads.
     let spoken = hearing::hear(app);
+    super::aloud::follow(app);
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
@@ -599,11 +609,13 @@ pub fn hear(app: &mut App) -> bool {
     let exams = super::exams::hear(app);
     let ladder = super::ladder::hear(app);
     let series = super::playbook_series::hear(app);
+    let nights = super::nights::hear(app);
     let listed = super::crew::listed::hear(app);
     listed
         || exams
         || ladder
         || series
+        || nights
         || campaigns
         || lab
         || run
@@ -629,7 +641,7 @@ pub fn wakes(app: &App) -> Option<i64> {
         return None;
     }
     let demo = demo::due(app).filter(|_| open(app));
-    demo.into_iter().chain(seminar::bar::wakes(app)).min()
+    demo.into_iter().chain(seminar::bar::wakes(app)).chain(joined::wakes(app)).min()
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
@@ -944,6 +956,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         talk::NO => joined::answers(app, Answer::Confirmed(false)),
         talk::ANSWER => answer(app),
         talk::FIX => set_up(app, false),
+        talk::ASK_AGAIN => app.with(|ai: &mut AiState, app| ai.asks_again(app)),
         talk::DEMO => demo::show(app, None),
         panel::CHAT | panel::GROUPS => {
             app.with(|ai: &mut AiState, _| {
@@ -993,7 +1006,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
         ai.show(None);
     }
     apart::gone(app, &id);
-    crews::does(app, "ai-crew-review", move |engine| engine.gone(&id).err());
+    crews::does(app, crews::REVIEW, move |engine| engine.gone(&id).err());
     look(ai, app);
 }
 
@@ -1033,6 +1046,8 @@ fn choose_row(app: &mut App, at: usize) {
             "Read the deck guide" => page::open(app, None),
             "Record a seminar" | "Stop seminar" => seminar::bar::toggle(app),
             "Read past seminars" => seminar::list::open(app),
+            nights::dialog::TITLE => nights::dialog::open(app),
+            tray::dialog::TITLE => tray::dialog::open(app),
             // Every tool the directory lists is above.
             _ => {}
         },
@@ -1041,12 +1056,13 @@ fn choose_row(app: &mut App, at: usize) {
 }
 
 /// The app closes: an answer under way is let go of, with what it had said and what waited behind it kept, and a swarm's left to be
-/// taken up as the app opens. Never as a phone puts the app out of sight, where the answer goes on.
+/// taken up as the app opens; and what was deleted is gone. Never as a phone puts the app out of sight, where the answer goes on.
 pub fn shut(app: &mut App) {
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.closes());
         apart::closes(app);
     }
+    crews::settles(app);
 }
 
 /// The app is out of sight on a phone, or closing: what is half written to Ai is kept until it is back (B790).

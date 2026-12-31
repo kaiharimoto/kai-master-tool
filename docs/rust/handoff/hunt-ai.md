@@ -4,17 +4,10 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 
 ## In ten lines, 31 December
 
-1. **Done, with a yes**: 127 and 123 with the small faults (reviewer B); B1441 at `e85503423b` (reviewer B); B1448 at `d1f0ca6dd7` and `bb952116be` (critic A);
-   what a swarm goes on by after a restart or a sync, `30ddab1497` (rel-security).
-2. **Done, critic A's yes**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
-3. **Done, critic A's yes**: B1494 at `913b8d42cf`, a write the app was ended in the middle of; `bbe8940959`, what a run did in a conversation from elsewhere; B1463 at `1cc1b482fa` and `3165b9e48a` (r72a-decks too).
-   So has `561cb6c484`, critic A's two SHOULDs on B1494.
-4. **Done, critic A's yes**: the night on `r710a-sync`'s joined tree. That tree has it since `dac002a1e4`, but for what came last: a full tray, and a bound on what begins, as a small patch made on that commit
-   ([the-night-with-a-full-tray.patch](the-night-with-a-full-tray.patch); critic A's yes at `b46cc7f579`, and one line of critic A's own asking since).
-5. **Next**: nothing is open here.
-6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
-7. **Red here, and known**: `whole_crews_run_as_kotlin_ran_them` (seven places, all 126's files).
-8. **Not run here**: Android, `neue-app`, Kotlin's half of B1448 (not written).
+1. **This branch lies on the joined tree since the evening of 31 December** (`rust-work/r710a-sync` at `3903b9609f`, by one merge that takes that tree whole). All that hunt/ai had made till then is in it, read, by its joiner's hand;
+   the two patches of the scripted night named below are laid there too and are no files any more.
+2. **In hand** (`docs/harness/NEXT.md`): a week of scripted nights by a turned clock, with accounts that run empty, a computer that sleeps and a restart in every state. What is done twice, lost, or never told.
+3. **Then**: LATER 41, 46 and 61. Critic A reads.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 

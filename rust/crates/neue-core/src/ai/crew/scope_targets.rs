@@ -82,6 +82,7 @@ const DECK: &[&str] = &[
     "code_admit",
     "code_apply",
     "brain_hypothesis",
+    "rule_draft",
     "goal",
 ];
 

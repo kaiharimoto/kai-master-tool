@@ -6,7 +6,10 @@
    an answer that took a millisecond has taken so many.
 
    Or the day's clock is turned by hand: WALK_CLOCK_TURNED names a file of eight bytes, a count of nanoseconds that is put to it, which
-   whoever turns it writes while the program runs. The steady clock and the waits go on as they were. */
+   whoever turns it writes while the program runs. The steady clock and the waits go on as they were.
+
+   WALK_THREADS names a file that is told of every thread as it is given its name: the hour of the night in milliseconds, and the name's first
+   fifteen letters, a line each. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -15,6 +18,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <sys/epoll.h>
 #include <sys/mman.h>
@@ -80,6 +84,22 @@ int gettimeofday(struct timeval *t, void *zone) {
     t->tv_sec = now.tv_sec;
     t->tv_usec = now.tv_nsec / 1000;
     return 0;
+}
+
+int pthread_setname_np(pthread_t of, const char *name) {
+    NEXT(pthread_setname_np);
+    const char *to = getenv("WALK_THREADS");
+    int file = to ? open(to, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600) : -1;
+    if (file >= 0) {
+        struct timespec now;
+        char line[64];
+        clock_gettime(CLOCK_REALTIME, &now);
+        int n = snprintf(line, sizeof line, "%lld %.15s\n", nanos(&now) / 1000000, name);
+        /* One write of a whole line, so that two at once are two lines. */
+        if (n > 0 && write(file, line, (size_t)n) < 0) errno = 0;
+        close(file);
+    }
+    return real(of, name);
 }
 
 time_t time(time_t *t) {

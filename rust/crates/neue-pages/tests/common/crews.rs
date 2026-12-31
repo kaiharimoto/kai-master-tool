@@ -1,8 +1,11 @@
 //! A made-up engine of the crews, the schedules and Heavy Swarm: what it shows, and what each press asked of it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use neue_core::ai::agent_loop::ToolRunner;
+use neue_core::ai::chat::Usage;
 use neue_core::ai::crew::crew_clearing::EndedCrew;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
@@ -11,6 +14,8 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::{self, Resolved};
 use neue_core::ai::report::night::taking::Read;
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
+use neue_core::duel::matches::ai_match::{CueResult, Cut, MatchPlayer};
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::crews::{self, Beat, Campaigns, Engine, Made as Runs, Routed, Row, Standing, Wishes};
 use neue_pages::builder::Form;
@@ -22,6 +27,7 @@ use super::window::Window;
 #[derive(Default)]
 pub struct Kept {
     pub shown: Vec<(String, CrewSnapshot)>,
+    pub cut_off: Option<String>,
     pub profiled: Vec<String>,
     pub tray: Vec<Row>,
     pub writes: Vec<CrewWrite>,
@@ -45,6 +51,37 @@ pub struct Kept {
     pub working: Vec<(String, usize)>,
     /// The reports of the nights, as they were read.
     pub nights: Option<Read>,
+    /// How long reading them takes.
+    pub takes: std::time::Duration,
+    /// What waits for the person because it read outside the app, by its conversation, on the desk of that name.
+    pub outside: Vec<(String, Vec<CrewWrite>)>,
+    pub desk: Option<String>,
+    /// What stops each match's seat's cue, as its crew's Stop does.
+    pub seats: Vec<Arc<dyn Fn() + Send + Sync>>,
+}
+
+/// A seat under a made-up crew: its cue ended by the crew's Stop has failed, in the words the crews have for it.
+struct UnderIt {
+    player: Box<dyn MatchPlayer>,
+    stopped: Arc<AtomicBool>,
+    /// The match's crew and the seat, written down at each cue.
+    called: (Acts, String),
+}
+
+impl MatchPlayer for UnderIt {
+    fn cue(&mut self, text: &str, tools: &mut dyn ToolRunner) -> Result<CueResult, Cut> {
+        self.stopped.store(false, Ordering::Relaxed);
+        self.called.0.did(self.called.1.clone());
+        let answered = self.player.cue(text, tools);
+        if self.stopped.load(Ordering::Relaxed) {
+            return Ok(CueResult { failed: Some("The check was stopped.".into()), ..CueResult::default() });
+        }
+        answered
+    }
+
+    fn spent_in_cue(&self) -> Usage {
+        self.player.spent_in_cue()
+    }
 }
 
 #[derive(Clone, Default)]
@@ -92,6 +129,10 @@ impl Engine for Acts {
         Some(0.856)
     }
 
+    fn cut_off(&self, _: &str) -> Option<String> {
+        self.at(|kept| kept.cut_off.clone())
+    }
+
     fn profiled(&self, of: &str) -> bool {
         self.at(|kept| kept.profiled.iter().any(|id| id == of))
     }
@@ -131,11 +172,24 @@ impl Engine for Acts {
     }
 
     fn nights(&self) -> Option<Read> {
+        std::thread::sleep(self.at(|kept| kept.takes));
         self.at(|kept| kept.nights.clone())
     }
 
     fn reviewed(&self) -> u64 {
         self.at(|kept| kept.reviewed)
+    }
+
+    fn outside_waits(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.at(|kept| kept.outside.clone())
+    }
+
+    fn desk(&self) -> Option<String> {
+        self.at(|kept| kept.desk.clone())
+    }
+
+    fn names_desk(&self) -> Option<String> {
+        self.at(|kept| kept.desk.clone())
     }
 
     fn restore(&self, of: &str) {
@@ -162,6 +216,12 @@ impl Engine for Acts {
     fn undo(&self, of: &str, n: i32) -> Result<(), String> {
         self.did(format!("undo {of} {n}"));
         self.at(|kept| kept.refuses.clone()).map_or(Ok(()), Err)
+    }
+
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        std::thread::sleep(Duration::from_millis(self.at(|kept| kept.slow)));
+        self.did(format!("gone {conversation}"));
+        Ok(())
     }
 
     fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
@@ -219,6 +279,28 @@ impl Engine for Acts {
         self.says(format!("confirm {id}")).map(|()| true)
     }
 
+    fn take_over(&self, id: &str, device: &str) -> Result<bool, String> {
+        self.says(format!("take over {id} for {device}")).map(|()| true)
+    }
+
+    fn seat(
+        &self,
+        player: Box<dyn MatchPlayer>,
+        of: &str,
+        seat: usize,
+        ends: Arc<dyn Fn() + Send + Sync>,
+    ) -> Box<dyn MatchPlayer> {
+        let stopped = Arc::new(AtomicBool::new(false));
+        let over = stopped.clone();
+        self.at(|kept| {
+            kept.seats.push(Arc::new(move || {
+                over.store(true, Ordering::Relaxed);
+                ends();
+            }));
+        });
+        Box::new(UnderIt { player, stopped, called: (self.clone(), format!("cue {of} {seat}")) })
+    }
+
     fn forget(&self) {}
 }
 
@@ -239,11 +321,22 @@ impl Campaigns for Acts {
         self.did(format!("line {deck}"));
     }
 
-    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
+    fn start(
+        &self,
+        (deck, name): (&str, &str),
+        decides: Vec<RouteStep>,
+        writes: Vec<RouteStep>,
+        stop: Option<DayStop>,
+    ) -> Result<(), String> {
         let said = |steps: Vec<RouteStep>| {
             steps.iter().map(|s| format!("{}/{}", s.connection, s.model)).collect::<Vec<_>>().join(",")
         };
-        self.says(format!("start {deck}|{name}|{}|{}", said(decides), said(writes)))
+        let stop = stop.map(|stop| format!("|{}", stop.cents)).unwrap_or_default();
+        self.says(format!("start {deck}|{name}|{}|{}{stop}", said(decides), said(writes)))
+    }
+
+    fn stops_at(&self, id: &str, stop: Option<DayStop>) -> Result<(), String> {
+        self.says(format!("campaign {id} stops at {:?}", stop.map(|stop| stop.cents)))
     }
 
     fn pause(&self, id: &str) -> Result<(), String> {

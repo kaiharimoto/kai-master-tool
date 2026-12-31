@@ -92,11 +92,15 @@ impl Outside {
     }
 
     fn write(&self, conversation: &str, record: &Record) -> Result<(), String> {
+        self.files.write(&path(conversation), Some(&Self::text(record)))
+    }
+
+    fn text(record: &Record) -> String {
         let mut all = Object::default();
         for (key, sources) in record {
             all.put(key, Element::Array(sources.iter().map(Element::string).collect()));
         }
-        self.files.write(&path(conversation), Some(&json::to_text(&Element::Object(all))))
+        json::to_text(&Element::Object(all))
     }
 
     /// `all + (key to sources)`.
@@ -241,6 +245,39 @@ impl Outside {
     /// It could not be written down.
     pub fn arrived(&self, conversation: &str) -> Result<(), String> {
         self.unknown(conversation, &[Unwatched::Arrived])
+    }
+
+    /// `arrived(conversations)`: the same of several, each in a record of its own, written side by side. Asked before their files
+    /// are in their places, so that an app ended in between leaves none that is not marked.
+    ///
+    /// # Errors
+    ///
+    /// One could not be written down: none of them is to be put in its place.
+    pub fn all_arrived(&self, conversations: &[String]) -> Result<(), String> {
+        let _turn = held(&self.turn);
+        let mut unwritten = held(&self.unwritten);
+        let (mut marked, mut files) = (Vec::new(), Vec::new());
+        for conversation in conversations {
+            let waiting = unwritten.entry(conversation.clone()).or_default();
+            let all =
+                taint::add(of(waiting, UNKNOWN).map_or(&[], Vec::as_slice), &[Unwatched::Arrived.name().to_string()]);
+            *waiting = Self::with(std::mem::take(waiting), UNKNOWN, all);
+            // As in `settle`: one that is deleted, or whose record does not read, goes on waiting.
+            if self.is_ended(conversation) {
+                continue;
+            }
+            let Some(was) = self.read(conversation) else { continue };
+            let all = Self::joined(was.clone(), waiting);
+            if all != was {
+                files.push((path(conversation), Self::text(&all)));
+            }
+            marked.push(conversation);
+        }
+        self.files.write_all(&files)?;
+        for conversation in marked {
+            unwritten.remove(conversation);
+        }
+        Ok(())
     }
 
     fn unknown(&self, conversation: &str, more: &[Unwatched]) -> Result<(), String> {

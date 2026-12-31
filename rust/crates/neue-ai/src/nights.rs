@@ -233,7 +233,11 @@ impl Nights {
             keep(files, &own)?;
         }
         own = forget_old(files, own, now)?;
-        let mut all = self.gathered(&decks);
+        let (mut all, settled) = self.gathered(&decks);
+        if !settled {
+            // Of a run that is over it would be said for good that the app had closed under it: it is told at a later look.
+            return Err("the disk has not yet taken what ended".to_string());
+        }
         let morning = self.0.about.morning(now);
         let due: Vec<(String, i64)> =
             taking::due(&all, &own, morning).into_iter().filter(|(deck, _)| there(deck)).collect();
@@ -260,14 +264,19 @@ impl Nights {
     /// Every record as it stands now, but for the traces: what a page asks what a report says of ([`taking::now`]). It reads many files.
     #[must_use]
     pub fn records(&self) -> Records {
-        self.gathered(&self.0.about.decks().unwrap_or_default())
+        self.gathered(&self.0.about.decks().unwrap_or_default()).0
     }
 
-    fn gathered(&self, decks: &[String]) -> Records {
+    /// The records, and whether the log of each run that is over says so by now.
+    fn gathered(&self, decks: &[String]) -> (Records, bool) {
         let files = &**self.0.crews.desk().1;
         let mut folders = files.list(crew_log::FOLDER);
         folders.retain(|name| !name.starts_with(UNITS));
         folders.sort();
+        // Asked before a log is read, and what is over is waited for on the disk, once for them all: read the other way round, or before its
+        // last line was there, a run was said to have had the app close under it.
+        let goes: Vec<bool> = folders.iter().map(|folder| self.0.crews.goes_on(folder)).collect();
+        let settled = goes.iter().all(|goes| *goes) || self.0.crews.settle_within(SETTLES);
         let of_deck = |folder: &str, path: &dyn Fn(&str) -> String| -> Vec<String> {
             let names = files.list(folder);
             let there = |deck: &str| names.iter().any(|name| path(deck) == format!("{folder}/{name}"));
@@ -290,7 +299,7 @@ impl Nights {
             trays: trays.collect(),
             proposals: books.collect(),
             goals: goals.collect(),
-            crews: folders.iter().filter_map(|folder| self.crew(files, folder)).collect(),
+            crews: folders.iter().zip(goes).filter_map(|(folder, goes_on)| self.crew(files, folder, goes_on)).collect(),
             campaigns: files.list(swarm_paths::ROOT).iter().filter_map(|id| campaign_of(files, id)).collect(),
             traces: None,
             prints: Vec::new(),
@@ -304,7 +313,7 @@ impl Nights {
         };
         all.books = about.iter().filter_map(book).collect();
         all.prints = about.into_iter().map(|deck| (deck.clone(), self.0.about.print(&deck))).collect();
-        all
+        (all, settled)
     }
 
     /// The reports there are and all that a page of them asks. It reads many files, and never on the window's thread. `decks` has every deck of the library's;
@@ -314,21 +323,27 @@ impl Nights {
         let _turn = held(&self.0.turn);
         let files = &**self.0.crews.desk().1;
         let decks = self.0.about.decks()?;
-        let (reports, unread) = reports(files, &decks);
+        let here = self.0.crews.schedules().this_desk().unwrap_or_default();
+        let own = as_it_is(files, own::PATH, Own::default(), own::read);
+        let (mut reports, mut unread) = reports(files, &decks);
+        // One that calls itself this device's is so only where this device remembers having written it, letter for letter.
+        let all = reports.len();
+        reports.retain(|(path, text, r)| r.on != here || own.as_ref().is_some_and(|own| own.is_mine(path, text)));
+        unread += all - reports.len();
         // Where nothing was ever told there is nothing to ask what stands of.
-        let records = if reports.is_empty() { Records::default() } else { self.gathered(&decks) };
+        let records = if reports.is_empty() { Records::default() } else { self.gathered(&decks).0 };
         Some(Read {
             reports,
             unread,
-            own: as_it_is(files, own::PATH, Own::default(), own::read),
+            own,
             seen: as_it_is(files, own::SEEN, Seen::default(), Seen::read),
             records,
-            here: self.0.crews.schedules().this_desk().unwrap_or_default(),
+            here,
         })
     }
 
-    /// The crews of the conversation whose folder is `folder`; none where it holds none.
-    fn crew(&self, files: &dyn Files, folder: &str) -> Option<Crew> {
+    /// The crews of the conversation whose folder is `folder`, the last of which goes on where it is `live`; none where it holds none.
+    fn crew(&self, files: &dyn Files, folder: &str, live: bool) -> Option<Crew> {
         let at = format!("{}/{folder}", crew_log::FOLDER);
         let mut logs: Vec<(i64, String)> =
             files.list(&at).into_iter().filter_map(|name| Some((began(&name)?, name))).collect();
@@ -344,7 +359,7 @@ impl Nights {
         let last = logs.last().and_then(|(_, log)| log.as_deref()).unwrap_or_default();
         let parts = crew_fold::fold(last, true).profile.is_some_and(|p| !p.parts.is_empty());
         let plan = if parts { self.0.crews.desk().0.session(folder).as_ref().map(plan) } else { Some(Vec::new()) };
-        Some(Crew { conversation: folder.to_string(), logs, live: self.0.crews.goes_on(folder), writes, plan })
+        Some(Crew { conversation: folder.to_string(), logs, live, writes, plan })
     }
 }
 

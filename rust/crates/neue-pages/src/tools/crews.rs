@@ -14,6 +14,7 @@ use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
+use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::App;
@@ -71,6 +72,23 @@ pub trait Unit: Send + Sync + Debug {
     ///
     /// As [`Self::drafted`]'s.
     fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String>;
+    /// The chapter of the guide it writes, by its id, and the entries of the playbook it teaches, by theirs; none for a unit of the
+    /// playbook's.
+    fn chapter(&self) -> Option<(String, Vec<String>)>;
+    /// The kept book with its own chapter on top.
+    fn guide(&self, stored: &GuideBook) -> GuideBook;
+    /// Its chapter written, `after` its book with the write in it.
+    ///
+    /// # Errors
+    ///
+    /// It writes anything else of the guide; and as [`Self::drafted`]'s.
+    fn chaptered(&self, stored: &GuideBook, after: &GuideBook, evidence: &[Source]) -> Result<(), String>;
+    /// A decision or a ruling measured, which has no check to put on it: whether it held, and what was found.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::drafted`]'s.
+    fn measured(&self, play: &Play, held: bool, verdict: &str, words: &str, at: i64) -> Result<(), String>;
 }
 
 /// What a write may change, as text just before it ran: a file's name and what it said, none where there was none.
@@ -99,6 +117,10 @@ pub trait Crews {
     fn stands(&mut self, _conversation: &str) -> Option<Waits<()>> {
         None
     }
+    /// What a tool's answer to `conversation`'s root is to say of a note of Claude's that waits for it, or nothing.
+    fn claudes_note(&self, _conversation: &str) -> String {
+        String::new()
+    }
     /// `claimsOf`: what an agent and the one that started it claimed.
     fn claims_of(&self, agent: &Agent) -> Vec<Claim>;
     /// `ask`: an agent's question, answered as its crew's profile says: none for yes, else what the agent is told.
@@ -116,6 +138,14 @@ pub trait Crews {
     ///
     /// It could not be, in words: the tool is not run.
     fn begins_write(&mut self, _by: Wrote<'_>, _tool: &str, _before: &Before) -> Result<(), String> {
+        Ok(())
+    }
+    /// The same call writes only now, after a wait, and `before` is what stands by now: whatever changed since it began is no write of its.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::begins_write`]'s.
+    fn writes_now(&mut self, _by: Wrote<'_>, _tool: &str, _before: &Before) -> Result<(), String> {
         Ok(())
     }
     /// It was let go of before it ended: what it had written is put in the review now.

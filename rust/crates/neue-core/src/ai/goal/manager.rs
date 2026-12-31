@@ -87,6 +87,23 @@ impl GoalRun {
         run
     }
 
+    /// The run once the goal `id` was said anew at this desk, `was` before and `goal` now: it is held in those words, and by that measure where
+    /// the measure is what was said. What a file from elsewhere made of the measure meanwhile is not taken over with the words.
+    #[must_use]
+    pub fn said_here(&self, id: &str, was: &Goal, goal: &Goal, now: i64) -> Self {
+        let mut run = self.clone();
+        if let Some(own) = run.held.get_mut(id).filter(|own| own.words == was.words) {
+            own.words.clone_from(&goal.words);
+            if goal.measured != was.measured {
+                own.proves.clone_from(&goal.proves);
+                own.measure_by.clone_from(&goal.measure_by);
+                own.measured = goal.measured;
+            }
+            own.at = now;
+        }
+        run
+    }
+
     /// The next piece of work, on `goal`.
     fn on(&self, goal: &str, look: &Look, turns: i32) -> Self {
         let again = look.again.iter().map(|(key, _)| key.clone()).collect();

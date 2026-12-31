@@ -15,7 +15,7 @@ use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::merge;
 use neue_core::ai::goal::needs;
 use neue_core::ai::goal::record::{
-    self, AI, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, MET, OPEN, PERSON, PLAN, Piece,
+    self, AI, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Goal, GoalBook, LINE, MET, OPEN, PERSON, PLAN, Piece, Stamp,
     Suggested, Wanted, Weight,
 };
 use neue_core::ai::goal_tools;
@@ -1317,6 +1317,23 @@ fn nothing_a_goal_says_begins_a_line_of_its_own() {
     assert!(words.lines().all(|line| !line.starts_with("The app") && !line.starts_with("Ask nobody")), "{words}");
 }
 
+/// What a conversation proved is what the app wrote down of its own pieces of work, each proof once.
+#[test]
+fn what_a_run_proved_is_counted_by_the_apps_own_record() {
+    let of = |run: &str, found: &[&str]| Piece {
+        run: run.into(),
+        found: found.iter().map(ToString::to_string).collect(),
+        ..piece(1)
+    };
+    let mut goal = record::goal(CLAUDE, "Know the bell line", "", "", 1);
+    for (n, p) in [of("c1", &["a", "b"]), of("c1", &["b", "chapter:x"]), of("c2", &["d"])].into_iter().enumerate() {
+        goal.tried.insert(n.to_string(), p);
+    }
+    let mut book = GoalBook::new("deck-1");
+    book.goals.insert("g1".into(), goal);
+    assert_eq!(["c1", "c2", "c3"].map(|c| judge::proved_by(&book, c)), [2, 1, 0]);
+}
+
 /// Four paragraphs that say different things of one made-up deck, some thirty words each.
 const PLAN_OF_IT: &str = "The deck wants its scout on the field before anything else, because every later card asks for one there. Open with the scout, keep the bell in hand, and pass with one trap set behind it.";
 const SECOND: &str = "Going second there is no time for a slow start. Clear the strongest monster with the hammer first, then make them answer a scout that has nothing behind it but looks as if it had.";
@@ -1498,4 +1515,30 @@ fn a_goals_measure_is_what_this_device_says_it_is() {
     let look = Look { asked, held: night.run.held.clone(), ..night.look.clone() };
     let book = manager::here(&file, &look, 90);
     assert_eq!((book.goals[&id].measure_by.as_str(), judge::proven(&book.goals[&id])), (AI, false));
+}
+
+/// A goal said anew at this desk while a night works on it is worked on as it was said there. What a file from elsewhere made of its measure
+/// comes in with neither the words nor what is found.
+#[test]
+fn a_goal_said_anew_at_this_desk_is_held_as_it_was_said() {
+    let mut night = Night::begins(vec![offer("plan", None)]);
+    night.says(&[want(LINE, "lines", 2)]);
+    let id = night.run.goal.clone();
+    let was = night.book.goals[&id].clone();
+    let forged = Goal { proves: vec![want(LINE, "lines", 1)], measure_by: PERSON.into(), ..was.clone() };
+    let own = night.run.held[&id].clone();
+
+    let words = Goal { words: "Know them all".into(), ..forged.clone() };
+    let run = night.run.said_here(&id, &forged, &words, 70);
+    assert_eq!(run.held[&id], Held { words: "Know them all".into(), at: 70, ..own.clone() });
+
+    let measured =
+        Goal { proves: vec![want(LINE, "lines", 3)], measured: Stamp { at: 70, ..was.measured }, ..forged.clone() };
+    let run = night.run.said_here(&id, &forged, &measured, 70);
+    let held = &run.held[&id];
+    assert_eq!((held.proves[0].count, held.measured.at, &held.found), (3, 70, &own.found));
+
+    let other = Goal { words: "Another".into(), ..was.clone() };
+    assert_eq!(night.run.said_here(&id, &other, &words, 70), night.run, "what this device holds was no such goal");
+    assert_eq!(night.run.said_here("another", &was, &words, 70), night.run);
 }

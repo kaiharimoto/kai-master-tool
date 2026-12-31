@@ -13,6 +13,7 @@ use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, Usage};
+use neue_core::ai::providers::prices;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::json::Object;
@@ -20,8 +21,11 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_profile::{DataRoot, Scratch};
+use quick::quick;
 use scripted::{Model, Round, Ticking, Tools, answer, call, calls, finished, gated, hangs, says, two, uncounted};
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 mod scripted;
 
 #[derive(Default)]
@@ -251,10 +255,173 @@ fn a_stop_during_a_summary_starts_nothing() {
     let (talk, _wakes) = room.begin_with(&session, vec![first], two(), Work::Summary { focus: None });
     assert!(!talk.reads_queue(), "what is queued meanwhile is the next message");
     waiting.recv().expect("asked");
-    assert_eq!(talk.stop().as_ref(), Some(&session), "as it was");
+    // As it was, but for what the call cost.
+    let left = talk.stop().expect("it ran");
+    assert!(left.usage.read() > 500, "{:?}", left.usage);
+    assert_eq!(AiSession { usage: session.usage.clone(), ..left.clone() }, session);
     thread::sleep(Duration::from_millis(100));
     assert_eq!(room.asked().len(), 1);
-    assert_eq!(room.kept(&session.id), session);
+    assert_eq!(room.kept(&session.id), left);
+}
+
+fn used(input: i64, output: i64) -> Usage {
+    Usage { input, output, ..Usage::default() }
+}
+
+/// Stopped before its first word: nothing to keep but what it cost, and that is kept, in its trace too, and once. What the provider told as
+/// it began is gone by, and the last it told stands; where it told nothing, all that was sent.
+#[test]
+fn a_call_that_is_stopped_before_a_word_is_counted_and_kept() {
+    let begun = |output| BackendEvent::Begun(used(7_000, output));
+    for (told, is) in [(vec![begun(1)], Some(1)), (vec![begun(1), begun(900)], Some(900)), (Vec::new(), None)] {
+        let room = Room::new();
+        let (first, waiting) = hangs(told);
+        let session = long(4, 400);
+        let (talk, _wakes) = room.begin(&session, vec![first]);
+        waiting.recv().expect("asked");
+        let left = talk.stop().expect("it ran");
+        assert_eq!(left.turns, session.turns);
+        match is {
+            Some(output) => assert_eq!(left.usage, used(7_000, output)),
+            None => assert!(left.usage.read() > 3_000 && left.usage.output == 0, "{:?}", left.usage),
+        }
+        waiting.recv().expect("let go");
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(room.kept(&session.id), left);
+        let traces = room.talker.traces().read(9);
+        assert_eq!((traces.len(), traces[0].rounds.len(), traces[0].end.as_str()), (1, 1, "stopped"));
+        assert_eq!((&traces[0].usage, traces[0].cost_usd), (&left.usage, None));
+    }
+}
+
+/// Stopped between its answer and the moment that is taken: all of it is known, and it is counted as it is.
+#[test]
+fn an_answer_that_came_as_it_was_stopped_is_counted_as_it_is() {
+    let room = Room::new();
+    let (last, waiting) = hangs(vec![finished(StopReason::End, vec![Part::of_text("Two.")])]);
+    let (talk, _wakes) = room.begin(&asking("What is one and one?"), vec![calls(&["c1"]), last]);
+    waiting.recv().expect("answered");
+    let left = talk.stop().expect("it ran");
+    waiting.recv().expect("let go");
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!((&left.usage, &room.kept(&left.id).usage), (&used(20, 4), &used(20, 4)));
+    let traces = room.talker.traces().read(9);
+    assert_eq!((traces.len(), traces[0].rounds.len(), &traces[0].usage), (1, 2, &used(20, 4)));
+}
+
+/// One that broke off with nobody stopping it is counted as it breaks, and a stop a moment later counts nothing more.
+#[test]
+fn a_call_that_broke_off_is_counted_once() {
+    let room = Room::new();
+    let broke = says(|| BackendEvent::Failed { message: "It broke off.".into(), auth: false, retryable: false });
+    let lost: Round = Box::new(move |request, stop, emit| {
+        emit(BackendEvent::Begun(used(300, 1)))?;
+        emit(BackendEvent::TextDelta("word".into()))?;
+        emit(BackendEvent::Lost { usage: None, whole: false })?;
+        let mut broke =
+            says(|| BackendEvent::Failed { message: "It broke off.".into(), auth: false, retryable: false });
+        broke(request, stop, emit)
+    });
+    let told = room.all(&asking("Go"), vec![lost]);
+    assert_eq!(last(&told).usage, used(300, 1));
+    assert_eq!(room.kept("made-up-talk").usage, used(300, 1));
+    let traces = room.talker.traces().read(9);
+    assert_eq!((traces.len(), &traces[0].usage, traces[0].end.as_str()), (1, &used(300, 1), "failed"));
+    // Refused with nothing begun, it costs nothing.
+    let refused = Room::new();
+    let told = refused.all(&asking("Go"), vec![broke]);
+    assert_eq!(over(&told).0.map(|p| p.message), Some("It broke off.".to_string()));
+    assert_eq!(refused.kept("made-up-talk").usage, Usage::default());
+}
+
+/// A trace prices its rounds together: three answered and one cut off are priced as four. And beside rounds the provider prices itself, or
+/// a plan's, the one that was cut off has its own.
+#[test]
+fn a_call_that_was_cut_off_is_priced_as_those_beside_it() {
+    let mut room = Room::new();
+    room.connection.model = "claude-opus-5-5".to_string();
+    let (last, waiting) = hangs(vec![BackendEvent::Begun(used(1_000_000, 0))]);
+    let (talk, _wakes) = room.begin(&asking("Go"), vec![calls(&["c1"]), calls(&["c2"]), calls(&["c3"]), last]);
+    waiting.recv().expect("asked");
+    let left = talk.stop().expect("it ran");
+    let price = |of: &Usage| prices::cost(prices::of("anthropic", "claude-opus-5-5").expect("listed"), of);
+    let trace = room.talker.traces().read(9).remove(0);
+    assert_eq!((trace.rounds.len(), trace.usage.input), (4, 1_000_030));
+    assert!((trace.cost_usd.expect("priced") - price(&trace.usage)).abs() < 1e-9, "{trace:?}");
+    assert_eq!(left.usage.cost_usd, None, "as its other rounds are");
+
+    // Its provider prices each answer: this one goes in at the list's.
+    let costs: Round = says(|| {
+        let BackendEvent::Finished { stop, turn, text, served, .. } = finished(StopReason::ToolUse, vec![call("c1")])
+        else {
+            unreachable!()
+        };
+        let usage = Some(Usage { cost_usd: Some(2.0), ..used(10, 2) });
+        BackendEvent::Finished { stop, turn, usage, text, served }
+    });
+    let (last, waiting) = hangs(vec![BackendEvent::Begun(used(1_000_000, 0))]);
+    let (talk, _wakes) = room.begin(&asking("Go"), vec![costs, last]);
+    waiting.recv().expect("asked");
+    let left = talk.stop().expect("it ran");
+    let is = 2.0 + price(&used(1_000_000, 2));
+    let trace = room.talker.traces().recent().pop().expect("one");
+    for cost in [left.usage.cost_usd, trace.cost_usd] {
+        assert!((cost.expect("priced") - is).abs() < 1e-9, "{cost:?} for {is}");
+    }
+
+    // A plan's model that has no price: its tokens, and no word of what they cost.
+    let mut plan = Room::new();
+    plan.own_loop = true;
+    let (first, waiting) = hangs(Vec::new());
+    let (talk, _wakes) = plan.begin(&asking("Go"), vec![first]);
+    waiting.recv().expect("asked");
+    let left = talk.stop().expect("it ran");
+    let trace = plan.talker.traces().read(9).remove(0);
+    assert!(left.usage.read() > 0 && left.usage.cost_usd.is_none() && trace.cost_usd.is_none(), "{trace:?}");
+}
+
+/// A summary that broke off is counted though the answer goes on without it.
+#[test]
+fn a_summary_that_broke_off_is_counted_beside_the_answer() {
+    let mut room = Room::new();
+    room.connection.window = Some(6_000);
+    let mut session = long(12, 200);
+    session.context = 5_900;
+    let lost: Round = Box::new(move |_, _, emit| {
+        emit(BackendEvent::Begun(used(300, 1)))?;
+        emit(BackendEvent::Lost { usage: None, whole: false })?;
+        emit(BackendEvent::Failed { message: "It broke off.".into(), auth: false, retryable: false })
+    });
+    let told = room.all(&session, vec![lost, answer("Done.")]);
+    assert_eq!((room.asked().len(), &last(&told).usage), (2, &used(310, 3)));
+    let traces = room.talker.traces().read(9);
+    assert_eq!(traces.iter().map(|t| t.usage.input).collect::<Vec<_>>(), [300, 10]);
+}
+
+/// A summary counts in its own way: one that is answered is counted once though it is stopped then, one that is not is reckoned, in a fresh
+/// start as in a compacting.
+#[test]
+fn a_summary_that_is_stopped_is_counted_once() {
+    for work in [Work::Fresh, Work::Summary { focus: None }] {
+        for answered in [true, false] {
+            let room = Room::new();
+            let first = if answered {
+                vec![finished(StopReason::End, vec![Part::of_text("Made-up summary.")])]
+            } else {
+                vec![BackendEvent::Begun(used(400, 1))]
+            };
+            let (first, waiting) = hangs(first);
+            let (talk, _wakes) = room.begin_with(&long(4, 400), vec![first], two(), work.clone());
+            waiting.recv().expect("asked");
+            let left = talk.stop().expect("it ran");
+            waiting.recv().expect("let go");
+            thread::sleep(Duration::from_millis(50));
+            let is = if answered { used(10, 2) } else { used(400, 1) };
+            assert_eq!((&left.usage, &room.kept(&left.id).usage), (&is, &is), "{work:?}, {answered}");
+            let traces = room.talker.traces().read(9);
+            assert_eq!((traces.len(), traces[0].rounds.len(), &traces[0].usage), (1, 1, &is));
+        }
+    }
 }
 
 /// Wherever it waits, a stop is answered at once and settles what was said and asked.
@@ -263,59 +430,74 @@ fn a_stop_is_answered_at_once_in_every_state() {
     let at_once = |talk: &Talk| {
         let began = Instant::now();
         let left = talk.stop().expect("it ran");
-        assert!(began.elapsed() < Duration::from_millis(200), "{:?}", began.elapsed());
+        let took = began.elapsed();
         assert_eq!(talk.stop(), None, "once");
-        left
+        (left, took)
     };
     // In the middle of a word.
-    let room = Room::new();
-    let begun = vec![
-        BackendEvent::ReasoningDelta("Hm.".to_string()),
-        BackendEvent::ToolSeen { name: "web_search".to_string(), summary: "newts".to_string() },
-        BackendEvent::TextDelta("The first ha".to_string()),
-    ];
-    let (first, waiting) = hangs(begun);
-    let (talk, _wakes) = room.begin(&asking("Go"), vec![first]);
-    waiting.recv().expect("asked");
-    let left = at_once(&talk);
-    let kept = left.turns.last().expect("what was said");
-    assert_eq!((kept.role, kept.text().as_str()), (Role::Assistant, "The first ha \u{2026}"));
-    assert!(matches!(&kept.parts[0], Part::Activity(a) if a.name == "web_search"));
-    assert_eq!(room.kept(&left.id), left);
+    quick(Duration::from_millis(200), || {
+        let room = Room::new();
+        let begun = vec![
+            BackendEvent::ReasoningDelta("Hm.".to_string()),
+            BackendEvent::ToolSeen { name: "web_search".to_string(), summary: "newts".to_string() },
+            BackendEvent::TextDelta("The first ha".to_string()),
+        ];
+        let (first, waiting) = hangs(begun);
+        let (talk, _wakes) = room.begin(&asking("Go"), vec![first]);
+        waiting.recv().expect("asked");
+        let (left, took) = at_once(&talk);
+        let kept = left.turns.last().expect("what was said");
+        assert_eq!((kept.role, kept.text().as_str()), (Role::Assistant, "The first ha \u{2026}"));
+        assert!(matches!(&kept.parts[0], Part::Activity(a) if a.name == "web_search"));
+        assert_eq!(room.kept(&left.id), left);
+        took
+    });
 
     // In a tool, the second of three.
-    let room = Room::new();
-    let (reached, waiting) = channel();
-    let (let_go, late) = channel::<()>();
-    let tools = Tools(Box::new(move |call| {
-        if call.id == "c2" {
-            reached.send(()).expect("told");
-            let _ = late.recv();
-        }
-        Ok(ToolResult::new(&call.id, &call.name, "2"))
-    }));
-    let (talk, _wakes) = room.begin_with(&asking("Go"), vec![calls(&["c1", "c2", "c3"])], tools, Work::Answer);
-    waiting.recv().expect("running");
-    let left = at_once(&talk);
-    let results = left.turns.last().expect("the results").tool_results().into_iter().cloned().collect::<Vec<_>>();
-    assert_eq!(results.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["c1", "c2", "c3"]);
-    assert_eq!((results[0].content.as_str(), results[0].is_error), ("2", false), "the one that ran keeps its answer");
-    assert!(results[1].content.starts_with("Interrupted while it ran, by the person's Stop") && results[1].is_error);
-    assert_eq!(results[2].content, "Stopped by the person before it ran.");
-    // The tool comes back late, and nothing comes of it.
-    let_go.send(()).expect("let go");
-    thread::sleep(Duration::from_millis(100));
-    assert_eq!((room.asked().len(), talk.next(), room.kept(&left.id)), (1, None, left));
+    quick(Duration::from_millis(200), || {
+        let room = Room::new();
+        let (reached, waiting) = channel();
+        let (let_go, late) = channel::<()>();
+        let tools = Tools(Box::new(move |call| {
+            if call.id == "c2" {
+                reached.send(()).expect("told");
+                let _ = late.recv();
+            }
+            Ok(ToolResult::new(&call.id, &call.name, "2"))
+        }));
+        let (talk, _wakes) = room.begin_with(&asking("Go"), vec![calls(&["c1", "c2", "c3"])], tools, Work::Answer);
+        waiting.recv().expect("running");
+        let (left, took) = at_once(&talk);
+        let results = left.turns.last().expect("the results").tool_results().into_iter().cloned().collect::<Vec<_>>();
+        assert_eq!(results.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["c1", "c2", "c3"]);
+        assert_eq!(
+            (results[0].content.as_str(), results[0].is_error),
+            ("2", false),
+            "the one that ran keeps its answer"
+        );
+        assert!(
+            results[1].content.starts_with("Interrupted while it ran, by the person's Stop") && results[1].is_error
+        );
+        assert_eq!(results[2].content, "Stopped by the person before it ran.");
+        // The tool comes back late, and nothing comes of it.
+        let_go.send(()).expect("let go");
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!((room.asked().len(), talk.next(), room.kept(&left.id)), (1, None, left));
+        took
+    });
 
     // In the wait before another try.
-    let room = Room::new();
-    let stumbles = || BackendEvent::Failed { message: "Busy".to_string(), auth: false, retryable: true };
-    let (talk, wakes) = room.begin(&asking("Go"), vec![says(stumbles)]);
-    until((&talk, &wakes), |t| matches!(t, Told::Event(AgentEvent::Status(_))));
-    let left = at_once(&talk);
-    assert_eq!(left.turns.len(), 1);
-    thread::sleep(Duration::from_millis(100));
-    assert_eq!(room.asked().len(), 1, "it is not tried again");
+    quick(Duration::from_millis(200), || {
+        let room = Room::new();
+        let stumbles = || BackendEvent::Failed { message: "Busy".to_string(), auth: false, retryable: true };
+        let (talk, wakes) = room.begin(&asking("Go"), vec![says(stumbles)]);
+        until((&talk, &wakes), |t| matches!(t, Told::Event(AgentEvent::Status(_))));
+        let (left, took) = at_once(&talk);
+        assert_eq!(left.turns.len(), 1);
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!(room.asked().len(), 1, "it is not tried again");
+        took
+    });
 }
 
 #[test]

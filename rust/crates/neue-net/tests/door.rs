@@ -17,6 +17,14 @@ use quick::quick;
 
 const SOON: Duration = Duration::from_secs(20);
 
+/// What a request may be at most, where nobody says otherwise.
+#[test]
+fn the_doors_own_bounds() {
+    let its = Bounds::default();
+    let bytes = (its.head, its.body, its.at_once);
+    assert_eq!((bytes, its.within), ((65_536, 16_777_216, 64), Duration::from_secs(30)));
+}
+
 /// Says back what it was asked; a word in the path has it do something else.
 struct Echo {
     asked: Sender<(Head, Vec<u8>)>,
@@ -43,6 +51,8 @@ impl Serves for Echo {
             let _ = self.asked.send((Head { method: format!("gone {}", there.gone()), ..head.clone() }, body.clone()));
         }
         let headers = vec![("X-Said".into(), "yes".into()), ("X-Bad".into(), "a\r\nX-Worse: b".into())];
+        let more = ["a\rb", "a\nb", "a\0b"].map(|bad| ("X-Bad".to_string(), bad.to_string()));
+        let headers = headers.into_iter().chain(more).chain([(String::new(), "nameless".into())]).collect();
         Answer { status: 200, headers, body }
     }
 }
@@ -136,6 +146,9 @@ fn a_request_is_heard_whole_and_answered_once() {
         ask(&one.door, format!("GET / HTTP/1.0\r\n{KEY}\r\n").as_bytes())
             .ends_with("Content-Length: 0\r\nConnection: close\r\n\r\n")
     );
+    // Which knows of no word before the answer.
+    let older = format!("POST / HTTP/1.0\r\n{KEY}Expect: 100-continue\r\nContent-Length: 2\r\n\r\nok");
+    assert_eq!(status(&ask(&one.door, older.as_bytes())), "200");
     // One that asks first whether it may is told so, and only once it has been judged.
     let mut socket = connect(&one.door);
     socket
@@ -154,11 +167,13 @@ fn a_request_is_heard_whole_and_answered_once() {
 fn whoever_may_not_come_in_is_told_before_a_word_of_theirs_is_read() {
     let one = open(Bounds::default());
     // Its body never comes, and it is answered all the same.
-    let began = Instant::now();
-    let mut socket = connect(&one.door);
-    socket.write_all(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 9000000\r\n\r\nsome").expect("asked");
-    assert_eq!(status(&rest(&mut socket)), "401");
-    assert!(began.elapsed() < Duration::from_secs(5));
+    quick(Duration::from_secs(5), || {
+        let began = Instant::now();
+        let mut socket = connect(&one.door);
+        socket.write_all(b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 9000000\r\n\r\nsome").expect("asked");
+        assert_eq!(status(&rest(&mut socket)), "401");
+        began.elapsed()
+    });
     // One that sends it all hears its answer too.
     let mut big = b"POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 700000\r\n\r\n".to_vec();
     big.resize(big.len() + 700_000, b'x');
@@ -231,22 +246,29 @@ fn a_request_has_a_size_and_a_time() {
 
     // One that says nothing more, wherever it stops; and one that never quite stops.
     for begun in ["", "POST / HT", "POST / HTTP/1.1\r\nHost: x\r\nX-Key: made-up\r\nContent-Length: 5\r\n\r\nab"] {
-        let began = Instant::now();
-        assert_eq!(status(&ask(&one.door, begun.as_bytes())), "408", "{begun:?}");
-        assert!((600..5000).contains(&began.elapsed().as_millis()), "{begun:?}");
+        quick(Duration::from_secs(5), || {
+            let began = Instant::now();
+            assert_eq!(status(&ask(&one.door, begun.as_bytes())), "408", "{begun:?}");
+            let took = began.elapsed();
+            assert!(took.as_millis() >= 600, "{begun:?}");
+            took
+        });
     }
-    let mut socket = connect(&one.door);
-    let began = Instant::now();
-    let mut slow = socket.try_clone().expect("both ways");
-    let dripping = std::thread::spawn(move || {
-        while slow.write_all(b"X").is_ok() && began.elapsed() < SOON {
-            std::thread::sleep(Duration::from_millis(50));
-        }
+    quick(Duration::from_secs(5), || {
+        let mut socket = connect(&one.door);
+        let began = Instant::now();
+        let mut slow = socket.try_clone().expect("both ways");
+        let dripping = std::thread::spawn(move || {
+            while slow.write_all(b"X").is_ok() && began.elapsed() < SOON {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        assert_eq!(status(&rest(&mut socket)), "408");
+        let took = began.elapsed();
+        drop(socket);
+        dripping.join().expect("gone");
+        took
     });
-    assert_eq!(status(&rest(&mut socket)), "408");
-    assert!(began.elapsed() < Duration::from_secs(5));
-    drop(socket);
-    dripping.join().expect("gone");
 }
 
 #[test]
@@ -307,23 +329,26 @@ fn only_so_many_are_heard_at_once_and_none_waits_for_another() {
 /// Callers who say nothing, or are not known, never keep out one who is.
 #[test]
 fn a_silent_caller_gives_its_place_to_whoever_comes() {
-    // Long enough that no silence ends by itself here.
-    let one = open(Bounds { within: SOON, ..small() });
-    let waits = format!("GET /waits HTTP/1.1\r\n{KEY}\r\n");
-    let mut known = connect(&one.door);
-    known.write_all(waits.as_bytes()).expect("asked");
-    one.asked.recv_timeout(SOON).expect("heard");
-    let mut silent: Vec<TcpStream> = (0..2).map(|_| connect(&one.door)).collect();
-    silent[1].write_all(b"POST / HTTP/1.1\r\nX-Key: ma").expect("begun");
-    std::thread::sleep(Duration::from_millis(100));
-    let began = Instant::now();
-    for _ in 0..4 {
-        assert_eq!(status(&ask(&one.door, format!("GET / HTTP/1.1\r\n{KEY}\r\n").as_bytes())), "200");
-    }
-    assert!(began.elapsed() < Duration::from_secs(5));
-    assert!(rest(&mut silent[0]).is_empty(), "the one there longest is let go of");
-    one.go.send(()).expect("go on");
-    assert_eq!(status(&rest(&mut known)), "200", "one that was let in stays");
+    quick(Duration::from_secs(5), || {
+        // Long enough that no silence ends by itself here.
+        let one = open(Bounds { within: SOON, ..small() });
+        let waits = format!("GET /waits HTTP/1.1\r\n{KEY}\r\n");
+        let mut known = connect(&one.door);
+        known.write_all(waits.as_bytes()).expect("asked");
+        one.asked.recv_timeout(SOON).expect("heard");
+        let mut silent: Vec<TcpStream> = (0..2).map(|_| connect(&one.door)).collect();
+        silent[1].write_all(b"POST / HTTP/1.1\r\nX-Key: ma").expect("begun");
+        std::thread::sleep(Duration::from_millis(100));
+        let began = Instant::now();
+        for _ in 0..4 {
+            assert_eq!(status(&ask(&one.door, format!("GET / HTTP/1.1\r\n{KEY}\r\n").as_bytes())), "200");
+        }
+        let took = began.elapsed();
+        assert!(rest(&mut silent[0]).is_empty(), "the one there longest is let go of");
+        one.go.send(()).expect("go on");
+        assert_eq!(status(&rest(&mut known)), "200", "one that was let in stays");
+        took
+    });
 }
 
 #[test]
@@ -408,11 +433,13 @@ fn a_connection_is_spoken_over_as_it_is_secured() {
     assert_eq!(asked.recv_timeout(SOON).expect("asked").0.peer.as_deref(), Some(&b"who"[..]));
     assert!(ask().is_empty(), "one that is not who it should be hears nothing");
     // Its time runs through what it is spoken over.
-    let began = Instant::now();
-    let mut said = Vec::new();
-    let _ = Turn(connect(&door)).read_to_end(&mut said);
-    assert_eq!(status(&String::from_utf8(said).expect("words")), "408");
-    assert!(began.elapsed() < Duration::from_secs(5));
+    quick(Duration::from_secs(5), || {
+        let began = Instant::now();
+        let mut said = Vec::new();
+        let _ = Turn(connect(&door)).read_to_end(&mut said);
+        assert_eq!(status(&String::from_utf8(said).expect("words")), "408");
+        began.elapsed()
+    });
 }
 
 /// Whoever asked and went is known to have gone while their answer is made; one who waits is there.

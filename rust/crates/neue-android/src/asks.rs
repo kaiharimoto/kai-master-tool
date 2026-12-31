@@ -5,6 +5,7 @@
 //! until the app's thread takes them. A camera's scan collects the parts of a split code here too (`Rust.scanOffer`), as
 //! Kotlin's `ScanActivity` does with `DeckQrParts`, so the scanner says "2 of 3" from the same rule.
 
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use android_activity::AndroidApp;
@@ -98,6 +99,13 @@ pub mod what {
     pub const DRAWN: i32 = 37;
     /// Words said aloud by whatever reads the screen, over a page it is told nothing of. Nothing answers.
     pub const ANNOUNCE: i32 = 38;
+    /// What the field that has the keys holds, for the input method: its words, then the telling's number and what is chosen, and for
+    /// a field that has just taken them its editor's kind, its own key and its options ([`crate::typing`]). Never said by its words.
+    pub const TELLS: i32 = 39;
+    /// The soft keyboard put away. Nothing answers.
+    pub const HUSHED: i32 = 40;
+    /// A video in the player the person chooses: where it is.
+    pub const PLAY: i32 = 41;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -312,10 +320,11 @@ impl Asks {
                 Ask::DataFolder => ask(app, what::DATA_FOLDER, data_tree::ROOT, ""),
                 // The host's own, done as they were asked.
                 // The soft keyboard pastes by itself.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::Show(_) => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } => {}
+                Ask::Show(path) => plays(app, host, &path),
                 Ask::OpenInstaller(name) => {
                     let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
-                    match place.as_deref().and_then(std::path::Path::to_str) {
+                    match place.as_deref().and_then(Path::to_str) {
                         Some(from) => {
                             host.before_the_installer();
                             ask(app, what::INSTALL, &name, from);
@@ -422,6 +431,9 @@ impl Asks {
             Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => pinned(host, ended == outcome::DONE, &text),
             Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
                 video_shared(host, ended == outcome::DONE, &name, &text);
+            }
+            Answer::Ended { ask: what::PLAY, outcome: ended, name, text } => {
+                played(host, ended == outcome::DONE, &name, &text);
             }
             Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => installed(host, ended, &text),
             // Said as at a desk: that it was written, or why not (B513).
@@ -618,10 +630,7 @@ fn no_code(host: &mut Host, from: i32, ended: i32) {
 fn installed(host: &mut Host, ended: i32, text: &str) {
     match ended {
         outcome::DONE => {}
-        outcome::CANCELLED => {
-            let name = neue_core::edition::NAME;
-            host.app.note(format!("Allow installing updates for {name}, then press Download again"));
-        }
+        outcome::CANCELLED => neue_pages::updates::asks_leave(&mut host.app),
         _ => host.app.note(format!("The update could not be installed: {text}")),
     }
 }
@@ -631,6 +640,25 @@ fn video_shared(host: &mut Host, shared: bool, name: &str, why: &str) {
     say(ASK, &format!("video: {}", if shared { "to the share sheet" } else { why }));
     if !shared {
         host.app.note(format!("{name} could not be shared: {why}"));
+    }
+}
+
+/// A video of the app's own in the player the person chooses (`Platform.opens`). What shows a folder is a desk's alone.
+fn plays(app: &AndroidApp, host: &mut Host, path: &Path) {
+    if path.is_dir() {
+        return say(ASK, "play: a folder, which a desk alone shows");
+    }
+    match path.to_str() {
+        Some(from) => ask(app, what::PLAY, from, ""),
+        None => played(host, false, "the video", "its place is no text"),
+    }
+}
+
+/// How a video's opening ended: Android's own sheet shows that it did, and that it did not is said in Kotlin's words (`notOpened`).
+fn played(host: &mut Host, shown: bool, name: &str, why: &str) {
+    say(ASK, &format!("play: {}", if shown { "the players were shown" } else { why }));
+    if !shown {
+        host.app.note(format!("Nothing on this device opens {name}"));
     }
 }
 
@@ -687,6 +715,7 @@ fn source(what: i32) -> &'static str {
         what::WORDS => "clipboard",
         what::TAKES => "a take's",
         what::SHARE_VIDEO => "video",
+        what::PLAY => "play",
         what::INSTALL => "update",
         what::TALK => "a presentation's file",
         what::ART => "artwork",

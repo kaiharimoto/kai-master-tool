@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::task::Poll;
 
+use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::helping::{Asker, Ending, Models, Watched};
 use neue_core::ai::memory::persona;
@@ -20,6 +21,8 @@ use neue_core::kotlin;
 pub(crate) use super::code::restale;
 use super::crews::Waits;
 use super::{Answer, Caller, Calls, Desk, Group, Reply, Runner, code, files, must, units};
+use crate::ai::skill_files;
+use crate::shell::App;
 use crate::work::{Came, Work};
 
 /// `MAX_REPORT`: the most of what a video said that is kept.
@@ -264,4 +267,15 @@ fn soul(desk: &mut Desk<'_>, name: &str) -> Result<String, String> {
     let mended = stored.replace("duelling", "dueling").replace("Duelling", "Dueling");
     files::write(desk.app, persona::FILE, &mended)?;
     Ok(mended)
+}
+
+/// A crew's write to a skill was undone: that is written down beside the text it took out (`text` is what stands now).
+pub fn skill_undone(app: &mut App, path: &str, was: Option<&str>, text: Option<&str>) {
+    let Some((root, name)) = app.folder.clone().zip(skill_files::named(path)) else { return };
+    let change = Change { at: crate::library::now(), how: skill_versions::BACK, text, ..Change::default() };
+    if let Err(why) = skill_files::changed(&root, name, was, &change) {
+        app.note(format!(
+            "The skill {name} was put back, and that could not be written down beside its earlier texts: {why}"
+        ));
+    }
 }

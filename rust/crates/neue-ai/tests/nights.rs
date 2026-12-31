@@ -9,6 +9,7 @@ use crew_room::{Room, held};
 use neue_ai::nights::{self, About, Nights};
 use neue_ai::remote::Files;
 use neue_ai::remote::ai_files::AiFiles;
+use neue_core::ai::crew::crew_carry_on::DONE;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
@@ -249,6 +250,36 @@ fn what_stands_in_the_folder_and_is_no_report_is_counted_and_not_shown() {
     assert_eq!((all.len(), all[0].0.as_str(), unread), (1, path.as_str(), 2));
 }
 
+/// One that calls itself this device's is so only where this device remembers having written it.
+#[test]
+fn a_report_said_to_be_made_here_is_so_only_as_it_was_written() {
+    let desk = Desk::new();
+    desk.look();
+    desk.crew("c1", "d-1", NOW + 10, true);
+    desk.at(NOW + 1_000);
+    desk.look();
+    let (path, text, report) = desk.there().pop().expect("there");
+    let named = |on: &str, to: i64| {
+        let id = night::id("d-1", on, to);
+        let other = Report { id, on: on.into(), to, ..report.clone() };
+        desk.put(&other.path(), &night::encode(&other).expect("written"));
+        other.path()
+    };
+    named(&report.on, NOW + 2_000);
+    let theirs = named("another", NOW + 3_000);
+    let read = desk.nights.read().expect("read");
+    assert_eq!(read.reports.iter().map(|(p, ..)| p.clone()).collect::<Vec<_>>(), [path.clone(), theirs.clone()]);
+    assert_eq!(read.unread, 1);
+    // Its own with a letter another is not its own; and where what it wrote does not read, none is.
+    desk.put(&path, &text.replacen("made-up", "Made-up", 1));
+    let read = desk.nights.read().expect("read");
+    assert_eq!((read.reports.len(), read.unread), (1, 2));
+    desk.put(&path, &text);
+    desk.put(own::PATH, "{");
+    let read = desk.nights.read().expect("read");
+    assert_eq!((read.reports.len(), read.unread, read.reports[0].0.as_str()), (1, 2, theirs.as_str()));
+}
+
 /// The run that proved a line is on no record of the crew's: the playbook as it stands has it.
 #[test]
 fn a_line_proven_after_it_was_written_is_proven_on_the_report() {
@@ -269,6 +300,34 @@ fn a_line_proven_after_it_was_written_is_proven_on_the_report() {
     let (.., report) = desk.there().pop().expect("there");
     let item = report.lines.iter().find(|l| l.part == night::CHANGED).map(|l| l.items[0].clone()).expect("it is told");
     assert_eq!((item.id.as_str(), item.proven), ("e-1", true));
+}
+
+/// A run is over in the app before its log on the disk says so. Its report waits for that, and never says that the app closed under it.
+#[test]
+fn a_run_that_has_just_ended_is_told_as_over_however_slow_the_disk_is() {
+    let desk = Desk::new();
+    desk.look();
+    desk.at(NOW + 10);
+    let profile = RunProfile {
+        scope: vec!["deck:d-1".to_string()],
+        ..run_profile::preset(run_profile::OVERNIGHT, "ask", None, None)
+    };
+    desk.room.crews.begin("c1", &profile).expect("begun");
+    desk.room.crews.settle();
+    let (kept, until_kept) = std::sync::mpsc::channel();
+    *held(&desk.room.desk.saves) = Some(until_kept);
+    desk.at(NOW + 1_000);
+    desk.room.crews.root_done("c1", Some(DONE));
+    // One that hangs: nothing is said of it, now or for good.
+    assert!(desk.nights.look().is_err_and(|why| why.contains("the disk has not yet taken what ended")));
+    assert!(desk.there().is_empty());
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        kept.send(()).expect("waited for");
+    });
+    assert_eq!(desk.look(), 1);
+    writer.join().expect("ended");
+    assert_eq!(desk.there()[0].2.runs[0].how, night::OVER);
 }
 
 /// By itself: as the app opens, and as a run ends.

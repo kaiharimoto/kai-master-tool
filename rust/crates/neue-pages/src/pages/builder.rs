@@ -9,7 +9,7 @@ use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::layout::pane_budget::{Holds, Panes};
 use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
@@ -17,7 +17,7 @@ use neue_kit::tokens::tokens;
 use crate::ai;
 use crate::builder::{
     self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, HEAD_SCROLL, HEADER_SCROLL,
-    SEARCH, Scrolled,
+    SEARCH, Scrolled, Selection, TARGET, section_word,
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
@@ -107,6 +107,7 @@ impl Page for Builder {
         let ends = app.builder.zen.window.get().1 as i32 - room.top - room.height;
         let typed = app.builder.form.touch() && self.field(app).is_some();
         app.builder.covered.set(if typed { (app.ime - ends).clamp(0, room.height) } else { 0 });
+        app.builder.over_bar.set(if searched_lying(app) { room.top } else { 0 });
         let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
         builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)
     }
@@ -350,6 +351,21 @@ impl Page for Builder {
         Outcome::done()
     }
 
+    fn stands(&self, app: &App) -> Option<String> {
+        let state = &app.builder;
+        Some(match state.selection.filter(|_| !state.search_focused)? {
+            Selection::InDeck(_, section, at) => format!("{TARGET}{}:{at}", section_word(section)),
+            Selection::InPool(_, at) => format!("{TARGET}pool:{at}"),
+        })
+    }
+
+    fn among(&self, app: &App) -> Option<String> {
+        let state = &app.builder;
+        // Before a word is typed or a step taken nothing has been chosen.
+        let sought = !state.query.is_empty() || state.pool_cursor > 0;
+        (state.search_focused && sought).then(|| format!("{TARGET}pool:{}", state.pool_cursor))
+    }
+
     fn scope(&self, app: &App, context: &mut DeskContext) {
         context.search_focused = app.builder.search_focused;
     }
@@ -430,6 +446,7 @@ impl Page for Builder {
                     app.go(PageId::Builder, None);
                 }
                 app.builder.prefs.filters_open = away || !app.builder.prefs.filters_open;
+                app.builder.pool_lift = 0.0;
                 app.builder.bring_pool();
                 return Outcome::done();
             }
@@ -541,7 +558,11 @@ const STUDIO: &str = "Search";
 fn pool(app: &mut App, name: &str) -> bool {
     let prefs = &mut app.builder.prefs;
     match name {
-        builder::FILTERS => prefs.filters_open = !prefs.filters_open,
+        builder::FILTERS => {
+            prefs.filters_open = !prefs.filters_open;
+            // They come into sight as they open.
+            app.builder.pool_lift = 0.0;
+        }
         builder::ADVANCED => studio::open(app, None),
         lists::ALL => lists::show(app, None),
         lists::LIKE => lists::unlike(app),
@@ -785,6 +806,8 @@ fn save(kit: &Kit, app: &App) -> Node {
 
 /// The builder's part of a phone's bar (`PhoneBar`), `room` dp wide: the deck's name over its standing, Guide, and Undo and
 /// Redo where they fit; they are also at the start of More.
+///
+/// What is found takes the deck's name's place on a phone lying down, while the soft keyboard is up.
 fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let grid = tokens().grid;
     let state = &app.builder;
@@ -798,7 +821,15 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
         .with(Modifier::Editable(said.to_string()))
         .pressing(renames());
     let under = if app.syncing { kit.label("Sync", true) } else { legality::standing(kit, state, None) };
-    let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true)];
+    let named = Node::column(0, Bias::START, vec![named, under]);
+    let named = if searched_lying(app) {
+        // Its room alone stays: a finger or a screen reader has no name there to rename.
+        let room = Constraints::up_to(kit.px(room.max(0.0)), INFINITY);
+        Node::space().with(Modifier::Height(measure(&named, room).bounds.height))
+    } else {
+        named
+    };
+    let mut items = vec![named.weighted(1.0, true)];
     // Before the deck's name has no room, the guide gives way: Decks has it too.
     let left = room * kit.density * kit.text_scale.max(1.0);
     let taken = kit.width_of("Guide", Role::Text)
@@ -810,6 +841,11 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
         items.push(Node::row(0, Bias::CENTER, Vec::from(undo_redo(kit, app))));
     }
     Node::row(kit.px(grid.phone_gutter as f32), Bias::CENTER, items)
+}
+
+/// Whether the pool is searched on a phone lying down, with the soft keyboard over the most of it.
+fn searched_lying(app: &App) -> bool {
+    app.ime > 0 && parts::lying(app) && app.builder.search_focused
 }
 
 /// The builder with its pool in sight and the keys in its search (`focusSearch`).

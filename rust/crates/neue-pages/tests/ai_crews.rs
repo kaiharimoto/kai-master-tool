@@ -95,9 +95,15 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     assert!(w.says(&format!("scout \u{b7} working \u{b7} {model} \u{b7} Reading the lists")), "{:?}", w.said());
     assert!(w.says(&format!("scout \u{b7} stopped \u{b7} {model} \u{b7} the app closed")));
     assert!(w.says(&format!("scout \u{b7} done \u{b7} {model}")) && w.says("1,234,567 tokens"));
+    // What calls that were cut off cost is reckoned, and said beside the count it is in.
+    assert!(!w.mentions("cut off"));
+    let words = "2 calls were cut off: counted at the most they can have cost.";
+    acts.changes(|kept| kept.cut_off = Some(words.into()));
+    until(&mut w, "the reckoned calls", |w| w.says(words));
     let mut ways = called(&w, "ai:crew:");
     ways.sort();
     assert_eq!(ways, ["ai:crew:on:t2", "ai:crew:stop", "ai:crew:stop:t1"]);
+    assert!(w.says("Stop the agents"), "with no answer under way, the agents are all it stops");
     // The conversation's crews are taken up again as it is shown, on a thread of its own.
     until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
@@ -120,6 +126,30 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     let mut ways = called(&w, "ai:crew:");
     ways.sort();
     assert_eq!(ways, ["ai:crew:stop", "ai:crew:stop:t1"]);
+}
+
+/// A swarm that does not go on by itself, cut off as the app was closed: once its agents are done, that their reports wait for a
+/// word of the person's is said, and only then (LATER 50).
+#[test]
+fn a_swarm_whose_answer_broke_off_says_that_its_reports_wait() {
+    const WAIT: &str = "The agents are done, but the answer broke off before their reports were read.";
+    let (mut w, _, acts) = desk(TALL);
+    let mut cut = long(1);
+    cut.turns.truncate(1);
+    show(&mut w, cut.clone());
+    let stands = |w: &mut Window, second: TaskState, heads: &str| {
+        let tasks = vec![task("t1", TaskState::Done, "", ""), task("t2", second, "", "")];
+        acts.changes(|kept| kept.shown = vec![("long".into(), crew(tasks, None))]);
+        until(w, "the block", |w| w.says(heads) && w.mentions(&format!("scout \u{b7} {}", second.word())));
+        w.mentions(WAIT)
+    };
+    assert!(!stands(&mut w, TaskState::Stopped, "Agents \u{b7} 0 working of 2"), "one is still to be taken up");
+    assert!(!stands(&mut w, TaskState::Running, "Agents \u{b7} 1 working of 2"), "one is at work");
+    assert!(stands(&mut w, TaskState::Failed, "Agents \u{b7} 0 working of 2"), "{:?}", w.said());
+    // Answered, nothing waits.
+    show(&mut w, long(1));
+    w.settled();
+    assert!(!w.mentions(WAIT));
 }
 
 #[test]
@@ -273,6 +303,29 @@ fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     assert!(kept.contains(r#""target":"crew:long/2","kind":"good""#), "{kept}");
 }
 
+/// What the app kept with nobody's Keep is there to be read, with why, and to be taken back; and is none of what the person has kept.
+#[test]
+fn what_the_app_kept_by_itself_is_shown_with_an_undo() {
+    let (mut w, _, acts) = desk(TALL);
+    show(&mut w, long(1));
+    let why = format!("{}worked out again", neue_core::ai::crew::proven_alone::PROVED);
+    let by_app =
+        CrewWrite { why, added: vec!["Three in forty.".into()], ..write(4, "t1", &["web_fetch a page"], KEPT) };
+    acts.changes(|kept| {
+        kept.shown = vec![("long".into(), crew(vec![task("t1", TaskState::Done, "", "")], None))];
+        kept.writes = vec![by_app];
+        kept.reviewed = 1;
+    });
+    until(&mut w, "the review", |w| w.says("Kept by the app itself"));
+    assert!(w.mentions("Three in forty.") && w.mentions("The app proved it: worked out again"), "{:?}", w.said());
+    assert!(!w.mentions("Kept: worker") && !w.has("ai:crew:keep:4"));
+    until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
+    acts.done();
+    w.click("ai:crew:undo:4");
+    until(&mut w, "the Undo", |_| acts.at(|kept| kept.did.len()) == 1);
+    assert_eq!(acts.done(), ["undo long 4"]);
+}
+
 #[test]
 fn crews_of_another_device_are_history_and_nothing_to_press() {
     let (mut w, _, acts) = desk(TALL);
@@ -423,6 +476,51 @@ fn a_question_taken_back_leaves_the_panel() {
     assert!(!w.says("Go on?") && yes.try_recv().is_err());
 }
 
+/// One question gone by itself, the next takes its place, and a hand on its way to *Do it* answers neither: what came is read
+/// first, a second and a half of it (B1387).
+#[test]
+fn a_question_that_takes_another_s_place_is_read_before_it_is_answered() {
+    let (mut w, _, acts) = desk(DESK);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("the way");
+    let mut asks = |title: &str| {
+        let (to, said) = channel();
+        let gone: Arc<std::sync::atomic::AtomicBool> = Arc::default();
+        let (title, detail, action) = (title.into(), String::new(), "x".into());
+        wishes.make(Wish::Confirm { title, detail, action, to, gone: gone.clone() });
+        w.settled();
+        w.settled();
+        (gone, said)
+    };
+    let ((gone, _first), (_stays, second)) = (asks("Run it nightly?"), asks("Delete 3 decks?"));
+    assert!(w.says("Run it nightly?") && !w.says("Delete 3 decks?"), "{:?}", w.said());
+    gone.store(true, std::sync::atomic::Ordering::Release);
+    w.settled();
+    w.settled();
+    assert!(w.says("Delete 3 decks?"), "{:?}", w.said());
+    for name in ["ai:yes", "ai:no"] {
+        w.click(name);
+    }
+    assert!(second.try_recv().is_err() && w.says("Delete 3 decks?"), "a hand on its way answers nothing");
+    w.hands.wait(1_600);
+    w.click("ai:yes");
+    assert_eq!(second.try_recv(), Ok(true));
+
+    // One that comes as the one before it was answered was waited for, and takes its answer at once.
+    let mut asks = |title: &str| {
+        let (to, said) = channel();
+        let (title, detail, action) = (title.into(), String::new(), "x".into());
+        wishes.make(Wish::Confirm { title, detail, action, to, gone: Arc::default() });
+        w.settled();
+        w.settled();
+        said
+    };
+    let (first, second) = (asks("Run it nightly?"), asks("Delete 3 decks?"));
+    w.click("ai:yes");
+    w.settled();
+    w.click("ai:yes");
+    assert_eq!((first.try_recv(), second.try_recv()), (Ok(true), Ok(true)));
+}
+
 /// The start dialog over an engine: Start waits for what the routes come to, presses once, stays with its brief when nothing
 /// began, and goes when it did.
 #[test]
@@ -505,4 +603,23 @@ fn what_runs_goes_on_as_ai_is_turned_on_and_not_only_at_launch() {
         w.settled();
         assert_eq!(told(&acts), ["with Ai false true"]);
     }
+}
+
+/// A conversation deleted as the app closes takes its crew's folder with it: it was still to go as the app ended, and no row was left
+/// to delete it by (B1409).
+#[test]
+fn a_conversation_deleted_as_the_app_closes_is_gone_with_its_crew() {
+    let (mut w, _, acts) = desk(DESK);
+    common::ai::kept(&w, "a", "Lanterns", "How many lanterns?");
+    w.click("ai:more");
+    common::ai::found(&mut w, "Lanterns");
+    w.typed("lanterns");
+    w.until("it alone is listed", |w| w.has("ai:directory:row:0") && !w.has("ai:directory:row:1"));
+    w.key("enter");
+    common::ai::found(&mut w, "Open conversation");
+    w.click("ai:directory:delete");
+    acts.at(|kept| kept.slow = 300);
+    w.click("ai:directory:really");
+    hands::shut(&mut w.hands.app);
+    assert!(acts.done().contains(&"gone a".to_string()), "its crew's files stay");
 }

@@ -7,18 +7,23 @@ use std::collections::BTreeMap;
 use neue_core::ai::brain::brain_items::BrainItem;
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::crew::crew_log;
-use neue_core::ai::goal::judge::Held;
+use neue_core::ai::goal::asked::{self, AskedHere};
+use neue_core::ai::goal::judge::{Held, Offered};
 use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::needs;
-use neue_core::ai::goal::record::{self, GoalBook, Piece};
+use neue_core::ai::goal::record::{self, CLAUDE, GoalBook, OPEN, Piece};
 use neue_core::ai::playbook::playbook::{Play, Playbook};
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::rate::parts;
 use neue_core::ai::swarm::{progress_chapter, regional_view};
 use neue_core::model::card::Card;
+use neue_core::operator::goal_seat;
+use neue_core::operator::operator_inbox::GOAL;
 
 use crate::ai::crews::Wishes;
 use crate::brain_work;
+use crate::library::now;
+use crate::operator;
 use crate::shell::App;
 use crate::tools::{brain, files, is_gone, learn, stored};
 use crate::webs;
@@ -28,7 +33,7 @@ use crate::webs;
 /// # Errors
 ///
 /// It is there and could not be read, or a newer version wrote it: in words.
-pub(crate) fn book(app: &App, deck: &str) -> Result<GoalBook, String> {
+pub fn book(app: &App, deck: &str) -> Result<GoalBook, String> {
     let path = record::path(deck);
     let Some(text) = files::known(app, &path)? else { return Ok(GoalBook::new(deck)) };
     record::read(&text).ok_or_else(|| files::unknown(&path))
@@ -90,20 +95,88 @@ fn written(app: &mut App, deck: &str) -> Option<Look> {
     let web = brain_work::web_of(app, deck);
     let (cards, list) = (&app.builder.cards, webs::deck_of(app, &kept));
     let is_extra = |id| cards.by_id(id).map(Card::is_extra_deck);
-    facts.extend(webs::siding_of(app, &kept).matchups.iter().filter_map(|m| needs::siding(list, m, is_extra)));
+    facts.extend(webs::in_use(app, &kept).matchups.iter().filter_map(|m| needs::siding(list, m, is_extra)));
     let (asked, held) = asked(app, deck);
-    let offers = needs::offers(&parts::derive(&parts::Inputs { web, ..parts::Inputs::new(deck) }));
-    Some(Look { facts, offers, print: learn::deck_print(app, deck), asked, held, again })
+    Some(Look { facts, offers: offers(web, deck), print: learn::deck_print(app, deck), asked, held, again })
+}
+
+fn offers(web: Vec<parts::WebDeck>, deck: &str) -> Vec<Offered> {
+    needs::offers(&parts::derive(&parts::Inputs { web, ..parts::Inputs::new(deck) }))
+}
+
+/// The goals set on this device with no swarm begun.
+fn set_here(app: &App) -> Result<AskedHere, String> {
+    let text = files::known(app, asked::PATH)?;
+    text.map_or_else(|| Ok(AskedHere::default()), |t| asked::read(&t).ok_or_else(|| files::unknown(asked::PATH)))
+}
+
+/// What `change` makes of `deck`'s goals for Claude at the desk: it is given the book, the parts a proof may be asked of, and the deck's print. A
+/// goal of Claude's that is open by it is one set on this device, in its words of now, so that a run here works on it.
+///
+/// # Errors
+///
+/// Why it was not done, in words: nothing was changed then.
+pub fn changed_at_the_desk(
+    app: &mut App,
+    deck: &str,
+    change: impl FnOnce(&GoalBook, &[String], &str) -> Result<GoalBook, String>,
+) -> Result<GoalBook, String> {
+    let was = book(app, deck)?;
+    let parts = needs::parts_of(&offers(brain_work::web_of(app, deck), deck));
+    let next = change(&was, &parts, &learn::deck_print(app, deck))?;
+    let here = set_here(app)?;
+    let own = next.goals.iter().filter(|(id, g)| g.by == CLAUDE && g.state == OPEN && was.goals.get(*id) != Some(g));
+    let set = own.fold(here.clone(), |here, (id, g)| here.with(deck, id, &g.words));
+    let measured = |id: &String| next.goals.get(id).map(|g| g.measured) != was.goals.get(id).map(|g| g.measured);
+    let mut runs = runs_on(app, deck);
+    let facts = if runs.iter().any(|(_, run)| measured(&run.goal)) {
+        let look = look_here(app, deck);
+        look.ok_or("What is proven of the deck cannot be read just now, so nothing was kept. Try again in a moment.")?
+            .facts
+    } else {
+        Vec::new()
+    };
+    // Before the book: a run then counts less than it might, and never what was there.
+    for (path, run) in &mut runs {
+        let before = run.clone();
+        if let Some(g) = next.goals.get(&run.first).filter(|g| g.by == CLAUDE && was.goals.get(&run.first) != Some(g)) {
+            run.asked.clone_from(&g.words);
+        }
+        if measured(&run.goal) {
+            *run = run.from_here(&facts);
+        }
+        for (id, g) in &next.goals {
+            if let Some(was) = was.goals.get(id).filter(|was| *was != g) {
+                *run = run.said_here(id, was, g, now());
+            }
+        }
+        if *run != before {
+            files::write(app, path, &manager::write(run))?;
+        }
+    }
+    if set != here {
+        // First: one said to be set here that is in no book sets nothing going.
+        files::write(app, asked::PATH, &asked::write(&set))?;
+    }
+    keep(app, &next)?;
+    Ok(next)
+}
+
+/// The deck `deck` was deleted: what was set for it here is nobody's to work on.
+pub(crate) fn deck_gone(app: &App, deck: &str) {
+    if let Ok(here) = set_here(app)
+        && here.without(deck) != here
+    {
+        // One that stays names goals of a book that is gone.
+        let _ = files::write(app, asked::PATH, &asked::write(&here.without(deck)));
+    }
 }
 
 /// The goals of `deck` that were asked for on this device, each in the words of then, and as this device last left it: a swarm's own folder says
-/// so, which no sync brings.
+/// so, or what was set here with no swarm begun; no sync brings either.
 fn asked(app: &App, deck: &str) -> (BTreeMap<String, String>, BTreeMap<String, Held>) {
     let (mut asked, mut held) = (BTreeMap::new(), BTreeMap::<String, Held>::new());
-    let Some(root) = &app.folder else { return (asked, held) };
-    let runs = root.list(&format!("{}/{}", files::FOLDER, crew_log::FOLDER)).unwrap_or_default();
-    let runs = runs.iter().filter_map(|run| manager::read(&files::read(app, &manager::path(run))?));
-    for run in runs.filter(|run| run.deck == deck && !run.first.is_empty()) {
+    for (_, run) in runs_on(app, deck).into_iter().filter(|(_, run)| !run.first.is_empty()) {
         asked.insert(run.first, run.asked);
         for (id, own) in run.held {
             if held.get(&id).is_none_or(|was| was.at < own.at) {
@@ -111,7 +184,27 @@ fn asked(app: &App, deck: &str) -> (BTreeMap<String, String>, BTreeMap<String, H
             }
         }
     }
+    asked.extend(set_here(app).unwrap_or_default().of(deck));
     (asked, held)
+}
+
+/// The swarms of this device that are about `deck`, each with where it keeps so.
+fn runs_on(app: &App, deck: &str) -> Vec<(String, GoalRun)> {
+    let Some(root) = &app.folder else { return Vec::new() };
+    let runs = root.list(&format!("{}/{}", files::FOLDER, crew_log::FOLDER)).unwrap_or_default();
+    let runs = runs.iter().filter_map(|run| {
+        let path = manager::path(run);
+        let run = manager::read(&files::read(app, &path)?)?;
+        Some((path, run))
+    });
+    runs.filter(|(_, run)| run.deck == deck).collect()
+}
+
+/// The goals of `deck`, and those of them that were asked for on this device; none where they cannot be read, or the window closed.
+#[must_use]
+pub fn asked_here(window: &Wishes, deck: &str) -> Option<(GoalBook, BTreeMap<String, String>)> {
+    let of = deck.to_string();
+    window.does(move |app| Some((book(app, &of).ok()?, asked(app, &of).0)))?
 }
 
 /// A run on `deck` begun with what `by` asked for as its goal `id`; none where its goals or what is proven of it cannot be read, and the run
@@ -135,6 +228,11 @@ pub fn judges(window: &Wishes, run: &GoalRun, piece: &Piece, turns: (i32, bool))
     window.does(move |app| {
         let was = book(app, &run.deck).ok()?;
         let (now, run, turn) = manager::after(&was, &run, &piece, &look, turns);
-        keep(app, &now).is_ok().then_some((run, turn))
+        keep(app, &now).ok()?;
+        if let Some(claude) = operator::desk(app) {
+            let name = learn::known_name(app, &run.deck).unwrap_or_else(|| "a deck".to_string());
+            claude.tells(GOAL, goal_seat::told(&name, &was, &now));
+        }
+        Some((run, turn))
     })?
 }

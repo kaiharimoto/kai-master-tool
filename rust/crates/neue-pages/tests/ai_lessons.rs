@@ -182,6 +182,27 @@ fn a_matchup_rides_on_the_lesson_and_what_a_full_one_left_begins_the_next() {
     );
 }
 
+/// A skill Ai rewrote in a lesson that the person takes back whole: what it was stands again, and what Ai wrote is kept (improvement 133).
+#[test]
+fn a_skill_put_back_with_a_lesson_keeps_what_the_lesson_made_of_it() {
+    const SKILL: &str = "skills/pond-folding/SKILL.md";
+    let (mut w, made) = begun(&[(SKILL, "Fold once.\n")], "tune");
+    answers(&mut w, &made, 3);
+    put(&w, SKILL, "Fold twice.\n");
+    press(&mut w, "ai:finish");
+    let filed = report(&w);
+    talk(&mut w, |talk| talk.report = Some(filed));
+    answers(&mut w, &made, 1);
+    press(&mut w, "ai:review:undo-all");
+    assert_eq!(get(&w, SKILL).as_deref(), Some("Fold once.\n"));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let kept = root.files("ai/better/skills/pond-folding").expect("listed");
+    let texts: Vec<String> =
+        kept.iter().map(|at| String::from_utf8(root.read(at).expect("read")).expect("words")).collect();
+    assert!(texts.iter().any(|t| t.contains("Fold twice.") && t.contains("found")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("Fold once.") && t.contains("back") && t.contains("person")), "{texts:?}");
+}
+
 #[test]
 fn finish_asks_for_the_report_and_shows_it_with_what_was_learned() {
     let (mut w, made) = begun(&[("guides/d.md", GUIDE)], "tune");
@@ -325,6 +346,13 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
         let (mut w, made) = begun(&[(path, &was)], "study");
         answers(&mut w, &made, 1);
         put(&w, path, &book(&[chapter("Plan", "Hold one."), chapter("Fears", "The rain."), chapter("Ends", "Dark.")]));
+        // What each chapter was meanwhile, as the tool keeps it.
+        let version = |id: &str, at: i64, says: &str| {
+            format!(r#""{id}@{at}":{{"chapter":"{id}","at":{at},"text":{}}}"#, chapter(id, says))
+        };
+        let versions =
+            [version("Plan", 5, "Hold none."), version("Fears", 5, "The wind."), version("Fears", 9, "The hail.")];
+        put(&w, "chapters/d.json", &format!(r#"{{"version":1,"kept":{{{}}}}}"#, versions.join(",")));
         common::ai::show(&mut w, common::ai::long(1));
         w.settled();
         assert!(w.says("New: Ends"), "{:?}", w.said());
@@ -346,6 +374,8 @@ fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
             "{now}"
         );
         assert!(w.mentions("changed since, and left as the guide has it now."), "{:?}", w.said());
+        let past = get(&w, "chapters/d.json").expect("the versions");
+        assert!(past.contains("Hold none.") && past.contains("The wind.") && !past.contains("The hail."), "{past}");
     }
 }
 

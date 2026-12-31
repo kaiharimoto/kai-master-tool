@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use super::competency::Rating;
 use super::parts::{DECISIONS, FIELD, GUIDE, LINES, MATCHUP, PLAN, Part, RULINGS, SIDING};
 use crate::ai::first_max;
+use crate::ai::swarm::keep::unit_job;
 use crate::kotlin;
 use crate::kotlinx_class;
 
@@ -81,9 +82,10 @@ pub fn measuring(part_kind: &str) -> Option<&'static str> {
 #[must_use]
 pub fn writing(part_kind: &str) -> Option<&'static str> {
     match part_kind {
-        PLAN | GUIDE => Some("chapter"),
+        PLAN => Some(unit_job::STUDY_PLAN),
+        GUIDE => Some(unit_job::CHAPTER),
         LINES | RULINGS => Some("study-line"),
-        DECISIONS => Some("study-decision"),
+        DECISIONS => Some(unit_job::STUDY_DECISION),
         FIELD => Some("opponent-read"),
         MATCHUP | SIDING => Some("matchup-study"),
         _ => None,
@@ -105,6 +107,8 @@ pub struct Choice {
     pub why: String,
     /// Whether it is the planner's.
     pub planner: bool,
+    /// What the planner said it is to work on; empty for the app's own choice.
+    pub target: String,
 }
 
 /// `Allocation.Planned`: a planner's admitted item.
@@ -214,10 +218,12 @@ pub fn gain(p: &Part, unit_kind: &str, i: &Inputs<'_>) -> f64 {
 struct Taken {
     out: Vec<Choice>,
     busy: HashMap<String, i32>,
+    /// The planner's items taken, by their place: each is one unit's work, and is never given to two.
+    planned: Vec<usize>,
 }
 
 impl Taken {
-    fn take(&mut self, p: &Part, unit_kind: &str, gain: f64, why: String, planner: bool) {
+    fn take(&mut self, p: &Part, unit_kind: &str, gain: f64, why: String, planned: Option<(usize, &str)>) {
         let n = self.busy.entry(p.id.clone()).or_insert(0);
         *n = n.wrapping_add(1);
         self.out.push(Choice {
@@ -226,8 +232,10 @@ impl Taken {
             unit_kind: unit_kind.to_string(),
             gain,
             why,
-            planner,
+            planner: planned.is_some(),
+            target: planned.map_or("", |(_, target)| target).to_string(),
         });
+        self.planned.extend(planned.map(|(at, _)| at));
     }
 
     /// What is left of a part's gain. Counted down to nothing, not through every unit a file may name.
@@ -248,7 +256,7 @@ fn share(total: i32, of: f64) -> i32 {
 #[must_use]
 pub fn choose(i: &Inputs<'_>, lanes: i32) -> Vec<Choice> {
     let Some(lanes_free) = usize::try_from(lanes).ok().filter(|n| *n > 0) else { return Vec::new() };
-    let mut taken = Taken { out: Vec::new(), busy: i.busy.clone() };
+    let mut taken = Taken { out: Vec::new(), busy: i.busy.clone(), planned: Vec::new() };
     for (part, n) in &i.chosen_this_cycle {
         let was = taken.busy.entry(part.clone()).or_insert(0);
         *was = was.wrapping_add(*n);
@@ -261,7 +269,7 @@ pub fn choose(i: &Inputs<'_>, lanes: i32) -> Vec<Choice> {
         let unread = i.unread.get(&p.id).copied().unwrap_or(0);
         let Some(k) = measuring(&p.kind).filter(|_| unread >= STALE_CYCLES) else { continue };
         if taken.out.len() < lanes_free && i.can(p, k) {
-            taken.take(p, k, gain(p, k, i), format!("not read for {unread} cycles"), false);
+            taken.take(p, k, gain(p, k, i), format!("not read for {unread} cycles"), None);
         }
     }
 
@@ -276,39 +284,43 @@ pub fn choose(i: &Inputs<'_>, lanes: i32) -> Vec<Choice> {
     fewest.sort_by(|(a, ..), (b, ..)| readings(a).cmp(&readings(b)).then_with(|| kotlin::compare(&a.id, &b.id)));
     for (p, k, g) in fewest.into_iter().take(usize::try_from(starve).unwrap_or(0)) {
         if taken.out.len() < lanes_free {
-            taken.take(p, k, g, FEWEST.to_string(), false);
+            taken.take(p, k, g, FEWEST.to_string(), None);
         }
     }
 
     // The planner's: a third of the cycle's lanes, at least one while it has an item, the first taken outright.
-    let planned = |taken: &Taken| -> Vec<(&Part, &str, f64)> {
+    let planned = |taken: &Taken| -> Vec<(&Part, &str, f64, usize)> {
         let on = |pl: &Planned| parts.iter().find(|p| p.id == pl.part).copied();
         i.planned
             .iter()
-            .filter_map(|pl| on(pl).map(|p| (p, pl.unit_kind.as_str())))
-            .filter(|(p, k)| i.can(p, k))
-            .map(|(p, k)| (p, k, gain(p, k, i) * PLANNER_BOOST * taken.left(p)))
+            .enumerate()
+            .filter(|(at, _)| !taken.planned.contains(at))
+            .filter_map(|(at, pl)| on(pl).map(|p| (p, pl.unit_kind.as_str(), at)))
+            .filter(|(p, k, _)| i.can(p, k))
+            .map(|(p, k, at)| (p, k, gain(p, k, i) * PLANNER_BOOST * taken.left(p), at))
             .collect()
     };
+    let target = |at: usize| (at, i.planned.get(at).map_or("", |pl| pl.target.as_str()));
     let most = share(total, PLANNER_SHARE).max(i32::from(!i.planned.is_empty()));
     let most = most.wrapping_sub(i.planned_this_cycle).max(0);
     let mut planners = 0;
     if most > 0
         && taken.out.len() < lanes_free
-        && let Some((p, k, g)) = first_max(planned(&taken), |(_, _, g)| *g)
+        && let Some((p, k, g, at)) = first_max(planned(&taken), |(_, _, g, _)| *g)
     {
-        taken.take(p, k, g, PLANNED.to_string(), true);
+        taken.take(p, k, g, PLANNED.to_string(), Some(target(at)));
         planners += 1;
     }
 
     // The rest by gain an hour, diminishing as each unit is queued on a part.
     while taken.out.len() < lanes_free {
-        let own = parts.iter().flat_map(|p| i.kinds_for(p).map(|k| (*p, k, gain(p, k, i) * taken.left(p), false)));
+        let own = parts.iter().flat_map(|p| i.kinds_for(p).map(|k| (*p, k, gain(p, k, i) * taken.left(p), None)));
         let proposed = if planners < most { planned(&taken) } else { Vec::new() };
-        let all: Vec<_> = own.chain(proposed.into_iter().map(|(p, k, g)| (p, k, g, true))).collect();
+        let all: Vec<_> = own.chain(proposed.into_iter().map(|(p, k, g, at)| (p, k, g, Some(at)))).collect();
         let Some((p, k, g, theirs)) = first_max(all, |(_, _, g, _)| *g).filter(|(_, _, g, _)| *g > 0.0) else { break };
-        planners += i32::from(theirs);
-        taken.take(p, k, g, if theirs { PLANNED } else { LARGEST }.to_string(), theirs);
+        planners += i32::from(theirs.is_some());
+        let why = if theirs.is_some() { PLANNED } else { LARGEST };
+        taken.take(p, k, g, why.to_string(), theirs.map(target));
     }
     taken.out
 }

@@ -163,11 +163,9 @@ fn preset_words(id: &str) -> String {
         }
         FREE_HAND => "Writes and reaches the web anywhere; asks before deleting.",
         OVERNIGHT => {
-            "Runs unattended for hours. With a deck open, what you ask for becomes the deck's goal, and once that is done Ai \
-             goes on to goals of its own for it, until the time is up or nothing worthwhile is left. Where it would need you it \
-             makes its own assumption and says it in its report, or holds a question for you there. It resumes after a restart, \
-             never deletes, and every write it makes waits in the review for your Keep or Undo. Minutes only. This computer may \
-             go to sleep: see \u{201c}Keep this computer awake\u{201d} below."
+            "Runs unattended for hours. Where it would need you it makes its own assumption and says it in its report. It \
+             resumes after a restart, never deletes, and every write it makes waits in the review for your Keep or Undo. \
+             Minutes only."
         }
         _ => "Reads the app and nothing else.",
     };

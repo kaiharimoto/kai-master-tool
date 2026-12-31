@@ -94,7 +94,8 @@ fn turn(input: &Value) -> Vec<BackendEvent> {
     lines.extend(Some(last).filter(|l| !l.is_empty() && !cut));
     for line in lines {
         match stream.line(line) {
-            Ok(events) => out.extend(events),
+            // What it has cost so far is Rust's own to tell (LATER 39).
+            Ok(events) => out.extend(events.into_iter().filter(|e| !matches!(e, BackendEvent::Begun(_)))),
             Err(why) => {
                 out.extend(stream.lost(&why, failed(&why)));
                 return out;

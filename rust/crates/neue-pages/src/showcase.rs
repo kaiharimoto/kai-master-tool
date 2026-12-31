@@ -14,7 +14,7 @@ use neue_core::model::card::Card;
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Bias, Layer, Modifier, Node, Rect, kotlin_round};
+use neue_kit::layout::{Bias, Layer, Modifier, Node, Painter, Rect, kotlin_round};
 use neue_kit::press::Press;
 use neue_kit::tokens::{Look, tokens};
 use skia_safe::M44;
@@ -109,7 +109,14 @@ impl Showcase {
         let shown = Shown { corner: corner_mark, shines: true, ..Shown::default() };
         let face = faces::face(kit, &app.faces, Slot::Shown, &self.card, size.0, size.1, shown);
         app.faces.shine(app.shine());
-        Node::place(vec![(left, top)], vec![face.outside(vec![Modifier::Layer(layer)])])
+        Node::place(
+            vec![(left, top)],
+            vec![face.outside(vec![
+                // It covers the window and turns with the hand: there is no part of it to be painted by itself.
+                Modifier::Draw(Painter::unknown(Rc::new(|_, _| ()))),
+                Modifier::Layer(layer),
+            ])],
+        )
     }
 
     /// The two controls in the top corner.

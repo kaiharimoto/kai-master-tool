@@ -42,8 +42,11 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
     if came("present") {
         present::holder::came(app);
     }
-    if came("world") && app.held::<Worlds>().is_some() {
-        app.with(|worlds: &mut Worlds, app| worlds.reload(app));
+    if came("world") {
+        crate::world::reading::again(app);
+        if app.held::<Worlds>().is_some() {
+            app.with(|worlds: &mut Worlds, app| worlds.reload(app));
+        }
     }
     if came("ai") || came("guides") {
         shelf::came(app);

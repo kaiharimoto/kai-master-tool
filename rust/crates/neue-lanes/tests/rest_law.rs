@@ -20,6 +20,10 @@ const WAKES: &[(&str, &str)] = &[
          until each has settled; and a hand on the face at the box, until it is answered",
     ),
     ("neue-pages/src/ai/hands.rs", "the demo the person started, to its last scene, while the panel is open"),
+    (
+        "neue-pages/src/ai/joined.rs",
+        "once, as a question that took another's place may be answered; and a minute at a time while a model that is waited for says nothing",
+    ),
     ("neue-pages/src/ai/seminar/bar.rs", "the seconds of a seminar the person records, until it is stopped or paused"),
     ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
     (
@@ -114,10 +118,16 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-android/src/stops.rs", 1, "the app's thread has kept what it keeps out of sight, or five seconds went by"),
     (
         "neue-app/src/last_resort.rs",
         2,
         "once, for the window to be put away and for Windows to end the process, as the app ends",
+    ),
+    (
+        "neue-app/src/lounge/pictures.rs",
+        1,
+        "a friend's page behind another's: the maker of the pictures is asked for one at a time, and three seconds is the most one waits",
     ),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     (
@@ -190,7 +200,17 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         3,
         "for the window's answer, a minute and a half at most, or as long as a look is worth",
     ),
+    (
+        "neue-pages/src/ai/crews/hears.rs",
+        1,
+        "as the app closes, for what was pressed of a crew, two seconds at the most",
+    ),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
+    (
+        "neue-pages/src/ai/nights.rs",
+        1,
+        "for another program to be done with the computer, a look each five seconds, while a deck's night is under way",
+    ),
     (
         "neue-pages/src/art_library.rs",
         3,
@@ -281,6 +301,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-sound/src/source.rs", 1, "for a microphone's next piece, while it is listened to"),
     ("neue-sound/src/waits.rs", 1, "for a microphone to be shut, no longer than whoever waits said"),
     (
+        "neue-store/src/adopt.rs",
+        1,
+        "at a first start, for Linux to write the copy to the disk, until it did, for half of 45 seconds or until it is stopped",
+    ),
+    (
         "neue-store/src/shelf.rs",
         3,
         "for the library's thread or whoever holds its file, no longer than whoever waits said",
@@ -292,7 +317,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
-    ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
+    (
+        "neue-takes/src/program.rs",
+        4,
+        "for a camera's next picture and its time, and for FFmpeg to end, while either is wanted",
+    ),
     ("neue-takes/src/video.rs", 3, "for FFmpeg to read or to take a picture, while a video is made"),
 ];
 
@@ -347,7 +376,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         8,
         "the system handed something over; a network only while somebody waits for one",
     ),
-    ("wake(", "neue-android/src/platform.rs", 9, "the system handed something over"),
+    (
+        "wake(",
+        "neue-android/src/platform.rs",
+        10,
+        "the system handed something over, or the input method said what it holds: after a telling, or by the person's hand",
+    ),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
@@ -355,7 +389,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-app/src/remote.rs", 1, "a phone was paired, and a note says it"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
-    ("wake(", "neue-host/src/background.rs", 1, "work behind the window broke down, and a note says it"),
+    (
+        "wake(",
+        "neue-host/src/background.rs",
+        3,
+        "work behind the window broke down or has a word to say, and a note says it once",
+    ),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
     (
         "wake(",

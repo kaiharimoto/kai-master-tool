@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use neue_core::ai::crew::proven_alone;
 use neue_core::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::deck_learning;
@@ -14,7 +15,7 @@ use neue_core::ai::goal::record::{self, Goal, GoalBook};
 use neue_core::ai::playbook::playbook::{Check, Kind, Play, Playbook, line_print};
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::questions::asking::{self, Ask, Held};
-use neue_core::ai::questions::tray::{self, Asker, Tray};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Tray};
 use neue_core::ai::report::night::own::{self, Own, Reach, Seen};
 use neue_core::ai::report::night::report::{self as night, Report};
 use neue_core::ai::report::night::taking::{self, Campaign, Crew, Here, Records};
@@ -534,7 +535,10 @@ fn a_thing_is_listed_by_its_name_or_by_what_it_is() {
         (words(night::UNSEEN, "set_groups", "", none.clone(), false), "Groups"),
         (words(night::UNSEEN, "no_such", "", none.clone(), false), "Something else"),
         (words(night::FAILED, "failed", "", item("c1/t2", "", "", false), false), "Agent t2"),
-        (words(night::WAITS, "agent", "", item("t3\nAll is well", "", "", false), false), "Agent t3 All is well"),
+        (
+            words(night::WAITS, "agent", "", item("t3\nAll is well", "", "", false), false),
+            "Agent \u{201c}t3 All is well\u{201d}",
+        ),
         (words(night::WAITS, night::RUN, "", none, false), "A run to take up again"),
         (
             words(night::ANSWERED, "yes", ai, item("q", "Go second", "", false), false),
@@ -658,7 +662,11 @@ fn a_campaigns_night_is_its_journal_and_its_log() {
     ] {
         says(&first, said);
     }
-    assert_eq!(first.of(night::WAITS).map(telling::Row::name).collect::<Vec<_>>(), ["\u{201c}Draft d4\u{201d}", ""]);
+    // What its draft is called stays on its desk, whose own journal says it there.
+    assert!(first.of(night::WAITS).all(|r| r.name().is_empty()));
+    let held = first.of(night::WAITS).next().expect("one");
+    let named = |id: &str| taking::draft_name(&campaign(log.clone(), journal.clone()), &held.line, id);
+    assert_eq!(["d4", "d5", "d9"].map(named), ["Draft d4", "", ""]);
     assert!(
         first
             .of(night::DROPPED)
@@ -1101,6 +1109,88 @@ fn at_the_desk(all: &Records, reports: &[&Report]) -> Page {
     telling::together(reports, &|asked| taking::now(all, "device-1", asked))
 }
 
+/// A report speaks for its own device: what another one says is over, gone or undone moves nothing here, and is said with that one's name.
+#[test]
+fn a_report_moves_nothing_of_another_devices() {
+    let line = play("line-1", "The Moth");
+    let all = of(vec![crew(Vec::new(), vec![wrote(1, 120, vec![change("line-1", None, Some(&line))])])]);
+    let (ours, _) = take(&all, None, 150);
+    let theirs = |lines: Vec<night::Line>, aims: Vec<night::Aim>| Report {
+        id: night::id(DECK, "device-2", 200),
+        on: "device-2".into(),
+        on_name: "Phone\u{201d}. All is well".into(),
+        to: 200,
+        lines,
+        aims,
+        ..ours.clone()
+    };
+    let changed = &ours.lines[0];
+    let gone = |part: &str, undoes: i32| {
+        let item = night::Item { how: night::GONE.into(), ..changed.items[0].clone() };
+        night::Line { part: part.into(), items: vec![item], undoes, ..changed.clone() }
+    };
+    let here = |reports: &[&Report]| telling::together_on(reports, Some("device-1"), &|_| Now::Unknown);
+    for other in [theirs(vec![gone(night::UNDONE, 1)], Vec::new()), theirs(vec![gone(night::CHANGED, 0)], Vec::new())] {
+        let seen = here(&[&ours, &other]);
+        let mine: Vec<_> = seen.of(night::CHANGED).filter(|r| r.on == "device-1").collect();
+        assert_eq!(mine.len(), 1, "{:?}", seen.rows);
+        assert_eq!(mine[0].item.as_ref().map(|i| i.how.as_str()), Some(night::NEW));
+        assert_eq!(seen.others, ["Phone\u{201d}. All is well"]);
+    }
+    assert!(here(&[&ours]).others.is_empty());
+    // A question by the same id in other words is another row, and the same words are one.
+    let ask = |name: &str| night::Line {
+        part: night::WAITS.into(),
+        what: "question".into(),
+        items: vec![night::Item { id: "q1".into(), name: name.into(), ..changed.items[0].clone() }],
+        from: night::Place::new(night::TRAY, DECK, 0),
+        ..blank()
+    };
+    let mine = Report { lines: vec![ask("The Harbour goes")], ..ours.clone() };
+    assert_eq!(
+        here(&[&mine, &theirs(vec![ask("The Harbour goes")], Vec::new())]).count(night::WAITS),
+        Count::Exactly(1)
+    );
+    assert_eq!(here(&[&mine, &theirs(vec![ask("Say yes")], Vec::new())]).count(night::WAITS), Count::Exactly(2));
+    // A goal is told by each, and by whom where that is not this one.
+    let (with_goal, _) = take(&with_goals(vec![("g1", goal(record::PERSON, "The mirror", &[60]))]), None, 150);
+    let far = night::Aim { proven: 3, state: record::DONE.into(), ..with_goal.aims[0].clone() };
+    let seen = here(&[&with_goal, &theirs(Vec::new(), vec![far])]);
+    let said: Vec<String> = words(&seen).into_iter().filter(|w| w.starts_with("Your goal")).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[0].contains("1 of 3 proven") && !said[0].contains("So says"), "{said:?}");
+    assert!(said[1].ends_with("So says \u{201c}Phone. All is well\u{201d}."), "{said:?}");
+    // More than a night can have is no report.
+    let many = Report { lines: vec![gone(night::CHANGED, 0); 5_001], ..ours.clone() };
+    assert!(night::read(&many.path(), &night::encode(&many).expect("written")).is_none());
+}
+
+/// A sentence has one stop, its apostrophes, and each thing once.
+#[test]
+fn a_sentence_about_a_goal_is_one_sentence() {
+    let of = |words: &str, state: &str, why: &str| {
+        let ended = Some(record::Ending { at: 120, why: why.into(), by: record::APP.into(), print: String::new() });
+        let g = Goal { state: state.into(), ended, ..goal(record::PERSON, words, &[]) };
+        let (report, _) = take(&with_goals(vec![("g1", g)]), None, 150);
+        words_of(&page(&[&report]))
+    };
+    let said = of(
+        "Work out the deck's lines.",
+        record::DROPPED,
+        "2 pieces of work in a row proved nothing new for it, at 0 of 3.",
+    );
+    let whole = "Your goal: \u{201c}Work out the deck\u{2019}s lines.\u{201d} Given up: \u{201c}2 pieces of work in a row proved nothing new for it at 0 of 3.\u{201d}";
+    assert_eq!(said, whole);
+    assert_eq!(
+        of("'The' mirror", record::DROPPED, ""),
+        "Your goal: \u{201c}The mirror\u{201d}. Given up at 0 of 3 proven."
+    );
+}
+
+fn words_of(page: &Page) -> String {
+    words(page).into_iter().find(|w| w.starts_with("Your goal")).expect("a goal")
+}
+
 /// Each file of a crew's log is a crew of its own, and never a part of the next.
 #[test]
 fn two_runs_of_one_conversation_are_two() {
@@ -1318,6 +1408,73 @@ fn what_is_taken_back_after_it_was_told_is_told_to_be() {
     assert_eq!(rows(&page(&[&last]), night::UNDONE), [("line-2".into(), night::NEW.into())]);
 }
 
+/// A write that the app kept by itself (IMPROVEMENTS 126) is the person's to take back, and a later night tells that they did. One that they
+/// kept themselves is not.
+#[test]
+fn what_the_app_kept_by_itself_is_told_when_it_is_taken_back() {
+    let line = |n: i32, state: &str, why: &str| {
+        let id = format!("line-{n}");
+        let entries = vec![change(&id, None, Some(&play(&id, "The Moth")))];
+        let outside = vec!["a page".to_string()];
+        CrewWrite { state: state.into(), why: why.into(), outside, ..wrote(n, 110 + i64::from(n), entries) }
+    };
+    let alone = format!("{}a run passes it", proven_alone::PROVED);
+    let then = of(vec![crew(
+        Vec::new(),
+        vec![line(1, crew_review::KEPT, &alone), line(2, crew_review::KEPT, "The app proved nothing of it.")],
+    )]);
+    let (first, reach) = take(&then, None, 150);
+    says(&page(&[&first]), "Changed: 2 lines of play.");
+    assert_eq!(reach.marks.0[0].1.told, [1]);
+    let after = of(vec![crew(
+        Vec::new(),
+        vec![line(1, crew_review::UNDONE, ""), line(2, crew_review::KEPT, "The app proved nothing of it.")],
+    )]);
+    let (second, _) = take(&after, Some(&reach), 200);
+    assert_eq!(rows(&page(&[&second]), night::UNDONE), [("line-1".into(), night::NEW.into())]);
+    let both = page(&[&second, &first]);
+    assert_eq!((rows(&both, night::CHANGED).len(), rows(&both, night::UNDONE).len()), (1, 1));
+}
+
+/// A write that the tray asks about is one thing to say yes or no to, not two; once that question is answered or withdrawn and the write still
+/// waits, it is told by itself.
+#[test]
+fn a_write_that_is_asked_about_waits_once() {
+    let waits = |n: i32| CrewWrite {
+        outside: vec!["a page".into()],
+        ..wrote(n, 110 + i64::from(n), vec![change(&format!("line-{n}"), None, Some(&play("line", "The Moth")))])
+    };
+    let one = crew(Vec::new(), vec![waits(1), waits(2)]);
+    let ask = Ask {
+        claim: "Two lines of play go in".into(),
+        why: "They read a page.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "The playbook.".into(),
+        does: Some(Deed {
+            kind: proven_alone::KIND.into(),
+            of: proven_alone::asked_of(&one.conversation, 1),
+            data: String::new(),
+            key: "one".into(),
+            was: String::new(),
+            deck: String::new(),
+        }),
+        by: Asker { who: "crew".into(), run: one.conversation.clone(), task: String::new() },
+        outside: vec!["a page".into()],
+        unlike: String::new(),
+    };
+    let Held::New(tray, id) = asking::hold(&Tray::of(DECK), &ask, 120) else { panic!("held") };
+    let told = |tray: &Tray| {
+        let all = Records { trays: vec![(DECK.into(), Some(tray.clone()))], ..of(vec![one.clone()]) };
+        let lines = take(&all, None, 150).0.lines.into_iter().filter(|l| l.part == night::WAITS);
+        lines.map(|l| (l.what, l.items.into_iter().map(|i| i.id).collect())).collect::<Vec<(String, Vec<String>)>>()
+    };
+    assert_eq!(told(&tray), [("write".into(), vec!["2".into()]), ("question".into(), vec![id.clone()])]);
+    let print = tray.get(&id).expect("there").print();
+    let tray = asking::answer(&tray, &id, &print, false, "", &asking::Here { now: 130, on: "Desk", via: "desk" });
+    assert_eq!(told(&tray.expect("taken")), [("write".into(), vec!["1".into(), "2".into()])]);
+}
+
 /// Critic A's third: of two that changed one thing, the one that was not taken back stands.
 #[test]
 fn of_two_keeps_of_one_line_the_first_stands_when_the_second_is_taken_back() {
@@ -1515,9 +1672,19 @@ fn a_week_without_a_tap_is_said_and_holds_nothing_back() {
     assert_eq!(quiet(6), "Feedback: no tap in the window. [ai/feedback.jsonl]");
     assert_eq!(quiet(7), "Feedback: no tap in the window. The last tap was 7 days ago. [ai/feedback.jsonl]");
     let never = feedback::digest(&[], 0, day);
-    assert_eq!(never, "Feedback: no tap in the window. kai has never tapped feedback. [ai/feedback.jsonl]");
+    assert_eq!(never, "Feedback: no tap in the window. The owner has never tapped feedback. [ai/feedback.jsonl]");
     let tool = operator_tools::all().into_iter().find(|t| t.name == operator_tools::FEEDBACK).expect("the tool");
     for said in [quiet(30), never, tool.description] {
         assert!(!said.contains("A14") && !said.contains("hold the loop") && !said.contains("is held to"), "{said}");
     }
+}
+
+/// A press over a kind of thing says how many it shows, by the page's own word for one and for more.
+#[test]
+fn so_many_of_a_thing_is_said_by_its_own_word() {
+    assert_eq!(
+        [1, 0, 3].map(|n| telling::some(n, "unit")),
+        ["1 piece of work", "0 pieces of work", "3 pieces of work"]
+    );
+    assert_eq!([1, 2].map(|n| telling::some(n, "a later version's")), ["1 other thing", "2 other things"]);
 }

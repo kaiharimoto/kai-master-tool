@@ -1,9 +1,12 @@
 //! `OperatorDesk`: what the operator's server reads of the app. [`crate::center::Center`] is the app's; a test gives its own.
 
+use std::sync::Arc;
+
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::json::Object;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
@@ -173,6 +176,14 @@ pub trait CrewRuns: Send + Sync {
     ///
     /// Why it was not.
     fn resume(&self, conversation: &str, task: &str) -> Result<(), String>;
+    /// Claude's words to a crew at work: to a task of its, or to its root ([`neue_core::ai::crew::crew_log::ROOT`]).
+    ///
+    /// # Errors
+    ///
+    /// Nobody would read them, and why.
+    fn say(&self, conversation: &str, task: &str, words: &str) -> Result<(), String>;
+    /// When Claude spoke to it, and when something moved in it.
+    fn moves(&self, conversation: &str) -> (Vec<i64>, Vec<i64>);
     /// The question `row` answered, once; none where none waits by that name.
     fn answer(&self, row: &str, yes: bool) -> Option<Asks>;
     /// `reverse(campaign, n, to, OPERATOR, why, law)`: a draft kept, held or undone; its gates run as they do for the person.
@@ -192,6 +203,57 @@ pub trait CrewRuns: Send + Sync {
     fn measured(&self, conversation: &str) -> Measured;
     /// `conversation` was begun on this desk (`begunHere`), marked before anything in it can spawn.
     fn begun_here(&self, conversation: &str);
+    /// Heavy Swarm's campaigns, where they run in the app: from when the person turns it on.
+    fn campaigns(&self) -> Option<Arc<dyn CampaignRuns>> {
+        None
+    }
+}
+
+/// A part of a campaign's study, by the id its marks name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CampaignPart {
+    /// Its id.
+    pub id: String,
+    /// What it is.
+    pub words: String,
+}
+
+/// Heavy Swarm's campaigns as the person's own hand has them, for Claude at their desk alone. What the person decided of one is
+/// judged by who asks ([`neue_core::operator::campaign_seat`]): these do what they are told, and write `why` beside it, which is
+/// led as Claude's.
+pub trait CampaignRuns: Send + Sync {
+    /// This desk's own id.
+    fn desk(&self) -> String;
+    /// `campaign`'s parts, by the ids a mark names.
+    fn parts(&self, campaign: &Campaign) -> Vec<CampaignPart>;
+    /// The providers `campaign`'s units and advisors may be asked on; with none, those one started now would ask.
+    fn providers(&self, campaign: Option<&Campaign>) -> Vec<String>;
+    /// One started on `deck` as the start card would, on the panel's own orders; the one that is there already is given back.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none.
+    fn start(&self, deck: &str, name: &str, why: &str) -> Result<Campaign, String>;
+    /// One paused.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: it goes on.
+    fn pause(&self, campaign: &str, why: &str) -> Result<(), String>;
+    /// One gone on with.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: it is as it was.
+    fn go_on(&self, campaign: &str, why: &str) -> Result<(), String>;
+    /// One ended for good.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down.
+    fn end(&self, campaign: &str, why: &str) -> Result<(), String>;
+    /// A mark on one of its parts: what came of it, in words.
+    fn mark(&self, campaign: &Campaign, part: &str, mark: &str, why: &str) -> String;
 }
 
 /// What the server and its tools ask of the app. Every one is asked on a thread of the server's, never the window's.

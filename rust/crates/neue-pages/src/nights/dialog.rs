@@ -1,8 +1,15 @@
 //! *Morning report*: what Ai's work came to while the person was away, on one page: the goal and how far, what changed, what waits, what is left, and what
 //! is not known. The app's sentences stand first, and under each what it counts, in the words of whoever named it.
+//!
+//! **It is read in five minutes**: the person's own goal first, then what waits for them, then what changed. Where a sentence counts more than a few
+//! things, they are shown a kind at a time, once asked for. What is taken back stays in its place, so the second click of two finds no other thing.
 
-use neue_core::ai::report::night::report::{CREW, SWARM, TRAY};
-use neue_core::ai::report::night::telling::{self, Opens};
+use std::collections::HashSet;
+
+use neue_core::ai::goal::record as goal;
+use neue_core::ai::report::night::report::{Aim, CHANGED, CREW, GOAL, SWARM, TRAY, UNDONE, WAITS};
+use neue_core::ai::report::night::telling::{self, Opens, Said};
+use neue_core::ai::web::one_line;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -29,6 +36,14 @@ const EARLIER: &str = "nights:earlier";
 const LATER: &str = "nights:later";
 const SEE: &str = "nights:see:";
 const UNDO: &str = "nights:undo:";
+/// How many things stand under a sentence without being asked for.
+const FEW: usize = 5;
+/// The goals beside the person's that are told one by one.
+const GOALS_TOLD: usize = 2;
+/// Then a part of the page and the kind of thing in it, a colon between them: shown, or put away again.
+const SHOW: &str = "nights:show:";
+/// After an Undo another does nothing for so long, in milliseconds: it was the second click of two.
+const TWICE: i64 = 700;
 /// The most things listed under one sentence.
 pub(super) const MOST: usize = 40;
 
@@ -59,6 +74,12 @@ struct Report {
     left: bool,
     /// What [`Nights::asked`] was as it turned to the newest.
     asked: u64,
+    /// The kind of thing whose list is on show, by its part of the page.
+    open: Option<(String, String)>,
+    /// The things of the page in the order they were first shown in, which nothing that becomes of them changes.
+    order: Vec<String>,
+    /// When Undo was pressed last.
+    undid: Option<i64>,
 }
 
 /// Opened on the newest.
@@ -90,17 +111,23 @@ fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
     let row = &line.row;
     let (name, mut quiet) = row.words(app.assistant());
     quiet.extend(super::name_of(app, &row.deck));
-    quiet.extend(Some(line.on.as_str()).filter(|on| !on.is_empty()).map(|on| format!("on {on}")));
-    let mut parts = vec![kit.words(&name, false, false)];
+    quiet.extend(
+        Some(line.on.as_str()).filter(|on| !on.is_empty()).map(|on| format!("on {}", one_line::quoted(on, 60))),
+    );
+    let back = row.line.part == UNDONE;
+    let mut parts = vec![kit.words(&name, false, back)];
     if !quiet.is_empty() {
         parts.push(kit.words(&quiet.join(" \u{b7} "), false, true));
     }
     let mut ways = Vec::new();
-    if line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&row.line.from.kind.as_str()) {
+    if opens(line) {
         ways.push(does(kit, "See", format!("{SEE}{}", keyed(line))));
     }
     if line.undo.is_some() {
         ways.push(does(kit, "Undo", format!("{UNDO}{}", keyed(line))));
+    } else if back {
+        // In the place of its Undo and as high, so that nothing under it moves.
+        ways.push(kit.action("Taken back", ActionStyle { disabled: true, ..ActionStyle::default() }));
     }
     parts.extend(row.elsewhere(line.opens).map(|words| kit.words(&words, false, true)));
     if !ways.is_empty() {
@@ -109,32 +136,197 @@ fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
 }
 
-/// A page: each sentence, and under it what it counts.
-fn page(kit: &Kit, app: &App, shown: &Shown) -> Vec<Node> {
-    let gap = kit.px(tokens().grid.unit as f32);
-    let mut out = Vec::new();
-    for said in &shown.said {
-        let mut parts = vec![kit.words(&said.words, true, false)];
-        // A thing is under the sentence that counts it, and of no other.
-        let listed = telling::lists(said.part);
-        let its: Vec<&Line> = shown.rows.iter().filter(|l| listed && l.row.line.part == said.part).collect();
-        parts.extend(its.iter().take(MOST).map(|line| thing(kit, app, line)));
-        let more = its.len().saturating_sub(MOST);
-        if more > 0 {
-            parts.push(kit.words(&format!("{more} more."), false, true));
-        }
-        out.push(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
+/// Whether a press here opens the record of `line`.
+fn opens(line: &Line) -> bool {
+    line.opens == Opens::Here && [CREW, SWARM, TRAY].contains(&line.row.line.from.kind.as_str())
+}
+
+/// What is answered by one press: where, what kind of thing, and of which record.
+type Kind = (String, String, String);
+
+/// Whether the write `line` is of is one of those the tray asks about (`asked`): it is answered there.
+fn in_tray(asked: &HashSet<(String, i32)>, line: &Line) -> bool {
+    let (of, from) = (&line.row.line, &line.row.line.from);
+    let n = || line.row.item.as_ref()?.id.parse().ok();
+    of.part == WAITS
+        && from.kind == CREW
+        && of.what == "write"
+        && opens(line)
+        && n().is_some_and(|n| asked.contains(&(from.of.clone(), n)))
+}
+
+/// Whether `line` stands under the sentence of `part`: what was taken back of a swarm's stays where it stood.
+fn stands_under(line: &Line, part: &str) -> bool {
+    let back = line.row.line.part == UNDONE && line.row.line.from.kind == CREW;
+    if back { part == CHANGED } else { line.row.line.part == part }
+}
+
+/// What a thing is by, whatever becomes of it.
+fn place(line: &Line) -> String {
+    let id = line.row.item.as_ref().map_or(line.row.line.from.of.as_str(), |i| i.id.as_str());
+    format!("{}:{}:{}:{id}", line.row.on, line.row.deck, line.row.line.what)
+}
+
+fn column(kit: &Kit, parts: Vec<Node>) -> Node {
+    Node::column(kit.px(tokens().grid.unit as f32), Bias::START, parts).with(Modifier::FillMaxWidth)
+}
+
+fn row_of(kit: &Kit, ways: Vec<Node>) -> Node {
+    Node::flow(0, Along::Start, 0, ways).outside(vec![kit.flush_start()])
+}
+
+/// The goals nobody asked for by name, in a sentence.
+fn others(aims: &[&Aim]) -> String {
+    let of = |states: &[&str]| aims.iter().filter(|a| states.contains(&a.state.as_str())).count();
+    let (done, given_up) = (of(&[goal::DONE]), of(&[goal::DROPPED]));
+    let on = aims.len() - done - given_up;
+    let each = [(done, "done"), (given_up, "given up"), (on, "not finished")];
+    let each: Vec<String> = each.iter().filter(|(n, _)| *n > 0).map(|(n, how)| format!("{n} {how}")).collect();
+    format!("The app then set {} goals more by itself: {}.", aims.len(), each.join(", "))
+}
+
+impl Report {
+    /// Whether the list of `what` under the sentence of `part` is on show.
+    fn is_open(&self, part: &str, what: &str) -> bool {
+        self.open.as_ref().is_some_and(|(p, w)| p == part && w == what)
     }
-    if shown.page.tells_runs() {
-        let mut parts = vec![kit.label("Runs", true)];
-        for (run, on) in &shown.page.runs {
-            let words = telling::ran(run, &format!("{}, {}", written_day(app, run.begun), app.clock(run.begun)));
-            parts.push(kit.words(&words, false, false));
-            parts.push(kit.words(&format!("On {}", neue_core::ai::web::one_line::quoted(on, 60)), false, true));
-        }
-        out.push(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
+
+    fn shows(&self, kit: &Kit, (part, what): (&str, &str), words: &str) -> Node {
+        let words = if self.is_open(part, what) { format!("Hide {words}") } else { format!("Show {words}") };
+        does(kit, &words, format!("{SHOW}{part}:{what}"))
     }
-    out
+
+    /// The goals: the person's own, each whole, then those the app set, in one sentence where there are many.
+    fn goals(&self, kit: &Kit, shown: &Shown) -> Vec<Node> {
+        let said: Vec<&str> = shown.said.iter().filter(|s| s.part == GOAL).map(|s| s.words.as_str()).collect();
+        let by_app = |i: usize| shown.page.aims.get(i).is_some_and(|(_, a)| a.by == goal::APP);
+        let many = (0..said.len()).filter(|i| by_app(*i)).count() > GOALS_TOLD;
+        let (own, set): (Vec<usize>, Vec<usize>) = (0..said.len()).partition(|i| !(many && by_app(*i)));
+        let mut out: Vec<Node> = own.iter().map(|i| kit.words(said[*i], true, false)).collect();
+        if !set.is_empty() {
+            let aims: Vec<&Aim> = set.iter().filter_map(|i| shown.page.aims.get(*i)).map(|(_, a)| a).collect();
+            let mut parts = vec![kit.words(&others(&aims), false, false)];
+            parts.push(row_of(kit, vec![self.shows(kit, (GOAL, ""), "them")]));
+            if self.is_open(GOAL, "") {
+                parts.extend(set.iter().map(|i| kit.words(said[*i], false, true)));
+            }
+            out.push(column(kit, parts));
+        }
+        out
+    }
+
+    /// The things of `its` in the order they were first shown in, each once: what stands of a thing goes before what was taken back of it.
+    fn ordered<'a>(&self, its: impl Iterator<Item = &'a Line>) -> Vec<&'a Line> {
+        let all: Vec<&Line> = its.collect();
+        let stands = |l: &&Line| all.iter().any(|o| o.row.line.part != UNDONE && place(o) == place(l));
+        let mut its: Vec<&Line> = all.iter().copied().filter(|l| l.row.line.part != UNDONE || !stands(l)).collect();
+        its.sort_by_key(|line| {
+            let place = place(line);
+            self.order.iter().position(|p| *p == place).unwrap_or(usize::MAX)
+        });
+        its
+    }
+
+    /// What is counted by the sentence of `part`: all of it where that is little, else a kind at a time once it is asked for.
+    fn listed(&self, kit: &Kit, app: &App, part: &str, its: &[&Line]) -> Vec<Node> {
+        let list = |its: &[&Line]| {
+            let more = its.len().saturating_sub(MOST);
+            let more = (more > 0).then(|| kit.words(&format!("{more} more."), false, true));
+            let its = its.iter().take(MOST).map(|line| thing(kit, app, line));
+            its.chain(more).collect::<Vec<Node>>()
+        };
+        if its.len() <= FEW {
+            return list(its);
+        }
+        let mut kinds: Vec<&str> = Vec::new();
+        for line in its {
+            if !kinds.contains(&line.row.line.what.as_str()) {
+                kinds.push(&line.row.line.what);
+            }
+        }
+        let of = |what: &str| its.iter().filter(|l| l.row.line.what == what).copied().collect::<Vec<&Line>>();
+        let ways = kinds.iter().map(|what| self.shows(kit, (part, what), &telling::some(of(what).len(), what)));
+        let mut parts = vec![row_of(kit, ways.collect())];
+        if let Some(what) = kinds.iter().find(|what| self.is_open(part, what)) {
+            parts.extend(list(&of(what)));
+        }
+        parts
+    }
+
+    /// What waits for the person: a line and one press for all of a kind that are answered in one place, and each of the others by itself.
+    fn waiting(kit: &Kit, app: &App, its: &[&Line]) -> Vec<Node> {
+        let mut ways: Vec<Node> = Vec::new();
+        let mut out: Vec<Node> = Vec::new();
+        // The tray holds the questions of every deck; a swarm's writes stand in its own conversation, but where the tray asks about them.
+        let asked = tray::writes::asked(app);
+        let key = |line: &Line| {
+            let from = &line.row.line.from;
+            if from.kind == TRAY || in_tray(&asked, line) {
+                return (TRAY.to_string(), String::new(), String::new());
+            }
+            (from.kind.clone(), line.row.line.what.clone(), from.of.clone())
+        };
+        // Each kind once, in the order they stand in, with all of its lines.
+        let mut kinds: Vec<(Kind, Vec<&Line>)> = Vec::new();
+        for line in its {
+            let one = key(line);
+            // One that opens nothing here stands by itself, and takes no other in.
+            match kinds.iter_mut().find(|(kind, all)| *kind == one && opens(line) && opens(all[0])) {
+                Some((_, all)) => all.push(line),
+                None => kinds.push((one, vec![line])),
+            }
+        }
+        for ((kind, ..), all) in &kinds {
+            let [first, _, ..] = all[..] else {
+                out.extend(all.iter().map(|line| thing(kit, app, line)));
+                continue;
+            };
+            let (many, what) = (all.len(), first.row.line.what.as_str());
+            let alike = all.iter().all(|l| l.row.line.what == what);
+            let words = match kind == TRAY {
+                true if alike => format!("Answer {}", telling::some(many, what)),
+                true => format!("Answer all {many}"),
+                false => format!("See {}", telling::some(many, what)),
+            };
+            ways.push(does(kit, &words, format!("{SEE}{}", keyed(first))));
+        }
+        let ways = (!ways.is_empty()).then(|| row_of(kit, ways));
+        ways.into_iter().chain(out).collect()
+    }
+
+    /// The page: the goals, what waits for the person, and then each other sentence with what it counts.
+    fn page(&self, kit: &Kit, app: &App, shown: &Shown) -> Vec<Node> {
+        let mut out = self.goals(kit, shown);
+        let waits = shown.said.iter().filter(|s| s.part == WAITS);
+        // What was taken back is told where it stood. The sentence of it stands for what has no such place, and would move all of the page.
+        let back = shown.rows.iter().filter(|l| l.row.line.part == UNDONE);
+        let in_place = back.clone().count() > 0 && back.clone().all(|l| stands_under(l, CHANGED));
+        let told = |s: &&Said| s.part != WAITS && s.part != GOAL && !(s.part == UNDONE && in_place);
+        let others = shown.said.iter().filter(told);
+        for said in waits.chain(others) {
+            let mut parts = vec![kit.words(&said.words, true, false)];
+            // A thing is under the sentence that counts it, and of no other.
+            if telling::lists(said.part) {
+                let its = self.ordered(shown.rows.iter().filter(|l| stands_under(l, said.part)));
+                parts.extend(if said.part == WAITS {
+                    Self::waiting(kit, app, &its)
+                } else {
+                    self.listed(kit, app, said.part, &its)
+                });
+            }
+            out.push(column(kit, parts));
+        }
+        if shown.page.tells_runs() {
+            let mut parts = vec![kit.label("Runs", true)];
+            for (run, on) in &shown.page.runs {
+                let words = telling::ran(run, &format!("{}, {}", written_day(app, run.begun), app.clock(run.begun)));
+                parts.push(kit.words(&words, false, false));
+                parts.push(kit.words(&format!("On {}", one_line::quoted(on, 60)), false, true));
+            }
+            out.push(column(kit, parts));
+        }
+        out
+    }
 }
 
 impl Report {
@@ -188,7 +380,12 @@ impl Dialog for Report {
         if shown.page.is_quiet() {
             return Some(time);
         }
-        Some(format!("{time} The app made it from its own records; {} wrote none of it.", app.assistant()))
+        let others: Vec<String> = shown.page.others.iter().map(|on| one_line::quoted(on, 60)).collect();
+        Some(if others.is_empty() {
+            format!("{time} The app made it from its own records; {} wrote none of it.", app.assistant())
+        } else {
+            format!("{time} Some of it came by a sync, as {} wrote it.", others.join(", "))
+        })
     }
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
@@ -197,7 +394,7 @@ impl Dialog for Report {
         let wrong = nights.filter(|_| !self.waits(app)).map(|n| cannot_be_read(&n.laid)).unwrap_or_default();
         parts.extend(wrong.iter().map(|words| kit.words(words, false, false)));
         match self.shown(app) {
-            Some(shown) => parts.extend(page(kit, app, shown)),
+            Some(shown) => parts.extend(self.page(kit, app, shown)),
             None if !self.waits(app) && nights.is_some_and(|n| n.read) => {
                 parts.push(kit.words(NONE, false, false));
             }
@@ -227,6 +424,8 @@ impl Dialog for Report {
         if std::mem::take(&mut self.left) {
             super::read_again(app);
         }
+        // Taken in here as well: a reading that ends while nothing else moves lays the window out for nobody.
+        let came = super::settle(app);
         super::stands(app);
         let asked = app.held::<Nights>().map_or(0, |nights| nights.asked);
         if self.asked != asked {
@@ -238,7 +437,14 @@ impl Dialog for Report {
             self.turned(app, 0);
             super::saw(app);
         }
-        false
+        // What the page shows for the first time comes after what stood there already.
+        let places: Vec<String> = self.shown(app).map_or_else(Vec::new, |s| s.rows.iter().map(place).collect());
+        for place in places {
+            if !self.order.contains(&place) {
+                self.order.push(place);
+            }
+        }
+        came
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
@@ -248,8 +454,21 @@ impl Dialog for Report {
             LATER => self.turned(app, self.at(app).saturating_sub(1)),
             _ => {}
         }
+        if let Some((part, what)) = name.strip_prefix(SHOW).and_then(|kind| kind.split_once(':')) {
+            self.open = if self.is_open(part, what) { None } else { Some((part.to_string(), what.to_string())) };
+            return After::Stays;
+        }
+        // The second click of two asks for nothing, whatever stands there by then: a thing written twice has an Undo again.
+        if name.starts_with(UNDO) && self.undid.replace(app.time).is_some_and(|at| app.time - at < TWICE) {
+            return After::Stays;
+        }
         if let Some(line) = self.named(app, name, SEE) {
             let from = line.row.line.from.clone();
+            if in_tray(&tray::writes::asked(app), line) {
+                self.left = true;
+                tray::dialog::open(app);
+                return After::Stays;
+            }
             match from.kind.as_str() {
                 TRAY | SWARM => {
                     self.left = true;

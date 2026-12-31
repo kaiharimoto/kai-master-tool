@@ -1631,8 +1631,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-review",
         file: REVIEW,
-        from: "grouped(all.iter().filter(|w| !w.pending()), |w| &w.role)",
-        to: "grouped(all.iter(), |w| &w.role)",
+        from: "filter(|w| !w.pending() && !super::proven_alone::proved(w))",
+        to: "filter(|w| !super::proven_alone::proved(w))",
         what: "what still waits counted as undone",
     },
     Mutant {

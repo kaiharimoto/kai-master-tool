@@ -84,6 +84,8 @@ pub mod kind {
     pub const QUESTION: &str = "question";
     /// `NOTICE`.
     pub const NOTICE: &str = "notice";
+    /// A Heavy Swarm campaign's own word.
+    pub const CAMPAIGN: &str = "campaign";
 }
 
 /// What a crew asks of the app. Any of it is called from any thread, and none of it may wait for a crew's files
@@ -265,6 +267,10 @@ pub(super) struct Shared {
     pub full: Mutex<BTreeSet<String>>,
     /// `carryMemos`: what the supervisor remembers of each run's cues.
     pub memos: Mutex<BTreeMap<String, Memo>>,
+    /// The runs whose guide was read back to their root: it is told what stands twice in it once.
+    pub read_back: Mutex<BTreeSet<String>>,
+    /// The conversations whose run is being ended: taken out of what is looked at by then, and not over yet.
+    pub ending: Mutex<BTreeSet<String>>,
     /// The budget each root answers under now, for as long as its answer lasts.
     pub spent: Mutex<BTreeMap<String, Spent>>,
     /// The look at each conversation's root that is still to come, by its number.
@@ -272,6 +278,8 @@ pub(super) struct Shared {
     /// The conversations whose root waits for its provider, and until when; and how long that is.
     pub waits: Mutex<BTreeMap<String, i64>>,
     pub waits_for: Mutex<Duration>,
+    /// The waits before an agent asks a provider again that is busy or out of reach ([`super::agent::TRIES`]).
+    pub tries: Mutex<Vec<i64>>,
     /// How many of them each has made with no answer of its provider's between them, and how many end its run.
     pub waits_in_row: Mutex<BTreeMap<String, u32>>,
     pub waits_most: AtomicU32,
@@ -385,9 +393,10 @@ impl Hosting {
         let current =
             held(&shared.open).get(&self.conversation).is_none_or(|o| std::ptr::eq(Arc::as_ptr(&o.hosting), self));
         {
-            // Checked and written under one lock with forget's clear: an old crew never shows again after it.
+            // Checked and written under one lock with forget's clear and with what a deletion takes out: an old crew never shows again
+            // after it, nor one whose conversation went while this was worked out.
             let mut shown = held(&shared.shown);
-            if shared.era.load(Ordering::SeqCst) != self.era {
+            if shared.era.load(Ordering::SeqCst) != self.era || shared.is_gone(&folder(&self.conversation)) {
                 return;
             }
             if current {
@@ -555,10 +564,13 @@ impl Crews {
             reopened: AtomicBool::new(false),
             full: Mutex::default(),
             memos: Mutex::default(),
+            read_back: Mutex::default(),
+            ending: Mutex::default(),
             spent: Mutex::default(),
             looks: Mutex::default(),
             waits: Mutex::default(),
             waits_for: Mutex::new(Duration::from_millis(crew_carry_on::WAIT_MS)),
+            tries: Mutex::new(super::agent::TRIES.to_vec()),
             waits_in_row: Mutex::default(),
             waits_most: AtomicU32::new(crew_carry_on::WAITS_MOST),
             stops: AtomicU64::default(),
@@ -833,7 +845,8 @@ impl Crews {
             }
         });
         let taken_up = !made.history.is_empty();
-        let crew = Crew::new(made, Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
+        let cut = self.owed(conversation, profile.is_some(), &made.history);
+        let crew = Crew::again((made, cut), Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
         // Shown as its log left it from the start, and not only once something more happens to it.
         if taken_up && !hosting.telling.swap(true, Ordering::SeqCst) {
             let (hosting, shared) = (hosting.clone(), self.0.clone());
