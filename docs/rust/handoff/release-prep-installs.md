@@ -342,3 +342,60 @@ In 1.3.7's update window the notes begin with what to do before updating and scr
     the number of the session; that was not looked up.
   - The walk on Android 16 was green before the first mend because the letters then went through the library's input alone, where one side holds the text, and the walk waited 1.5 s after each tap. Where that was
     too short the first letter was lost, and none in the middle.
+
+## The first start with many files, faster (31 December; LATER 27 and its gap, B608, LATER 13)
+
+**f9b64c85e2, Rust alone, not for kai's week.** The copy the first start makes, on a disk made slow (every request waits; ext4; seconds from the start to the library opened):
+
+| Disk | Files | Before | Now |
+| --- | --- | --- | --- |
+| Cheap flash, eight requests at once | 1,000 | 3.9 | 0.9 |
+| | 6,000 | 20.0 | 3.1 |
+| | 20,000 | 65.6 | 8.5 (before the order of inodes) |
+| A drive that turns, one request after another | 1,000 | 20.3 | 10.2 |
+| | 6,000 | 87.1 | 44.7 |
+| | 20,000 | 254.6 | 163.4 |
+| The same, taking the nearest of what waits | 1,000 | 10.9 | 4.2 |
+| | 6,000 | 47.4 | 21.2 |
+| 80 requests a second, whatever they are | 1,000 | 36.6 | 20.7 (before the order of inodes) |
+| | 6,000 | 135.8 | 120.6 |
+
+- Eight short files are copied at once; one of 1 MB or more is copied alone, so that a drive that turns does not go back and forth between two long ones. Two files are compared 64 KB at a time, where both were read
+  whole into the memory: eight at once hold 1 MB, whatever the files are.
+- On Linux and the Mac the files are read in the order of their inodes. The made-up files lay so on a new disk, so a folder used for years gains less from this than the table says.
+- **A drive that answers one request after another, however near they lie, gains the wait alone** (136 to 121 s): a file is a read, and nothing short of keeping all files in one changes that. 6,000 files there are over an update's
+  120 seconds as before, which is that update's own limit; the first start itself goes on to its end.
+- On Linux the system is told once to write everything (`syncfs`), for half of the time at most; each file is still waited for by itself after it. Windows, the Mac and Android have no such call for the app.
+- **The gap**: a copy that needs more than 45 seconds is on the list the next start looks at, as since B1062. Now the same run also waits for the rest while the app is open already, and takes the copy off the list when all of it
+  is on the disk. What is left of the gap: the power cut within those moments, *and* a file of the person's changed in them. The next start then makes again all the others.
+- `power-cut.sh` on its three homes (plain, hot, wal): nothing lost, stopped or left half made, the same as before.
+- **Not measured: Windows and a Mac.** *The soak* (`rust-soak.yml`) with `first_start` ticked does it on this branch; the figures of before are in `rust-work-r76b.md` (Windows' system disk: 7.0, 24.6 and 57.8 s; the Mac 0.8, 3.0 and 13.9).
+
+**B608 is mended already**, in both apps, as B547 (6d3f5c70ec, d119da34e7): the app is offered for a file by its name's ending or by one of nine kinds a deck's file comes as, never for a picture, a film or a PDF.
+`wiring.rs` holds it, and on the emulator `NeueSmokeTest.aDecksFileIsOfferedTheAppAndAPictureIsNot` for Kotlin's. Left on purpose: a file of words (`text/*`) is offered too, since many an app gives a deck so. The row and line 11 of
+`docs/release/what-is-left.md` can say so.
+
+**LATER 13 is mended already too**, by another road (B562, `neue-host/src/session_end.rs`): the next start asks Windows' own log whether the session ended then, and counts no crash. A hidden window was not built, and I
+advise against it: hearing Windows needs `unsafe`, which no crate here may have, or one more library that has it; what it would add is the last second and a half of typing, which Kotlin loses as well. What was missing is a real Windows saying yes.
+90cd2e621c has the test for that; it runs only where asked, by a step of `rust-soak.yml`.
+
+The lines of three workflows are laid on this branch, on the lead's word of 31 December: Windows' log and the first start in `rust-soak.yml` (one start with `first_start` ticked asks both); a later Rust installer over
+one nobody opened, and back, in `rust-switch-trial.yml`; and the mouse on a Mac for `rust-update-walk.yml`.
+
+## Two faults on the road from 1.90.n to 2.0.0, and after it (31 December; before the week)
+
+- **Claude's update at the desk never found a version in the app itself** (8e5dbb16dd): it asked for the preview's tags, which that build may not ask for. The walks build the preview, where it is right. From 1.90.n it is refused still,
+  since 1.90.n is not published and its installer cannot be fetched as the way back; it says so now and sends Claude to ask the person (421beda5e0). From 2.0.0 on it can.
+- **The person's own Update only opened the installer on Windows and a Mac**, and said to close Neue (274b3f0117). It does what the Kotlin app does now, by the same scripts: the app closes by its own close, everything kept, the
+  script waits for it, installs and opens the newer one. The window about it says *Install* and "It installs over this one and reopens." Where it cannot (a program that is not installed, a Mac's app run from its image, or a folder
+  another user owns) the installer is opened as before; so on Linux. Android is as it was.
+- Held: neue-app's `launch` tests (the very script, on each system), neue-host's `system` (it closes for the script, stays for the hand, stays where nothing starts), neue-pages' `keeping`.
+- **Driven**: `update-walk.py` presses *Update* and *Install* with the mouse on Windows and the Macs, over the preview's packages (ad2d8d30b5). Here on Linux both presses landed and the download began; the rest is Windows' and the Mac's to say.
+
+**A copy that nobody opened in the week**, read platform by platform. What an app finds at its first start is the folder alone, never which installer ran, so 2.0.0 over a 1.90.n that was never opened does what 2.0.0 does over the Kotlin
+app: it copies first, and says that it is the new Neue. Over a 1.90.n that was opened it makes no second copy; where the Kotlin app was used in between, it does.
+
+- *Windows*: one Rust installer over another was never run with the app's own, whose parts keep their ids; `-Next` in the switch trial runs it, there and back.
+- *A Mac*: the bundle is put in place whole. *Linux*: the package of one name. Neither asks what was there.
+- *Android*: 1.5.n, 1.90.n and 2.0.0 have the codes 1105nn, 1190nn and 120000, one key and one id, so each goes over the last, and none back.
+- *Whoever is offered it*: 2.0.0 stands on both of the Kotlin app's tracks, which 1.90.n asks too. 1.90.n itself stands on none, so no app is offered it.
