@@ -375,6 +375,11 @@ pub trait Page {
         None
     }
 
+    /// What Enter in its field would take, by the same name: the result the arrows are at while the field keeps the keys.
+    fn among(&self, _app: &App) -> Option<String> {
+        None
+    }
+
     /// What a screen reader asked of something its hands know as `name`, answered by what it is and not by where it is drawn;
     /// none to have it pressed where it stands.
     fn asked(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _ask: Ask) -> Option<Outcome> {

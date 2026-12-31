@@ -890,7 +890,13 @@ impl Host {
         let field = self.laid.as_ref().and_then(|laid| laid.placed.caret_name());
         let on = reader::focused(&page, field.as_deref().or(on.as_deref()));
         let written = on.zip(self.written.clone()).map(|(id, (text, chosen))| reader::Written { id, text, chosen });
-        reader::tree(&page, on, self.shell.on().title(), written.as_ref())
+        let mut tree = reader::tree(&page, on, self.shell.on().title(), written.as_ref());
+        // The field keeps the keys, and a listener follows the row the arrows are at.
+        let among = self.shell.reads_among(&self.app).and_then(|name| reader::focused(&page, Some(&name)));
+        if let (Some(field), Some(row)) = (on, among.filter(|row| Some(*row) != on)) {
+            reader::follows(&mut tree, field, row);
+        }
+        tree
     }
 
     /// The page as it is laid out, in the kit's words for a reader.
