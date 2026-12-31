@@ -348,7 +348,8 @@ class Takes(day.Day):
         self.told("The app went out of sight", "away", since)
         take = self.keeps("away", [0, 1], "LEFT")
         ends, (away, done, back) = take["durationMs"] / 1000, self.out_of_sight(take)
-        self.held(ends >= 7 and away - 1 <= ends <= min(done + 1, back - 3),
+        # Both from when Android put it away, which the app has no say in: one that goes on recording out of sight lets go late as well.
+        self.held(ends >= 7 and away - 1 <= ends <= min(away + 2, back - 3) and done <= away + 3 and back < math.inf,
                   f"away: it ends as the app was left, and not as it came back: at {ends:.1f} s, the app out of sight at {away:.1f}, done with the "
                   f"devices at {done:.1f} and back at {back:.1f}")
         self.ends_the_show()
