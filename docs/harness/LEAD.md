@@ -92,6 +92,7 @@ cargo fmt --all --check > "$OUT/fmt.txt" 2>&1; echo "format: $?"
 cargo clippy --locked --workspace --all-targets --keep-going -- -D warnings > "$OUT/clippy.txt" 2>&1; echo "clippy: $?"; grep -A6 "^error" "$OUT/clippy.txt" | head -30
 cargo test --locked -p xtask --no-fail-fast > "$OUT/xtask.txt" 2>&1; echo "xtask: $?"; grep "^test .*FAILED\|panicked at" "$OUT/xtask.txt" | head
 for c in "stored --check" "notices --check" "stores --check" deps "specimen --controls"; do cargo run -q --locked -p xtask -- $c > "$OUT/x.txt" 2>&1; echo "$c: $?"; done
+bash "$D/winlint.sh" > "$OUT/winlint.txt" 2>&1; grep "^error\|winlint-ended" "$OUT/winlint.txt" | head
 bash "$D/laws.sh"
 bash "$D/jgradle.sh"
 cd "$T" && bash tools/rewrite/try-the-switch.sh > "$OUT/try.txt" 2>&1; tail -1 "$OUT/try.txt"
