@@ -3,6 +3,7 @@
 //! conversations and the crews' logs can be added up against it. The app is ended by force in the middle and opened again.
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
+mod campaign_ends_tests;
 #[cfg(target_os = "linux")]
 pub(crate) mod plans;
 mod talking;
@@ -1311,60 +1312,62 @@ fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
             "campaign",
             Duration::from_millis(150 + round * 260 + dice().unwrap_or(0) * (round + 7) % 260),
         );
-        let mut app = App::opens(&home.root(), &models.at);
-        if let Some((at, on)) = &home.plan {
-            app.on_plan(at, on);
-        }
-        app.says("How many lanterns?");
-        app.answered();
-        let read = |app: &App, path: &str| {
-            app.root.read(&format!("ai/{path}")).ok().map(|b| String::from_utf8(b).expect("text"))
-        };
-        let Some(id) = app
-            .root
-            .list("ai/swarm")
-            .unwrap_or_default()
-            .into_iter()
-            .find(|f| read(&app, &swarm_paths::log(f)).is_some())
-        else {
-            // Ended before it had begun.
-            continue;
-        };
-        assert!(app.host.app.settings().ai.heavy_swarm);
-        app.until("a draft kept", |app| {
-            let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
-            journal.iter().any(|e| e.outcome == JournalOutcome::Kept).then_some(())
-        });
-        let swarm = crews::swarm(&app.host.app).expect("it runs here");
-        let of = id.clone();
-        spawned(move || drop(swarm.stop(&of)));
-        app.until("it stopped", |app| {
-            let swarm = crews::swarm(&app.host.app)?;
-            (swarm.at_work() == 0 && app.runs.crews().all_working().is_empty()).then_some(())
-        });
-        let deck = app.host.app.builder.deck_id.clone().expect("a deck");
-        // A Keep under way as it was stopped still lands whole.
-        let (since, mut told) = (Instant::now(), false);
-        app.until("each that is kept there, once, and nothing else", |app| {
-            let book = read(app, &format!("playbooks/{deck}.json"));
-            let book = playbook::read(book.as_deref(), &deck).expect("a playbook");
-            let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
-            // A unit the app was ended under goes on in its draft, so one Keep may hold more than one entry.
-            let kept: usize = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).map(|e| e.items.len()).sum();
-            let titles: BTreeSet<&str> = book.entries.iter().map(|p| p.title.as_str()).collect();
-            // Seen once in some two hundred runs and not explained: what is there then is told.
-            if since.elapsed() > Duration::from_secs(20) && !std::mem::replace(&mut told, true) {
-                let journal = read(app, &swarm_paths::journal(&id)).unwrap_or_default();
-                eprintln!("round {round}: {kept} kept of {titles:?}, {journal}");
-            }
-            (kept > 0 && titles.len() == kept && book.entries.len() == kept).then_some(())
-        });
-        // Each unit read its own draft back, before anybody kept it.
-        let asked = models.asked.lock().expect("asked").clone();
-        let back = |b: &&String| b.contains("Matches 1") && b.contains("A draft for the advisor's Keep");
-        assert!(asked.iter().any(|b| back(&b)), "round {round}");
-        models.refused_nothing();
+        goes_on_to_a_keep(models, &home, &format!("round {round}"));
     }
+}
+
+/// The app opened again over `home`, where it was ended under a campaign: whether there was one to go on with, and then what the journal says
+/// was kept is in the playbook, once.
+fn goes_on_to_a_keep(models: &Models, home: &Home, round: &str) -> bool {
+    let mut app = App::opens(&home.root(), &models.at);
+    if let Some((at, on)) = &home.plan {
+        app.on_plan(at, on);
+    }
+    app.says("How many lanterns?");
+    app.answered();
+    let read =
+        |app: &App, path: &str| app.root.read(&format!("ai/{path}")).ok().map(|b| String::from_utf8(b).expect("text"));
+    let Some(id) =
+        app.root.list("ai/swarm").unwrap_or_default().into_iter().find(|f| read(&app, &swarm_paths::log(f)).is_some())
+    else {
+        // Ended before it had begun.
+        return false;
+    };
+    assert!(app.host.app.settings().ai.heavy_swarm);
+    app.until("a draft kept", |app| {
+        let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
+        journal.iter().any(|e| e.outcome == JournalOutcome::Kept).then_some(())
+    });
+    let swarm = crews::swarm(&app.host.app).expect("it runs here");
+    let of = id.clone();
+    spawned(move || drop(swarm.stop(&of)));
+    app.until("it stopped", |app| {
+        let swarm = crews::swarm(&app.host.app)?;
+        (swarm.at_work() == 0 && app.runs.crews().all_working().is_empty()).then_some(())
+    });
+    let deck = app.host.app.builder.deck_id.clone().expect("a deck");
+    // A Keep under way as it was stopped still lands whole.
+    let (since, mut told) = (Instant::now(), false);
+    app.until("each that is kept there, once, and nothing else", |app| {
+        let book = read(app, &format!("playbooks/{deck}.json"));
+        let book = playbook::read(book.as_deref(), &deck).expect("a playbook");
+        let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
+        // A unit the app was ended under goes on in its draft, so one Keep may hold more than one entry.
+        let kept: usize = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).map(|e| e.items.len()).sum();
+        let titles: BTreeSet<&str> = book.entries.iter().map(|p| p.title.as_str()).collect();
+        // Seen once in some two hundred runs and not explained: what is there then is told.
+        if since.elapsed() > Duration::from_secs(20) && !std::mem::replace(&mut told, true) {
+            let journal = read(app, &swarm_paths::journal(&id)).unwrap_or_default();
+            eprintln!("{round}: {kept} kept of {titles:?}, {journal}");
+        }
+        (kept > 0 && titles.len() == kept && book.entries.len() == kept).then_some(())
+    });
+    // Each unit read its own draft back, before anybody kept it.
+    let asked = models.asked.lock().expect("asked").clone();
+    let back = |b: &&String| b.contains("Matches 1") && b.contains("A draft for the advisor's Keep");
+    assert!(asked.iter().any(|b| back(&b)), "{round}");
+    models.refused_nothing();
+    true
 }
 
 /// Campaigns begun on `decks` in the app, as the person does: what an agent may read outside makes its drafts wait for a second

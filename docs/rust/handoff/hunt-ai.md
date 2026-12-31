@@ -6,8 +6,12 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 
 1. **This branch lies on the joined tree since the evening of 31 December** (`rust-work/r710a-sync` at `3903b9609f`, by one merge that takes that tree whole). All that hunt/ai had made till then is in it, read, by its joiner's hand;
    the two patches of the scripted night named below are laid there too and are no files any more.
-2. **In hand** (`docs/harness/NEXT.md`): a week of scripted nights by a turned clock, with accounts that run empty, a computer that sleeps and a restart in every state. What is done twice, lost, or never told.
-3. **Then**: LATER 41, 46 and 61. Critic A reads.
+2. **Done: a week of scripted nights by a turned clock, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)). Three faults, each mended with its test seen to fall:
+   half a line at a log's end took the next line with it (`ddce01383c`); a swarm the app closed on before a word was said stood as begun for ever (`e1b0a10f97`); a night whose account ran empty said only that its answer ended in an error (`a7ef43dfff`).
+3. **Not read yet**: those three and the nights themselves. Critic A reads.
+4. **New words for kai to see before they join**: three, in the chapter.
+5. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
+6. **Next**: the rest of the places a night can be ended at, played through; then rest.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
@@ -502,3 +506,27 @@ Played on `6de65a0dca` of `rust-work/r710a-sync`, where 126, 127, 129, 131 and 1
 - `0bc77630ed` clashes with that tree in `tray/writes.rs` alone: the tree's own `KIND` stays, and the import of `tray` by itself goes.
 - **For `dac002a1e4`**, which has the older patch and r67c's two, what is left is [the-night-with-a-full-tray.patch](the-night-with-a-full-tray.patch); the other file is for the tree before it. Played there: orders 0, 3, 4, 7, 8 and 10,
   both nights, green. As critic A asked, a run of the engine must be seen where there is a line to follow: with that thread renamed in the app, the night says so.
+
+# A week of nights, and a restart in every state, 31 December
+
+What is done twice, lost, or never told, on made-up cards and with a scripted model. `neue-runs`, `evening_tests/whole_night_tests/` and `evening_tests/campaign_ends_tests.rs`; no model is asked and nothing is paid.
+
+- **The week** (`a_week_of_nights`, a minute): seven nights on one deck, an hour each. All goes well; the account runs empty as an agent works; it is empty still; it is filled, and the computer sleeps five hours and three; the app is ended by force three times;
+  the account runs empty as another maker says it; all goes well. Nothing was there twice and nothing was lost, the hours slept were not counted, and the page tells of every change once.
+- **A restart in every state** (`a_restart_in_any_state`): `tools/rewrite/walk_clock.c` counts each file the app puts in its place and each line it adds to a log, and ends the app at the one that is named. `NEUE_ENDS="17b 17a w9t 17b,3a"`: before the
+  seventeenth file, right after it, in the middle of the ninth line, and a second time as it was opened again. A small night has some 145 files and 61 lines. `NEUE_NIGHT_TELLS=1` prints all there is. Three are played each time.
+- **The same under a campaign** (`a_campaign_ended_in_any_state_goes_on_to_a_keep`, `NEUE_CAMPAIGN_ENDS`): what the journal says is kept is in the playbook, once. All 440 places of its first minute were played, a file or a line each, and each went on to a Keep. With the app made to forget a Keep it was ended in the middle of, the places between the two lines of the journal fall and no other did.
+
+| Found | Was | Is |
+|---|---|---|
+| A log's last line cut in half, by a full disk or lost power | the next line stood on it, and both were lost: a Keep, a tap, a cost | the half line is ended first (`DataRoot::append_entry`); every log goes through it |
+| The app closed between Start and the first word of a swarm's conversation | the swarm stood as begun, was never cued and never ended, and nobody was told | it ends as the app opens, and a note says so |
+| The account empty, or the key refused | the page: "its answer ended in an error" | the page says which |
+
+**New words a person sees**, for kai: the note "The swarm you started was not begun: the app closed before it was asked for anything. Start it again."; and on the morning's page, after "ended:", "the account of its connection has no credit left" and "its connection refused its key".
+
+**Left as it is, and why**
+
+- A day's trace with a torn line in it is still "not read" where money is counted, so that day's cost is said as unknown. That is the strict side, and right.
+- A call the app was ended in the middle of, before anything was written, is not done again by the app: Ai is told that the call was cut off, and does it again or not. The scripted model does not.
+- Kotlin adds to its logs as Rust did, by reading. Nothing was done there.
