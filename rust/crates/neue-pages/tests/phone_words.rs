@@ -18,6 +18,19 @@ fn upright(page: &str, name: &str, wide: i32, letters: f32) -> Scene {
     scene
 }
 
+/// None of `whole` is cut in that scene, wherever on the page it stands.
+fn said_whole(page: &str, name: &str, whole: &[&str]) {
+    for wide in [360, 412] {
+        for letters in [1.0, 2.0] {
+            let scene = upright(page, name, wide, letters);
+            let cut = scene.framed.lay_out().cut_words();
+            for words in whole {
+                assert!(!cut.iter().any(|one| one.contains(words)), "{name}, {wide} dp, letters x{letters}: {cut:?}");
+            }
+        }
+    }
+}
+
 /// The presses of `names` stand between the page's sides, wide enough for a finger.
 fn stand_inside(page: &str, name: &str, names: &[&str]) {
     for wide in [320, 360, 412] {
@@ -38,4 +51,30 @@ fn stand_inside(page: &str, name: &str, names: &[&str]) {
 fn a_campaign_s_order_is_a_finger_s_on_a_phone() {
     let names = ["ai:campaign:only:0:0", "ai:campaign:only:0:1", "ai:campaign:up:0:1", "ai:campaign:up:1:1"];
     stand_inside("ai", "campaign-two-phone", &names);
+}
+
+/// B1543: figures and presses beside one another, with letters twice their size.
+#[test]
+fn figures_side_by_side_go_on_to_another_line() {
+    said_whole("mapper", "library-phone", &["Counted from"]);
+    said_whole("mapper", "compare-phone", &["95 %:"]);
+    said_whole("reader", "copies-phone", &["Copy page"]);
+    stand_inside("reader", "copies-phone", &["recovered:copy-page"]);
+    // The label over its figure, and not small against it; why a card fails is whole.
+    for wide in [360, 412] {
+        let scene = &mut upright("rules", "genesys-drawer-phone", wide, 2.0);
+        let cut = scene.framed.lay_out().cut_words();
+        assert!(!cut.iter().any(|one| one.contains("Points") || one.contains("does not allow")), "{wide} dp: {cut:?}");
+    }
+}
+
+/// B1543: the World's three words and their figures stand on the phone's own bar.
+#[test]
+fn the_world_s_bar_has_its_last_word_and_figure() {
+    for wide in [360, 412] {
+        let scene = upright("world", "library-evidence-phone", wide, 2.0);
+        let placed = scene.framed.lay_out();
+        let last = placed.words_of("world:dock:status").expect("its figure");
+        assert!(last[2] <= wide as f32, "{wide} dp: it ends at {last:?}");
+    }
 }

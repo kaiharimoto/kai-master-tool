@@ -116,17 +116,20 @@ impl View<'_> {
             1 => "Switch, 1 window open".to_string(),
             n => format!("Switch, {n} windows open"),
         };
-        let cell = |name: &str, caption: &str, said: Vec<Node>| {
+        // With large letters a third of the phone was too little for the last and its figure, and more than the first needs.
+        let wide = |said: &str| if self.kit.large() { self.kit.width_of(said, Role::TextMedium) as f32 } else { 1.0 };
+        let switches = if elsewhere(self.worlds).is_some() { "Notices" } else { "Switch 1" };
+        let cell = |name: &str, caption: &str, share: f32, said: Vec<Node>| {
             let press = Press::new(format!("{DOCK}{name}")).caption(caption);
             let press = if name == "switch" { press.told(open.as_str()) } else { press };
             Node::row_along(self.px(8.0), Along::At(Bias::CENTER), Bias::CENTER, said)
                 .outside(vec![Modifier::FillMaxHeight, Modifier::Press(press)])
-                .weighted(1.0, true)
+                .weighted(share, true)
         };
         let cells = vec![
-            cell("apps", "Apps", vec![words("Apps", desk.launcher_open)]),
-            cell("switch", "Switch", switch),
-            cell("status", last, says),
+            cell("apps", "Apps", wide("Apps"), vec![words("Apps", desk.launcher_open)]),
+            cell("switch", "Switch", wide(switches), switch),
+            cell("status", last, wide("Notices 1"), says),
         ];
         Node::row(0, Bias::START, cells).outside(vec![
             Modifier::Named(format!("{}world:dock", crate::shell::SWIPE)),
