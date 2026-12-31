@@ -243,3 +243,27 @@ fn a_chapter_written_over_can_be_put_back() {
     assert!(!refused && said.contains("could not be kept beside it"), "{said}");
     assert_eq!(text(&w, &past), later);
 }
+
+/// What comes after the hand is asked of in the same count, and said: how many cards are drawn and looked at.
+#[test]
+fn a_hand_is_asked_with_what_is_drawn_and_looked_at_after_it() {
+    let mut w = Window::desk(PageId::Builder);
+    let first = w.hands.app.builder.deck.main[0];
+    let name = w.hands.app.builder.cards.by_id(first).expect("a card").name.clone();
+    let odds = |w: &mut Window, more: &str, condition: &str| {
+        asked(w, "hand_odds", &format!(r#"{{"condition":"{condition}","turn":"first"{more}}}"#))
+    };
+    let (refused, said) = odds(&mut w, r#","draws":1,"look":3"#, &format!("seen({name})>=1 | look({name})>=1"));
+    assert!(!refused && said.contains("1 drawn after it, 3 looked at next:"), "{said}");
+    // Any of nine cards, however they came to be seen, is the chance of nine cards.
+    let share = |said: &str| {
+        let words = said.split("(5 cards): ").nth(1).expect("the odds").split('%').next().expect("a share");
+        words.parse::<f64>().expect("a number")
+    };
+    let deck = w.hands.app.builder.deck.main.clone();
+    let mine = deck.iter().filter(|id| w.hands.app.builder.cards.by_id(**id).is_some_and(|c| c.name == name)).count();
+    let none: f64 = (0..9).map(|n| ((deck.len() - mine - n) as f64) / ((deck.len() - n) as f64)).product();
+    assert!((share(&said) - (1.0 - none) * 100.0).abs() < 0.01, "{said}");
+    let (refused, said) = odds(&mut w, "", &format!("look({name})>=1"));
+    assert!(refused && said.contains("look does not say how many cards"), "{said}");
+}

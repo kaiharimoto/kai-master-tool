@@ -1,6 +1,8 @@
-//! Names with commas in a list of them, that Kotlin has no like of. Every card is made up.
+//! What an opening hand's odds are with the cards that come after it, held to a count of every deal one by one; and names with commas in a
+//! list of them. Kotlin has no like of either. Every card is made up.
 
 use neue_core::deck::deck_groups::DeckGroups;
+use neue_core::hand::further::{self, Further};
 use neue_core::hand::goal_count::{self, Over};
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::model::card::CardId;
@@ -25,6 +27,108 @@ fn asks(condition: &str) -> HandGoal {
 /// A deck by how many copies of each of [`NAMES`] it has.
 fn deck(copies: [usize; 6]) -> Vec<CardId> {
     copies.iter().enumerate().flat_map(|(n, of)| vec![id(n); *of]).collect()
+}
+
+fn counted(main: &[CardId], condition: &str, more: Further) -> Result<goal_count::Odds, String> {
+    let groups = DeckGroups::default();
+    let over = Over { main, groups: &groups, name: &name, searchers: None, known: None };
+    further::further(&asks(condition), over, more)
+}
+
+/// Every way to deal `main` out into places of these sizes, and in how many `holds` is told the cards of each place and says yes.
+fn by_hand(main: &[CardId], sizes: [usize; 3], holds: &dyn Fn(&[Vec<CardId>; 3]) -> bool) -> f64 {
+    fn deal(
+        rest: &[CardId],
+        sizes: [usize; 3],
+        places: &mut [Vec<CardId>; 3],
+        holds: &dyn Fn(&[Vec<CardId>; 3]) -> bool,
+    ) -> (u64, u64) {
+        let full = (0..3).all(|p| places[p].len() == sizes[p]);
+        if full {
+            return (u64::from(holds(places)), 1);
+        }
+        let Some((card, rest)) = rest.split_first() else { return (0, 0) };
+        let (mut good, mut all) = deal(rest, sizes, places, holds);
+        for p in 0..3 {
+            if places[p].len() < sizes[p] {
+                places[p].push(*card);
+                let (g, a) = deal(rest, sizes, places, holds);
+                (good, all) = (good + g, all + a);
+                places[p].pop();
+            }
+        }
+        (good, all)
+    }
+    let (good, all) = deal(main, sizes, &mut Default::default(), holds);
+    f64::from(u32::try_from(good).expect("few")) / f64::from(u32::try_from(all).expect("few"))
+}
+
+fn of(place: &[CardId], n: usize) -> usize {
+    place.iter().filter(|c| **c == id(n)).count()
+}
+
+/// Whether a hand, what is drawn and what is looked at hold what is asked.
+type Holds = fn(&[Vec<CardId>; 3]) -> bool;
+
+#[test]
+fn a_draw_and_a_look_are_counted_as_every_deal_one_by_one_has_them() {
+    // Two herons, two wardens, three bells and four blanks.
+    let main = deck([2, 0, 2, 0, 3, 4]);
+    let more = |draws, look| Further { draws, look };
+    let cases: [(&str, Further, Holds); 6] = [
+        // Live with a bell in hand, or with a heron that finds one among the next two.
+        ("Bell>=1 | Paper Heron>=1 & look(Bell)>=1", more(0, 2), |p| {
+            of(&p[0], 4) >= 1 || of(&p[0], 0) >= 1 && of(&p[2], 4) >= 1
+        }),
+        ("Paper Heron>=1 & draw(Bell)>=1", more(1, 0), |p| of(&p[0], 0) >= 1 && of(&p[1], 4) >= 1),
+        ("seen(Bell)>=3", more(2, 0), |p| of(&p[0], 4) + of(&p[1], 4) >= 3),
+        ("Bell=0 & draw(Bell)=0 & look(any(Bell, Paper Heron))<=1", more(1, 2), |p| {
+            of(&p[0], 4) == 0 && of(&p[1], 4) == 0 && of(&p[2], 4) + of(&p[2], 0) <= 1
+        }),
+        ("seen(Warden of Dusk)>=2 & look(Bell)=2 | Bell>=3", more(1, 3), |p| {
+            of(&p[0], 2) + of(&p[1], 2) >= 2 && of(&p[2], 4) == 2 || of(&p[0], 4) >= 3
+        }),
+        ("Paper Heron<=1 & seen(Paper Heron)>=1 & look(Warden of Dusk)>=1", more(2, 1), |p| {
+            of(&p[0], 0) <= 1 && of(&p[0], 0) + of(&p[1], 0) >= 1 && of(&p[2], 2) >= 1
+        }),
+    ];
+    for (condition, more, holds) in cases {
+        let odds = counted(&main, condition, more).expect(condition);
+        let size = |n: i32| usize::try_from(n).expect("small");
+        for (hand, odds) in [(5, odds.first), (6, odds.second)] {
+            let one_by_one = by_hand(&main, [hand, size(more.draws), size(more.look)], &holds);
+            assert!((odds - one_by_one).abs() < 1e-12, "{condition}, {hand}: {odds} and {one_by_one}");
+            assert!(odds > 0.0 && odds < 1.0, "{condition}: asks nothing");
+        }
+    }
+}
+
+/// What is wrong to multiply: the cards a look finds are fewer where the hand has them already.
+#[test]
+fn it_is_not_the_product_of_its_steps() {
+    let main = deck([3, 0, 0, 0, 8, 29]);
+    let both =
+        counted(&main, "Paper Heron>=1 & Bell=0 & look(Bell)>=1", Further { draws: 0, look: 3 }).expect("odds").first;
+    let hand =
+        counted(&main, "Paper Heron>=1 & Bell=0 & look(Blank)>=0", Further { draws: 0, look: 3 }).expect("odds").first;
+    let look = counted(&main, "look(Bell)>=1", Further { draws: 0, look: 3 }).expect("odds").first;
+    assert!((both - hand * look).abs() > 0.004, "{both} and {}", hand * look);
+}
+
+#[test]
+fn what_is_asked_and_not_given_or_given_and_not_asked_is_said() {
+    let main = deck([3, 0, 0, 0, 3, 10]);
+    let why = |condition: &str, draws, look| counted(&main, condition, Further { draws, look }).expect_err(condition);
+    assert!(why("draw(Bell)>=1", 0, 2).contains("draws does not say how many"));
+    assert!(why("look(Bell)>=1", 0, 0).contains("look does not say how many"));
+    assert!(why("Bell>=1", 1, 0).contains("asks nothing of it: write draw(X)>=1"));
+    assert!(why("look(Bell)>=1", 0, 11).contains("16 cards, fewer than"));
+    assert!(why("look(No Such Lantern)>=1", 0, 2).contains("neither a group"));
+    for (condition, beyond) in
+        [("Bell>=1 & look(Bell)>=1", true), ("Bell>=1 | seen(Bell)>=2", true), ("Bell>=1", false)]
+    {
+        assert_eq!(further::beyond(&asks(condition)), beyond, "{condition}");
+    }
 }
 
 /// Many cards have a comma in their name. Such a name was cut in two inside any(…), and neither half was a card.

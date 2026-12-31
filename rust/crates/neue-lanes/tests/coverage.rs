@@ -3917,6 +3917,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/report/book/read_back.rs", "read_back", "../neue-core/tests/read_back.rs"),
     ("ai/report/book/chapter_past.rs", "chapter_past", "../neue-core/tests/guide_rewrite.rs"),
     ("ai/report/book/chapter_past.rs", "ChapterPast", "../neue-core/tests/guide_rewrite.rs"),
+    ("hand/further.rs", "further", "../neue-core/tests/hand_further.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
