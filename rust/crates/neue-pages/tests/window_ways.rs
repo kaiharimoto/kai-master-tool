@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use common::hands::Hands;
 use neue_core::input::desk_mouse::{self, MouseTarget};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Modifier, Node};
 use neue_kit::press::Press;
@@ -335,7 +336,7 @@ fn the_page_on_show_offers_its_own_commands_before_the_rest_and_another_page_s_s
         h.lay_out();
         key(&mut h, "k", true);
         let said = words(&h);
-        assert_eq!(at(&said, theirs) < at(&said, "Switch to ink (dark)"), first, "on {page:?}");
+        assert_eq!(at(&said, theirs) < at(&said, "Switch to Dark"), first, "on {page:?}");
         assert_eq!(said.iter().any(|w| w == "on Shootout"), !first, "on {page:?}");
     }
 }
@@ -429,4 +430,30 @@ fn a_finger_that_rested_on_a_control_presses_nothing() {
         assert_eq!(pressed.get(), many, "after {ms} ms");
         h.clock += 1_000;
     }
+}
+
+/// A dialog with no action of its own has nothing on a phone that closes it, where Esc is not and a tall one leaves no veil: it has
+/// *Done* there, and nowhere else, and one with actions has its own alone (LATER 49).
+#[test]
+fn a_dialog_with_no_action_has_done_on_a_phone() {
+    const DONE: &str = "shell:done";
+    let phone = || Hands::new(Form::Phone { tall: true }, 1080, 2400, 2.625);
+    for toy in [false, true] {
+        let mut h = phone();
+        if toy {
+            h.app.open_dialog(Toy { title: "Long", lines: 200, ..Toy::default() });
+        } else {
+            h.app.run(DeskAction::Help);
+            h.dispatch(Input::Tick);
+        }
+        h.lay_out();
+        assert!(h.app.dialog_open() && h.page.press_at(DONE).is_some() != toy, "its own actions: {toy}");
+        if let Some(done) = h.page.press_at(DONE) {
+            h.tap(middle(done));
+            assert!(!h.app.dialog_open(), "it is closed");
+        }
+    }
+    let mut h = desk();
+    key(&mut h, "f1", false);
+    assert!(h.app.dialog_open() && h.page.press_at(DONE).is_none(), "Esc and the veil are there");
 }

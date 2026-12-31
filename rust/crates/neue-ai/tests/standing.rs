@@ -58,11 +58,12 @@ fn ais_files_are_in_its_own_folder_and_nowhere_else() {
     assert_eq!((room.get("remote/x.json").as_deref(), files.size("remote/x.json")), (Some("one"), Some(3)));
     assert_eq!(room.folder.root().read("ai/remote/x.json").expect("there"), b"one");
     assert_eq!(files.list("remote"), ["x.json"]);
-    files.append("remote/x.json", "two").expect("added");
+    files.append("remote/x.json", "two\n").expect("added");
     files.append("log/new.jsonl", "a\n").expect("made");
     assert_eq!(
         (room.get("remote/x.json").as_deref(), room.get("log/new.jsonl").as_deref()),
-        (Some("onetwo"), Some("a\n"))
+        (Some("one\ntwo\n"), Some("a\n")),
+        "a line of its own, whatever stood there"
     );
     files.write("remote/x.json", None).expect("gone");
     files.write("remote/x.json", None).expect("gone already");
@@ -346,6 +347,14 @@ impl Runs for Asked {
     fn start(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
         self.note(format!("start {brief} {}", profile.name));
         no("Not now.")
+    }
+
+    fn asks(&self) -> Vec<neue_core::ai::remote::remote_feed::Ask> {
+        Vec::new()
+    }
+
+    fn decide(&self, _: &neue_core::ai::remote::remote_messages::Decide, _: &str) -> Result<String, String> {
+        Err("none".to_string())
     }
 
     fn swarm(&self) -> Option<&dyn Swarm> {

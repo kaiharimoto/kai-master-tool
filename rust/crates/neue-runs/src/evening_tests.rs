@@ -3,9 +3,12 @@
 //! conversations and the crews' logs can be added up against it. The app is ended by force in the middle and opened again.
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
+mod campaign_ends_tests;
 #[cfg(target_os = "linux")]
-mod plans;
+pub(crate) mod plans;
 mod talking;
+#[cfg(target_os = "linux")]
+mod whole_night_tests;
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -17,6 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::crews::cut_calls::is_cut;
 use neue_ai::remote::standing::Runs as OnPhone;
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn, Part};
@@ -40,7 +44,7 @@ use neue_kit::fonts::Fonts;
 use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, apart, hands};
 use neue_pages::desk::{Button, Input};
 use neue_pages::library;
 use neue_pages::tools::Host as Tools;
@@ -82,6 +86,9 @@ struct Models {
     seed: Arc<AtomicI64>,
     /// What the next requests are refused with, a status and its words each.
     refuses: Arc<Mutex<VecDeque<(u16, &'static str)>>>,
+    /// The account is empty: every request is refused with this status and body until it is filled again. How often it was.
+    empty: Arc<Mutex<Option<(u16, Value)>>>,
+    turned_away: Arc<AtomicI64>,
 }
 
 /// The last messages of a request, for when it is refused.
@@ -119,6 +126,8 @@ impl Models {
             trouble: Arc::default(),
             seed: Arc::default(),
             refuses: Arc::default(),
+            empty: Arc::default(),
+            turned_away: Arc::default(),
         };
         let own = models.clone();
         spawned(move || {
@@ -169,8 +178,13 @@ impl Models {
             );
             return;
         }
-        if let Some((status, words)) = self.refuses.lock().expect("refuses").pop_front() {
-            let said = json!({ "error": { "message": words } }).to_string();
+        let empty = self.empty.lock().expect("held").clone();
+        self.turned_away.fetch_add(i64::from(empty.is_some()), Ordering::SeqCst);
+        let once = || self.refuses.lock().expect("refuses").pop_front();
+        let refusal =
+            empty.or_else(|| once().map(|(status, words)| (status, json!({ "error": { "message": words } }))));
+        if let Some((status, said)) = refusal {
+            let said = said.to_string();
             let head =
                 format!("HTTP/1.1 {status} No\r\nContent-Type: application/json\r\nContent-Length: {}", said.len());
             let _ = who.write_all(format!("{head}\r\nConnection: close\r\n\r\n{said}").as_bytes());
@@ -380,6 +394,11 @@ impl App {
 
     /// Opened over `root`, new or left by another, its connections at `at`.
     fn opens(root: &DataRoot, at: &str) -> Self {
+        Self::opens_on(root, at, &|_| {})
+    }
+
+    /// The same, each connection changed by `change` before anything goes on where the app was ended.
+    fn opens_on(root: &DataRoot, at: &str, change: &dyn Fn(&mut AiConnection)) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
         host.set_window(1400, 2400, 1.0);
         // Nothing is judged while the app has no cards.
@@ -389,7 +408,8 @@ impl App {
             kotlinx::constant(&words.to_string())
         };
         // Anthropic's address is its server's, and its version is the wire's to say.
-        let connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        let mut connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        connections.iter_mut().for_each(change);
         host.app.update_settings(|s| {
             s.ai.enabled = true;
             s.ai.panel_open = true;
@@ -703,7 +723,7 @@ fn the_app_that_is_ended() {
         let swarm = crews::swarm(&app.host.app).expect("it runs here");
         let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
         let steps = move || vec![RouteStep::new(&on, "")];
-        spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
+        spawned(move || swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
     // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
@@ -1049,21 +1069,18 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         );
         assert!(app.runs.crews().waits(&id).is_none());
     }
-    // Another conversation opened meanwhile does not end it: it is cued once its own is in the panel again.
+    // Another conversation opened meanwhile neither ends it nor holds it up: it is cued beside that one.
     let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_millis(40));
     app.until("its wait", |app| app.runs.crews().waits(&id));
     hands::new_chat(&mut app.host.app);
-    let later = Instant::now() + Duration::from_millis(2_500);
-    while Instant::now() < later {
-        app.host.dispatch(Input::Tick);
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
-    hands::open_kept(&mut app.host.app, &id);
-    app.until("its wait is over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
-    // Read again before its cue is written, it is not told that the app closed (B1412).
+    app.until("the run over", |app| {
+        let logs = app.crew_logs(&id);
+        (!apart::is(&app.host.app, &id) && logs.iter().any(|crew| crew.over)).then_some(())
+    });
+    assert!(app.ai(|ai| ai.session().is_none()), "the person's own panel is as they left it");
+    // Read again where it is over, it is not told that the app closed (B1412).
     app.runs.crews().restore(&id);
-    let talk = over(&mut app, &id);
+    let talk = app.kept().into_iter().find(|talk| talk.id == id).expect("kept");
     assert_eq!(
         (cues(&talk), talk.turns.last().map(ChatTurn::text)),
         (vec![crew_carry_on::waited()], Some("There are three.".into()))
@@ -1231,8 +1248,10 @@ fn stop_at_any_moment_leaves_a_conversation_that_goes_on() {
         app.nobody_is_left_at_work();
         let kept =
             app.until("it is kept", |app| app.kept().into_iter().find(|s| s.id == talk.id && s.turns == talk.turns));
-        let crew = app.runs.crews().shown(&talk.id);
-        let spent = crew.map_or(0, |c| c.spent.input + c.spent.output);
+        // What was cut off is reckoned beside it, and no trace has it yet (LATER 39).
+        let log = app.runs.crews().of(&talk.id).entries();
+        let told = log.iter().filter(|e| e.kind == crew_log::SPENT && !is_cut(e));
+        let spent: i64 = told.map(|e| e.input + e.output).sum();
         // Rounds the person stopped are paid for too, and said so. An agent stopped as its answer comes is not charged for it.
         let (own, agents) = app.runs();
         assert_eq!(kept.usage.input + kept.usage.output, own, "{on}");
@@ -1293,60 +1312,62 @@ fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
             "campaign",
             Duration::from_millis(150 + round * 260 + dice().unwrap_or(0) * (round + 7) % 260),
         );
-        let mut app = App::opens(&home.root(), &models.at);
-        if let Some((at, on)) = &home.plan {
-            app.on_plan(at, on);
-        }
-        app.says("How many lanterns?");
-        app.answered();
-        let read = |app: &App, path: &str| {
-            app.root.read(&format!("ai/{path}")).ok().map(|b| String::from_utf8(b).expect("text"))
-        };
-        let Some(id) = app
-            .root
-            .list("ai/swarm")
-            .unwrap_or_default()
-            .into_iter()
-            .find(|f| read(&app, &swarm_paths::log(f)).is_some())
-        else {
-            // Ended before it had begun.
-            continue;
-        };
-        assert!(app.host.app.settings().ai.heavy_swarm);
-        app.until("a draft kept", |app| {
-            let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
-            journal.iter().any(|e| e.outcome == JournalOutcome::Kept).then_some(())
-        });
-        let swarm = crews::swarm(&app.host.app).expect("it runs here");
-        let of = id.clone();
-        spawned(move || drop(swarm.stop(&of)));
-        app.until("it stopped", |app| {
-            let swarm = crews::swarm(&app.host.app)?;
-            (swarm.at_work() == 0 && app.runs.crews().all_working().is_empty()).then_some(())
-        });
-        let deck = app.host.app.builder.deck_id.clone().expect("a deck");
-        // A Keep under way as it was stopped still lands whole.
-        let (since, mut told) = (Instant::now(), false);
-        app.until("each that is kept there, once, and nothing else", |app| {
-            let book = read(app, &format!("playbooks/{deck}.json"));
-            let book = playbook::read(book.as_deref(), &deck).expect("a playbook");
-            let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
-            // A unit the app was ended under goes on in its draft, so one Keep may hold more than one entry.
-            let kept: usize = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).map(|e| e.items.len()).sum();
-            let titles: BTreeSet<&str> = book.entries.iter().map(|p| p.title.as_str()).collect();
-            // Seen once in some two hundred runs and not explained: what is there then is told.
-            if since.elapsed() > Duration::from_secs(20) && !std::mem::replace(&mut told, true) {
-                let journal = read(app, &swarm_paths::journal(&id)).unwrap_or_default();
-                eprintln!("round {round}: {kept} kept of {titles:?}, {journal}");
-            }
-            (kept > 0 && titles.len() == kept && book.entries.len() == kept).then_some(())
-        });
-        // Each unit read its own draft back, before anybody kept it.
-        let asked = models.asked.lock().expect("asked").clone();
-        let back = |b: &&String| b.contains("Matches 1") && b.contains("A draft for the advisor's Keep");
-        assert!(asked.iter().any(|b| back(&b)), "round {round}");
-        models.refused_nothing();
+        goes_on_to_a_keep(models, &home, &format!("round {round}"));
     }
+}
+
+/// The app opened again over `home`, where it was ended under a campaign: whether there was one to go on with, and then what the journal says
+/// was kept is in the playbook, once.
+fn goes_on_to_a_keep(models: &Models, home: &Home, round: &str) -> bool {
+    let mut app = App::opens(&home.root(), &models.at);
+    if let Some((at, on)) = &home.plan {
+        app.on_plan(at, on);
+    }
+    app.says("How many lanterns?");
+    app.answered();
+    let read =
+        |app: &App, path: &str| app.root.read(&format!("ai/{path}")).ok().map(|b| String::from_utf8(b).expect("text"));
+    let Some(id) =
+        app.root.list("ai/swarm").unwrap_or_default().into_iter().find(|f| read(&app, &swarm_paths::log(f)).is_some())
+    else {
+        // Ended before it had begun.
+        return false;
+    };
+    assert!(app.host.app.settings().ai.heavy_swarm);
+    app.until("a draft kept", |app| {
+        let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
+        journal.iter().any(|e| e.outcome == JournalOutcome::Kept).then_some(())
+    });
+    let swarm = crews::swarm(&app.host.app).expect("it runs here");
+    let of = id.clone();
+    spawned(move || drop(swarm.stop(&of)));
+    app.until("it stopped", |app| {
+        let swarm = crews::swarm(&app.host.app)?;
+        (swarm.at_work() == 0 && app.runs.crews().all_working().is_empty()).then_some(())
+    });
+    let deck = app.host.app.builder.deck_id.clone().expect("a deck");
+    // A Keep under way as it was stopped still lands whole.
+    let (since, mut told) = (Instant::now(), false);
+    app.until("each that is kept there, once, and nothing else", |app| {
+        let book = read(app, &format!("playbooks/{deck}.json"));
+        let book = playbook::read(book.as_deref(), &deck).expect("a playbook");
+        let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
+        // A unit the app was ended under goes on in its draft, so one Keep may hold more than one entry.
+        let kept: usize = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).map(|e| e.items.len()).sum();
+        let titles: BTreeSet<&str> = book.entries.iter().map(|p| p.title.as_str()).collect();
+        // Seen once in some two hundred runs and not explained: what is there then is told.
+        if since.elapsed() > Duration::from_secs(20) && !std::mem::replace(&mut told, true) {
+            let journal = read(app, &swarm_paths::journal(&id)).unwrap_or_default();
+            eprintln!("{round}: {kept} kept of {titles:?}, {journal}");
+        }
+        (kept > 0 && titles.len() == kept && book.entries.len() == kept).then_some(())
+    });
+    // Each unit read its own draft back, before anybody kept it.
+    let asked = models.asked.lock().expect("asked").clone();
+    let back = |b: &&String| b.contains("Matches 1") && b.contains("A draft for the advisor's Keep");
+    assert!(asked.iter().any(|b| back(&b)), "{round}");
+    models.refused_nothing();
+    true
 }
 
 /// Campaigns begun on `decks` in the app, as the person does: what an agent may read outside makes its drafts wait for a second
@@ -1367,7 +1388,7 @@ fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
     let begun = spawned(move || {
         for deck in decks {
             let steps = || vec![RouteStep::new(&on, "")];
-            swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun");
+            swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun");
             // A campaign is named by the moment it was made.
             thread::sleep(Duration::from_millis(5));
         }

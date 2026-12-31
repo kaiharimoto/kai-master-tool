@@ -30,6 +30,7 @@ use super::seminar::bar;
 use super::state::{AiState, Writing};
 use crate::shell::{App, Field};
 use crate::work::{Asked, Came, Work};
+use crate::{nights, tray};
 
 pub(super) const BACK: &str = "ai:directory:back";
 pub(super) const FIND: &str = "ai:directory:find";
@@ -62,6 +63,22 @@ pub(super) fn file(id: &str) -> String {
 /// A conversation as it is kept; none for one that cannot be read.
 pub(super) fn load(root: &DataRoot, id: &str) -> Option<AiSession> {
     read(&String::from_utf8(root.read(&file(id)).ok()?).ok()?)
+}
+
+/// Whether a scheduled run's report is in what is carried on from the conversation `from`, or from one before it. Read off the
+/// conversations themselves: one that came by a sync is on no record here.
+pub(super) fn carries_a_report(root: &DataRoot, from: &str) -> bool {
+    let mut from = Some(from.to_string());
+    let mut seen = Vec::new();
+    while let Some(id) = from.filter(|id| !seen.contains(id)) {
+        let Some(before) = load(root, &id) else { return false };
+        if schedules::is_run(&before) {
+            return true;
+        }
+        seen.push(id);
+        from = before.carried_from;
+    }
+    false
 }
 
 /// `sessionOf(text)`: a conversation's file, read; none where it does not read.
@@ -299,6 +316,15 @@ pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
         out.push(tool("Teach this deck", "Teach", detail, "training tuning tutor"));
         out.push(tool("About you", "Teach", "Learn about you and keep your profile", "interview profile"));
     }
+    // Only where there is one: the lines over the message box go once what they lead to was read.
+    if nights::any(app) {
+        let new = if nights::waits(app) { "Not read yet" } else { "What the work of a night came to" };
+        out.push(tool(nights::dialog::TITLE, "Read", new, "night overnight changed undo last night"));
+    }
+    if tray::any(app) {
+        let waits = tray::dialog::line(app).unwrap_or_else(|| "What you answered".to_string());
+        out.push(tool(tray::dialog::TITLE, "Read", &waits, "questions answers unsure waiting tray"));
+    }
     let guide = "guide reader book handbook player's reader's reader\u{2019}s";
     let detail = "Open the player\u{2019}s guide for the current deck";
     out.push(tool("Read the deck guide", "Read", detail, guide));
@@ -530,7 +556,7 @@ pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
 }
 
 /// The day a moment falls on here.
-fn day(app: &App, at: i64) -> String {
+pub(super) fn day(app: &App, at: i64) -> String {
     prep_plan::iso_of((at + (app.zone)(at)).div_euclid(86_400_000))
 }
 

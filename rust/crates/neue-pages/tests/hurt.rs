@@ -89,12 +89,35 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
     let said = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&vast)).expect("its head reads");
     assert_eq!((said.width(), said.height()), (30_000, 30_000));
     assert!(faces::pixels(&vast).is_none());
-    for n in 0..hurt::cases(400) {
+    // WebP is read by another reader, in each of its ways: lossy and not, with something behind it and without, and one that moves.
+    let webp: [&[u8]; 5] = [
+        include_bytes!("answers/webp/lossy.webp"),
+        include_bytes!("answers/webp/lossless.webp"),
+        include_bytes!("answers/webp/lossy-alpha.webp"),
+        include_bytes!("answers/webp/lossless-alpha.webp"),
+        include_bytes!("answers/webp/moves.webp"),
+    ];
+    let good: Vec<Vec<u8>> = good.into_iter().chain(webp.map(<[u8]>::to_vec)).chain([detailed()]).collect();
+    for n in 0..hurt::cases(1_200) {
         let file = hurt::bytes(&mut dice, &good[n % good.len()]);
         if let Some(image) = soon("a picture", || faces::pixels(&file)) {
             assert!(i64::from(image.width()) * i64::from(image.height()) <= 24_000_000, "{n}");
         }
     }
+}
+
+/// A WebP with something on it all over, so that each part of its reader has work.
+fn detailed() -> Vec<u8> {
+    let points: Vec<u8> = (0..64_u32 * 48)
+        .flat_map(|n| {
+            let (x, y) = (n % 64, n / 64);
+            [x * 4, y * 5, (x * y) % 251, 255 - x * 3].map(|c| u8::try_from(c).unwrap_or(u8::MAX))
+        })
+        .collect();
+    let mut out = Vec::new();
+    let writes = image_webp::WebPEncoder::new(&mut out);
+    writes.encode(&points, 64, 48, image_webp::ColorType::Rgba8).expect("a picture");
+    out
 }
 
 /// PNG's own check.
@@ -176,7 +199,7 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         "decks/../../x.json",
         "ai/MEMORY.md/x",
     ];
-    let mut taken = 0;
+    let (mut taken, mut rests) = (0, 0);
     for n in 0..hurt::cases(120) {
         let mut entries: Vec<(String, Vec<u8>)> =
             read.entries().map(|(name, data)| (name.to_string(), data.to_vec())).collect();
@@ -186,10 +209,22 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         }
         entries.push(((*dice.pick(&names)).to_string(), b"not here".to_vec()));
         let entries: Vec<(&str, Vec<u8>)> = entries.iter().map(|(name, data)| (name.as_str(), data.clone())).collect();
-        let file = if n % 3 == 0 { hurt::bytes(&mut dice, &good) } else { zipped(&entries) };
+        let file = match n % 3 {
+            0 => hurt::bytes(&mut dice, &good),
+            1 => hurt::bytes(&mut dice, &zipped(&entries)),
+            _ => zipped(&entries),
+        };
         let before = whole(&at);
         match soon("a backup", || neue_store::backup::read(&file)) {
-            Err(_) => assert_eq!(whole(&at), before, "{n}: refused, and yet something changed"),
+            Err(_) => {
+                let rest = soon("the rest of a backup", || neue_store::backup::read_rest(&file));
+                assert_eq!(whole(&at), before, "{n}: refused, and yet something changed");
+                if let Ok(rest) = rest {
+                    rests += 1;
+                    let done = soon("a restore", || neue_store::backup::restore(&connection, &root, &rest.backup, 60));
+                    assert!(done.is_ok(), "{n}: {done:?}");
+                }
+            }
             Ok(backup) => {
                 taken += 1;
                 let done = soon("a restore", || neue_store::backup::restore(&connection, &root, &backup, 60));
@@ -201,7 +236,7 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         let kept = ["data/neue.lock", "data/secrets/key", "data/ai/credentials.json"];
         assert!(kept.iter().all(|name| there.get(*name).is_none_or(|b| b != b"not here")), "{n}: {:?}", there.keys());
     }
-    assert!(taken > 0, "none of them was restored at all");
+    assert!(taken > 0 && rests > 0, "none of them was restored at all, or none in part: {taken}, {rests}");
     assert!(neue_store::prefs::neue_ui(&connection).is_ok(), "the settings still read");
 }
 

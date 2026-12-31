@@ -6,6 +6,11 @@ mod desk;
 use desk::{FakeDesk, SECRET, ask, now, tools};
 use neue_core::ai::crew::crew_clearing::{self, Around, Logged, Looks, Unit};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::questions::asking::{self, Ask, Held, Here};
+use neue_core::ai::questions::tray::{self, Asker, Tray};
+use neue_core::ai::swarm::campaign::{self, Campaign};
+use neue_core::ai::swarm::campaign_log::{self, kinds};
+use neue_core::operator::campaign_seat;
 use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_log::{self, OperatorCall};
 use neue_core::operator::operator_tools as names;
@@ -325,6 +330,48 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     let settings = of(r#"{"kind":"setting"}"#);
     assert!(settings.contains("scale") && !settings.contains("Change near"), "{settings}");
     assert!(of(r#"{"deck":"d1"}"#).contains("Change near") && !of(r#"{"deck":"d2"}"#).contains("Change near"));
+    // A campaign's own: who started it and who paused it, read off its log.
+    let c = Campaign { name: "Lanterns".into(), ..Campaign::new("c-1", "d1") };
+    desk.write("ai/swarm/c-1/campaign.json", campaign::write(&c).expect("written"));
+    let log = [(kinds::MADE, String::new()), (kinds::PAUSED, campaign_seat::led("nothing new"))];
+    let line = |(n, (kind, why)): (i32, &(&str, String))| {
+        campaign_log::line(&campaign_log::entry(n, at(1), kind, why)).expect("a line")
+    };
+    desk.write("ai/swarm/c-1/log.jsonl", (1..).zip(&log).map(line).collect::<String>());
+    let campaigns = of(r#"{"kind":"campaign"}"#);
+    assert!(campaigns.contains("started") && campaigns.contains("by the owner"), "{campaigns}");
+    assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for the owner at the desk"), "{campaigns}");
+    // What kai answered to a question held for them, read off its tray.
+    let empty = Tray::of("d1");
+    let asked = Ask {
+        claim: "The bell line goes first".into(),
+        why: "It won twice.".into(),
+        changes: "It goes first.".into(),
+        ..nothing_asked()
+    };
+    let Held::New(tray, id) = asking::hold(&empty, &asked, at(2)) else { panic!("held") };
+    let here = Here { now: at(1), on: "desk-1", via: "desk" };
+    let print = tray.get(&id).expect("there").print();
+    let tray = asking::answer(&tray, &id, &print, false, "", &here).expect("taken");
+    desk.write("ai/questions/d1.json", tray::encode(&tray).expect("written"));
+    desk.write("ai/questions/d2.json", "not one");
+    let answers = of(r#"{"kind":"question","deck":"d1"}"#);
+    assert!(answers.contains("question \u{b7} no \u{b7} \u{201c}The bell line goes first\u{201d}"), "{answers}");
+    assert!(answers.contains("by the owner") && answers.contains("ai/questions/d1.json q-"), "{answers}");
+}
+
+fn nothing_asked() -> Ask {
+    Ask {
+        claim: String::new(),
+        why: String::new(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: String::new(),
+        does: None,
+        by: Asker { who: "crew".into(), run: String::new(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    }
 }
 
 #[test]
@@ -406,6 +453,15 @@ fn a_picture_with_nothing_behind_it_is_sent_on_paper() {
     assert!(fitted.pixels.iter().all(|p| *p == 0xffff_ffff), "{:x}", fitted.pixels[0]);
 }
 
+/// A course's picture may be a WebP, which Skia does not read here (B1588).
+#[test]
+fn a_webp_is_sent_as_any_other_picture() {
+    let file = include_bytes!("../../neue-pages/tests/answers/webp/lossless.webp");
+    let jpeg = neue_operator::sight::fit_file(file, 200).expect("a JPEG");
+    let shown = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&jpeg)).expect("it reads");
+    assert_eq!((shown.width(), shown.height()), (200, 100));
+}
+
 #[test]
 fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
     let mut surface = skia_safe::surfaces::raster_n32_premul((4, 4)).expect("a surface");
@@ -426,7 +482,7 @@ fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
 }
 
 /// Twenty drafts held for the person: the campaign's line, its own page and the digest say what it waits for, and at nineteen
-/// none of them does. The digest's reader is Claude, so there it is what the app tells kai.
+/// none of them does. The digest's reader is Claude, so there it is what the app tells the owner.
 #[test]
 fn a_campaign_that_waits_for_review_is_said_so() {
     let desk = FakeDesk::new();
@@ -437,19 +493,19 @@ fn a_campaign_that_waits_for_review_is_said_so() {
     };
     (1..=19).for_each(|n| draft(n, "held"));
     draft(20, "waiting");
-    let told = "tells kai \u{201c}Waiting for you: 20 drafts to review\u{201d}";
+    let told = "tells the owner \u{201c}Waiting for you: 20 drafts to review\u{201d}";
     let said = || {
         [(names::RUNS, r#"{"kind":"campaign"}"#), (names::RUNS, r#"{"id":"camp1"}"#), (names::DIGEST, "{}")]
             .map(|(tool, input)| ask(&tools, tool, input).content)
     };
-    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+    assert!(said().iter().all(|text| !text.contains("tells the owner")), "{:?}", said());
     draft(20, "held");
     assert!(said().iter().all(|text| text.contains(told)), "{:?}", said());
     let line = format!("Waiting for review: Overnight (camp1) {told}. [ai/swarm/]");
     assert!(said()[2].contains(&line), "{}", said()[2]);
     // One the person paused waits for their Go on, not for a review.
     desk.write("ai/swarm/camp1/log.jsonl", "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n");
-    assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+    assert!(said().iter().all(|text| !text.contains("tells the owner")), "{:?}", said());
 }
 
 /// A campaign's file says how it was made; whether it runs, is paused or was stopped is in its log alone, and Claude was told that a

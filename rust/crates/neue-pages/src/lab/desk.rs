@@ -60,15 +60,18 @@ pub fn run(app: &mut App, input: &Object) -> Result<String, String> {
             let decided = VariantDecision { at: 0, variant, decision, trial, evidence, by, kai_picked: false };
             labs.decide(&decided).map_err(|why| format!("Not written: {why}"))?;
             Ok(format!(
-                "Written down for kai: {said}. Shipping it is a change to the app's code, with its own tests and release, never a variant file loaded."
+                "Written down for the owner: {said}. Shipping it is a change to the app's code, with its own tests and release, never a variant file loaded."
             ))
         }
     })
 }
 
 fn told(p: &TrialPlan, allowed: bool) -> String {
-    let next =
-        if allowed { "start runs it." } else { "It runs once kai allows trials in Settings \u{203a} The harness lab." };
+    let next = if allowed {
+        "start runs it."
+    } else {
+        "It runs once the owner allows trials: Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Allow trials."
+    };
     format!(
         "Made trial {}: {}, {} pairs, {}, brief {}, on {} ({}); its snapshot of \u{201c}{}\u{201d} is taken. {next}",
         p.id,
@@ -84,7 +87,7 @@ fn told(p: &TrialPlan, allowed: bool) -> String {
 
 fn status(labs: &Labs, app: &App) -> String {
     let yes = app.settings().lab.allowed;
-    let allows = if yes { "kai allows trials on this computer." } else { lab_budget::NOT_ALLOWED };
+    let allows = if yes { "The owner allows trials on this computer." } else { lab_budget::NOT_ALLOWED };
     format!("{}\n{allows}", labs.status(app))
 }
 
@@ -103,7 +106,7 @@ fn trials(labs: &Labs, app: &App) -> String {
         let made = if t.created > 0 { day(t.created + (app.zone)(t.created)) } else { "?".to_string() };
         let counted = labs.made(&t.id).iter().filter(|(run, _)| run.counts()).count();
         format!(
-            "{} \u{b7} {} \u{b7} {} pairs \u{b7} {} \u{b7} brief {} \u{b7} made {made} \u{b7} {counted} of {} runs counted \u{b7} {} pairs for kai \u{b7} {}",
+            "{} \u{b7} {} \u{b7} {} pairs \u{b7} {} \u{b7} brief {} \u{b7} made {made} \u{b7} {counted} of {} runs counted \u{b7} {} pairs for the owner \u{b7} {}",
             t.id,
             t.arms.join(" against "),
             t.repeats,

@@ -48,6 +48,8 @@ pub struct Answer {
     pub body: Vec<u8>,
     /// Its `Retry-After`: how long it asks to be left alone.
     pub retry_after: Option<String>,
+    /// Its `Location`: where it sends whoever asked on to.
+    pub on: Option<String>,
 }
 
 impl Answer {

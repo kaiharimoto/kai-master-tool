@@ -11,6 +11,7 @@
 //!
 //! What Ai and Claude say to each other is [`crate::channel`]'s.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
@@ -22,6 +23,7 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
+use neue_core::operator::held_questions;
 use neue_core::operator::operator_codes;
 use neue_core::operator::operator_digest::{self, HOUR_MS, Marks};
 use neue_core::operator::operator_door::{self, Way};
@@ -168,6 +170,10 @@ pub struct Center {
     tunnel_watch: Mutex<(u64, bool)>,
     /// The turns of Claude's that wait for Ai's answer, by their conversations.
     pub(crate) turns: Mutex<Vec<(String, i64)>>,
+    /// What became of the held questions and the goals and is not in the inbox yet, by its kind and as it happened; and whoever puts it
+    /// there, one at a time.
+    pub(crate) untold: Mutex<VecDeque<(&'static str, held_questions::Told)>>,
+    pub(crate) telling: Mutex<()>,
     /// Between two calls that act.
     pub(crate) operating: Kept,
     /// Whether the app is kept running, as it was last asked for and as it was last made; none before this run did either.
@@ -301,6 +307,8 @@ impl Center {
             knocked: AtomicI64::new(0),
             tunnel_watch: Mutex::default(),
             turns: Mutex::default(),
+            untold: Mutex::default(),
+            telling: Mutex::default(),
             operating: Kept::default(),
             keeping: Mutex::default(),
             registering: Mutex::default(),
@@ -538,7 +546,7 @@ impl Center {
                 let _ = root.remove_file(&path(name));
             }
         }
-        if let Err(why) = root.append(&path(name), text.as_bytes()) {
+        if let Err(why) = root.append_entry(&path(name), text.as_bytes()) {
             // Kotlin says nothing of a call it could not write down.
             self.says(&format!("Claude at your desk: a line of {name} could not be written ({why})"));
         }
@@ -637,7 +645,7 @@ impl Center {
         Ok(all)
     }
 
-    /// `keepSettings(changes)`.
+    /// `keepSettings(changes)`: what cannot be written goes on waiting, and is read with the rest while the app runs.
     pub(crate) fn keep_settings(&self, changes: &[SettingChange]) {
         if changes.is_empty() {
             return;
@@ -645,21 +653,31 @@ impl Center {
         let _writing = held(&self.writing);
         let mut waiting = held(&self.unkept);
         waiting.extend_from_slice(changes);
-        // One that says nothing this version reads holds what nobody could tell again, so it is left as it is too (B1102).
-        let known = |text: Option<String>| match text {
-            Some(text) => decision_log::known_changes(&text).ok_or_else(|| "the file does not read".to_string()),
-            None => Ok(Vec::new()),
-        };
-        let kept = match self.to_change(decision_log::FILE).and_then(known) {
-            Ok(kept) => kept,
-            Err(why) => {
-                return self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}"));
-            }
-        };
-        let text = decision_log::write_changes(&kept, &waiting, self.at());
-        if self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text)) {
-            waiting.clear();
+        match self.write_settings(&waiting) {
+            Ok(()) => waiting.clear(),
+            Err(why) => self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}")),
         }
+    }
+
+    /// The same, or none of them: whoever asks puts the settings back.
+    pub(crate) fn keeps_settings(&self, changes: &[SettingChange]) -> Result<(), String> {
+        let _writing = held(&self.writing);
+        let mut waiting = held(&self.unkept);
+        let all: Vec<SettingChange> = waiting.iter().chain(changes).cloned().collect();
+        self.write_settings(&all)?;
+        waiting.clear();
+        Ok(())
+    }
+
+    fn write_settings(&self, added: &[SettingChange]) -> Result<(), String> {
+        // One that says nothing this version reads holds what nobody could tell again, so it is left as it is too (B1102).
+        let kept = match self.to_change(decision_log::FILE)? {
+            Some(text) => decision_log::known_changes(&text).ok_or("the file does not read")?,
+            None => Vec::new(),
+        };
+        let text = decision_log::write_changes(&kept, added, self.at());
+        let wrote = self.write_whole(decision_log::FILE, &Keys::new(&self.keys()).withhold(&text));
+        if wrote { Ok(()) } else { Err("the disk refused it".to_string()) }
     }
 
     // ---- check-ins ---------------------------------------------------------------------------------------------------
@@ -761,7 +779,7 @@ impl Center {
         let nonce = getrandom::fill(&mut bytes).ok().map(|()| hex(&bytes));
         let url = nonce.as_deref().and_then(|nonce| operator_probe::url(&prefs.hostname, nonce));
         let refused = if url.is_none() {
-            Some("Type the hostname Cloudflare carries to this desk first, such as desk.labrynth.info.")
+            Some("Type the hostname Cloudflare carries to this desk first, such as desk.example.com.")
         } else if !held(&self.life).running() {
             Some("Turn on Let Claude work in this app first: the check knocks on its door.")
         } else {
@@ -927,6 +945,10 @@ impl AtDesk for Center {
     fn person_spoke(&self, conversation: &str) {
         Center::person_spoke(self, conversation);
     }
+
+    fn tells(&self, kind: &'static str, told: Vec<held_questions::Told>) {
+        Center::tells(self, kind, told);
+    }
 }
 
 impl Desk for Center {
@@ -962,6 +984,10 @@ impl Desk for Center {
         let runs = self.runs();
         let crews = runs.as_ref().map(|runs| runs.running()).unwrap_or_default();
         self.outside.window.live(Runs { crews, swarms: runs.is_some_and(|runs| runs.swarms()) })
+    }
+
+    fn report(&self, back: usize) -> Result<String, String> {
+        self.runs().ok_or("This desk makes no reports.")?.report(back)
     }
 
     fn live_crews(&self) -> Vec<String> {

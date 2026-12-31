@@ -74,6 +74,7 @@ fn judge(input: &Value) -> Value {
         seminars: &|id| seminars.iter().find(|s| s.id == id),
         brain: marks.map(|_| Brain { view: &view, read: &learn_sleep::read }),
         matchups: None,
+        rules: None,
     };
     let refused: Vec<String> = keep_gates::judge(&d, &c).iter().map(ToString::to_string).collect();
     let may: Vec<&str> = conflicts::candidates(&d, &stored).iter().map(|p| p.id.as_str()).collect();
@@ -190,7 +191,9 @@ fn held_to<T>(does: impl FnOnce(&matchup_words::Held<'_>) -> T) -> T {
     let names =
         ["Paper Lantern", "Ember Fox", "Tide Bell", "Marsh Warden, the Second", "Reed"].map(ToString::to_string);
     let is_card = |name: &str| index.by_name(name).is_some();
-    does(&matchup_words::Held { sided: &sided, names: &names, is_card: Some(&is_card) })
+    let of = |ids: &[CardId]| ids.iter().filter_map(|id| index.by_id(*id)).map(|c| c.name.clone()).collect::<Vec<_>>();
+    let (main, side) = (of(&deck.main), of(&deck.side));
+    does(&matchup_words::Held { sided: &sided, names: &names, main: &main, side: &side, is_card: Some(&is_card) })
 }
 
 fn sided(input: &Value) -> Value {
@@ -216,6 +219,7 @@ fn matchups_judged(d: &Draft, stored: &Playbook) -> Vec<Refusal> {
             seminars: &|_| None,
             brain: None,
             matchups: Some(*held),
+            rules: None,
         };
         keep_gates::judge(d, &c)
     })

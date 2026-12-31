@@ -30,6 +30,9 @@ pub const SILENT: &str = "its provider did not answer for a day";
 /// `CrewCarryOn.UNREACHED`.
 pub const UNREACHED: &str = "its connection was removed while it waited for the provider";
 
+/// It was begun, and the app closed before its conversation had a word.
+pub const UNSAID: &str = "the app closed before it was asked for anything";
+
 /// `CrewCarryOn.WAITED`: what the root is cued with after such a wait. It is none of the cues that are counted.
 #[must_use]
 pub fn waited() -> String {
@@ -51,6 +54,10 @@ pub fn waits_out(profile: &RunProfile, passes: bool, stopped: bool, budget_left:
 
 /// `CrewCarryOn.FAILED`.
 pub const FAILED: &str = "its answer ended in an error";
+/// The same, where the error was that nothing is left to pay with: another night will end so too until somebody fills it.
+pub const EMPTY: &str = "the account of its connection has no credit left";
+/// And where the provider takes the key no more.
+pub const LOCKED_OUT: &str = "its connection refused its key";
 /// `CrewCarryOn.SPENT`.
 pub const SPENT: &str = "its budget is spent";
 
@@ -135,11 +142,10 @@ pub fn next(
     // A strict rise over the last cue: an undo and a write back again are no change.
     let unchanged = if changes <= memo.changes { memo.unchanged.wrapping_add(1) } else { 0 };
     if unchanged >= NO_CHANGE {
-        let rounds = if ended.out_of_steps { " (out of rounds)" } else { "" };
-        return short(format!("the supervisor stopped cueing: {NO_CHANGE} cues in a row changed nothing{rounds}"));
+        return short(unmoved(ended.out_of_steps));
     }
     if memo.cues >= CUES_MAX {
-        return short(format!("the supervisor stopped cueing after {CUES_MAX} cues"));
+        return short(cued_out());
     }
     let todo = still.iter().take(3).map(String::as_str).collect::<Vec<_>>().join("; ");
     let words = if ended.out_of_steps {
@@ -160,6 +166,23 @@ pub fn next(
         words: lead(&words),
         memo: Memo { cues: memo.cues.wrapping_add(1), unchanged, changes: memo.changes.max(changes) },
     }
+}
+
+/// Why a run whose cues brought nothing was ended, by whether its last answer ran out of rounds.
+fn unmoved(out_of_steps: bool) -> String {
+    let rounds = if out_of_steps { " (out of rounds)" } else { "" };
+    format!("the supervisor stopped cueing: {NO_CHANGE} cues in a row changed nothing{rounds}")
+}
+
+/// Why a run that had all its cues was ended.
+fn cued_out() -> String {
+    format!("the supervisor stopped cueing after {CUES_MAX} cues")
+}
+
+/// Whether `why` is one of the two reasons [`next`] itself gives for ending a run short.
+#[must_use]
+pub(crate) fn is_short(why: &str) -> bool {
+    [unmoved(false), unmoved(true), cued_out()].iter().any(|own| own == why)
 }
 
 /// `CrewCarryOn.open(parts, plan)`: the parts not marked done in the plan, then the plan's own open items, each once.

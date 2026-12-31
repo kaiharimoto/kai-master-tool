@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crew_room::{Room, call, connection, held, plain, round, until, used};
 use neue_ai::crews::carry_on::opening;
+use neue_ai::crews::reviews::{BookWrite, Follows, Writer};
 use neue_ai::talk::{Begin, Desk, Inbox, Talk, Talker, Told, Work};
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
@@ -18,10 +19,13 @@ use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::crew_carry_on::{self, BY, LEAD};
 use neue_core::ai::crew::crew_log::{self, ROOT};
+use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::study_claims;
+use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_tiers::ASK;
+use neue_core::ai::wire::provider_trouble;
 use neue_core::stored::generated::AiPrefs;
 use neue_net::live::Stop;
 use scripted::{Model, Round, Tools};
@@ -221,6 +225,104 @@ fn a_root_that_stops_early_is_cued_until_its_parts_are_done() {
     assert_eq!(why(&room, "s").as_deref(), Some(crew_carry_on::DONE));
 }
 
+/// A swarm that wrote chapters and calls it done has its guide read back to it by the app, once: what stands in two of them it answers,
+/// and then it is over whatever it answered. One whose chapters say nothing twice is over as before.
+#[test]
+fn a_swarm_that_wrote_chapters_has_the_guide_read_back_to_it_once() {
+    let twice = "Hold the paper lantern back until the second bell has answered the first of their monsters.";
+    let other = "Side the kiln out when they go first, and keep the heron for the turn after the net.";
+    let chapter = |id: &str, words: &str| {
+        format!(
+            r#"{{"id":"{id}","title":"Of {id}","sections":[{{"id":"{id}/a","title":"A","blocks":[{{"type":"text","id":"{id}/a/1","text":"{words}"}}]}}]}}"#
+        )
+    };
+    let book = |of: &[String]| format!(r#"{{"title":"Made","chapters":[{}]}}"#, of.join(","));
+    for (second, told) in [(twice, true), (other, false)] {
+        let room = Room::new();
+        let profile = free(&["The guide"]);
+        room.crews.begin("s", &profile).expect("begun");
+        *held(&room.desk.plan) = vec!["[x] The guide".to_string()];
+        let was = book(&[chapter("lines", twice)]);
+        let is = book(&[chapter("lines", twice), chapter("herons", second)]);
+        room.put("../guides/d-1.book.json", &was);
+        let reviews = room.crews.reviews();
+        let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]).expect("read");
+        room.put("../guides/d-1.book.json", &is);
+        let by = Writer { crew: "s", task: "t1", role: "worker" };
+        let wrote = BookWrite { before: Some(was), after: Some(is) };
+        reviews.wrote(by, ("reader_guide", "x"), &before, Some(&wrote), 7).expect("written down");
+        let session = asking("s", "Write the guide.");
+        let _ = to_the_end(&room, run(&room, &session, &Asked::default(), |_| words("All of it is written.")));
+        if told {
+            until("read back", || held(&room.desk.cues).len() == 1);
+            let cue = held(&room.desk.cues)[0].1.clone();
+            assert!(
+                cue.starts_with(LEAD) && cue.contains("read the guide back whole") && cue.contains("Of herons"),
+                "{cue}"
+            );
+            assert!(room.crews.budgeted("s").is_some(), "its run goes on for the answer");
+            let _ =
+                to_the_end(&room, run(&room, &session, &Asked::default(), |_| words("It stays: a rule said again.")));
+        }
+        until("over", || room.crews.budgeted("s").is_none());
+        assert_eq!(held(&room.desk.cues).len(), usize::from(told), "once, and never as a judge of the answer");
+        assert_eq!(why(&room, "s").as_deref(), Some(crew_carry_on::DONE));
+    }
+}
+
+/// What the person took back is no longer the swarm's: the same words, written by the person since, are not read back to it. And what it
+/// was is kept no longer, or the next run could put it back.
+#[test]
+fn what_was_taken_back_is_not_read_back_nor_kept() {
+    let twice = "Hold the paper lantern back until the second bell has answered the first of their monsters.";
+    let chapter = |id: &str, words: &str| {
+        format!(
+            r#"{{"id":"{id}","title":"Of {id}","sections":[{{"id":"{id}/a","title":"A","blocks":[{{"type":"text","id":"{id}/a/1","text":"{words}"}}]}}]}}"#
+        )
+    };
+    let book = |of: &[&str]| format!(r#"{{"title":"Made","chapters":[{}]}}"#, of.join(","));
+    let (lines, kiln, herons) =
+        (chapter("lines", twice), chapter("kiln", "Side it out when they go first."), chapter("herons", twice));
+    let room = Room::new();
+    room.crews.begin("s", &free(&["The guide"])).expect("begun");
+    *held(&room.desk.plan) = vec!["[x] The guide".to_string()];
+    let reviews = room.crews.reviews();
+    let path = "../guides/d-1.book.json";
+    let steps = [book(&[&lines]), book(&[&lines, &kiln]), book(&[&lines, &kiln, &herons])];
+    room.put(path, &steps[0]);
+    for pair in steps.windows(2) {
+        let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]).expect("read");
+        room.put(path, &pair[1]);
+        let by = Writer { crew: "s", task: "t1", role: "worker" };
+        let wrote = BookWrite { before: Some(pair[0].clone()), after: Some(pair[1].clone()) };
+        reviews.wrote(by, ("reader_guide", "x"), &before, Some(&wrote), 7).expect("written down");
+    }
+    let version = |of: &str, id: &str| format!(r#""{id}@5":{{"chapter":"{id}","at":5,"text":{of}}}"#);
+    let kept = [version(&herons, "herons"), version(&lines, "lines")].join(",");
+    room.put("../chapters/d-1.json", &format!(r#"{{"version":1,"kept":{{{kept}}}}}"#));
+    reviews.undo("s", 2, &Alone, 9).expect("undone");
+    let past = std::fs::read_to_string(room.path("../chapters/d-1.json")).expect("the versions");
+    assert!(!past.contains("herons") && past.contains("lines@5"), "{past}");
+    // The person's own, word for word.
+    room.put(path, &steps[2]);
+    let _ = to_the_end(&room, run(&room, &asking("s", "Write the guide."), &Asked::default(), |_| words("Written.")));
+    until("over", || room.crews.budgeted("s").is_none());
+    assert!(held(&room.desk.cues).is_empty(), "{:?}", held(&room.desk.cues));
+}
+
+/// Nothing follows an undo.
+struct Alone;
+
+impl Follows for Alone {
+    fn playbook(&self, _: &Playbook) -> Result<(), String> {
+        Ok(())
+    }
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        step();
+    }
+    fn undone(&self, _: &CrewWrite) {}
+}
+
 /// B1399: with no list, or with its own ticked and nothing written, a root is not done by its first answer: it is asked, three times
 /// at the most where nothing comes of it, and its end says so. One that only looks has done what it ticks.
 #[test]
@@ -271,13 +373,21 @@ fn a_root_with_no_list_or_a_ticked_one_is_asked_before_it_is_done() {
 #[test]
 fn a_stop_an_error_and_another_conversation_end_the_crews_run() {
     let room = Room::new();
-    for (id, how) in [("s-stop", "stop"), ("s-fail", "fail"), ("s-left", "left")] {
+    for (id, how) in
+        [("s-stop", "stop"), ("s-fail", "fail"), ("s-empty", "empty"), ("s-key", "key"), ("s-left", "left")]
+    {
         room.crews.begin(id, &free(&["Part one"])).expect("begun");
         *held(&room.desk.plan) = vec!["[ ] Part one".into()];
         let stopped = Arc::new(AtomicBool::new(false));
         let by_then = Arc::clone(&stopped);
         let mind = move |_: &TurnRequest| match how {
             "fail" => BackendEvent::Failed { message: "made up".into(), auth: false, retryable: false },
+            "empty" => BackendEvent::Failed {
+                message: provider_trouble::worded("made up", 402, None),
+                auth: false,
+                retryable: false,
+            },
+            "key" => BackendEvent::Failed { message: "made up".into(), auth: true, retryable: false },
             "stop" => {
                 // It has nothing to say until the stop is over, so a stop that waited for it would wait for its whole time.
                 let began = Instant::now();
@@ -306,6 +416,9 @@ fn a_stop_an_error_and_another_conversation_end_the_crews_run() {
     }
     assert_eq!(why(&room, "s-stop").as_deref(), Some(crew_carry_on::STOPPED));
     assert_eq!(why(&room, "s-fail").as_deref(), Some(crew_carry_on::FAILED));
+    // Somebody has to fill the account, or give a key that is taken: the page of the morning says which.
+    assert_eq!(why(&room, "s-empty").as_deref(), Some(crew_carry_on::EMPTY));
+    assert_eq!(why(&room, "s-key").as_deref(), Some(crew_carry_on::LOCKED_OUT));
     assert_eq!(why(&room, "s-left").as_deref(), Some("its conversation was no longer the one in the panel"));
     std::thread::sleep(Duration::from_millis(100));
     assert!(held(&room.desk.cues).is_empty());

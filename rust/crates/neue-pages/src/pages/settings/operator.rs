@@ -13,6 +13,7 @@ use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Bias, Modifier, Node};
 
 use neue_core::duel::lounge::lounge_probe::Verdict;
+use neue_core::edition;
 use neue_core::kotlin;
 use neue_core::operator::operator_door::{self, CLAUDE_RANGE};
 
@@ -125,8 +126,10 @@ impl Sheet<'_> {
         let control = self.line(control);
         self.row(
             "On this computer",
-            "Claude Code on this computer adds the app with the line below. It never stands where the app you have now does, \
-             so both may be on.",
+            &edition::THIS.says(
+                "Claude Code on this computer adds the app with the line below.",
+                "It never stands where the app you have now does, so both may be on.",
+            ),
             None,
             control,
         );
@@ -212,9 +215,9 @@ impl Sheet<'_> {
         let help = format!(
             "In Cloudflare, Networking \u{203a} Tunnels \u{203a} your tunnel \u{203a} Routes \u{203a} Add route \u{203a} \
              Published application: a subdomain such as desk, your domain, and the Service URL http://localhost:{port}. Type \
-             the whole name here: desk.labrynth.info."
+             the whole name here: desk.example.com."
         );
-        let field = self.forms.draw(kit, app, &HOSTNAME, "desk.labrynth.info", true);
+        let field = self.forms.draw(kit, app, &HOSTNAME, "desk.example.com", true);
         let field = field.outside(vec![Modifier::WidthIn(self.px(200.0), self.px(300.0))]);
         self.row("Hostname", &help, None, field);
         let help = format!(

@@ -194,7 +194,7 @@ pub struct Span {
 }
 
 /// Words as the kit's text node holds them: what they say and how, laid out at whatever width a layout gives.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Words {
     /// The fonts.
     pub fonts: Fonts,

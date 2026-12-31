@@ -5,6 +5,8 @@
 //! Parity lane: `remote-feed`.
 
 use crate::ai::crew::schedules::{self, Schedule};
+use crate::ai::questions::asking::MOST_OPEN;
+use crate::ai::questions::{telling, tray};
 use crate::ai::swarm::swarm_feed::SwarmFeed;
 use crate::ai::take;
 use crate::kotlin;
@@ -126,6 +128,30 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
+    /// A question of the tray (IMPROVEMENTS 126), as the phone is shown it: Rust's own. The run does not wait for it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Ask {
+        /// Its deck.
+        "deck" => pub deck: String,
+        /// What that is called.
+        "deckName" => pub deck_name: String,
+        /// The question whole, which the phone works the print out from; none for one too long to show whole.
+        "question" => pub question: Option<tray::Question> = None,
+        /// The change as the desk reads it out of the question's data; empty where it makes none.
+        "change" => pub change: String = String::new(),
+        /// The earlier ones it is like, each in a line with what the person said.
+        "earlier" => pub earlier: Vec<String> = Vec::new(),
+        /// What it is called: the line that stands for it where several are asked at once, or what it asks, cut, where it is too long.
+        "title" => pub title: String = String::new(),
+        /// Too long to show whole.
+        "tooLong" => pub too_long: bool = false,
+        /// Several that are asked at once, each whole and called by its title: what one swarm wrote of one deck after reading outside the app. This
+        /// is none by itself then, and says in `title` and `change` what all of them are.
+        "parts" => pub parts: Vec<Ask> = Vec::new(),
+    }
+}
+
+kotlinx_class! {
     /// `RemoteFeed`.
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct RemoteFeed {
@@ -147,6 +173,10 @@ kotlinx_class! {
         "deckName" => pub deck_name: String = String::new(),
         /// Heavy Swarm, bounded on its own; none while it is off.
         "swarm" => pub swarm: Option<SwarmFeed> = None,
+        /// The tray's questions.
+        "asks" => pub asks: Vec<Ask> = Vec::new(),
+        /// How many more wait at the desk than come with this.
+        "asksMore" => pub asks_more: i32 = 0,
     }
 }
 
@@ -174,6 +204,51 @@ fn question(q: &Question) -> Question {
         print: String::new(),
         too_long: true,
         ..q.clone()
+    }
+}
+
+/// Several asked at once are sent without what is too long for a phone, whose yes is to what it shows; that is counted beside them.
+fn asked(a: &Ask) -> Vec<Ask> {
+    if a.parts.is_empty() {
+        return vec![ask(a)];
+    }
+    let (long, mut parts): (Vec<Ask>, Vec<Ask>) = a.parts.iter().map(ask).partition(|a| a.too_long);
+    // No letter is for more than so many: the others are asked once these are answered, and their number is said.
+    let rest = parts.split_off(parts.len().min(MOST_OPEN)).len();
+    let more = if rest == 0 { String::new() } else { format!(". {rest} more come after these") };
+    let left = match &long[..] {
+        [] => None,
+        [one] => Some(one.clone()),
+        [one, ..] => Some(Ask { title: format!("{} things a swarm wrote", long.len()), ..one.clone() }),
+    };
+    let short = match parts.len() {
+        0 => None,
+        1 => parts.into_iter().next(),
+        _ => Some(Ask { title: format!("{}{more}", telling::several(parts.len())), parts, ..a.clone() }),
+    };
+    short.into_iter().chain(left).collect()
+}
+
+fn ask(a: &Ask) -> Ask {
+    let Some(q) = &a.question else { return a.clone() };
+    let points = q.pro.iter().chain(&q.con).flat_map(|p| [p.text.as_str(), &p.from]);
+    let its = [a.deck_name.as_str(), &a.title, &a.change, &q.claim, &q.why, &q.changes, &q.unlike].into_iter();
+    // The change as data is signed with the rest and has to come with it, so it counts as the words do.
+    let data = q.does.iter().flat_map(|d| [d.data.as_str(), &d.was, &d.key, &d.of]);
+    let events = q.events.iter().map(|e| e.words.as_str());
+    let more = q.outside.iter().chain(&a.earlier).map(String::as_str).chain(data).chain(events);
+    if whole(&its.chain(points).chain(more).collect::<Vec<_>>()) {
+        return a.clone();
+    }
+    Ask {
+        deck: a.deck.clone(),
+        deck_name: take(&a.deck_name, 80),
+        question: None,
+        change: String::new(),
+        earlier: Vec::new(),
+        title: take(&q.claim, 160),
+        too_long: true,
+        parts: Vec::new(),
     }
 }
 
@@ -208,11 +283,15 @@ impl RemoteFeed {
     /// `clipped(most)`: a glance of each, at most so many.
     #[must_use]
     pub fn clipped(&self, most: usize) -> Self {
+        let asks: Vec<Ask> = self.asks.iter().flat_map(asked).collect();
+        let more = i32::try_from(asks.len().saturating_sub(most)).unwrap_or(i32::MAX);
         Self {
+            asks_more: self.asks_more.saturating_add(more),
             crews: self.crews.iter().take(most).map(crew).collect(),
             questions: self.questions.iter().take(most).map(question).collect(),
             schedules: self.schedules.iter().take(most).map(schedule).collect(),
             reviews: self.reviews.iter().take(most).map(change).collect(),
+            asks: asks.into_iter().take(most).collect(),
             ..self.clone()
         }
     }

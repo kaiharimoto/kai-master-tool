@@ -29,6 +29,7 @@ use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::stores::Stores;
 use super::window::{self, Came, DeckCame, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+use crate::ai::crews::talk_of;
 use crate::shell::BookLock;
 
 /// What the sync's thread asks of the window. Each waits for its answer.
@@ -40,7 +41,8 @@ pub(super) trait Window {
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
         Ok(decks.iter().map(|_| None).collect())
     }
-    fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
+    /// The deck kept beside another: its id, and it as it is synced; none where it was there already.
+    fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<Option<(String, String)>, SyncError>;
     /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
     /// These conversations are about to come from another device, and are marked so before their files are here ([`Engine::arrived`]).
@@ -101,6 +103,15 @@ fn place(path: &str, windows: bool) -> Option<String> {
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
 }
 
+/// Whether the file at `file` in the data folder goes to the person's other devices, for the page that says so of each store.
+#[cfg(test)]
+pub(super) fn goes(file: &str) -> bool {
+    FOLDERS.iter().any(|(folder, name)| {
+        let rel = file.strip_prefix(folder).and_then(|rest| rest.strip_prefix('/'));
+        rel.is_some_and(|rel| place(&format!("{name}{rel}"), false).is_some())
+    })
+}
+
 /// Whether `path` is a file by a name that does not travel. One that did, by an earlier version of the app, and stands here still is not
 /// gone: it is no longer spoken of.
 fn stays(path: &str) -> bool {
@@ -108,11 +119,6 @@ fn stays(path: &str) -> bool {
         .iter()
         .find_map(|(folder, name)| Some((folder, path.strip_prefix(name)?)))
         .is_some_and(|(folder, rel)| paths::safe(path).is_none() || !travels(folder, rel))
-}
-
-/// The conversation whose file the item `path` is.
-fn talk_of(path: &str) -> Option<&str> {
-    path.strip_prefix("ai/sessions/")?.strip_suffix(".json").filter(|name| !name.contains('/'))
 }
 
 /// Whether there is anything at `path` on this device.
@@ -152,6 +158,8 @@ pub(super) struct Items<'a> {
     pub lists: RefCell<String>,
     /// What was deleted from the shelf, where it waited unread: nothing is written down of it.
     passed: RefCell<HashSet<String>>,
+    /// The copy of a deck just made, until it is sent.
+    copied: RefCell<Option<(String, Vec<u8>)>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
     names: Names,
@@ -193,6 +201,7 @@ impl<'a> Items<'a> {
             undone: RefCell::default(),
             lists: RefCell::default(),
             passed: RefCell::default(),
+            copied: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
             together: RefCell::new(Together::new(root)),
@@ -890,9 +899,14 @@ impl SyncLocal for Items<'_> {
             return Ok(false);
         }
         let Some(deck) = window::deck_of(bytes) else { return Ok(false) };
-        self.window.copy(deck, from)?;
+        let made = self.window.copy(deck, from)?;
+        self.copied.replace(made.map(|(id, text)| (synced_deck::path(&id), text.into_bytes())));
         self.change("decks");
         Ok(true)
+    }
+
+    fn copied(&self) -> Option<(String, Vec<u8>)> {
+        self.copied.take()
     }
 
     fn keep_aside(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

@@ -4,6 +4,8 @@
 //! kit's pages are trees of [`Node`]s built for each frame; [`measure`] places them, and the placed tree is what is
 //! painted, hit and read by a screen reader ([`Placed::readings`], what Compose's semantics tree says of it).
 
+use std::any::Any;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use skia_safe::textlayout::Paragraph;
@@ -11,9 +13,10 @@ use skia_safe::{Canvas, ClipOp, Color, Picture, PictureRecorder};
 
 use crate::choosing::Choosing;
 use crate::grounds::{Ground, Tile};
+use crate::part::Partly;
 use crate::press::Press;
 use crate::reader::Is;
-use crate::set::{Key, Set};
+use crate::set::{Ink, Key, Set};
 use crate::text::Words;
 
 /// Compose's unbounded length.
@@ -148,28 +151,259 @@ pub fn kotlin_round(value: f32) -> i32 {
 /// What a box draws of its own: a function of the canvas and the box's bounds in pixels of the page. It draws content,
 /// such as a card's face, never chrome; Neue UI's law names the files that may make one.
 #[derive(Clone)]
-pub struct Painter(pub Rc<Draws>);
+pub struct Painter {
+    draws: Rc<DrawsFrom>,
+    pub(crate) says: Says,
+    /// What it was made from and what draws it, where that is known ([`Painter::made`]).
+    made: Option<Rc<dyn Said>>,
+    /// Told where it stands ([`Painter::stands`]).
+    pub(crate) stands: Option<Rc<Hears>>,
+}
+
+/// Hears where a painter's box stands on the page, and how much of it can be seen there.
+pub(crate) type Hears = dyn Fn(skia_safe::Rect, skia_safe::Rect);
 
 /// The function a [`Painter`] calls.
 pub type Draws = dyn Fn(&Canvas, Rect);
 
-impl PartialEq for Painter {
+/// What a painter was drawn from, kept to be held to what it would be drawn from now, and handed to it as it draws: what was
+/// compared is what is drawn, whatever has happened to a clock or a light meanwhile.
+pub(crate) trait Said {
+    fn is_as(&self, other: &dyn Said) -> bool;
+    fn any(&self) -> &dyn Any;
+}
+
+impl<T: PartialEq + 'static> Said for T {
+    fn is_as(&self, other: &dyn Said) -> bool {
+        other.any().downcast_ref::<T>().is_some_and(|other| self == other)
+    }
+
+    fn any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// How far a painter reached, and what it said then.
+pub(crate) type Reached = (Option<Rc<dyn Said>>, skia_safe::Rect);
+
+/// Asks for it.
+pub(crate) type Asks = Rc<dyn Fn() -> Rc<dyn Said>>;
+
+/// What a [`Painter`] says of itself, by which a page painted again is painted only where it changed (`part.rs`).
+#[derive(Clone)]
+pub(crate) enum Says {
+    /// Nothing: a page with it is painted whole.
+    Nothing,
+    /// It draws from what it was made with, and from nothing that changes while its page stands as it was laid out.
+    Still,
+    /// All it would be drawn from now that may have changed since; and whether it stays in its box.
+    This(Asks, bool),
+}
+
+impl Painter {
+    /// One nobody has looked at: whatever it draws from, its page is always painted whole, which is right and slow.
+    pub fn unknown(draws: Rc<Draws>) -> Self {
+        Painter {
+            draws: Rc::new(move |canvas, bounds, _| draws(canvas, bounds)),
+            says: Says::Nothing,
+            made: None,
+            stands: None,
+        }
+    }
+
+    /// One that draws from what `draws` was made with alone. One that looks anything up as it draws, in a cell, a cache or a clock,
+    /// [`tells`](Self::tells), or it is seen as it was. The law (`tests/law.rs`) names the files that may make one.
+    pub fn still(draws: Rc<Draws>) -> Self {
+        Painter {
+            draws: Rc::new(move |canvas, bounds, _| draws(canvas, bounds)),
+            says: Says::Still,
+            made: None,
+            stands: None,
+        }
+    }
+
+    /// One that draws from `value` alone, which it is handed: the painter of a page laid out again that was made from the same is the
+    /// same painter. `draws` is a function and no closure, so it has nothing else to draw from that could be left out.
+    pub fn made<T: PartialEq + 'static>(value: T, draws: fn(&Canvas, Rect, &T)) -> Self {
+        let value = Rc::new(value);
+        let own = Rc::clone(&value);
+        Painter {
+            made: Some(Rc::new(Made { value, by: [draws as *const (); 2] })),
+            ..Self::still(Rc::new(move |canvas: &Canvas, bounds: Rect| draws(canvas, bounds, &own)))
+        }
+    }
+
+    /// The same of one that draws from what `says` answers too ([`Painter::tells`]).
+    pub fn made_telling<T: PartialEq + 'static, S: PartialEq + 'static>(
+        value: T,
+        says: fn(&T) -> S,
+        draws: fn(&Canvas, Rect, &T, &S),
+    ) -> Self {
+        let value = Rc::new(value);
+        let (asked, own) = (Rc::clone(&value), Rc::clone(&value));
+        Painter {
+            made: Some(Rc::new(Made { value, by: [says as *const (), draws as *const ()] })),
+            ..Self::tells(move || says(&asked), move |canvas, bounds, said| draws(canvas, bounds, &own, said))
+        }
+    }
+
+    /// One that draws from something that may be another with nothing laid out: what `says` answers, which `draws` is given.
+    pub fn tells<T: PartialEq + 'static>(
+        says: impl Fn() -> T + 'static,
+        draws: impl Fn(&Canvas, Rect, &T) + 'static,
+    ) -> Self {
+        let says = Rc::new(says);
+        let asks = Rc::clone(&says);
+        let draws = move |canvas: &Canvas, bounds: Rect, said: Option<&dyn Said>| match said
+            .and_then(|said| said.any().downcast_ref::<T>())
+        {
+            Some(said) => draws(canvas, bounds, said),
+            None => draws(canvas, bounds, &says()),
+        };
+        let says = Says::This(Rc::new(move || Rc::new(asks())), false);
+        Painter { draws: Rc::new(draws), says, made: None, stands: None }
+    }
+
+    /// The same, where it never draws past its box.
+    #[must_use]
+    pub fn within(mut self) -> Self {
+        if let Says::This(_, within) = &mut self.says {
+            *within = true;
+        }
+        self
+    }
+
+    /// The same, told where its box stands and how much of it can be seen, in the page's pixels, whenever a page is asked how it stands:
+    /// in the order things are painted.
+    #[must_use]
+    pub fn stands(mut self, hears: impl Fn(skia_safe::Rect, skia_safe::Rect) + 'static) -> Self {
+        self.stands = Some(Rc::new(hears));
+        self
+    }
+
+    /// Whether it draws as `other` does, but for what each of them says.
+    pub(crate) fn is_as(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.draws, &other.draws) || made_alike(self.made.as_ref(), other.made.as_ref())
+    }
+
+    /// Draws the box `bounds`.
+    pub fn draw(&self, canvas: &Canvas, bounds: Rect) {
+        self.draw_from(canvas, bounds, None);
+    }
+
+    /// The same from what it `said`.
+    pub(crate) fn draw_from(&self, canvas: &Canvas, bounds: Rect, said: Option<&dyn Said>) {
+        (self.draws)(canvas, bounds, said);
+    }
+}
+
+fn made_alike(one: Option<&Rc<dyn Said>>, other: Option<&Rc<dyn Said>>) -> bool {
+    one.zip(other).is_some_and(|(one, other)| one.is_as(&**other))
+}
+
+/// What a painter was made from, and where the functions it is drawn by lie: the same value may be drawn in two ways. A function that
+/// was compiled twice is another, and is only painted again; two that were made one do the same.
+struct Made<T> {
+    value: Rc<T>,
+    by: [*const (); 2],
+}
+
+impl<T: PartialEq> PartialEq for Made<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.by == other.by && self.value == other.value
+    }
+}
+
+/// Something shared, the same as another only where it is the very same: for what a painter is made from and reads as it draws.
+pub struct Same<T: ?Sized>(pub Rc<T>);
+
+impl<T: ?Sized> std::ops::Deref for Same<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: ?Sized> PartialEq for Same<T> {
     fn eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl PartialEq for Painter {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.draws, &other.draws)
     }
 }
 
 /// What a box does with its own picture: a function of the canvas, the box's bounds, and everything in the box as it would
 /// have been drawn there. Content, as a [`Painter`]'s.
 #[derive(Clone)]
-pub struct Through(pub Rc<Retells>);
+pub struct Through {
+    pub(crate) retells: Rc<RetellsFrom>,
+    /// Asks for what it does with the picture now; none where it does not say.
+    pub(crate) says: Option<Asks>,
+    made: Option<Rc<dyn Said>>,
+}
 
 /// The function a [`Through`] calls.
 pub type Retells = dyn Fn(&Canvas, Rect, &Picture);
+pub(crate) type RetellsFrom = dyn Fn(&Canvas, Rect, &Picture, Option<&dyn Said>);
+type DrawsFrom = dyn Fn(&Canvas, Rect, Option<&dyn Said>);
+
+impl Through {
+    /// One that does not say what it draws from: a page with it is painted whole.
+    pub fn unknown(retells: Rc<Retells>) -> Self {
+        Through {
+            retells: Rc::new(move |canvas, bounds, picture, _| retells(canvas, bounds, picture)),
+            says: None,
+            made: None,
+        }
+    }
+
+    /// One that draws nothing outside of what its box would have drawn, from what `says` answers, which `retells` is given.
+    pub fn tells<T: PartialEq + 'static>(
+        says: impl Fn() -> T + 'static,
+        retells: impl Fn(&Canvas, Rect, &Picture, &T) + 'static,
+    ) -> Self {
+        let says = Rc::new(says);
+        let asks = Rc::clone(&says);
+        let retells = move |canvas: &Canvas, bounds: Rect, picture: &Picture, said: Option<&dyn Said>| match said
+            .and_then(|said| said.any().downcast_ref::<T>())
+        {
+            Some(said) => retells(canvas, bounds, picture, said),
+            None => retells(canvas, bounds, picture, &says()),
+        };
+        Through { retells: Rc::new(retells), says: Some(Rc::new(move || Rc::new(asks()))), made: None }
+    }
+
+    /// The same, made from `value` alone ([`Painter::made_telling`]).
+    pub fn made_telling<T: PartialEq + 'static, S: PartialEq + 'static>(
+        value: T,
+        says: fn(&T) -> S,
+        retells: fn(&Canvas, Rect, &Picture, (&T, &S)),
+    ) -> Self {
+        let value = Rc::new(value);
+        let (asked, own) = (Rc::clone(&value), Rc::clone(&value));
+        Through {
+            made: Some(Rc::new(Made { value, by: [says as *const (), retells as *const ()] })),
+            ..Self::tells(
+                move || says(&asked),
+                move |canvas, bounds, picture, said| retells(canvas, bounds, picture, (&own, said)),
+            )
+        }
+    }
+
+    /// Whether it draws as `other` does, but for what each of them says.
+    pub(crate) fn is_as(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.retells, &other.retells) || made_alike(self.made.as_ref(), other.made.as_ref())
+    }
+}
 
 impl PartialEq for Through {
     fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
+        Rc::ptr_eq(&self.retells, &other.retells)
     }
 }
 
@@ -272,6 +506,17 @@ pub enum Modifier {
     Chosen(Choosing),
 }
 
+/// How a box of a page is as the one in its place on the page before ([`Placed::likens`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Alike {
+    /// It draws the same itself, and what is in it is drawn the same way.
+    Yes,
+    /// What is in it is drawn the same way, and what it draws itself is another.
+    Around,
+    /// All that is in it may be drawn otherwise.
+    No,
+}
+
 /// How much of a box is seen, as it is painted ([`Modifier::Fade`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Seen {
@@ -334,7 +579,7 @@ impl Turned {
     }
 
     /// The point of `r` that stays, in pixels.
-    fn stays(&self, r: Rect) -> (f32, f32) {
+    pub(crate) fn stays(&self, r: Rect) -> (f32, f32) {
         (r.x as f32 + r.width as f32 * self.about.0, r.y as f32 + r.height as f32 * self.about.1)
     }
 }
@@ -749,6 +994,10 @@ pub struct Placed {
     pub press: Option<Press>,
     /// The words inside may be chosen.
     pub(crate) choosing: Option<Choosing>,
+    /// How far its own drawing reaches from the page's corner, and what it said then, once it was asked (`part.rs`).
+    pub(crate) reaches: RefCell<Option<Reached>>,
+    /// How far its words reach from where they are drawn from, once that was asked: kept with the words.
+    pub(crate) ink: Ink,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -900,6 +1149,8 @@ impl Placed {
             scrolled: None,
             press: None,
             choosing: None,
+            reaches: RefCell::new(None),
+            ink: Ink::default(),
             children: Vec::new(),
         }
     }
@@ -1195,7 +1446,9 @@ impl Placed {
     fn caret_within(&self, name: Option<&str>) -> Option<((i32, i32), Vec<CaretIn>)> {
         let name = self.name.as_deref().filter(|n| n.starts_with("scroll:")).or(name);
         let own = self.caret.zip(self.paragraph.as_ref()).map(|(([_, top, _, height], _), (_, _, from))| {
-            let top = (from + top) as i32;
+            // Down to a whole pixel, over the window's top as under it: towards nought it was another line up there, and a page read on
+            // past its field sprang back to it.
+            let top = (from + top).floor() as i32;
             ((top, top + height.ceil() as i32), Vec::new())
         });
         // A box's name is for the scroll it is round, not for one further in.
@@ -1329,30 +1582,45 @@ impl Placed {
     }
 
     /// Recorded as it is painted, and handed to `through` to draw.
-    fn paint_through(&mut self, through: &Through, canvas: &Canvas, tile: Option<&Tile>) {
+    fn paint_through(&mut self, through: &Through, canvas: &Canvas, tile: Option<&Tile>, part: Option<Partly<'_>>) {
         let r = self.bounds;
         let mut recorder = PictureRecorder::new();
         let own = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
-        self.paint_on(recorder.begin_recording(own, false), tile);
+        // All of it, from what everything in it said.
+        self.paint_with(recorder.begin_recording(own, false), tile, part.map(Partly::whole));
         if let Some(picture) = recorder.finish_recording_as_picture(None) {
-            through.0(canvas, r, &picture);
+            (through.retells)(canvas, r, &picture, part.and_then(|part| part.told()?.through.as_deref()));
         }
     }
 
     /// [`Self::paint`], over `tile` where the look is Material's.
     pub fn paint_on(&mut self, canvas: &Canvas, tile: Option<&Tile>) {
-        let Seen::Drawn(shown) = self.seen() else { return };
+        self.paint_with(canvas, tile, None);
+    }
+
+    /// The same, all of it or, of `part`, whatever touches its boxes and nothing else.
+    #[allow(clippy::too_many_lines)] // Every step of a chain, in the order Compose draws them.
+    pub(crate) fn paint_with(&mut self, canvas: &Canvas, tile: Option<&Tile>, part: Option<Partly<'_>>) {
+        if part.is_some_and(|part| !part.touched()) {
+            return;
+        }
+        let told = part.and_then(|part| part.told());
+        let Seen::Drawn(shown) = told.map_or_else(|| self.seen(), |told| told.seen) else { return };
         if shown <= 0.0 {
             return;
         }
         if let Some(through) = self.through.take() {
-            self.paint_through(&through, canvas, tile);
+            self.paint_through(&through, canvas, tile, part);
             self.through = Some(through);
             return;
         }
         // Over the whole page: what is inside may be drawn past the box.
         let faded = (shown < 1.0).then(|| canvas.save_layer_alpha_f(None, shown));
-        let layered = self.layered.as_ref().and_then(|Layered(layer)| layer(self.bounds)).map(|matrix| {
+        let layered = match told {
+            Some(told) => told.layered,
+            None => self.layered.as_ref().and_then(|Layered(layer)| layer(self.bounds)),
+        };
+        let layered = layered.map(|matrix| {
             let saved = canvas.save();
             canvas.concat(&matrix);
             saved
@@ -1368,7 +1636,7 @@ impl Placed {
         });
         let leaned = self.layer.as_ref().map(|Layer(place)| {
             let saved = canvas.save();
-            if let Some(at) = place(self.bounds) {
+            if let Some(at) = told.map_or_else(|| place(self.bounds), |told| told.layer.clone()) {
                 canvas.concat_44(&at);
             }
             saved
@@ -1387,11 +1655,15 @@ impl Placed {
             let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
             canvas.save_layer_alpha_f(bounds, alpha)
         });
-        if let Some(ground) = self.ground {
-            crate::grounds::ground(canvas, self.bounds, ground, tile);
+        let own = part.is_none_or(|part| part.own_touched());
+        if let Some(ground) = self.ground.filter(|_| own) {
+            match part {
+                Some(part) => part.ground(canvas, self.bounds, ground, tile),
+                None => crate::grounds::ground(canvas, self.bounds, ground, tile),
+            }
         }
-        if let Some(Painter(draw)) = &self.drawn {
-            draw(canvas, self.bounds);
+        if let Some(painter) = self.drawn.as_ref().filter(|_| own) {
+            painter.draw_from(canvas, self.bounds, told.and_then(|told| told.said.as_deref()));
         }
         let clipped = self.clip.then(|| {
             let saved = canvas.save();
@@ -1402,26 +1674,30 @@ impl Placed {
             canvas.clip_rect(bounds, ClipOp::Intersect, false);
             saved
         });
-        self.paint_words(canvas);
+        if own {
+            self.paint_words(canvas);
+        }
+        let within = part.map(|part| part.children(self.children.len()));
+        let child = |i: usize| within.as_ref().map(|within| within[i]);
         let last = self.children.len();
         // Where the chosen one is drawn instead: before those that stay over it.
         let over = self.over.as_ref().and_then(|Over(chosen, stay)| {
-            let bounds: Vec<Rect> = self.children.iter().map(|child| child.bounds).collect();
-            chosen(&bounds).map(|at| (at, last.saturating_sub(*stay))).filter(|(at, then)| at < then)
+            let chosen = told.map_or_else(|| self.chosen_of(chosen), |told| told.over);
+            chosen.map(|at| (at, last.saturating_sub(*stay))).filter(|(at, then)| at < then)
         });
         for i in 0..last {
             if let Some((at, then)) = over {
                 if i == then {
-                    self.children[at].paint_on(canvas, tile);
+                    self.children[at].paint_with(canvas, tile, child(at));
                 }
                 if i == at {
                     continue;
                 }
             }
-            self.children[i].paint_on(canvas, tile);
+            self.children[i].paint_with(canvas, tile, child(i));
         }
         if let Some((at, _)) = over.filter(|(_, then)| *then == last) {
-            self.children[at].paint_on(canvas, tile);
+            self.children[at].paint_with(canvas, tile, child(at));
         }
         if let Some(saved) = clipped {
             canvas.restore_to_count(saved);
@@ -1438,6 +1714,88 @@ impl Placed {
         if let Some(saved) = faded.or(layered) {
             canvas.restore_to_count(saved);
         }
+    }
+
+    /// How it is as `other` is. Every field is named here, so that a new one is not forgotten: one that is drawn is compared, and one that
+    /// is read, pressed or found alone is not.
+    pub(crate) fn likens(&self, other: &Placed) -> Alike {
+        let Placed {
+            bounds,
+            ground,
+            paragraph,
+            caret,
+            chosen,
+            clip,
+            clip_out,
+            alpha,
+            drawn,
+            through,
+            scale,
+            turned,
+            layer,
+            fade,
+            layered,
+            over,
+            children,
+            name: _,
+            text: _,
+            first: _,
+            silent: _,
+            reads: _,
+            holds_key: _,
+            // Its children stand in that order already.
+            above: _,
+            is: _,
+            read: _,
+            scrolled: _,
+            press: _,
+            choosing: _,
+            reaches: _,
+            ink: _,
+        } = self;
+        let bits = |v: &Option<f32>| v.map(f32::to_bits);
+        // What everything in it is drawn through or cut by, each about its own box.
+        let through_it = clip != &other.clip
+            || clip_out != &other.clip_out
+            || bits(alpha) != bits(&other.alpha)
+            || bits(scale) != bits(&other.scale)
+            || turned != &other.turned
+            || layer.is_some() != other.layer.is_some()
+            || layered.is_some() != other.layered.is_some()
+            || fade.is_some() != other.fade.is_some()
+            || over.as_ref().map(|over| over.1) != other.over.as_ref().map(|over| over.1)
+            || children.len() != other.children.len()
+            || match (through, &other.through) {
+                (Some(one), Some(other)) => !one.is_as(other),
+                (one, other) => one.is_some() || other.is_some(),
+            };
+        let holds = *clip || alpha.is_some() || scale.is_some() || turned.is_some() || through.is_some();
+        if through_it || holds && bounds != &other.bounds {
+            return Alike::No;
+        }
+        let words = match (paragraph, &other.paragraph) {
+            (Some((one, x, y)), Some((other, z, w))) => {
+                Rc::ptr_eq(one, other) && (x.to_bits(), y.to_bits()) == (z.to_bits(), w.to_bits())
+            }
+            (one, other) => one.is_none() && other.is_none(),
+        };
+        let paints = match (drawn, &other.drawn) {
+            (Some(one), Some(other)) => one.is_as(other),
+            (one, other) => one.is_none() && other.is_none(),
+        };
+        let own = bounds == &other.bounds
+            && ground == &other.ground
+            && words
+            && caret == &other.caret
+            && chosen == &other.chosen
+            && paints;
+        if own { Alike::Yes } else { Alike::Around }
+    }
+
+    /// Which of its children `chosen` says is drawn over the others.
+    pub(crate) fn chosen_of(&self, chosen: &Chooses) -> Option<usize> {
+        let bounds: Vec<Rect> = self.children.iter().map(|child| child.bounds).collect();
+        chosen(&bounds)
     }
 
     /// Where its clip reaches, from `own` (its drawn bounds), `scale` pixels of the page to one of its own.
@@ -1776,7 +2134,7 @@ fn set_at(words: &Words, constraints: Constraints) -> Set {
         paragraph.layout(width as f32);
         tall = words.tall(&paragraph);
     }
-    Set { paragraph: Rc::new(paragraph), laid, width, tall }
+    Set { paragraph: Rc::new(paragraph), laid, width, tall, ink: Ink::default() }
 }
 
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
@@ -1787,7 +2145,7 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         Some(key) => words.fonts.sets().of(key, || set(words, constraints)),
         None => set(words, constraints),
     };
-    let Set { paragraph, laid, width, tall } = set;
+    let Set { paragraph, laid, width, tall, ink } = set;
     let line = words.field && words.max_lines == Some(1);
     let size_w = constraints.constrain_width(if line { width } else { paragraph.max_width().ceil() as i32 });
     let size_h = constraints.constrain_height(tall);
@@ -1807,6 +2165,7 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         caret,
         chosen: crate::text::chosen(words, &paragraph),
         clip: tall > size_h || laid > size_w as f32,
+        ink,
         paragraph: Some((paragraph, words.nudge() - past, 0.0)),
         text: Some(words.text.clone()),
         first: words.first as usize,

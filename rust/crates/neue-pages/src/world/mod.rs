@@ -13,6 +13,7 @@ mod files;
 mod known;
 mod mount;
 mod opening;
+pub mod reading;
 mod runs;
 mod snapshot;
 mod talk;
@@ -250,7 +251,8 @@ impl Held for Worlds {
         let mut worlds = Worlds::new(app);
         // The library of effects is every world's, where the app reads it.
         worlds.mounts.extend(app.held::<Effects>().map(Effects::mount));
-        worlds.load(app);
+        let read = reading::taken(app).unwrap_or_else(|| reading::read(&worlds.disk));
+        worlds.load(app, read);
         worlds
     }
 }
@@ -342,10 +344,10 @@ impl Worlds {
     // ---- Loading, making and opening ----
 
     /// The worlds read from the folder, and the one open last opened when none is.
-    fn load(&mut self, app: &App) {
+    fn load(&mut self, app: &App, from: reading::Read) {
         let mut read = Vec::new();
-        for id in self.disk.worlds() {
-            match self.disk.world(&id) {
+        for (id, kept) in from {
+            match kept {
                 Kept::Read(w) => read.push(w),
                 Kept::None => {}
                 Kept::Unread => {
@@ -373,7 +375,7 @@ impl Worlds {
     /// A change the disk refused stays.
     pub fn reload(&mut self, app: &App) {
         let held: Vec<World> = self.list.iter().filter(|w| self.owed.contains(&w.id)).cloned().collect();
-        self.load(app);
+        self.load(app, reading::read(&self.disk));
         for w in held {
             if let Some(place) = self.list.iter_mut().find(|there| there.id == w.id) {
                 *place = w;

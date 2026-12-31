@@ -65,8 +65,13 @@ fn a_way_back_asked_for_long_ago_is_not_taken_over_newer_work() {
     decks::save(&db, "d2", "Weeks of work", &Deck::default(), None, "", 9).unwrap();
     drop(db);
     let began = start::begin(&root, "2.0.1");
-    eprintln!("{began:?}");
+    assert!(matches!(&began, Ok(Began::Kept(again)) if again.place != kept.place), "{began:?}");
     assert!(names(dir.path()).contains(&"Weeks of work".to_string()), "gone from sight: {:?}", names(dir.path()));
+    // Nor at any start after it, when this app is the last to have been here again.
+    assert!(!start::is_asked(&root));
+    used(&root, "2.0.1");
+    assert!(matches!(start::begin(&root, "2.0.1"), Ok(Began::AsEver)));
+    assert!(names(dir.path()).contains(&"Weeks of work".to_string()));
 }
 
 /// Something stands where a kept file goes: nothing was changed, and the app must open again some time.
@@ -92,8 +97,7 @@ fn somebody_new_is_not_told_that_their_old_data_was_kept() {
     let root = DataRoot::open_taken_at(dir.path()).unwrap();
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     drop(neue_store::open(&root).unwrap());
-    root.create_dir("backups").unwrap();
-    used(&root, "2.0.0");
+    // It was said as it began, so an app ended before its window opened is still the last that was here.
     let again = start::begin(&root, "2.0.0");
     assert!(matches!(again, Ok(Began::AsEver)), "{again:?}");
 }

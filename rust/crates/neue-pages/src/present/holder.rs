@@ -21,7 +21,7 @@ use neue_core::present::stage::slide_camera;
 use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
 use neue_store::backup::Backup;
-use skia_safe::{Data, Image};
+use skia_safe::Image;
 
 use super::files::{Files, LARGEST, Read, media_name, valid_media};
 use super::paint::faces::SlideFaces;
@@ -200,6 +200,8 @@ pub struct Presentations {
     written: HashMap<String, (u64, Arc<Presentation>)>,
     /// The last read that was taken.
     taken: u64,
+    /// A backup is being put back ([`holds`]).
+    held: bool,
     pictures: SlidePictures,
     /// Slides painted for the page.
     pub stands: Stands,
@@ -212,7 +214,8 @@ pub struct Presentations {
 
 impl Held for Presentations {
     fn make(app: &App) -> Self {
-        Presentations::new(Files::new(app.folder.clone()), app.waker.clone())
+        let held = crate::backups::restoring(app);
+        Presentations { held, ..Presentations::new(Files::new(app.folder.clone()), app.waker.clone()) }
     }
 }
 
@@ -264,6 +267,7 @@ impl Presentations {
             deleted: HashMap::new(),
             written: HashMap::new(),
             taken: 0,
+            held: false,
             busy: Vec::new(),
             pictures: SlidePictures::new(SHELF),
             stands: Stands::default(),
@@ -666,6 +670,9 @@ impl Presentations {
 
     /// When it next wants the time.
     pub fn wakes(&self) -> Option<i64> {
+        if self.held {
+            return None;
+        }
         let waits = self.pending.iter().filter(|pending| !pending.begun && pending.due != Some(i64::MAX));
         waits.map(|pending| pending.due.unwrap_or(i64::MIN)).min()
     }
@@ -677,6 +684,9 @@ impl Presentations {
 
     /// Those that wait and are `ready`, written.
     fn write(&mut self, ready: impl Fn(&Pending) -> bool) {
+        if self.held {
+            return;
+        }
         let mut all = Vec::new();
         for pending in self.pending.iter_mut().filter(|pending| !pending.begun && ready(pending)) {
             pending.begun = true;
@@ -890,8 +900,8 @@ impl Presentations {
             return Err("Use a picture up to 16 MB.".to_string());
         }
         // Its size is read off its first bytes: nothing is decoded for it.
-        let size = Image::from_encoded(Data::new_copy(&bytes)).ok_or(UNREADABLE)?.dimensions();
-        if !drawable((size.width, size.height)) {
+        let size = faces::size(&bytes).ok_or(UNREADABLE)?;
+        if !drawable(size) {
             return Err("Use a picture of at most 8192 pixels per side and 24 megapixels.".to_string());
         }
         let name = media_name(&bytes, extension)?;
@@ -903,7 +913,7 @@ impl Presentations {
             let result = picture.as_ref().map_or(Ok(()), |_| files.put_media(&kept, &bytes));
             Done::Kept(kept, picture, result)
         });
-        Ok((name, (size.width, size.height)))
+        Ok((name, size))
     }
 
     /// `bitmap(name)`: a picture, decoded; none while it is on its way, which it is from now on.
@@ -1022,6 +1032,14 @@ pub(crate) fn restored(app: &mut App, backup: &Backup) -> String {
         return String::new();
     }
     app.with(|present: &mut Presentations, _| present.came_back(backup.entries()))
+}
+
+/// Whether a backup is being put back: until it is, no edit is written, one the disk refused before least of all, or it could land on
+/// what was just put in its place (B1386). An app that ends meanwhile writes them all the same.
+pub(crate) fn holds(app: &mut App, on: bool) {
+    if app.held::<Presentations>().is_some() {
+        app.with(|present: &mut Presentations, _| present.held = on);
+    }
 }
 
 /// The app ends: the last edit is in its file before this returns.

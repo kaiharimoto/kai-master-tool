@@ -61,6 +61,10 @@ const SETTLES: &[(&str, &str)] = &[
         "ai/report/book/book_suggestions.rs",
         "one that did not read is kept last, a bare word in it within marks, and may read then",
     ),
+    (
+        "ai/lint/rule.rs",
+        "a rule that did not read is kept as it was, a bare word in it within marks, and may read then",
+    ),
     ("ai/swarm/swarm_feed.rs", "two rows of one number, from two campaigns, change places"),
     ("web/web_codec.rs", "two decks of one id change places, and an odd space at the end of an id goes"),
 ];
@@ -126,6 +130,18 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::brain::sleep::sleep::read_record(Some(t))?;
             Some(ai::brain::sleep::sleep::write_record(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/brain/sleep/sleep_half.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"n":3,"on":"c1 a-model","told":[{"ask":"p1","of":"ab12","said":"a lantern","used":{"input":12,"output":3,"costUsd":0.25}},{"ask":"p2","of":"cd34","said":"two\nlines"}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::brain::sleep::sleep_half::read(t)?;
+            Some(ai::brain::sleep::sleep_half::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -207,6 +223,35 @@ const READERS: &[Reader] = &[
             let v = ai::course::replay_library::read_index(Some(t));
             Some(ai::course::replay_library::write_index(&v).map_err(|e| e.to_string()))
         },
+    },
+    Reader {
+        name: "ai/crew/crew_awake.rs read",
+        lanes: &[],
+        samples: &[r#"{"swarms":true}"#],
+        keeps: &[],
+        again: |t| Some(Ok(ai::crew::crew_awake::write(ai::crew::crew_awake::read(Some(t))))),
+    },
+    Reader {
+        name: "ai/better/skill_versions.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"at":5,"by":"ai","how":"wrote","why":"it was missed twice","mode":"chat","session":"s1","text":"---\nname: pond-folding\n---\n\nFold.","over":"a1"}"#,
+            r#"{"at":90,"by":"person","how":"deleted"}"#,
+        ],
+        // A version is written once and never again, so no field a newer app put in one is ever lost.
+        keeps: &[],
+        again: |t| {
+            let v = ai::better::skill_versions::read(t)?;
+            Some(ai::better::skill_versions::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/better/skill_versions.rs Here::read",
+        lanes: &[],
+        samples: &[r#"{"wrote":{"better/skills/pond-folding/5-a1b2c3d4e5f6.json":"a1b2c3"}}"#],
+        keeps: &[],
+        // One that does not read is kept beside before it is begun anew.
+        again: |t| Some(ai::better::skill_versions::Here::read(t)?.write().map_err(|e| e.to_string())),
     },
     Reader {
         name: "ai/crew/crew_clearing.rs read",
@@ -341,6 +386,34 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/goal/asked.rs read",
+        lanes: &[],
+        samples: &[r#"{"decks":{"deck-1":{"g1":"Know the bell line"}}}"#],
+        keeps: &[],
+        again: |t| Some(Ok(ai::goal::asked::write(&ai::goal::asked::read(t)?))),
+    },
+    Reader {
+        name: "ai/goal/manager.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deck":"d1","works":true,"first":"g-1","asked":"Learn the lanterns","goal":"plan","known":[{"key":"entry:e1","kind":"line","of":"lines","says":"The lantern first"}],"turns":4,"pieces":2}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(Ok(ai::goal::manager::write(&ai::goal::manager::read(t)?))),
+    },
+    Reader {
+        name: "ai/goal/record.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deckId":"d1","goals":{"plan":{"words":"Know the plan by heart","part":"plan","weight":{"often":0.5,"from":"the opening odds"},"said":{"at":5},"why":"Every game turns on it","whyBy":"ai","reasoned":{"at":6},"proves":[{"kind":"entry","of":"plan","count":3}],"measureBy":"app","measured":{"at":5},"state":"dropped","outside":["why"],"ended":{"at":9,"why":"2 pieces of work in a row proved nothing new for it, at 1 of 3.","print":"p1"},"againAt":5,"stands":{"at":9},"madeAt":5,"tried":{"p-1":{"at":7,"run":"s-1","did":"The lantern first","found":["entry:e1"]},"p-2":{"at":8,"run":"s-1","refused":["It reached no board"],"outside":true}},"found":{"entry:e0":{"kind":"entry","of":"plan","says":"Hold the bell","at":5,"before":true,"gone":8},"entry:e1":{"kind":"entry","of":"plan","says":"Lead with the lantern","at":7,"play":{"id":"","kind":"CARD","title":"Lead with the lantern","cards":["Lantern"]}}}},"g-1":{"words":"Win going second","by":"person","said":{"theirs":2,"at":2},"stands":{"theirs":2,"at":2},"madeAt":2}},"nothingLeft":{"at":10,"why":"Nothing worthwhile is left.","print":"p1"}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::goal::record::read(t)?;
+            Some(ai::goal::record::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/lab/harness_variant.rs read",
         lanes: &["harness-lab"],
         samples: &[],
@@ -348,6 +421,29 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::lab::harness_variant::read(t).ok()?;
             Some(ai::lab::harness_variant::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/lint/rule.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"rules":{"rule-1":{"says":{"form":"move","against":"The Bell","againstId":"d2","going":"second","cards":["Lantern"],"out":["Lantern"],"in":["Saddle"],"words":"Not the lantern","quote":"never the lantern","proof":"run","theirs":true},"from":"noticed","made":5,"mistakes":[{"claim":{"texts":["The lantern draws 2 cards."],"title":"The lantern","cards":["Lantern"],"against":"The Bell","againstId":"d2","going":"second","plans":[{"going":"second","out":["Lantern"],"in":["Saddle"]}],"sources":["card_info"],"rulings":["Lantern"],"ran":["Lantern"],"theirs":true},"at":"playbook:line-2","why":"It was slow","when":4}],"yes":6,"hand":"off","handAt":7,"stopped":{"why":"It refused a proven one","claim":{"texts":["The lantern draws 2 cards."],"title":"The lantern","cards":["Lantern"],"against":"The Bell","againstId":"d2","going":"second","plans":[{"going":"second","out":["Lantern"],"in":["Saddle"]}],"sources":["card_info"],"rulings":["Lantern"],"ran":["Lantern"],"theirs":true},"proved":true,"when":8},"refused":{"playbook:line-3":{"at":"playbook:line-3","held":"{}","words":"No","alone":true,"times":2,"when":9,"back":10}},"watched":{"siding:m1":{"at":"siding:m1"}},"more":3},"rule-2":{"says":{}}},"reminders":{"r-1":{"words":"Count to five","sort":"count","person":true,"when":3,"gone":4}},"wrote":{"m1:first":{"print":"a1","when":5}}}"#,
+        ],
+        keeps: &[""],
+        again: |t| {
+            let v = ai::lint::rule::read(Some(t))?;
+            Some(ai::lint::rule::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/memory/remembered.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"marks":[{"id":"m-1","chat":"s-1","at":5,"wrote":["a1b2c3"],"took":["Owns two sleeves"]},{"id":"m-2","chat":"s-2","at":6,"over":true}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            Some(ai::memory::remembered::write(&ai::memory::remembered::read(Some(t))?).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -388,6 +484,66 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::proposals::proposals::read_book(t)?;
             Some(ai::proposals::proposals::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/siding.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"out":[900000001,900000001],"in":[900000007,900000008],"note":"They clear the field.","outCopies":[{"card":900000001,"at":[0,2]}],"inCopies":[{"card":900000007,"at":[0]}],"ais":true}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::siding::read(t)?;
+            Some(ai::questions::siding::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/doing.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"taken":[{"deck":"d1","id":"q-1","at":9,"to":"p1","stands":"due"},{"deck":"","id":"q-2","at":10,"to":"p2","stands":"done","made":["plan-1","c1/3"]},{"deck":"d1","id":"q-3","at":11,"to":"p3","stands":"failed","why":"The plan was changed since."}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::doing::read(t)?;
+            Some(ai::questions::doing::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/tray.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deckId":"d1","questions":{"q-1":{"id":"q-1","at":5,"claim":"Going first, the Lantern line loses to the Bell","why":"It lost twice.","for":[{"text":"Lost in 3 of 4","from":"duel_moves","at":5}],"against":[{"text":"Won once","outside":true,"at":6}],"changes":"The plan against the Bell.","does":{"kind":"plan","of":"m1:first","data":"{\"in\":[1]}","key":"in: 1","was":"{}","deck":"p1"},"by":{"who":"crew","run":"c1","task":"t1"},"outside":["a page"],"like":["q-2"],"unlike":"The other way round","events":[{"at":7,"kind":"yes","words":"Yes, always","on":"desk-1","via":"desk","to":"p"},{"at":8,"kind":"done","on":"desk-1","made":["m1"]}]},"q-2":{"id":"q-2","at":4,"claim":"The Loom stays"}}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::tray::read(t)?;
+            Some(ai::questions::tray::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/doing.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"taken":[{"deck":"d1","id":"q1","at":7,"to":"The lantern is right","stands":"stuck","made":["entry:e1"],"why":"The disk took nothing"}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::doing::read(t)?;
+            Some(ai::questions::doing::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/tray.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deckId":"d1","questions":{"q1":{"id":"q1","at":5,"claim":"Side the lantern out going second","why":"It is slow","for":[{"text":"It lost three","from":"games","outside":true,"at":5}],"against":[{"text":"It won one"}],"changes":"One entry","does":{"kind":"entry","of":"lines","data":"{}","key":"k1","was":"w1","deck":"p1"},"by":{"who":"claude","run":"s-1","task":"t1"},"outside":["a page"],"like":["q0"],"unlike":"It is about going second","events":[{"at":7,"kind":"yes","words":"Yes","on":"device-1","via":"phone","to":"x1","made":["entry:e1"]}]}}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::tray::read(t)?;
+            Some(ai::questions::tray::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -481,6 +637,18 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/report/book/chapter_past.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"version":1,"kept":{"c1@5":{"chapter":"c1","at":5,"by":"write_chapter","text":{"id":"c1","title":"High water","summary":"a lantern","sections":[{"id":"s1","title":"The tide","blocks":[{"type":"text","text":"It comes in twice.","id":"b1"},{"type":"later","id":"b2","words":"of a later app"}]}]}},"c1@90":{"chapter":"c1","at":90,"by":"remove_chapter","text":{"id":"c1","title":"Low water"}}},"left":{"c1":"00c0ffee"}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::book::chapter_past::read(Some(t))?;
+            Some(ai::report::book::chapter_past::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/report/book/guide_book.rs read",
         lanes: &["guide-writer"],
         samples: &[],
@@ -498,6 +666,44 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::report::book::guide_home::parse(t)?;
             Some(ai::report::book::guide_home::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/report/night/own.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"since":5,"owed":{"path":"nights/d1/1.json","text":"{}"},"decks":{"d1":{"to":9,"marks":{"c1/wrote":{"n":3,"from":2,"told":[1,3]}},"settled":["q1@7"],"goals":{"plan":2}}},"written":[{"path":"nights/d1/1.json","print":"p1","at":9}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::night::own::read(t)?;
+            Some(ai::report::night::own::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/report/night/own.rs Seen::read",
+        lanes: &[],
+        samples: &[r#"{"paths":["nights/d1/1.json","nights/d1/2.json"]}"#],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::night::own::Seen::read(t)?;
+            Some(v.encode().map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/report/night/report.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"id":"150-96286072d95f","deck":"d1","on":"device-1","onName":"Desk","from":100,"to":150,"runs":[{"from":{"kind":"crew","of":"c1","n":1},"log":"log-1","begun":100,"how":"over","why":"its provider did not answer for a day","tasks":2,"done":1}],"lines":[{"part":"changed","what":"line","n":2,"items":[{"id":"e1","how":"new","name":"The lantern first","proven":true}],"whose":"ai","outside":true,"at":120,"from":{"kind":"crew","of":"c1","n":1},"undoes":1}],"cost":{"dollars":0.25,"plan":1,"unpriced":2},"unread":[{"from":{"kind":"tray","of":"d1"},"hides":["waits"]}],"aims":[{"id":"plan","words":"Know the plan","by":"person","before":1,"proven":2,"of":3,"state":"open","ended":"","next":"The mirror","tried":2}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            // It is read only where it belongs.
+            let of = object(t)?;
+            let word = |key: &str| of.get(key).and_then(json::Element::content).unwrap_or_default();
+            let path = format!("{}/{}.json", ai::report::night::report::dir(word("deck")), word("id"));
+            let v = ai::report::night::report::read(&path, t)?;
+            Some(ai::report::night::report::encode(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -548,6 +754,27 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::swarm::campaign_log::read(Some(t));
             Some(lines(v.iter().map(|one| ai::swarm::campaign_log::line(one).map_err(|e| e.to_string()))))
+        },
+    },
+    Reader {
+        name: "ai/swarm/day_stop.rs read",
+        lanes: &[],
+        samples: &[r#"{"cents":2050}"#],
+        keeps: &[],
+        again: |t| {
+            Some(ai::swarm::day_stop::write(&ai::swarm::day_stop::read(Some(t)).ok()??).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/swarm/keep/chapter.rs read",
+        lanes: &[],
+        samples: &[
+            r#"[{"chapter":"opening","stamp":"a1b2","rests":[{"id":"line-1","print":"p1"}],"at":5,"theirs":true},{"chapter":"side","stamp":"c3"}]"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::swarm::keep::chapter::read(Some(t)).ok()?;
+            Some(ai::swarm::keep::chapter::write(&v).map_err(|e| e.to_string()))
         },
     },
     Reader {
@@ -898,6 +1125,22 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "duel/matches/series/nights.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deck":"d1","base":{"print":"p1","at":5,"lines":[{"id":"line-1","title":"The lantern first","needs":[900000001],"cards":[900000001,900000002]}]},"weighed":{"print":"p1","at":5,"lines":[{"id":"line-1","title":"The lantern first","needs":[900000001],"cards":[900000001,900000002]}]},"former":[{"id":"line-0","needs":[],"cards":[900000003]}],"declared":2,"running":{"at":6,"before":{"print":"p1","at":5,"lines":[{"id":"line-1","title":"The lantern first","needs":[900000001],"cards":[900000001,900000002]}]},"after":{"print":"p1","at":5,"lines":[{"id":"line-1","title":"The lantern first","needs":[900000001],"cards":[900000001,900000002]}]},"search":"v3","field":[{"deck":"d2","name":"The Bell","print":"p2"}],"deals":[{"opponent":0,"seed":-7,"opener":1,"before":[{"first":0,"winner":1,"how":"life points","turns":4}],"after":[{"first":0,"winner":1,"how":"life points","turns":4}]}]},"nights":{"n1":{"at":6,"ended":9,"print":"p1","search":"v3","answer":"better","ahead":5,"behind":1,"even":18,"low":0.125,"high":0.5,"since":2,"wonBefore":10,"wonAfter":14,"came":["The lantern first"],"went":["The bell first"],"field":["The Bell"],"losses":[{"deck":"d2","name":"The Bell","first":true,"lost":3,"of":8,"turned":1,"games":[{"seed":-7,"opener":1,"game":2,"turns":5}]}]}}}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(Ok(duel::matches::series::nights::write(&duel::matches::series::nights::read(t)?))),
+    },
+    Reader {
+        name: "duel/matches/series/nights.rs Switch::read",
+        lanes: &[],
+        samples: &[r#"{"on":false}"#, "{}"],
+        keeps: &[],
+        again: |t| Some(Ok(duel::matches::series::nights::Switch::read(Some(t))?.write())),
+    },
+    Reader {
         name: "duel/matches/series/playbook_series_record.rs read",
         lanes: &["match-series"],
         samples: &[],
@@ -926,6 +1169,15 @@ const READERS: &[Reader] = &[
             let v = duel::net::duel_wire::decode(t)?;
             Some(duel::net::duel_wire::encode(&v).map_err(|e| e.to_string()))
         },
+    },
+    Reader {
+        name: "duel/net/net_match.rs read_table",
+        lanes: &[],
+        samples: &[
+            r#"{"duel":"d1","port":4000,"secret":7,"token":"made-up","windows":"all","game":2,"host":{"main":[900000001,900000001],"extra":[],"side":[900000002]},"guest":{"main":[900000003]},"plays":true,"before":{"bestOf":3,"wins":[1,0],"games":1}}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(Ok(duel::net::net_match::write_table(&duel::net::net_match::read_table(t)?))),
     },
     Reader {
         name: "duel/net/pair_code.rs decode",
@@ -1541,9 +1793,14 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-core/src/ai/code/code_reading.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/crew/crew_clearing.rs", "when old crews were last looked for: two whole numbers"),
     ("neue-core/src/ai/feedback/mod.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/lint/rule.rs", "two rules compared, and nothing written"),
+    ("neue-core/src/ai/goal/asked.rs", "words by their names alone: it cannot fail"),
+    ("neue-core/src/ai/goal/manager.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/questions/tray.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/report/book/guide_card_links.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_entry.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_status.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/duel/net/net_match.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/duel/record/duel_results.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/duel/search/ladder/ladder.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/operator/operator_digest.rs", "whole numbers, words and switches: it cannot fail"),
@@ -1562,6 +1819,7 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-pages/src/reader/exports.rs", "the names its pictures are looked up by, and nothing written"),
     ("neue-pages/src/sync/centre.rs", "compared with what stood before, and nothing written"),
     ("neue-pages/src/tools/duel.rs", "the table handed to a search, in memory"),
+    ("neue-pages/src/tray/writes.rs", "words and whole numbers, for a write's print: it cannot fail"),
 ];
 
 /// A text that could not be written is never written as nothing in its place (B1098): whoever makes a document's text says that it

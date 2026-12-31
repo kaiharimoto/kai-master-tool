@@ -36,8 +36,14 @@ const RELAY: &str = "door_relay.rs";
 /// A second start of the app and the open one, which speak of its window alone.
 const SECOND: &str = "second_start.rs";
 
+/// Tests of what is no door's, by servers of their own on this device.
+const TESTS: [&str; 3] = ["error_tests.rs", "first_tests.rs", "packed_tests.rs"];
+
+/// Which of a server's addresses is gone to, by the library's own way there.
+const FIRST: &str = "first.rs";
+
 fn source() -> String {
-    let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name);
+    let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name) || TESTS.contains(&name) || name == FIRST;
     read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS, SECOND].contains(&name) && !own(name))
 }
 
@@ -80,6 +86,10 @@ fn every_request_is_one_get_made_after_the_host_list() {
     assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
     let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
     assert_eq!(made, 4, "the request itself, and the three places that make it");
+    // Words alone are followed where a server sends on (B1593), and each address is looked at before it is asked.
+    assert!(body_of("pub fn text(").contains("followed(url, &mut get)"));
+    assert_eq!(src.matches("followed(url").count(), 2, "the following itself, and the words");
+    assert!(body_of("\nfn followed(").contains(".filter(|to| allowed(to))"));
     // A speech model alone is asked by an agent of its own: its four addresses, then where those lead.
     let model = body_of("pub fn model");
     assert!(
@@ -123,6 +133,7 @@ fn a_sign_in_comes_back_to_this_device_alone() {
 #[test]
 fn nothing_else_opens_a_connection() {
     let src = source();
+    assert!(src.contains("#[cfg(test)]\nmod error_tests;") && src.matches("mod error_tests").count() == 1);
     for word in ["TcpStream", "UdpSocket", "TcpListener", "ureq::get", "ureq::post", "ureq::run", "Agent::new"] {
         assert!(!src.contains(word), "{word}: the one agent is the only way out");
     }
@@ -130,6 +141,16 @@ fn nothing_else_opens_a_connection() {
     for word in ["::connect", "::bind", "UdpSocket", "TcpListener", "ureq"] {
         assert!(!ends.contains(word), "{word}: it is given its socket");
     }
+}
+
+/// It goes to the addresses it is given and looks none up: whoever looked them up has judged them all.
+#[test]
+fn the_first_address_that_answers_is_one_that_was_given() {
+    let first = read(|name| name == FIRST);
+    for word in ["ToSocketAddrs", "to_socket_addrs", ".resolve(", "TcpStream", "Agent", "println", "UdpSocket"] {
+        assert!(!first.contains(word), "{word}");
+    }
+    assert!(first.contains("for at in all.clone()") && first.contains("details.addrs.iter().copied()"));
 }
 
 #[test]
@@ -253,7 +274,7 @@ fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
         assert!(!code.contains(word), "{word}");
     }
     for kept in
-        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), DefaultConnector::default(), judge)"]
+        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), crate::first::connector(), judge)"]
     {
         assert_eq!(code.matches(kept).count(), 1, "{kept}");
     }

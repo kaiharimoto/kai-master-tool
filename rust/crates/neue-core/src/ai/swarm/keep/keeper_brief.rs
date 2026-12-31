@@ -9,6 +9,7 @@ use super::keeper_verdict::Facts;
 use super::unit_job;
 use crate::ai::playbook::playbook::Play;
 use crate::ai::playbook::playbook_search::render;
+use crate::ai::web::one_line;
 use crate::ai::web::untrusted::wrap;
 use crate::ai::{distinct, take};
 use crate::kotlin;
@@ -166,7 +167,7 @@ pub fn of(draft: &Draft, shown: &Shown<'_>) -> (String, Facts) {
         out.push_str(&format!("Each id below needs an answer: {}.\n", ids.join(", ")));
         let one = |p: &&Play| {
             let body = if kotlin::is_blank(&p.body) { String::new() } else { format!(" — {}", take(&p.body, 400)) };
-            format!("- {}: {}{body}", p.id, p.title)
+            format!("- {}: {}{body}", p.id, one_line::joined(&p.title))
         };
         let words: Vec<String> = shown.candidates.iter().map(one).collect();
         out.push_str(&wrap("the owner's own words", &words.join("\n")));

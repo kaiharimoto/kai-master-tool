@@ -12,6 +12,8 @@ mod seen;
 mod shelf;
 mod stores;
 #[cfg(test)]
+mod stores_page_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 pub(crate) use tests::app as app_in;
@@ -55,8 +57,13 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 ///
 /// It could not be read or written down.
 pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool, String> {
-    let _ = memory::began(root, library, |path| items::is_here(root, library, path));
-    if root.taken() { memory::take_over(root, library) } else { Ok(false) }
+    takes_over(root, library).0
+}
+
+/// The same, and what is to be looked at again where the journal of a sync that did not end is held just now.
+fn takes_over(root: &DataRoot, library: &neue_store::Database) -> (Result<bool, String>, Option<memory::Unread>) {
+    let unread = memory::began(root, library, |path| items::is_here(root, library, path));
+    (if root.taken() { memory::take_over(root, library) } else { Ok(false) }, unread)
 }
 
 /// What a question before a deletion adds while sync is on (`SyncPrefs.deletesToo`): the other devices delete it too at
@@ -104,6 +111,8 @@ fn run_once(
         Err(why) => return (Err(why), Changed::new(), 0, Art::default(), Vec::new()),
     };
     let copies = Copies::of(place, who.root, (who.clock)());
+    // A skill another device wrote takes the place of this one's whole: what this one said is kept first.
+    crate::ai::skill_files::settle(who.root, (who.clock)());
     let done = run(&copies, at, who, window, known, &items);
     (done, items.changed.take(), items.waiting.get(), items.art.get(), copies.first_passed())
 }

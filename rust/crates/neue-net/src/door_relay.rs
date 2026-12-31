@@ -308,21 +308,13 @@ pub(crate) fn open(url: &str, until: Instant) -> Result<Box<dyn Carries>, String
 }
 
 fn reach(at: &Address, until: Instant) -> io::Result<Box<dyn Carries>> {
-    let mut last = io::Error::from(io::ErrorKind::NotFound);
-    for to in (at.host.as_str(), at.port).to_socket_addrs()? {
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        match TcpStream::connect_timeout(&to, left) {
-            Ok(under) => {
-                let _ = under.set_nodelay(true);
-                return if at.secure { secured(at, under, until) } else { Ok(Box::new(under)) };
-            }
-            Err(why) => last = why,
-        }
-    }
-    Err(last)
+    let all: Vec<_> = (at.host.as_str(), at.port).to_socket_addrs()?.collect();
+    let none = if all.is_empty() { io::ErrorKind::NotFound } else { io::ErrorKind::TimedOut };
+    let mut one = |to, wait| TcpStream::connect_timeout(&to, wait);
+    let under = crate::first::first(all, until, &mut one, &crate::line::late);
+    let under = under.map_err(|why| why.unwrap_or_else(|| none.into()))?;
+    let _ = under.set_nodelay(true);
+    if at.secure { secured(at, under, until) } else { Ok(Box::new(under)) }
 }
 
 fn secured(at: &Address, under: TcpStream, until: Instant) -> io::Result<Box<dyn Carries>> {
@@ -555,6 +547,86 @@ mod tests {
     }
 
     #[test]
+    fn nothing_is_heard_after_a_goodbye() {
+        let after = [0x82, 1, 9];
+        assert_eq!(all(&frames(true, &[&[0x82, 1, 7, 0x88, 0], &after]).0).expect("read"), [7]);
+    }
+
+    /// What a phone said in one breath with its upgrade is the beginning of its handshake; and whichever end goes, the other hears of it.
+    #[test]
+    fn a_phone_is_carried_from_its_first_word_until_either_end_goes() {
+        for desk_goes in [true, false] {
+            let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+            let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+            let mut phone = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
+            let (came, _) = door.accept().expect("a phone");
+            let port = desk.local_addr().expect("its address").port();
+            let begun = frame(true, BINARY, b"first").expect("made");
+            let (done, over) = std::sync::mpsc::channel();
+            std::thread::spawn(move || done.send(carry(came, begun, port, &Arc::default()).is_ok()));
+            let (mut desk, _) = desk.accept().expect("carried");
+            for end in [&desk, &phone] {
+                end.set_read_timeout(Some(Duration::from_secs(20))).expect("a time");
+            }
+            let mut said = [0; 5];
+            desk.read_exact(&mut said).expect("what came with it");
+            assert_eq!(&said, b"first");
+            phone.write_all(&frame(true, BINARY, b"after").expect("made")).expect("said");
+            desk.read_exact(&mut said).expect("what came after");
+            assert_eq!(&said, b"after");
+            desk.write_all(b"back").expect("said");
+            let mut back = [0; 6];
+            phone.read_exact(&mut back).expect("the desk's");
+            assert_eq!(&back, b"\x82\x04back");
+            let (goes, stays) = if desk_goes { (desk, &mut phone) } else { (phone, &mut desk) };
+            drop(goes);
+            let mut rest = Vec::new();
+            stays.read_to_end(&mut rest).expect("its end, and no silence");
+            assert!(over.recv_timeout(Duration::from_secs(20)).expect("over"));
+        }
+    }
+
+    /// The door's first frames may come in one piece with its answer.
+    #[test]
+    fn what_a_door_says_with_its_answer_is_heard() {
+        let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = door.local_addr().expect("its address").port();
+        let (answers, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for proves in [true, false] {
+                let (mut phone, _) = door.accept().expect("a phone");
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    let mut one = [0];
+                    phone.read_exact(&mut one).expect("asked");
+                    head.push(one[0]);
+                }
+                let head = String::from_utf8(head).expect("words");
+                let key = head.split("Sec-WebSocket-Key: ").nth(1).and_then(|l| l.lines().next()).expect("a key");
+                let proof = if proves { proof(key) } else { proof("another") };
+                let mut said = format!("HTTP/1.1 101 Upgraded\r\nSec-WebSocket-Accept: {proof}\r\n\r\n").into_bytes();
+                said.extend(b"\x82\x03one");
+                phone.write_all(&said).expect("answered");
+                answers.send(head).expect("told");
+            }
+        });
+        let go = || {
+            let at = address(&format!("ws://127.0.0.1:{port}/remote")).expect("one");
+            let under = TcpStream::connect(("127.0.0.1", port)).expect("there");
+            upgrade(&at, Box::new(under), Instant::now() + Duration::from_secs(20))
+        };
+        let first = go().map_err(|why| panic!("{why}")).expect("a door");
+        let mut said = [0; 8];
+        let n = first.read(&mut said, Duration::from_secs(20)).expect("heard");
+        assert_eq!(&said[..n], b"one");
+        assert!(go().is_err_and(|why| why.contains("no door of Neue's")));
+        let asked: Vec<String> = asked.iter().take(2).collect();
+        assert!(asked[0].starts_with(&format!("GET /remote HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n")), "{}", asked[0]);
+        let key = |head: &str| head.lines().find(|l| l.starts_with("Sec-WebSocket-Key")).map(str::to_string);
+        assert_ne!(key(&asked[0]), key(&asked[1]), "each asks with a key of its own");
+    }
+
+    #[test]
     fn what_is_no_part_of_a_handshake_ends_it() {
         for not in [
             &[0x81, 1, b'x'][..],
@@ -596,7 +668,8 @@ mod tests {
         (Secure::over(under, ours, ServerName::from(at.ip()), until).expect("shaken"), runs)
     }
 
-    const SOON: Duration = Duration::from_secs(5);
+    /// When a wait is given up: nothing here is timed by it. A Mac once took more than five seconds over 200,000 bytes to itself.
+    const SOON: Duration = Duration::from_mins(1);
 
     #[test]
     fn what_the_door_carries_goes_over_its_own_tls_both_ways() {

@@ -10,8 +10,10 @@ use std::time::Duration;
 use neue_core::ai::chat::{self, AiSession, ChatTurn};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_form::{self, Fields};
+use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::run_profile;
 use neue_core::ai::crew::schedules::{self as core, Schedule};
+use neue_core::ai::web::one_line;
 use neue_core::ai::{tool_spec, tool_tiers};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -19,7 +21,7 @@ use neue_net::live::Stop;
 
 use super::agent::CrewRun;
 use super::asked::Ask;
-use super::running::Crews;
+use super::running::{Crews, held};
 use super::tools::{Answer, Asks, fail, ok};
 use super::{take, uuid};
 
@@ -32,6 +34,8 @@ const LOOK: Duration = Duration::from_secs(1);
 
 /// The tool's name, which is also what its card is about.
 const RUN: &str = "schedule_run";
+/// How much of another computer's name is said.
+const NAMED: usize = 60;
 
 impl Crews {
     /// `schedules.start()`: this desk's clock begins: once a minute while the app is open, what is due here runs. It ticks only
@@ -244,7 +248,7 @@ impl Crews {
         self.start_schedules();
         Ok(ok(
             format!(
-                "Set: {}, on this computer while the app is open, each run a new conversation. It is listed in Settings \u{203a} Ai \u{203a} Schedules, where the person pauses or deletes it.",
+                "Set: {}, on this computer while the app is open, each run a new conversation. It is listed in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Schedules, where the person pauses or deletes it.",
                 core::rhythm_words(every)
             ),
             "Set a schedule",
@@ -263,5 +267,48 @@ impl Crews {
             self.start_schedules();
         }
         Ok(yes)
+    }
+    /// *Run it here instead*: the person asked on the whole card, and its clock begun when they said yes ([`super::schedules::Schedules::take_over`]).
+    ///
+    /// # Errors
+    ///
+    /// Why it runs where it did.
+    pub fn take_schedule_over(&self, id: &str, device: &str, stop: &Stop) -> Result<bool, String> {
+        let ask = |was: &Schedule, card: &str| {
+            // The name came by a sync, and says nothing here in the app's voice.
+            let from = if kotlin::is_blank(&was.desk_name) {
+                "another computer".to_string()
+            } else {
+                one_line::quoted(&was.desk_name, NAMED)
+            };
+            let paused = if was.paused { " It is paused there: a yes has it run again." } else { "" };
+            let words = format!(
+                "It ran on {from} until now. If that computer is still in use, it stops there once both have synced.{paused}\n\n{card}"
+            );
+            self.0.app.confirm("Run it on this computer instead?", &words, RUN, stop)
+        };
+        let yes = self.0.schedules.take_over(id, (device, self.now()), &ask)?;
+        if yes {
+            self.start_schedules();
+        }
+        Ok(yes)
+    }
+    /// The person, or whoever speaks for them, goes on in a scheduled run's `conversation` (B477): its root has read the report from here on, and
+    /// all that the run's agents had. The profile was the run's: once that is over what is done here goes by the person's own tiers, as it
+    /// would with the app opened again.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: true while the app runs, and gone after. The report is not to be given to it.
+    pub fn gone_on_in(&self, conversation: &str) -> Result<(), String> {
+        let outside = self.reviews().outside();
+        outside.taint(conversation, crew_log::ROOT, &[core::REPORT.to_string()])?;
+        let crew = self.left(conversation)?.unwrap_or_default();
+        let agents: Vec<String> = crew.tasks.iter().map(|t| t.id.clone()).collect();
+        outside.inherit(conversation, crew_log::ROOT, &agents)?;
+        if crew.over {
+            held(&self.0.open).remove(conversation);
+        }
+        Ok(())
     }
 }

@@ -8,6 +8,7 @@ use std::time::Duration;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::ai::wire::unreachable;
 use ureq::Agent;
+use ureq::config::AutoHeaderValue;
 
 use crate::NetError;
 
@@ -44,7 +45,7 @@ fn hop(from: &str, to: &str) -> String {
 
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| crate::agent_for(LONGEST))
+    AGENT.get_or_init(|| crate::agent_for(LONGEST, AutoHeaderValue::None))
 }
 
 /// The most that is read of the model at `url`: a byte past its own length, which says that it is another.
@@ -73,7 +74,7 @@ pub fn model(url: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), NetE
             return Err(NetError::Refused(at));
         }
         let taken = &mut |_: u64, bytes: &[u8]| if piece(bytes) { Ok(()) } else { Err(String::new()) };
-        match crate::asked_by(agent(), ceiling(url), &at, None, taken) {
+        match crate::asked_by(agent(), ceiling(url), &at, None, &mut None, taken) {
             Ok(_) | Err(NetError::Stopped(_)) => return Ok(()),
             Err(NetError::Moved(to)) => (at, listed) = (hop(&at, &to), kept),
             Err(why) => return Err(why),

@@ -186,6 +186,8 @@ const NAMED: &[(&str, &[&str])] = &[
     // The Mac's menu bar (`MacChrome.kt`): a key is told to the system by its code, `KeyA` for the table's `a`. No word
     // anybody reads is put in capitals.
     ("../neue-app/src/menu.rs", &["no capitals for emphasis"]),
+    // The desk's dialogs: a file's ending in capitals, for Linux, whose dialogs tell `.YDK` from `.ydk`. No word is drawn so.
+    ("../neue-app/src/system.rs", &["no capitals for emphasis"]),
     // The crash report (`CrashReport.kt`), shown when what broke may be the theme: black on white in the system's own
     // faces. `the_crash_report_is_theme_free` holds it to nothing of the kit, the pages and the tokens.
     (CRASH_REPORT, &["no fills but the grounds", "no colour but the tokens", "one family", "three sizes"]),
@@ -279,6 +281,55 @@ fn of_the_look(code: &str) -> Vec<&'static str> {
         "include_bytes!(",
     ];
     LOOK.iter().copied().filter(|word| code.contains(word)).collect()
+}
+
+/// The files that make a painter which says that it draws from nothing but what it was made with ([`neue_kit::layout::Painter::still`]):
+/// each was read for anything it looks up as it draws, a cell, a cache, a clock or a light, since a page is not painted again for that.
+/// One that does tells of it. A new file is read so, and named here.
+const STILL: &[&str] = &[
+    "ai/chart.rs",
+    "ai/pictures.rs",
+    "art_crop.rs",
+    "cursor.rs",
+    "faces.rs",
+    "foil.rs",
+    "markers.rs",
+    "pages/duel/charts.rs",
+    "pages/duel/dice.rs",
+    "pages/duel/online.rs",
+    "pages/mapper/charts.rs",
+    "pages/present/canvas.rs",
+    "pages/present/picture.rs",
+    "pages/settings/remote.rs",
+    "pages/shootout/charts.rs",
+    "pages/world/boards.rs",
+    "pages/world/icons.rs",
+    "pages/world/marks.rs",
+    "present/marks.rs",
+    "present/paint/looks.rs",
+    "present/stand.rs",
+    "qr_dialog.rs",
+    "reader/drawing.rs",
+    "reader/home.rs",
+];
+
+#[test]
+fn a_painter_that_says_it_is_still_is_in_a_file_that_was_read_for_it() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neue-pages/src");
+    let mut found = Vec::new();
+    let mut folders = vec![root.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if fs::read_to_string(&path).is_ok_and(|text| text.contains("Painter::still(")) {
+                found.push(path.strip_prefix(&root).expect("inside").to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    found.sort();
+    assert_eq!(found, STILL);
 }
 
 /// `theCrashReportIsThemeFree`: the report must stand when the theme cannot, so it is drawn with Skia and nothing of ours.

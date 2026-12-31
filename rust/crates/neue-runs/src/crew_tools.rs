@@ -105,11 +105,23 @@ impl Policy {
     fn waker(&self) -> Waker {
         self.0.window().wishes.waker()
     }
+
+    /// What a write that got no answer of its own came to, once it was looked for.
+    fn unanswered(&self, put: Result<(), String>) {
+        if let Err(why) = put {
+            crate::event(&format!("crews: a write that was not told of could not be put in its review: {why}"));
+        }
+        self.0.window().shows();
+    }
 }
 
 impl Crews for Policy {
     fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
         self.0.crews().profile_of(conversation)
+    }
+
+    fn deck_of(&self, conversation: &str) -> Option<(String, bool)> {
+        self.0.crews().deck_of(conversation)
     }
 
     fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
@@ -141,6 +153,10 @@ impl Crews for Policy {
         }))
     }
 
+    fn claudes_note(&self, conversation: &str) -> String {
+        self.0.crews().claudes_note(conversation)
+    }
+
     fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
         self.0.crews().claims_of(&run_of(agent, &Stop::new()))
     }
@@ -156,6 +172,22 @@ impl Crews for Policy {
 
     fn snapshot(&self, _: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         self.0.crews().reviews().snapshot(tool, needs)
+    }
+
+    fn begins_write(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
+        self.0.crews().reviews().begins(writer(by), tool, before, now())
+    }
+
+    fn writes_now(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
+        self.0.crews().reviews().stands_now(writer(by), tool, before, now())
+    }
+
+    fn cut_off(&mut self, by: Wrote<'_>) {
+        self.unanswered(self.0.crews().reviews().cut_off(writer(by)));
+    }
+
+    fn failed(&mut self, by: Wrote<'_>) {
+        self.unanswered(self.0.crews().reviews().failed(writer(by)));
     }
 
     fn outside_of(&self, _: &App, crew: &str, task: &str) -> Vec<String> {
@@ -183,6 +215,10 @@ impl Crews for Policy {
             Read::Knowledge(reach) => return reviews.launder(crew, task, reach),
         }
         Ok(String::new())
+    }
+
+    fn goes_on(&mut self, conversation: &str) -> Result<(), String> {
+        self.0.crews().gone_on_in(conversation)
     }
 
     fn wrote(

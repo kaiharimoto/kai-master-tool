@@ -72,19 +72,20 @@ fn marked(kit: &Kit, shown: bool, fill: skia_safe::Color, edge: Option<skia_safe
     let mut mark = Node::space();
     if shown {
         let density = kit.density;
-        mark = mark.with(Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: neue_kit::layout::Rect| {
-            let path = focus_path((at.x as f32, at.y as f32), density);
-            let mut paint = Paint::default();
-            paint.set_anti_alias(true);
-            paint.set_color(fill);
-            canvas.draw_path(&path, &paint);
-            if let Some(edge) = edge {
-                paint.set_color(edge);
-                paint.set_style(skia_safe::PaintStyle::Stroke);
-                paint.set_stroke_width(density);
+        mark =
+            mark.with(Modifier::Draw(Painter::still(Rc::new(move |canvas: &Canvas, at: neue_kit::layout::Rect| {
+                let path = focus_path((at.x as f32, at.y as f32), density);
+                let mut paint = Paint::default();
+                paint.set_anti_alias(true);
+                paint.set_color(fill);
                 canvas.draw_path(&path, &paint);
-            }
-        }))));
+                if let Some(edge) = edge {
+                    paint.set_color(edge);
+                    paint.set_style(skia_safe::PaintStyle::Stroke);
+                    paint.set_stroke_width(density);
+                    canvas.draw_path(&path, &paint);
+                }
+            }))));
     }
     mark.with(Modifier::Width(kit.px(triangle_cursor::FOCUS_W)))
         .with(Modifier::Height(kit.px(triangle_cursor::FOCUS_H)))

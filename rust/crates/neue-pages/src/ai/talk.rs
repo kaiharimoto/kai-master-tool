@@ -18,9 +18,10 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
-use super::crews::block::Block;
+use super::crews::block::{Block, REPORTS_WAIT};
 use super::directory::file;
 use super::face;
+use super::proposed::No;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
@@ -37,11 +38,15 @@ pub(super) const THOUGHT: &str = "ai:thought:";
 pub(super) const OPENS: &str = "ai:opens:";
 pub(super) const YES: &str = "ai:yes";
 pub(super) const NO: &str = "ai:no";
+/// Why a question takes no answer yet.
+const JUST_CAME: &str = "This question has just come up: read it first";
 /// What an answer to choose begins with, then its place.
 pub(super) const OPTION: &str = "ai:option:";
 pub(super) const OWN: &str = "ai:own";
 pub(super) const ANSWER: &str = "ai:answer";
 pub(super) const FIX: &str = "ai:fix";
+/// The question the app ended on asked again, or the answer it ended in gone on with.
+pub(super) const ASK_AGAIN: &str = "ai:ask-again";
 /// What something to ask first begins with, then its place.
 pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
@@ -72,7 +77,7 @@ const FOLDED: usize = 2;
 enum Item<'a> {
     Row(usize, &'a Entry),
     /// What is said under a question the app ended before it was answered.
-    Unanswered(&'static str),
+    Unanswered(&'static str, bool),
     Thinking,
     Plan,
     /// The agents it started.
@@ -269,15 +274,20 @@ impl Talk<'_> {
 
     /// `unanswered(ai)`: what is said under a question the app ended before it was answered (LATER 36): never while Ai works, with a card
     /// of its own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
-    fn unanswered(&self) -> Option<&'static str> {
+    ///
+    /// Beside it stands the press that has the answer after all, where the panel's connection is the one it was asked on: on another, what is
+    /// said begins another conversation, and the words say what to do.
+    fn unanswered(&self) -> Option<(&'static str, bool)> {
         let ai = self.ai;
         let session = ai.session()?;
         if ai.running() || ai.asks.is_some() || ai.problem.is_some() || !ai.queue.is_empty() {
             return None;
         }
         let words = unanswered::words(&session.turns, &session.mode, ai.opened_at)?;
-        let carried = self.crew().is_some_and(|crew| crew.carries_on());
-        (!carried && !self.elsewhere(session)).then_some(words)
+        let crew = self.crew();
+        let carried = crew.as_ref().is_some_and(Block::carries_on);
+        let words = if crew.is_some_and(|crew| crew.reports_wait()) { REPORTS_WAIT } else { words };
+        (!carried && !self.elsewhere(session)).then(|| (words, ai.is_on_its_own(self.app)))
     }
 
     /// Whether another device wrote `session` last, and may still be at work on the answer. The disk is asked once, and again as a sync
@@ -298,7 +308,7 @@ impl Talk<'_> {
     fn items(&self) -> Vec<Item<'_>> {
         let (ai, live) = (self.ai, &self.ai.live);
         let mut out: Vec<Item<'_>> = ai.rows().iter().enumerate().map(|(i, row)| Item::Row(i, row)).collect();
-        out.extend(self.unanswered().map(Item::Unanswered));
+        out.extend(self.unanswered().map(|(words, can)| Item::Unanswered(words, can)));
         if !kotlin::is_blank(&live.reasoning) {
             out.push(Item::Thinking);
         }
@@ -355,7 +365,7 @@ impl Talk<'_> {
             Entry::Line { summary, is_error } => (2, summary, is_error).hash(&mut key),
             Entry::Thought(text) => (3, text, self.unfolded(text, false), self.hides()).hash(&mut key),
             Entry::Proposed(p) => {
-                let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id));
+                let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id), self.ai.beside.get(&p.id));
                 (4, &p.id, &p.state, &p.title, said).hash(&mut key);
             }
             Entry::Request(offer) => (6, &offer.id, self.became(offer)).hash(&mut key),
@@ -378,7 +388,18 @@ impl Talk<'_> {
         let (kit, ai) = (self.kit(), self.ai);
         match *item {
             Item::Row(i, row) => self.row(i, row),
-            Item::Unanswered(words) => kit.words(words, true, false),
+            Item::Unanswered(words, can) => {
+                let (press, how) = match words {
+                    unanswered::NONE => ("Ask again", "Send it again to ask."),
+                    REPORTS_WAIT => ("Go on", "Say \u{201c}go on\u{201d} and Ai reads them."),
+                    _ => ("Go on", "Say \u{201c}go on\u{201d} to have the rest."),
+                };
+                if !can {
+                    return kit.words(&format!("{words} {how}"), true, false);
+                }
+                let press = self.action(press, ASK_AGAIN.into(), ActionStyle::default());
+                self.apart(self.unit(2), vec![kit.words(words, true, false), press.outside(vec![kit.flush_start()])])
+            }
             Item::Thinking => self.thought(&ai.live.reasoning, "live", true),
             Item::Plan => self.plan(),
             Item::Crew => self.crew().map_or_else(Node::space, |crew| crew.draw()),
@@ -590,13 +611,16 @@ impl Talk<'_> {
     /// `QuestionCard` and what is asked first; `numbered` where the digit keys choose the first answers.
     pub(super) fn asks(&self, ask: &Ask, numbered: bool) -> Node {
         let kit = self.kit();
+        // One that took another's place by itself is read before it is answered (B1387).
+        let settles = ask.settles.is_some();
         match &ask.what {
             Asked::Confirm { title, detail, .. } => {
-                let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-                let actions = vec![
-                    self.action("Don't", NO.into(), ActionStyle::default()).outside(vec![kit.flush_start()]),
-                    self.action("Do it", YES.into(), primary),
-                ];
+                let action = |words: &str, name: &str, primary: bool| {
+                    let style = ActionStyle { primary, disabled: settles, ..ActionStyle::default() };
+                    kit.action(words, style).pressing(Press::new(name).unless(settles, Some(JUST_CAME)))
+                };
+                let actions =
+                    vec![action("Don't", NO, false).outside(vec![kit.flush_start()]), action("Do it", YES, true)];
                 let parts = vec![
                     kit.words(title, true, false),
                     kit.words(detail, false, false),
@@ -623,7 +647,7 @@ impl Talk<'_> {
                     let does = if *multiple { "Choose" } else { "Answer" };
                     let digit = (numbered && k < DIGITS).then(|| (k + 1).to_string());
                     let does = digit.as_ref().map_or_else(|| does.to_string(), |n| format!("{does} \u{b7} {n}"));
-                    let press = Press::new(format!("{OPTION}{k}")).caption(does);
+                    let press = Press::new(format!("{OPTION}{k}")).caption(does).unless(settles, Some(JUST_CAME));
                     kit.tag(option, chosen, digit.as_deref()).pressing(press)
                 });
                 let gap = kit.px(6.0);
@@ -634,8 +658,10 @@ impl Talk<'_> {
                 let typed = !kotlin::is_blank(ask.own.text());
                 if *multiple || typed {
                     let off = ask.picked.is_empty() && !typed;
+                    let why = if off { "Choose or type an answer" } else { JUST_CAME };
+                    let off = off || settles;
                     let style = ActionStyle { primary: true, disabled: off, ..ActionStyle::default() };
-                    let press = Press::new(ANSWER).unless(off, Some("Choose or type an answer"));
+                    let press = Press::new(ANSWER).unless(off, Some(why));
                     line.push(kit.action("Answer", style).pressing(press));
                 }
                 parts.push(Node::row(kit.px(8.0), Bias::CENTER, line));
@@ -660,6 +686,24 @@ impl Talk<'_> {
         if !p.evidence.is_empty() {
             parts.push(kit.words(&format!("From: {}", p.evidence.join(" \u{b7} ")), false, true));
         }
+        if let Some((noes, unlike)) = self.ai.beside.get(&p.id) {
+            let when = if *unlike == No::Since { "You said no" } else { "You said no before" };
+            parts.push(kit.label(when, false));
+            parts.extend(noes.iter().map(|words| kit.words(words, false, false)));
+            if let No::Others(unlike) = unlike {
+                parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
+                parts.push(kit.words(unlike, false, false));
+            } else if *unlike == No::Since {
+                parts.push(kit.words("That is this very change: the deck was left as it was.", false, false));
+            } else if p.state == OPEN {
+                // What is known, and no answer put in their mouth.
+                let said = format!(
+                    "You said no to this very change. {} proposes it in answer to your last message. Apply takes your no back.",
+                    self.app.assistant()
+                );
+                parts.push(kit.words(&said, false, false));
+            }
+        }
         match p.state.as_str() {
             APPLIED => {
                 let said =
@@ -671,7 +715,14 @@ impl Talk<'_> {
             _ => {
                 // Why an Apply did not go through: another deck's unsaved changes, or a deck no longer kept.
                 let why = self.ai.applied.get(&p.id).map(|why| kit.words(why, true, false));
-                let row = self.decides(("Apply", format!("{APPLY}{i}")), format!("{DECLINE}{i}"));
+                let said_no = self.ai.beside.get(&p.id).is_some_and(|(_, no)| *no == No::Since);
+                let row = if said_no {
+                    // Their no is said already. A newer word of theirs goes before it.
+                    let apply = kit.action("Apply all the same", ActionStyle::default());
+                    apply.pressing(Press::new(format!("{APPLY}{i}")))
+                } else {
+                    self.decides(("Apply", format!("{APPLY}{i}")), format!("{DECLINE}{i}"))
+                };
                 parts.push(Node::column(kit.px(6.0), Bias::START, why.into_iter().chain([row]).collect()));
             }
         }

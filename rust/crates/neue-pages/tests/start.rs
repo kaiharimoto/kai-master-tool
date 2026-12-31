@@ -76,7 +76,7 @@ fn listed(window: &Window) -> Vec<String> {
 }
 
 const ALL: [&str; 11] = [
-    "Paper or ink",
+    "Light or dark",
     "What you play",
     "Your decks",
     "Every device",
@@ -96,9 +96,14 @@ fn someone_new_hears_of_everything_in_order_and_marks_each() {
     assert!(start::open(&window.hands.app));
     assert_eq!(listed(&window), ALL);
     window.is_set(&[("l", WELCOME), ("lq", "Setting up"), ("lq", "1 of 11"), ("T", "Welcome."), ("t", "Later")]);
-    window.is_set(&[("l", "01"), ("tm", "Paper or ink"), ("lq", "02"), ("tq", "What you play")]);
+    window.is_set(&[("l", "01"), ("tm", "Light or dark"), ("lq", "02"), ("tq", "What you play")]);
     assert!(!window.has("start:back") && !window.has("start:skip") && window.has("start:next"));
     assert_eq!(seen(&window), "", "it is seen once it is over, and no sooner");
+    // What the app asks the network for by itself is said before anything else is.
+    assert!(window.mentions("YGOPRODeck can tell which cards you looked at"));
+    window.click("start:privacy");
+    assert!(matches!(&window.asked()[..], [Ask::Browse(url)] if url.ends_with("/privacy.html")));
+    assert!(start::open(&window.hands.app), "and the setup stays as it was");
     // Each in turn, and what it is called over it.
     let titles = [
         "What do you play?",
@@ -237,10 +242,10 @@ fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
         s.record.chosen = true;
     });
     offered(&mut window, true);
-    assert_eq!(listed(&window), ["Paper or ink", "Your decks", "Keys and voice", "The Lounge", "Seminars"]);
+    assert_eq!(listed(&window), ["Light or dark", "Your decks", "Keys and voice", "The Lounge", "Seminars"]);
     window.click("start:next");
     window.click("start:back");
-    window.is_set(&[("lq", "1 of 5"), ("tm", "Paper or ink")]);
+    window.is_set(&[("lq", "1 of 5"), ("tm", "Light or dark")]);
     window.click("start:later");
     window.hands.app.update_settings(|s| {
         s.genesys = false;
@@ -250,7 +255,7 @@ fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
         s.world.python = true;
     });
     offered(&mut window, true);
-    let said = ["Paper or ink", "Your decks", "Bram", "Keys and voice", "The Lounge", "Seminars"];
+    let said = ["Light or dark", "Your decks", "Bram", "Keys and voice", "The Lounge", "Seminars"];
     assert_eq!(listed(&window), said, "a day chosen is a list chosen");
 }
 
@@ -304,13 +309,13 @@ fn a_look_and_a_foil_are_chosen_there_and_then() {
     window.hands.app.update_settings(|s| s.foil = "holo".into());
     window.hands.app.take_unsaved();
     offered(&mut window, false);
-    window.is_set(&[("tm", "Paper"), ("tq", "Ink"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
+    window.is_set(&[("tm", "Light"), ("tq", "Dark"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
     window.click("start:theme:0");
     window.click("start:foil:0");
     assert!(!window.hands.app.unsaved(), "the ones in force change nothing");
     window.click("start:theme:1");
     assert_eq!(window.hands.app.settings().theme, NeueTheme::Ink);
-    window.is_set(&[("tm", "Ink"), ("tq", "Paper")]);
+    window.is_set(&[("tm", "Dark"), ("tq", "Light")]);
     window.click("start:foil:2");
     assert_eq!(window.hands.app.settings().foil, "off");
     window.click("start:foil:1");
@@ -554,9 +559,15 @@ fn ai_is_set_up_from_its_step_and_the_next_waits_under_it() {
 #[test]
 fn the_lounges_passcode_is_kept_from_its_step_and_no_other_way() {
     let mut window = desk();
+    window.hands.app.update_settings(|s| s.lounge.nick = String::new());
     start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Seminar], 0);
     window.settled();
-    window.is_set(&[("T", "Duel friends from their browsers"), ("l", "Passcode")]);
+    window.is_set(&[("T", "Duel friends from their browsers"), ("l", "Your name"), ("l", "Passcode")]);
+    // The name is kept as it is left, with no passcode yet; nobody has one they did not say.
+    window.click("start:lounge:nick");
+    window.typed(" Row'an! ");
+    window.click(PASS);
+    assert_eq!(window.hands.app.settings().lounge.nick, "Rowan");
     assert!(window.mentions("sit down at your tables") && window.mentions("At least eight characters"));
     let kept = |window: &Window| window.hands.app.held::<Center>().is_some_and(|center| center.has_passcode);
     window.click(KEEPS);
@@ -709,7 +720,8 @@ fn what_is_typed_in_the_setup_is_seen_over_the_keyboard() {
     for ((form, size, keyboard), letters) in looks.into_iter().flat_map(|look| [(look, 1.0), (look, 1.3)]) {
         for name in ["settings:sync:url", "settings:sync:user", "settings:sync:word", "settings:sync:name"] {
             let mut window = sized(form, size, 1.0);
-            start::show(&mut window.hands.app, vec![StartStep::Sync, StartStep::Play], 0);
+            // Sync is never the first thing somebody new is asked, where the welcome stands over the step.
+            start::show(&mut window.hands.app, vec![StartStep::Look, StartStep::Sync, StartStep::Play], 1);
             window.settled();
             window.hands.brings(form, size, letters, "settings:sync:place:2");
             window.tap("settings:sync:place:2");
@@ -728,6 +740,24 @@ fn what_is_typed_in_the_setup_is_seen_over_the_keyboard() {
             }
         }
     }
+}
+
+/// A finger that comes down on Sync's row of servers, which a phone has no room for, draws the row along or the page up, by the way it goes.
+#[test]
+fn a_finger_on_the_row_of_servers_moves_the_row_across_and_the_page_down() {
+    let mut window = sized(PHONE, (360, 640), 1.0);
+    start::show(&mut window.hands.app, vec![StartStep::Look, StartStep::Sync, StartStep::Play], 1);
+    window.settled();
+    window.tap("settings:sync:place:2");
+    window.settled();
+    let row = "scroll:dialog:across:sync:servers";
+    let stands = window.hands.page.press_at("settings:sync:preset:1").expect("a server");
+    let (x, y) = (f32::midpoint(stands[0], stands[2]), f32::midpoint(stands[1], stands[3]));
+    window.hands.drag((x, y), (x - 80.0, y), 20);
+    let moved = |window: &Window, name: &str| window.hands.app.scrolls.get(name).copied().unwrap_or_default();
+    assert!(moved(&window, row) > 0.0 && moved(&window, BODY) == 0.0, "{:?}", window.hands.app.scrolls);
+    window.hands.drag((x, y), (x, y - 120.0), 20);
+    assert!(moved(&window, BODY) > 40.0, "{:?}", window.hands.app.scrolls);
 }
 
 #[test]
@@ -805,4 +835,20 @@ fn someone_updating_to_the_pictures_hears_of_them_once_and_not_when_they_are_tur
     window.hands.app.update_settings(|s| (s.start.seen, s.hd_art) = ("0.4.0".into(), false));
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app));
+}
+
+/// What a finger does to a card is said over the Builder, and not over the setup before it, where it hid the choices.
+#[test]
+fn the_gestures_wait_until_the_setup_is_over() {
+    let mut window = sized(PHONE, (1080, 2400), 2.625);
+    window.hands.app.update_settings(|s| s.touch_intro_seen = false);
+    window.hands.app.notes = neue_pages::shell::Notes::default();
+    offered(&mut window, true);
+    assert!(!window.hands.app.introduce() && window.hands.app.notes.said().is_none(), "said over the setup");
+    window.click("start:later");
+    assert!(!start::open(&window.hands.app));
+    window.hands.app.notes = neue_pages::shell::Notes::default();
+    assert!(window.hands.app.introduce(), "said over the cards");
+    let said = window.hands.app.notes.said().map(|note| note.words().to_string());
+    assert_eq!(said.as_deref(), Some(neue_core::input::desk_words::TOUCH_INTRO));
 }

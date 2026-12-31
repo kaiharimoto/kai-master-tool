@@ -438,6 +438,7 @@ impl OptimizeTable {
             from_print: None,
             to_print: None,
             version: VERSION,
+            beside: None,
         };
         match evidence::judge(&proposals::claims(&p), &self.sources, "", self.now, &[], &|_| false) {
             Verdict::Refused(why) => {

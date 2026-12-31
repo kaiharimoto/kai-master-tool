@@ -16,15 +16,18 @@
 
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
+use neue_core::duel::matches::series::night_rest;
 use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_core::ydk::file_names;
 use neue_pages::ai::AiState;
+use neue_pages::ai::apart;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::Exams;
 use neue_pages::ai::hearing;
 use neue_pages::ai::ladder::Ladders;
+use neue_pages::ai::nights;
 use neue_pages::ai::playbook_series::PlaybookSeries;
 use neue_pages::ai::seminar;
 use neue_pages::effects::goldfish::GoldfishRuns;
@@ -130,7 +133,7 @@ pub(crate) const SYNC: &str = "a sync";
 /// Kotlin's list (`restartBlockers`), in its order and its words: `tests/waits.rs` holds it to that list. Something new that a
 /// restart would cut short is a line in both.
 const WORK: [Work; 33] = [
-    ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
+    ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running) || apart::answers(app)),
     (SWARM, |app| !crews::at_work(app).is_empty()),
     (UNITS, |app| crews::units_at_work(app).is_some()),
     ("a course study", |app| {
@@ -174,6 +177,18 @@ fn studies(app: &App) -> Option<&study::Studies> {
     app.held::<study::Studies>()
 }
 
+/// What of it a night's games are played beside ([`neue_pages::ai::nights`]): none of it needs the processor for long, and none
+/// changes what Ai knows of a deck. A Lounge left open would keep them from ever being played.
+const BESIDE: [&str; 7] = [
+    "the Lounge is open",
+    "a duel over the network",
+    "a backup",
+    "a sync",
+    "your site being updated",
+    "an update downloading",
+    UNSAVED,
+];
+
 /// The names of all it can wait for, in order.
 pub fn waits_for() -> impl Iterator<Item = &'static str> {
     WORK.iter().map(|(name, _)| *name)
@@ -203,6 +218,14 @@ pub(crate) fn stamps(ms: i64, ahead: i64) -> (String, String) {
 }
 
 impl Host {
+    /// A minute gone by, for what is done while nobody is there: the nights of the person's decks.
+    pub fn quiet(&mut self) {
+        let now = self.now();
+        let idle = !self.dialog && self.app.ambient.since(now) >= night_rest::IDLE_MS;
+        let busy = blockers(&self.app).iter().any(|name| !BESIDE.contains(&name.as_str()));
+        nights::minute(&mut self.app, idle, busy, now);
+    }
+
     /// A minute gone by with `read` the memory now: what the guard makes of it. Whether the app is to end and start again
     /// now; everything it would have kept is kept already.
     pub fn guard(&mut self, guard: &mut Guard, read: &Memory) -> bool {

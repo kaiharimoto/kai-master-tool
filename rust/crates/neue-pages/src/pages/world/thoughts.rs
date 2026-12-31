@@ -144,7 +144,11 @@ impl View<'_> {
         let (kit, talk) = (self.kit, &self.worlds.talk);
         let pad = self.px(16.0);
         if !self.ai() {
-            let words = kit.words("Ai is off. Turn it on in Settings to watch it think here.", false, true);
+            let words = kit.words(
+                "Ai is off. Turn it on in Settings \u{203a} Assistant \u{203a} Connections to watch it think here.",
+                false,
+                true,
+            );
             return Node::stack((Bias::START, Bias::START), vec![words]).with(Modifier::Padding(pad, pad, pad, pad));
         }
         let (session, filter) = (talk.here(), self.page.stream.filter);

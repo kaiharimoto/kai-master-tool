@@ -90,6 +90,8 @@ fn off_nothing_of_it_is_left_and_what_ran_is_stopped() {
     assert!(prefs(&w).enabled && w.has("ai:badge"));
     let key = if cfg!(target_os = "macos") { "\u{2318}I" } else { "Ctrl I" };
     assert!(w.mentions(&format!("Ai is on: in the bar, on {key}, beside every page.")), "{:?}", w.said());
+    // That it ends what Ai is doing is said where it is turned off (LATER 63).
+    assert!(w.mentions("Off stops it and hides every trace of it; what it remembers is kept."), "{:?}", w.said());
 }
 
 #[test]

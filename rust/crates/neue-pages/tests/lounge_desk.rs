@@ -27,7 +27,7 @@ use neue_pages::lounge::center::{self, Center, PASSCODE, TUNNEL};
 use neue_pages::lounge::client::Client;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::net::{OTHERS, THEIRS_TO_KEEP};
-use neue_pages::shell::PageId;
+use neue_pages::shell::{Note, PageId};
 use neue_store::secrets::Secrets;
 
 /// The duel page, with a way to a door and a passcode kept.
@@ -473,6 +473,8 @@ fn a_passcode_that_cannot_be_kept_is_not_called_saved() {
             t.window.settled();
         }
         assert!(kept || t.window.mentions(why));
+        let stands = t.window.hands.app.notes.said().filter(|note| note.words().starts_with(why)).map(Note::lasts);
+        assert!(kept || stands == Some(10_000), "{stands:?}");
         assert_eq!(t.window.mentions("Saved."), kept, "{:?}", t.window.said());
     };
     // A file stands where the keys' folder goes.
@@ -1014,4 +1016,66 @@ fn an_evening_from_table_to_table_shows_no_card_that_was_not_shown() {
     assert_eq!((t.duel().in_room(), t.bottom()), (false, 0));
     assert!(t.entries() >= own.min(1), "one's own duel stands");
     tries(&mut t, "back across from Ai", 13);
+}
+
+/// Whoever was at the tables is listed in the settings, and let go of by two presses; Keep keeps them.
+#[test]
+fn a_guest_is_let_go_of_from_the_settings() {
+    let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
+    let door = Door::default();
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(door.clone()), secrets);
+    t.window.hands.app.with(|center: &mut Center, app| center.open(app));
+    let friends: Vec<Friend> = (0..10).map(|n| Friend::at(&door, n + 1, &format!("Friend {n}"))).collect();
+    friends[9].deck(&[1; 40]);
+    // Ten browsers at the door are not ten friends yet: the last one's name, and their deck, come after.
+    until(&mut t, "the last of them, with their deck", |t| {
+        let app = &t.window.hands.app;
+        let known = app.held::<Center>().and_then(|center| center.known(app).ok()).unwrap_or_default();
+        known.len() == 10 && known.iter().map(|friend| friend.decks).sum::<usize>() == 1
+    });
+    t.window.go(PageId::Settings);
+    t.window.click("settings:find");
+    t.window.hands.dispatch(Input::Typed("passcode"));
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    // The first eight, whoever came last first, and the rest by a press.
+    assert!(t.window.says("Friend 9") && t.window.mentions("one deck") && !t.window.says("Friend 1"));
+    t.window.click("settings:lounge:guests:all");
+    assert!(t.window.says("Friend 0"), "{:?}", t.window.said());
+    t.window.click("settings:lounge:guest:0");
+    assert!(t.window.mentions("Let go of Friend 9 and one deck here? It cannot be undone."));
+    t.window.click("settings:lounge:guests:no");
+    assert!(t.window.says("Friend 9") && !t.window.mentions("cannot be undone"));
+    t.window.click("settings:lounge:guest:0");
+    t.window.click("settings:lounge:guests:yes");
+    tick(&mut t);
+    assert!(!t.window.says("Friend 9") && t.window.says("Friend 8"), "{:?}", t.window.said());
+    assert!(friends[9].told().1 && !friends[8].told().1, "one is sent away and no other");
+}
+
+/// What the rooms' files are sealed with is of one opening of the Lounge, and is gone as it closes; what an app that crashed left is
+/// kept until nothing needs it.
+#[test]
+fn the_rooms_key_goes_with_the_lounge() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    secrets.put(PASSCODE, "made-up").unwrap();
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets.clone());
+    let opens = |t: &mut Table| {
+        t.window.hands.app.with(|center: &mut Center, app| center.open(app));
+        secrets.get(center::ROOMS).expect("one while it is open")
+    };
+    let closes = |t: &mut Table| t.window.hands.app.with(|center: &mut Center, app| center.close(app));
+    let first = opens(&mut t);
+    closes(&mut t);
+    assert_eq!(secrets.get(center::ROOMS), None);
+    let second = opens(&mut t);
+    assert!(first != second && first.len() == 64 && second.len() == 64);
+    closes(&mut t);
+    // Left by an app that crashed with nothing on: a new one alone is kept.
+    secrets.put(center::ROOMS, &first).unwrap();
+    let third = opens(&mut t);
+    assert!(!third.contains(&first) && third.len() == 64, "{}", third.len());
 }

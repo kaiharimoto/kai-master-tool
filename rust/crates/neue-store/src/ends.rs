@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
@@ -44,6 +44,21 @@ pub(super) fn cut(from: &Path, to: &Path) {
         let bytes = fs::read(from).expect("what is copied");
         fs::write(to, &bytes[..bytes.len() / 2]).expect("half of it");
         std::process::exit(ENDED);
+    }
+}
+
+thread_local! {
+    /// How many more files the disk gives their names, before it refuses every one: none where it refuses none.
+    static NAMED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+pub(super) fn may_be_named() -> std::io::Result<()> {
+    match NAMED.get() {
+        Some(0) => Err(std::io::Error::other("the disk said no")),
+        left => {
+            NAMED.set(left.map(|left| left - 1));
+            Ok(())
+        }
     }
 }
 
@@ -409,6 +424,119 @@ fn who_was_here_last_held_is_asked_again_and_never_taken_for_another() {
     assert_eq!(start::kept(&root), kept);
 }
 
+/// A disk that refuses a way back in its middle, and the undoing of it: it is asked for still at the next start and at the one after that,
+/// and only then left, said, so that the app opens again some time. What stood there is kept either way.
+#[test]
+fn a_way_back_stopped_in_the_middle_is_gone_on_with_twice_and_then_left() {
+    for mended in [1, 2, 3] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = &dir.path().join("data");
+        home(folder);
+        let files: Vec<String> = (0..5).map(|n| format!("ai/decks/f{n}.md")).collect();
+        for file in &files {
+            put(folder, file, b"kept");
+        }
+        let root = taken(folder);
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        for file in &files {
+            put(folder, file, format!("since, {file}").as_bytes());
+        }
+        start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+        for start in 1..=3 {
+            // One file has its name, and then none: neither the next nor the one before it, given back.
+            NAMED.set((start < mended || mended == 3).then_some(1));
+            let began = start::begin(&root, "2.0.0");
+            NAMED.set(None);
+            if start == mended && mended < 3 {
+                assert!(matches!(&began, Ok(Began::PutBack(_))), "start {start} of {mended}: {began:?}");
+                assert!(files.iter().all(|file| data(folder)[Path::new(file)] == b"kept"));
+                break;
+            }
+            if start < 3 {
+                assert!(matches!(&began, Err(Stops::Midway(_))), "start {start}: {began:?}");
+                assert_eq!(start::asked(&root).as_deref(), Some("backups/before-1.3.3"), "start {start}");
+            } else {
+                assert!(matches!(&began, Ok(Began::NotPutBack(Stops::Midway(_)))), "{began:?}");
+            }
+        }
+        assert!(!start::is_asked(&root) && matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+        let kept = everything(folder);
+        for file in &files {
+            let since = format!("since, {file}").into_bytes();
+            assert!(
+                kept.iter().any(|(path, bytes)| path.starts_with("backups") && *bytes == since),
+                "{mended}: {file}"
+            );
+        }
+        tidy(&kept, "after");
+    }
+}
+
+/// B1476: a way back cut off in the middle, by the app's end or by the disk, and then met by one more thing before it could go on. Nothing
+/// was changed by the second start, but not everything is as it was: it is asked for still, and said to be partly done.
+#[test]
+fn a_way_back_refused_after_it_was_cut_off_is_not_said_to_have_changed_nothing() {
+    for by_the_disk in [false, true] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = &dir.path().join("data");
+        home(folder);
+        let root = taken(folder);
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        for file in ["ai/decks/d1.md", "present/p1/show.json"] {
+            put(folder, file, b"since");
+        }
+        start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+        let since = || ["ai/decks/d1.md", "present/p1/show.json"].map(|file| data(folder)[Path::new(file)] == b"since");
+        let half = || since() == [false, true];
+        if by_the_disk {
+            NAMED.set(Some(1));
+            assert!(matches!(start::begin(&root, "2.0.0"), Err(Stops::Midway(_))));
+            NAMED.set(None);
+        } else {
+            let mut at = 1;
+            while !half() {
+                // From the beginning, for the next moment.
+                for file in ["ai/decks/d1.md", "present/p1/show.json"] {
+                    put(folder, file, b"since");
+                }
+                start::ask_back(&root, "backups/before-1.3.3").expect("asked again");
+                assert!(ended(folder, at), "never half done");
+                at += 1;
+            }
+        }
+        assert!(half(), "{by_the_disk}");
+        // What the person made since is gone from its place, and the copy cannot be read this once.
+        let sums = folder.join("backups/before-1.3.3/sums.txt");
+        let was = fs::read(&sums).expect("its sums");
+        fs::write(&sums, b"spoilt").expect("spoilt");
+        let began = start::begin(&root, "2.0.0");
+        assert!(matches!(&began, Err(Stops::Midway(why)) if why.contains("does not read")), "{began:?}");
+        assert!(start::is_asked(&root) && half());
+        fs::write(&sums, was).expect("whole again");
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+        assert!(since() == [false; 2] && !start::is_asked(&root));
+    }
+}
+
+/// A way back stopped before the first thing was changed says so, and is let go of: everything is as it was.
+#[test]
+fn a_way_back_refused_before_it_began_changed_nothing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    home(folder);
+    let root = taken(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    put(folder, "ai/decks/d1.md", b"since");
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    fs::write(folder.join("backups/before-1.3.3/sums.txt"), b"spoilt").expect("spoilt");
+    let was = data(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::NotPutBack(Stops::Damaged(_)))));
+    assert!(data(folder) == was && !start::is_asked(&root));
+}
+
 /// The kept copy of `folder` is what its sums say, and goes back over a library and a file that were spoilt since.
 fn goes_back(folder: &Path, at: &str) {
     let root = taken(folder);
@@ -557,4 +685,130 @@ fn only_what_is_wrong_with_the_file_is_damage() {
     let long = |path: &Path| fs::metadata(path).expect("there").len();
     let files = long(&folder.join("ai/decks/d1.md")) + long(&folder.join("present/p1/show.json"));
     assert_eq!(super::takes(super::Home { folder, library: &library }), 2 * long(&library) + files);
+}
+
+/// Two hundred files, eight of them at once, and one that is not there: it is the one named, and no more are begun for nothing.
+#[test]
+fn a_file_that_cannot_be_copied_stops_the_others_and_is_named() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (from, to) = (dir.path().join("data"), dir.path().join("copy"));
+    for n in 0..200_u32 {
+        put(&from, &format!("ai/{}/{n:03}.md", n % 7), &n.to_le_bytes().repeat(30_000));
+    }
+    let named = |n: u32| format!("ai/{}/{n:03}.md", n % 7);
+    let sources: Vec<_> = (0..200).map(|n| (from.join(named(n)), to.join(named(n)))).collect();
+    let watch = Watch::default();
+    super::all(&from, &sources, &watch).expect("every one copied");
+    assert_eq!((watch.far().done, watch.far().of), (200, 200));
+    assert_eq!(everything(&to), everything(&from));
+
+    fs::remove_dir_all(&to).expect("again");
+    fs::remove_file(from.join(named(60))).expect("gone");
+    let watch = Watch::default();
+    let why = super::all(&from, &sources, &watch).expect_err("one is gone");
+    let place = Path::new("ai/4/060.md").display().to_string();
+    assert!(matches!(&why, Stops::Io(said) if said.starts_with(&place)), "{why:?}");
+    assert!(watch.far().done < 150, "the rest was copied for nothing: {}", watch.far().done);
+}
+
+#[test]
+fn two_files_are_the_same_to_their_last_byte_or_not_at_all() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (one, other) = (dir.path().join("one"), dir.path().join("other"));
+    for long in [0, 1, 65_535, 65_536, 65_537, 200_000] {
+        let bytes = vec![7; long];
+        fs::write(&one, &bytes).expect("written");
+        fs::write(&other, &bytes).expect("written");
+        assert!(super::same(&one, &other).expect("read"), "{long} bytes");
+        for at in [0, long / 2, long.saturating_sub(1)] {
+            let mut off = bytes.clone();
+            let Some(byte) = off.get_mut(at) else { continue };
+            *byte = 8;
+            fs::write(&other, &off).expect("written");
+            assert!(!super::same(&one, &other).expect("read"), "{long} bytes, another at {at}");
+        }
+        fs::write(&other, [&bytes[..], &[7]].concat()).expect("written");
+        assert!(!super::same(&one, &other).expect("read"), "{long} bytes and one more");
+    }
+    fs::remove_file(&other).expect("gone");
+    assert!(super::same(&one, &other).is_err(), "one that is not there");
+}
+
+/// Two hundred short files and three long ones: a long one is never copied beside another file.
+#[test]
+fn a_long_file_is_copied_alone() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (from, to) = (dir.path().join("data"), dir.path().join("copy"));
+    let named = |n: usize| format!("world/w{}/{n:03}", n % 3);
+    for n in 0..203 {
+        let long = if n % 70 == 0 { usize::try_from(super::LONG).expect("small") } else { 5_000 };
+        put(&from, &named(n), &vec![7; long]);
+    }
+    let sources: Vec<_> = (0..203).map(|n| (from.join(named(n)), to.join(named(n)))).collect();
+    super::all(&from, &sources, &Watch::default()).expect("every one copied");
+    assert_eq!(everything(&to), everything(&from));
+    let written = |n: usize| fs::metadata(to.join(named(n))).and_then(|meta| meta.created());
+    let Ok(first_long) = written(0) else { return };
+    let last_short = (0..203).filter(|n| n % 70 != 0).map(|n| written(n).expect("a time")).max().expect("many");
+    assert!(last_short <= first_long, "the long ones come after all of the short ones");
+}
+
+/// The rest of a copy waited for while the app is open: its line is taken out and no other's.
+#[test]
+fn a_copy_waited_for_while_the_app_is_open_is_not_looked_at_again() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    home(folder);
+    let root = taken(folder);
+    let slow = Watch::on_a_slow_disk();
+    assert!(matches!(start::begin_watched(&root, "2.0.0", &slow), Ok(Began::Kept(_))));
+    super::relist(folder, "backups/before-1.3.2", Some(4)).expect("another");
+    let both = root.read(super::UNSETTLED).expect("both");
+    super::rest_settled(folder, "backups/before-1.3.1").expect_err("no such copy");
+    assert_eq!(root.read(super::UNSETTLED).expect("still"), both);
+    super::rest_settled(folder, "backups/before-1.3.3").expect("waited for");
+    assert_eq!(root.read(super::UNSETTLED).expect("the other"), b"backups/before-1.3.2\t4");
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    goes_back(folder, "waited for later");
+}
+
+/// A disk that never answers holds the first start no longer than it was given, or an update would take the app for one that does not open.
+#[test]
+fn a_disk_that_never_answers_is_not_waited_for() {
+    let (over, never) = std::sync::mpsc::channel::<()>();
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_millis(200);
+        super::asked_by(until, &Watch::default(), move || {
+            let _ = never.recv();
+        });
+        let _ = tell.send(Instant::now() >= until);
+    });
+    assert_eq!(told.recv_timeout(Duration::from_secs(30)), Ok(true), "it waits on, or it did not wait at all");
+    drop(over);
+}
+
+/// Several copies put on the list and taken from it at once: each line is there, or gone, whoever wrote last.
+#[test]
+fn the_list_of_copies_is_written_by_one_at_a_time() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = dir.path();
+    fs::create_dir_all(folder.join("backups")).expect("made");
+    let places: Vec<String> = (0..8).map(|n| format!("{}1.0.{n}", super::KEPT)).collect();
+    let all = |done: Option<usize>| {
+        let together = std::sync::Barrier::new(places.len());
+        std::thread::scope(|threads| {
+            for place in &places {
+                threads.spawn(|| {
+                    together.wait();
+                    super::relist(folder, place, done).expect("written");
+                });
+            }
+        });
+        super::unsettled(folder).len()
+    };
+    for _ in 0..5 {
+        assert_eq!(all(Some(3)), places.len());
+        assert_eq!(all(None), 0);
+    }
 }

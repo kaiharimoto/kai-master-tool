@@ -27,6 +27,7 @@ use crate::desk::{Input, Outcome};
 use crate::faces::Faces;
 use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
+use crate::pages::duel::online::waits_for;
 use crate::pages::duel::room::{SIGHTS, chose_who_hears, who_hears};
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Drawn, Field, Held, Note, Page, PageId, Room, Shell};
@@ -52,7 +53,7 @@ const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
 const SEAT_GONE: &str = "You were away longer than a seat is kept, which is three minutes. If it is still free, sit down again in the Lobby.";
 const FETCHING: &str = "Fetching the cards";
 /// Said when they did not come: the page goes on without them.
-const NO_CARDS: &str = "The cards did not come from kai's computer, so their names and pictures are missing. Open Lobby or Decks to ask again.";
+const NO_CARDS: &str = "The cards did not come from the host's computer, so their names and pictures are missing. Open Lobby or Decks to ask again.";
 /// The page's own row, in dp, and a phone's second.
 const ROW: f32 = 48.0;
 const SECOND: f32 = 40.0;
@@ -94,6 +95,8 @@ pub enum Asks {
     Me,
     /// The passcode given, as the body of `/api/enter`: answered with [`Answer::Entered`].
     Enter(String),
+    /// The token this browser is known by, for the door to keep in it too (`/api/keep`).
+    Remember(String),
     /// The cards (`/cards.json`): answered with [`Answer::Cards`].
     Cards,
     /// The socket opened, in place of any there is.
@@ -124,6 +127,8 @@ pub enum Asks {
 /// What came of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
+    /// Whether the host knows whoever this browser's cookie names; said before the status of who this is.
+    Known(bool),
     /// The status of who this is.
     Me(u16),
     /// The status of a passcode given, and what the door said.
@@ -234,6 +239,9 @@ pub struct Guest {
     pub screen: Screen,
     asks: Vec<Asks>,
     token: Option<String>,
+    /// The host knows them all the same, by the cookie its door set; and whether that was asked since the passcode was given.
+    known: bool,
+    asked_who: bool,
     /// The name last tried or kept.
     nick: String,
     code: String,
@@ -272,6 +280,8 @@ impl Held for Guest {
             screen: Screen::Lobby,
             asks: vec![Asks::Me],
             token: None,
+            known: false,
+            asked_who: false,
             nick: String::new(),
             code: String::new(),
             problem: None,
@@ -379,6 +389,16 @@ impl Guest {
         }
     }
 
+    /// Nobody was here in this browser, as far as its page knows: the host is asked, who may (B1474).
+    fn asks_who(&mut self) -> bool {
+        let asks = self.token.is_none() && !std::mem::replace(&mut self.asked_who, true);
+        if asks {
+            self.stage = Stage::Loading("Joining the Lounge");
+            self.asks.push(Asks::Me);
+        }
+        asks
+    }
+
     fn answered(&mut self, app: &mut App, answer: Answer) {
         if matches!(answer, Answer::Entered(..) | Answer::Me(_)) {
             self.entering = false;
@@ -393,16 +413,21 @@ impl Guest {
                     self.closed(app, 0);
                 }
             }
+            Answer::Known(known) => self.known = known,
             Answer::Me(204) => self.wants_cards(app),
+            // The passcode was right a moment ago: this browser did not keep that it was.
+            Answer::Me(401) if self.asked_who => self.no_passcode(lounge_auth::ASKED_AGAIN.into()),
             Answer::Me(401) => {
                 self.stage = Stage::Passcode;
                 self.writing = Some(secret(""));
             }
-            Answer::Me(_) if self.knocks.is_some() => self.gives_up("kai's computer did not answer"),
-            Answer::Me(_) => self.stage = Stage::Away("kai's computer did not answer".into()),
+            Answer::Me(_) if self.knocks.is_some() => self.gives_up("The host's computer did not answer"),
+            Answer::Me(_) => self.stage = Stage::Away("The host's computer did not answer".into()),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
-                self.wants_cards(app);
+                if !self.asks_who() {
+                    self.wants_cards(app);
+                }
             }
             Answer::Entered(403, words) if !is_a_page(&words) => {
                 // Dots nobody can read, which the next try was added to. Any other answer said no to nothing, and they stay.
@@ -415,7 +440,7 @@ impl Guest {
                 if (status == 0 || status >= 500 || kotlin::is_blank(&words) || is_a_page(&words))
                     && words != NO_PASSCODE =>
             {
-                self.no_passcode("kai's computer did not answer".into());
+                self.no_passcode("The host's computer did not answer".into());
             }
             Answer::Entered(_, words) => self.no_passcode(words),
             Answer::Cards(text) => {
@@ -471,7 +496,7 @@ impl Guest {
 
     /// Whoever has been here before comes back under their token, with no name to type.
     fn comes_in(&mut self) {
-        if self.token.is_some() {
+        if self.token.is_some() || self.known {
             self.stage = Stage::Loading("Joining the Lounge");
             self.connect();
         } else {
@@ -503,6 +528,7 @@ impl Guest {
             LoungeWire::Welcome(w) => {
                 self.token = Some(w.token.clone());
                 self.asks.push(Asks::Keep(TOKEN, self.token.clone()));
+                self.asks.push(Asks::Remember(w.token.clone()));
                 if !kotlin::is_blank(&self.nick) {
                     self.asks.push(Asks::Keep(NICK, Some(self.nick.clone())));
                 }
@@ -583,7 +609,7 @@ impl Guest {
             self.asks.push(Asks::Wait(pause));
         } else {
             self.tries = None;
-            self.gives_up("The connection to kai's computer closed");
+            self.gives_up("The connection to the host's computer closed");
             app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
         }
     }
@@ -676,7 +702,7 @@ impl Guest {
     fn asked(&self, kit: &Kit, short: bool) -> Node {
         let code = self.stage == Stage::Passcode;
         let (title, words) = if code {
-            ("The Lounge", "kai's duel tables. Type the passcode kai gave you.")
+            ("The Lounge", "A friend's duel tables. Type the passcode they gave you.")
         } else {
             ("Your name here", "What the others see at the table. Letters, digits and spaces, up to twenty.")
         };
@@ -698,7 +724,7 @@ impl Guest {
             if code { (COME_IN, "Come in", "Type the passcode first") } else { (JOIN, "Join", "Type a name first") };
         // Kotlin's page says nothing until the answer is here, which through a tunnel can be seconds.
         let (words, off) = if self.entering {
-            ("Coming in\u{2026}", Some("kai's computer is asked"))
+            ("Coming in\u{2026}", Some("The host's computer is asked"))
         } else {
             (words, none.then_some(why))
         };
@@ -791,6 +817,11 @@ impl Guest {
             rows.push(row(SECOND, below));
         }
         (if second { ROW + SECOND } else { ROW }, rows)
+    }
+
+    /// Whether `screen` is the one on show: a field of another has none of the keys, or the table's would go to a line nobody sees.
+    fn shows(&self, screen: Screen) -> bool {
+        self.screen == screen
     }
 
     /// An input to the passcode's or the name's field. Whether it was its.
@@ -941,8 +972,10 @@ impl Page for GuestPage {
         // Of a seat only while one of theirs is kept: a phone that slept longer had none, nor had whoever watched.
         let now = app.held::<Duels>().map_or(0, Duels::now);
         let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
-        let words =
-            format!("Reconnecting to kai's computer\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
+        let words = format!(
+            "Reconnecting to the host's computer\u{2026}{}",
+            if kept { " your seat is kept for you." } else { "" }
+        );
         let (x, y) = (kit.px(16.0), kit.px(8.0));
         let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
@@ -965,6 +998,7 @@ impl Page for GuestPage {
             match guest.lobby.chose(app, client, name) {
                 Went::Elsewhere => return false,
                 Went::Done => {}
+                Went::Waits(at) => drop(waits_for(app, at)),
                 Went::Table => guest.screen = Screen::Table,
                 Went::Decks => guest.screen = Screen::Decks,
             }
@@ -980,7 +1014,9 @@ impl Page for GuestPage {
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let took = Self::with(app, |guest, app, client| {
-            guest.takes(&input) || guest.decks.finds(app, client, &input) || guest.lobby.takes(client, &input)
+            guest.takes(&input)
+                || guest.shows(Screen::Decks) && guest.decks.finds(app, client, &input)
+                || guest.shows(Screen::Lobby) && guest.lobby.takes(client, &input)
         });
         if took {
             return Outcome::done();
@@ -1003,7 +1039,9 @@ impl Page for GuestPage {
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         let own = app.with(|guest: &mut Guest, _| {
-            parts::edits(&mut guest.writing, change) || guest.decks.edits(change) || guest.lobby.edits(change)
+            parts::edits(&mut guest.writing, change)
+                || guest.shows(Screen::Decks) && guest.decks.edits(change)
+                || guest.shows(Screen::Lobby) && guest.lobby.edits(change)
         });
         own || Self::at_table(app) && self.duel.edits(app, change)
     }
@@ -1012,7 +1050,9 @@ impl Page for GuestPage {
         let guest = app.held::<Guest>()?;
         let own = guest.writing.as_ref().map(|w| w.field.text());
         let table = || Self::at_table(app).then(|| self.duel.field(app)).flatten();
-        own.or_else(|| guest.decks.field_says()).or_else(|| guest.lobby.field_says()).or_else(table)
+        let decks = || guest.shows(Screen::Decks).then(|| guest.decks.field_says()).flatten();
+        let lobby = || guest.shows(Screen::Lobby).then(|| guest.lobby.field_says()).flatten();
+        own.or_else(decks).or_else(lobby).or_else(table)
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {

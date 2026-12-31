@@ -730,6 +730,196 @@ fn a_press_answers_what_was_drawn_and_one_at_a_time() {
     assert!(held(&pocket.sent).is_empty(), "nothing goes while a message is on its way");
 }
 
+/// The tray on the phone: one question at a time, whole, and both answers signed over what it shows, the person's words with them.
+#[test]
+fn a_question_of_the_tray_is_answered_from_the_phone() {
+    let ask = |id: &str, claim: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","change":"Read by the desk: in 3","earlier":["Two come in — you said no"],
+            "question":{{"id":"{id}","at":1,"claim":"{claim}","why":"It lost twice.","changes":"Three come in.",
+            "for":[{{"text":"Lost 3 of 3","from":"duel_records"}}],"against":[{{"text":"One seminar says otherwise","outside":true}}]}}}}"#
+        )
+    };
+    let long = r#"{"deck":"d1","deckName":"Lanterns","title":"A long one","tooLong":true}"#;
+    let feed =
+        format!(r#"{{"asks":[{},{},{long}]}}"#, ask("q-1", "The Harbour comes in"), ask("q-2", "The Moth goes out"));
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    for words in [
+        "Your yes or no",
+        "Lanterns \u{b7} 3 left",
+        "The Harbour comes in",
+        "It lost twice.",
+        "Lost 3 of 3",
+        "One seminar says otherwise",
+        "read outside the app",
+        "Three come in.",
+        "Read by the desk: in 3",
+        "Two come in \u{2014} you said no",
+    ] {
+        assert!(says(&window, words), "{words}");
+    }
+    assert!(!says(&window, "The Moth goes out"));
+    let feed = held(&pocket.live).feed.clone().expect("a feed");
+    let print = |at: usize| neue_core::ai::questions::telling::print_ask(&feed.asks[at]).expect("whole");
+    window.click("desk:why");
+    window.typed("Only going second");
+    let (said, asked) = sent(&mut window, &pocket, &format!("desk:ask-no:{}", print(0)));
+    let wanted = format!(
+        r#"{{"type":"decide","deck":"d1","id":"q-1","yes":false,"why":"Only going second","print":"{}"}}"#,
+        print(0)
+    );
+    assert_eq!((said, asked.as_str()), (wanted, "The Harbour comes in\nThree come in.\nRead by the desk: in 3"));
+    // Its words went with it, and the next one comes when it is asked for: a second press in its place answers nothing.
+    assert!(
+        says(&window, "You said no.") && !says(&window, "Only going second") && !says(&window, "The Moth goes out")
+    );
+    let stands = window.at(&format!("desk:ask-no:{}", print(0)));
+    window.click_at(stands, neue_pages::desk::Button::Primary);
+    settled(&mut window);
+    assert!(held(&pocket.sent).is_empty() && says(&window, "The Harbour comes in"));
+    // The desk took it, and an older one came meanwhile.
+    let mut after = feed.clone();
+    after.asks.remove(0);
+    held(&pocket.live).feed = Some(after);
+    settled(&mut window);
+    window.click("desk:ask-next");
+    assert!(says(&window, "The Moth goes out") && !there(&window, &format!("desk:ask-yes:{}", print(0))));
+    let (said, _) = sent(&mut window, &pocket, &format!("desk:ask-yes:{}", print(1)));
+    assert!(said.contains(r#""yes":true"#) && !said.contains("why"), "{said}");
+    let mut after = feed.clone();
+    after.asks.drain(..2);
+    held(&pocket.live).feed = Some(after);
+    settled(&mut window);
+    // One that is not shown whole has nothing to press.
+    window.click("desk:ask-next");
+    assert!(says(&window, "A long one") && says(&window, "Too long for the phone"));
+    assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
+}
+
+/// The phone says how many wait at the desk, and not how many it was sent.
+#[test]
+fn what_did_not_come_to_the_phone_is_counted() {
+    let one = r#"{"deck":"d1","deckName":"Lanterns","question":{"id":"q-1","at":1,"claim":"It comes in","why":"w"}}"#;
+    let (mut window, pocket) = with_feed(&format!(r#"{{"asks":[{one}],"asksMore":71}}"#));
+    opened(&mut window, &pocket);
+    assert!(says(&window, "72 left"), "{:?}", window.said());
+}
+
+/// A list says before any of its things how many something speaks against, and those stand first. Where it comes from stands under its title.
+#[test]
+fn a_list_begins_with_what_is_spoken_against() {
+    let part = |id: &str, against: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","title":"Thing {id}","change":"c","question":{{"id":"{id}","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["web_fetch https://lamps.example.com/{id}"],"against":[{against}]}}}}"#
+        )
+    };
+    let no = r#"{"text":"It cannot be followed.","from":"the app"}"#;
+    let parts = [part("q-1", ""), part("q-2", ""), part("q-3", no), part("q-4", "")].join(",");
+    let feed = format!(
+        r#"{{"asks":[{{"deck":"d1","deckName":"Lanterns","title":"Four things are right","change":"All of it stays.","parts":[{parts}]}}]}}"#
+    );
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    let said = window.said();
+    let at = |words: &str| said.iter().position(|s| s.contains(words)).unwrap_or_else(|| panic!("{words}: {said:?}"));
+    let from = at("Written after reading outside the app: \u{201c}https://lamps.example.com/q-1\u{201d}; ");
+    assert!(said[from].ends_with("/q-3\u{201d}; and 1 more, named at the end."), "{}", said[from]);
+    let order = [
+        at("Four things are right"),
+        from,
+        at("All of it stays."),
+        at("Something speaks against 1 of them. It stands first."),
+        at("Thing q-3"),
+        at("Against it, by the app"),
+        at("Thing q-1"),
+        at("Thing q-2"),
+        at("Thing q-4"),
+        at("All that was read: "),
+    ];
+    assert!(order.is_sorted(), "{order:?} {said:?}");
+    assert!(!said.iter().any(|s| s.contains("web_fetch")), "{said:?}");
+}
+
+/// What one swarm wrote is one question on the phone too, with each thing to read, and one letter for the list; or one by one.
+#[test]
+fn a_list_is_answered_at_once_from_the_phone() {
+    let part = |id: &str, title: &str, change: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","title":"{title}","change":"{change}","question":{{"id":"{id}","at":1,"claim":"It is right","why":"w","changes":"It stays.","outside":["a page"],"against":[{{"text":"{change} It cannot be followed.","from":"the app"}}]}}}}"#
+        )
+    };
+    let (one, two) = (part("q-1", "The start", "It opens the turn."), part("q-2", "The end", "It ends the turn."));
+    let feed = format!(
+        r#"{{"asks":[{{"deck":"d1","deckName":"Lanterns","title":"Two things are right","change":"All of it stays.","parts":[{one},{two}]}}]}}"#
+    );
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    assert!(says(&window, "Two things are right") && says(&window, "The start") && says(&window, "The end"));
+    let shown = |window: &Window, words: &str| window.said().iter().any(|said| said == words);
+    assert!(!shown(&window, "It opens the turn."));
+    assert!(
+        says(&window, "Against it, by the app: It ends the turn. It cannot be followed."),
+        "said though it is shut"
+    );
+    window.click("desk:ask-open:q-1");
+    assert!(shown(&window, "It opens the turn.") && !shown(&window, "It ends the turn."));
+    let yes = |window: &Window| {
+        let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+        all.into_iter().find(|name| name.starts_with("desk:ask-yes")).expect("to press")
+    };
+    let press = yes(&window);
+    let (said, asked) = sent(&mut window, &pocket, &press);
+    assert!(said.contains(r#""id":"@""#) && said.contains(r#""parts":["q-1/"#) && said.contains(r#","q-2/"#), "{said}");
+    assert!(asked.contains("The start") && asked.contains("The end"), "{asked}");
+    assert!(asked.contains("The end: Against it, by the app: It ends the turn. It cannot be followed."), "{asked}");
+    let (mut window, pocket) = with_feed(&feed);
+    opened(&mut window, &pocket);
+    window.click("desk:ask-singly");
+    assert!(says(&window, "2 left") && says(&window, "It opens the turn.") && !says(&window, "The end"));
+    let press = yes(&window);
+    let (said, _) = sent(&mut window, &pocket, &press);
+    assert!(said.contains(r#""id":"q-1""#) && !said.contains("parts"), "{said}");
+}
+
+/// What comes to the desk while a question is read on the phone does not take its place; one that is gone says so, and its words go with it.
+#[test]
+fn a_question_on_the_phone_stays_until_the_next_is_asked_for() {
+    let ask = |id: &str, claim: &str| {
+        format!(
+            r#"{{"deck":"d1","deckName":"Lanterns","question":{{"id":"{id}","at":1,"claim":"{claim}","why":"w"}}}}"#
+        )
+    };
+    let of = |asks: &[String]| remote_feed::decode(&format!(r#"{{"asks":[{}]}}"#, asks.join(","))).expect("a feed");
+    let (one, two) = (ask("q-1", "The Harbour comes in"), ask("q-2", "The Moth goes out"));
+    let (mut window, pocket) = with_feed(&format!(r#"{{"asks":[{one}]}}"#));
+    opened(&mut window, &pocket);
+    window.click("desk:why");
+    window.typed("Only the Harbour");
+    held(&pocket.live).feed = Some(of(&[two.clone(), one]));
+    settled(&mut window);
+    assert!(says(&window, "The Harbour comes in") && says(&window, "2 left") && !says(&window, "The Moth"));
+    held(&pocket.live).feed = Some(of(&[two]));
+    settled(&mut window);
+    assert!(says(&window, "needs no answer from you any more") && !says(&window, "The Moth"));
+    window.click("desk:ask-next");
+    assert!(says(&window, "The Moth goes out") && !says(&window, "Only the Harbour"));
+    // Answered, and its owner's prompt closed: their desk still asks it, so it is asked again.
+    let print = |window: &Window| {
+        let all: Vec<_> = window.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+        all.into_iter().find(|name| name.starts_with("desk:ask-yes")).expect("to press")
+    };
+    let press = print(&window);
+    sent(&mut window, &pocket, &press);
+    held(&pocket.live).note = Some("Not unlocked.".into());
+    settled(&mut window);
+    assert!(says(&window, "Not unlocked.") && says(&window, "You said yes."));
+    window.click("desk:close");
+    held(&pocket.live).connected = false;
+    opened(&mut window, &pocket);
+    assert_eq!(print(&window), press);
+}
+
 #[test]
 fn a_swarm_is_started_from_the_phone() {
     let (mut window, pocket) = with_feed(FEED);
@@ -1009,8 +1199,8 @@ fn what_to_do_is_no_longer_than_the_desk_reads() {
 struct Folder;
 
 impl sync::Ways for Folder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder)).of(device)))
     }
     fn folder_label(&self, folder: &str) -> String {
         folder.to_string()

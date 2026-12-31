@@ -315,6 +315,8 @@ pub struct CrewEngine {
     readers: VecDeque<Reader>,
     asking: Option<Asking>,
     over: bool,
+    /// Its clock was stopped for good: nothing more is written of it.
+    closed: bool,
     root_idle: bool,
     root_seen: bool,
     /// Read from its log, and its root has done nothing since.
@@ -389,6 +391,23 @@ fn percent(used: f64) -> i32 {
     double_to_int(used * 100.0)
 }
 
+/// A call to a model that was cut off, as the log has it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CutCall {
+    /// The task, or the root.
+    pub from: String,
+    /// What it cost, known or reckoned.
+    pub used: Usage,
+    /// What is said of it; empty where all of it is known.
+    pub words: String,
+}
+
+impl CutCall {
+    fn entry(self, now: i64) -> CrewEntry {
+        CrewEntry { text: self.words, ..spend(&self.from, &self.used, None, now) }
+    }
+}
+
 impl CrewEngine {
     /// The engine at its start: a profile written first, or the log of an earlier run taken up again, with what the app
     /// closed under marked.
@@ -397,6 +416,16 @@ impl CrewEngine {
     ///
     /// A profile that cannot be written, as Kotlin throws.
     pub fn new(made: Made, now: i64) -> Result<Self, Failure> {
+        Self::again(made, Vec::new(), now)
+    }
+
+    /// The same, with the calls to a model the app ended under, each by whose it was: written before its task is marked stopped, so
+    /// that an app that ends between the two finds it there.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`]'s.
+    pub fn again(made: Made, cut: Vec<CutCall>, now: i64) -> Result<Self, Failure> {
         let Made { id, bounds, seams, budget, profile, history, board } = made;
         let mut engine = Self {
             id,
@@ -419,6 +448,7 @@ impl CrewEngine {
             readers: VecDeque::new(),
             asking: None,
             over: false,
+            closed: false,
             root_idle: false,
             root_seen: false,
             left: false,
@@ -439,7 +469,7 @@ impl CrewEngine {
             waiters: Slots::default(),
         };
         if !history.is_empty() {
-            engine.take_up(history, now);
+            engine.take_up(history, cut, now);
         } else if let Some(profile) = &profile {
             engine.append(CrewEntry {
                 text: run_profile::encode(profile)?,
@@ -455,7 +485,7 @@ impl CrewEngine {
 
     /// `init` with a history: what was working is marked stopped, what waited its turn cancelled, and the root's turn and
     /// the budget's question closed.
-    fn take_up(&mut self, mut history: Vec<CrewEntry>, now: i64) {
+    fn take_up(&mut self, mut history: Vec<CrewEntry>, cut: Vec<CutCall>, now: i64) {
         history.sort_by_key(|e| e.seq);
         // Folded as if live: what was working had no end written, and the app closed under it.
         let was = crew_fold::fold(&history, true);
@@ -476,6 +506,11 @@ impl CrewEngine {
             text: text.to_string(),
             ..CrewEntry::new(now, &t.id, crew_log::ENDED)
         };
+        // Told as of when the app was last heard of: at `now` the night it was closed would count as worked.
+        let alive = crew_clock::last_alive(&self.log).unwrap_or(now);
+        for call in cut {
+            self.cut_call(call, alive);
+        }
         for t in was.tasks.iter().filter(|t| t.state == TaskState::Running) {
             self.append(ended(t, crew_log::STOPPED, "The app closed while it worked."));
         }
@@ -566,6 +601,7 @@ impl CrewEngine {
     /// `close()`: its clock stopped for good.
     pub fn close(&mut self) {
         self.over = true;
+        self.closed = true;
         self.stop_ticking();
     }
 
@@ -668,6 +704,14 @@ impl CrewEngine {
         self.root_busy(now);
         self.append(spend(crew_log::ROOT, spent, None, now));
         self.read_for(Kind::RootSpent, now)
+    }
+
+    /// A model call nobody took to its end, of a task that was called off too, or of a root whose run is over: in the log, with what is
+    /// said of it, and nothing follows from it but that the budget has it when it is next read. Nothing once the crew is closed.
+    pub fn cut_call(&mut self, call: CutCall, now: i64) {
+        if !self.closed {
+            self.append(call.entry(now));
+        }
     }
 
     /// `beforeRootTool()`: before one of the root's tools; refused with the budget's words once it is spent.
@@ -1193,6 +1237,13 @@ impl CrewEngine {
     #[must_use]
     pub fn unread(&self, task: &str) -> usize {
         crew_fold::inbox(&self.log, task, self.read_to.get(task).copied().unwrap_or(0)).len()
+    }
+
+    /// The notes to `task` from `sender` that it has not read.
+    #[must_use]
+    pub fn unread_from(&self, task: &str, sender: &str) -> usize {
+        let unread = crew_fold::inbox(&self.log, task, self.read_to.get(task).copied().unwrap_or(0));
+        unread.into_iter().filter(|e| e.kind == crew_log::NOTE && e.from == sender).count()
     }
 
     /// `inbox(task)`: its messages not yet read, marked read.

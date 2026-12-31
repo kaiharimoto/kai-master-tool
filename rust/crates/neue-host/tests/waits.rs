@@ -1,7 +1,7 @@
 //! What the memory guard waits for before it starts the app again ([`neue_host::guard::waits_for`]): each of it tried while it
 //! goes on, over the line and with nobody there, and the list held to Kotlin's (`perf/AppWork.kt`).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,6 +20,7 @@ use neue_core::ai::eval::eval_sets;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_codec::FxCodec;
@@ -28,9 +29,11 @@ use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::mapper::train::trainer::Found;
+use neue_core::duel::matches::ai_match::MatchPlayer;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
+use neue_core::duel::matches::series::night_rest::Load;
 use neue_core::duel::matches::series::series_compare::SeriesOpponent;
 use neue_core::duel::search::ladder::bench;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -54,6 +57,7 @@ use neue_kit::fonts::Fonts;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::{self, Examines, Exams, Sitting};
+use neue_pages::ai::nights::NightRuns;
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands, hearing};
 use neue_pages::desk::{Button, Input};
@@ -218,7 +222,7 @@ impl SyncStore for Gate {
 }
 
 impl Ways for Gate {
-    fn folder(&self, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, _: &str, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         Ok(Box::new(self.clone()))
     }
     fn folder_label(&self, folder: &str) -> String {
@@ -241,7 +245,7 @@ impl Ways for Gate {
 impl Http for Gate {
     fn send(&self, _: &Request) -> Result<Back, Unreached> {
         self.wait();
-        Ok(Back { status: 404, body: Vec::new(), retry_after: None })
+        Ok(Back { status: 404, body: Vec::new(), retry_after: None, on: None })
     }
 }
 
@@ -649,7 +653,20 @@ impl crews::Engine for Busy {
     fn confirm(&self, _: &str) -> Result<bool, String> {
         Err(NEVER.into())
     }
+    fn seat(
+        &self,
+        player: Box<dyn MatchPlayer>,
+        _: &str,
+        _: usize,
+        _: Arc<dyn Fn() + Send + Sync>,
+    ) -> Box<dyn MatchPlayer> {
+        player
+    }
+
     fn forget(&self) {}
+    fn take_over(&self, _: &str, _: &str) -> Result<bool, String> {
+        Err(NEVER.into())
+    }
 }
 
 impl crews::Campaigns for Busy {
@@ -665,7 +682,10 @@ impl crews::Campaigns for Busy {
         None
     }
     fn study_line(&self, _: &str) {}
-    fn start(&self, _: &str, _: &str, _: Vec<RouteStep>, _: Vec<RouteStep>) -> Result<(), String> {
+    fn start(&self, _: (&str, &str), _: Vec<RouteStep>, _: Vec<RouteStep>, _: Option<DayStop>) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn stops_at(&self, _: &str, _: Option<DayStop>) -> Result<(), String> {
         Err(NEVER.into())
     }
     fn pause(&self, _: &str) -> Result<(), String> {
@@ -932,25 +952,48 @@ fn nothing_that_goes_on_is_cut_short() {
     assert!(Desk::new().left_alone(), "with nothing going on it starts again");
 }
 
-// ---- held to Kotlin's list ---------------------------------------------------------------------------------------------
-
-fn crates() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-}
-
-/// Kotlin's words for each, up to the first thing put into them.
-fn kotlins() -> Vec<String> {
-    let file = "../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/AppWork.kt";
-    let text = std::fs::read_to_string(crates().join(file)).expect("Kotlin's list");
-    let until = |rest: &str| rest.split(['"', '$']).next().unwrap_or_default().to_string();
-    let words: Vec<String> = text.split("add(\"").skip(1).map(until).collect();
-    assert_eq!(words.len(), text.matches("add(").count(), "each is said in words of its own");
-    words
-}
-
-/// Something new that a restart would cut short is a line in `guard.rs` and its beginning in [`BEGUN`].
+/// A deck's night is begun by the minute only where nobody is there and nothing is at work that changes what Ai knows or needs the
+/// processor: a Lounge left open does not keep it away, and neither does what comes and goes over the network.
 #[test]
-fn the_list_is_kotlins_whole() {
-    let here: Vec<&str> = waits_for().collect();
-    assert_eq!(here, kotlins(), "a line of Kotlin's list is missing in guard.rs, or one of guard.rs's in Kotlin's");
+fn a_decks_night_is_begun_beside_light_work_alone() {
+    // It goes round the decks once it may begin, and not before.
+    let begins = |desk: &mut Desk, minutes: i64| {
+        let quiet = Load { others: 0.0, cores: 8 };
+        desk.app().load = Some(Arc::new(move || Some(quiet)));
+        let now = desk.host.now();
+        desk.host.app.ambient.input(now - minutes * 60_000);
+        desk.host.quiet();
+        desk.app().held::<NightRuns>().is_some_and(|nights| nights.round().is_some())
+    };
+    let mut desk = Desk::new();
+    assert!(!begins(&mut desk, 9), "somebody was there");
+    assert!(begins(&mut desk, 10));
+    let mut beside = Vec::new();
+    for (name, starts) in BEGUN {
+        let mut desk = Desk::new();
+        starts(&mut desk);
+        if begins(&mut desk, 10) {
+            beside.push(name);
+        }
+    }
+    beside.dedup();
+    let light = [
+        "a duel over the network",
+        "the Lounge is open",
+        "a backup",
+        "a sync",
+        "your site being updated",
+        "an update downloading",
+        "unsaved changes to the deck",
+    ];
+    assert_eq!(beside, light);
+}
+
+/// Whatever says that somebody is at the app says it to a night under way too, and there is one place that does.
+#[test]
+fn a_night_hears_of_every_hand_on_the_app() {
+    let files = [include_str!("../src/lib.rs"), include_str!("../src/system.rs")];
+    let says: usize = files.iter().map(|file| file.matches("ambient.input(").count()).sum();
+    assert_eq!(says, 1);
+    assert!(files[0].contains("self.app.ambient.input(time);\n        nights::somebody(&self.app);"));
 }

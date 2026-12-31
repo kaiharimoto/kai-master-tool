@@ -41,7 +41,7 @@ impl InboxFiles for Kept {
             let tail = lines[lines.len().saturating_sub(KEEP)..].join("\n") + "\n";
             self.root.write(&at, tail.as_bytes()).map_err(|why| kind(&why))?;
         }
-        self.root.append(&at, format!("{line}\n").as_bytes()).map_err(|why| kind(&why))
+        self.root.append_entry(&at, format!("{line}\n").as_bytes()).map_err(|why| kind(&why))
     }
 
     fn save_ai(&mut self, text: &str) -> Result<(), String> {
@@ -185,9 +185,16 @@ impl Inbox {
         held
     }
 
-    /// `endTurn(conversation, turnAt, words)`; none where the inbox does not read.
-    pub fn end_turn(&self, conversation: &str, turn_at: i64, words: &str, now: i64) -> Option<InboxMessage> {
-        let ended = self.of(|kept| Some(kept.end_turn(conversation, turn_at, words, now)));
+    /// `endTurn(conversation, turnAt, words)`, with what was kept there by then; none where the inbox does not read.
+    pub fn end_turn(
+        &self,
+        conversation: &str,
+        turn_at: i64,
+        words: &str,
+        changes: i64,
+        now: i64,
+    ) -> Option<InboxMessage> {
+        let ended = self.of(|kept| Some(kept.end_turn(conversation, turn_at, words, changes, now)));
         self.posted.notify_all();
         ended
     }

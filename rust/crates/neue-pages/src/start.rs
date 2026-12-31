@@ -3,9 +3,11 @@
 //! made there and then. Skip never asks again; Later, and Esc and Back, puts the whole of it away until Settings shows it
 //! again.
 //!
-//! The preview's versions are its own, so its steps arrive in versions of its own ([`arrived`]).
+//! The preview's versions are its own, so its steps arrive in versions of its own ([`arrived`]). The app itself goes on from the
+//! Kotlin app's, and somebody who comes from an older one of those is offered what it brought since.
 
 use neue_core::deck::play_choice::PlayChoice;
+use neue_core::edition::SWITCHED;
 use neue_core::kotlin;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::start::start_steps::{self as steps, StartState, StartStep};
@@ -13,6 +15,7 @@ use neue_core::stored::generated::{NeueTheme, StartPrefs};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -27,6 +30,7 @@ use crate::parts::{self, Writing, Wrote};
 use crate::rules;
 use crate::shell::{After, App, Dialog, Drawn, Field, Held, PageId, Stands};
 use crate::sound::Sound;
+use crate::updates;
 
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
@@ -37,6 +41,7 @@ const LATER: &str = "start:later";
 const BACK: &str = "start:back";
 const SKIP: &str = "start:skip";
 const NEXT: &str = "start:next";
+const PRIVACY: &str = "start:privacy";
 const PAST: &str = "start:past";
 const FETCH: &str = "start:fetch";
 const TYPES: &str = "start:types";
@@ -61,9 +66,12 @@ const WIDE: f32 = 840.0;
 /// A card's foils (`Foils.all`), as each is kept and as it is called.
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
 
-/// The version of the preview that brought a step.
-fn arrived(step: StartStep) -> &'static str {
+/// The version that brought a step: the Kotlin app's in the app itself, `switched`, which its person last opened; the preview's own in
+/// the preview.
+fn arrived(step: StartStep, switched: bool, android: bool) -> &'static str {
     match step {
+        step if switched && android => step.apk(),
+        step if switched => step.desk(),
         StartStep::Look | StartStep::Play | StartStep::Decks => "0.0.0",
         StartStep::Sync
         | StartStep::Ai
@@ -123,7 +131,8 @@ pub fn art_unanswered(app: &App) -> bool {
         lounge_ready: true,
         seminar_ready: true,
     };
-    let due = steps::pending_in(&app.version, &settings.start, &state, |step| Some(arrived(step)));
+    let due =
+        steps::pending_in(&app.version, &settings.start, &state, |step| Some(arrived(step, SWITCHED, app.android)));
     due.contains(&StartStep::Art)
 }
 
@@ -139,7 +148,7 @@ fn art_put_off(app: &mut App) {
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step)));
+    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step, SWITCHED, app.android)));
     if due.is_empty() {
         seen(app);
     } else {
@@ -153,7 +162,6 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
         return;
     }
     let fresh = steps::is_new(&app.settings().start, &state(app));
-    app.scrolls.remove(BODY);
     let cap = app.settings().genesys_cap.to_string();
     let at = at.min(steps.len() - 1);
     let mut setup = Setup {
@@ -239,7 +247,7 @@ struct Setup {
 /// A step's words in the list beside it, and over it.
 fn said(step: StartStep, name: &str) -> (String, String) {
     let (short, title) = match step {
-        StartStep::Look => ("Paper or ink", "Paper or ink"),
+        StartStep::Look => ("Light or dark", "Light or dark"),
         StartStep::Play => ("What you play", "What do you play?"),
         StartStep::Decks => ("Your decks", "Bring your decks"),
         StartStep::Sync => ("Every device", "Your decks on every device"),
@@ -276,6 +284,8 @@ impl Setup {
 
     /// The step in hand met, with nothing written in it yet: only the camera's has anything to look for.
     fn meets(&mut self, app: &mut App) {
+        // Each step is met from its top, whatever the one before was scrolled to.
+        app.scrolls.remove(BODY);
         (self.sync, self.lounge) = (SyncStep::default(), LoungeStep::default());
         self.camera = (self.step() == StartStep::Record).then(|| devices::Step::new(app));
     }
@@ -292,6 +302,7 @@ impl Setup {
         if self.at + 1 < self.steps.len() {
             self.at += 1;
             self.meets(app);
+            app.turned_a_step();
             return After::Stays;
         }
         self.over(app);
@@ -435,12 +446,19 @@ impl Sheet<'_> {
         let (kit, setup, grid) = (self.kit, self.setup, tokens().grid);
         let title =
             |words: &str, lines: usize| kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left);
+        let heading = Is::a(What::Heading);
         let mut parts = vec![kit.label(&format!("{} of {}", setup.at + 1, setup.steps.len()), true)];
         if setup.fresh && setup.at == 0 {
             parts.push(kit.title("Welcome.", false));
             parts.push(self.ink("A few choices before you start. Each one can be changed later in Settings."));
+            parts.push(self.quiet(
+                "Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of \
+                 updates from GitHub. These requests don't include your name or your deck lists, but YGOPRODeck can tell which \
+                 cards you looked at.",
+            ));
+            parts.push(self.actions(vec![self.action(PRIVACY, "Privacy", true)]));
         }
-        parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3));
+        parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3).is(heading));
         parts.push(self.body(setup.step()));
         let mut ways = Vec::new();
         if setup.at > 0 {
@@ -532,8 +550,8 @@ impl Sheet<'_> {
         self.column(
             16.0,
             vec![
-                self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
-                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme)),
+                self.ink("Neue is drawn in two colours, black on white. Dark turns it over for a dark room."),
+                self.choice("Theme", THEME, &["Light", "Dark"], Some(theme)),
                 self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil),
                 self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
             ],
@@ -764,6 +782,7 @@ impl Dialog for Setup {
                 BACK => {
                     self.at = self.at.saturating_sub(1);
                     self.meets(app);
+                    app.turned_a_step();
                 }
                 // A passcode typed is kept by Next as by its own word, and never let go of unsaid (B756).
                 NEXT if self.lounge.typed(app) && !self.lounge.keeps(app) => {}
@@ -779,6 +798,7 @@ impl Dialog for Setup {
                     app.with(|own: &mut Waits, _| own.0 = Some(waits));
                     return After::Closes;
                 }
+                PRIVACY => updates::privacy(app),
                 AI_OFF => {
                     hands::enable(app, false);
                     return self.next(app);
@@ -849,5 +869,29 @@ impl Dialog for Setup {
             .map(|writing| writing.field.text())
             .or_else(|| self.sync.field())
             .or_else(|| self.lounge.field())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Somebody who comes from the Kotlin app is offered what it brought after the version they had, by their kind of device; whoever
+    /// had its last one, nothing.
+    #[test]
+    fn whoever_comes_from_an_older_app_is_offered_what_it_brought_since() {
+        let waits =
+            StartState { record_ready: false, lounge_ready: false, seminar_ready: false, ..StartState::default() };
+        let state = StartState { has_decks: true, ..waits };
+        let due = |seen: &str, switched: bool, android: bool| {
+            let kept = StartPrefs { seen: seen.into(), ..nothing_seen() };
+            steps::pending_in("2.0.0", &kept, &state, |step| Some(arrived(step, switched, android)))
+        };
+        assert!(due("1.3.9", true, false).is_empty());
+        assert_eq!(due("1.2.13", true, false), [StartStep::Seminar]);
+        assert_eq!(due("1.1.44", true, false), [StartStep::Lounge, StartStep::Seminar]);
+        assert!(due("1.4.99", true, true).is_empty());
+        assert_eq!(due("1.4.75", true, true), [StartStep::Record, StartStep::Seminar]);
+        assert_eq!(due("0.4.0", false, false), [StartStep::Art], "the preview goes by its own");
     }
 }

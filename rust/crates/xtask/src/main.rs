@@ -6,6 +6,8 @@
 //! - `trace-gate --trace <folder>`: the duel's physics in neue-core against Kotlin's engine trace, the counts held.
 //! - `ladder-gate --trace <folder>`: the ladder's players in neue-core against Kotlin's at the app's own strength, every
 //!   call and decision held; built in release.
+//! - `ladder-play --book <file>`: the ladder of the bench played by neue-core's own players, every game its book lacks, and what
+//!   it then reads; built in release.
 //! - `mapper-gate --trace <folder>`: the Gameplay Mapper in neue-core against Kotlin's at the app's own budgets, every
 //!   map, library, stress result and puzzle answer held; built in release.
 //! - `duel-gate`: a thousand whole duels between the app's own players, held to the prints of Kotlin's, and
@@ -20,14 +22,10 @@
 //! - `tables [--check]`: the JVM's character tables written into the port from Kotlin's answers, or checked.
 //! - `exchange --write <folder> | --read <folder>`: a database written for the Kotlin app to read, or the ones it
 //!   wrote read back, each held to `fixtures/exchange/store.json`.
-//! - `stored [--check]`: the stored documents' types written into the port from Kotlin's serializers, or checked.
-//! - `stored --against <tag>…`: every key a Kotlin release stores in its settings, webs and Prep rows is one the port knows.
 //! - `kept <tag>…`: every field a release stores is read here as it reads it (`docs/rust/start/areas/storage.md`).
 //! - `older <tag or commit>`: every document this build stores, each field set to something, read and written again by an
 //!   older build, Kotlin or Rust: what it refuses, drops or changes.
 //! - `update-scripts <a new folder>`: the scripts an update runs, for a real Windows and a real Mac to try.
-//! - `stores [--check]`: every store the Kotlin app keeps, found in its source, and what the Rust app does with each,
-//!   written to `docs/release/STORES.md`, or checked.
 //! - `traced [--check]`: Ai's head and Chessy's ears written into the port from Kotlin's traced numbers, or checked.
 //! - `copy-check <folder>`: a copy of a data folder read, written back and compared, and its backups restored.
 //! - `backup-out <folder>`: the Kotlin app's backup restored and backed up again by the preview, for Kotlin to restore.
@@ -55,6 +53,7 @@ mod guest;
 mod kept;
 mod kit_page;
 mod ladder;
+mod ladder_play;
 mod mapper;
 mod mutants;
 mod notices;
@@ -63,8 +62,6 @@ mod older_kinds;
 mod packaging;
 mod parity;
 mod specimen;
-mod stored;
-mod stores;
 mod switched;
 mod tables;
 mod trace;
@@ -96,6 +93,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
 const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write | --words] | --stirred <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
+cargo run --release -p xtask -- ladder-play --book <file> [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
 cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--rules] [--write]
 cargo xtask deps
@@ -103,8 +101,6 @@ cargo xtask notices [--check]
 cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]
 cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
-cargo xtask stored [--check] [--from <folder>] | --against <tag or file>…
-cargo xtask stores [--check]
 cargo xtask kept <tag or file>…
 cargo xtask older <tag or commit>
 cargo xtask update-scripts <a new folder>
@@ -122,6 +118,7 @@ fn main() -> ExitCode {
         Some("parity") => parity::run(&args[1..]),
         Some("trace-gate") => trace::run(&args[1..]),
         Some("ladder-gate") => ladder::run(&args[1..]),
+        Some("ladder-play") => ladder_play::run(&args[1..]),
         Some("mapper-gate") => mapper::run(&args[1..]),
         Some("duel-gate") => duel::run(&args[1..]),
         Some("deps") => deps::run(&args[1..]),
@@ -133,8 +130,6 @@ fn main() -> ExitCode {
             args::Args::read("guest", &args[1..], &[]).and_then(|_| guest::run(&repository().join("rust")))
         }
         Some("exchange") => exchange::run(&args[1..]),
-        Some("stored") => stored::run(&args[1..]),
-        Some("stores") => stores::run(&args[1..]),
         Some("kept") => kept::run(&args[1..]),
         Some("older") => older::run(&args[1..]),
         Some("update-scripts") => update_scripts::run(&args[1..]),

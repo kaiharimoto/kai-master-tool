@@ -15,11 +15,23 @@ use skia_safe::textlayout::TextAlign;
 use super::app::App;
 use super::page::{Page, PageId};
 use super::palette::keys;
-use super::{HELP, PIN, SEARCH, THEME, turn};
+use super::{HELP, INDEX_OUT, PIN, SEARCH, THEME, turn};
 use crate::art_library;
+
+/// A page's name's own width there.
+const NAME: i32 = 68;
+
+/// How wide the index stands, in dp.
+pub(super) fn width(app: &App) -> i32 {
+    if app.index_stands() { tokens().grid.rail } else { INDEX_OUT }
+}
 
 /// `TouchMetrics.MIN_PITCH`: a finger's least row, in dp.
 const LEAST_ROW: f32 = 44.0;
+/// The least row of a phone lying down, in dp: seven of them stand in the smallest one's height.
+const LEAST_TAB: f32 = 42.0;
+/// How much of the next name shows at the foot of a phone's strip that scrolls, of a row.
+const CUT: f32 = 0.55;
 /// A phone's strip's rows, in dp (`Tab`'s height lying down).
 const PHONE_ROW: f32 = 48.0;
 /// The strip's own scrolling box.
@@ -62,6 +74,7 @@ fn here(active: bool) -> Modifier {
 pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
+    let says = !app.index_stands();
     let row = |page: PageId, count: Option<String>| {
         let active = page == on;
         let mut cells = Vec::new();
@@ -70,7 +83,13 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
             cells
                 .push(Node::stack((Bias::START, Bias::START), held).with(Modifier::Width(px(grid.gutter + grid.unit))));
         }
-        cells.push(kit.words(page.title(), active, false).weighted(1.0, true));
+        let name = kit.words(page.title(), active, false);
+        if says && !page.does().is_empty() {
+            cells.push(name.outside(vec![Modifier::Width(px(NAME))]));
+            cells.push(kit.label(page.does(), true).weighted(1.0, true));
+        } else {
+            cells.push(name.weighted(1.0, true));
+        }
         cells.extend(count.map(|count| kit.label(&count, true)));
         Node::row(px(grid.unit * 3), Bias::CENTER, cells).outside(vec![
             here(active),
@@ -136,7 +155,7 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
     );
     let inset = px(grid.unit * 3);
     Node::column(0, Bias::START, parts).outside(vec![
-        Modifier::Width(px(grid.rail)),
+        Modifier::Width(px(width(app))),
         Modifier::FillMaxHeight,
         Modifier::Press(Press::hold()),
         Modifier::Ground(Ground::Paper(kit.colors.paper)),
@@ -215,25 +234,26 @@ fn tone(kit: &Kit, active: bool) -> skia_safe::Color {
     if active { kit.colors.ink } else { kit.colors.quiet }
 }
 
-/// The pages a phone's tabs hold, in the index's order (`TABS`): Present, Duel, the World and the Mapper are in More.
+/// The pages a phone's tabs hold, in the index's order (`TABS`): Present, the World, Shootout and the Mapper are in More.
+/// Apart from Kotlin on purpose: Duel has Shootout's place (kai, 23 December 2026; `docs/usability/first-deck.md`). Duel stays
+/// in More as well, where what it is for is said beside it.
 const TABS: [PageId; 7] =
-    [PageId::Builder, PageId::Decks, PageId::Siding, PageId::Format, PageId::Prep, PageId::Shootout, PageId::Settings];
+    [PageId::Builder, PageId::Decks, PageId::Siding, PageId::Format, PageId::Prep, PageId::Duel, PageId::Settings];
 
 /// How tall a phone's tabs are along its bottom, in dp.
 pub(super) const TABS_DP: i32 = pane_budget::PHONE_TABS;
 
-/// One tab: its numeral over its name, or lying down its numeral alone.
+/// One tab: its numeral over its name, or lying down its name alone, since a numeral by itself said nothing to someone new
+/// (`docs/usability/first-deck.md`).
 fn tab(kit: &Kit, page: PageId, active: bool, compact: bool) -> Node {
     let mut said = Vec::new();
-    match page.numeral() {
+    match page.numeral().filter(|_| !compact) {
         Some(numeral) => said.push(kit.label(numeral, !active)),
         // An empty line in its place keeps every name on one line along the bottom.
         None if !compact => said.push(Node::space().with(Modifier::Height(kit.px(16.0)))),
         None => {}
     }
-    if !compact || page.numeral().is_none() {
-        said.push(kit.label(page.title(), !active));
-    }
+    said.push(kit.label(page.title(), !active));
     Node::column_along(0, Along::At(Bias::CENTER), Bias::CENTER, said)
 }
 
@@ -283,14 +303,26 @@ pub(super) fn tabs(kit: &Kit, on: PageId, width: i32) -> Node {
     ])
 }
 
-/// The same lying down, along the left: the numerals, which scroll, and Search, which stays put.
-pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId) -> Node {
+/// The same lying down, along the left: the names, which scroll, and Search, which stays put.
+pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId, height: i32) -> Node {
     let grid = tokens().grid;
     // Its words no larger than it is wide, 2 dp either side.
     let room = kit.px(grid.strip as f32 - 4.0);
-    let kit = &kit.fitted(&["Search"], room, 1.0).fitted(&[PageId::Settings.title()], room, 1.0);
+    let kit =
+        &TABS.into_iter().fold(kit.fitted(&["Search"], room, 1.0), |kit, page| kit.fitted(&[page.title()], room, 1.0));
+    // The pages share the height, and give way to a little under a finger's least row; Search, which More has as well, goes before any of them
+    // is out of sight. Where they scroll all the same, a name is cut at the foot, which says that there are more.
+    let (all, least, usual) = (TABS.len() as i32, kit.px(LEAST_TAB), kit.px(PHONE_ROW));
+    let search_fits = height >= (all + 1) * least;
+    let tall = if search_fits { height / (all + 1) } else { height / all };
+    let tall = if tall >= least {
+        tall.min(usual)
+    } else {
+        let whole = ((height as f32 / least as f32) - CUT).floor().max(1.0);
+        (height as f32 / (whole + CUT)) as i32
+    };
     let row = |node: Node, press: Press| {
-        node.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(PHONE_ROW)), Modifier::Press(press)])
+        node.outside(vec![Modifier::FillMaxWidth, Modifier::Height(tall), Modifier::Press(press)])
     };
     let cells = TABS
         .into_iter()
@@ -302,7 +334,8 @@ pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId) -> Node {
         .weighted(1.0, true);
     let search = Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label("Search", false)]);
     let search = row(search, Press::labelled(SEARCH, "Search").caption("Search"));
-    Node::column(0, Bias::START, vec![pages, search]).outside(vec![
+    let parts = std::iter::once(pages).chain(search_fits.then_some(search)).collect();
+    Node::column(0, Bias::START, parts).outside(vec![
         Modifier::Width(kit.px(grid.strip as f32)),
         Modifier::FillMaxHeight,
         Modifier::Press(Press::hold()),

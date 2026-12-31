@@ -38,6 +38,8 @@ struct Device {
     now: Cell<i64>,
     /// The app ends as the next thing is deleted here: before it is, or after.
     falls: Cell<Option<bool>>,
+    /// The copy it has just made.
+    copied: RefCell<Option<(String, Vec<u8>)>>,
 }
 
 impl SyncStore for Device {
@@ -66,6 +68,9 @@ impl SyncStore for Device {
 }
 
 impl SyncLocal for Device {
+    fn app(&self) -> Option<&str> {
+        Some("1")
+    }
     fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
         Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
     }
@@ -83,7 +88,11 @@ impl SyncLocal for Device {
     fn keep_copy(&self, path: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
         let copy = format!("{path}.{}", &sha256::hex(bytes)[..8]);
         self.put(&copy, Some(std::str::from_utf8(bytes).expect("words")));
+        self.copied.replace(Some((copy, bytes.to_vec())));
         Ok(true)
+    }
+    fn copied(&self) -> Option<(String, Vec<u8>)> {
+        self.copied.take()
     }
     fn publishes(&self, at: i64) -> Result<(), SyncError> {
         self.sent.borrow_mut().push(at);
@@ -124,6 +133,7 @@ impl Device {
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
             falls: Cell::default(),
+            copied: RefCell::default(),
         }
     }
 
@@ -364,6 +374,113 @@ fn two_versions_of_a_deck_are_both_kept_and_once() {
     settled(&[&desk, &tablet]);
     let held: Vec<String> = desk.items.borrow().keys().map(|k| desk.holds(k).expect("there")).collect();
     assert_eq!(held, ["c", "b"], "the newer in its place, and one copy of the other");
+}
+
+/// What each of `all` holds, a device a line.
+fn holdings(all: &[&Device]) -> Vec<String> {
+    let of = |d: &&Device| {
+        let items = d.items.borrow();
+        let held = items.values().map(|(bytes, _)| std::str::from_utf8(bytes).expect("words").to_string());
+        held.collect::<Vec<_>>().join(",")
+    };
+    all.iter().map(of).collect()
+}
+
+/// Synced one after another, in `order`, until nothing more can be on its way.
+fn rounds(all: &[&Device], order: [usize; 3]) {
+    for _ in 0..10 {
+        carried(all);
+        for at in order {
+            all[at].sync().expect("a sync");
+            carried(all);
+        }
+    }
+}
+
+const ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+
+/// Two settle one clash in the same moment, so each makes the same copy, and a third looks on. One changed before the others are heard of again is
+/// one deck, as the person made it; one deleted may come back, once and everywhere, for no device may hold a deck that another does not (B1236).
+#[test]
+fn a_copy_that_two_made_is_the_same_on_every_device_whatever_the_person_does_with_it() {
+    for (does, mine, order) in [None, Some("d")]
+        .into_iter()
+        .flat_map(|does| (0..3).flat_map(move |mine| ORDERS.map(|order| (does, mine, order))))
+    {
+        let ((desk, tablet), phone) = (two(DECK, "a"), Device::new("Phone"));
+        let all = [&desk, &tablet, &phone];
+        settled(&all);
+        both(&desk, &tablet, DECK, Some("b"), Some("c"));
+        carried(&all);
+        for d in all {
+            d.sync().expect("a sync");
+        }
+        let Some(at) = all[mine].items.borrow().keys().find(|k| *k != DECK).cloned() else { continue };
+        all[mine].now.set(9_000);
+        all[mine].put(&at, does);
+        rounds(&all, order);
+        let held = holdings(&all);
+        assert!(held.iter().all(|h| *h == held[0]), "{does:?} on {mine}, {order:?}: {held:?}");
+        if does.is_some() {
+            assert_eq!(held[0], "c,d", "on {mine}, {order:?}");
+        } else {
+            assert!(held[0] == "c" || held[0] == "c,b", "on {mine}, {order:?}: {held:?}");
+        }
+    }
+}
+
+/// One settles, and its copy is changed or deleted there before the other settles the same clash. Whatever the third had seen by then, all three
+/// end with the same (critic A's probe).
+#[test]
+fn a_clash_settled_late_leaves_no_device_with_a_deck_of_its_own() {
+    for does in [None, Some("d")] {
+        for (seen, late, order) in (0..4)
+            .flat_map(|seen| [6_100, 90_000].into_iter().flat_map(move |late| ORDERS.map(|order| (seen, late, order))))
+        {
+            let ((desk, tablet), phone) = (two(DECK, "a"), Device::new("Phone"));
+            let all = [&desk, &tablet, &phone];
+            settled(&all);
+            both(&desk, &tablet, DECK, Some("b"), Some("c"));
+            carried(&all);
+            desk.sync().expect("a sync");
+            let looks = |bit: i32| {
+                if seen & bit != 0 {
+                    carry(&desk, &phone, |_| true);
+                    phone.sync().expect("a sync");
+                }
+            };
+            looks(1);
+            let at = desk.items.borrow().keys().find(|k| *k != DECK).cloned().expect("a copy");
+            desk.now.set(desk.now.get().max(7_000));
+            desk.put(&at, does);
+            desk.sync().expect("a sync");
+            looks(2);
+            tablet.now.set(late);
+            tablet.sync().expect("a sync");
+            rounds(&all, order);
+            let held = holdings(&all);
+            assert!(held.iter().all(|h| *h == held[0]), "{does:?}, seen {seen}, at {late}, {order:?}: {held:?}");
+        }
+    }
+}
+
+/// A backup put on a new phone, whose folder has not caught up with a desk that deleted the same long before: what the person put back stays, and is
+/// on every device (critic A's probe).
+#[test]
+fn what_a_backup_put_back_is_not_taken_by_an_older_deletion() {
+    for (path, order) in [DECK, MEMORY].into_iter().flat_map(|path| ORDERS.map(|order| (path, order))) {
+        let (desk, tablet) = two(path, "a");
+        desk.now.set(5_000);
+        desk.put(path, None);
+        settled(&[&desk, &tablet]);
+        let phone = Device::new("Phone");
+        phone.now.set(90_000);
+        phone.put(path, Some("a"));
+        phone.sync().expect("a sync");
+        let all = [&desk, &tablet, &phone];
+        rounds(&all, order);
+        assert_eq!(all.map(|d| d.holds(path)), [(); 3].map(|()| Some("a".to_string())), "{path}, {order:?}");
+    }
 }
 
 #[test]
@@ -979,6 +1096,40 @@ fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
         }
     }
     assert!(back.is_empty(), "back, by how many requests were answered: {back:?}");
+}
+
+/// A place that goes away just as what two edits began from is asked for says nothing of that: the sync ends there, and the next makes one of
+/// the two. Taken for gone, what one had taken out was in the other's still, and came back everywhere.
+#[test]
+fn a_place_that_goes_away_as_two_edits_are_made_one_loses_neither() {
+    let of = |a: u8, b: u8, c: u8| format!(r#"{{"a":{a},"b":{b},"c":{c}}}"#);
+    for (path, was, one, other, whole) in [
+        (SETTINGS, of(0, 0, 0), of(1, 0, 0), of(0, 2, 0), of(1, 2, 0)),
+        (MEMORY, "- a\n- b\n".into(), "- a\n- b\n- c\n".into(), "- b\n".into(), "- b\n- c\n".into()),
+    ] {
+        for (sent, later) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut cut = 0;
+            for answers in 0..40 {
+                let (desk, tablet) = two(path, &was);
+                desk.now.set(5_000);
+                tablet.now.set(if later { 6_000 } else { 4_000 });
+                desk.put(path, Some(&one));
+                tablet.put(path, Some(&other));
+                desk.sync().expect("a sync");
+                if sent {
+                    tablet.sync().expect("a sync");
+                }
+                carried(&[&desk, &tablet]);
+                tablet.left.set(answers);
+                cut += usize::from(tablet.sync().is_err());
+                tablet.left.set(u32::MAX);
+                settled(&[&desk, &tablet]);
+                let held = tablet.holds(path).expect("there").replace("\n\n", "\n");
+                assert_eq!(held, whole, "{path}, sent {sent}, later {later}, after {answers} answers");
+            }
+            assert!(cut > 4, "{path}: {cut}");
+        }
+    }
 }
 
 /// B907: one device changes a file while another deletes it, and a third hears of the two in either order, its syncs ending early: the change is

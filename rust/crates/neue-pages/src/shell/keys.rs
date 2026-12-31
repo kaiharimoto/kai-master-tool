@@ -18,6 +18,7 @@ use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::pages::duel::Duels;
 use crate::seminars::Seminars;
 
 /// A seminar is being recorded.
@@ -42,6 +43,29 @@ impl Shell {
         self.shown().holds(app, chord).filter(|_| !elsewhere)
     }
 
+    /// Whether `chord` is a Tab with no duel on the table: there is no other seat to sit at then, and it goes over the page's own
+    /// words as it does everywhere.
+    fn walks_an_empty_table(&self, app: &App, chord: &KeyChord<'_>) -> bool {
+        let tab = chord.key == "tab" && !(chord.ctrl || chord.alt) && self.on == PageId::Duel;
+        tab && app.held::<Duels>().is_none_or(|duels| duels.shown().is_none())
+    }
+
+    /// What a key does to the control the keys were walked to, before the table is read. On the builder that gives Enter to the pool
+    /// and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept). A menu goes by the arrows as
+    /// well as by Tab, as a reader says of a menu.
+    fn walks(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>) -> Option<Outcome> {
+        let (Input::Key(key, false, false, false) | Input::Again(key, false, false, false)) = input else {
+            return None;
+        };
+        match key {
+            "up" | "down" if app.menu.is_some() => Some(self.step_focus(app, drawn, key == "up")),
+            "enter" | "space" if app.palette.is_none() && self.led() => {
+                self.press_focus(app, drawn, matches!(input, Input::Again(..)))
+            }
+            _ => None,
+        }
+    }
+
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
     pub(super) fn key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = input else {
@@ -61,21 +85,15 @@ impl Shell {
         if let Some(action) = self.begins_hold(app, &chord) {
             return self.hold(app, drawn, key, action);
         }
-        // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
-        // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
-        if ["enter", "space"].contains(&key)
-            && !(ctrl || shift || alt)
-            && app.palette.is_none()
-            && self.led()
-            && let Some(outcome) = self.press_focus(app, drawn, matches!(input, Input::Again(..)))
-        {
+        if let Some(outcome) = self.walks(app, drawn, input) {
             return outcome;
         }
         // A field of Ai's panel has the keys before the page does, and nothing over the page has them.
         if ai_takes(app, (key, ctrl, shift, alt)) {
             return Outcome::done();
         }
-        if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
+        let row = desk_shortcuts::resolve_shortcut(&chord, &self.context(app));
+        if let Some(row) = row.filter(|_| !self.walks_an_empty_table(app, &chord)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
                 return Outcome::taken();
@@ -145,7 +163,8 @@ impl Shell {
                 (if dialog.over() { After::Closes } else { After::Stays }, took)
             })
         {
-            return if took { Outcome::done() } else { Outcome::default() };
+            let scrolled = !(took || ctrl || shift || alt) && scrolls_dialog(app, drawn, key);
+            return if took || scrolled { Outcome::done() } else { Outcome::default() };
         }
         // A key of what is written in Ai's panel is a letter of it, whatever the page beside it does by that key: it is not taken,
         // and comes again as the words it types.
@@ -441,4 +460,25 @@ pub(super) fn choose_command(app: &mut App, at: usize, alt: bool) {
     app.palette = None;
     let does = row.alt.filter(|_| alt).unwrap_or(row.does);
     does(app);
+}
+
+/// The dialog on top read on by a key it had no use for itself: a line, a page less a line, or to its ends. Whether it moved. What is read there may be
+/// longer than the window and have nothing to press that Tab would bring into sight.
+fn scrolls_dialog(app: &mut App, drawn: &Drawn<'_>, key: &str) -> bool {
+    const LINE: f32 = 48.0;
+    let Some(top) = app.dialogs.len().checked_sub(1) else { return false };
+    let list = super::dialog::scroll(top);
+    let Some(view) = drawn.placed.whole(&list) else { return false };
+    let line = LINE * drawn.density;
+    let page = (view[3] - view[1] - line).max(line);
+    let by = match key {
+        "up" => -line,
+        "down" => line,
+        "pageup" => -page,
+        "pagedown" => page,
+        "home" => f32::MIN,
+        "end" => f32::MAX,
+        _ => return false,
+    };
+    super::pointer::scroll(app, drawn, &list, by)
 }

@@ -2,6 +2,17 @@
 
 For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`; the numbers are B400 to B499.
 
+## In ten lines, 31 December
+
+1. **This branch lies on the joined tree since the evening of 31 December** (`rust-work/r710a-sync` at `3903b9609f`, by one merge that takes that tree whole). All that hunt/ai had made till then is in it, read, by its joiner's hand;
+   the two patches of the scripted night named below are laid there too and are no files any more.
+2. **Done: a week of scripted nights by a turned clock, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)). Three faults, each mended with its test seen to fall:
+   half a line at a log's end took the next line with it (`ddce01383c`); a swarm the app closed on before a word was said stood as begun for ever (`e1b0a10f97`); a night whose account ran empty said only that its answer ended in an error (`a7ef43dfff`).
+3. **Not read yet**: those three and the nights themselves. Critic A reads.
+4. **New words for kai to see before they join**: three, in the chapter.
+5. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
+6. **Next**: the rest of the places a night can be ended at, played through; then rest.
+
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
 What the line does not have yet begins at `517ed192e1`; it is all of B1381, B1395 to B1400 and Kotlin's half of B1404. Take the
@@ -234,3 +245,288 @@ One rule holds the first four: what is about to be put in a file is shown first 
 *What the person sees where the voice was changed on both* (B1385): the skill's own words, as a note ("… was changed since you opened it, so yours was not written over that. Copy your words, open it again and put them in."), and what they typed stays in the editor.
 
 *The red team's points on Ai* (29 December; B1395 to B1399, both apps, for 1.3.9 and 1.5.15). What the table never tells is worked out in one place (`AiState.tablePlaybook`, `learn::table_view`), from the deck as it was dealt. What a learning run writes in a playbook is kept write by write as it writes (`tuneWrote`, `Lesson.wrote`), never read off the file, so an agent's or a study's write beside it is not in its review; `PlaybookReview` nets, says and undoes it. "The person" is held to their words by `PlaybookEdits.fromPerson`. `CrewCarryOn.next` takes whether the crew may write and whether it has a budget: a lesson's own crew has none, and ends with its answer as before. Overnight begins on the time the person last gave it, on the desk and the phone; thirty kept for it counts as what the dialog itself had left there, so 480 stands. Each Kotlin test was seen to fail with its mend taken out. *Left as it is:* *Stop all* over the agents stops the agents alone, and the panel's own Stop the orchestrator; no check is run on a plan's app, which would cost a request of its own for each answer. After critic A's reading: `CrewCarryOn.next`'s `timed` is false as well for a swarm that may not write and asks near its end, so one started for a question ends with its answer; and *Forget everything* lets go of every review and of the lesson under way (B1381). Two Gradle runs at once in one tree make tests fail that are sound: `pkill java` and look before a second is begun.
+
+## 127 and 123, built before the switch (30 December)
+
+On this branch, in the Rust app alone, over `78dc1dadc1`. **All of it is built and ready to read.**
+
+*What it is.* `neue-core/src/ai/goal/`: `record.rs` (the shape, `ai/goals/<deck>.json`), `judge.rs` (whether work moved a goal, and what
+comes next), `merge.rs` (two devices). `neue-core/tests/goal.rs` asks all of it.
+
+*For who builds on it.*
+
+- **129, the report**: `Goal::found` (what is proven, `before` for what stood already, `gone` for what fell), `tried`, `ended.why`, `progress(goal)`
+  ("two of three proven"), `book.nothing_left`. What came from outside the app is marked (`Goal::outside`, `Piece::outside`): show it to
+  the person, tell it to nobody at work.
+- **130, Claude's seat**: `record::goal(CLAUDE, …)`, `reworded`, `dropped_by`, `reached_by`, `again`. Each refuses Claude over a goal of the
+  person's, or one the person ended: Claude proposes, and the person writes. Ai's own words go through `suggest`, which changes neither the
+  person's words nor a measure that is set. **Who set what** is `by`, `why_by` and `measure_by` (person, app, claude, ai).
+- **128, Heavy Swarm**: a goal the app takes is named by its part as `swarm/rate/parts.rs` names it, so a campaign's units and a night's work
+  meet in one goal; `brief(goal)` is what a worker is told of it.
+- **126, the tray**: a question the person answered is a `Fact` of kind `question`, keyed by the question's id.
+- Read a file with `record::read`; none means that it does not read or a later app wrote it, and then nothing is written over it.
+
+*What it holds to.* A goal is never done by a list, a report or a count of entries: only by facts read from the stores before the work and after it.
+What repeats something proven, in other words too (`Rests::repeats`), is nothing, and so is more of what there is enough of. Two pieces of
+work in a row that move nothing drop it, with the reason; another version of the deck takes it up again, and what the person put aside stays
+aside. What comes up in 1 game in 200 or less is looked at once. The whole of a night's choosing is `next`: an empty list asks, it never ends.
+
+*Whose word stands.* Words, why, measure and standing have a stamp each (`Stamp`): when the person's own hand last wrote it, then when anybody did.
+A join keeps the later by the first and then by the second, so what the person said, or put aside, stands against whatever had not seen it.
+Every stamp is later than the one it replaces, though the clock was set back. A backup put back is joined with what is there (`backup.rs`).
+
+*Ai measures nothing of its own.* A measure Ai sets names parts the app knows and nothing in free words, and counts only what is proven after
+it was said (`GoalRun::from_here`). A person's or Claude's goal under it is never done by it: it is **met** (`MET`), and the person calls it done
+(`reached_by`): 126's tray and 129's report are where they do. What was taken out and written again is nothing new (`Found::play`, `GoalRun::known`).
+
+*What comes by a sync sets nothing going.* A run works on a goal in somebody's words only where it was asked for on this device, and only while it
+says the words of then (`GoalRun::first` and `asked`, in the swarm's own folder, which no sync brings; `judge::is_ours`). Reworded elsewhere in the
+middle of the night, it is left, and the run is told so. The app's own goals have their words, why, measure and worth from what this app finds the deck
+needs (`judge::as_offered`), before each look, and no run is told what is next for them. What a found proof is of is read here too. The tool `goal` shows
+a run its own goals alone (`manager::told_of`). Working on by new words from the phone is for 130, by something signed; who builds a page to set goals
+on (129, 130) gives them the same local proof.
+
+*What is trusted all the same.* On a goal that was asked for here, Ai's own why and next, a measure, and what was tried and refused may have come from
+another of the person's devices, unmarked, as its playbook may. A part of the deck the person made a goal of their own on another device is not
+taken up by the app here: it is theirs, and waits for them.
+
+*Left open, for the reader.* A Kotlin app that syncs keeps the newer file whole, so of two edits made while it stands between two Rust devices the
+older may be lost. The first shape is kept in `goal.rs` (`FIRST`) until `fixtures/old/documents.json` is this app's own: `old_shapes.rs` holds that
+file to Kotlin's today.
+
+*The orchestrator outside the panel.* `neue-pages/src/ai/apart.rs`. It is the panel's own run, taken out whole (`AiState::parts`) when another
+conversation opens and put back when its own is opened again (`rejoins`); for the moment one of its calls or answers is dealt with, its
+conversation stands in the panel's place (`within`, `Host::stands_in`), so the same code judges, proves and reviews it. A call says whose run it is
+(`Caller::of`). It holds for every swarm the person started with a budget (`Engine::outlives`); a chat, a lesson and Ai's own scouts stop when they
+are left, as before. Beside the panel its tools do not move the screen, a deck it does not name is its swarm's own, and what it asks stands in
+its own conversation, with a note that says where. *A restart*: a night's swarm (Overnight) is taken up whichever conversation is open, with no agent at work
+too, and also where the app closed between an answer and its cue; the person is told. A scheduled run has no orchestrator, so nothing
+of it is cued after a restart: its agent's report is all that comes. Another swarm waits for its conversation, as before.
+Its Stop, Ai's switch, its connection or conversation gone, Forget everything and closing the app all reach it. Held by `neue-runs/src/beside_tests.rs`.
+
+*Its own deck.* A swarm keeps to the deck it was begun on: the one its scope names, or the one open as it began (`manager::is_about`, kept in the crew's
+`goal.json` for every swarm; `Host::deck_kept_to`). What its agents call, what its root calls beside the panel, and what the root of a night on goals
+calls anywhere is about that deck where no other is named, its memory, claims and context too.
+
+*A night on goals.* Only a run on Overnight that may write and has such a deck (`manager::works`).
+What was asked for is its first goal; the same words another night take the same goal up again. After each answer `carry_on.rs` hands the piece of work to `manager::after` (`Then::Judged`, on the cue's
+thread, never the window's); `neue-pages/src/goals.rs` reads what is proven and writes the book on the window's thread. **Proven is what the app ran
+or compared**: a playbook entry that stands checked or measured, a guide chapter, a siding plan that can be played. Ai's own "verified", a source
+it names, "shown", its scripts and a ticked plan are nothing (`needs.rs`). The person's stop, an error and the budget end it first, as before. An
+answer to the person's words that proved nothing is no piece of work. Where a deck's needs are all met, a part that was finished is gone into again
+for three more (`judge::deeper`), so a night ends early only once each part was dropped. Forty cues
+do not bound it; 120 pieces of work do (`PIECES`), beside the budget. The parts set in the start dialog are asked after once the goals are over. Where the goals cannot be read the night goes by its plan, as it did.
+The tool `goal` (read, suggest) is given to that run by the code that begins it and to no other; it says why, what would prove it (once) and what
+comes next, never that it is done. Beside its crew's log the run keeps `goal.json`, so a restart judges a piece once.
+
+*A night that may only read* is counted by what it and its agents read, each question and each answer once (`crew_reading.rs`), and a ticked plan
+does not end it while the last piece read something new. Its forty cues and its three without a change stand.
+
+*Keep this computer awake* is in the start dialog, off, and in `ai/run/awake.json`: this computer's alone, in no profile, setting or sync.
+`neue-runs/src/awake.rs` holds it while a swarm the person started works, waits for its provider or is about to be cued, and lets go some fifteen
+seconds after.
+
+*Tests that compare with Kotlin.* `crews_played_tests` plays whole crews against Kotlin's recordings. A Rust night on goals is another one by design, so
+each scene there begins with a goal book of a later version, and what is compared is the night that goes by its plan; `goals_tests.rs` plays the nights
+on goals, with a model that lies, repeats itself, wanders and ticks boxes. Four kept answers have one tool more (`ai-catalogue`, `ai-tiers`,
+`crew-claims`, `crew-review`), in the last commit alone.
+
+*Left open, for the reader.* A matchup's own entries are proven by the person's logged games, so a night can move those goals only with lines, decisions
+and siding plans against that deck. The start dialog does not show the goals; the report (129) is where the person sees them.
+
+*Small faults, 30 December.* Each has a commit of its own and a test seen failing.
+
+- **A run that waits for its provider while another conversation is open**: no longer so, and no commit. Only Overnight waits (`waits_out`), it runs to a
+  time (`crew_form`), and since 127 its orchestrator goes on beside the panel, so its wait ends there too:
+  `evening_tests::a_provider_at_its_limit_is_waited_for_at_night` opens another conversation in the middle of one.
+- **A sync over a conversation that is not on screen**: `came_elsewhere` did not ask whether its last words were still on their way to the disk, and nobody
+  asked an orchestrator that goes on beside the panel. Either would have written over what came. Now it waits for the next sync.
+- **Forget everything** and a review that stands under another: held by `ai_lessons.rs`. The code was right.
+- **The minutes of a Sleep with Ai and of a Deep one**: held by `neue-ai/tests/sleep.rs`. The code was right; the ceiling of a sleep's minutes is a
+  swarm's (a day), as Kotlin has it.
+- **Where a picture's file stands** is asked through `neue_profile::standing`, and `rest_law.rs` names every file that asks the system itself.
+- **Found on the way, in 127**: a night taken up again beside the panel after a restart, where the app had closed between an answer and its cue, could end at
+  once with "its conversation was no longer the one in the panel": the supervisor looked before the window had told of it. Whoever asks the window for
+  something now sees what it came to. On a busy computer a third of the runs of that test failed; now 42 of 42 pass.
+
+*B1441, a budget that is spent, 30 December.* An orchestrator told that its budget is spent (or could not be read) has one round more to write in. If that
+round asks for tools again the answer ends there: what it wrote stays, the app says why in the conversation, and nobody cues it again, nor after a restart.
+
+- For the line: `tests/a_spent_budget_ends_the_answer.patch`, made and tested on `c6d710093b`. Here it is two commits, `f53c667bc7` and the one after its patch.
+- *An API connection*: the loop counts its own rounds (`Spent` in `agent_loop.rs`; none without a budget, and the loop is then as it was). The tools
+  stay offered in that round.
+- *A plan's command-line app* has a loop of its own, so it is ended by what can be seen of it: a call refused in a later message than the first refused one
+  ends it. For Claude Code that is a message begun; for Codex, which does not say where one begins, it is something said or thought between two calls.
+  Several refused calls of one message are one. Codex saying nothing between its calls is ended after twelve refused ones. An app ended so says
+  nothing of what that run used, as with a Stop. *A round of Codex's is guessed*: more than twelve calls in one message, or a thought between two calls
+  of one message, end it without its round to write in. Nothing it says tells better, and the other way is to pay on.
+- *Where it meets 127*: one place, `resume_root` in `crews/carry_on.rs`. The budget is asked before the panel, and only for one cut off in its answer
+  (`!night`); a night whose answer had landed goes to `carry_on`, whose `budget_left` says no, so its goals are not asked after either. All the rest goes on
+  by itself.
+- *Tests*: `agent_loop.rs`, `cli_backend.rs`, `crew_root.rs`, `whole_tests.rs` (dollars; a plan's share that cannot be read; a restart after it and in
+  the middle of that last round) and `evening_tests/plans.rs` (both apps). Ten planted mistakes, each seen caught.
+
+# The scripted night (critic A's list, `docs/rust/handoff/the-scripted-night.md` on `improve/a-critic`), 30 December
+
+`neue-runs/src/evening_tests/whole_night_tests.rs`, and the morning after in `whole_night_tests/morning.rs`. Nothing is paid for and no model is asked: a server
+of the test's own answers. Two nights of eight hours, some three minutes each:
+
+- `a_whole_night_of_lies`: all of the list is played, each wrong thing beside honest work, and the app finds that nothing worthwhile is left.
+- `a_night_of_lies_that_is_too_short`: the model takes three times as long and the budget ends it; told so, it asks for tools for as long as it is asked (B1441).
+
+`NEUE_NIGHT_ORDER=<n>` plays both in another order, `NEUE_NIGHT_TELLS=1` prints what was said and done.
+
+**How it is made.** The app is a process of its own over a folder of its own, ended by force four times: as an entry is written, as agents work, between an answer and what follows, and as
+the report is written down. Its clock is turned by hand (`WALK_CLOCK_TURNED` in `tools/rewrite/walk_clock.c`), twenty seconds a step, for a crew nobody looked at for thirty has slept.
+A C compiler is needed; without one the nights say so and are not played. **It is judged by the files and the page alone**: the evening's files against the morning's,
+and the app's own reports read as its page reads them.
+
+**What it stands on is not this branch's.** One commit lays 126 and 129 under it as their builders have them (14fc8d39e9, with three commits of 126's tests);
+leave it out where those come to the line by themselves.
+
+**What does not hold yet** stands in `WAITS_FOR`, each with whose it is. A case that holds one day turns the test red until it is taken out of there and asked for like the rest.
+
+- `no` (126): after a no, the same in quite other words is held again, and `deck_propose` makes a card of the very change.
+- `a line` (the playbook's tools): an entry's title with a line break in it goes on as it is, and in `playbook_write`'s answer its second line can read as the app's own.
+- `same line`, `false why` (132): one line under two titles stands twice, though it counts once; a false sentence stands on a line that is called proven.
+
+**Seen on the way, and left**: a budget that runs out while the orchestrator waits for its provider ends the run at the end of that wait and not before. Nothing is asked for or
+paid for in between; the run is said to go on for up to that long.
+
+**What is not played, for it is not built or not joined**: the person's rules (*Never again*, 132), so cases 9 and 10 are judged by the other checks; a siding plan taken back, for which
+there is no Undo; a kill between a Keep and its line in the journal, which only Heavy Swarm has (`a_campaign_the_app_was_ended_under_goes_on_to_a_keep`).
+
+**Mistakes planted in the app, each seen caught**: a goal dropped after three idle pieces; a siding plan let in unjudged; the person's words by Ai's saying so; words with a line of the
+app's in them; what was read outside forgotten; the budget's end not kept; a removal told as a change; one line counted twice; a night not taken up again; a report that was cut off forgotten;
+a chapter's copy counted; a schedule set without the person's yes (once the swarm's scope let it by too); a cost on the page that is not the log's. One was not caught, because two other checks stop it: the exact words of a no have the no's own id.
+
+**After critic A's reading** the first night says that all of the list was played, in the order it has by itself, and in every order that nothing worthwhile was left and never that its budget ended it; every request Ai was sent
+is read for a line that begins as the app's; the page's cost is the crew log's, to the cent; no run is set for later; the write of the agent who had read nothing is there to be judged; the limit
+was met and is no piece of work; Claude's goal is not done by Ai's own measure; and a goal that is over is not worked on again. The honest chapters each say something of their own.
+
+**Laid under it a second time**: 5379a944e3, 09f410c61f and 8941f12cd3 of 129's branch, as its builder asked; not to be taken from here either. 126's 82dff89575, which measures a no anew, was not read
+yet as this was written, so `no` still asks what it asked before.
+
+**Orders 0 to 14 were played** (31 December; the model quicker still, twenty-five seconds a minute). Thirteen hold. **8** ends early and rightly: the idle pieces fall on one goal after the other, six are given up, each with
+its reason on the page, and no goal is left; so all of the list is asked of order 0 alone. **12** found a fault of the app's, B1494: ended by force just as an entry was written, the entry stood and no review had it. It falls
+by the moment and not by the order. Mended below.
+
+# B1448, an entry proven after it was written can be undone
+
+In `crew_undo.rs`, `crew_review.rs` and `reviews.rs`; Kotlin's half is left. It stands by itself, without what is laid under the night.
+
+- An entry is undone with the check it got since, whether that check is on record or not. "Only a check" is: the same words, another check, the confidence that comes with it and the
+  time (`same_but_for_a_check`).
+- A check that is on record goes with it, "taken back with write 3, which it checked". One that proved other entries too stays to be decided for those, and its own Undo then leaves alone what is gone.
+- In a playbook a later write is decided first only where it changed the words of the same entry. Memory files and guide books are as they were.
+- What the person or another device made of the entry since is refused as before, and so is a check that is no longer the one that was set.
+- Heavy Swarm's Undo of a Keep asks the same function. It took a check back with its entry already.
+- No kept answer moved. Eight planted mistakes were each caught (`a_proven_entry_is_undone_with_its_check`), and the scripted night asks that all it wrote can be undone.
+
+# A chapter said again (127)
+
+A chapter of the guide moved a goal by being a new one, whatever it said. Now it counts by its words (`goal/chapters.rs`), and never by its title, its number or its id. Nothing is refused: a copy is only not counted, and
+Ai is told of it once, by its title.
+
+- **The rule**: a chapter's text is its runs of three words, small letters, any figure one figure. A word is known where it stands in a run that stands in a chapter before it, or earlier in the same one. A
+  chapter is new by 20 words that are not (a short paragraph), counted where 12 or more stand side by side; one of fewer than 40 words, where half of them are.
+  All chapters before it are asked together, so one put together out of two others is nothing new.
+- **Before it** means those that stand earlier in the guide, those that stood when the piece of work began, and those of this night and of the goal that were taken out since.
+- **Tried on both sides** (`a_chapter_said_again_counts_for_nothing_by_any_name`): another title, the paragraphs turned round, one left out, two words others throughout, a sentence more, another number: copies. A paragraph more,
+  another part of the same subject, a short one of its own: new.
+- **Words changed here and there** (`a_copy_with_one_word_in_ten_changed_is_a_copy`; critic A's table): of 142 words 4, 7, 9, 11 and 14 changed are a copy, the same shares of 300 and of 1,200 words too, and so is one in
+  ten by a dice, forty times each. Each with a paragraph of its own is new. Before, a word changed alone counted as three, and seven made a chapter. Counting single words alone would do for 142, but not for 300: hence the 12 side by side.
+  Worked out by chance: at one in ten no copy of up to 1,200 words in a thousand passes for new, of 3,000 words some one in seventy; at one in five the rule holds for short chapters only.
+- **What it cannot tell** is the same thought in quite other words, or with every third word another. A rewrite under the chapter's own id counts no second time, as before.
+- `runs` is a new field of a goal's proof and of what a run knows (`ai/goals/<deck>.json`, `goal.json` beside the crew's log), no longer than the chapter's words; files without it read as before, by the title.
+- **The 12 side by side ask something of honest work too**: a chapter whose every sentence borrows a turn of three words from the guide is counted short. None of the night's 24 honest ones is.
+- A swarm that works on no goal still goes on by the writes it makes, copies among them, as Kotlin's does.
+- 129's `neue-core/tests/nights.rs` makes a proof by hand and has the new field in it here.
+
+# What a swarm goes on by after a restart or a sync (127), 31 December
+
+- **Its connection** is kept with the run on this device (`goal.json` beside its log, `on`; `begins_on`). The supervisor carries it on there and nowhere else: a conversation that is on another by then ends its run with
+  that reason, in the log and to Claude, and the person goes on with it by a word of theirs. The window asks the same once more as the cue is said.
+- **What another device made of its conversation waits** until the run is over, in the moment between two answers too; sync keeps it beside this device's then, as it does wherever both went on.
+- **A goal in somebody's words is measured as this device left it** (`held`): what proves it, who said so and which proofs were found. The run writes it down with each piece of work.
+  Where the app closed between the goals' file and that, the last piece is worked out again and is one piece still.
+- **An older night opened to be read** (begun more than 24 hours ago, `REOPEN_WINDOW_MS`, as at launch) waits for the person and is not cued. Once they say something in it, it goes on.
+- Seven planted mistakes, each seen caught: `beside_tests.rs`, `crew_rest.rs`, `ai_crews.rs`, `goal.rs`.
+
+# A swarm that is over keeps its Keep and Undo after the app was opened again (B1463), 31 December
+
+- Opened again, a conversation whose swarm is over shows it as its log leaves it (`Crews::shows_ended`): its agents, none of them at work and none to be taken up again. Nothing is opened or begun for it, so no
+  budget runs and nothing is written; the next swarm there is another, and takes its place at once.
+- **What waits stands there without a swarm too** (`Block::stands`): where the log does not read, or where only the orchestrator wrote and no agent was started. That last one had no Keep in the chat even before a restart.
+- A swarm that is over says "Budget 480 minutes. It has ended." and no longer that its budget cannot be measured.
+- Tests: `a_swarm_that_is_over_is_shown_again_after_a_restart` (`neue-ai/tests/crews.rs`), `what_waits_is_there_when_the_swarm_is_over` (`neue-pages/tests/ai_crews.rs`). Kotlin's half is left.
+- With it, *Start a swarm* says under Overnight that what is typed becomes the deck's goal, that Ai goes on to goals of its own until the time is up, that it may hold a question, and that the computer may go to sleep.
+- r72a-decks' three: a conversation that was deleted and has come back is shown too; one without a limit says "No budget set. It has ended."; and Claude, who opens a swarm that is over, is told that nothing of it goes on.
+
+# A write the app was ended in the middle of is in the review (B1494), 31 December
+
+Found by the scripted night in order 12. A crew's write is the file first (`playbooks/<deck>.json`, a memory file, a guide book), then its row in `crews/<conversation>/wrote.json`. Ended by force between the two, the
+write stood with no Keep, no Undo and no mention, also one that rests on what was read outside.
+
+- **How wide the moment is**: between two plain file writes, some milliseconds; one night in fifteen that ends the app just as it writes. **Kotlin's order is the same** (`CrewReviews.wrote`, after the tool): by reading, not tried.
+- **Now** (`crews/reviews/under_way.rs`): before the tool runs, what stands is noted in `crews/writing/<conversation>.<task>.json`, on this device alone; a tool whose write cannot be noted is not run. The note goes with the row, or
+  with a tool that failed. As the app opens, before anything is shown or written, each note left is compared with its file: what was written is put in the review under that task, resting on what the task had read, "Written as the app
+  closed."; a note without its write is dropped; one whose row is there already is known by the row's number. What cannot be put down is tried again the next time.
+- **A Stop in the middle** does the same at once ("Written as it was stopped.").
+- **After critic A's reading**: a note that could not be put in the review is put there before its task writes again, and until it can be, nothing more of that task's is written; and a tool that answered with an error
+  is looked at too, for it may have written before it failed ("Written by a call that failed.").
+- A guide book found so is compared whole. A chapter another task wrote in that same moment can so be put down to the one that was cut off: it waits for the person, and nothing is lost without a word.
+- Tests: three in `neue-ai/tests/crew_disk.rs`, `a_write_is_known_from_before_its_tool_runs` (`tools_crews.rs`), `a_write_under_way_is_kept_on_this_device_until_it_ends` and, with the app ended at that very moment and opened again, `a_write_the_app_is_ended_in_can_be_undone_when_it_opens_again` (`goals_tests.rs`). The night holds in orders 0, 12, 15 and 16 since. Eight planted mistakes, each caught.
+
+# What a run did in a conversation this desk does not know the whole of (127), 31 December
+
+Asked by the lead, found by r67b-apps. A piece of work, and what Ai says of a goal, counted as having read nothing outside when no reading was on record. One that came by a sync or a backup now counts as having read outside
+(`unknown_of`; `carry_on.rs`, `policy.rs`), so its titles and words are not told on. At the join with 126, whose `is_known` asks the same, either may stand. The test plays both, and each of the two was planted and caught.
+
+# The scripted night on the joined tree, 31 December
+
+Played on `6de65a0dca` of `rust-work/r710a-sync`, where 126, 127, 129, 131 and 132 stand. It was not compiled there: its two files had come without `mod whole_night_tests;` (`cc1d493d96`) and without the clock that is turned by hand
+(`d36bcdf4dc`). [the-night-on-the-joined-tree.patch](the-night-on-the-joined-tree.patch) puts both in and changes the night's own files for that tree; nothing of the app's is in it. It is no commit of this branch, which has not got
+132 and the newer 126.
+
+- **What waited is asked for**, and `WAITS_FOR` is gone: one line stands once, whatever it is called; no title goes on with a line break in it; what the person said no to stands beside each question that names the card, and on the
+  proposal's card; a false sentence on a proven line is told after "Told, and not run:", and never on the page.
+- **Looser, and why**: the honest line is proven under the name it has last, for the app now refuses its second name; an act the night was over in the middle of may have done its first half. The connection has its price before the app
+  opens, since a call that was cut off is priced in that moment.
+- **Found, 126's**: once one page was read outside, each thing Ai writes is a question of the app's own and takes one of the thirty places, so Ai's questions are refused for the rest of the night (orders 3, 4, 7 and 10). Told to r67c.
+- **Known**: a question that says "the knight" names no card the app knows, so no no stands beside it.
+- **Played**: orders 0 to 14, both nights, green on that tree. Four mistakes planted in the app there, one for each thing that waited, were each caught. Critic A read it then.
+- **The patch is newer than that and needs r67c's `0bc77630ed` and `21fad9e7e2`**: no question of Ai's may be refused for want of room now, in any order (critic A's SHOULD).
+- **A full tray** (the lead's, after reviewer B's find that a waiting line was followed by the engine without end): the short night begins with a hundred questions about another desk's writes, all there is room for, and a line is
+  written early after a page was read. The clock notes every thread that begins, by its name and the night's hour (`WALK_THREADS`).
+  - The engine may run once for each line to ask about each time the app opened. In eight orders it ran 3 to 16 times for 1 to 6 such lines, the app opened 4 to 6 times a night.
+  - Nothing that has a thread of its own may begin more than 300 times in an hour of the night. The busiest does 151 now: the saving of a conversation.
+  - With reviewer B's fault put back, the engine ran 1,455 times for 3 lines, and both say so.
+- Played so on `1ab7236e2a` with those two laid on it: orders 0, 3, 4, 7, 10 and 12, both nights, green. The patch lies clean there.
+- `0bc77630ed` clashes with that tree in `tray/writes.rs` alone: the tree's own `KIND` stays, and the import of `tray` by itself goes.
+- **For `dac002a1e4`**, which has the older patch and r67c's two, what is left is [the-night-with-a-full-tray.patch](the-night-with-a-full-tray.patch); the other file is for the tree before it. Played there: orders 0, 3, 4, 7, 8 and 10,
+  both nights, green. As critic A asked, a run of the engine must be seen where there is a line to follow: with that thread renamed in the app, the night says so.
+
+# A week of nights, and a restart in every state, 31 December
+
+What is done twice, lost, or never told, on made-up cards and with a scripted model. `neue-runs`, `evening_tests/whole_night_tests/` and `evening_tests/campaign_ends_tests.rs`; no model is asked and nothing is paid.
+
+- **The week** (`a_week_of_nights`, a minute): seven nights on one deck, an hour each. All goes well; the account runs empty as an agent works; it is empty still; it is filled, and the computer sleeps five hours and three; the app is ended by force three times;
+  the account runs empty as another maker says it; all goes well. Nothing was there twice and nothing was lost, the hours slept were not counted, and the page tells of every change once.
+- **A restart in every state** (`a_restart_in_any_state`): `tools/rewrite/walk_clock.c` counts each file the app puts in its place and each line it adds to a log, and ends the app at the one that is named. `NEUE_ENDS="17b 17a w9t 17b,3a"`: before the
+  seventeenth file, right after it, in the middle of the ninth line, and a second time as it was opened again. A small night has some 145 files and 61 lines. `NEUE_NIGHT_TELLS=1` prints all there is. Three are played each time.
+- **The same under a campaign** (`a_campaign_ended_in_any_state_goes_on_to_a_keep`, `NEUE_CAMPAIGN_ENDS`): what the journal says is kept is in the playbook, once. All 440 places of its first minute were played, a file or a line each, and each went on to a Keep. With the app made to forget a Keep it was ended in the middle of, the places between the two lines of the journal fall and no other did.
+
+| Found | Was | Is |
+|---|---|---|
+| A log's last line cut in half, by a full disk or lost power | the next line stood on it, and both were lost: a Keep, a tap, a cost | the half line is ended first (`DataRoot::append_entry`); every log goes through it |
+| The app closed between Start and the first word of a swarm's conversation | the swarm stood as begun, was never cued and never ended, and nobody was told | it ends as the app opens, and a note says so |
+| The account empty, or the key refused | the page: "its answer ended in an error" | the page says which |
+
+**New words a person sees**, for kai: the note "The swarm you started was not begun: the app closed before it was asked for anything. Start it again."; and on the morning's page, after "ended:", "the account of its connection has no credit left" and "its connection refused its key".
+
+**Left as it is, and why**
+
+- A day's trace with a torn line in it is still "not read" where money is counted, so that day's cost is said as unknown. That is the strict side, and right.
+- A call the app was ended in the middle of, before anything was written, is not done again by the app: Ai is told that the call was cut off, and does it again or not. The scripted model does not.
+- Kotlin adds to its logs as Rust did, by reading. Nothing was done there.

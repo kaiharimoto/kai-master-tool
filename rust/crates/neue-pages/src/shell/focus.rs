@@ -10,7 +10,7 @@ use neue_kit::press::Press;
 use super::app::App;
 use super::page::Drawn;
 use super::pointer::{SCROLL, scroll};
-use super::{Shell, VEIL};
+use super::{Shell, VEIL, palette};
 use crate::builder::SEARCH;
 use crate::desk::Outcome;
 
@@ -28,6 +28,8 @@ pub(super) struct Focus {
     caret: Option<String>,
     /// Whether they are on a field that took them by itself: nobody walked to it or pressed it.
     came: bool,
+    /// Where they go once the window is laid out again: a dialog that they pressed says where they go on.
+    next: Option<String>,
 }
 
 /// The most that is remembered under what is open: more than ever stands one over another.
@@ -60,7 +62,7 @@ impl Focus {
         under.extend(on);
         under.retain(|under| !there(&under.name));
         under.drain(..under.len().saturating_sub(DEEP));
-        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false };
+        *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false, next: None };
     }
 
     /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
@@ -95,7 +97,7 @@ impl Focus {
             let mut under = std::mem::take(&mut self.under);
             under.truncate(at + 1);
             if let Some(Under { name, led, caret }) = under.pop() {
-                *self = Focus { on: Some(name), led, under, caret, came: false };
+                *self = Focus { on: Some(name), led, under, caret, came: false, next: None };
             }
             return;
         }
@@ -125,6 +127,21 @@ impl Focus {
             let on = self.on.as_ref().filter(|name| stops(placed).iter().any(|press| press.name == **name));
             on.or_else(|| self.newest(placed).map(|at| &self.under[at].name)).cloned()
         })
+    }
+
+    /// They go on to `name` once it is there to be stood on.
+    pub(super) fn goes_on(&mut self, name: Option<String>) {
+        self.next = name;
+    }
+
+    /// The window is laid out: they stand where they were to go on, if that is there. Whether they do.
+    pub(super) fn goes(&mut self, placed: &Placed) -> bool {
+        let Some(name) = self.next.take() else { return false };
+        let there = stops(placed).iter().any(|press| press.name == name);
+        if there {
+            self.put(placed, &name, true);
+        }
+        there
     }
 
     /// The keys on nothing.
@@ -175,9 +192,21 @@ impl Shell {
     /// Nothing as a dialog opens, though its field has them already: the dialog itself is told of first.
     pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
         let search = app.builder.search_focused.then_some(SEARCH);
+        // A field the keys were walked to and that has let them go has them no more.
+        let left = |name: &String| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == *name);
         let opened = app.overlaid() && self.focus.came(placed);
-        let on = self.focus.stands(placed).filter(|_| !opened).or_else(|| search.map(str::to_string));
+        let on = self.focus.stands(placed).filter(|name| !opened && !left(name));
+        let on = on.or_else(|| search.map(str::to_string));
         on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
+    }
+
+    /// What Enter in the field that has the keys would take, of a list the arrows walk while it is written in: the pool's
+    /// results, the commands.
+    pub fn reads_among(&self, app: &App) -> Option<String> {
+        if let Some(open) = &app.palette {
+            return Some(format!("{}{}", palette::ROW, open.at));
+        }
+        self.shown().among(app).filter(|_| !app.overlaid())
     }
 
     /// Whether the keys were walked to what they are on, and no pointer has pressed anything since.
@@ -227,6 +256,11 @@ impl Shell {
         if again {
             return Some(Outcome::taken());
         }
-        Some(self.choose(app, drawn, &name))
+        let open = app.dialogs().count();
+        let outcome = self.choose(app, drawn, &name);
+        // One that closed gives them back to where they were.
+        let still = app.top_dialog().filter(|_| app.dialogs().count() == open);
+        self.focus.goes_on(still.and_then(|dialog| dialog.leads(app)));
+        Some(outcome)
     }
 }

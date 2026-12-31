@@ -8,6 +8,8 @@ use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::schedules::Schedule;
 use neue_core::ai::feedback::{self, Tap};
 use neue_core::ai::playbook::playbook::Playbook;
+use neue_core::ai::remote::remote_feed::Ask;
+use neue_core::ai::remote::remote_messages::Decide;
 
 use super::Files;
 use super::desk::{App, Live, OpenDeck, Swarm, Waiting};
@@ -51,6 +53,16 @@ pub trait Runs: Follows {
     /// Why nothing was started.
     fn start(&self, brief: &str, profile: &RunProfile) -> Result<(), String>;
 
+    /// The tray's questions that wait.
+    fn asks(&self) -> Vec<Ask>;
+
+    /// A phone's signed answer to one of them.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not taken.
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String>;
+
     /// Heavy Swarm, while its switch is on and it was started.
     fn swarm(&self) -> Option<&dyn Swarm>;
 }
@@ -91,6 +103,14 @@ impl Runs for NoneRuns {
     fn cancel(&self, _: &str, _: &str) {}
 
     fn start(&self, _: &str, _: &RunProfile) -> Result<(), String> {
+        Err(NOT_YET.to_string())
+    }
+
+    fn asks(&self) -> Vec<Ask> {
+        Vec::new()
+    }
+
+    fn decide(&self, _: &Decide, _: &str) -> Result<String, String> {
         Err(NOT_YET.to_string())
     }
 
@@ -243,6 +263,14 @@ impl App for Standing {
         let via = String::from_utf16_lossy(&via.encode_utf16().take(80).collect::<Vec<_>>());
         let tap = Tap { id, at: (self.clock)(), target: target.to_string(), kind: kind.to_string(), via };
         self.files.append(feedback::FILE, &format!("{}\n", feedback::line(&tap))).is_ok()
+    }
+
+    fn asks(&self) -> Vec<Ask> {
+        self.runs.asks()
+    }
+
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String> {
+        self.runs.decide(answer, device)
     }
 
     fn swarm(&self) -> Option<&dyn Swarm> {

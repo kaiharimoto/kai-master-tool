@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 use neue_core::deck::ban_source::{BanSource, Current, NoList};
 use neue_core::deck::deck_rules::DeckRules;
+use neue_core::kotlin;
 use neue_core::model::card::{Attribute, BanStatus, Card, CardCategory, CardId, Format};
 use neue_core::search::card_filter::{self, CardFilter, CardSort, MonsterAbility, MonsterFrame};
 use neue_core::search::card_index::{CardIndex, SearchOutcome};
@@ -463,13 +464,51 @@ fn printed(input: &Value) -> Card {
     }
 }
 
+/// The one departure from Kotlin's answers about what a card does (improvement 89): "cannot Special Summon", "cannot be Normal or Special
+/// Summoned" and "if this card is Special Summoned" (B1469) are Special Summoning to Kotlin, and to us they are not. Whether Kotlin says it of `card` where we do not.
+pub(crate) fn only_kotlin_summons(card: &Card) -> bool {
+    let mut text = kotlin::lowercase(&card.description);
+    for said in ["cannot be", "must first be", "must be", "can only be", "can be"] {
+        text = text.replace(&format!("{said} special summoned"), "");
+    }
+    text.contains("special summon") && !effect_kinds::of(card).contains(&EffectKind::SpecialSummon)
+}
+
+/// The pool as Kotlin reads it, for what goes through the whole of it: a comma before the summon of each such card, by which ours takes it for
+/// one as well. A comma is no word, so that nothing else is read otherwise.
+fn pool_as_kotlin(mut pool: Vec<Card>) -> Vec<Card> {
+    for card in pool.iter_mut().filter(|card| only_kotlin_summons(card)) {
+        card.description = card
+            .description
+            .replace(" Special Summon", ", Special Summon")
+            .replace(" special summon", ", special summon");
+        assert!(!only_kotlin_summons(card), "{}", card.description);
+    }
+    pool
+}
+
+/// What `card` does as Kotlin reads it: ours, and that one put back in its place.
+fn kinds_as_kotlin(card: &Card, ours: &[EffectKind]) -> Vec<EffectKind> {
+    let put = only_kotlin_summons(card);
+    EffectKind::ENTRIES.iter().copied().filter(|k| ours.contains(k) || put && *k == EffectKind::SpecialSummon).collect()
+}
+
+fn profile_as_kotlin(card: &Card) -> card_likeness::Profile {
+    let ours = card_likeness::profile(card);
+    card_likeness::Profile { kinds: kinds_as_kotlin(card, &ours.kinds), ..ours }
+}
+
 /// `effect-kinds`: what a card does, read off its text.
 pub fn effect_kinds(input: &Value) -> Value {
     match text(input, "op") {
         "kinds" => {
             json!({ "kinds": EffectKind::ENTRIES.iter().map(|k| json!([k.name(), k.label()])).collect::<Vec<_>>() })
         }
-        "of" => json!({ "kinds": effect_kinds::of(&printed(input)).iter().map(|k| k.name()).collect::<Vec<_>>() }),
+        "of" => {
+            let card = printed(input);
+            let kinds = kinds_as_kotlin(&card, &effect_kinds::of(&card));
+            json!({ "kinds": kinds.iter().map(|k| k.name()).collect::<Vec<_>>() })
+        }
         "hasAll" => json!({ "hasAll": effect_kinds::has_all(&printed(input), &kinds_of(input, "kinds")) }),
         other => panic!("no op {other:?}"),
     }
@@ -485,7 +524,7 @@ fn labelled<T: Copy>(entries: &[T], name: fn(T) -> &'static str, label: fn(T) ->
 
 /// `card-filter`: which cards a filter lets through, in what order, and what a filter keeps when it is cleared.
 pub fn card_filter(input: &Value) -> Value {
-    let main = main_pool();
+    let main = pool_as_kotlin(main_pool());
     let passing =
         |f: &CardFilter<'_>| main.iter().filter(|card| f.matches(card)).map(|card| card.id.0).collect::<Vec<_>>();
     match text(input, "op") {
@@ -643,8 +682,8 @@ fn bits_text(value: f64) -> Value {
 
 /// `card-likeness`: profiles, their likeness, what a room admits and the cards most alike.
 pub fn card_likeness(input: &Value) -> Value {
-    let main = main_pool();
-    let likeness = |a: &Card, b: &Card| card_likeness::score(&card_likeness::profile(a), &card_likeness::profile(b));
+    let main = pool_as_kotlin(main_pool());
+    let likeness = |a: &Card, b: &Card| card_likeness::score(&profile_as_kotlin(a), &profile_as_kotlin(b));
     match text(input, "op") {
         "constants" => json!({
             "KINDS": bits(card_likeness::KINDS), "FORM": bits(card_likeness::FORM), "STATS": bits(card_likeness::STATS),
@@ -656,7 +695,7 @@ pub fn card_likeness(input: &Value) -> Value {
             json!({ "shingles": shingles })
         }
         "profile" => {
-            let p = card_likeness::profile(card_in(&main, int(input, "id")));
+            let p = profile_as_kotlin(card_in(&main, int(input, "id")));
             json!({
                 "kinds": p.kinds.iter().map(|k| k.name()).collect::<Vec<_>>(), "category": p.category.name(),
                 "form": p.form, "level": p.level, "attribute": p.attribute, "race": p.race, "archetype": p.archetype,
@@ -668,7 +707,9 @@ pub fn card_likeness(input: &Value) -> Value {
             let archetype = Some(text(input, "archetype").to_string());
             let one =
                 Card { type_name: "Effect Monster".into(), frame_type: "effect".into(), archetype, ..Card::default() };
-            let words = text(input, "text").to_string();
+            // The second departure: an archetype that owns the card it is named in is not met by Kotlin. As a longer word it is by neither.
+            let its = text(input, "archetype").to_string() + "'s";
+            let words = text(input, "text").replace(&its, &its.replace('\'', "x"));
             let other = Card {
                 type_name: "Spell Card".into(),
                 frame_type: "spell".into(),
@@ -679,7 +720,7 @@ pub fn card_likeness(input: &Value) -> Value {
         }
         "scoreSweep" => {
             // Each card's profile once: a profile is a value of its card alone.
-            let profiles: Vec<_> = main.iter().map(card_likeness::profile).collect();
+            let profiles: Vec<_> = main.iter().map(profile_as_kotlin).collect();
             let mut lines = String::new();
             for a in &profiles {
                 for b in &profiles {

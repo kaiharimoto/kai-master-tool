@@ -18,7 +18,7 @@ use neue_core::ai::evidence::ledger;
 use neue_core::ai::playbook::line_hints;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
-use neue_core::duel::matches::series::match_series::{self, Rig, SeriesDeck};
+use neue_core::duel::matches::series::match_series::{self, Rig, SeriesDeck, Stopped};
 use neue_core::duel::matches::series::playbook_series_record::{self as record, PlaybookSeriesRecord};
 use neue_core::duel::matches::series::player_series::{self, Opponent, Plan, SEEDS, Seats, Verdict};
 use neue_core::duel::search::playbook_order::LineHint;
@@ -66,9 +66,9 @@ struct Offer {
 }
 
 /// Seats a player as it is made, in the order they are.
-type Sits = dyn Fn(SearchPlayer) -> Box<dyn DoorPlayer>;
+pub(super) type Sits = dyn Fn(SearchPlayer) -> Box<dyn DoorPlayer>;
 
-fn sat(player: SearchPlayer) -> Box<dyn DoorPlayer> {
+pub(super) fn sat(player: SearchPlayer) -> Box<dyn DoorPlayer> {
     Box::new(player)
 }
 
@@ -109,20 +109,20 @@ impl Held for PlaybookSeries {
 
 /// What a run is made from, taken from the app.
 #[derive(Clone)]
-struct Input {
-    deck: String,
-    mine: SeriesDeck,
-    field: Vec<Opponent>,
-    book: Option<Playbook>,
-    cards: Arc<CardIndex>,
-    root: Option<DataRoot>,
-    version: SearchVersion,
-    clock: fn() -> i64,
+pub(super) struct Input {
+    pub(super) deck: String,
+    pub(super) mine: SeriesDeck,
+    pub(super) field: Vec<Opponent>,
+    pub(super) book: Option<Playbook>,
+    pub(super) cards: Arc<CardIndex>,
+    pub(super) root: Option<DataRoot>,
+    pub(super) version: SearchVersion,
+    pub(super) clock: fn() -> i64,
 }
 
 impl Input {
     /// `inputs(deck)` with `Series.field`: the deck as it stands and its web's other decks, each with its plans against it.
-    fn of(app: &mut App, deck: &str) -> Result<Input, String> {
+    pub(super) fn of(app: &mut App, deck: &str) -> Result<Input, String> {
         let taken = app.with(|webs: &mut Webs, app| {
             let stored = webs.deck(deck)?;
             let name = stored.entry.name.clone();
@@ -160,7 +160,7 @@ impl Input {
         })
     }
 
-    fn print(&self, pool: &CardIndex) -> String {
+    pub(super) fn print(&self, pool: &CardIndex) -> String {
         ledger::fingerprint(&self.mine.deck, Some(&|c| pool.by_id(c)))
     }
 
@@ -200,13 +200,9 @@ impl Input {
         let lines = self.lines(&kit, &pool);
         let is_extra = |c: CardId| pool.by_id(c).is_some_and(Card::is_extra_deck);
         let rig = Rig { kit: &kit, is_extra: &is_extra, turns: match_series::TURNS };
-        let player = |against: &Deck| {
-            let main: Vec<i32> = against.main.iter().map(|c| c.0).collect();
-            let prior = Rc::new(move |_: &_| Prior::Decklist { main: main.clone(), extra: Vec::new() });
-            let stop = asked.clone();
-            let version = self.version.clone();
-            SearchPlayer::new(prior, Strength::Fast, Rc::new(move || stop.stopped()), version, Box::new(|_, _| {}))
-        };
+        let stop = asked.clone();
+        let stopped: Stopped = Rc::new(move || stop.stopped());
+        let player = |against: &Deck| searcher(against, &self.version, &stopped);
         let as_it_is = |against: &Deck| -> Box<dyn DoorPlayer> { sits(player(against)) };
         let reads = |against: &Deck| -> Box<dyn DoorPlayer> { sits(player(against).reading_lines()) };
         let seats = Seats { base: &as_it_is, candidate: &reads, field: &as_it_is };
@@ -231,8 +227,15 @@ impl Input {
     }
 }
 
+/// The app's own search across from `against`, whose list it knows, at the ladder's pace.
+pub(super) fn searcher(against: &Deck, version: &SearchVersion, stopped: &Stopped) -> SearchPlayer {
+    let main: Vec<i32> = against.main.iter().map(|c| c.0).collect();
+    let prior = Rc::new(move |_: &_| Prior::Decklist { main: main.clone(), extra: Vec::new() });
+    SearchPlayer::new(prior, Strength::Fast, Rc::clone(stopped), version.clone(), Box::new(|_, _| {}))
+}
+
 /// The checked lines of a playbook as the search reads them.
-fn hints(book: &Playbook, kit: &GoldfishKit, pool: &CardIndex) -> Vec<LineHint> {
+pub(super) fn hints(book: &Playbook, kit: &GoldfishKit, pool: &CardIndex) -> Vec<LineHint> {
     line_hints::of(book, &|name| pool.by_name(name).map(|c| c.id.0), &|c| kit.canonical(c), true)
 }
 
