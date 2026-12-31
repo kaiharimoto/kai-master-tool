@@ -418,7 +418,7 @@ impl Asks {
         } else {
             let more = reading.more();
             say(ASK, &format!("codes: {more}"));
-            host.app.builder.say(more);
+            host.app.note_lasting(more, 12_000);
             // A picture holds what a camera sweeps: another is asked for until the parts are whole.
             if from == what::SCAN_PICTURE {
                 ask(app, what::SCAN_PICTURE, "", "");

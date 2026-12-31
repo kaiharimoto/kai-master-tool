@@ -1851,12 +1851,18 @@ impl Host {
             self.told.1 = failed.is_some();
         }
         if let Some(why) = failed.filter(|_| !told) {
-            self.app.note(match why {
-                SaveError::Sqlite(why) => format!("The settings could not be kept: {why}. They will be tried again."),
-                _ => "The settings kept here are ones this version cannot read whole. They are left as they are, and \
+            let (words, lasts) = match why {
+                SaveError::Sqlite(why) => {
+                    (format!("The settings could not be kept: {why}. They will be tried again."), 20_000)
+                }
+                _ => (
+                    "The settings kept here are ones this version cannot read whole. They are left as they are, and \
                       changes last only while the app is open."
-                    .to_string(),
-            });
+                        .to_string(),
+                    30_000,
+                ),
+            };
+            self.app.note_lasting(words, lasts);
             self.invalidate();
         }
     }

@@ -60,7 +60,7 @@ pub(super) fn decline(app: &mut App, row: usize) {
         None
     });
     if let Some(why) = said {
-        app.note(why);
+        app.note_lasting(why, 10_000);
     }
 }
 

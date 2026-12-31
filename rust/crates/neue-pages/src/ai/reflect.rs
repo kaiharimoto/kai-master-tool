@@ -194,7 +194,7 @@ fn remembered(app: &mut App, changes: Vec<MemoryChange>) {
         // Its own entries, one by one: never a whole file put back, and never a waiting review touched.
         for change in &changes {
             if let Err(why) = review::take_back(app, change) {
-                app.note(format!("{} was not put back: {why}", change.path));
+                app.note_lasting(format!("{} was not put back: {why}", change.path), 10_000);
             }
         }
     };
