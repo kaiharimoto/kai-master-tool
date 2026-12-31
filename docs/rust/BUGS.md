@@ -19,6 +19,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 77.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 65.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 78.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -105,6 +106,8 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1484** (Rust alone) A dialog's description is read out with its words run together, the setups' worst; F1's two columns are read across
 - **B1485** (Rust alone) Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app
 - **B1465** (Rust alone) On a phone or a tablet a finger held on a control does not say what the control is
+- **B1489** (Rust alone) With a mouse on a tablet the pointer is Android's own arrow
+- **B1490** (Rust alone) In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it
 
 *In tests, CI and tools*
 
@@ -1073,6 +1076,8 @@ These need odd input, or are only words.
 | B1460 | The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there. | `neue-pages/src/`, `deck_zoom::approach`, which nothing called | Rust alone. Mended: `neue-pages/src/sizing.rs`. Test: `the_deck_glides_to_the_size_the_wheel_gave_it_and_rests` |
 | B1462 | A seat of Ai against Ai is no task of a swarm: it does not stand in the swarm's log nor in what `desk_runs` lists, takes no place in the lanes, and a swarm's *Stop* does not end it; the match's own does. The match is played the same, and a restart waits for it. | `neue-ai/src/crews/seat.rs`, `CrewSeat`, which nothing built; `neue-pages/src/pages/duel/matches.rs` | Rust alone. Mended, for after the switch. Tests: `each_cue_is_a_task_of_the_matchs_own_crew`, `the_crews_own_stop_ends_a_cue_and_not_the_match`, `a_matchs_seats_are_seen_and_stopped_as_its_crews` |
 | B1465 | On a phone or a tablet a finger held on a control does not say what the control is. Kotlin shows its words clear of the finger, for a second and a half after the lift, and the lift then clicks nothing. By reading: no device here. | `neue-pages/src/fingers.rs`; `desk_touch::LABEL_LINGER_MS`, which nothing reads; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks ([its form](handoff/uncalled.md)) |
+| B1489 | With a mouse on a tablet the pointer is Android's own arrow. Kotlin shows the triangle there, as on the desk. | `neue-android`; `neue_pages::cursor::triangle_image`, which only the desk calls; Kotlin's `NeueCursor.android.kt` | Open in Rust alone. For after the switch, by r72a-decks |
+| B1490 | In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it: it costs battery alone. | `neue-android`, `NeueActivity.java`; Kotlin's `MainActivity.kt`, `calm` | Open in Rust alone. For after the switch, by r72a-decks |
 
 ## In tests, CI and tools
 
