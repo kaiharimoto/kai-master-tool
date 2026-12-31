@@ -225,8 +225,13 @@ fn ai_is_cued_only_once_the_person_has_moved() {
 /// Its conversation at the table, opened in the panel, says whose words they are (LATER 56); another conversation says nothing of it.
 #[test]
 fn the_duel_s_own_conversation_says_that_it_is_ai_s() {
+    says_whose_words_they_are(seated("model"));
+    // As it opens on a phone, with its keyboard up.
+    says_whose_words_they_are(plays(bench::dealt(7, Form::Phone { tall: true }, (945, 2100), 2.625), "model"));
+}
+
+fn says_whose_words_they_are(mut t: Table) {
     const OWN: &str = "Ai talks to itself here, and may name its hidden cards. The log at the table does not.";
-    let mut t = seated("model");
     let made = connected(&mut t.window.hands.app);
     hands::set_open(&mut t.window.hands.app, true);
     t.window.settled();
