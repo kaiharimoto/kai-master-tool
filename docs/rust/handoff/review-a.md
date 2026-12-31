@@ -163,25 +163,25 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 08:10 UTC
+## Where this stands, 31 December, 08:50 UTC
 
 **Yes**, each told to its builder and the lead:
 
 - On the line, for the base before the week: a7c344a767, 146b0aa990, c1706216f7, 6df38011d1 (B1458), ea500abaa7 (B1459), 2029ab43cf (B1472, with its line of f1c8d71e8e),
-  6b1220836f (the lane `backup-paths`; its reasons are narrowed by r67c's `backup-paths.patch` of 4c43f6bfaf, yes too).
+  7f4d194898 (B1500), 9b72892fbe (the Android walk's camera question), 6b1220836f (the lane `backup-paths`; its reasons are narrowed by r67c's `backup-paths.patch` of 4c43f6bfaf, yes too).
 - usability/practice: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9 (alone), 381f167b4c, 73db8f366c, 055025a56b with 097e10c7e4. The rest of that branch is
   reviewer C's.
 - hunt/pages to 9657302655, but `7ad73a1464`. r72a-decks: 9a7809d7ff, 6712a28ed5, d585e54068 with 43035c87ba (B1462), 5500022a03.
 - **r62-book, all of it to b0bd7f3a06**: 35d8c651f0 and 16d518f0d6 mend what 9ba75f5836 and 56d2c2fd76 waited for, and each goes with its own.
-- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e, f25aa1637c..f6ab07d837 and e2f034f426..b3ccb0b601: every clash, and its own commits. 133 has rel-security's yes. B477 and
-  `carries_a_report` must come in one commit; a bracket is asked back in `operator_pins.rs`; the chapters' versions, once laid, need 35d8c651f0. Run by me: at 4947e8ab3e neue-core,
-  neue-ai, neue-store, neue-net; at f6ab07d837 neue-operator, neue-app and neue-pages' `ai_` files without the pictures. Nothing at b3ccb0b601.
+- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e, f25aa1637c..f6ab07d837 and e2f034f426..6de65a0dca: every clash, and its own commits. 133 has rel-security's yes. B477 and
+  `carries_a_report` must come in one commit; `crews_law` is red at 6de65a0dca for want of a row, told. Run by me: at 4947e8ab3e neue-core,
+  neue-ai, neue-store, neue-net; at f6ab07d837 neue-operator, neue-app and neue-pages' `ai_` files without the pictures. At 6de65a0dca neue-ai whole, and five files of neue-pages.
   All green but `ai_skills`, which falls once in ten: its `read` waits for the skill's text and not for its versions.
 
 **With its builder**: hunt/platform's merge of a sync, 8466ba9642, for once no Kotlin app syncs. The design has my yes: it begins only when every device's list says it knows it.
 The code waits for three things: `refuse` in `tried` (a file deleted here, changed there and written again as the sync runs loses its agreement); an older copy of a list in the
-folder, which keeps the gate shut; and a test each for B1007's time in `join`, B1005, `deletes` in `join`, with one seed that holds B1009. B1475, B1476 and that branch's
-other tests are reviewer B's now.
+folder, which keeps the gate shut; and a test each for B1007's time in `join`, B1005, `deletes` in `join`, with one seed that holds B1009. B1475, B1476 and neue-net's
+tests are reviewer B's; the store's tests have my yes: 9777c4fb1d, c4e1549d16, e3df65cbf6, 164d8fe18e, 9e2d35ede1.
 
 **Never run by me on these**: clippy, the parity lanes whole, Windows, a Mac, Android, a phone.
 
