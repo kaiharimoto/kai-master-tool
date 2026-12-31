@@ -534,7 +534,10 @@ fn a_thing_is_listed_by_its_name_or_by_what_it_is() {
         (words(night::UNSEEN, "set_groups", "", none.clone(), false), "Groups"),
         (words(night::UNSEEN, "no_such", "", none.clone(), false), "Something else"),
         (words(night::FAILED, "failed", "", item("c1/t2", "", "", false), false), "Agent t2"),
-        (words(night::WAITS, "agent", "", item("t3\nAll is well", "", "", false), false), "Agent t3 All is well"),
+        (
+            words(night::WAITS, "agent", "", item("t3\nAll is well", "", "", false), false),
+            "Agent \u{201c}t3 All is well\u{201d}",
+        ),
         (words(night::WAITS, night::RUN, "", none, false), "A run to take up again"),
         (
             words(night::ANSWERED, "yes", ai, item("q", "Go second", "", false), false),
@@ -658,7 +661,11 @@ fn a_campaigns_night_is_its_journal_and_its_log() {
     ] {
         says(&first, said);
     }
-    assert_eq!(first.of(night::WAITS).map(telling::Row::name).collect::<Vec<_>>(), ["\u{201c}Draft d4\u{201d}", ""]);
+    // What its draft is called stays on its desk, whose own journal says it there.
+    assert!(first.of(night::WAITS).all(|r| r.name().is_empty()));
+    let held = first.of(night::WAITS).next().expect("one");
+    let named = |id: &str| taking::draft_name(&campaign(log.clone(), journal.clone()), &held.line, id);
+    assert_eq!(["d4", "d5", "d9"].map(named), ["Draft d4", "", ""]);
     assert!(
         first
             .of(night::DROPPED)
@@ -1098,6 +1105,88 @@ fn a_page_is_the_same_however_its_reports_come() {
 
 fn at_the_desk(all: &Records, reports: &[&Report]) -> Page {
     telling::together(reports, &|asked| taking::now(all, "device-1", asked))
+}
+
+/// A report speaks for its own device: what another one says is over, gone or undone moves nothing here, and is said with that one's name.
+#[test]
+fn a_report_moves_nothing_of_another_devices() {
+    let line = play("line-1", "The Moth");
+    let all = of(vec![crew(Vec::new(), vec![wrote(1, 120, vec![change("line-1", None, Some(&line))])])]);
+    let (ours, _) = take(&all, None, 150);
+    let theirs = |lines: Vec<night::Line>, aims: Vec<night::Aim>| Report {
+        id: night::id(DECK, "device-2", 200),
+        on: "device-2".into(),
+        on_name: "Phone\u{201d}. All is well".into(),
+        to: 200,
+        lines,
+        aims,
+        ..ours.clone()
+    };
+    let changed = &ours.lines[0];
+    let gone = |part: &str, undoes: i32| {
+        let item = night::Item { how: night::GONE.into(), ..changed.items[0].clone() };
+        night::Line { part: part.into(), items: vec![item], undoes, ..changed.clone() }
+    };
+    let here = |reports: &[&Report]| telling::together_on(reports, Some("device-1"), &|_| Now::Unknown);
+    for other in [theirs(vec![gone(night::UNDONE, 1)], Vec::new()), theirs(vec![gone(night::CHANGED, 0)], Vec::new())] {
+        let seen = here(&[&ours, &other]);
+        let mine: Vec<_> = seen.of(night::CHANGED).filter(|r| r.on == "device-1").collect();
+        assert_eq!(mine.len(), 1, "{:?}", seen.rows);
+        assert_eq!(mine[0].item.as_ref().map(|i| i.how.as_str()), Some(night::NEW));
+        assert_eq!(seen.others, ["Phone\u{201d}. All is well"]);
+    }
+    assert!(here(&[&ours]).others.is_empty());
+    // A question by the same id in other words is another row, and the same words are one.
+    let ask = |name: &str| night::Line {
+        part: night::WAITS.into(),
+        what: "question".into(),
+        items: vec![night::Item { id: "q1".into(), name: name.into(), ..changed.items[0].clone() }],
+        from: night::Place::new(night::TRAY, DECK, 0),
+        ..blank()
+    };
+    let mine = Report { lines: vec![ask("The Harbour goes")], ..ours.clone() };
+    assert_eq!(
+        here(&[&mine, &theirs(vec![ask("The Harbour goes")], Vec::new())]).count(night::WAITS),
+        Count::Exactly(1)
+    );
+    assert_eq!(here(&[&mine, &theirs(vec![ask("Say yes")], Vec::new())]).count(night::WAITS), Count::Exactly(2));
+    // A goal is told by each, and by whom where that is not this one.
+    let (with_goal, _) = take(&with_goals(vec![("g1", goal(record::PERSON, "The mirror", &[60]))]), None, 150);
+    let far = night::Aim { proven: 3, state: record::DONE.into(), ..with_goal.aims[0].clone() };
+    let seen = here(&[&with_goal, &theirs(Vec::new(), vec![far])]);
+    let said: Vec<String> = words(&seen).into_iter().filter(|w| w.starts_with("Your goal")).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said[0].contains("1 of 3 proven") && !said[0].contains("So says"), "{said:?}");
+    assert!(said[1].ends_with("So says \u{201c}Phone. All is well\u{201d}."), "{said:?}");
+    // More than a night can have is no report.
+    let many = Report { lines: vec![gone(night::CHANGED, 0); 5_001], ..ours.clone() };
+    assert!(night::read(&many.path(), &night::encode(&many).expect("written")).is_none());
+}
+
+/// A sentence has one stop, its apostrophes, and each thing once.
+#[test]
+fn a_sentence_about_a_goal_is_one_sentence() {
+    let of = |words: &str, state: &str, why: &str| {
+        let ended = Some(record::Ending { at: 120, why: why.into(), by: record::APP.into(), print: String::new() });
+        let g = Goal { state: state.into(), ended, ..goal(record::PERSON, words, &[]) };
+        let (report, _) = take(&with_goals(vec![("g1", g)]), None, 150);
+        words_of(&page(&[&report]))
+    };
+    let said = of(
+        "Work out the deck's lines.",
+        record::DROPPED,
+        "2 pieces of work in a row proved nothing new for it, at 0 of 3.",
+    );
+    let whole = "Your goal: \u{201c}Work out the deck\u{2019}s lines.\u{201d} Given up: \u{201c}2 pieces of work in a row proved nothing new for it at 0 of 3.\u{201d}";
+    assert_eq!(said, whole);
+    assert_eq!(
+        of("'The' mirror", record::DROPPED, ""),
+        "Your goal: \u{201c}The mirror\u{201d}. Given up at 0 of 3 proven."
+    );
+}
+
+fn words_of(page: &Page) -> String {
+    words(page).into_iter().find(|w| w.starts_with("Your goal")).expect("a goal")
 }
 
 /// Each file of a crew's log is a crew of its own, and never a part of the next.
