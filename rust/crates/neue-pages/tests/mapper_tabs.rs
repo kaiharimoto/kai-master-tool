@@ -698,7 +698,7 @@ fn stopped_ratios() -> Duration {
         w.click(&format!("ratios:swap:{i}"));
     }
     says(&w, &format!("The swaps · 1 of {}", of[1]));
-    says(&w, "1 swaps × 400 hands, each hand mapped both ways. This takes long.");
+    says(&w, "1 swaps × 400 hands, each hand mapped both ways. This takes a while.");
     w.click("ratios:hands:0");
     says(&w, "1 swaps × 200 hands");
     w.click("ratios:swap:0");

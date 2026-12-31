@@ -209,8 +209,7 @@ impl Sheet<'_> {
             view.tunnel.as_deref().unwrap_or_default()
         );
         let toggle = self.toggle(&DOOR);
-        let state =
-            kit.words(if prefs.door { "Claude on claude.ai can reach this app" } else { "Closed" }, false, true);
+        let state = kit.words(if prefs.door { "Open" } else { "Closed" }, false, true);
         let control = self.line(vec![toggle, state]);
         self.row("Through your door", kotlin::trim_end(&help), Some(&DOOR), control);
         let help = format!(

@@ -1111,10 +1111,10 @@ fn what_is_said_of_a_guide_is_what_another_device_has() {
     desk.folder(folder.path());
     assert_eq!(said(&mut desk), "Synced at 22:55. Waiting for another device.");
     phone.folder(folder.path());
-    assert_eq!(said(&mut phone), "Matched Desk at 22:55.");
+    assert_eq!(said(&mut phone), "The same as on Desk, checked at 22:55.");
     sync::sync_now(desk.app());
     desk.rest();
-    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    assert_eq!(said(&mut desk), "The same as on Phone, checked at 22:55.");
     assert_eq!(
         sync::guide_status(desk.app(), "other"),
         "Checked at 22:55. No guide for this deck on the connected devices."
@@ -1213,7 +1213,7 @@ fn a_guides_own_artwork_goes_beside_it_by_its_hash_alone() {
     phone.folder(folder.path());
     assert!(there.read("ai/guides/d1.book.json").is_ok() && !guide_art::installed(&there, &id));
     says(&mut phone, " Guide artwork pending. Sync the device with the original, then try again.");
-    assert_eq!(sync::guide_status(phone.app(), "d1"), "Matched Desk at 22:55. Artwork pending.");
+    assert_eq!(sync::guide_status(phone.app(), "d1"), "The same as on Desk, checked at 22:55. Artwork pending.");
     std::fs::write(&blob, good).expect("mended");
     let books = |device: &mut Device| {
         sync::sync_now(device.app());
@@ -1223,7 +1223,7 @@ fn a_guides_own_artwork_goes_beside_it_by_its_hash_alone() {
     books(&mut phone);
     assert!(guide_art::installed(&there, &id));
     says(&mut phone, " \u{b7} 0 sent \u{b7} 1 received.");
-    assert_eq!(sync::guide_status(phone.app(), "d1"), "Matched Desk at 22:55.");
+    assert_eq!(sync::guide_status(phone.app(), "d1"), "The same as on Desk, checked at 22:55.");
     // What is on both sides is carried no more; and a book that names a pack nobody has waits, whatever its name.
     books(&mut desk);
     says(&mut desk, " \u{b7} 1 sent \u{b7} 0 received.");
@@ -1263,10 +1263,10 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
         device.rest();
     };
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has it yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has said that it has it.");
     phone.folder(folder.path());
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    assert_eq!(said(&mut desk), "The same as on Phone, checked at 22:55.");
     desk.app().update_settings(|settings| settings.sync.auto = false);
     sync::present_changed(desk.app());
     assert_eq!(said(&mut desk), "Saved here. Tap Sync now.");
@@ -1382,11 +1382,11 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
     root.create_dir("present/media").expect("made");
     root.write("present/media/one.png", b"a picture").expect("written");
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has it yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has said that it has it.");
     sync_now(&mut phone);
     presented(&mut phone, |present| present.library.iter().any(|p| p.name == "One"));
     sync_now(&mut desk);
-    assert_eq!(said(&mut desk), "Matched Phone at 22:55.");
+    assert_eq!(said(&mut desk), "The same as on Phone, checked at 22:55.");
     // One edited, and saved by itself, waits for the next; and so does one that is deleted.
     desk.app().with(|present: &mut Presentations, _| {
         present.create(made_up_show("Two", 2));
@@ -1400,7 +1400,7 @@ fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_sto
         device.rest();
     };
     wait(&mut desk);
-    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has it yet.");
+    assert_eq!(said(&mut desk), "Synced at 22:55. No other device has said that it has it.");
     desk.app().with(|present: &mut Presentations, _| present.delete("p1"));
     let end = Instant::now() + Duration::from_mins(1);
     while said(&mut desk) != "Waiting for sync." {
@@ -1431,7 +1431,7 @@ fn the_check_of_a_presentation_syncs_and_says_where_it_is() {
     assert!(desk.window.mentions(alone) && !desk.window.says("Sync now"), "{:?}", desk.window.said());
     desk.folder(folder.path());
     desk.window.settled();
-    assert!(desk.window.mentions("No other device has it yet."), "{:?}", desk.window.said());
+    assert!(desk.window.mentions("No other device has said that it has it."), "{:?}", desk.window.said());
     desk.held.store(true, Ordering::SeqCst);
     let pressed = pressed(&desk.window, "Sync now");
     desk.window.click(&pressed);

@@ -53,7 +53,7 @@ A few words are shown with "…" where a name or a number stands. The palette st
 | Let go | Remove |
 | Let go… | Remove… |
 | with the decks they brought. Let go of, they come in as somebody new, and their decks at this Lounge are gone. | with the decks they brought. If you remove one, their decks here are deleted and they come in as somebody new. |
-| A standing study of a deck: units draft what … learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs. | … studies one deck for days. A second model checks what it writes, and keeps or undoes it without asking you. You can look at every decision and turn it round. Off, nothing of it runs. |
+| A standing study of a deck: units draft what … learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs. | … studies one deck for days. It checks what it wrote, with another model where you have one, and keeps or undoes it without asking you. You can look at every decision and undo it. Off, nothing of it runs. |
 | A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line, unless you give it an amount a day to stop at. | A campaign studies a deck until you stop it, through restarts and a provider running out. Past the amount you set it only warns you. Set an amount a day and it stops there. |
 | Whether a number Ai's own admitted code computed may stand behind a guide entry, always said as its code's, apart from the app's. | Ai may use numbers it worked out with programs of its own. They are always marked as such. |
 | With the brain at the table on, the items a sleep cooled come after every other one, shown only where room is left. Nothing is deleted. Off, the table reads no cooling. | Notes that Sleep set aside are read last, and only where there is room. Nothing is deleted. It works with the brain at the table on. |
@@ -62,7 +62,7 @@ A few words are shown with "…" where a name or a number stands. The palette st
 | Distils only | Shortens long notes |
 | What your other devices call it, on the copy kept when both changed one deck. | Your other devices show this name, for example on a second copy of a deck that was changed on both. |
 | Your phone, paired with this computer, follows Ai's swarms, answers their questions and starts or stops them while you are away from the desk — on this network, or away from home when Also through your door is on; every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while Ai is on. | Your phone, paired with this computer, follows Ai's swarms, answers their questions and starts or stops them while you are away. Each yes is given after you unlock the phone. It works on this network, and away from home when Also through your door is on. What a phone sends through sync is taken at each sync while Ai is on. |
-| Open to the tunnel | Claude on claude.ai can reach this app |
+| Open to the tunnel | Open |
 
 ## The builder, the library and the duel
 
@@ -111,7 +111,7 @@ A few words are shown with "…" where a name or a number stands. The palette st
 | Before | After |
 | --- | --- |
 | Gameplay Mapper: …, going | Mapper: …, going |
-| Long: it runs off the frame thread, and Stop keeps what was compared. | This takes long. You can go on using the app, and Stop keeps what was compared. |
+| Long: it runs off the frame thread, and Stop keeps what was compared. | This takes a while. You can go on using the app, and Stop keeps what was compared. |
 | Each is called once all are: Holm reads the family. | No swap is called before all are counted. |
 | the swap against the deck as it is, with the 95 % range and the exact McNemar p. A range across zero is not a verdict. | the swap against the deck as it is, with its 95 % range. If the range goes across zero, the hands do not say which is better. |
 | …, which do nothing | blanks (…) |
@@ -120,7 +120,7 @@ A few words are shown with "…" where a name or a number stands. The palette st
 | plays as inert in | plays as blanks in |
 | played as inert in | played as blanks in |
 | Played as inert | Played as blanks |
-| touches …, unknown | uses …, whose effect is not written |
+| touches …, unknown | uses …, played as a blank |
 | Its warnings are settled: the next run says so. | Its warnings are answered. Run again to count it. |
 | {n} open warning{s}: accept with why if it is right, or repair it. | {n} warning{s} to look at. If the effect is right, say why. If not, have it repaired. |
 | …: {inert} {are} played as inert, so every share is at least what it says. | …: {inert} {are} played as blanks, so every share is what it says or higher. |
@@ -153,7 +153,7 @@ A few words are shown with "…" where a name or a number stands. The palette st
 | You joined again elsewhere | You joined from another window, so this one was closed |
 | Nothing is raised for Ai; its cell carries it | Windows Ai opens stay behind yours. Its place on the taskbar shows where it is |
 | The state kept aside as state.prev.json | What it held is kept in state.prev.json |
-| No other device has confirmed this copy yet. | No other device has it yet. |
+| No other device has confirmed this copy yet. | No other device has said that it has it. |
 | Matched … at {at}. | The same as on …, checked at {at}. |
 | “{odd}” in the data folder is a link, or no folder, so nothing is synced: what it stands for would be deleted on your other devices. Put the folder itself back there. | Put the folder “{odd}” back in the data folder. A link or a file stands in its place, so sync has stopped: going on would delete what it holds on your other devices. |
 | Engineered studies, as forms | Ready-made questions about your deck |

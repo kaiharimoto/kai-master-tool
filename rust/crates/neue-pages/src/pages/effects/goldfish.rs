@@ -463,7 +463,10 @@ impl Sheet<'_> {
             let mut row = vec![if on { self.medium(&hands, Some(1)) } else { self.lines(&hands, false, 1) }];
             if !line.touches.is_empty() {
                 let names: Vec<String> = line.touches.iter().map(|c| self.name(*c)).collect();
-                row.push(self.quiet(&format!("uses {}, whose effect is not written", names.join(", "))));
+                row.push(self.quiet(&{
+                    let blank = if names.len() == 1 { "a blank" } else { "blanks" };
+                    format!("uses {}, played as {blank}", names.join(", "))
+                }));
             }
             let mut said = self.line_strip(line);
             said.push(self.row(8.0, row));
