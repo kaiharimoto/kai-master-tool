@@ -1574,3 +1574,21 @@ fn what_went_in_by_itself_is_told_over_the_rest() {
         "None was taken out. 2 are not as written any more, so they stay as they are: \u{201c}One.\u{201d}; \u{201c}Two.\u{201d}.\nNot done: Why."
     );
 }
+
+/// Of a book's write the chapters and the front are what a reader sees; the chapters' order and the book's stamps count where nothing else was written.
+#[test]
+fn what_was_written_of_a_book_is_its_chapters_and_its_front() {
+    let write = |kind: &str, ids: &[&str]| -> neue_core::ai::crew::crew_review::CrewWrite {
+        let entries: Vec<String> = ids.iter().map(|id| format!(r#"{{"id":"{id}"}}"#)).collect();
+        neue_core::kotlinx::constant(&format!(
+            r#"{{"n":1,"task":"","role":"","tool":"","resource":"","words":"","at":0,"path":"","kind":"{kind}","entries":[{}]}}"#,
+            entries.join(",")
+        ))
+    };
+    let ids = |kind: &str, of: &[&str]| -> Vec<String> {
+        neue_core::ai::questions::chapters::written(&write(kind, of)).iter().map(|c| c.id.clone()).collect()
+    };
+    assert_eq!(ids("book", &["@chapters", "@book", "@deckPrint", "@bigIdea", "c-1"]), ["@bigIdea", "c-1"]);
+    assert_eq!(ids("book", &["@chapters"]), ["@chapters"]);
+    assert_eq!(ids("playbook", &["@chapters", "line-1"]), ["@chapters", "line-1"]);
+}

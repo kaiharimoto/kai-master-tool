@@ -418,8 +418,9 @@ pub(super) enum Did {
 }
 
 pub(super) fn did(w: &CrewWrite) -> Did {
-    let put = !w.added.is_empty() || w.after.is_some() || w.entries.iter().any(|e| e.after.is_some());
-    let took = !w.removed.is_empty() || w.before.is_some() || w.entries.iter().any(|e| e.before.is_some());
+    let entries = chapters::written(w);
+    let put = !w.added.is_empty() || w.after.is_some() || entries.iter().any(|e| e.after.is_some());
+    let took = !w.removed.is_empty() || w.before.is_some() || entries.iter().any(|e| e.before.is_some());
     match (put, took) {
         (true, false) => Did::Added,
         (false, true) => Did::TookOut,

@@ -616,6 +616,14 @@ fn what_a_write_did_is_known() {
         after: after.map(Into::into),
         ..forged(false)
     };
+    let book = |parts: &[(&str, bool, bool)]| {
+        let part = |(id, before, after): &(&str, bool, bool)| EntryChange {
+            id: (*id).into(),
+            before: before.then(|| "{}".to_string()),
+            after: after.then(|| "[]".to_string()),
+        };
+        CrewWrite { kind: "book".into(), entries: parts.iter().map(part).collect(), ..forged(false) }
+    };
     for (w, did) in [
         (added, writes::Did::Added),
         (of(None, play()), writes::Did::Added),
@@ -626,6 +634,11 @@ fn what_a_write_did_is_known() {
         (of(play(), play()), writes::Did::Changed),
         (file(Some("a"), Some("b")), writes::Did::Changed),
         (forged(false), writes::Did::Changed),
+        // A chapter put in moves the book's order with it, and that is no change of anybody's words; a part of the front is.
+        (book(&[("@chapters", true, true), ("c-2", false, true)]), writes::Did::Added),
+        (book(&[("@chapters", true, true), ("c-1", true, false)]), writes::Did::TookOut),
+        (book(&[("@bigIdea", true, true), ("c-2", false, true)]), writes::Did::Changed),
+        (book(&[("@chapters", true, true)]), writes::Did::Changed),
     ] {
         assert_eq!(writes::did(&w), did, "{w:?}");
     }
