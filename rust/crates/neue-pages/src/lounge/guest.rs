@@ -18,6 +18,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use serde_json::json;
 
+use super::aloud::{Came, Told};
 use super::cards;
 use super::client::{AWAY, Client};
 use super::guest_decks::Decks;
@@ -306,7 +307,8 @@ pub struct Guest {
     held: bool,
     conceding: bool,
     /// What a screen reader was last told of how far in this is.
-    told: String,
+    told: Told,
+    came: Came,
 }
 
 impl Held for Guest {
@@ -338,7 +340,8 @@ impl Held for Guest {
             prefs: None,
             held: false,
             conceding: false,
-            told: String::new(),
+            told: Told::default(),
+            came: Came::default(),
         }
     }
 }
@@ -421,7 +424,6 @@ pub fn beats(app: &mut App, text: &str) -> bool {
 pub fn answered(app: &mut App, answer: Answer) {
     app.with(|guest: &mut Guest, app| guest.answered(app, answer));
     follow(app);
-    app.with(|guest: &mut Guest, app| guest.says(app));
 }
 
 impl Guest {
@@ -602,6 +604,10 @@ impl Guest {
                     client.ask(LoungeWire::Decks);
                 });
             }
+            LoungeWire::DeckList(_) => self.came.decks = true,
+            LoungeWire::Said(w) if app.held::<Client>().is_some_and(|client| client.me.as_ref() != Some(&w.from)) => {
+                self.came.lines += 1;
+            }
             LoungeWire::Rejected(w) => {
                 // The one mark there is of it, in both apps' words.
                 self.outdated = w.reason.contains("another version of the Lounge");
@@ -646,9 +652,12 @@ impl Guest {
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
     }
 
-    /// How far in this is, said once to whoever only hears the page: nobody has the keys on it.
+    /// What came by itself since this was last asked, for whoever only hears the page: nobody has the keys on it.
     fn says(&mut self, app: &App) {
-        let now = match &self.stage {
+        if !app.listened {
+            return;
+        }
+        let stage = match &self.stage {
             _ if self.tries.is_some() => RECONNECTING.to_string(),
             Stage::Checking => String::new(),
             Stage::Passcode | Stage::Name => self.problem.clone().unwrap_or_default(),
@@ -656,10 +665,11 @@ impl Guest {
             Stage::Away(why) => why.clone(),
             Stage::In => "You are in the Lounge".to_string(),
         };
-        if now != self.told {
-            app.says(&now);
-            self.told = now;
-        }
+        let (inside, none) = (self.stage == Stage::In && self.tries.is_none(), Client::default());
+        let client = app.held::<Client>().unwrap_or(&none);
+        let now = Told::of(stage, (inside, self.screen == Screen::Table), self.came, client);
+        app.says(&now.news(&self.told));
+        self.told = now;
     }
 
     /// It says why it stopped, with the way back beside it, and knocks on by itself for as long as it may.
@@ -748,6 +758,7 @@ pub(crate) fn follow(app: &mut App) -> bool {
         let was = (guest.screen, guest.playing);
         guest.turns(app);
         app.with(|client: &mut Client, _| guest.decks.follows(client, &mut guest.asks));
+        guest.says(app);
         !asked.is_empty() || was != (guest.screen, guest.playing)
     })
 }
