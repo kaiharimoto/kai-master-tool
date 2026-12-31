@@ -368,9 +368,72 @@ mod tests {
         assert_eq!(get(&connection, "deckbuilder.ui").expect("asked").as_deref(), Some(r#"{"classic":true}"#));
     }
 
+    /// What a backup and a copy hold as it is stored: each document this build cannot read whole, and each it does not write itself.
+    #[test]
+    fn what_is_kept_as_it_is_is_said_of_each_document() {
+        let prep = r#"{"active":"e1","games":[],"events":[]}"#;
+        for (key, good, bad) in [
+            (documents::NEUE_UI, r#"{"scale":1.25}"#, r#"{"scale":"big"}"#),
+            (documents::WEBS, r#"{"webs":[]}"#, r#"{"webs":"none"}"#),
+            (documents::PREP, prep, r#"{"events":"cut o"#),
+        ] {
+            assert_eq!(kept_as_it_is(key, good), None, "{key}");
+            assert_eq!(kept_as_it_is(key, bad), Some("it does not read"), "{key}");
+            let newer = good.replacen('{', r#"{"fromLater":1,"#, 1);
+            assert_eq!(kept_as_it_is(key, &newer), Some("it holds keys this build does not know"), "{key}");
+        }
+        // Prep is read more freely than the rest, and what it reads it may write again.
+        assert_eq!(kept_as_it_is(documents::PREP, "{active:e1,games:null}"), None);
+        assert_eq!(kept_as_it_is(documents::POOL, r#"{"bytes":5}"#), None);
+        assert!(kept_as_it_is(documents::POOL, "cut o").is_some());
+        assert!(kept_as_it_is(documents::CLASSIC_UI, "{}").is_some() && kept_as_it_is("made.up", "{}").is_some());
+        let connection = database();
+        upsert(&connection, documents::PREP, "{active:e1,games:null}").expect("a row");
+        save_prep(&connection, &prep_of(&connection)).expect("saved over what it read");
+        assert_eq!(prep_of(&connection).active.as_deref(), Some("e1"));
+        for (key, text) in [(documents::WEBS, r#"{"webs":"none"}"#), (documents::PREP, r#"{"events":"cut o"#)] {
+            upsert(&connection, key, text).expect("a row");
+            let saved = match key {
+                documents::WEBS => save_webs(&connection, &WebLibrary { webs: Vec::new() }),
+                _ => save_prep(&connection, &prep_of(&connection)),
+            };
+            assert!(matches!(saved, Err(SaveError::Unreadable)), "{key}");
+            assert_eq!(get(&connection, key).expect("asked").as_deref(), Some(text));
+        }
+    }
+
+    fn prep_of(connection: &Connection) -> PrepDoc {
+        prep(connection).expect("read").value
+    }
+
+    #[test]
+    fn the_classic_settings_are_replaced_only_over_what_reads_whole() {
+        let connection = database();
+        let backed = r#"{"format":"OCG"}"#;
+        for (here, left) in [(r#"{"format":"MD"}"#, "Unreadable"), (r#"{"format":"TCG","fromLater":1}"#, "Unknown")] {
+            upsert(&connection, documents::CLASSIC_UI, here).expect("a row");
+            let why = replace_classic_ui(&connection, backed).expect_err("it stays");
+            assert_eq!(
+                (format!("{why:?}"), get(&connection, documents::CLASSIC_UI)),
+                (left.into(), Ok(Some(here.into())))
+            );
+        }
+        upsert(&connection, documents::CLASSIC_UI, r#"{"format":"TCG"}"#).expect("a row");
+        replace_classic_ui(&connection, backed).expect("replaced");
+        assert_eq!(get(&connection, documents::CLASSIC_UI).expect("asked").as_deref(), Some(backed));
+    }
+
     #[test]
     fn the_classic_choices_are_written_key_by_key() {
         let connection = database();
+        for search_effects in [true, false] {
+            connection.execute("DELETE FROM preferenceEntity", []).expect("none");
+            save_classic_choices(&connection, Format::Ocg, search_effects).expect("a new row");
+            assert_eq!(classic_ui(&connection).expect("read").value.search_effects, search_effects);
+            save_classic_choices(&connection, Format::Ocg, !search_effects).expect("over it");
+            assert_eq!(classic_ui(&connection).expect("read").value.search_effects, !search_effects);
+        }
+        connection.execute("DELETE FROM preferenceEntity", []).expect("none");
         save_classic_choices(&connection, Format::Ocg, false).expect("a new row");
         let read = classic_ui(&connection).expect("read");
         assert_eq!((read.value.format, read.value.search_effects), (Format::Ocg, false));
