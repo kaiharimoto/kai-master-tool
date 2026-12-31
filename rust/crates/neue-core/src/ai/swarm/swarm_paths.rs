@@ -4,6 +4,7 @@
 //! Parity lane: `swarm-campaign`.
 
 use crate::ai::memory::ai_memory::safe_id;
+use crate::ai::swarm::day_stop;
 
 /// `SwarmPaths.ROOT`.
 pub const ROOT: &str = "swarm";
@@ -84,5 +85,6 @@ pub fn campaign_of_log(rel: &str) -> Option<&str> {
 /// `SwarmPaths.backedUp(rel)`: whether a backup carries it.
 #[must_use]
 pub fn backed_up(rel: &str) -> bool {
-    in_campaign(rel).is_some_and(|(_, file)| BACKED_UP.contains(&file))
+    // The amount a day at which it stops is Rust's own: without it a campaign that was brought back would spend past it.
+    in_campaign(rel).is_some_and(|(_, file)| BACKED_UP.contains(&file) || file == day_stop::FILE)
 }

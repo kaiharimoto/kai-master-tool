@@ -136,7 +136,7 @@ ai/crewhistory/*/*.json | Crews that ended, for the other devices, and (Rust alo
   core/ai/crew/CrewHistory.kt : */*.json
 ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
   core/ai/crew/Schedules.kt : schedules.json
-ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
+ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
   core/ai/swarm/SwarmPaths.kt : */gates-*/gates.jsonl /*.json /campaign.json /gates.jsonl /journal.jsonl /log.jsonl campaign.json gates.jsonl journal.jsonl log.jsonl
   neue/operator/OperatorHost.kt : ai/swarm/*/campaign.json campaign.json gates.jsonl journal.jsonl
   neue/operator/OperatorDecisions.kt : */journal.jsonl ai/swarm/*/journal.jsonl journal.jsonl
