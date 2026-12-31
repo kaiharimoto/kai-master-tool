@@ -3,12 +3,16 @@
 #
 #   powershell -File tools/ear/ear-windows.ps1 -Program <neue-preview.exe> -Seeder <night.exe> -Nvda <nvda_<version>.exe>
 #              -Sha256 <its hash> -Out <an empty folder>
+#   powershell -File tools/ear/ear-windows.ps1 -House <neue-app's test program, built with NEUE_LOUNGE_PAGE> -Nvda ... -Sha256 ... -Out ...
+#
+# The second hears the Lounge's page in Edge, a friend's at a made-up table, as tools/ear/lounge-friend.sh opens it for Orca.
 #
 # NVDA is free (GPL 2). It is copied out of its own installer by its own silent word for a portable copy, which installs nothing and
 # asks nobody to agree to anything. Needs an administrator, for the one rule of the firewall, and Python 3.
 param(
-    [Parameter(Mandatory)] [string] $Program,
-    [Parameter(Mandatory)] [string] $Seeder,
+    [string] $Program,
+    [string] $Seeder,
+    [string] $House,
     [Parameter(Mandatory)] [string] $Nvda,
     [Parameter(Mandatory)] [string] $Sha256,
     [Parameter(Mandatory)] [string] $Out
@@ -17,6 +21,10 @@ $ErrorActionPreference = 'Stop'
 if ((Test-Path $Out) -and (Get-ChildItem $Out)) { throw "$Out is not empty" }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
+if ($House) {
+    $House = (Resolve-Path $House).Path
+    $Program = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+} elseif (-not ($Program -and $Seeder)) { throw 'the app and what plants its home, or the Lounge''s house' }
 $Program = (Resolve-Path $Program).Path
 if ((Get-FileHash $Nvda -Algorithm SHA256).Hash -ne $Sha256) { throw 'that is not the NVDA that was named' }
 # Inside the system's temporary folder: a program built to be tested opens no other.
@@ -50,6 +58,7 @@ $walks = @(
     # What NVDA makes of the setup before a key is pressed, with all it writes for whoever mends it (B1507).
     @{ name = 'look'; seeds = $false }
 )
+if ($House) { $walks = @(@{ name = 'lounge'; seeds = $false }) }
 try {
     New-NetFirewallRule -DisplayName $rule -Direction Outbound -Program $Program -Action Block | Out-Null
     # Nothing else in front: the keys go to the window that is.
@@ -73,12 +82,28 @@ try {
             if ((Get-Date) -gt $end) { throw 'NVDA did not start' }
             Start-Sleep 1
         }
-        $app = Start-Process $Program -PassThru -RedirectStandardOutput "$kept\app.txt" -RedirectStandardError "$kept\app-errors.txt"
+        $table = $null
+        $words = @{}
+        if ($House) {
+            # The host sits at the table and plays. The test reads the made-up library from its own crate's folder.
+            $env:LOUNGE_HOLD_MS = '3600000'
+            $table = Start-Process $House -PassThru -WorkingDirectory rust/crates/neue-app -RedirectStandardOutput "$kept\house.txt" `
+                -RedirectStandardError "$kept\house-errors.txt" -ArgumentList '--ignored', '--nocapture', 'serve_for_a_browser'
+            $end = (Get-Date).AddMinutes(2)
+            while (-not (Select-String -Path "$kept\house.txt" -Pattern 'kai is here' -Quiet)) {
+                if ((Get-Date) -gt $end -or $table.HasExited) { throw 'the door of the Lounge did not open' }
+                Start-Sleep 1
+            }
+            $words = @{ ArgumentList = "--user-data-dir=`"$own\edge`"", '--no-first-run', '--no-default-browser-check', '--disable-sync',
+                '--start-maximized', '--app=http://127.0.0.1:47391/' }
+        }
+        $app = Start-Process $Program @words -PassThru -RedirectStandardOutput "$kept\app.txt" -RedirectStandardError "$kept\app-errors.txt"
         try {
             python tools/ear/walk.py $walk.name "$kept\heard.txt"
             if ($LASTEXITCODE) { throw "the walk $($walk.name) ended by itself" }
         } finally {
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+            if ($table) { Stop-Process -Id $table.Id -Force -ErrorAction SilentlyContinue }
             Start-Process "$reader\nvda.exe" -ArgumentList '--quit' -Wait
         }
         Get-Content "$kept\heard.txt" -Encoding UTF8
