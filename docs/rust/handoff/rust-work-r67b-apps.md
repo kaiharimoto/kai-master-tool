@@ -18,18 +18,18 @@ below.
   built; I would add one after the first release, since it is a new stored setting.
 - **What did not change.** Nothing stored: `claude for kai`, the decided-by value `kai`, the files' own header. No guard asks
   anything else than it did; only the words a refusal is said in moved. A profile with no name gives "the owner".
-- **Lanes that move, words alone, left unwritten for r710a-sync**: ai-predict, ai-prompt, ai-skills, ai-sleep, ai-tiers,
-  crew-schedules, duel-host, harness-lab, lounge-gate, lounge-rules, lounge-table, match-prompt, operator-decisions,
-  operator-digest, operator-door, operator-inbox, operator-keep, operator-lock, operator-reach, operator-scripts,
-  operator-tools, settings-catalogue, site-publish, swarm-keep, sync-cloud. Written here to look, all of them agreed.
-  **Since `c81b8f0ef3` lounge-rules moves by more than words**: some of its guests are called *Host*, and are refused now, so
-  what follows from them moves too. That lane was compared again after it, and not written.
-- **Tests that fail till they are written.** `neue-pages`: pictures in `ai_shots` (desk, desk-tall), `duel_shots`
-  (lounge-open), `settings_shots` (site, updates, start, and their dark and phone ones) and `world_shots` (thoughts-off);
-  answers in `tools` (the_brain, the_effects, the_world, the_decks_the_cards_and_the_app), `lab` (a trial), `world_asked` and
-  `world_desk`. `neue-runs`: `crews_played_tests`, one refusal's place in Settings.
-- **A test that compares with Kotlin's own source**, left as it is: `lounge_pins`' `a_page_that_is_not_let_in_asks_for_the_passcode_again`
-  wants the words `LoungeAuth.ASKED_AGAIN` as Kotlin has them, which name kai. It is for the switch.
+- **For r710a-sync, what is to be written once for the joined tree**, all four pieces together (LATER 74 moves none):
+  - *Lanes, words alone*: ai-predict, ai-prompt, ai-skills, ai-sleep, ai-tiers, crew-schedules, duel-host, harness-lab,
+    lounge-gate, lounge-table, match-prompt, operator-decisions, operator-digest, operator-door, operator-inbox, operator-keep,
+    operator-lock, operator-reach, operator-scripts, operator-tools, settings-catalogue, site-publish, swarm-keep, sync-cloud.
+  - *A lane that moves by more than words*: lounge-rules, since `c81b8f0ef3`. Some of its guests are called *Host* and are
+    refused now, so what follows from them moves too.
+  - *Pictures*: `ai_shots` desk, desk-tall. `duel_shots` lounge-open, lounge-open-dark. `settings_shots` site, site-phone,
+    updates, updates-dark, start, start-dark, start-phone, start-lying. `world_shots` thoughts-off.
+  - *Kept answers that tests read*: in `neue-pages` `tools` (the_brain, the_effects, the_world,
+    the_decks_the_cards_and_the_app), `lab` (a_trial_is_run), `world_asked`, `world_desk`; in `neue-runs` `crews_played_tests`.
+- **Where Kotlin's own source is quoted**: `lounge_pins` holds both apps' words of a page that asks for the passcode again, and
+  says 107 as the reason they part. No pin is taken out.
 - **LATER 74**, a backup of another device's: its conversations are marked as come from elsewhere, all at once and before any
   file is in its place, as a sync's are (B1456). One that cannot be marked stays as it is here, is said with the files left
   out, and the rest of the backup comes back.
@@ -42,9 +42,10 @@ below.
     a Keep by Claude at the desk, and Ai reading a conversation back by itself. One that is not here any more, or never was,
     was not known before the restore either.
   - *What it does not see*: two devices of one name. A backup of the other is taken for one's own.
-- **Checks.** Every crate's tests run whole once on 31 December: nothing fails but what is named above, and `log_law`, which reads
-  the lead's line (`neue-app/src/system.rs`, 923ad14a79), not this work.
-- **Next.** Reviewer B's word on 107 as mended and on LATER 74. Nothing else is in hand.
+- **Checks.** Every crate's tests run whole once on 31 December: nothing fails but what is to be written. `log_law` was red by the
+  lead's line and is mended there (`491c613768`).
+- **Next.** Reviewer B's word on 107 as mended and on LATER 74. Then the joined tree is read where 107 meets r712's page of the
+  Lounge, and where LATER 74 meets 127 (hunt/ai) and 126 (r67c).
 
 # R6.7b, the command-line apps and the app's own MCP server
 
