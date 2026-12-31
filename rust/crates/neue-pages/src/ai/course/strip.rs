@@ -66,10 +66,11 @@ pub(in crate::ai) fn draw(kit: &Kit, app: &App) -> Option<Node> {
         let waiting = course.chapters.iter().filter(|c| c.has_video && !c.watched).count();
         if waiting > 0 && !studies.can_watch {
             let said = format!(
-                "{waiting} chapter video{} without captions wait to be heard. Download the speech model in {}, and they \
-                 are next.",
+                "{waiting} chapter video{} without captions {} to be heard. Download the speech model in {}, and {} next.",
                 s(waiting),
-                crate::places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice")
+                if waiting == 1 { "waits" } else { "wait" },
+                crate::places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice"),
+                if waiting == 1 { "it is" } else { "they are" }
             );
             parts.push(kit.words(&said, true, false));
         }

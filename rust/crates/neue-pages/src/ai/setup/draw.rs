@@ -504,7 +504,7 @@ impl Sheet<'_> {
         }
         lines.push(self.key_field("Paste it here"));
         if w.gone && w.held.is_none() {
-            lines.push(self.words("The key you gave was let go of as this was closed. Paste it again."));
+            lines.push(self.words("Your key was not kept when this was closed. Paste it again."));
         }
         if let Some(held) = &w.held {
             lines.push(self.words(&match &held.from {
