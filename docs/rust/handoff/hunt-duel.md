@@ -309,3 +309,19 @@ a702c850e5 below them is the lead's line and holds nothing of this. Never run: W
   `AgentPlayer` keeps the program's conversation. No lane moved. Kotlin plays no such seat, and its words for why are gone here.
 - **Left out.** What a program had spent when its cue was cut is not known, so it is not counted. Neither real app was ever run: the tests' program
   is made up and speaks Claude Code's lines.
+
+## B176: a match between two devices
+
+**Where it stands (31 December 2026).** The form (3a93ba1dff) has Reviewer C's yes, its mends in; the page is read and near its yes, two mends
+of its own in hand. Commits from 3a93ba1dff on, one by one. Nothing of it joins before kai's week has ended well, and kai sees its pictures first.
+
+1. **What it is**: `two-device-match.md`. Rules in `neue-core/src/duel/net/net_match.rs`; the page in `neue-pages/src/pages/duel/net_games.rs`
+   and `net_siding.rs`; the strip of the board is `lounge/sides.rs`, a room's too. Kotlin needs nothing.
+2. **Tests**: `neue-core/tests/net_match.rs`; `neue-pages/tests/duel_net.rs` from "game after game" (two apps over a socket) and
+   `duel_link.rs`. Some forty mistakes were planted in the rules and the page, and each now falls.
+3. **Pairs**: `pair-duel.py` plays a match of three first. Against Kotlin 1.3.9 24 duels and against itself 18, none at fault.
+4. **Pictures**: `NEUE_SHOTS_OUT=<folder> cargo test -p neue-pages --test duel_net a_match_as_it_is_seen`: seven, made-up cards.
+5. **Records**: the host's stay in memory until another match begins, the table is left or the app closes; one that crashes in a match loses
+   those replays.
+6. **In hand**: a move said for the last game must not be made in the next; the other's name flattened where it arrives.
+7. **Next**: IMPROVEMENTS 105 (a match at one table), then B1341 (the host's app ended in a duel), B1453 (a room's deck never sided).
