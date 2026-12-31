@@ -237,6 +237,11 @@ pub fn run(book: &GuideBook, input: &Object, ctx: &Context, proofs: &Proofs) -> 
     {
         return Ok(refusal);
     }
+    if action == "write_chapter"
+        && let Some(why) = book_writer::left_out(book, chapter, &tool_spec::strings(input, "drops"))?
+    {
+        return Ok(refused(book, why));
+    }
     let say = |message: String| Ok(done(book.clone(), message));
     match action {
         "outline" => say(match which {
