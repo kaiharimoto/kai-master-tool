@@ -769,16 +769,17 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **Not walked**: Firefox and WebKit, which this machine has not: `ENGINE=webkit tools/lounge/bad-line.sh` in `rust.yml`'s Lounge job is the lead's to add; the
   page of the week's own commit; Cloudflare's tunnel. The page is 4,557,679 bytes as sent. No kept answer moves.
 
-# The Lounge's page by ear, in a browser (31 December). For reviewer C, and r713
+# The Lounge's page by ear, and a line that is gone (31 December)
 
-- **Before**: a reader heard "The Lounge, application" and nothing else: the page is a canvas. **Now** an element lies over each thing on it, unseen and in no
-  hand's way, made of what `Placed::said` tells the app's own windows: `neue-guest/src/ear.rs` writes it, `page.js` lays it, and what a reader presses comes
-  back as `Input::Asked`. What r713 mends in `neue-kit/src/reader.rs` the page has too, once both are joined.
-- **What is heard by itself**: a wrong passcode, each step of the way in, a line lost and found, and the table's own log. A passcode is never told.
-- **Names**: "Go in, Locals", "Sit, seat 2", "Use, <deck>", "Delete, <deck>": before, several of the same word stood on one page. The app's own Lounge has them too.
-- **At the table** the keys are the duel's (`role="application"`); everywhere else the reader keeps its own. A phone's reader presses by a click.
-- **Walked** by `tools/lounge/by-ear.sh`, which knows roles and names and no place on the screen: passcode, name, a deck, a seat, the dice, a card set, one
-  drawn, at a desk and on a phone, in Chromium. It costs 6 to 11 ms on a processor four times slower, 24 at its worst, once things rest. The page is 4,577,903 bytes.
-- **Not known**: how NVDA, VoiceOver and TalkBack say it. No reader has been heard on it, and none can be here. NVDA needs the lead's Windows runner.
-- **Left**: each card at the table is two buttons, its press and its other press ("Summon: <card>"), which is long to walk by swipes.
-- **Nothing seen is new**, so there is nothing to show kai. No kept answer moves.
+- **The browser's half is r713's** (B1562: heard.rs, heard.js), by the lead's word: Orca was heard on it. Mine, 9a83dcb139 and its walk 5e31bfacec, is taken out
+  again by c82e6aec65; r713 lays its "Further up" and "Further down" onto theirs. **Nothing else of mine needs it.**
+- **What stands by itself, for the join**: 78fff00ec4 to c44e7796b6 (the bad line), fff305f4b8 (what is pressed says what it is of: "Go in, Locals"; headings), f30f565fe6,
+  c229bd971a, ed4ed474a7 (B1578) and 4503225bdb. Three are of `lounge/guest.rs`, which r713 has touched too, in other places: `input`, `edits`, `field`, and the
+  three passings-on. In 4503225bdb whoever hears the page is told who sits down, who is ready, what is said, a deck kept or gone, and what was refused (`lounge/aloud.rs`).
+- **B1578**: what is pressed in the lobby or a room while the page says "Reconnecting" is not sent and says so at the page's top; what is written stays in its box
+  and goes at the next press. A watcher's words at the table are told as not said. The smaller choice: nothing is sent by itself once the line is back, for by then
+  the seat or the room may be another's. **Kotlin's does the same as ours did**: `Web.kt`'s `send` drops it while the socket is not open, and the box is emptied. One line more
+  is seen, in the place where a refusal stands; the lead may want kai to see it.
+- **IMPROVEMENTS 120 and 121** (kai's yes to 15) are both in the joined tree: Settings, *Lounge hosting*, Guests, with *Let go*; and in the room, *When the other player
+  moves*, for whoever has a seat, also while a duel is on. The page has no Table menu to put it in, which is where 121 wanted it.
+- **Reviewer C's yes**: to the bad line's six; to fff305f4b8 by reading. The four since wait. Planted: every mistake in them is caught but one that changed nothing, whose line is gone.
