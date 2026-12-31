@@ -398,4 +398,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
    in that game (a *Concede* of game 1 lost game 2), so an `Intent` has to say its game; and the other's name reaches Prep and Ai as it was sent,
    line breaks and hidden letters too. Its eighth promise holds. B1453 (the Lounge's deck that can never be sided) goes with it.
 10. Yes to `r712` whole, up to `200d9f2b3` (LATER 60, 65, 38, 44, IMPROVEMENTS 120, 121); its kept answers go with the switch and not before.
-11. Next, as they come: the mends of 9, IMPROVEMENTS 105, B1341. In hand: nothing half done, nothing that is not pushed.
+11. Yes to `usability/practice` `9180a3153` (a night's reports laid together device by device, each said with whose it is; a report that calls
+    itself this device's is so only letter for letter as it was written here): the three `nights` tests run at `2f0b7b538`, 40, 9 and 17. For
+    later, its words alone: a report of this device's that it no longer remembers is said to be one "this version" cannot read. The other
+    commits of that branch on the joined tree are Reviewer A's.
+12. Of 9's two mends the name is in (`c7dd234cf`), read here and not run: Ai and a World's scripts have it in quotation marks. One place more,
+    small: Present's practice slide has it bare. The move that has to say its game is still its builder's.
+13. Next, as they come: that mend, then `duel_net` run on the whole; the pictures of `usability/practice`; IMPROVEMENTS 105; B1341. In hand:
+    nothing half done, nothing that is not pushed.
