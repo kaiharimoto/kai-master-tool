@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use common::place::{meets, synced};
+use common::place::{held, meets, synced};
 use common::said::*;
 use common::window::Window;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, ToolRunner, TurnRequest};
@@ -994,8 +994,16 @@ fn short(also: &[(&str, Value)]) -> (CardIndex, Value, Value) {
     (cards, given, theirs)
 }
 
+/// The course as it is kept. None is there to read only for the moment in which Windows puts a new file in the old one's place.
 fn course(w: &mut Window) -> course::Course {
-    studies(w, |s, _| s.courses().remove(0))
+    let begun = Instant::now();
+    loop {
+        if let Some(course) = studies(w, |s, _| s.courses().into_iter().next()) {
+            return course;
+        }
+        assert!(begun.elapsed() < Duration::from_mins(1), "no course is there");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// Pause waits for the job, which saves nothing over it, and Go on takes the part up again: the same files as Kotlin leaves
@@ -1037,8 +1045,11 @@ fn stop_is_for_good_and_what_it_wrote_is_reviewed() {
         let c = course(&mut w);
         assert_eq!((c.state, c.note.is_empty()), (CourseState::Blocked, false));
         let review = w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().clone());
-        let guide = w.hands.app.folder.clone().unwrap().read("ai/guides/lantern-deck.md").is_ok();
-        assert_eq!(review.is_some(), guide, "stopped at {at}");
+        let root = w.hands.app.folder.clone().unwrap();
+        let guide = root.read("ai/guides/lantern-deck.md").is_ok();
+        // Its playbook is written before its guide, and is reviewed as well (B1396).
+        let playbook = root.read("ai/playbooks/lantern-deck.json").is_ok();
+        assert_eq!(review.is_some(), guide || playbook, "stopped at {at}");
         wrote |= guide;
         let steps = played.0.seen.lock().unwrap().log.len();
         studies(&mut w, Studies::reopen);
@@ -1061,10 +1072,23 @@ fn a_course_that_cannot_be_read_is_told_of_as_all_is_forgotten() {
     assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 0);
     root.create_dir("ai/courses/one").expect("made");
     root.write("ai/courses/one/course.json", b"{}").expect("written");
-    let held = root.file_path("ai/courses/one/course.json").expect("a path");
-    std::fs::hard_link(&held, held.ancestors().nth(4).expect("the data folder").join("elsewhere.json"))
-        .expect("a second name");
+    let _held = held(&root, "ai/courses/one/course.json");
     assert_eq!(studies(&mut w, |s, _| s.let_go(true)), 1);
+}
+
+/// Who the person made Ai, held for a moment as a study asks for it, is left as it is, and the study goes on (B1418).
+#[test]
+fn a_study_never_writes_over_who_ai_is() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    let root = root_of(&w);
+    root.create_dir("ai").expect("made");
+    root.write("ai/SOUL.md", b"# Lantern\n\nKind, and never in a hurry.\n").expect("written");
+    root.refuse("ai/SOUL.md", 1);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Done);
+    assert_eq!(root.read("ai/SOUL.md").expect("there"), b"# Lantern\n\nKind, and never in a hurry.\n");
 }
 
 /// A limit is waited out where it stands, and Try now goes on from the same part.

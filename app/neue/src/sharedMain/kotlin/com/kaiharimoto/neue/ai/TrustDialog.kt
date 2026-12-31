@@ -64,6 +64,7 @@ import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.whileWanted
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -308,7 +309,7 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
 private fun PredictionsSection(ai: AiState, n: Int) {
     val c = Nu.colors
     val f = LocalNuFonts.current
-    val said by produceState<List<Prediction>?>(null, ai.evalVersion) { value = runCatching { ai.predictions() }.getOrDefault(emptyList()) }
+    val said by produceState<List<Prediction>?>(null, ai.evalVersion) { value = whileWanted { ai.predictions() }.getOrDefault(emptyList()) }
     Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Label(n.toString().padStart(2, '0'), quiet = true)
@@ -363,7 +364,7 @@ private fun BrainMeasureSection(ai: AiState, n: Int) {
 private fun SuggestionsSection(ai: AiState, n: Int) {
     val c = Nu.colors
     val f = LocalNuFonts.current
-    val score by produceState<ProposalScore.Score?>(null, ai.proposalsRevision) { value = runCatching { ai.h.proposalScore() }.getOrNull() }
+    val score by produceState<ProposalScore.Score?>(null, ai.proposalsRevision) { value = whileWanted { ai.h.proposalScore() }.getOrNull() }
     Column(Modifier.padding(top = NuGrid.line * 2).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Label(n.toString().padStart(2, '0'), quiet = true)

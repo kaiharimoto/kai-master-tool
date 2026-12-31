@@ -391,6 +391,8 @@ fn hearing_talks(w: &mut Window, mouth: &Mouth) {
 fn the_table_asks_for_the_model_in_its_own_words_and_does_not_listen_once_it_is_here() {
     let (mut t, mouth) = table();
     let w = &mut t.window;
+    // The model there was is read in as the page opened, on a thread of its own: after this it is gone.
+    until(w, "made ready", |_| !mouth.kept().warmed.is_empty());
     mouth.kept().lacks = true;
     mouth.kept().warmed.clear();
     w.hands.dispatch(M);

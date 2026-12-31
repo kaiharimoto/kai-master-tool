@@ -1,5 +1,8 @@
 //! The library's own thread ([`shelf`]): what is asked is done in order and told, and whoever reads finds it (B1189).
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -7,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use neue_store::Database;
 use neue_store::shelf::{self, Answer, Asked, Shelf};
+use quick::quick;
 
 fn shelf() -> (Shelf, Arc<AtomicUsize>) {
     let library = Database::open_in_memory().expect("one");
@@ -198,25 +202,35 @@ fn who_holds_the_file_is_waited_for_once_as_the_app_closes() {
 /// Whether its drive went is asked without a wait, on either thread, and a file that is held is not gone.
 #[test]
 fn a_held_library_is_not_gone_and_nobody_waits_to_know() {
+    quick(Duration::from_secs(4), asked_of_a_held_one);
+}
+
+/// How long both took to answer.
+fn asked_of_a_held_one() -> Duration {
     let (_dir, mut shelf, other) = shared();
     shelf.busy_timeout(Duration::from_mins(5)).expect("set");
     other.execute_batch("BEGIN EXCLUSIVE").expect("held");
     let began = Instant::now();
     assert!(!neue_store::gone(&shelf));
     assert_eq!(shelf.ask_each(neue_store::gone).within(Duration::from_secs(30)), Answer::Came(false));
-    assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
+    let took = began.elapsed();
     assert_eq!(shelf::waited(&shelf), Duration::from_mins(5), "and the next waits as ever");
+    took
 }
 
 /// Without a close each write waits as long as the library was told to, and no longer.
 #[test]
 fn a_write_waits_as_long_as_it_was_told() {
-    let (_dir, mut shelf, other) = shared();
-    shelf.busy_timeout(Duration::from_millis(300)).expect("set");
-    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    let began = Instant::now();
-    assert_eq!(tries(&mut shelf).within(Duration::from_secs(30)), Answer::Came(false));
-    assert!(began.elapsed() >= Duration::from_millis(300) && began.elapsed() < Duration::from_secs(4));
+    quick(Duration::from_secs(4), || {
+        let (_dir, mut shelf, other) = shared();
+        shelf.busy_timeout(Duration::from_millis(300)).expect("set");
+        other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+        let began = Instant::now();
+        assert_eq!(tries(&mut shelf).within(Duration::from_secs(30)), Answer::Came(false));
+        let took = began.elapsed();
+        assert!(took >= Duration::from_millis(300));
+        took
+    });
 }
 
 /// What can wait is done after what is asked later, and whoever waits for the rest does not wait for it.

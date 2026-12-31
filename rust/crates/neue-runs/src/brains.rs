@@ -19,6 +19,8 @@ use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::duel::matches::series::player_series::Verdict;
 use neue_core::kotlin;
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::awake::KeepAwake;
 use neue_net::live::Stop;
@@ -87,6 +89,10 @@ impl sleep::Home for Brains {
 
     fn measure(&self, deck: &str, stale: &[Play]) -> Vec<BrainCheck> {
         brain_work::measure(&self.wishes, deck, stale)
+    }
+
+    fn has_cards(&self) -> bool {
+        !brain_work::cards(&self.wishes).cards().is_empty()
     }
 
     fn learning(&self, deck: &str) -> Option<Learning> {
@@ -190,6 +196,14 @@ impl swarm::Home for Brains {
 
     fn card(&self, name: &str) -> Option<(String, String)> {
         brain_work::card(&self.wishes, name)
+    }
+
+    fn deck(&self, id: &str) -> Option<Deck> {
+        brain_work::deck(&self.wishes, id)
+    }
+
+    fn cards(&self) -> Arc<CardIndex> {
+        brain_work::cards(&self.wishes)
     }
 
     fn correct(&self, deck: &str, draft: &playbook_edits::Draft) -> String {

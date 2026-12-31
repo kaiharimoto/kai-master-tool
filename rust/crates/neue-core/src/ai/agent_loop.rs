@@ -12,6 +12,8 @@
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
@@ -128,6 +130,38 @@ pub struct Thrown {
     pub kind: String,
 }
 
+/// The budget an answer is given under, where it has one: how many of its calls were refused because that is spent, and whether the answer was
+/// ended for it. Told so once, a model has one more round to write in; one that asks for tools again in it is asked no more.
+#[derive(Debug, Clone, Default)]
+pub struct Spent {
+    refused: Arc<AtomicUsize>,
+    ended: Arc<AtomicBool>,
+}
+
+impl Spent {
+    /// A call was refused for it.
+    pub fn refuse(&self) {
+        self.refused.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// How many were.
+    #[must_use]
+    pub fn refused(&self) -> usize {
+        self.refused.load(Ordering::SeqCst)
+    }
+
+    /// The answer ends for it.
+    pub fn end(&self) {
+        self.ended.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether it did.
+    #[must_use]
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+}
+
 /// `ModelBackend`: a way to reach a model.
 pub trait ModelBackend {
     /// `runsOwnLoop`: a command-line app that calls the tools itself.
@@ -137,6 +171,9 @@ pub trait ModelBackend {
     fn takes_queue_mid_run(&self) -> bool {
         !self.runs_own_loop()
     }
+
+    /// Its answers are held to `spent` from now on, where it runs its own loop. Every other's rounds are this loop's own to count.
+    fn held_to(&mut self, _spent: &Spent) {}
 
     /// `turn(request)`: the answer's events, each pushed to `emit` as it comes; when `emit` answers
     /// [`ControlFlow::Break`] the run was stopped there, and the backend stops too and answers it. `inbox` is the
@@ -156,6 +193,10 @@ impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
 
     fn takes_queue_mid_run(&self) -> bool {
         (**self).takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        (**self).held_to(spent);
     }
 
     fn turn(
@@ -287,6 +328,8 @@ pub struct AgentLoop {
     pub prune_to: usize,
     /// `shorten`: the history edited before each round, the harness lab's alone.
     pub shorten: Option<Box<dyn FnMut(Vec<ChatTurn>) -> Vec<ChatTurn>>>,
+    /// The budget it runs under; none where it has none, and it is Kotlin's loop then, call for call.
+    pub spent: Option<Spent>,
 }
 
 impl Default for AgentLoop {
@@ -304,6 +347,7 @@ impl Default for AgentLoop {
             prune_keep: PRUNE_KEEP,
             prune_to: compaction::PRUNED,
             shorten: None,
+            spent: None,
         }
     }
 }
@@ -325,6 +369,8 @@ impl AgentLoop {
         let handed = own_loop && backend.takes_queue_mid_run();
         let mut resume = request.resume.clone();
         let mut pruned = false;
+        // Its last round was told that the budget is spent.
+        let mut told = false;
         for step in 0..self.max_steps {
             // A long run of tools grows the history fast; old results are the first to go.
             if let Some(shorten) = self.shorten.as_mut() {
@@ -480,6 +526,15 @@ impl AgentLoop {
                 history.push(turn.clone());
                 emit(AgentEvent::Appended(turn.clone()))?;
             }
+            // Told that its budget is spent it had this round to write in, and asks for more: nothing is sent after it.
+            if let Some(spent) = self.spent.as_ref().filter(|_| told && !own_loop) {
+                let calls = turn.as_ref().is_some_and(|t| !t.tool_uses().is_empty());
+                if stop == StopReason::Paused || stop == StopReason::ToolUse && calls {
+                    spent.end();
+                    emit(AgentEvent::Done { stop, usage, out_of_steps: false, served })?;
+                    return ControlFlow::Continue(());
+                }
+            }
             // Paused mid-way through the provider's own tools: sent back as it is, it carries on.
             if stop == StopReason::Paused && !own_loop {
                 continue;
@@ -510,6 +565,7 @@ impl AgentLoop {
             }
             // One after another, on purpose: tools change the one deck on screen, in the order the model wrote them.
             let mut results: Vec<ToolResult> = Vec::with_capacity(calls.len());
+            let refusals = self.spent.as_ref().map_or(0, Spent::refused);
             for batch in self.batches(&calls, &refused) {
                 for call in &batch {
                     emit(AgentEvent::ToolRunning(call.clone()))?;
@@ -528,6 +584,7 @@ impl AgentLoop {
                     results.push(result);
                 }
             }
+            told = self.spent.as_ref().is_some_and(|spent| spent.refused() > refusals);
             // Every result in one turn, the pictures a result brings after them, and words the person queued while
             // the tools ran on the last result.
             let words = self.inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
@@ -653,5 +710,79 @@ mod tests {
         assert!(refused.is_empty(), "its call is run");
         let text = kotlinx::encode(&kept.expect("a turn"), &SESSION_JSON).expect("written");
         assert_eq!(text.matches(r#""mark":"-1e400""#).count(), 2);
+    }
+
+    /// A model that answers with `rounds`, one after another, and how often it was asked.
+    struct Rounds(Vec<(StopReason, Vec<Part>)>, usize);
+
+    impl ModelBackend for Rounds {
+        fn runs_own_loop(&self) -> bool {
+            false
+        }
+
+        fn turn(
+            &mut self,
+            _: &TurnRequest,
+            _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+            emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+        ) -> ControlFlow<()> {
+            let (stop, parts) = self.0[self.1].clone();
+            self.1 += 1;
+            let turn = Some(ChatTurn::new(Role::Assistant, parts, 1));
+            emit(BackendEvent::Finished { stop, turn, usage: None, text: String::new(), served: String::new() })
+        }
+    }
+
+    /// Tools that are refused for the budget from the call `from` on.
+    struct Refuses(Spent, usize, usize);
+
+    impl ToolRunner for Refuses {
+        fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
+            self.2 += 1;
+            if self.2 >= self.1 {
+                self.0.refuse();
+            }
+            Ok(ToolResult::new(&call.id, &call.name, "So."))
+        }
+    }
+
+    fn calls(ids: &[&str]) -> (StopReason, Vec<Part>) {
+        let call = |id: &&str| {
+            let (id, name) = ((*id).to_string(), "app_state".to_string());
+            Part::ToolUse(ToolUse { id, name, input: json::Object::default(), extra: None, extra_from: String::new() })
+        };
+        (StopReason::ToolUse, ids.iter().map(call).collect())
+    }
+
+    /// How often the model was asked, whether the answer was ended for its budget, and how many calls ran.
+    fn asked(rounds: Vec<(StopReason, Vec<Part>)>, budget: bool, from: usize) -> (usize, bool, usize) {
+        let (spent, mut model) = (Spent::default(), Rounds(rounds, 0));
+        let mut tools = Refuses(spent.clone(), from, 0);
+        let mut agent = AgentLoop { spent: budget.then(|| spent.clone()), max_steps: 6, ..AgentLoop::default() };
+        let request = TurnRequest::new("", vec![ChatTurn::user("Go", None, 1, Vec::new())], Vec::new());
+        let mut done = 0;
+        let end = agent.run(&mut model, &mut tools, &request, &mut |event| {
+            done += usize::from(matches!(event, AgentEvent::Done { .. }));
+            ControlFlow::Continue(())
+        });
+        assert_eq!((end, done), (ControlFlow::Continue(()), 1));
+        (model.1, spent.ended(), tools.2)
+    }
+
+    /// Told that its budget is spent, a model has one round to write in: one that asks for tools again in it is asked no more, however many
+    /// calls of the round before were refused. Without a budget the loop goes on as it always did.
+    #[test]
+    fn a_model_told_that_its_budget_is_spent_has_one_round_more() {
+        let words = || (StopReason::End, vec![Part::of_text("What I have.")]);
+        let asks = |n: usize| vec![calls(&["a", "b", "c"]); n];
+        // Its first round goes through; one call of its second is refused, or all of them.
+        assert_eq!(asked(asks(6), true, 6), (3, true, 6));
+        assert_eq!(asked(asks(6), true, 4), (3, true, 6));
+        // It writes in the round it has: that is its answer, and nothing cut it off.
+        assert_eq!(asked([asks(2), vec![words()]].concat(), true, 4), (3, false, 6));
+        // A round of the provider's own tools is a round as well.
+        let paused = (StopReason::Paused, vec![Part::of_text("I look.")]);
+        assert_eq!(asked([asks(1), vec![paused], asks(4)].concat(), true, 1), (2, true, 3));
+        assert_eq!(asked(asks(6), false, 4), (6, false, 18));
     }
 }

@@ -103,8 +103,31 @@ fn each_preset_says_what_it_may_do() {
     w.click("ai:start:preset:3");
     assert!(w.mentions("Runs unattended for hours."));
     assert!(w.mentions("to the end of its minutes without asking you") && !w.mentions("you are asked once"));
+    // It begins on a night's time and not on the others' half hour, unless the person typed another (B1399).
+    assert!(w.says("480"), "{:?}", w.said());
+    w.click("ai:start:preset:0");
+    assert!(w.says("30"), "{:?}", w.said());
+    write(&mut w, "ai:start:minutes", "5");
+    w.click("ai:start:preset:3");
+    assert!(w.says("305"), "{:?}", w.said());
     w.click("ai:start:kind:2");
     assert_eq!(w.why_not(WHY).as_deref(), Some("Overnight runs to a time you set: choose minutes."));
+}
+
+/// The time the person gave their last night wins over the 480; the half hour the dialog used to leave there is not theirs (B1399).
+#[test]
+fn overnight_begins_on_the_last_nights_time() {
+    for (kept, shown) in [(200, "200"), (30, "480")] {
+        let (mut w, _) = open(TALL);
+        let root = w.hands.app.folder.clone().expect("a folder");
+        root.create_dir("ai/run").expect("made");
+        root.write("ai/run/start-minutes.json", format!(r#"{{"overnight":{kept}}}"#).as_bytes()).expect("written");
+        begin(&mut w);
+        w.click("ai:start:preset:3");
+        assert!(w.says(shown), "after {kept}: {:?}", w.said());
+        w.click("ai:start:preset:2");
+        assert!(w.says("30") && !w.says(shown), "after {kept}: {:?}", w.said());
+    }
 }
 
 #[test]

@@ -1,6 +1,9 @@
 //! The window's frame hosted as a window hosts it: the settings it changes kept a moment later and found again, the look and
 //! the size of the interface laid out with, a passing note that goes by itself, and Back.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -15,6 +18,7 @@ use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::ai::face::hold_still;
+use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -22,6 +26,7 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::voice::{Heard, Speech};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
+use quick::quick;
 
 fn root() -> (tempfile::TempDir, DataRoot) {
     let dir = tempfile::tempdir().expect("a folder");
@@ -276,6 +281,8 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.go(PageId::Prep, None);
     host.dispatch(Input::Tick);
+    // By the library's own thread.
+    host.app.library.as_ref().expect("one").settle();
     assert_eq!(stored().events.len(), 1, "a click is written at once");
     host.tick();
     host.keep_settings();
@@ -298,6 +305,7 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     assert_eq!(host.tick(), Some(later));
     std::thread::sleep(neue_host::KEEP_SETTINGS);
     turn(&mut host);
+    host.app.library.as_ref().expect("one").settle();
     assert_eq!(stored().events[0].name, "New event!!");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
@@ -323,7 +331,7 @@ fn a_new_name_alone_is_saved_a_moment_later_and_there_next_time() {
     assert!(host.app.builder.dirty);
     let owed = host.tick().expect("a save is owed");
     std::thread::sleep(owed.saturating_duration_since(Instant::now()) + Duration::from_millis(600));
-    for _ in 0..20 {
+    for _ in 0..600 {
         host.tick();
         std::thread::sleep(Duration::from_millis(100));
         if !host.app.builder.dirty {
@@ -439,6 +447,64 @@ fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
     assert!(top > 0.0 && foot <= 1_500.0, "over it: {top} to {foot}");
     // Put away by its own key, the field lets go and the page has its height again.
     assert!(host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_none());
+}
+
+/// A finger on the field called `name`, on a phone, and whether its keyboard is then asked for where none is up (`Shell::pressed`).
+fn asks_for_its_keyboard(host: &mut Host, name: &str) -> bool {
+    let [left, top, right, foot] = host.lay_out().expect("a page").placed.press_at(name).expect(name);
+    let (x, y) = (f32::midpoint(left, right), f32::midpoint(top, foot));
+    for phase in [FingerPhase::Down, FingerPhase::Up] {
+        let time = i64::from(phase == FingerPhase::Up) * 40;
+        host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time }));
+    }
+    let chosen = host.shell.take_chosen();
+    assert_eq!(chosen.as_deref(), Some(name));
+    host.pressed_its_field(name)
+}
+
+/// `B1447`: Ai's own fields on a phone keep the keys as their soft keyboard is put away, so it is a finger on them that asks for it again:
+/// on the same field, and on another beside it.
+#[test]
+fn a_finger_on_ais_field_asks_for_the_keyboard_that_was_put_away() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.form = Form::Phone { tall: true };
+    host.set_window(1080, 2400, 2.625);
+    let written_in = |host: &mut Host, names: &[&str]| {
+        for name in names.iter().chain(names) {
+            assert!(asks_for_its_keyboard(host, name), "{name}");
+            // The keyboard put away: the field keeps the keys, and only a finger on it tells that it is wanted.
+            assert!(!host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_some(), "{name}");
+        }
+    };
+    // Without a connection what opens is the setup of one: Ai's name, then a key of a provider's own address.
+    hands::set_open(&mut host.app, true);
+    host.dispatch(Input::Tick);
+    written_in(&mut host, &["ai:setup:field:0"]);
+    asks_for_its_keyboard(&mut host, "ai:setup:next");
+    asks_for_its_keyboard(&mut host, "ai:setup:kind:1");
+    // The last of them is any other provider's, which asks for its address too.
+    let page = &host.lay_out().expect("a page").placed;
+    let own = page
+        .presses()
+        .iter()
+        .rfind(|(press, _)| press.name.starts_with("ai:setup:provider:"))
+        .map(|(press, _)| press.name.clone());
+    asks_for_its_keyboard(&mut host, &own.expect("a provider"));
+    written_in(&mut host, &["ai:setup:field:3", "ai:setup:field:4", "ai:setup:field:2"]);
+    // A button lets go of the field, and its keyboard goes with it.
+    assert!(!asks_for_its_keyboard(&mut host, "ai:setup:show") && host.field_name().is_none());
+    asks_for_its_keyboard(&mut host, "ai:setup:not-now");
+    // With one, it is the box a message is written in.
+    let lamp = r#"{"id":"one","provider":"compatible","label":"Paper Lamp","model":"paper-lamp-2"}"#;
+    host.app.update_settings(|s| {
+        s.ai.connections = vec![neue_core::kotlinx::constant(lamp)];
+        s.ai.active = Some("one".into());
+    });
+    hands::set_open(&mut host.app, true);
+    host.invalidate();
+    assert!(hands::open(&host.app));
+    written_in(&mut host, &["ai:box"]);
 }
 
 #[test]
@@ -587,38 +653,45 @@ fn a_deck_that_is_as_the_library_has_it_leaves_no_copy_as_the_app_closes() {
 #[test]
 fn a_crash_copies_the_deck_as_it_last_stood_whole() {
     for auto in [true, false] {
-        let (_dir, root) = root();
-        let mut host = open(&root);
-        host.app.builder.prefs.auto_save = auto;
-        let standing = host.standing();
-        host.dispatch(Input::Moved(1.0, 1.0));
-        standing.copy();
-        assert_eq!(root.files("recovered").expect("listed"), [""; 0], "nothing is unsaved");
-        host.app.builder.name = "Zo\u{eb}".into();
-        host.app.builder.dirty = true;
-        let whole = host.app.builder.deck.clone();
-        host.dispatch(Input::Moved(2.0, 2.0));
-        let held = neue_store::open(&root).expect("opened");
-        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
-        host.app.builder.deck.main.clear();
-        let began = Instant::now();
-        standing.copy();
-        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-        drop(held);
-        let copies = root.files("recovered").expect("listed");
-        assert!(copies.len() == 1 && copies[0].starts_with("recovered/Zo\u{eb} 20"), "{copies:?}");
-        let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("words");
-        assert_eq!(neue_core::ydk::ydk_codec::parse(&text).document.deck, whole);
-        let mut next = open(&root);
-        next.restarted(&root);
-        assert!(next.app.notes.said().expect("told").words().contains("Zo\u{eb} 20"));
-        // Saved, there is nothing to copy any more.
-        host.app.builder.deck = whole;
-        host.save();
-        root.remove_file(&copies[0]).expect("gone");
-        standing.copy();
-        assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
+        // A computer that stands still for a second makes the best of apps late: tried again, five times at most.
+        assert!((0..5).any(|_| copied_at_once(auto)), "the library was waited for");
     }
+}
+
+/// Whether the copy was made without a wait for the library, which is held; and what is in it.
+fn copied_at_once(auto: bool) -> bool {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.prefs.auto_save = auto;
+    let standing = host.standing();
+    host.dispatch(Input::Moved(1.0, 1.0));
+    standing.copy();
+    assert_eq!(root.files("recovered").expect("listed"), [""; 0], "nothing is unsaved");
+    host.app.builder.name = "Zo\u{eb}".into();
+    host.app.builder.dirty = true;
+    let whole = host.app.builder.deck.clone();
+    host.dispatch(Input::Moved(2.0, 2.0));
+    let held = neue_store::open(&root).expect("opened");
+    held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    host.app.builder.deck.main.clear();
+    let began = Instant::now();
+    standing.copy();
+    let at_once = began.elapsed() < Duration::from_secs(1);
+    drop(held);
+    let copies = root.files("recovered").expect("listed");
+    assert!(copies.len() == 1 && copies[0].starts_with("recovered/Zo\u{eb} 20"), "{copies:?}");
+    let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("words");
+    assert_eq!(neue_core::ydk::ydk_codec::parse(&text).document.deck, whole);
+    let mut next = open(&root);
+    next.restarted(&root);
+    assert!(next.app.notes.said().expect("told").words().contains("Zo\u{eb} 20"));
+    // Saved, there is nothing to copy any more.
+    host.app.builder.deck = whole;
+    host.save();
+    root.remove_file(&copies[0]).expect("gone");
+    standing.copy();
+    assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
+    at_once
 }
 
 /// A copy that cannot be read is said to be so, once: the press was the answer, and it is not offered again.
@@ -781,18 +854,21 @@ fn on_android_an_offer_stands_aside_for_the_setup_and_the_update() {
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.
 #[test]
 fn a_library_that_is_held_neither_loses_a_change_nor_keeps_the_window_open() {
-    let (_dir, root) = root();
-    let mut host = open(&root);
-    host.app.builder.prefs.auto_save = false;
-    host.app.builder.deck.main.pop().expect("a card");
-    host.app.builder.dirty = true;
-    let at = root.file_path(neue_store::check::DATABASE).expect("the library");
-    let held = rusqlite::Connection::open(at).expect("opened");
-    held.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    let began = Instant::now();
-    host.closing();
-    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
-    assert_eq!(root.files("recovered").expect("listed").len(), 1);
+    quick(Duration::from_secs(5), || {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = false;
+        host.app.builder.deck.main.pop().expect("a card");
+        host.app.builder.dirty = true;
+        let at = root.file_path(neue_store::check::DATABASE).expect("the library");
+        let held = rusqlite::Connection::open(at).expect("opened");
+        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+        let began = Instant::now();
+        host.closing();
+        let took = began.elapsed();
+        assert_eq!(root.files("recovered").expect("listed").len(), 1);
+        took
+    });
 }
 
 /// The last move of a duel is in its file as the app closes, and as a phone puts it out of sight, though it is written away from

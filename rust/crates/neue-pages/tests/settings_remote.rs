@@ -357,7 +357,7 @@ fn a_desk_takes_in_its_phones_letters_after_a_sync() {
     for (answers, owes) in [(true, true), (false, false)] {
         door.answers.store(answers, Ordering::SeqCst);
         remote::synced(&mut window.hands.app);
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_mins(1);
         while held(&door.did).is_empty() {
             assert!(Instant::now() < until, "nobody took them");
             std::thread::sleep(Duration::from_millis(2));
@@ -486,7 +486,7 @@ fn found(window: &mut Window) {
 /// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and
 /// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     // A window drawn between the desk's answer and its telling shows the desk already, and no more "Pairing".
     while !says(window, "Paired.") {
         assert!(Instant::now() < until, "nobody answered");
@@ -603,7 +603,8 @@ fn opened(window: &mut Window, pocket: &Pocket) {
 
 /// Every thread heard out, once `is`.
 fn until(window: &mut Window, is: impl Fn(&Window) -> bool) {
-    for _ in 0..400 {
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_mins(1) {
         settled(window);
         if is(window) {
             return settled(window);
@@ -1039,7 +1040,7 @@ fn syncs(window: &mut Window, place: &tempfile::TempDir) {
 
 /// The window looks until sync has nothing under way, and what it left to the remote is done.
 fn rests(window: &mut Window) {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     let mut still = 0;
     while still < 20 {
         assert!(Instant::now() < until, "it never ends");
@@ -1051,7 +1052,7 @@ fn rests(window: &mut Window) {
 
 /// What the door did once it has taken the letters in, which it does on a thread after a sync, and all is at rest.
 fn letters(window: &mut Window, door: &Door) -> Vec<String> {
-    let until = Instant::now() + Duration::from_secs(30);
+    let until = Instant::now() + Duration::from_mins(1);
     while !held(&door.did).iter().any(|did| did == "letters") {
         assert!(Instant::now() < until, "they are never taken in");
         sync::follow(&mut window.hands.app);

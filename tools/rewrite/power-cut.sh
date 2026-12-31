@@ -17,8 +17,9 @@ at="$(cd "$1" && pwd -P)"
 kind="${2:-plain}"
 few=(); [ -d "$kind" ] && few=(--few)
 cd "$root/rust"
-bin="$(cargo test -p neue-store --test power_cut --no-run --message-format=json 2>/dev/null |
-    python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')"
+bin="$(cargo test -p neue-store --test power_cut --no-run --message-format=json 2>"$at/cargo.txt" |
+    python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')" ||
+    { tail -n 60 "$at/cargo.txt" >&2; echo "power-cut: the program that is cut was not built" >&2; exit 1; }
 # Only a folder in the temporary one is ever opened as a person's (DataRoot::open_taken_at).
 mkdir -p "$at/tmp"; export TMPDIR="$at/tmp"
 run() { "$bin" --exact "$1" >"$at/said.txt" 2>&1 || { cat "$at/said.txt" >&2; exit 1; }; }

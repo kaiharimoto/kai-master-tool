@@ -11,8 +11,8 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Image, Part, Role, Usage};
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
+use neue_core::ai::chat::{ChatTurn, Image, Part, Role, StopReason, Usage};
 use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
 use neue_core::ai::cli::codex::{CodexRun, CodexStream};
 use neue_core::ai::cli::unread::CliUnread;
@@ -64,6 +64,34 @@ pub struct CliBackend {
     reaches: Reaches,
     stop: Stop,
     now: Box<dyn Fn() -> i64 + Send>,
+    /// The budget its answer is given under.
+    spent: Option<Spent>,
+}
+
+/// So many calls refused for a budget that is spent end an answer of Codex's, whose rounds it may not tell apart. Claude Code always says where
+/// a message of its begins.
+const REFUSALS: usize = 12;
+
+/// When an app with a loop of its own has had its one round after it was told that its budget is spent. Its rounds are not the app's to
+/// count: a call refused in a later round than the first refused one ends it, and several of one message of Claude Code's never do.
+#[derive(Default)]
+struct Told {
+    /// The round of the first refused call, and how many had been refused as it ended.
+    first: Option<(usize, usize)>,
+}
+
+impl Told {
+    /// Whether it is over, with `refused` calls by now, in round `round`, and by their number alone past `most`.
+    fn ends(&mut self, refused: usize, round: usize, most: Option<usize>) -> bool {
+        if refused == 0 {
+            return false;
+        }
+        let (first, by) = self.first.get_or_insert((round, refused));
+        if round == *first {
+            *by = refused;
+        }
+        refused > *by || most.is_some_and(|most| refused > most)
+    }
 }
 
 impl std::fmt::Debug for CliBackend {
@@ -116,6 +144,14 @@ impl Stream {
         match self {
             Self::Claude(stream) => stream.line(raw),
             Self::Codex(stream) => stream.line(raw),
+        }
+    }
+
+    /// How many rounds of the model's it can tell apart: messages of Claude Code's, and of Codex what it said between its calls.
+    fn rounds(&self) -> usize {
+        match self {
+            Self::Claude(stream) => stream.steps(),
+            Self::Codex(stream) => stream.rounds(),
         }
     }
 
@@ -181,6 +217,7 @@ impl CliBackend {
             reaches,
             stop,
             now,
+            spent: None,
         }
     }
 
@@ -268,7 +305,25 @@ impl CliBackend {
         // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
         // to be delivered, and the panel gives it back.
         let mut look = None;
+        let (mut past, mut words) = (Told::default(), String::new());
+        let most = (self.app == CliApp::Codex).then_some(REFUSALS);
         loop {
+            // Told that its budget is spent it had a round to write in, and asks for more: it is ended, and what it said stays.
+            if let Some(spent) = self.spent.as_ref().filter(|spent| past.ends(spent.refused(), stream.rounds(), most)) {
+                spent.end();
+                let whole = kotlin::trim(&words).to_string();
+                let served = String::new();
+                let finished =
+                    BackendEvent::Finished { stop: StopReason::End, turn: None, usage: None, text: whole, served };
+                return Some(Run {
+                    finished: Some(finished),
+                    code: 0,
+                    errors: String::new(),
+                    spoke,
+                    named,
+                    used: None,
+                });
+            }
             if look.is_some_and(|at| at <= Instant::now()) {
                 look = Some(Instant::now() + QUEUE_LOOK);
                 let taken = inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
@@ -281,7 +336,9 @@ impl CliBackend {
                     unread.written(at);
                 }
             }
-            match lines.next(look.map(|at| at.saturating_duration_since(Instant::now()))) {
+            // Under a budget its refusals are looked at between its lines too: it may say nothing of a call that was refused.
+            let wait = look.map(|at| at.saturating_duration_since(Instant::now()));
+            match lines.next(wait.or(self.spent.as_ref().map(|_| QUEUE_LOOK))) {
                 Next::Quiet => {}
                 Next::Stopped => return None,
                 Next::Line(line) => {
@@ -295,6 +352,9 @@ impl CliBackend {
                     }
                     for event in events {
                         named |= matches!(event, BackendEvent::Session(_));
+                        if let BackendEvent::TextDelta(more) = &event {
+                            words += more;
+                        }
                         spoke |= matches!(
                             event,
                             BackendEvent::TextDelta(_)
@@ -422,6 +482,10 @@ impl ModelBackend for CliBackend {
     /// the next message.
     fn takes_queue_mid_run(&self) -> bool {
         self.app == CliApp::Claude
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        self.spent = Some(spent.clone());
     }
 
     fn turn(

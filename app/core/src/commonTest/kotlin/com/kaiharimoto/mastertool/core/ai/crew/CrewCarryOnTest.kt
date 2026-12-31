@@ -22,7 +22,9 @@ class CrewCarryOnTest {
         changes: Long = 0,
         memo: CrewCarryOn.Memo = CrewCarryOn.Memo(),
         parts: List<String> = this.parts,
-    ) = CrewCarryOn.next(parts, plan, outOfSteps, budgetLeft, stopped, failed, changes, memo)
+        writes: Boolean = true,
+        timed: Boolean = true,
+    ) = CrewCarryOn.next(parts, plan, outOfSteps, budgetLeft, stopped, failed, changes, memo, writes, timed)
 
     @Test
     fun anOpenPartIsCuedAndADoneOneIsNot() {
@@ -31,7 +33,7 @@ class CrewCarryOnTest {
         assertEquals(1, cue.memo.cues)
         // Both parts marked done in the plan: the run ends, its work done.
         val done = listOf("[x] Chapter 1: openings — written", "[x] chapter 2: THE MATCHUP")
-        assertEquals(CrewCarryOn.Next.End(), next(plan = done))
+        assertEquals(CrewCarryOn.Next.End(), next(plan = done, changes = 1))
         // One left: that one is cued.
         val one = assertIs<CrewCarryOn.Next.Cue>(next(plan = listOf("[x] Chapter 1: openings")))
         assertTrue("Chapter 2" in one.words && "Chapter 1" !in one.words, one.words)
@@ -63,8 +65,38 @@ class CrewCarryOnTest {
     @Test
     fun theRootsOwnPlanKeepsItGoingWithoutParts() {
         assertIs<CrewCarryOn.Next.Cue>(next(parts = emptyList(), plan = listOf("[x] Read the deck", "[>] Write the guide")))
-        assertEquals(CrewCarryOn.Next.End(), next(parts = emptyList(), plan = listOf("[x] Read the deck")))
-        assertEquals(CrewCarryOn.Next.End(), next(parts = emptyList()), "no plan, no parts: its answer ends it, as before")
+        assertEquals(CrewCarryOn.Next.End(), next(parts = emptyList(), plan = listOf("[x] Read the deck"), changes = 1))
+    }
+
+    /** B1399: a night's swarm with no list ended at its first answer, and one that ticked its own with nothing written, both as done. */
+    @Test
+    fun aSwarmIsNotDoneByItsFirstAnswerNorByItsOwnTicks() {
+        for (changes in listOf(0L, 4L)) for (plan in listOf(emptyList(), listOf("[x]", " "))) {
+            val cue = assertIs<CrewCarryOn.Next.Cue>(next(parts = emptyList(), plan = plan, changes = changes))
+            assertTrue("You have no plan" in cue.words, cue.words)
+            assertIs<CrewCarryOn.Next.Cue>(next(parts = emptyList(), plan = plan, changes = changes, writes = false))
+        }
+        val ticked = listOf("[x] Read the deck", "[x] Write the guide")
+        val cue = assertIs<CrewCarryOn.Next.Cue>(next(parts = emptyList(), plan = ticked))
+        assertTrue("nothing was written" in cue.words, cue.words)
+        // One that only looks writes nothing, and has done what it ticks.
+        assertEquals(CrewCarryOn.Next.End(), next(parts = emptyList(), plan = ticked, writes = false))
+        // A lesson's crew has no budget to use: it is over with its answer, as it was.
+        for (plan in listOf(emptyList(), ticked)) assertEquals(CrewCarryOn.Next.End(), next(parts = emptyList(), plan = plan, timed = false))
+        // It is asked three times, and then its end says why; with its time over it is asked no more.
+        var memo = CrewCarryOn.Memo()
+        repeat(CrewCarryOn.NO_CHANGE) { memo = assertIs<CrewCarryOn.Next.Cue>(next(parts = emptyList(), memo = memo)).memo }
+        assertTrue("changed nothing" in assertIs<CrewCarryOn.Next.End>(next(parts = emptyList(), memo = memo)).reason)
+        assertEquals(CrewCarryOn.SPENT, assertIs<CrewCarryOn.Next.End>(next(parts = emptyList(), budgetLeft = false)).reason)
+    }
+
+    @Test
+    fun aNightBeginsOnANightsMinutes() {
+        assertEquals(480, CrewForm.minutesFor(RunProfile.OVERNIGHT))
+        assertEquals("480", CrewForm.chosen("30", from = RunProfile.LOOK_ONLY, to = RunProfile.OVERNIGHT))
+        assertEquals("30", CrewForm.chosen("480", from = RunProfile.OVERNIGHT, to = RunProfile.STUDY))
+        assertEquals("480", CrewForm.chosen(" ", from = RunProfile.STUDY, to = RunProfile.OVERNIGHT))
+        assertEquals("90", CrewForm.chosen("90", from = RunProfile.STUDY, to = RunProfile.OVERNIGHT), "what the person typed is theirs")
     }
 
     @Test

@@ -28,6 +28,7 @@ rustix = { workspace = true }
 [dev-dependencies]
 # The sums of what Kotlin wrote down.
 neue-parity = { workspace = true }
+neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
 
 # What stands in for a command-line app in the tests: neither is ever run there. No installer takes it.

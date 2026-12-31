@@ -109,6 +109,7 @@ Everything that is new follows, part by part.
 
 ## Ai, guides and Present
 
+- A swarm that asks whether to go on waits for your answer. Before, another conversation that ended counted as your "no", and the swarm stopped.
 - **What you turn off for Ai holds at its next step**, in a run under way too: *Reaching outside*, a trial's budget, Python. Turning Ai off stops everything of it that runs, and what it had done is kept.
 - A conversation that read from outside the app is not read back by itself.
 - A scheduled run's report comes even when Neue was closed under it.

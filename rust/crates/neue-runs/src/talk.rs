@@ -16,8 +16,8 @@ use neue_ai::helping::{Places, Reaching};
 use neue_ai::judged::Judged;
 use neue_ai::mcp_desk::{self, McpHandle};
 use neue_ai::private_folders;
-use neue_ai::remote::Files;
 use neue_ai::remote::ai_files::AiFiles;
+use neue_ai::remote::{Files, kept};
 use neue_ai::talk::{self, Desk, Talk, Talker};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
@@ -130,7 +130,9 @@ fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
 
 /// `files.soul(name)`: who Ai is, written the first time it is read and never over one that could not be.
 pub fn soul(files: &AiFiles, name: &str) -> String {
-    let (soul, writes) = soul_of(files.read(persona::FILE), name);
+    // Read and judged in one look: another thread's, that found it in between, would let the default go over it (B1418).
+    let Ok(kept) = kept(files, persona::FILE) else { return persona::default(name) };
+    let (soul, writes) = soul_of(kept, name);
     if writes && let Err(why) = files.write(persona::FILE, Some(&soul)) {
         event(&format!("who Ai is could not be written down: {why}"));
     }
@@ -387,6 +389,10 @@ impl Run for Desktop {
 
     fn stored(&self, id: &str) -> Option<AiSession> {
         self.talker.talks().stored(id)
+    }
+
+    fn saving(&self, id: &str) -> bool {
+        self.talker.talks().saving(id)
     }
 
     fn unkept(&mut self) -> Option<(String, String)> {

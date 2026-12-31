@@ -2,6 +2,29 @@
 
 For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`; the numbers are B400 to B499.
 
+## As the branch stands (29 December, for 1.3.9 and 1.5.15)
+
+What the line does not have yet begins at `517ed192e1`; it is all of B1381, B1395 to B1400 and Kotlin's half of B1404. Take the
+branch's tip, or these in this order. Each builds on those above it, for they share `AiLearn.kt`, `AiState.kt`, `learn.rs` and the
+fixtures' manifest. None was built alone.
+
+| For | Kotlin | Rust | Goes together because |
+|---|---|---|---|
+| B1397 | `517ed192e1` | `9a2bfaefd1` | |
+| B1399 | `56f68abd18`, `139c3b07bd`, `4aeb72089f` | `676b3233a2`, `0cf0b77384`, `7284fef327`, `8ca0015437` | the first alone asks a swarm that only looks to go on; the last of each mends that |
+| B1398 | `cadf947cb1`, `f447dcf2ca` | `b632e6112e` | the second asks the lane one question more |
+| B1396 | `d76aace9f3` | `b632e6112e`, `03c9096921` | without the last, `--test hurt` is red |
+| B1395 | `cfa93e992e` | `b632e6112e` | one commit holds Rust's three |
+| B1400 | `b28aef493b` | `7284fef327`, a test alone | Rust ended that wait already |
+| B1381 | `49fa9673fe` | `d7e9910687` | Kotlin's test file needs two imports that came in `4aeb72089f`: take both |
+| B1404 | `69e088f173` | `4299cbb71a`, on the line as `db94e86d8a` | |
+
+Kotlin's commits carry the fixtures, so Rust's lanes differ until Rust's half is in. The rows and documents are `25e00692d2`,
+`fcbb6208f2`, `615c96d104`, `3fd2305828`, `930833e05d` and `70e669126b`. Not run on any of it: Android, `neue-app` (no ALSA here), the whole of `:neue` and
+`:core`, the whole parity. Building every test of `neue-pages` at once fills this disk: a few at a time.
+
+## Before that
+
 - **Listed:** B400, B401, B403 to B412, B416 to B425. B402, B413, B414, B415 and what came with them were told to the
   lead in messages and are in no file, since someone could use them. B402 is mended by another session.
 - **Mended in Rust:** B401 (`kotlin/regex.rs`: a pattern is now steps in a list, never a call inside a call), B408
@@ -206,6 +229,8 @@ The three that cost a night most likely, in order: the orchestrator's own provid
 
 One rule holds the first four: what is about to be put in a file is shown first where that file is open (`NeueSyncLocal.openHere`, `window::open_here`), and waits where the screen holds what its file does not. Held by `TalkElsewhereTest` and `sync/tests/talk.rs`, `open.rs`. A new thing that stands open and is written whole joins `standsOpen`.
 
-*A night goes on by itself* (28 December; kai: overnight runs work on their own). Two rows of the table above are mended, for runs whose `asksNearEnd` is false alone, Overnight and a campaign's unit, and for their orchestrator. What it asks the person stands ten minutes (`AiState.stands`, Rust's `Host::lapses`): then a card is taken for no in the words an agent hears, a question is told that nobody was there, the card goes, and the conversation says so in one line. A failed answer that passes by itself, as `StudyRetry` judges it for a study, is waited out twenty minutes and the root cued again (`waitsOut`, `waits_for_it`): no counted cue, until the budget's end, with a line over the agents that says when, and *Stop all* beside it. A Stop, Ai turned off, the connection removed, or a message of the person's ends the wait. Held by `NobodyAnswersTest` and `evening_tests.rs` (`what_nobody_answers_at_night_is_gone_on_without`, `a_provider_at_its_limit_is_waited_for_at_night`), each with an ordinary swarm that does neither. Only a call of the run's own lapses (`RootCall`; in Rust a card that no tool asks is in no `Running`, and never did): another swarm's budget card and a course's study stand. The wait outlasts another conversation in the panel, and seventy-two waits in a row with no answer between them, a day, end the run. *Left as it is:* a restart in the wait is the table's restart; time the computer slept counts into the ten minutes where the system's clock for waits goes on in its sleep.
+*A night goes on by itself* (28 December; kai: overnight runs work on their own). Two rows of the table above are mended, for runs whose `asksNearEnd` is false alone, Overnight and a campaign's unit, and for their orchestrator. What it asks the person stands ten minutes (`AiState.stands`, Rust's `Host::lapses`): then a card is taken for no in the words an agent hears, a question is told that nobody was there, the card goes, and the conversation says so in one line. A failed answer that passes by itself, as `StudyRetry` judges it for a study, is waited out twenty minutes and the root cued again (`waitsOut`, `waits_for_it`): no counted cue, until the budget's end, with a line over the agents that says when, and *Stop all* beside it. A Stop, Ai turned off, the connection removed, or a message of the person's ends the wait. Held by `NobodyAnswersTest` and `evening_tests.rs` (`what_nobody_answers_at_night_is_gone_on_without`, `a_provider_at_its_limit_is_waited_for_at_night`), each with an ordinary swarm that does neither. Only a call of the run's own lapses (`RootCall`; in Rust a card that no tool asks is in no `Running`, and never did): another swarm's budget card and a course's study stand. Its ten minutes begin as it is asked, also behind such a card (Rust's `Host::lapses`; in Kotlin the lead's own commit). The wait outlasts another conversation in the panel, and seventy-two waits in a row with no answer between them, a day, end the run. *Left as it is:* a restart in the wait is the table's restart; time the computer slept counts into the ten minutes where the system's clock for waits goes on in its sleep.
 
 *What the person sees where the voice was changed on both* (B1385): the skill's own words, as a note ("… was changed since you opened it, so yours was not written over that. Copy your words, open it again and put them in."), and what they typed stays in the editor.
+
+*The red team's points on Ai* (29 December; B1395 to B1399, both apps, for 1.3.9 and 1.5.15). What the table never tells is worked out in one place (`AiState.tablePlaybook`, `learn::table_view`), from the deck as it was dealt. What a learning run writes in a playbook is kept write by write as it writes (`tuneWrote`, `Lesson.wrote`), never read off the file, so an agent's or a study's write beside it is not in its review; `PlaybookReview` nets, says and undoes it. "The person" is held to their words by `PlaybookEdits.fromPerson`. `CrewCarryOn.next` takes whether the crew may write and whether it has a budget: a lesson's own crew has none, and ends with its answer as before. Overnight begins on the time the person last gave it, on the desk and the phone; thirty kept for it counts as what the dialog itself had left there, so 480 stands. Each Kotlin test was seen to fail with its mend taken out. *Left as it is:* *Stop all* over the agents stops the agents alone, and the panel's own Stop the orchestrator; no check is run on a plan's app, which would cost a request of its own for each answer. After critic A's reading: `CrewCarryOn.next`'s `timed` is false as well for a swarm that may not write and asks near its end, so one started for a question ends with its answer; and *Forget everything* lets go of every review and of the lesson under way (B1381). Two Gradle runs at once in one tree make tests fail that are sound: `pkill java` and look before a second is begun.

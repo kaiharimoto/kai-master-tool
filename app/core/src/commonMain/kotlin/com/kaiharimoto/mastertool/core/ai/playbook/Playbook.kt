@@ -130,7 +130,8 @@ data class Play(
         STATED("stated"), SHOWN("shown"), INFERRED("inferred"), VERIFIED("verified");
 
         companion object {
-            fun of(word: String?): Confidence = entries.firstOrNull { it.word.equals(word?.trim(), ignoreCase = true) } ?: STATED
+            /** The confidence [word] says; a word that is none of them claims nothing, so it is Ai's own inference (B1398). */
+            fun of(word: String?): Confidence = entries.firstOrNull { it.word.equals(word?.trim(), ignoreCase = true) } ?: INFERRED
         }
     }
 

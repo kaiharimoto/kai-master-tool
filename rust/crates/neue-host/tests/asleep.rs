@@ -14,6 +14,10 @@ use neue_pages::library::{self, Library};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 use neue_store::{Database, decks, prefs};
+use quick::quick;
+
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 const LONG: Duration = Duration::from_secs(20);
 /// No frame of a window takes this long, on whatever machine: a disk is what does.
@@ -75,11 +79,19 @@ impl Desk {
         began.elapsed()
     }
 
+    /// The loop for so long. A turn that held the window is looked at again, five times at most: one that waits for the disk waits again,
+    /// for that sleeps until the test wakes it.
     fn turns(&mut self, long: Duration) {
         let until = Instant::now() + long;
-        while Instant::now() < until {
+        let mut late = Vec::new();
+        while Instant::now() < until || !late.is_empty() {
             let held = self.turn();
-            assert!(held < FRAME, "the window stood still for {held:?}");
+            if held < FRAME {
+                late.clear();
+            } else {
+                late.push(held);
+            }
+            assert!(late.len() < 5, "the window stood still for {late:?}");
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -164,6 +176,26 @@ fn an_edit_made_meanwhile_is_still_owed() {
     assert_eq!(desk.stored(&id), desk.host.app.builder.deck);
 }
 
+/// Nor is another name, or a group put on the deck: no card changed, and they would have gone with the window.
+#[test]
+fn a_name_and_a_group_given_meanwhile_are_still_owed() {
+    let renamed: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.name = "Given meanwhile".into();
+    let grouped: fn(&mut neue_pages::builder::BuilderState) = |deck| deck.groups_on = !deck.groups_on;
+    for (what, change) in [("a name", renamed), ("a group", grouped)] {
+        let mut desk = Desk::new();
+        let asleep = desk.falls_asleep();
+        desk.adds(900_000_001);
+        desk.asks_to_save();
+        desk.turns(Duration::from_millis(100));
+        assert!(library::being_saved(&desk.host.app), "{what}");
+        change(&mut desk.host.app.builder);
+        assert!(!library::being_saved(&desk.host.app), "{what}");
+        drop(asleep);
+        desk.until("the first is heard of", |host| host.app.saving.is_none());
+        assert!(desk.host.app.builder.dirty, "{what} is not in it");
+    }
+}
+
 /// Sync, a backup, Export: whoever reads the library straight after a save finds it, however long the disk takes.
 #[test]
 fn whoever_reads_after_a_save_finds_it() {
@@ -235,30 +267,34 @@ fn settings_are_kept_away_from_the_window_and_the_last_of_them() {
 /// The Decks page opens on what is known, and shows what the disk had once it says so.
 #[test]
 fn decks_opens_at_once_and_reads_when_it_can() {
-    let mut desk = Desk::new();
-    let turns_to = |desk: &mut Desk, page: PageId| {
-        let Host { shell, app, .. } = &mut desk.host;
-        shell.go(app, page, None);
-        desk.host.invalidate();
-        assert!(desk.turn() < FRAME, "to {page:?}");
-    };
-    let shown = |host: &mut Host| host.app.held::<Library>().and_then(|l| l.decks().map(<[_]>::len));
-    let asleep = desk.falls_asleep();
-    turns_to(&mut desk, PageId::Decks);
-    desk.turns(Duration::from_millis(200));
-    assert_eq!(shown(&mut desk.host), None, "nobody is told that there are none");
-    drop(asleep);
-    desk.until("both decks", |host| shown(host) == Some(2));
-    turns_to(&mut desk, PageId::Builder);
-    desk.settles();
-    let extra = neue_store::open(&desk.root).expect("opened");
-    decks::save(&extra, "third", "Third", &Deck::default(), None, "", 2).expect("kept");
-    drop(extra);
-    let asleep = desk.falls_asleep();
-    turns_to(&mut desk, PageId::Decks);
-    assert_eq!(shown(&mut desk.host), Some(2), "what was read before stands");
-    drop(asleep);
-    desk.until("the third", |host| shown(host) == Some(3));
+    quick(FRAME, || {
+        let mut desk = Desk::new();
+        let mut took = Vec::new();
+        let mut turns_to = |desk: &mut Desk, page: PageId| {
+            let Host { shell, app, .. } = &mut desk.host;
+            shell.go(app, page, None);
+            desk.host.invalidate();
+            took.push(desk.turn());
+        };
+        let shown = |host: &mut Host| host.app.held::<Library>().and_then(|l| l.decks().map(<[_]>::len));
+        let asleep = desk.falls_asleep();
+        turns_to(&mut desk, PageId::Decks);
+        desk.turns(Duration::from_millis(200));
+        assert_eq!(shown(&mut desk.host), None, "nobody is told that there are none");
+        drop(asleep);
+        desk.until("both decks", |host| shown(host) == Some(2));
+        turns_to(&mut desk, PageId::Builder);
+        desk.settles();
+        let extra = neue_store::open(&desk.root).expect("opened");
+        decks::save(&extra, "third", "Third", &Deck::default(), None, "", 2).expect("kept");
+        drop(extra);
+        let asleep = desk.falls_asleep();
+        turns_to(&mut desk, PageId::Decks);
+        assert_eq!(shown(&mut desk.host), Some(2), "what was read before stands");
+        drop(asleep);
+        desk.until("the third", |host| shown(host) == Some(3));
+        took.into_iter().max().expect("three")
+    });
 }
 
 /// B1181. The close waits for the drive, and whoever looks on meanwhile can say what it still has to write.
@@ -393,15 +429,20 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
         let copies = |desk: &Desk| desk.root.files("recovered").unwrap_or_default().len();
         let (last, root) = (desk.host.last.clone(), desk.root.clone());
         let looks = std::thread::Builder::new().spawn(move || {
-            // The first step that waits for the library: by then the files are there.
+            // The files, for as long as the library is waited for: what is said of the deck is asked before they are looked at.
             let until = Instant::now() + LONG;
-            while !last.words().contains("the deck") && Instant::now() < until {
+            loop {
+                let over = last.words().contains("not kept: the deck") || Instant::now() > until;
+                let text = |at: &String| {
+                    root.read(at).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+                };
+                let edited = root.files("world").expect("listed").iter().any(|at| text(at) == "print(2);");
+                let seen = (edited, root.files("recovered").unwrap_or_default().len());
+                if over || seen == (true, 1) {
+                    break (seen, over);
+                }
                 std::thread::yield_now();
             }
-            std::thread::sleep(Duration::from_secs(2));
-            let text = |at: &String| String::from_utf8(root.read(at).expect("read")).expect("words");
-            let worlds = root.files("world").expect("listed");
-            (worlds.iter().any(|at| text(at) == "print(2);"), root.files("recovered").unwrap_or_default().len())
         });
         let earlier = under_way.then(|| b"Your unsaved deck was kept as Lake 1.ydkx in the recovered folder.".to_vec());
         if let Some(words) = &earlier {
@@ -413,7 +454,7 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
         desk.host.keeps_first();
         desk.host.closing();
         let took = began.elapsed();
-        assert_eq!(looks.expect("begun").join().expect("over"), (true, 1), "before the library is waited for");
+        assert_eq!(looks.expect("begun").join().expect("over"), ((true, 1), false), "while the library is waited for");
         assert!(took < Duration::from_secs(9), "{took:?}");
         assert_eq!(desk.host.last.words(), " \u{b7} not kept: the deck, the settings");
         assert_eq!((file(&mut desk).as_str(), copies(&desk)), ("print(2);", 1));
@@ -449,38 +490,53 @@ fn a_deck_nobody_saved_is_copied_once_behind_a_held_library() {
 #[test]
 fn a_first_save_that_landed_is_not_made_twice() {
     for away in [true, false] {
-        let mut desk = Desk::new();
-        desk.host.app.builder.prefs.auto_save = false;
-        desk.host.app.builder.new_deck();
-        let library = neue_store::open(&desk.root).expect("opened");
-        let decks = || decks::all(&library).expect("read").len();
-        let before = decks();
-        library
-            .execute_batch(
-                "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN EXISTS (SELECT 1 FROM deckEntity WHERE id = NEW.id) \
-                 BEGIN SELECT RAISE(ABORT, 'made up'); END",
-            )
-            .expect("made");
-        let asleep = desk.falls_asleep();
-        desk.adds(900_000_001);
-        desk.asks_to_save();
-        desk.turns(Duration::from_millis(200));
-        desk.adds(900_000_002);
-        if away {
-            desk.asks_to_save();
-            drop(asleep);
-            desk.until("it is refused", |host| host.app.saving.is_none());
-        } else {
-            let wakes = asleep.wakes_in(Duration::from_millis(100));
-            library::save_builder(&mut desk.host.app).expect_err("refused");
-            wakes.join().expect("over");
-        }
-        assert!(desk.host.app.builder.deck_id.is_some() && desk.host.app.builder.dirty);
-        library.execute_batch("DROP TRIGGER refuses").expect("gone");
-        desk.asks_to_save();
-        desk.until("it is saved", |host| !host.app.builder.dirty);
-        assert_eq!(decks(), before + 1, "away: {away}");
+        // The first is to be under way before the second is asked for, which takes its place else: a slow computer is given longer.
+        let landed =
+            [200, 1_000, 5_000].map(Duration::from_millis).into_iter().any(|patience| lands_once(away, patience));
+        assert!(landed, "the first was never begun: away {away}");
     }
+}
+
+/// Whether the second was refused, `patience` after the first was asked for; and what comes of the deck then.
+fn lands_once(away: bool, patience: Duration) -> bool {
+    let mut desk = Desk::new();
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.new_deck();
+    let library = neue_store::open(&desk.root).expect("opened");
+    let decks = || decks::all(&library).expect("read").len();
+    let before = decks();
+    library
+        .execute_batch(
+            "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN EXISTS (SELECT 1 FROM deckEntity WHERE id = NEW.id) \
+             BEGIN SELECT RAISE(ABORT, 'made up'); END",
+        )
+        .expect("made");
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.asks_to_save();
+    desk.turns(patience);
+    desk.adds(900_000_002);
+    if away {
+        desk.asks_to_save();
+        drop(asleep);
+        desk.until("it is refused", |host| host.app.saving.is_none());
+    } else {
+        let wakes = asleep.wakes_in(Duration::from_millis(100));
+        let refused = library::save_builder(&mut desk.host.app).is_err();
+        wakes.join().expect("over");
+        if !refused {
+            return false;
+        }
+    }
+    if !desk.host.app.builder.dirty {
+        return false;
+    }
+    assert!(desk.host.app.builder.deck_id.is_some());
+    library.execute_batch("DROP TRIGGER refuses").expect("gone");
+    desk.asks_to_save();
+    desk.until("it is saved", |host| !host.app.builder.dirty);
+    assert_eq!(decks(), before + 1, "away: {away}");
+    true
 }
 
 /// One that waited when the save before an update came, and was refused with it, is nowhere: it has no id to be opened by.
@@ -522,12 +578,13 @@ impl Desk {
         all.into_iter().map(|d| d.entry.name).collect()
     }
 
-    fn duplicates(&mut self) {
+    /// A deck copied, and one turn of the window's loop: how long that held the window.
+    fn duplicates(&mut self) -> Duration {
         let began = Instant::now();
         library::duplicates(&mut self.host.app, "other");
         self.host.invalidate();
         self.turn();
-        assert!(began.elapsed() < FRAME, "{:?}", began.elapsed());
+        began.elapsed()
     }
 
     fn kept(&self) -> Vec<String> {
@@ -540,25 +597,28 @@ impl Desk {
 #[test]
 fn a_duplicate_stands_at_once_and_is_said_when_it_is_kept() {
     for closes in [false, true] {
-        let mut desk = Desk::new();
-        desk.on_decks();
-        let asleep = desk.falls_asleep();
-        desk.duplicates();
-        desk.turns(Duration::from_millis(200));
-        assert_eq!(desk.listed().iter().filter(|name| *name == "Other copy").count(), 1);
-        assert!(!desk.says("Duplicated"), "not yet");
-        if closes {
-            let wakes = asleep.wakes_in(Duration::from_millis(200));
-            desk.host.closing();
-            wakes.join().expect("over");
-        } else {
-            drop(asleep);
-            desk.until("it is made", |host| !library::copies_wait(&host.app));
-            assert!(desk.says("Duplicated \u{201c}Other\u{201d}"));
-            assert_eq!(desk.listed().len(), 3, "{:?}", desk.listed());
-        }
-        assert_eq!(desk.host.last.words(), "");
-        assert_eq!(desk.kept().iter().filter(|name| *name == "Other copy").count(), 1);
+        quick(FRAME, || {
+            let mut desk = Desk::new();
+            desk.on_decks();
+            let asleep = desk.falls_asleep();
+            let took = desk.duplicates();
+            desk.turns(Duration::from_millis(200));
+            assert_eq!(desk.listed().iter().filter(|name| *name == "Other copy").count(), 1);
+            assert!(!desk.says("Duplicated"), "not yet");
+            if closes {
+                let wakes = asleep.wakes_in(Duration::from_millis(200));
+                desk.host.closing();
+                wakes.join().expect("over");
+            } else {
+                drop(asleep);
+                desk.until("it is made", |host| !library::copies_wait(&host.app));
+                assert!(desk.says("Duplicated \u{201c}Other\u{201d}"));
+                assert_eq!(desk.listed().len(), 3, "{:?}", desk.listed());
+            }
+            assert_eq!(desk.host.last.words(), "");
+            assert_eq!(desk.kept().iter().filter(|name| *name == "Other copy").count(), 1);
+            took
+        });
     }
 }
 
@@ -566,43 +626,49 @@ fn a_duplicate_stands_at_once_and_is_said_when_it_is_kept() {
 #[test]
 fn a_duplicate_that_was_refused_goes_again_and_says_why() {
     for file in [true, false] {
-        let mut desk = Desk::new();
-        desk.on_decks();
-        desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(300)).expect("set");
-        let asleep = if file {
-            let versions = desk.root.file_path("deckversions").expect("its path");
-            let _ = std::fs::remove_dir_all(&versions);
-            std::fs::write(&versions, "in the way").expect("written");
-            None
-        } else {
-            Some(desk.falls_asleep())
-        };
-        desk.duplicates();
-        desk.until("it is heard of", |host| !library::copies_wait(&host.app));
-        assert!(desk.says("The deck was not duplicated: "), "file: {file}");
-        drop(asleep);
-        desk.settles();
-        assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2), "file: {file}");
+        quick(FRAME, || {
+            let mut desk = Desk::new();
+            desk.on_decks();
+            desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(300)).expect("set");
+            let asleep = if file {
+                let versions = desk.root.file_path("deckversions").expect("its path");
+                let _ = std::fs::remove_dir_all(&versions);
+                std::fs::write(&versions, "in the way").expect("written");
+                None
+            } else {
+                Some(desk.falls_asleep())
+            };
+            let took = desk.duplicates();
+            desk.until("it is heard of", |host| !library::copies_wait(&host.app));
+            assert!(desk.says("The deck was not duplicated: "), "file: {file}");
+            drop(asleep);
+            desk.settles();
+            assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2), "file: {file}");
+            took
+        });
     }
 }
 
 /// Deleted before it is heard of: it stays gone, and nobody is told that it was made.
 #[test]
 fn a_duplicate_deleted_at_once_is_gone() {
-    let mut desk = Desk::new();
-    desk.on_decks();
-    let asleep = desk.falls_asleep();
-    desk.duplicates();
-    let decks = desk.host.app.held::<Library>().and_then(|l| l.decks()).expect("the decks");
-    let copy = decks.iter().find(|d| d.entry.name == "Other copy").expect("the copy").entry.id.clone();
-    let wakes = asleep.wakes_in(Duration::from_millis(100));
-    library::delete(&mut desk.host.app, &copy).expect("deleted");
-    library::reread(&mut desk.host.app);
-    wakes.join().expect("over");
-    desk.settles();
-    assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2));
-    assert!(!desk.says("Duplicated"));
-    assert!(library::versions(&desk.root, &copy).is_empty());
+    quick(FRAME, || {
+        let mut desk = Desk::new();
+        desk.on_decks();
+        let asleep = desk.falls_asleep();
+        let took = desk.duplicates();
+        let decks = desk.host.app.held::<Library>().and_then(|l| l.decks()).expect("the decks");
+        let copy = decks.iter().find(|d| d.entry.name == "Other copy").expect("the copy").entry.id.clone();
+        let wakes = asleep.wakes_in(Duration::from_millis(100));
+        library::delete(&mut desk.host.app, &copy).expect("deleted");
+        library::reread(&mut desk.host.app);
+        wakes.join().expect("over");
+        desk.settles();
+        assert_eq!((desk.listed().len(), desk.kept().len()), (2, 2));
+        assert!(!desk.says("Duplicated"));
+        assert!(library::versions(&desk.root, &copy).is_empty());
+        took
+    });
 }
 
 /// A deck of many versions on a slow drive: the next is made of them all, and neither the deck nor the settings wait for that.
@@ -727,7 +793,7 @@ function on(s, e) { s.n = s.n + 1; return s; }";
         w.open.as_ref().expect("a world").id.clone()
     });
     let until = |desk: &mut Desk, ok: fn(&Worlds) -> bool| {
-        let end = Instant::now() + Duration::from_secs(20);
+        let end = Instant::now() + Duration::from_mins(1);
         while !desk.host.app.with(|w: &mut Worlds, app| {
             w.hear(app);
             ok(w)

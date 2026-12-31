@@ -760,6 +760,8 @@ class Crews(private val ai: AiState) {
 
     /** Every crew stopped, whichever conversation began it, waiting tasks and all (Ai turned off, B1335): how many agents were at work. */
     fun stopAll(): Int {
+        // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
+        stops.incrementAndGet()
         val open = synchronized(engines) { engines.toMap() }
         val working = open.filterValues { it.snapshot().active.isNotEmpty() }
         val agents = working.values.sumOf { it.snapshot().active.size }
@@ -767,6 +769,9 @@ class Crews(private val ai: AiState) {
         open.keys.forEach(::stop)
         return agents
     }
+
+    /** How often [stopAll] was asked: a unit begun before the last of them, whose crew came after it, does not go on. */
+    internal val stops = java.util.concurrent.atomic.AtomicInteger()
 
     /** The crews [stopAll] cut off, until whoever waits for one has asked: their work is not done, nor stopped by the person. */
     private val cutOff: MutableSet<String> = ConcurrentHashMap.newKeySet()

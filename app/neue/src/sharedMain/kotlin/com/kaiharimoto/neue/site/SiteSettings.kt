@@ -25,6 +25,7 @@ import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.whileWanted
 
 /**
  * Settings › Your site (2026-12, `NEUE.md` §4φ): where the guide goes up (a GitHub repository and its branch), the token
@@ -127,7 +128,7 @@ fun SitePublishDialog(site: SitePublisher) {
     val state = site.state
     val book by produceState<GuideBook?>(null, deckId) { value = site.book(deckId) }
     val review by produceState<String?>(null, deckId, book) {
-        value = book?.let { runCatching { site.reviewSummary(deckId, it) }.getOrDefault("Review status unavailable.") }
+        value = book?.let { whileWanted { site.reviewSummary(deckId, it) }.getOrDefault("Review status unavailable.") }
     }
     // What is in the repository that the app did not write, named before the person says yes (the coordinator's condition 3).
     LaunchedEffect(deckId) { site.checkForeign() }

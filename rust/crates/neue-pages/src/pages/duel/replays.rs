@@ -74,6 +74,8 @@ pub struct Replay {
     pub speed: f32,
     /// It is in the library.
     pub kept: bool,
+    /// The disk refused its last edit: the table alone holds that.
+    owed: bool,
     /// The print of its steps, by which a review knows them.
     pub print: String,
     /// Its turns, phases and notes.
@@ -118,6 +120,7 @@ impl Replay {
             refused: replays::refused(&record)?,
             table: table(&record, &folds, at)?,
             due: None,
+            owed: false,
             folds,
             record: Rc::new(record),
         })
@@ -142,15 +145,11 @@ impl Replay {
         Ok(())
     }
 
+    /// Another record in this one's place, standing still, at the speed it had. Read whole beside it first: one that does not play
+    /// leaves this one as it was, and one of another deal is played from its own.
     fn become_of(&mut self, record: DuelRecord, at: usize) -> Result<(), Thrown> {
-        self.folds.sync(&record.entries)?;
-        let at = at.min(record.entries.len());
-        self.table = table(&record, &self.folds, at)?;
-        self.print = DuelCodec::print(&record);
-        self.marks = replays::marks(&record.entries);
-        self.refused = replays::refused(&record)?;
-        self.record = Rc::new(record);
-        self.at = at;
+        let fresh = Replay::of(self.id.clone(), record, Some(at), self.kept)?;
+        *self = Replay { speed: self.speed, ..fresh };
         Ok(())
     }
 
@@ -357,10 +356,9 @@ impl Duels {
 
     /// The id a replay kept now has, which no file there has.
     pub(super) fn free_id(&self, now: i64) -> String {
-        let mut at = now;
-        while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
-            at += 1;
-        }
+        let free = |at: &i64| self.store.is_none(&format!("{FOLDER}/r{at}{ENDS}"));
+        // Of so many one is free, but where the folder will not say so of any: the write is refused too, and says why.
+        let at = (now..now + 100).find(free).unwrap_or(now + 100);
         format!("r{at}")
     }
 
@@ -432,7 +430,7 @@ impl Duels {
         let Some(r) = self.replay.as_mut().filter(|r| !r.kept) else { return };
         r.kept = true;
         let (id, record) = (r.id.clone(), DuelRecord { saved: now, ..(*r.record).clone() });
-        self.write_replay(&id, &record);
+        self.write_open(&id, &record);
         self.load_replays();
     }
 
@@ -530,21 +528,15 @@ impl Duels {
     }
 
     /// `cameElsewhere(id, text)`: the replay `id` as another device saved it, about to be put in its file: on the table from now on where
-    /// it is open there, so that the next step or note goes into it. False while what is on the table is not what its file holds.
+    /// it is open there, so that the next step or note goes into it. False while the table holds an edit the disk refused, and where
+    /// what came does not play here.
     pub(crate) fn replay_came(&mut self, id: &str, text: &str) -> bool {
         let Some(r) = self.replay.as_mut().filter(|r| r.kept && r.id == id) else { return true };
-        // When it was saved is no part of what was edited.
-        let said = |record: &DuelRecord| DuelCodec::encode(&DuelRecord { saved: 0, ..record.clone() }).ok();
-        let same = match self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode) {
-            Kept::Read(there) => said(&there) == said(&r.record),
-            _ => false,
-        };
-        let Some(fresh) = DuelCodec::decode(text).filter(|_| same) else { return false };
+        let Some(fresh) = DuelCodec::decode(text).filter(|_| !r.owed) else { return false };
         let at = r.at;
         if r.become_of(fresh, at).is_err() {
             return false;
         }
-        (r.playing, r.due) = (0, None);
         self.turned();
         true
     }
@@ -556,11 +548,10 @@ impl Duels {
             self.problem = Some(thrown.what.into());
             return false;
         }
-        (r.playing, r.due) = (0, None);
         let (kept, id, record) = (r.kept, r.id.clone(), r.record.clone());
         self.turned();
         if kept {
-            self.write_replay(&id, &record);
+            self.write_open(&id, &record);
         }
         true
     }
@@ -644,6 +635,14 @@ impl Duels {
                 self.save();
             }
             Err(thrown) => self.problem = Some(thrown.what.into()),
+        }
+    }
+
+    /// The replay on the table written, and whether the disk refused it.
+    fn write_open(&mut self, id: &str, record: &DuelRecord) {
+        let written = self.write_replay(id, record);
+        if let Some(r) = &mut self.replay {
+            r.owed = !written;
         }
     }
 

@@ -1421,7 +1421,7 @@ mod tests {
                 if path.is_dir() {
                     folders.push(path);
                 } else {
-                    found.push(path.strip_prefix(dir).expect("under it").to_string_lossy().into_owned());
+                    found.push(path.strip_prefix(dir).expect("under it").to_string_lossy().replace('\\', "/"));
                 }
             }
         }

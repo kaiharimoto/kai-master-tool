@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.atWork
 import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.builder.legalityRules
@@ -410,15 +411,20 @@ private fun served(h: NeueHolders, by: Triple<String, String, String>) =
 
 private suspend fun settle(done: () -> Boolean) = withTimeout(90_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
 
-/** The app once nothing moves in it any more. */
+/**
+ * The app once nothing moves in it any more, and nothing is worked out behind it: a file may be written only once something was, and on
+ * a busy computer that is longer than this looks.
+ */
 private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<String, String> {
     var last = state(h)
     var still = 0
+    val until = System.currentTimeMillis() + 60_000
     // A call that changed nothing is looked at for as long as one that did.
-    repeat(200) {
+    while (System.currentTimeMillis() < until) {
         delay(20)
+        val busy = atWork()
         val now = state(h)
-        still = if (now == last) still + 1 else 0
+        still = if (now == last && !busy) still + 1 else 0
         if (still >= 4) return now
         last = now
     }

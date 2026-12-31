@@ -4,16 +4,19 @@
   pages.py build <path>… [--from <commit>]   the files under neue-pages/src/<path>…, or only their lines changed since <commit>
   pages.py try [--of N] [--seed N] [id…]     N of them, chosen by the seed, or those named
   pages.py show                              each one that got through
+
+MISTAKES_CRATE=neue-ai does the same to another crate, against its own tests.
 """
-import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys
+import argparse, concurrent.futures, glob, os, random, shutil, subprocess, sys, threading
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import run
 
-OUT = os.environ.get('MISTAKES_DIR', run.REPO + '/rust/target/mistakes-pages')
+CRATE = os.environ.get('MISTAKES_CRATE', 'neue-pages')
+OUT = os.environ.get('MISTAKES_DIR', f"{run.REPO}/rust/target/mistakes-{CRATE.removeprefix('neue-')}")
 COPY, TARGET = OUT + '/copy/rust', OUT + '/target'
-PAGES = 'rust/crates/neue-pages/src/'
+PAGES = f'rust/crates/{CRATE}/src/'
 # What compares whole pictures is slow, and says little of what a press does.
 SLOW = ('_shots', 'pixels')
 SWITCH = '''
@@ -67,6 +70,23 @@ def where_set(stdout):
     return out
 
 
+def building():
+    return dict(os.environ, CARGO_TARGET_DIR=TARGET, RUSTFLAGS='-Awarnings', CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_OPT_LEVEL='1', CARGO_PROFILE_DEV_DEBUG='0')
+
+
+def programs(stdout):
+    all = [m['executable'] for m in map(run.json.loads, filter(lambda l: l.startswith('{'), stdout.splitlines())) if m.get('executable') and m['profile']['test']]
+    return [t for t in all if not any(s in os.path.basename(t) for s in SLOW)]
+
+
+def also(crate):
+    """The tests of a crate that stands on this one, asked too from now on."""
+    r = subprocess.run(['cargo', 'test', '--no-run', '--tests', '-p', crate, '--message-format=json'], cwd=COPY, env=building(), capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr[-3000:])
+    reach(programs(r.stdout), 'a')
+
+
 def build(paths, since):
     files = wanted(paths, since)
     if not files:
@@ -82,26 +102,25 @@ def build(paths, since):
     shutil.copytree(run.REPO + '/rust', COPY, ignore=shutil.ignore_patterns('target'))
     shutil.rmtree(OUT + '/plain', ignore_errors=True)
     shutil.copytree(f'{run.REPO}/{PAGES}', OUT + '/plain')
-    run.edit(COPY + '/crates/neue-pages/Cargo.toml', lambda s: s.replace('[lints]\nworkspace = true\n', ''))
-    src = COPY + '/crates/neue-pages/src/'
+    run.edit(f'{COPY}/crates/{CRATE}/Cargo.toml', lambda s: s.replace('[lints]\nworkspace = true\n', ''))
+    src = f'{COPY}/crates/{CRATE}/src/'
     with open(OUT + '/list', 'w') as f:
         for name, ranges in files.items():
             f.write(f"{OUT}/plain/{name}\t{src}{name}\t{name}\t{','.join(f'{a}-{b}' for a, b in ranges)}\n")
     open(OUT + '/skip', 'w').close()
     root = open(src + 'lib.rs').read()
-    env = dict(os.environ, CARGO_TARGET_DIR=TARGET, RUSTFLAGS='-Awarnings', CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_OPT_LEVEL='1', CARGO_PROFILE_DEV_DEBUG='0')
+    env = building()
     run.COPY, checking = COPY, True
     for turn in range(80):
         n = int(subprocess.run([OUT + '/instrument/release/instrument', OUT + '/plain', OUT + '/list', OUT + '/skip', OUT + '/table'], stdout=subprocess.PIPE, text=True, check=True).stdout)
         open(src + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)
-        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', '--tests']), '-p', 'neue-pages', '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
+        r = subprocess.run(['cargo', *(['check', '--lib'] if checking else ['test', '--no-run', '--tests']), '-p', CRATE, '--message-format=json'], cwd=COPY, env=env, capture_output=True, text=True)
         if r.returncode == 0 and not checking:
-            tests = [m['executable'] for m in map(run.json.loads, filter(lambda l: l.startswith('{'), r.stdout.splitlines())) if m.get('executable') and m['profile']['test']]
-            open(OUT + '/tests', 'w').write('\n'.join(t for t in tests if not any(s in os.path.basename(t) for s in SLOW)))
+            open(OUT + '/tests', 'w').write('\n'.join(programs(r.stdout)))
             print(f"built: {len(open(OUT + '/skip').read().split())} of them do not compile and are left out")
-            return reach()
+            return reach(open(OUT + '/tests').read().split(), 'w')
         if r.returncode == 0:
             checking = False
             continue
@@ -118,27 +137,31 @@ def ask(program, *names, mistake=None, reached=None):
     """The first of these tests of one program to fail, none where they pass, with a mistake on; or, with none, what it reaches."""
     env = {k: v for k, v in os.environ.items() if k not in ('MISTAKE', 'REACHED')}
     env.update({'MISTAKE': str(mistake)} if mistake else {}, **({'REACHED': reached} if reached else {}))
-    try:
-        r = subprocess.run([program, '--exact', *names, '--test-threads=1'], cwd=COPY + '/crates/neue-pages', env=env, capture_output=True, text=True, errors='replace', timeout=60 + len(names))
-    except subprocess.TimeoutExpired:
-        return 'no end'
-    if r.returncode == 0:
-        return None
-    failed = run.re.findall(r'^test (\S+) \.\.\. FAILED', r.stdout, run.re.M)
-    return failed[0] if failed else 'the program stopped'
+    args = [program, '--exact', *names, '--test-threads=1']
+    with subprocess.Popen(args, cwd=f'{COPY}/crates/{CRATE}', env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors='replace') as r:
+        late = threading.Event()
+        end = threading.Timer(300 + 3 * len(names), lambda: (late.set(), r.kill()))
+        end.start()
+        # One that fails is enough: the rest are not waited for.
+        failed = next((m[1] for m in map(lambda line: run.re.match(r'test (\S+) \.\.\. FAILED', line), r.stdout) if m), None)
+        if failed:
+            r.kill()
+        r.wait()
+        end.cancel()
+    return failed or ('no end' if late.is_set() else None if r.returncode == 0 else 'the program stopped')
 
 
-def reach():
+def reach(programs, how):
     """Each test alone, with no mistake on: the mistakes whose place it comes by."""
     shutil.rmtree(OUT + '/reach', ignore_errors=True)
     os.makedirs(OUT + '/reach')
     tests = []
-    for program in open(OUT + '/tests').read().split():
-        listed = subprocess.run([program, '--list'], cwd=COPY + '/crates/neue-pages', capture_output=True, text=True).stdout
+    for program in programs:
+        listed = subprocess.run([program, '--list'], cwd=f'{COPY}/crates/{CRATE}', capture_output=True, text=True).stdout
         tests += [(program, line[:-6]) for line in listed.splitlines() if line.endswith(': test')]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         fine = list(pool.map(lambda t: ask(*t[1], reached=f'{OUT}/reach/{t[0]}') is None, enumerate(tests)))
-    with open(OUT + '/reached', 'w') as f:
+    with open(OUT + '/reached', how) as f:
         for i, (program, name) in enumerate(tests):
             if not fine[i]:
                 print('left out, it fails with no mistake on:', name)
@@ -147,11 +170,14 @@ def reach():
     print(f'{len(tests)} tests')
 
 
-def attempt(of, seed, ids):
-    by = {}
+def attempt(of, seed, ids, most):
+    by, asked = {}, {}
     # The tests that come by the fewest places are the ones about them: they are asked first.
     for program, name, hits in sorted((line.rstrip('\n').split('\t') for line in open(OUT + '/reached')), key=lambda r: len(r[2])):
         for i in hits.split():
+            asked[i] = asked.get(i, 0) + 1
+            if most and asked[i] > most:
+                continue
             by.setdefault(int(i), {}).setdefault(program, []).append(name)
     skip = set(map(int, open(OUT + '/skip').read().split()))
     table = {int(r[0]): r[1:] for r in (line.rstrip('\n').split('\t') for line in open(OUT + '/table'))}
@@ -189,12 +215,16 @@ b.add_argument('--from', dest='since')
 t = sub.add_parser('try')
 t.add_argument('--of', type=int, default=200)
 t.add_argument('--seed', type=int, default=1)
+t.add_argument('--most', type=int, default=0, help='ask only this many tests of each, those that come by the fewest places: what gets past them may be noticed by another')
 t.add_argument('ids', nargs='*')
 sub.add_parser('show')
+sub.add_parser('also', help="another crate's tests asked too, of the same build").add_argument('crate')
 a = p.parse_args()
 if a.what == 'build':
     build(a.paths, a.since)
+elif a.what == 'also':
+    also(a.crate)
 elif a.what == 'try':
-    attempt(a.of, a.seed, a.ids)
+    attempt(a.of, a.seed, a.ids, a.most)
 else:
     show()
