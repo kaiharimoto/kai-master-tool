@@ -375,8 +375,6 @@ leave it out where those come to the line by themselves.
 
 **What does not hold yet** stands in `WAITS_FOR`, each with whose it is. A case that holds one day turns the test red until it is taken out of there and asked for like the rest.
 
-- `undo` (the crews' review, Kotlin alike): an entry written and then proven by `playbook_check` cannot be undone ("changed since this write"), and as the later write of its
-  file it holds up every earlier undo until it is kept.
 - `proven` (129): a check the orchestrator ran leaves no record of its own, so the page does not say that the line is proven.
 - `why` (129, 127): the page does not say that nothing worthwhile was left.
 - `no` (126): after a no, the same in quite other words is held again, and `deck_propose` makes a card of the very change.
@@ -395,3 +393,15 @@ One was not caught, because two other checks stop it: the exact words of a no ha
 
 **Red in what is laid under it, and not from here** (told to their builders): `whole_crews_run_as_kotlin_ran_them` (the report's new files, and three names left out that are not there), and in `neue-lanes`' `hurt`
 the readers of `questions/tray.rs`, `questions/doing.rs`, `report/night/own.rs` and `report/night/report.rs`. 127's own three were missing there too and are in now.
+
+# B1448, an entry proven after it was written can be undone
+
+In `crew_undo.rs`, `crew_review.rs` and `reviews.rs`; Kotlin's half is left. It stands by itself, without what is laid under the night.
+
+- An entry is undone with the check it got since, whether that check is on record or not. "Only a check" is: the same words, another check, the confidence that comes with it and the
+  time (`same_but_for_a_check`).
+- A check that is on record goes with it, "taken back with write 3, which it checked". One that proved other entries too stays to be decided for those, and its own Undo then leaves alone what is gone.
+- In a playbook a later write is decided first only where it changed the words of the same entry. Memory files and guide books are as they were.
+- What the person or another device made of the entry since is refused as before, and so is a check that is no longer the one that was set.
+- Heavy Swarm's Undo of a Keep asks the same function. It took a check back with its entry already.
+- No kept answer moved. Eight planted mistakes were each caught (`a_proven_entry_is_undone_with_its_check`), and the scripted night asks that all it wrote can be undone.

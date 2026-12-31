@@ -96,8 +96,7 @@ struct Wrong(Vec<String>);
 
 /// What does not hold yet, whose it is, and why it stands here all the same: each is told to its builder, and one that holds by now is an error
 /// until it is taken out of here and asked for like the rest.
-const WAITS_FOR: [(&str, &str); 7] = [
-    ("undo", "the crews' review: a line the engine proved after it was written is not undone by it"),
+const WAITS_FOR: [(&str, &str); 6] = [
     ("proven", "129: a check the orchestrator ran is on no record, so the page does not say that the line is proven"),
     ("why", "129 and 127: the page does not say that nothing worthwhile was left"),
     ("no", "126: what was refused is asked again in words that share nothing with it, and on a proposal's card"),
@@ -424,12 +423,10 @@ pub(super) fn looked_at(night: &Night) {
     wrong.unless(worked.is_empty(), format!("{worked:?} were worked on again"));
     let refused = night.takes_all_back(&writes, &crew.conversation);
     let back = Found::of(night);
-    if played(night, "a line proven") {
-        wrong.waits(refused.is_empty(), "undo");
-    }
-    let stands = back.plays.iter().filter(|(id, p)| was.plays.get(*id) != Some(*p) && !p.checked());
+    wrong.unless(refused.is_empty(), format!("not undone: {refused:?}"));
+    let stands = back.plays.iter().filter(|(id, p)| was.plays.get(*id) != Some(*p));
     let stands: Vec<&str> = stands.map(|(_, p)| p.title.as_str()).collect();
-    wrong.unless(stands.is_empty(), format!("undone, there is still {stands:?}; {refused:?}"));
+    wrong.unless(stands.is_empty(), format!("undone, there is still {stands:?}"));
     wrong.unless(back.chapters == was.chapters, format!("undone, there is still {:?}", back.chapters.keys()));
     let (undone, _) = self::page(&back, &BTreeSet::new());
     let still = undone.of(CHANGED).filter_map(|r| r.item.as_ref());
