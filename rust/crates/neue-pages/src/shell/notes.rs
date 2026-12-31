@@ -185,7 +185,8 @@ impl Notes {
 
     /// Time passed for the window's own. Whether one went.
     fn passes(&mut self, time: i64) -> bool {
-        let given = |lasts: i64| (!self.unseen).then_some(time + lasts);
+        let unseen = self.unseen;
+        let given = |lasts: i64| (!unseen).then_some(time + lasts);
         let up = |until: &Option<i64>| until.is_some_and(|until| time >= until);
         let mut went = false;
         if let Some((note, until)) = &mut self.passing {
