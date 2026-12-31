@@ -703,3 +703,7 @@ Where Kotlin answers otherwise, the lane says so by a function of its own (`oper
 **05:55 UTC**: critic A's yes to 3175e1ae7f, 680b782747, 206a9a8b37 and d63f1d828a, read at 04d84391fb. Its must on 28 (a palette row that changes a setting passed
 round the 30-day law) is mended in the commit before this one: such a row says so (`Command::kais`) and is refused, and `palette_rows` runs every row that says
 nothing and finds no setting moved. Waiting for critic A: 28 with that commit, 24 (4764adf0db), 27 (17b05e7a85).
+
+**06:35 UTC**: whole parity at 1267e056a3, both parts: 0 of 71,714 differ. The wrong ports of `effect-kinds`, `card-likeness`, `deck-history` and `operator-digest`:
+58 of 59 caught; the one that slipped through came of 3175e1ae7f, whose new rule did an old one's work as well. Mended in the commit before this
+one: 6 of 6 in that lane. In hand: nothing; waiting for critic A on 28, 24 and 27.
