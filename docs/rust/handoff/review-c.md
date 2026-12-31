@@ -397,5 +397,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 9. B176's page (`hunt/duel` `6950b6e69`): not yet. Two mends, both seen: a move of the guest's still on its way as the next game is dealt is made
    in that game (a *Concede* of game 1 lost game 2), so an `Intent` has to say its game; and the other's name reaches Prep and Ai as it was sent,
    line breaks and hidden letters too. Its eighth promise holds. B1453 (the Lounge's deck that can never be sided) goes with it.
-10. Yes to `r712` `a62c6c771` (LATER 60, 65, 38, 44, IMPROVEMENTS 120, 121) but for its kept answers, which were still to come.
-11. Next, as they come: the mends of 9, `r712`'s last commit, IMPROVEMENTS 105, B1341. In hand: nothing half done, nothing that is not pushed.
+10. Yes to `r712` whole, up to `200d9f2b3` (LATER 60, 65, 38, 44, IMPROVEMENTS 120, 121); its kept answers go with the switch and not before.
+11. Next, as they come: the mends of 9, IMPROVEMENTS 105, B1341. In hand: nothing half done, nothing that is not pushed.
