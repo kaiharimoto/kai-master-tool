@@ -70,6 +70,7 @@ pub(crate) use webs::{WebTools, fold_into_web, plan_stands};
 pub(crate) use {guide::Guide, learn::Learn, memory::Memory};
 
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -180,17 +181,12 @@ pub trait Law {
     fn deleting(&self, app: &App, deck: &str) -> Option<String>;
     /// `operatorSetting`: settings changed, each by its path, as it was and as it would be, as JSON.
     fn settings(&self, app: &App, changes: &[(String, Option<String>, String)]) -> Option<String>;
-    /// `kept`: they were.
-    fn kept(&self, app: &App, changes: &[(String, Option<String>, String)]);
-    /// The same before anybody is told: they are written down, or it is as though they had not been.
+    /// `kept`: they were, written down before anybody is told; or it is as though they had not been.
     ///
     /// # Errors
     ///
     /// Why they are not.
-    fn keeps(&self, app: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
-        self.kept(app, changes);
-        Ok(())
-    }
+    fn kept(&self, app: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String>;
 }
 
 /// A step of a course study (`StudyRun`), as the policy and the groups read it.
@@ -230,7 +226,7 @@ pub struct Operator {
     /// What its numbers are proved against.
     pub turns: Vec<ChatTurn>,
     /// What it is held to.
-    pub law: std::rc::Rc<dyn Law>,
+    pub law: Rc<dyn Law>,
 }
 
 /// In whose name a tool is called: Kotlin's coroutine context. None of them is the conversation on the panel.
@@ -262,6 +258,13 @@ pub struct Caller {
     pub about: Option<(String, String)>,
     /// How the policy let the call through: its alone to say, whatever it was made with.
     pub within: Within,
+}
+
+impl Caller {
+    /// What the call is held to, where it is Claude at the desk who makes it.
+    fn law(&self) -> Option<Rc<dyn Law>> {
+        self.operator.as_ref().map(|o| o.law.clone())
+    }
 }
 
 /// `Stood`: what a conversation was about at its last message, as that message told Ai.
@@ -431,8 +434,8 @@ impl Desk<'_> {
     }
 
     /// `OperatorDeckLaw.operating()`: what Claude at the desk is held to, when it is Claude who asks.
-    pub fn law(&self) -> Option<std::rc::Rc<dyn Law>> {
-        self.caller.operator.as_ref().map(|o| o.law.clone())
+    pub fn law(&self) -> Option<Rc<dyn Law>> {
+        self.caller.law()
     }
 }
 
@@ -882,9 +885,9 @@ impl Host {
         let mut run = self.running.remove(at);
         let Stage::Asks(_, then) = run.stage else { return };
         let of = run.judged.caller.of.clone();
-        let hand = hand(&run.judged.caller);
+        let (hand, law) = (hand(&run.judged.caller), run.judged.caller.law());
         self.stands_in(app, of.as_deref(), |host, app| {
-            let step = handed(app, hand, |app| guarded(app, |app| then(host, app, &mut run.judged, said)));
+            let step = handed(app, hand, |app| guarded(app, law, |app| then(host, app, &mut run.judged, said)));
             host.on(app, run.judged, step, run.to, run.gone);
         });
     }
@@ -901,11 +904,14 @@ impl Host {
         }
         let mut at = 0;
         while at < self.running.len() {
-            let of = self.running[at].judged.caller.of.clone();
+            let (of, law) = {
+                let caller = &self.running[at].judged.caller;
+                (caller.of.clone(), caller.law())
+            };
             let went_on = self.stands_in(app, of.as_deref(), |host, app| {
                 let run = &mut host.running[at];
                 let Stage::Waits(waits) = &mut run.stage else { return false };
-                let Some(ready) = handed(app, hand(&run.judged.caller), |app| polled(app, waits)) else { return false };
+                let Some(ready) = handed(app, hand(&run.judged.caller), |app| polled(app, law, waits)) else { return false };
                 let run = host.running.remove(at);
                 host.on(app, run.judged, ready, run.to, run.gone);
                 true
@@ -980,7 +986,9 @@ impl Host {
             }
             // What goes on without a yes does; the rest is no "no" of the person's, and is said as an agent is told it.
             Asked::Confirm { title, .. } => {
-                match guarded(app, |app| then(self, app, &mut run.judged, Said::Confirmed(false))) {
+                match guarded(app, run.judged.caller.law(), |app| {
+                    then(self, app, &mut run.judged, Said::Confirmed(false))
+                }) {
                     Step::Judge(at) => Step::Judge(at),
                     _ => Step::Over(Answer {
                         summary: assumptions::unanswered(&title),
@@ -1037,7 +1045,7 @@ impl Host {
             step = match step {
                 Step::Judge(at) => match self.judge(app, &mut judged, at) {
                     policy::Next::Step(step) => step,
-                    policy::Next::Wait(waits) => match wait(app, waits) {
+                    policy::Next::Wait(waits) => match wait(app, judged.caller.law(), waits) {
                         Ok(step) => step,
                         Err(waits) => {
                             self.running.push(Running { judged, stage: Stage::Waits(waits), to, gone });
@@ -1066,7 +1074,7 @@ impl Host {
                     Step::Over(Answer { summary: "Failed".into(), ..Answer::fail(words) })
                 }
                 Step::Replied(Reply::Offers(offering)) => {
-                    guarded(app, |app| Step::Replied(effects::under_profile(self, app, *offering)))
+                    guarded(app, judged.caller.law(), |app| Step::Replied(effects::under_profile(self, app, *offering)))
                 }
                 Step::Replied(Reply::Threw(why)) => {
                     Step::Over(Answer::fail(format!("{} failed: {why}", judged.call.name)))
@@ -1081,7 +1089,7 @@ impl Host {
                     return;
                 }
                 Step::Replied(Reply::Waits(mut waits)) => {
-                    match wait(app, Box::new(move |app: &mut App| waits(app).map(Step::Replied))) {
+                    match wait(app, judged.caller.law(), Box::new(move |app: &mut App| waits(app).map(Step::Replied))) {
                         Ok(step) => step,
                         Err(waits) => {
                             self.running.push(Running { judged, stage: Stage::Waits(waits), to, gone });
@@ -1090,7 +1098,7 @@ impl Host {
                     }
                 }
                 Step::Replied(Reply::Writes(writes)) => match self.pictured(app, &mut judged) {
-                    Ok(()) => guarded(app, |app| Step::Replied(writes(app))),
+                    Ok(()) => guarded(app, judged.caller.law(), |app| Step::Replied(writes(app))),
                     Err(why) => Step::Replied(Reply::Threw(why)),
                 },
                 Step::Over(answer) => {
@@ -1126,7 +1134,7 @@ impl Host {
     fn dispatched(&mut self, app: &mut App, judged: &mut policy::Judged) -> Step {
         let (groups, talk) = (&mut self.groups, &mut self.talk);
         let (name, input) = (judged.call.name.as_str(), &judged.input);
-        guarded(app, |app| {
+        guarded(app, judged.caller.law(), |app| {
             let mut desk = Desk { app, talk, caller: &judged.caller, book: judged.book.as_mut() };
             let reply = groups.iter_mut().find_map(|group| group.answer(&mut desk, name, input));
             Step::Replied(reply.unwrap_or_else(|| Reply::Done(Answer::fail(format!("Nothing here answers {name}.")))))
@@ -1149,14 +1157,14 @@ fn offered(app: &App, talk: &Talk) -> Vec<&'static neue_core::ai::tool_spec::Too
 }
 
 /// What is waited for, asked after once: what is ready already is not waited for.
-fn wait(app: &mut App, mut waits: Waits<Step>) -> Result<Step, Waits<Step>> {
-    polled(app, &mut waits).ok_or(waits)
+fn wait(app: &mut App, law: Option<Rc<dyn Law>>, mut waits: Waits<Step>) -> Result<Step, Waits<Step>> {
+    polled(app, law, &mut waits).ok_or(waits)
 }
 
 /// What is waited for, if it is ready.
-fn polled(app: &mut App, waits: &mut Waits<Step>) -> Option<Step> {
+fn polled(app: &mut App, law: Option<Rc<dyn Law>>, waits: &mut Waits<Step>) -> Option<Step> {
     let mut ready = true;
-    let step = guarded(app, |app| match waits(app) {
+    let step = guarded(app, law, |app| match waits(app) {
         Poll::Ready(step) => step,
         Poll::Pending => {
             ready = false;
@@ -1179,11 +1187,25 @@ fn handed<R>(app: &mut App, hand: Hand, does: impl FnOnce(&mut App) -> R) -> R {
     did
 }
 
-/// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app.
-fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
-    held::held(|| does(app)).unwrap_or_else(|words| {
-        app.mend();
-        Step::Replied(Reply::Threw(words))
+/// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app. Everything a call does in
+/// the window goes through here, in as many pieces as it takes: where Claude at the desk made it, each is held to `law` by what it moves.
+fn guarded(app: &mut App, law: Option<Rc<dyn Law>>, does: impl FnOnce(&mut App) -> Step) -> Step {
+    let does = |app: &mut App| {
+        held::held(|| does(app)).unwrap_or_else(|words| {
+            app.mend();
+            Step::Replied(Reply::Threw(words))
+        })
+    };
+    let Some(law) = law else { return does(app) };
+    under_law(app, |app| app, &*law, does).unwrap_or_else(|(why, done)| {
+        Step::Over(Answer::fail(match done {
+            Step::Over(answer) | Step::Replied(Reply::Done(answer)) => {
+                format!("{why} The rest of it stands: {}", answer.content)
+            }
+            Step::Replied(Reply::Threw(words)) => format!("{why} It broke down too: {words}"),
+            // It had more to do, or to ask.
+            _ => format!("{why} It went no further; what it had done besides stands."),
+        }))
     })
 }
 

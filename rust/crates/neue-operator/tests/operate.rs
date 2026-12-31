@@ -627,7 +627,9 @@ impl Law for NoLaw {
     fn settings(&self, _: &App, _: &[(String, Option<String>, String)]) -> Option<String> {
         None
     }
-    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// A tool called inside one of Claude's: `own` is whether it is the one the call was made for.
@@ -926,7 +928,11 @@ fn a_setting_that_claude_changed_by_an_action_is_the_persons_once_they_change_it
     // The person has it as it was: neither action, nor the tool that runs actions, sets it again.
     h.host.app.toggle_theme();
     assert_eq!(theme(&h), first);
-    h.law(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#, "theme");
+    let why = h.no(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    assert!(
+        why.starts_with("[refused_law]") && why.ends_with("Put back as it was: theme."),
+        "nothing else is said: {why}"
+    );
     let why = h.no(names::AI_TOOL, r#"{"tool":"run_action","input":{"action":"TOGGLE_THEME"}}"#);
     h.host.tick();
     assert!(why.contains("desk_action") && theme(&h) == first, "{why}");
@@ -974,8 +980,7 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
         fn settings(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Option<String> {
             changes.iter().any(|(path, ..)| path == "autoZen").then(|| "autoZen is the person's.".to_string())
         }
-        fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
-        fn keeps(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
+        fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
             self.0.lock().expect("held").extend(changes.iter().map(|(path, ..)| path.clone()));
             self.1.clone()
         }
@@ -989,7 +994,7 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
             law,
             |host| {
                 deed(&mut host.app);
-                Ok("Ran it.".to_string())
+                "Ran it."
             },
         )
     };
@@ -999,10 +1004,7 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
         app.update_settings(|s| (s.auto_zen, s.extra_visible) = (!s.auto_zen, !s.extra_visible));
     });
     let why = why.expect_err("held");
-    assert!(
-        why.starts_with("autoZen is the person's.") && why.contains("Anything else it did stands: Ran it."),
-        "{why}"
-    );
+    assert_eq!(why, ("autoZen is the person's. Put back as it was: extraVisible, autoZen.".to_string(), "Ran it."));
     assert!(settings_of(&h) == was && law.0.lock().expect("held").is_empty());
     // The two beside the settings are among them.
     let beside: fn(&mut App) = |app| {
@@ -1011,9 +1013,21 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
         app.update_settings(|s| s.side_visible = !s.side_visible);
     };
     let why = does(&mut h, &full, beside).expect_err("not written down");
-    assert!(why.contains("could not be written down: the disk is full") && settings_of(&h) == was, "{why}");
+    assert!(why.0.contains("could not be written down: the disk is full") && settings_of(&h) == was, "{why:?}");
     does(&mut h, &law, beside).expect("done");
     assert_eq!(*law.0.lock().expect("held"), ["sideVisible", "format", "searchEffects"]);
+    // One of them moved beside a held one stays where it is: nobody's page jumps.
+    let was = h.host.app.settings().auto_zen;
+    let moves: fn(&mut App) = |app| {
+        app.update_settings(|s| {
+            s.auto_zen = !s.auto_zen;
+            (s.ai.panel_open, s.world.open, s.present.open) = (true, Some("w".into()), Some("p".into()));
+        });
+    };
+    does(&mut h, &law, moves).expect_err("held");
+    let now = h.host.app.settings();
+    assert_eq!((now.auto_zen, now.ai.panel_open), (was, true));
+    assert_eq!((now.world.open.as_deref(), now.present.open.as_deref()), (Some("w"), Some("p")));
     // Where somebody stands in the app is nothing that was decided, and nothing is asked of it.
     law.0.lock().expect("held").clear();
     does(&mut h, &law, |app| app.update_settings(|s| s.ai.panel_open = !s.ai.panel_open)).expect("done");
