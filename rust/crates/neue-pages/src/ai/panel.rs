@@ -230,8 +230,10 @@ impl Panel<'_> {
         if configured && !typing {
             parts.push(self.tools());
         }
-        // Read by whoever opens it, it is never told that these are not the log's words (LATER 56).
-        if !typing && self.app.held::<Duels>().is_some_and(|duels| duels.its_own_words(self.app)) {
+        // Read by whoever opens it, it is never told that these are not the log's words (LATER 56). Opened on a phone the box is written in
+        // at once, so there it stays over the keyboard where there is room for it: upright.
+        let room = !typing || self.app.builder.form == (Form::Phone { tall: true });
+        if room && self.app.held::<Duels>().is_some_and(|duels| duels.its_own_words(self.app)) {
             let words = format!(
                 "{} talks to itself here, and may name its hidden cards. The log at the table does not.",
                 self.name()
