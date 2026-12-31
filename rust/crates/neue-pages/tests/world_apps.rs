@@ -740,3 +740,54 @@ fn an_app_closed_while_the_disk_refuses_keeps_its_state_until_it_is_taken() {
     until(&mut w, "it heard", |_| true);
     assert!(!folder.exists(), "its folder does not come back");
 }
+
+/// B1344: another world opened while the disk refuses: what the first one's app held was gone with it.
+#[test]
+fn another_world_opened_while_the_disk_refuses_loses_nothing_of_the_first_ones_apps() {
+    let another = |w: &mut Window| {
+        on(w, |x, app| {
+            let first = x.open.as_ref().expect("a world").id.clone();
+            assert!(x.create(app, "Another", None, YOU) && x.apps.live("counter").is_none());
+            first
+        })
+    };
+    // It is written once the disk takes it, though its world is not the one open, and not before it is due.
+    let (mut w, at) = refused();
+    another(&mut w);
+    assert!(neue_pages::world::owes(&w.hands.app), "the app does not close on it unasked");
+    std::fs::remove_dir(&at).expect("out of the way");
+    until(&mut w, "it heard", |_| true);
+    assert!(!at.exists(), "not before it is due");
+    AT.set(5_020_000);
+    until(&mut w, "it heard", |_| true);
+    assert_eq!(std::fs::read_to_string(&at).expect("written"), ONE);
+    assert!(!neue_pages::world::owes(&w.hands.app));
+    // Its world opened again meanwhile, the app goes on from what it held, and that is what is written.
+    let (mut w, at) = refused();
+    let first = another(&mut w);
+    on(&mut w, |x, app| {
+        assert!(x.open_world(app, &first));
+        x.app_host(app, "counter");
+    });
+    until(&mut w, "its screen", |x| x.apps.live("counter").is_some_and(|h| h.tree.is_some()));
+    assert_eq!(stat(&mut w, "counter").0, "1");
+    std::fs::remove_dir(&at).expect("out of the way");
+    AT.set(5_020_000);
+    until(&mut w, "it heard", |_| true);
+    assert_eq!(std::fs::read_to_string(&at).expect("written"), ONE);
+    // Deleted there, or let go of as other files are put in their place, it is not written over what comes after it.
+    for deleted in [true, false] {
+        let (mut w, at) = refused();
+        let first = another(&mut w);
+        on(&mut w, |x, app| {
+            if deleted {
+                assert!(x.open_world(app, &first));
+                std::fs::remove_dir(&at).expect("out of the way");
+                x.delete_app(app, "counter", YOU).expect("deleted");
+            } else {
+                x.lets_go_of_refused();
+            }
+        });
+        assert!(!neue_pages::world::owes(&w.hands.app), "{deleted}");
+    }
+}
