@@ -833,6 +833,24 @@ fn a_socket_that_never_opens_is_given_up_and_a_slow_one_is_waited_for() {
         b.runs(&mut t);
     }
     assert_eq!(asked(&b, &Asks::Shut), shut, "a slow one is waited for");
+    // One that took fifteen seconds to open has as long again for its first word.
+    b.hangs = true;
+    b.told(Answer::Closed(0));
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    let shut = asked(&b, &Asks::Shut);
+    for opens in [true, false] {
+        for _ in 0..4 {
+            looks(&mut b);
+        }
+        if opens {
+            b.told(Answer::Opened);
+        }
+    }
+    b.runs(&mut t);
+    assert_eq!(asked(&b, &Asks::Shut), shut, "nor is one given up that opened late");
+    b.hangs = false;
     b.hears_nothing = false;
     b.told(Answer::Closed(0));
     b.runs(&mut t);
@@ -853,6 +871,9 @@ fn a_page_that_was_never_told_who_it_is_goes_on_asking() {
     assert!(matches!(asks[..], [Asks::Wait(_)]), "{asks:?}");
     b.told(Answer::Time);
     b.runs(&mut t);
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
+    // It knocks no more, and another tab's coming in takes no field away.
+    b.told(Answer::Elsewhere);
     assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
     // And with the passcode given: the cards come before anything is joined.
     b.types("made-up");
