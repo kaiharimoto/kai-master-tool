@@ -20,6 +20,8 @@ pub const FOLDER: &str = "nights";
 const GENERAL: &str = "_general";
 /// The longest file that is read, in bytes. A night's own is a small part of it.
 pub const LONGEST: usize = 4_000_000;
+/// The most lines and things of theirs that are read of one. A night has some hundreds.
+const MOST: usize = 10_000;
 
 /// What Ai wrote, and stands.
 pub const CHANGED: &str = "changed";
@@ -331,6 +333,9 @@ pub fn is_reason(why: &str) -> bool {
 #[must_use]
 pub fn read(path: &str, text: &str) -> Option<Report> {
     let mut report: Report = (text.len() <= LONGEST).then(|| kotlinx::decode(text, &JSON).ok())??;
+    if report.lines.iter().map(|l| l.items.len().saturating_add(1)).sum::<usize>() > MOST {
+        return None;
+    }
     let own = report.id == id(&report.deck, &report.on, report.to) && report.path() == path;
     for run in report.runs.iter_mut().filter(|r| !is_reason(&r.why)) {
         run.why.clear();

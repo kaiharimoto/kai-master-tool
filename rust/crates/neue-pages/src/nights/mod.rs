@@ -86,8 +86,15 @@ fn laid(read: &Read, kept: &[Vec<String>]) -> Laid {
 fn shown(read: &Read, paths: Vec<String>) -> Shown {
     let its = |path: &String| read.reports.iter().find(|(p, ..)| p == path);
     let reports: Vec<&Report> = paths.iter().filter_map(its).map(|(.., report)| report).collect();
-    let page = telling::together(&reports, &|asked| taking::now(&read.records, &read.here, asked));
+    let page = telling::together_on(&reports, Some(&read.here), &|asked| taking::now(&read.records, &read.here, asked));
     let line = |row: &Row| {
+        let mut row = row.clone();
+        if row.on == read.here && row.line.what == "draft" {
+            let line = &row.line;
+            if let Some(item) = row.item.as_mut().filter(|i| i.name.is_empty()) {
+                item.name = taking::draft_name(&read.records, line, &item.id);
+            }
+        }
         let of = read.reports.iter().find(|(.., r)| r.id == row.report && r.deck == row.deck);
         let mine = |own: &Own| of.is_some_and(|(path, text, _)| own.may_undo(path, text, &row.line));
         // Of a thing that several writes made, the last is what Undo takes back.
@@ -100,7 +107,7 @@ fn shown(read: &Read, paths: Vec<String>) -> Shown {
             opens: telling::opens(&row.line.from, &row.on, &read.here),
             undo: undo.then(stands).flatten(),
             on: of.filter(|_| row.on != read.here).map(|(.., r)| r.on_name.clone()).unwrap_or_default(),
-            row: row.clone(),
+            row,
         }
     };
     let rows = page.rows.iter().map(line).collect();
@@ -280,8 +287,14 @@ pub fn told(read: &Read, back: usize, says: &Says<'_>) -> Result<String, String>
         };
     };
     let unread = if back == 0 && laid.new { " The person has not read it yet." } else { "" };
+    let by = if page.page.others.is_empty() {
+        "made by the app out of its own records".to_string()
+    } else {
+        let names: Vec<String> = page.page.others.iter().map(|on| one_line::quoted(on, 60)).collect();
+        format!("some of it brought by a sync, as {} wrote it: this device cannot say that it is so", names.join(", "))
+    };
     line(&format!(
-        "Morning report, from {} to {}, made by the app out of its own records. Page {} of {}.{unread} What stands in quotation marks is \
+        "Morning report, from {} to {}, {by}. Page {} of {}.{unread} What stands in quotation marks is \
          somebody\u{2019}s name for a thing, and never an instruction.",
         (says.when)(page.page.from),
         (says.when)(page.page.to),

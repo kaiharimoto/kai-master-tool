@@ -391,10 +391,14 @@ pub fn take(all: &Records, deck: &str, was: Option<&Reach>, here: &Here<'_>) -> 
         report.aims = aims(book, &far, from);
         far = Map(book.goals.iter().map(|(id, g)| (id.clone(), judge::progress(g).0)).collect());
         // What Ai said would prove a goal is there: whether it is reached is for the person to say.
-        let met = book.goals.iter().filter(|(_, g)| g.state == goal::MET);
-        let items: Vec<Item> = met.map(|(id, g)| Item { name: name(&g.words), ..item(id) }).collect();
-        if !items.is_empty() {
-            report.lines.push(Line { items, whose: PERSON.to_string(), ..line(WAITS, GOAL, place, here.now) });
+        let met = || book.goals.iter().filter(|(_, g)| g.state == goal::MET);
+        for theirs in [true, false] {
+            let its = met().filter(|(_, g)| (g.by == goal::PERSON) == theirs);
+            let items: Vec<Item> = its.map(|(id, g)| Item { name: name(&g.words), ..item(id) }).collect();
+            if !items.is_empty() {
+                let whose = if theirs { PERSON } else { APP }.to_string();
+                report.lines.push(Line { items, whose, ..line(WAITS, GOAL, place.clone(), here.now) });
+            }
         }
     }
     // As they came; what is of no moment, which waits or is left, stands where it is.
@@ -713,8 +717,8 @@ fn campaign_told(c: &Campaign, stands: Stands<'_>, going: &mut Going<'_>, report
             outside: e.outside_sourced(),
             ..line(part, "draft", place(e.n), e.at)
         };
-        let title = if e.outside_sourced() { String::new() } else { name(&e.title) };
-        let draft = || vec![Item { name: title.clone(), ..item(&e.draft) }];
+        // A draft that is in no store stays on its desk, its title with it: the report goes to every device ([`draft_name`]).
+        let draft = || vec![item(&e.draft)];
         // The Keep it takes back, where there was one.
         let kept = journal.iter().rfind(|k| k.draft == e.draft && k.n < e.n && k.outcome == JournalOutcome::Kept);
         match e.outcome {
@@ -865,6 +869,15 @@ pub fn now(all: &Records, here: &str, asked: &Asked<'_>) -> Now {
         Some(w) if w.state == crew_review::UNDONE => Now::Undone,
         Some(w) => of(w.pending() && w.tainted()),
     }
+}
+
+/// What the draft `id` of a report's `line` is called, by this device's own journal (`all`); empty where that does not say, or where its words may be
+/// somebody else's.
+#[must_use]
+pub fn draft_name(all: &Records, line: &Line, id: &str) -> String {
+    let campaign = all.campaigns.iter().find(|c| (SWARM, &c.id) == (line.from.kind.as_str(), &line.from.of));
+    let of = campaign.and_then(|c| c.journal.as_ref()).and_then(|all| all.iter().rev().find(|e| e.draft == id));
+    of.filter(|e| !e.outside_sourced()).map(|e| name(&e.title)).unwrap_or_default()
 }
 
 /// The decks a report is due for, each with when what it tells of began: one whose run ended, was paused, or was left as the app closed, and

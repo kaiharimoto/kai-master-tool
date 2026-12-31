@@ -3,6 +3,7 @@
 
 use neue_core::ai::report::night::report::{CREW, SWARM, TRAY};
 use neue_core::ai::report::night::telling::{self, Opens};
+use neue_core::ai::web::one_line;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -90,7 +91,9 @@ fn thing(kit: &Kit, app: &App, line: &Line) -> Node {
     let row = &line.row;
     let (name, mut quiet) = row.words(app.assistant());
     quiet.extend(super::name_of(app, &row.deck));
-    quiet.extend(Some(line.on.as_str()).filter(|on| !on.is_empty()).map(|on| format!("on {on}")));
+    quiet.extend(
+        Some(line.on.as_str()).filter(|on| !on.is_empty()).map(|on| format!("on {}", one_line::quoted(on, 60))),
+    );
     let mut parts = vec![kit.words(&name, false, false)];
     if !quiet.is_empty() {
         parts.push(kit.words(&quiet.join(" \u{b7} "), false, true));
@@ -130,7 +133,7 @@ fn page(kit: &Kit, app: &App, shown: &Shown) -> Vec<Node> {
         for (run, on) in &shown.page.runs {
             let words = telling::ran(run, &format!("{}, {}", written_day(app, run.begun), app.clock(run.begun)));
             parts.push(kit.words(&words, false, false));
-            parts.push(kit.words(&format!("On {}", neue_core::ai::web::one_line::quoted(on, 60)), false, true));
+            parts.push(kit.words(&format!("On {}", one_line::quoted(on, 60)), false, true));
         }
         out.push(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
     }
@@ -188,7 +191,12 @@ impl Dialog for Report {
         if shown.page.is_quiet() {
             return Some(time);
         }
-        Some(format!("{time} The app made it from its own records; {} wrote none of it.", app.assistant()))
+        let others: Vec<String> = shown.page.others.iter().map(|on| one_line::quoted(on, 60)).collect();
+        Some(if others.is_empty() {
+            format!("{time} The app made it from its own records; {} wrote none of it.", app.assistant())
+        } else {
+            format!("{time} Some of it came by a sync, as {} wrote it.", others.join(", "))
+        })
     }
 
     fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
@@ -227,6 +235,8 @@ impl Dialog for Report {
         if std::mem::take(&mut self.left) {
             super::read_again(app);
         }
+        // Taken in here as well: a reading that ends while nothing else moves lays the window out for nobody.
+        let came = super::settle(app);
         super::stands(app);
         let asked = app.held::<Nights>().map_or(0, |nights| nights.asked);
         if self.asked != asked {
@@ -238,7 +248,7 @@ impl Dialog for Report {
             self.turned(app, 0);
             super::saw(app);
         }
-        false
+        came
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {

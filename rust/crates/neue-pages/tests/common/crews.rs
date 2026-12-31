@@ -46,6 +46,8 @@ pub struct Kept {
     pub working: Vec<(String, usize)>,
     /// The reports of the nights, as they were read.
     pub nights: Option<Read>,
+    /// How long reading them takes.
+    pub takes: std::time::Duration,
 }
 
 #[derive(Clone, Default)]
@@ -136,6 +138,7 @@ impl Engine for Acts {
     }
 
     fn nights(&self) -> Option<Read> {
+        std::thread::sleep(self.at(|kept| kept.takes));
         self.at(|kept| kept.nights.clone())
     }
 
