@@ -13,7 +13,7 @@ use common::crews::until;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::asked::Asked;
-use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Role, SESSION_JSON, ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, MODE_TUNE, Role, SESSION_JSON, ToolResult, ToolUse, Usage};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
@@ -243,6 +243,13 @@ fn what_a_conversation_taught_is_kept_with_the_deck_it_was_about() {
 /// panel's is not, no mode of the panel's bars it, and the panel shows nothing of it.
 #[test]
 fn it_is_judged_by_its_own_chat_and_not_by_the_one_on_the_panel() {
+    // The duel's table, whose conversation is given its own tools alone; and a run that has used all of its room in the guide.
+    for mode in [MODE_DUEL, MODE_TUNE] {
+        judged_beside(mode);
+    }
+}
+
+fn judged_beside(mode: &str) {
     let (mut w, models) = desk();
     models.waits.store(true, Ordering::SeqCst);
     *models.notes.lock().unwrap() =
@@ -253,11 +260,14 @@ fn it_is_judged_by_its_own_chat_and_not_by_the_one_on_the_panel() {
     hands::new_chat(&mut w.hands.app);
     w.settled();
     let mut duel = AiSession::new("two");
-    duel.mode = MODE_DUEL.into();
+    duel.mode = mode.into();
     duel.turns.push(ChatTurn::user("Going second I win 41% of games.", None, 0, Vec::new()));
     w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(duel)));
     w.settled();
-    w.hands.app.with(|host: &mut Host, _| host.talk.worked.clear());
+    w.hands.app.with(|host: &mut Host, _| {
+        host.talk.worked.clear();
+        host.talk.guide_start = Some((0, 1, "a made-up run".into()));
+    });
     models.waits.store(false, Ordering::SeqCst);
     until(&mut w, "both notes", |_| models.told.lock().unwrap().len() == 2);
     let told: Vec<(bool, String)> =
@@ -297,6 +307,38 @@ fn what_it_cost_is_counted_with_its_own_chat() {
     let on = |w: &Window| w.hands.app.held::<AiState>().and_then(|ai| ai.session().map(used));
     until(&mut w, "it counted there too", |w| on(w) == Some((1_400, 60)));
     assert_eq!(kept(&w, "one").as_ref().map(used), Some((1_400, 60)));
+}
+
+/// While an answer is written in it, the answer's own copy would stand over what is added: it waits for its end.
+#[test]
+fn what_it_cost_waits_for_an_answer_under_way() {
+    let (mut w, made) = window(DESK);
+    let models = Arc::new(Remembers::default());
+    w.hands.app.models = Some(models.clone());
+    models.waits.store(true, Ordering::SeqCst);
+    talks(&mut w, "one", 4);
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    let again = kept(&w, "one").expect("kept");
+    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(again)));
+    hands::say(&mut w.hands.app, "One thing more.");
+    w.settled();
+    let answering = made.0.borrow().begun[0].session.clone();
+    models.waits.store(false, Ordering::SeqCst);
+    until(&mut w, "it was marked", |w| root(w).read("ai/remembered/USER.json").is_ok());
+    for _ in 0..20 {
+        w.settled();
+    }
+    let input = |w: &Window| w.hands.app.held::<AiState>().and_then(|ai| Some(ai.session()?.usage.input));
+    assert_eq!(input(&w), Some(0), "it waits");
+    let mut ended = answering;
+    ended.usage.input = 50;
+    common::ai::tell(
+        &mut w,
+        &made,
+        [Told::Session(Box::new(ended)), Told::Over { problem: None, out_of_steps: false }],
+    );
+    until(&mut w, "both", |w| input(w) == Some(750));
 }
 
 /// Where the person is asked first, the card says what chat it comes of and what would be written, whichever is on the panel.
