@@ -89,14 +89,14 @@ pub(crate) fn open(app: &mut App) {
     app.open_dialog(Ask { answered, ..Ask::default() });
 }
 
-/// Opened on the question `id` of `deck` where it still waits.
+/// Opened on the question `id` of `deck` where it still waits, and on those that are asked at once with it.
 pub(crate) fn open_on(app: &mut App, deck: &str, id: &str) {
     super::ready(app);
     super::read_again(app);
-    if !waiting(app).iter().any(|(of, q)| of.deck == deck && q.id == id) {
-        return open(app);
-    }
-    app.open_dialog(Ask { on: RefCell::new(Some((deck.to_string(), id.to_string()))), ..Ask::default() });
+    // With those it is asked together with.
+    let with = waiting(app, false).into_iter().find(|(of, all)| of.deck == deck && all.iter().any(|q| q.id == id));
+    let Some(ids) = with.map(|(_, all)| all.iter().map(|q| q.id.clone()).collect()) else { return open(app) };
+    app.open_dialog(Ask { on: RefCell::new(Some((deck.to_string(), ids))), ..Ask::default() });
 }
 
 /// The words of the line that opens it; none where nothing waits.
