@@ -200,7 +200,13 @@ impl Shell {
 
     /// What Enter in the field that has the keys would take, of a list the arrows walk while it is written in: the pool's
     /// results, the commands.
+    ///
+    /// Only once an arrow has walked it for what is written now: a reader goes to the row it is told of, and NVDA says none of the
+    /// letters that are typed from then on (B1509). Till then the first is said as it is found ([`Shell::tells_found`]).
     pub fn reads_among(&self, app: &App) -> Option<String> {
+        if self.walked.is_none() || self.walked.as_deref() != self.field(app) {
+            return None;
+        }
         if let Some(open) = &app.palette {
             return Some(format!("{}{}", palette::ROW, open.at));
         }
