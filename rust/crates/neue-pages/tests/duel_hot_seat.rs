@@ -13,14 +13,15 @@ use neue_core::ai::chat::{AiSession, MODE_CHAT, MODE_DUEL, ToolUse};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::fork::DuelFork;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
-use neue_core::duel::state::PileKind;
+use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::duel::view::DuelSight;
 use neue_core::json::{Element, Object};
 use neue_pages::ai::face::hold_still;
 use neue_pages::builder::Form;
-use neue_pages::desk::Button;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::{Aim, Duels};
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Reply};
 use skia_safe::{Color, surfaces};
@@ -429,6 +430,36 @@ fn a_cover_lies_over_the_table_until_its_next_player_takes_it_off() {
         t.key("tab");
         t.key("enter");
         assert!(!t.duel().covered && t.bottom() == 0);
+    }
+}
+
+/// A card in the air as the table turns is put down where it was, however its press ends: it hung on the pointer, and the next
+/// player's first click played it.
+#[test]
+fn what_was_held_as_the_table_turned_is_nobodys_afterwards() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let (from, to) = (t.card(t.hand(0)[0]), t.at_zone(0, ZoneKind::Spell, 2));
+        let before = t.entries();
+        t.lift(from, to);
+        assert_eq!(t.entries(), before, "it is still in the air");
+        t.key("tab");
+        assert!(t.duel().covered);
+        // Let go under the cover.
+        if screen.0.touch() {
+            t.window.hands.finger(1, FingerPhase::Up, to);
+        } else {
+            t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        }
+        t.key("enter");
+        assert!(!t.duel().covered && t.bottom() == 1);
+        t.window.click_at(t.bare_felt(), Button::Primary);
+        t.still();
+        t.key("tab");
+        t.key("enter");
+        t.window.click_at(t.bare_felt(), Button::Primary);
+        t.still();
+        assert_eq!((t.entries(), t.hand(0).len()), (before, 5), "{screen:?}: nobody played it");
     }
 }
 
