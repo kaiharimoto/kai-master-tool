@@ -352,6 +352,20 @@ fn the_default_is_never_near_kotlins() {
     assert!(checked >= 50, "{checked}");
 }
 
+/// B1601: a school's or a company's folder on a share, and a mapped drive, whose real path is the second of these.
+#[test]
+fn a_folder_on_a_network_drive_is_refused_in_words_of_its_own() {
+    for path in ["\\\\server\\people\\someone\\Roaming", "\\\\?\\UNC\\server\\people\\someone"] {
+        let refused = Lexical::read(Os::Windows, path).expect_err("a share").to_string();
+        assert_eq!(
+            refused,
+            format!("Neue cannot keep its data on a network drive yet. Nothing was changed. Its folder: {path}")
+        );
+    }
+    let device = Lexical::read(Os::Windows, "\\\\.\\pipe\\x").expect_err("a device").to_string();
+    assert!(device.ends_with("it is a device path"), "{device}");
+}
+
 #[test]
 fn not_knowing_is_a_refusal() {
     let cases: Vec<(&str, Env)> = vec![

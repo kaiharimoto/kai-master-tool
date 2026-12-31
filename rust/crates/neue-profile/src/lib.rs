@@ -315,6 +315,10 @@ impl fmt::Display for Refusal {
         match self {
             Self::Unsupported => write!(f, "{WHOSE} keeps no files on this system yet"),
             Self::Unknown { what } => write!(f, "{WHOSE}'s data folder cannot be decided: {what}"),
+            // As it is written and not as Rust writes it, with each of its strokes twice (B1601).
+            Self::Malformed { path, why } if *why == lexical::NETWORK => {
+                write!(f, "Neue cannot keep its data on a network drive yet. Nothing was changed. Its folder: {path}")
+            }
             Self::Malformed { path, why } => write!(f, "{path:?} cannot be {WHOSE}'s data folder: {why}"),
             Self::ProductionName { path, part } => {
                 write!(
