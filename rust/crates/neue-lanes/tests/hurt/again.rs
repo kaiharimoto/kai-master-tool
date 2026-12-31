@@ -391,6 +391,30 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/questions/doing.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"taken":[{"deck":"d1","id":"q-1","at":9,"to":"p1","stands":"due"},{"deck":"","id":"q-2","at":10,"to":"p2","stands":"done","made":["plan-1","c1/3"]},{"deck":"d1","id":"q-3","at":11,"to":"p3","stands":"failed","why":"The plan was changed since."}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::doing::read(t)?;
+            Some(ai::questions::doing::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
+        name: "ai/questions/tray.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"deckId":"d1","questions":{"q-1":{"id":"q-1","at":5,"claim":"Going first, the Lantern line loses to the Bell","why":"It lost twice.","for":[{"text":"Lost in 3 of 4","from":"duel_moves","at":5}],"against":[{"text":"Won once","outside":true,"at":6}],"changes":"The plan against the Bell.","does":{"kind":"plan","of":"m1:first","data":"{\"in\":[1]}","key":"in: 1","was":"{}","deck":"p1"},"by":{"who":"crew","run":"c1","task":"t1"},"outside":["a page"],"like":["q-2"],"unlike":"The other way round","events":[{"at":7,"kind":"yes","words":"Yes, always","on":"desk-1","via":"desk","to":"p"},{"at":8,"kind":"done","on":"desk-1","made":["m1"]}]},"q-2":{"id":"q-2","at":4,"claim":"The Loom stays"}}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::questions::tray::read(t)?;
+            Some(ai::questions::tray::encode(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/remote/remote_devices.rs read",
         lanes: &["remote-messages"],
         samples: &[],
@@ -1541,6 +1565,7 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-core/src/ai/code/code_reading.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/ai/crew/crew_clearing.rs", "when old crews were last looked for: two whole numbers"),
     ("neue-core/src/ai/feedback/mod.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/questions/tray.rs", "words and whole numbers, for a question's print: it cannot fail"),
     ("neue-core/src/ai/report/book/guide_card_links.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_entry.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_status.rs", "whole numbers, words and switches: it cannot fail"),
@@ -1562,6 +1587,7 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-pages/src/reader/exports.rs", "the names its pictures are looked up by, and nothing written"),
     ("neue-pages/src/sync/centre.rs", "compared with what stood before, and nothing written"),
     ("neue-pages/src/tools/duel.rs", "the table handed to a search, in memory"),
+    ("neue-pages/src/tray/writes.rs", "words and whole numbers, for a write's print: it cannot fail"),
 ];
 
 /// A text that could not be written is never written as nothing in its place (B1098): whoever makes a document's text says that it
