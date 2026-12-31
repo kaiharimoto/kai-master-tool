@@ -209,8 +209,8 @@
   takes hold, and every planted fault and missing line falls. It counts once run 52981813419 is green on Android 13, 14 and 16.
 - **The takes' walk is green** on Android 13, 14 and 16 (run 52981813419): B1503 and B1516 are closed.
 - **Ai's harness, read as a stranger** (joined tree, `3903b9609f`): B1519 to B1522, shown to `neue-ai` by scratch tests. Read so far: the loop, a
-  conversation's run, its summary, the helpers, the wires, the command-line apps, the tool server, the tiers and what judges a call. To read: evidence,
-  the playbook, skills, the panel's state.
+  conversation's run, its summary, the helpers, the wires, the command-line apps, the tool server, the tiers and what judges a call. The second part
+  is below.
 - **`start/unnamed.txt`, lines 1011 to 1420**: every name read in Kotlin (625) and its words looked for in Rust; what a person could notice was looked
   up there. Missing: a named card's small picture in the lines of Ai World. Ten reasons were wrong or said nothing, and are mended in that file here.
 - **`rust-work/r67b-apps`** to `90df500c94` on the joined tree: yes to LATER 73 and 75 (neue-script, neue-host's `system` tests, clippy).
@@ -220,7 +220,19 @@
   that a night goes on when the person is back, or with Ai off, where its words say it is played while nobody uses the app.
 - **`rust-work/r67c`** to `6382660745`: yes (the tray by the keys; a stray Enter decides nothing, tried). **`improve/a`** `6a2d56e287`: yes to the
   words Ai is told of siding and plays, each held to its function; its kept answers are still to come.
-- **Waits for me**: B1533 before anything else, B1518 (r64b), B1519 to B1522 and the two told by message, r67c's new form of what kai said yes to, the
-  notices (r67b-apps), LATER 79 (improve-a).
+- **The evening of 31 December**, each read whole and run here on Linux; the hashes are what has my yes:
+  - B1518, a course's video listened to: `d3761c2b24`, after two mends (a passing fault cost a chapter its words for good; what was heard before a break
+    was thrown away). Open, and Kotlin's too: a recording that breaks off is taken for whole, for FFmpeg ends with 0.
+  - B1533, for the week: `5dacfb77eb` and its patch on the line at `7482190b91`. A summary the person pressed for goes with their Stop too now, which
+    Kotlin makes at once.
+  - B1548 `0e992d27a2` (a night makes way for the person), B1537 `c5f699dca8` (sync sent on to a plain address), B1560 `7e248bea84` (all licences),
+    usability's `8a83975eea` (the morning's count), and of r67c `85a6a14ea3` (a list begins with what is spoken against) and `add28074b6`.
+  - `improve/a`: `40dc17ece5` and `93ab7e5325`. Not yet `709d1130f2` and `52e22d443d`: a yes stays over words Ai changed where the person had said something
+    the same day; true sidings that name a graveyard are let past; "win two of three games" is refused as a share nobody computed. A siding plan that is a
+    note alone was never written over: that was my mistake (B1547).
+  - The courses that behave badly, `rust-work/r64b-studying` to `e74d7ba9dc`: not yet. `links()` scrolls by timers now, which a browser slows once its page
+    is hidden: 3.4 s in view, 29.9 s hidden and 56.9 s hidden for five minutes, where 30 s are waited for (`tests` of a real Chromium with a window).
+- **Waits for me**: B1519 to B1522 and the one told by message (`hunt/ai`), the mends of the two rows above, r67c's head over the list question. Then
+  the crews' engine and its tools, unread yet.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
