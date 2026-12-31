@@ -1,17 +1,18 @@
 # rust-work/r62-book: a guide's three forms, held against each other (from 31 December, NEXT.md)
 
-Laid on the joined tree, `3903b9609f`. One made-up book with every kind of block, chart and hard letter (`fixtures/guide-forms/book.json`).
+Laid on the joined tree with the switch on it, `cbe68c121d`. One made-up book with every kind of block, chart and hard letter
+(`fixtures/guide-forms/book.json`), all of whose 370 phrases are asked of the reader on a desk and a phone, of the page in three browsers at three widths,
+and of the print and the slides in three readers of prints.
 
-- **What was asked.** Every phrase of the book (361), in the reader on a desk and a phone (to who listens), the page in Chromium, Firefox and WebKit at
-  three widths, and the print and the slides in poppler, MuPDF and pdfium: `neue-core/tests/guide_drawn.rs`, `neue-pages/tests/guide_forms.rs`,
-  `tools/rust/guide_forms.py`. All have all of it now (but what the reader shows only at a press, six phrases, not asked), with no dead link and nothing past an edge, and the browsers break every line at the same word.
-- **Mended**, a commit each: a hollow bar under 1.5 high, which a browser refused; a word longer than its line, which ran off the page wherever names
-  are marked; a letter and its accent written apart ("e" and "´"), printed as two; and the letters a print's font lacks, all copied as the first one.
-- **For kai, not touched**, as a person would see it anew: (a) a text block's own links are in the reader and in neither file; (b) the headings over
-  groups of chapters are missing from the contents on a phone's page and in the print; (c) a browser sets letters closer than the layout measured, so
-  the gap before a bold word or a link is up to twice what was meant: `font-kerning: none` on `svg text` mends it. I would do all three.
+- **Mended, a commit each**: a hollow bar under 1.5 high, which a browser refused; a word longer than its line, which ran off the page or over the next
+  column wherever names are marked; a letter and its accent written apart, printed as two; letters a print's font lacks, all copied as the first one.
+- **Done, and to be shown to kai before they join**, each also so in the Kotlin app, with before and after in `rust-work-r62-book/`:
+  B1618 `links-under-a-block.png`, a block's own links, which no file had; B1619 `headings-in-the-contents.png`, the headings over groups of chapters,
+  missing from the contents on a phone's page and in the prints; B1620 `gap-before-a-bold-word.png`, a gap up to twice a space, since a browser set its
+  letters closer than they were measured. What is not wanted is taken out by its one commit and the kept answers written again.
 - **Left, alike in every form**: Japanese and emoji are boxes in a print, whose fonts have none; a deck list's captions go unsaid where the builder's
-  groups have other names than the guide's roles.
+  groups have other names than the guide's roles; a letter with two accents stays as it came.
+- **How to ask again**: `tools/rust/guide_forms.py` says how at its top. Its Firefox and WebKit are not in the image; what is missing it says.
 
 # rust-work/r62-book: one device switched and the other not (R8)
 
