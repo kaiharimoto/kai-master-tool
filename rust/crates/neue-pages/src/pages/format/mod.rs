@@ -300,6 +300,8 @@ fn selected(app: &App) -> Option<DeckWeb> {
 
 fn create(app: &mut App, name: &str) {
     app.with(|webs: &mut Webs, app| webs.create(app, name));
+    // Its page opens under the keys.
+    app.says(&format!("{name}, opened."));
 }
 
 /// What was done, or why it was not: said either way, and the library read again.

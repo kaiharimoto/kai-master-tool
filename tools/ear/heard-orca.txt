@@ -188,3 +188,83 @@ slash          Search cards entry.
 =dragon        No matches.
 Return         (nothing)
 Escape         Builder frame.
+
+# Before a tournament
+
+(as it opens) Builder frame.
+
+## The day
+ctrl+5         Prep
+to:New event   New event push button.
+Return         A new event, a fortnight out
+to:The day     The day. | not selected radio button
+Return         (nothing)
+to:On.         Photo ID and your CARD GAME ID panel. | Photo ID and your CARD GAME ID. | On. | not selected radio button | Turn on.
+space          selected
+Tab            Photo ID and your CARD GAME ID. | Off. | not selected radio button
+Tab            The deck, matching the registered list panel. | The deck, matching the registered list. | On. | not selected radio button | Turn on.
+to:Their deck  Their deck entry.
+=Marsh         (nothing)
+Tab            2–0 push button.
+Tab            2–1 push button.
+Tab            1–2 push button.
+shift+Tab      2–1 push button.
+Return         Round 1: 2–1. Restore the deck to its registered list before the next.
+Tab            1–2 push button.
+
+## The plan
+to:Plan        Plan. | not selected radio button
+Return         (nothing)
+to:Event       Event entry New event.
+Tab            Date entry 2027-01-14.
+Tab            1 · Locals. | selected radio button
+Down           (nothing)
+Tab            2 · Regional. | not selected radio button
+to:Choose      field, None push button. | Choose the field.
+to:The rest    The rest of the room, percent entry.
+Tab            Match win against the rest, percent entry 50.
+Tab            Leave the clock out. | selected radio button
+
+## A web
+ctrl+4         Format | Format frame.
+to:New web     New web push button.
+Return         New web, opened.
+Tab            Open a .ydkw push button.
+to:Add from library Add from library push button.
+Return         Menu menu.
+Tab            deck 40.
+Return         Copied “deck” into New web | Add from library push button.
+Escape         (nothing)
+to:The event   The event. | not selected radio button
+Return         (nothing)
+Tab            Matchups. | not selected radio button
+Tab            Format: Open the index push button.
+to:Matchups    Matchups. | not selected radio button
+Return         (nothing)
+Tab            Format: Open the index push button.
+Tab            New web push button.
+
+## The settings, a row at a time
+ctrl+comma     Settings | Settings frame.
+to:Light       Look panel. | Look. | Light. | selected radio button
+Tab            Look. | Dark. | not selected radio button
+Tab            Look. | Material. | not selected radio button
+Tab            Contrast panel. | Contrast. | Standard. | selected radio button
+Tab            Contrast. | High. | not selected radio button
+Tab            Interface scale panel. | interface scale, 100% push button.
+Tab            Text size panel. | Text size. | 100% | selected radio button
+Return         (nothing)
+to:Data        Data & offline toggle button not pressed.
+Return         pressed
+Tab            Device sync toggle button not pressed.
+Tab            Backups & restore toggle button not pressed.
+Tab            Offline cards & art toggle button not pressed.
+Tab            Sharing & integrations toggle button not pressed.
+Tab            App & support toggle button not pressed.
+Tab            Look panel. | Look. | Light. | selected radio button
+to:Find        Find a setting entry.
+=foil          23 matching settings | 11 matching settings | 2 matching settings
+Down           Foil Appearance & input · Card treatment push button. | Open Foil.
+Tab            Card names Appearance & input · Card treatment push button. | Open Card names.
+Return         Card treatment. Card names | Settings frame.
+Tab            Appearance & input toggle button pressed.
