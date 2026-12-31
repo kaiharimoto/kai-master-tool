@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use neue_ai::crews::asked::Ask;
 use neue_ai::crews::reviews::Follows;
+use neue_ai::remote::desk;
 use neue_core::ai::chat::{AiSession, Usage};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::code_tools;
@@ -420,6 +421,10 @@ fn a_swarm_begins_under_its_profile_and_its_writes_wait_for_the_person() {
     start.join().expect("ended").expect("begun");
     assert!(talk.turns[0].text().starts_with("Learn the lanterns\n\n(A swarm run the person started, under '"));
     assert!(runs_profile(&room, &talk.id), "its crew stands under a profile");
+    let outside = |room: &Room| room.runs.crews().reviews().outside().unknown_of(&talk.id);
+    assert!(outside(&room).is_empty(), "it was begun on this desk: {:?}", outside(&room));
+    let minutes = desk::last_minutes(&*room.runs.files());
+    assert_eq!(minutes.0, [(FREE_HAND.to_string(), 30)], "a phone is offered what they chose last");
     let writes = room.until("two writes", |room| {
         let writes = room.runs.writes(&talk.id);
         (writes.len() == 2).then_some(writes)
@@ -1462,4 +1467,110 @@ fn what_the_person_writes_during_a_run_is_not_the_crews() {
     room.until("undone", |_| undone.is_finished().then_some(()));
     undone.join().expect("ended").expect("undone");
     assert_eq!(book(&room), ["Theirs"]);
+}
+
+/// What the engine asks the person is no until they say yes: where what asked it was stopped, and where the window closed over the question.
+#[test]
+fn a_question_nobody_answers_is_no() {
+    use neue_ai::crews::running::App as _;
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    // A question stands under what was said.
+    room.says("Hello.");
+    room.answered();
+    let asks = |room: &Room, stop: &Stop| {
+        let (window, stop) = (room.runs.window().clone(), stop.clone());
+        begun(move || window.confirm("Run it?", "Each Monday, for the lanterns.", "Run it", &stop))
+    };
+    let stop = Stop::new();
+    let one = asks(&room, &stop);
+    let shown = |room: &mut Room| room.host.lay_out()?.placed.press_at("ai:yes");
+    room.until("the question", shown);
+    stop.stop();
+    room.until("its end", |_| one.is_finished().then_some(()));
+    assert!(!one.join().expect("ended"));
+    room.until("nothing to answer", |room| shown(room).is_none().then_some(()));
+    let yes = asks(&room, &Stop::new());
+    room.press("ai:yes");
+    room.until("their answer", |_| yes.is_finished().then_some(()));
+    assert!(yes.join().expect("ended"));
+    let left = asks(&room, &Stop::new());
+    room.until("the question", shown);
+    drop(room);
+    assert!(!left.join().expect("ended"));
+}
+
+/// Every crew stopped at once, wherever its conversation is; and a conversation deleted is gone with its crew, though a save of it was on its way.
+#[test]
+fn all_that_works_is_stopped_at_once_and_what_is_deleted_stays_so() {
+    let (_never, waits) = door();
+    let (mut room, _) = Room::new(move |_| {
+        waits();
+        Says::Words("Too late.")
+    });
+    let profile = run_profile::preset(FREE_HAND, "ask", None, None);
+    for of in ["one", "two"] {
+        let crews = room.runs.crews().clone();
+        crews.begin(of, &profile).expect("begun");
+        let spawned = begun(move || crews.spawn(&Ask::new(of, Some(&agent_role::scout()), "count")).refused);
+        room.until("it is begun", |_| spawned.is_finished().then_some(()));
+        assert_eq!(spawned.join().expect("ended"), None);
+    }
+    let at_work = |room: &Room| ["one", "two"].map(|of| room.crew(of).active().count());
+    room.until("both work", |room| (at_work(room) == [1, 1]).then_some(()));
+    let claude = AtDesk(room.runs.clone());
+    let known = || {
+        let (mut working, running) = (claude.working(), claude.running());
+        working.sort_unstable();
+        (working, running.len())
+    };
+    assert_eq!(known(), (vec!["one".to_string(), "two".to_string()], 2));
+    room.runs.stop_all();
+    room.until("both stopped", |room| (at_work(room) == [0, 0]).then_some(()));
+    assert_eq!(known(), (Vec::new(), 0));
+
+    let talks = &room.runs.window().talks;
+    let words = |id: &str| -> AiSession { kotlinx::constant(&format!(r#"{{"id":"{id}","title":"Made up"}}"#)) };
+    ["one", "two"].iter().for_each(|of| talks.save(&words(of)));
+    talks.settle();
+    talks.save(&words("one"));
+    room.runs.gone("one").expect("deleted");
+    talks.settle();
+    assert!(talks.stored("one").is_none() && talks.stored("two").is_some());
+    let left = |of: &str| room.root.files("ai").unwrap_or_default().iter().filter(|file| file.contains(of)).count();
+    assert_eq!(left("/one"), 0, "{:?}", room.root.files("ai"));
+    assert!(left("/two") > 0);
+}
+
+/// `delegate` and `consult` are one agent each, waited for: what it came back with is what the one who asked is told, and a question that says
+/// nothing asks nobody.
+#[test]
+fn a_helper_and_an_advisor_answer_the_one_who_asked() {
+    let (mut room, asked) = Room::new(|body| {
+        if !body.contains("Ask them both") {
+            return Says::Words(if body.contains("Is it dark there?") {
+                "It is dark there."
+            } else {
+                "Nine of them hang."
+            });
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("delegate", r#"{"task":"How many lanterns hang?"}"#),
+            1 => Says::Calls("consult", r#"{"question":"  "}"#),
+            2 => Says::Calls("consult", r#"{"question":"Is it dark there?"}"#),
+            _ => Says::Words("Nine, in the dark."),
+        }
+    });
+    room.says("Ask them both.");
+    let talk = room.answered();
+    assert_eq!(talk.turns.last().expect("a turn").text(), "Nine, in the dark.");
+    let bodies = asked.lock().expect("held").clone();
+    let last = bodies.last().expect("asked");
+    for told in ["Nine of them hang.", "Say the question in full.", "It is dark there."] {
+        assert!(last.contains(told), "{told}: {last}");
+    }
+    assert_eq!(
+        bodies.iter().filter(|body| !body.contains("Ask them both")).count(),
+        2,
+        "one agent for each, and none for nothing"
+    );
 }
