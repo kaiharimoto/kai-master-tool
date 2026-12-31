@@ -30,3 +30,27 @@ fn no_guest_is_let_in_under_the_hosts_name() {
         join(&friends, "m2", nick, false).expect(nick);
     }
 }
+
+/// Whatever the host typed, they are let into their own Lounge by what is kept of it.
+#[test]
+fn a_host_is_let_in_whatever_name_they_typed() {
+    let long = "A name of more than twenty letters";
+    for (typed, kept) in [
+        ("Rowan", "Rowan"),
+        ("O'Brien", "OBrien"),
+        (" Jo! ", "Jo"),
+        ("Zo\u{eb} \u{1f98a} M.", "Zo\u{eb} M."),
+        ("\u{96ea}", "\u{96ea}"),
+        (long, "A name of more than"),
+        ("The table", ""),
+        ("the ta!ble", ""),
+        ("!?", ""),
+        ("", ""),
+    ] {
+        let name = hosts_name::fitting(typed);
+        assert_eq!((name.as_str(), hosts_name::fitting(&name)), (kept, kept.to_string()), "{typed:?}");
+        let nick = if name.is_empty() { NAMELESS.to_string() } else { name };
+        let ask = LoungeAsk::Join { id: "host".into(), nick, host: true };
+        lounge_rules::apply(&Lounge::default(), &ask).expect(typed);
+    }
+}
