@@ -250,6 +250,11 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 
 ## Entry 131: whether a night made Ai play better
 
+**Where it stands (30 December 2026).** Both halves are whole and read: Reviewer A's yes up to ca9b1fc703, the lead's for 6463cd1169. It joins
+after kai's week, in its place in `docs/harness/EARLY.md`, after r62-book. From 2498ec9d00 on the commits can be taken one by one; the merge
+a702c850e5 below them is the lead's line and holds nothing of this. Never run: Windows, a Mac, the real Claude Code, the studio's
+`restFps`.
+
 - **The form** is `neue-core/src/duel/matches/series/nights.rs` (what is kept and how it is judged) and `night_rest.rs` (when it
   may be played), with `neue-core/tests/nights.rs` and `night_rest.rs`. What it keeps is `ai/brain/<deck>/nights.json`, one
   file a deck, and the switch `ai/brain/nights.json`.
@@ -304,3 +309,33 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   `AgentPlayer` keeps the program's conversation. No lane moved. Kotlin plays no such seat, and its words for why are gone here.
 - **Left out.** What a program had spent when its cue was cut is not known, so it is not counted. Neither real app was ever run: the tests' program
   is made up and speaks Claude Code's lines.
+
+## B176: a match between two devices
+
+**Where it stands (31 December 2026).** The form (3a93ba1dff) has Reviewer C's yes, its mends in; the page is read ("near its yes"), and the two
+mends asked for are in, to be read. Commits from 3a93ba1dff on, one by one. Nothing of it joins before kai's week has ended well, and kai sees its pictures first.
+
+1. **What it is**: `two-device-match.md`. Rules in `neue-core/src/duel/net/net_match.rs`; the page in `neue-pages/src/pages/duel/net_games.rs`
+   and `net_siding.rs`; the strip of the board is `lounge/sides.rs`, a room's too. Kotlin needs nothing.
+2. **Tests**: `neue-core/tests/net_match.rs`; `neue-pages/tests/duel_net.rs` from "game after game" (two apps over a socket) and
+   `duel_link.rs`. Some forty mistakes were planted in the rules and the page, and each now falls.
+3. **Pairs**: `pair-duel.py` plays a match of three first. Against Kotlin 1.3.9 40 duels and against itself 26, none at fault.
+4. **Pictures**: `NEUE_SHOTS_OUT=<folder> cargo test -p neue-pages --test duel_net a_match_as_it_is_seen`: seven, made-up cards.
+5. **Records**: the host's stay in memory until another match begins, the table is left or the app closes; one that crashes in a match loses
+   those replays.
+6. **In hand**: nothing of it but Reviewer C's last look (sent 31 December, 04:20 UTC, up to f36e89f41b).
+7. **Left as it is**: a slide on practice (`present/module_data.rs`) names the opponent without quotation marks, for its audience; the name is one
+   plain line by then.
+
+## IMPROVEMENTS 105: a match at one table
+
+**Where it stands (31 December 2026).** Built and pushed, three commits after f36e89f41b; Reviewer C has not read it yet.
+
+1. **What it is**: where a duel of two decks ends on this screen, the next game, by the rules of B176 (`NetMatch`), both seats readied by one hand:
+   `neue-pages/src/pages/duel/own_match.rs`. Who lost says who goes first; the board lays out the plan its Siding holds for that matchup and turn.
+2. **Nothing new is kept.** A deck's Side Deck is found in the builder or the library as the game ends, by its very cards; a deck changed since is
+   played on with, unsided. The score lives as long as the app: one started again counts the ended duel on its table as the first game.
+3. **Prep** has each game as before, now with its number in the match; "the match as one" would have needed a field, so it is not there.
+4. **Ai across the table** plays the next game as it plays a new duel; the person sides its deck, or leaves it.
+5. **Tests**: `neue-pages/tests/duel_own_match.rs`; sixteen mistakes planted, each falls. Pictures: `NEUE_SHOTS_OUT=<folder>` with its last test.
+6. **Next**: B1341, then B1453.
