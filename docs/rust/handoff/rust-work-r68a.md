@@ -751,3 +751,20 @@ deleted conversation's write is still asked about, and a No takes it out; a nigh
 The second, the fourth and the fifth are tests now (`proving_tests/one_evening_tests.rs`); the two of the tray were seen red with the tray's own rules taken out, the third when a schedule was
 begun before the launch was over, which the app never does. Run: those and all of `proving_tests` (24), clippy on neue-runs, `stale` and `rest_law`. Not run: the
 rest of neue-runs, parity, Windows, a Mac, a phone. Not played: a campaign's Keep and Undo by its journal, and the phone's answers. Nobody has read the tests.
+
+## 31 December, 08:26 UTC: the evening's four are mended (B1497, B1498, B1499, and 126 with itself), on b3ccb0b601
+
+6fe52b097d and the commit of this note. Each was seen red without the mend; the tests are `proving_tests/one_evening_tests.rs`.
+- **B1497**: `App::note` no longer puts away a note that is to stay: both are said, with the press of the one that stays, and nothing is said twice.
+  *The line has it*: the note about keys that cannot be opened, with *Begin anew*, goes at the next note of any kind.
+- **B1498**: the note of a swarm let go of beside the panel says why it stopped, where it stopped short. *Not in the line*: nothing goes on beside the panel there.
+- **B1499**: what a swarm asks beside the panel is counted in the one line that opens *Your yes or no* and in the word beside the face, and stands in that window beneath
+  the rest, with *Answer it there*. With the panel closed it goes before a night's report, for the night waits ten minutes only. A phone is not told of it. *Not in the line.*
+- **126 with itself**: a No in the tray is on the card ("You said no", "That is this very change"), which offers *Apply all the same* and no *Not now*; the no taken back, the card is as it
+  was. *Not now* on the card leaves no question of that change waiting. It is put down as settled there and **not as a no**: "never asked again" is more than those words say.
+  *Not in the line*: it has no tray.
+
+Checked: `proving_tests` (28), clippy on neue-pages and neue-runs, neue-pages' `tray`, `ai_*`, `seams`, `names_told`, `every_press`, `palette_rows`, `phone` and own tests, neue-host's `window` and `guard`, `stale`,
+`coverage`, `rest_law`. **Red on b3ccb0b601 itself, the same without this work**: `whole_crews_run_as_kotlin_ran_them` (answered by 1f5dc1a48b), Claude hearing of the tray (0e8e4e05c5), `crews_law` (answered later there),
+`builder_asked` (8 of 26 scripts, the arrows' choice), `ai_shots`, `ai_setup_shots` and lint's `what_was_refused_is_read_whole_before_it_is_written`: of these four I do not know whether they are answered. Not run: the rest of neue-pages,
+parity, Windows, a Mac, a phone. No picture was made of the new rows.

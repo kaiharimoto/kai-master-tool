@@ -84,6 +84,16 @@ fn writes(room: &Room, crew: &'static str, entries: &[&str]) {
         .expect("put down");
 }
 
+/// The write `n` kept in the swarm's own block, as its Keep does it.
+fn keeps_in_the_chat(room: &Room, n: i32) {
+    Engine::keep(&*room.runs, "s", n).expect("kept");
+}
+
+/// The swarm's conversation deleted.
+fn deletes_its_chat(room: &Room) {
+    Engine::gone(&*room.runs, "s").expect("gone");
+}
+
 fn trays(room: &Room) -> Tray {
     tray::read(&read(room, &format!("ai/{}", tray::path(DECK)))).unwrap_or_else(|| Tray::of(DECK))
 }
