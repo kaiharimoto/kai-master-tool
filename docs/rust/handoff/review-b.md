@@ -242,10 +242,17 @@
   - A helper or an advisor asked for as a Stop falls is started all the same and works to its end with nobody waiting (B1617).
   - `agent_wait` without ids hands over every report again, oldest first, and the cut at 16,000 letters takes the middle out. Ten scouts in twos with
     reports of 2,000 letters: two reports were never seen by the one who asked, and 56,909 letters were read for 20,000. `until: any` waits for nothing
-    once any agent has ended.
-  - An agent started after the swarm's run is over, by words written there later, has no budget: $25 on a run of $10.
+    once any agent has ended (B1627).
+  - An agent started after the swarm's run is over, by words written there later, has no budget: $25 on a run of $10 (B1628).
 - **Late on 31 December**: r67c's `5e9b393c6a` with its mends `d8e23f5d7c`, and `cf9468d0b5`: yes. r64b's tests `64b08cef15` and `034beeab8b`: yes, run
   here; `279946781d` (the mistakes tool asked of a few tests): yes, by reading.
-- **Next**: the nights, then what runs apart. Nothing waits for me.
+- **What is spent past the word a person gave**, looked for on `789b4229e4` in all that asks a model. One found, with hunt/ai: the fact-check of a
+  swarm's root is in no budget. It is on by default; a small night of made-up answers asked 17 times and its crew's log counted 8. After the run is
+  over the last answer is still checked, and put right. Kotlin the same by reading. Every room that tests a swarm or an evening turns the fact-check
+  off first, so a night under the app's own settings is tested nowhere. By reading alone: the critic of Ai's code and a watched video, asked for in a
+  swarm, are in no crew's log either; and an advisor or a planner of Heavy Swarm that is stopped in the middle of its answer is not in the campaign's.
+  Right: the root's own calls and summaries, agents, helpers, advisors, course studies, a campaign's amount a day, Sleep with Ai.
+- **The nights' reports and what runs beside the panel** (`neue-ai/src/nights.rs`, `ai/apart.rs` in both crates): read, nothing wrong found.
+  `night/taking.rs` is read to its middle. Nothing waits for me.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
