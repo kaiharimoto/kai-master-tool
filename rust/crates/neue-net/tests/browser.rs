@@ -51,6 +51,22 @@ var xhr = new XMLHttpRequest(); xhr.open("POST", "/view-replay?id=1-11", true);
 xhr.onreadystatechange = function () { if (xhr.readyState == 4) document.body.insertAdjacentHTML('beforeend', '<p>Loaded.</p>') };
 xhr.send(new FormData()); }, 1500)</script></body></html>"#;
 
+/// Logins that no field and no English word of the page itself shows, and pages that only look like one.
+const LOGINS: [(&str, &str, bool); 8] = [
+    (
+        "/in/shadow",
+        "<div id=a></div><script>a.attachShadow({mode: 'open'}).innerHTML = '<input type=password>'</script>",
+        true,
+    ),
+    ("/in/frame", "<iframe src=/login width=400 height=300></iframe>", true),
+    ("/in/words", "<p>Bienvenido.</p><button> Iniciar sesión </button>", true),
+    ("/in/ja", "<a href=/login>ログイン</a>", true),
+    ("/in/member", "<a href=/login>ログイン</a><button style='display:none'>ログアウト</button>", false),
+    ("/in/hidden", "<iframe src=/login width=400 height=300 style='display:none'></iframe><p>A guide.</p>", false),
+    ("/in/told", "<p>Log in</p><a href=/guide>How to log in to the lantern</a>", false),
+    ("/in/away", "<iframe src=OTHER/account/sign-in width=400 height=300></iframe>", true),
+];
+
 /// A page that has loaded, and then shows a picture which takes its time.
 const LATE: &str = r"<html><head><title>Late</title></head><body><p>A picture is on its way.</p><script>
 addEventListener('load', () => setTimeout(() => { const i = new Image(200, 200); i.src = '/late.svg'; document.body.append(i) }, 100))
@@ -143,7 +159,12 @@ fn serve(mut guest: TcpStream, pages: &HashMap<&str, (&str, &str)>) {
     if path == "/late.svg" {
         thread::sleep(Duration::from_secs(4));
     }
+    // The same place under its other name is another site.
+    let port = guest.local_addr().expect("its place").port();
+    let login = LOGINS.iter().find(|(at, ..)| *at == path);
+    let login = login.map(|(_, page, _)| page.replace("OTHER", &format!("http://localhost:{port}")));
     let (kind, page) = pages.get(path.as_str()).copied().unwrap_or(("text/html", "<html><body>Nothing</body></html>"));
+    let page = login.as_deref().unwrap_or(page);
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         page.len()
@@ -316,6 +337,18 @@ fn a_link_that_is_a_button_is_known_as_one() {
 
 fn course() -> Course {
     neue_core::kotlinx::constant(r#"{"id":"c","start":"https://guides.example/x"}"#)
+}
+
+/// A login in a part of the page that is its own, in a frame, and in another language; and what is none.
+#[test]
+fn a_login_is_seen_wherever_it_stands() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    for (path, _, asks) in LOGINS {
+        b.open(&format!("{}{path}", pages.base), None).expect("a page");
+        assert_eq!(b.asks_login(), Ok(asks), "{path}");
+    }
 }
 
 #[test]
