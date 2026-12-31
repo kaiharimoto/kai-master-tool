@@ -40,20 +40,26 @@ fn the_recording_goes_through_a_pipe_and_its_sound_comes_back_in_pieces() {
     let asked = std::fs::read_to_string(dir.path().join("asked")).expect("asked");
     assert_eq!(
         asked.trim_end_matches('\n'),
-        "-hide_banner -nostdin -loglevel error -protocol_whitelist pipe -f webm -i pipe:0 -vn -sn -dn -ac 1 -ar 16000 -c:a pcm_f32le -f f32le pipe:1"
+        "-hide_banner -nostdin -loglevel error -protocol_whitelist pipe -format_whitelist matroska,webm -codec_whitelist opus \
+         -fflags +nofillin+noparse -max_streams 4 -max_alloc 33554432 -f matroska -threads 1 -i pipe:0 -map 0:a:0 -vn -sn -dn \
+         -map_metadata -1 -map_chapters -1 -ac 1 -ar 16000 -c:a pcm_f32le -f f32le pipe:1"
     );
     let left: Vec<_> = std::fs::read_dir(dir.path()).expect("listed").flatten().map(|f| f.file_name()).collect();
     assert_eq!(left.len(), 2, "no file but the program and what it was asked: {left:?}");
 }
 
 #[test]
-fn one_that_does_not_read_says_why() {
+fn one_that_does_not_read_is_said_in_the_apps_own_words() {
     let (_dir, refuses) = program("cat > /dev/null; echo '[in#0 @ 0x5] EBML header parsing failed' >&2; exit 1");
     let why = all(&refuses, b"no film", 4).expect_err("no sound");
-    assert_eq!(why, "The video's sound could not be read: EBML header parsing failed");
+    assert_eq!(why, "The video's sound could not be read: FFmpeg made nothing of it (exit status: 1)");
     // What came before it failed is not passed off as the whole.
     let (_dir, breaks) = program("head -c 16; echo 'Broken off' >&2; exit 1");
-    assert!(all(&breaks, &[0; 64], 4).is_err_and(|why| why.ends_with("Broken off")));
+    assert!(all(&breaks, &[0; 64], 4).is_err());
+    // One with nothing in it is not one where nobody speaks.
+    let (_dir, empty) = program("cat > /dev/null");
+    let why = all(&empty, b"a film", 4).expect_err("no sound");
+    assert_eq!(why, "The video's sound could not be read: there is none in it");
 }
 
 #[test]
@@ -119,4 +125,25 @@ fn a_made_up_tone_is_heard_as_it_was_made() {
     // Cut off in the middle, as one is whose page left: what there is of it is heard.
     let half = all(&program, &made.stdout[..made.stdout.len() / 2], 16_000);
     assert!(half.is_ok_and(|half| !half.is_empty()));
+}
+
+/// Of the program's many decoders the one a browser records with is opened, and no other, whatever the recording says is in it.
+#[test]
+fn only_what_a_browser_records_is_opened() {
+    let folder = std::env::var_os("NEUE_FFMPEG").map_or_else(|| "/usr/bin".into(), std::path::PathBuf::from);
+    let Some(program) = Program::at(Path::new(&folder)) else {
+        println!("No FFmpeg here: skipped.");
+        return;
+    };
+    let made = |sound: &str, kind: &str| {
+        let mut makes = std::process::Command::new(folder.join("ffmpeg"));
+        makes.args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", sound, "-f", kind, "pipe:1"]);
+        let made = makes.output().expect("made").stdout;
+        assert!(!made.is_empty(), "{sound} in {kind}");
+        made
+    };
+    // Another decoder in the same format, and another format altogether: sound the program reads when it is let.
+    for other in [made("pcm_s16le", "matroska"), made("flac", "matroska"), made("pcm_s16le", "wav")] {
+        assert!(all(&program, &other, 16_000).is_err());
+    }
 }
