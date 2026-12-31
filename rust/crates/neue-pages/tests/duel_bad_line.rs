@@ -17,7 +17,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use common::table::Table;
-use neue_core::duel::action::{Answer, DuelAction, Note, Place};
+use neue_core::duel::action::{Answer, Chat, DuelAction, Note, Place};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::net::{duel_host, duel_mirror, duel_wire};
@@ -92,12 +92,14 @@ struct Told {
     said: u64,
     lost: u64,
     ends: u64,
+    /// The host turned a device away from the duel: there is none here but the guest's own.
+    kept_out: bool,
 }
 
 thread_local! {
     static WORLD: RefCell<World> = const { RefCell::new(World {
         beat: 0, dice: Dice(0), door: None, knocks: VecDeque::new(), lines: Vec::new(),
-        told: Told { said: 0, lost: 0, ends: 0 },
+        told: Told { said: 0, lost: 0, ends: 0, kept_out: false },
     }) };
     static KEPT: Cell<u64> = const { Cell::new(0) };
 }
@@ -115,6 +117,7 @@ impl End {
                 return;
             }
             let closes = text.is_none();
+            w.told.kept_out |= text.as_deref().is_some_and(|text| text.contains("A duel is in play"));
             w.put(self.line, 1 - self.me, text.ok_or_else(|| "closed".to_string()));
             if closes {
                 // Whoever closes it hears nothing more.
@@ -397,12 +400,12 @@ impl Pair {
                 w.cut();
             }
         });
+        if WORLD.with_borrow(|w| w.told.kept_out) {
+            return Err(format!("the guest is kept from its own seat: {}", self.stands()));
+        }
         let d = self.two[1].duel();
         let away = d.net.status.as_deref().is_some_and(|s| s.contains("Join again")) || d.net.role.is_none();
         if away {
-            if d.problem.as_deref().is_some_and(|why| why.contains("in play")) {
-                return Err(format!("the guest is kept from its own seat: {}", self.stands()));
-            }
             self.again += 1;
             self.joins();
         }
@@ -507,10 +510,15 @@ impl Pair {
     }
 
     /// The last move taken back with the other's word, and made again.
-    fn back(&mut self, seat: i32, a: &DuelAction, before: &DuelGame, cuts: u64) -> Result<(), String> {
+    fn back(&mut self, seat: i32, a: &DuelAction, words: Option<i32>, cuts: u64) -> Result<(), String> {
+        let made = self.plain.cursor;
+        // What was said since stays, and stands before the move now.
+        if let Some(seat) = words {
+            self.makes(seat, &DuelAction::Chat(Chat { seat, text: "Hm.".into() }), cuts)?;
+        }
         let at = self.plain.cursor;
         let Ok(Some(back)) = self.plain.taken_back(seat) else { return Ok(()) };
-        if back.cursor >= at || back.cursor != before.cursor {
+        if back.cursor + 1 != at || moves(&back)[..made - 1] != moves(&self.plain)[..made - 1] {
             return Ok(());
         }
         let (asker, other) = if seat == 0 { (0, 1) } else { (1, 0) };
@@ -607,10 +615,10 @@ impl Pair {
             {
                 self.makes(responder, &DuelAction::Answer(Answer { seat: responder, respond: false }), cuts)?;
             }
-            let before = self.plain.clone();
             self.makes(seat, &e.action, cuts)?;
             if !DuelGame::is_talk(&e.action) && dice.one_in(25) {
-                self.back(seat, &e.action, &before, cuts)?;
+                let words = [None, Some(0), Some(1)][usize::try_from(dice.below(3)).expect("small")];
+                self.back(seat, &e.action, words, cuts)?;
             }
             if dice.one_in(5) {
                 self.quiet(cuts)?;
