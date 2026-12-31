@@ -121,8 +121,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-keep",
         file: KEEP,
-        from: "if play(op.before.as_deref()).is_some_and(|was| text(&was) == words) {\n        return None;\n    }",
-        to: "",
+        from: "play_numbers::judge(p, play(op.before.as_deref()).as_ref(),",
+        to: "play_numbers::judge(p, None,",
         what: "a kept entry's old number asked for its proof again",
     },
     Mutant {

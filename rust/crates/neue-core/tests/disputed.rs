@@ -22,8 +22,8 @@ fn advised(said: &str) -> Vec<ChatTurn> {
     ran("consult", r#"{"question":"Is it so?"}"#, &consult_brief::answer(said), false).to_vec()
 }
 
-fn then(before: &[ChatTurn], more: [ChatTurn; 2]) -> Vec<ChatTurn> {
-    [before, &more].concat()
+fn then(before: &[ChatTurn], more: &[ChatTurn; 2]) -> Vec<ChatTurn> {
+    [before, &more[..]].concat()
 }
 
 #[test]
@@ -43,12 +43,12 @@ fn a_disputed_claim_waits_for_a_tool_and_for_nobodys_word() {
     assert!(disputed::refusal(CLAIM, &word).is_some());
     // A tool that failed, one on something else, and one that ran before the dispute settle nothing.
     assert!(
-        disputed::refusal(CLAIM, &then(&talk, ran("calculate", r#"{"expression":"5+19"}"#, "5+19?", true))).is_some()
+        disputed::refusal(CLAIM, &then(&talk, &ran("calculate", r#"{"expression":"5+19"}"#, "5+19?", true))).is_some()
     );
     assert!(
         disputed::refusal(
             CLAIM,
-            &then(&talk, ran("card_info", r#"{"cards":["Made-up Bell"]}"#, "Made-up Bell", false))
+            &then(&talk, &ran("card_info", r#"{"cards":["Made-up Bell"]}"#, "Made-up Bell", false))
         )
         .is_some()
     );
@@ -56,7 +56,7 @@ fn a_disputed_claim_waits_for_a_tool_and_for_nobodys_word() {
     before.extend(talk.clone());
     assert!(disputed::refusal(CLAIM, &before).is_some());
     // One that was run on it does, whichever of the two it proves right.
-    let settled = then(&talk, ran("mcp__neue__calculate", r#"{"expression":"19-5"}"#, "14", false));
+    let settled = then(&talk, &ran("mcp__neue__calculate", r#"{"expression":"19-5"}"#, "14", false));
     assert!(disputed::open(&settled).is_empty() && disputed::refusal(CLAIM, &settled).is_none());
 }
 
