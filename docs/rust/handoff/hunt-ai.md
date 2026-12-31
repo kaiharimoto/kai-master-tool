@@ -9,8 +9,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 2. **Done, critic A's yes**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
 3. **Done, critic A's yes**: B1494 at `913b8d42cf`, a write the app was ended in the middle of; `bbe8940959`, what a run did in a conversation from elsewhere; B1463 at `1cc1b482fa` and `3165b9e48a` (r72a-decks too).
    So has `561cb6c484`, critic A's two SHOULDs on B1494.
-4. **Done, critic A's yes**: the night on `r710a-sync`'s joined tree, green in fifteen orders, as a patch at `476bf3e70b`. **Newer, not read yet**: the same patch with a full tray and a bound on what begins
-   ([the-night-on-the-joined-tree.patch](the-night-on-the-joined-tree.patch), the last chapter here). It needs r67c's `21fad9e7e2`.
+4. **Done, critic A's yes**: the night on `r710a-sync`'s joined tree. That tree has it since `dac002a1e4`, but for what came last: a full tray, and a bound on what begins, as a small patch made on that commit
+   ([the-night-with-a-full-tray.patch](the-night-with-a-full-tray.patch); critic A's yes at `b46cc7f579`, and one line of critic A's own asking since).
 5. **Next**: nothing is open here.
 6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
 7. **Red here, and known**: `whole_crews_run_as_kotlin_ran_them` (seven places, all 126's files).
@@ -507,3 +507,5 @@ Played on `6de65a0dca` of `rust-work/r710a-sync`, where 126, 127, 129, 131 and 1
   - With reviewer B's fault put back, the engine ran 1,455 times for 3 lines, and both say so.
 - Played so on `1ab7236e2a` with those two laid on it: orders 0, 3, 4, 7, 10 and 12, both nights, green. The patch lies clean there.
 - `0bc77630ed` clashes with that tree in `tray/writes.rs` alone: the tree's own `KIND` stays, and the import of `tray` by itself goes.
+- **For `dac002a1e4`**, which has the older patch and r67c's two, what is left is [the-night-with-a-full-tray.patch](the-night-with-a-full-tray.patch); the other file is for the tree before it. Played there: orders 0, 3, 4, 7, 8 and 10,
+  both nights, green. As critic A asked, a run of the engine must be seen where there is a line to follow: with that thread renamed in the app, the night says so.
