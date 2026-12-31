@@ -421,3 +421,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 15. Yes to IMPROVEMENTS 105 (a match at one table), `hunt/duel` up to `7a063999e`, its mend in: a plan goes with the turn it is for. Yes to B1341
     (a table opened again after the host's app ended) with two small mends, told to its builder by message. Fourteen test programs run, all pass.
     Next of that branch: those two mends, then B1453.
+16. Yes to `r712` from `4d1c7b84a` to `96d4f7c15`: B1474 as built (its four changes in), B1470 (every choice of what waits has its place in New
+    duel). Run: `lounge_door` 30, `lounge_guest` 58, `lounge_host` 60, `lounge_desk` 26, `duel_net` 45, `duel_setup` 10. Its four kept pictures
+    looked at (two of them): they are the Rust app's own now, and go with the switch. The walk and Safari itself were not tried here.
