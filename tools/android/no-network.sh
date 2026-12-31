@@ -11,8 +11,9 @@ if [ "${1:-}" = back ]; then
   adb shell 'svc wifi enable; svc data enable' > /dev/null 2>&1
   exit 0
 fi
-adb shell 'svc wifi disable; svc data disable' > /dev/null 2>&1
 for _ in $(seq 15); do
+  # Told again each time: Android 8 kept its network for half a minute after being told once (run 52994907657).
+  adb shell 'svc wifi disable; svc data disable' > /dev/null 2>&1
   if adb shell dumpsys connectivity 2> /dev/null | tr -d '\r' | grep -q '^ *Active default network: none *$'; then echo "no network"; exit 0; fi
   sleep 2
 done
