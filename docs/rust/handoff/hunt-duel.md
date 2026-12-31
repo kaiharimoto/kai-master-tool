@@ -312,8 +312,8 @@ a702c850e5 below them is the lead's line and holds nothing of this. Never run: W
 
 ## B176: a match between two devices
 
-**Where it stands (31 December 2026).** The form (3a93ba1dff) has Reviewer C's yes, its mends in; the page is read ("near its yes"), and the two
-mends asked for are in, to be read. Commits from 3a93ba1dff on, one by one. Nothing of it joins before kai's week has ended well, and kai sees its pictures first.
+**Where it stands (31 December 2026).** Done whole: Reviewer C's yes to the form and the page, every commit from 3a93ba1dff up to f36e89f41b,
+one by one. Nothing of it joins before kai's week has ended well, and kai sees its pictures first.
 
 1. **What it is**: `two-device-match.md`. Rules in `neue-core/src/duel/net/net_match.rs`; the page in `neue-pages/src/pages/duel/net_games.rs`
    and `net_siding.rs`; the strip of the board is `lounge/sides.rs`, a room's too. Kotlin needs nothing.
@@ -323,7 +323,7 @@ mends asked for are in, to be read. Commits from 3a93ba1dff on, one by one. Noth
 4. **Pictures**: `NEUE_SHOTS_OUT=<folder> cargo test -p neue-pages --test duel_net a_match_as_it_is_seen`: seven, made-up cards.
 5. **Records**: the host's stay in memory until another match begins, the table is left or the app closes; one that crashes in a match loses
    those replays.
-6. **In hand**: nothing of it but Reviewer C's last look (sent 31 December, 04:20 UTC, up to f36e89f41b).
+6. **In hand**: nothing of it.
 7. **Left as it is**: a slide on practice (`present/module_data.rs`) names the opponent without quotation marks, for its audience; the name is one
    plain line by then.
 
