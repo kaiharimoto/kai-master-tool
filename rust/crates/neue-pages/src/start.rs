@@ -241,7 +241,7 @@ struct Setup {
 /// A step's words in the list beside it, and over it.
 fn said(step: StartStep, name: &str) -> (String, String) {
     let (short, title) = match step {
-        StartStep::Look => ("Paper or ink", "Paper or ink"),
+        StartStep::Look => ("Light or dark", "Light or dark"),
         StartStep::Play => ("What you play", "What do you play?"),
         StartStep::Decks => ("Your decks", "Bring your decks"),
         StartStep::Sync => ("Every device", "Your decks on every device"),
@@ -544,8 +544,8 @@ impl Sheet<'_> {
         self.column(
             16.0,
             vec![
-                self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
-                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme)),
+                self.ink("Neue is drawn in two colours, black on white. Dark turns it over for a dark room."),
+                self.choice("Theme", THEME, &["Light", "Dark"], Some(theme)),
                 self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil),
                 self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
             ],

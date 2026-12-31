@@ -76,7 +76,7 @@ fn listed(window: &Window) -> Vec<String> {
 }
 
 const ALL: [&str; 11] = [
-    "Paper or ink",
+    "Light or dark",
     "What you play",
     "Your decks",
     "Every device",
@@ -96,7 +96,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_each() {
     assert!(start::open(&window.hands.app));
     assert_eq!(listed(&window), ALL);
     window.is_set(&[("l", WELCOME), ("lq", "Setting up"), ("lq", "1 of 11"), ("T", "Welcome."), ("t", "Later")]);
-    window.is_set(&[("l", "01"), ("tm", "Paper or ink"), ("lq", "02"), ("tq", "What you play")]);
+    window.is_set(&[("l", "01"), ("tm", "Light or dark"), ("lq", "02"), ("tq", "What you play")]);
     assert!(!window.has("start:back") && !window.has("start:skip") && window.has("start:next"));
     assert_eq!(seen(&window), "", "it is seen once it is over, and no sooner");
     // What the app asks the network for by itself is said before anything else is.
@@ -242,10 +242,10 @@ fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
         s.record.chosen = true;
     });
     offered(&mut window, true);
-    assert_eq!(listed(&window), ["Paper or ink", "Your decks", "Keys and voice", "The Lounge", "Seminars"]);
+    assert_eq!(listed(&window), ["Light or dark", "Your decks", "Keys and voice", "The Lounge", "Seminars"]);
     window.click("start:next");
     window.click("start:back");
-    window.is_set(&[("lq", "1 of 5"), ("tm", "Paper or ink")]);
+    window.is_set(&[("lq", "1 of 5"), ("tm", "Light or dark")]);
     window.click("start:later");
     window.hands.app.update_settings(|s| {
         s.genesys = false;
@@ -255,7 +255,7 @@ fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
         s.world.python = true;
     });
     offered(&mut window, true);
-    let said = ["Paper or ink", "Your decks", "Bram", "Keys and voice", "The Lounge", "Seminars"];
+    let said = ["Light or dark", "Your decks", "Bram", "Keys and voice", "The Lounge", "Seminars"];
     assert_eq!(listed(&window), said, "a day chosen is a list chosen");
 }
 
@@ -309,13 +309,13 @@ fn a_look_and_a_foil_are_chosen_there_and_then() {
     window.hands.app.update_settings(|s| s.foil = "holo".into());
     window.hands.app.take_unsaved();
     offered(&mut window, false);
-    window.is_set(&[("tm", "Paper"), ("tq", "Ink"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
+    window.is_set(&[("tm", "Light"), ("tq", "Dark"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
     window.click("start:theme:0");
     window.click("start:foil:0");
     assert!(!window.hands.app.unsaved(), "the ones in force change nothing");
     window.click("start:theme:1");
     assert_eq!(window.hands.app.settings().theme, NeueTheme::Ink);
-    window.is_set(&[("tm", "Ink"), ("tq", "Paper")]);
+    window.is_set(&[("tm", "Dark"), ("tq", "Light")]);
     window.click("start:foil:2");
     assert_eq!(window.hands.app.settings().foil, "off");
     window.click("start:foil:1");
