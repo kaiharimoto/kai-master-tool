@@ -871,5 +871,11 @@ tool; no real one found that does it). `c3c0b0996f` on that branch was not judge
 
 That *should* is done and has a yes: `db8fc3738e` (`tools_crews` 56, `tools_law` 12, green). LATER 80 is whole.
 
-Expected: `hunt/ai`'s mend of an entry left with no Keep and no Undo when the app ends just as it is written. Nothing else waits.
+**hunt/ai's three have a yes** (read at `883ef4491b`): B1494 `913b8d42cf`, 127 `bbe8940959`, B1463 `1cc1b482fa` with `3165b9e48a`. neue-ai
+`crews` 38 and `crew_disk` 12, neue-pages `tools_crews` 56 and `ai_crews` 14, neue-runs' goals, crews and restarts 44, green; the
+operator's tests were not run. Two *shoulds* on B1494, before a real night: a note of a write that is still there is written over by the
+same task's next (tried, with a full disk), and a tool that fails after it wrote drops its note (read, not tried). Joining: `restore` in
+`crews/asked.rs` is changed here and by LATER 55; run neue-ai's `crews` with both in.
+
+Expected: `hunt/ai`'s small commit on B1494. Nothing else waits.
 B477 is right as built and waits for kai's own yes.
