@@ -473,6 +473,73 @@ fn a_way_back_stopped_in_the_middle_is_gone_on_with_twice_and_then_left() {
     }
 }
 
+/// B1476: a way back cut off in the middle, by the app's end or by the disk, and then met by one more thing before it could go on. Nothing
+/// was changed by the second start, but not everything is as it was: it is asked for still, and said to be partly done.
+#[test]
+fn a_way_back_refused_after_it_was_cut_off_is_not_said_to_have_changed_nothing() {
+    for by_the_disk in [false, true] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = &dir.path().join("data");
+        home(folder);
+        let root = taken(folder);
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        for file in ["ai/decks/d1.md", "present/p1/show.json"] {
+            put(folder, file, b"since");
+        }
+        start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+        let since = || ["ai/decks/d1.md", "present/p1/show.json"].map(|file| data(folder)[Path::new(file)] == b"since");
+        let half = || since() == [false, true];
+        if by_the_disk {
+            NAMED.set(Some(1));
+            assert!(matches!(start::begin(&root, "2.0.0"), Err(Stops::Midway(_))));
+            NAMED.set(None);
+        } else {
+            let at = (1..).find(|at| {
+                let asked = fs::read(folder.join("backups/put-back.txt")).expect("asked for");
+                assert!(ended(folder, *at), "never half done");
+                if !half() {
+                    // From the beginning, for the next moment.
+                    for file in ["ai/decks/d1.md", "present/p1/show.json"] {
+                        put(folder, file, b"since");
+                    }
+                    fs::write(folder.join("backups/put-back.txt"), asked).expect("asked again");
+                }
+                half()
+            });
+            assert!(at.is_some());
+        }
+        assert!(half(), "{by_the_disk}");
+        // What the person made since is gone from its place, and the copy cannot be read this once.
+        let sums = folder.join("backups/before-1.3.3/sums.txt");
+        let was = fs::read(&sums).expect("its sums");
+        fs::write(&sums, b"spoilt").expect("spoilt");
+        let began = start::begin(&root, "2.0.0");
+        assert!(matches!(&began, Err(Stops::Midway(why)) if why.contains("does not read")), "{began:?}");
+        assert!(start::is_asked(&root) && half());
+        fs::write(&sums, was).expect("whole again");
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+        assert!(since() == [false; 2] && !start::is_asked(&root));
+    }
+}
+
+/// A way back stopped before the first thing was changed says so, and is let go of: everything is as it was.
+#[test]
+fn a_way_back_refused_before_it_began_changed_nothing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    home(folder);
+    let root = taken(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    put(folder, "ai/decks/d1.md", b"since");
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    fs::write(folder.join("backups/before-1.3.3/sums.txt"), b"spoilt").expect("spoilt");
+    let was = data(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::NotPutBack(Stops::Damaged(_)))));
+    assert!(data(folder) == was && !start::is_asked(&root));
+}
+
 /// The kept copy of `folder` is what its sums say, and goes back over a library and a file that were spoilt since.
 fn goes_back(folder: &Path, at: &str) {
     let root = taken(folder);
