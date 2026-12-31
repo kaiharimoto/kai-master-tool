@@ -1249,12 +1249,41 @@ impl Host {
     /// One of the desk's actions done for Claude at the desk (`OperatorActing.asOperator { h.run(action) }`), as its key does it;
     /// none while there is no window for it to be done in.
     pub fn act(&mut self, action: DeskAction) -> Option<Outcome> {
+        self.acts(&|app: &mut App| app.run(action))
+    }
+
+    /// The same of the palette's command that says `words`, where `refused` has nothing against it (improvement 28).
+    ///
+    /// # Errors
+    ///
+    /// There is none, and the nearest are said; or why it is not done.
+    pub fn command(
+        &mut self,
+        words: &str,
+        refused: impl Fn(&App, &neue_pages::shell::Command) -> Option<String>,
+    ) -> Result<String, String> {
+        const NEAR: usize = 12;
+        let found = self.shell.command(&self.app, words).map_err(|near| {
+            let near: Vec<String> = near.into_iter().take(NEAR).map(|row| format!("\u{201c}{row}\u{201d}")).collect();
+            if near.is_empty() { String::new() } else { format!(" The palette has {}.", near.join(", ")) }
+        });
+        let row = found.map_err(|near| {
+            format!("No action named {words}, and no command of the palette with those words.{near} Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL\u{2026}).")
+        })?;
+        if let Some(why) = refused(&self.app, &row) {
+            return Err(why);
+        }
+        self.acts(&*row.does).ok_or("No window is open, so nothing was done.")?;
+        Ok(row.label)
+    }
+
+    fn acts(&mut self, deed: &dyn Fn(&mut App)) -> Option<Outcome> {
         let time = self.now();
         self.lay_out()?;
         let laid = self.laid.as_ref()?;
         let filled = self.app.immersive();
         self.app.at_desk = true;
-        let outcome = self.shell.act(&mut self.app, &laid.drawn(), action, time);
+        let outcome = self.shell.does(&mut self.app, &laid.drawn(), deed, time);
         self.app.at_desk = false;
         Some(self.after(outcome, filled, true))
     }

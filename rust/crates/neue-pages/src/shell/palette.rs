@@ -37,6 +37,8 @@ pub struct Command {
     pub hint: Option<String>,
     /// What else it answers to (`banlist` finds Legality).
     pub words: Vec<&'static str>,
+    /// The desk's own action, where it is one.
+    pub action: Option<DeskAction>,
     /// What it does.
     pub does: Deed,
     /// What Shift and Enter do, where that is something else.
@@ -51,6 +53,7 @@ impl Command {
             label: label.into(),
             hint: None,
             words: Vec::new(),
+            action: None,
             does: std::rc::Rc::new(does),
             alt: None,
         }
@@ -58,7 +61,11 @@ impl Command {
 
     /// One of the desk's own actions, its keys beside it.
     pub fn action(group: impl Into<String>, label: impl Into<String>, action: DeskAction) -> Self {
-        Command { hint: keys(action), ..Command::new(group, label, move |app: &mut App| app.run(action)) }
+        Command {
+            hint: keys(action),
+            action: Some(action),
+            ..Command::new(group, label, move |app: &mut App| app.run(action))
+        }
     }
 
     /// Which also answers to `words`.
