@@ -15,7 +15,7 @@ use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::book_pdf::{self, Print};
 use neue_core::ai::report::book::guide_book::{self, Chart, GuideBook};
 use neue_core::ai::report::book::ink::{self, Op};
-use neue_core::ai::report::book::pen::{BookType, Faces, Pen};
+use neue_core::ai::report::book::pen::{BookType, Faces, Pen, Setting};
 use neue_core::kotlinx;
 use neue_core::pdf::pdf_document::PdfDocument;
 use neue_core::pdf::true_type::TrueType;
@@ -152,7 +152,8 @@ fn a_word_longer_than_its_line_is_cut_and_its_card_stands_before_the_first_piece
     let long = "Itisoneverylongwordthatnobodywouldwriteandsomebodypastes";
     let card = |name: &str| (name == long).then(|| name.to_string());
     let marks = BookMarks { card: Some(&card), ..BookMarks::NONE };
-    let lines = book_marks::lines(&format!("So: [[{long}]] ends."), &marks, (regular, medium), 16.0, 120.0, 0.0);
+    let lines =
+        book_marks::lines(&format!("So: [[{long}]] ends."), &marks, (regular, medium), 16.0, (120.0, true), 0.0);
     let mut said = String::new();
     for run in lines.iter().flat_map(|line| &line.runs) {
         match run {
@@ -170,16 +171,71 @@ fn a_word_longer_than_its_line_is_cut_and_its_card_stands_before_the_first_piece
     assert_eq!(said, format!("So:*{long} ends."), "nothing lost, and the last piece goes on with what follows");
 }
 
-/// A phone's labels stand in a column of 52, and this one is a hair wider, or nine points in the reader's type: its end is in the
-/// gutter, not a line of its own.
+/// "Monsters" beside a board is a hair wider than a phone's column. The app's own word stands whole, its end in the gutter; a writer's is
+/// cut, for the next column's words begin there.
 #[test]
-fn a_word_a_hair_longer_than_its_line_stands_whole() {
+fn the_name_of_a_boards_zone_is_never_cut() {
     let family = family();
     let faces = Faces::of(&family);
-    let label = |size: f32, width: f32| {
-        book_marks::lines("Monsters", &BookMarks::NONE, (&faces.medium, &faces.medium), size, width, 0.0).len()
+    let pen = Pen::new(&faces, "", book_grid::PHONE);
+    let label = Setting::from(pen.grid.scale.label);
+    let lines = |how: Setting| pen.line_count("Monsters", pen.grid.column, how);
+    assert_eq!((lines(label), lines(label.uncut())), (2, 1));
+    let zones = r#"{"title":"T","chapters":[{"title":"C","sections":[{"title":"S","blocks":[{"type":"board","monsters":["A"],"backrow":["B"]},
+        {"type":"stepper","title":"D","frames":[{"words":"W","you":{"hand":5,"monsters":["A"]},"them":{"hand":5,"monsters":["B"]}}]}]}]}]}"#;
+    let (book, notes) = (guide_book::read(Some(zones)).expect("a guide").with_ids(), BookNotes::default());
+    let sheets = book_pdf::recorded(&book, &family, &Print::plain(&notes)).expect("the pages");
+    let words = |of: &str| {
+        let said = |sheet: &ink::Drawing| {
+            sheet.flat().into_iter().filter(|op| matches!(op, Op::Text(t) if t.text == of)).count()
+        };
+        sheets.iter().map(said).sum::<usize>()
     };
-    assert_eq!((label(12.0, 52.0), label(14.0, 52.0), label(12.0, 40.0)), (1, 1, 2));
+    assert_eq!((words("Monsters"), words("monsters")), (1, 2));
+}
+
+/// Each piece goes where the word went.
+#[test]
+fn every_piece_of_a_long_reference_can_be_touched() {
+    let family = family();
+    let faces = Faces::of(&family);
+    let long = "Itisoneverylongnamethatnobodywouldgivetoafigure";
+    let link = |name: &str| (name == "#f").then(|| (long.to_string(), "f".to_string()));
+    let marks = BookMarks::NONE.with_refs(&link);
+    let lines = book_marks::lines("See [[#f]].", &marks, (&faces.regular, &faces.medium), 16.0, (120.0, true), 0.0);
+    let pieces: Vec<&MarkedRun> = lines.iter().skip(1).flat_map(|line| &line.runs).collect();
+    assert!(pieces.len() > 2, "{pieces:?}");
+    for piece in pieces {
+        assert!(matches!(piece, MarkedRun::Words { link: Some(to), .. } if to == "f"), "{piece:?}");
+    }
+}
+
+/// Words stand beside each other and never on each other, in a table whose words are a letter too long for their columns (reviewer A's).
+#[test]
+fn no_words_of_a_print_stand_on_others() {
+    let table = r#"{"title":"T","chapters":[{"title":"C","sections":[{"title":"S","blocks":[{"type":"table","header":["One","Two","Three"],
+        "rows":[["Some words of a row here","aaaaaaiii","aaaaaaiii"],["Some words of a row here","aaaaaaai","aaaaaaai"]]}]}]}]}"#;
+    let (family, notes) = (family(), BookNotes::default());
+    let faces = Faces::of(&family);
+    let small = guide_book::read(Some(table)).expect("a guide").with_ids();
+    for book in [small, book()] {
+        let mut beside = 0;
+        for sheet in book_pdf::recorded(&book, &family, &Print::plain(&notes)).expect("the pages") {
+            let mut words: Vec<(f32, f32, f32, String)> = Vec::new();
+            for op in sheet.flat() {
+                if let Op::Text(t) = op {
+                    let end = t.x + faces.by_weight(t.weight).width(&t.text, t.size, t.tracking);
+                    words.push((t.baseline, t.x, end, t.text.clone()));
+                }
+            }
+            words.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+            for two in words.windows(2).filter(|two| (two[0].0 - two[1].0).abs() < 1.0) {
+                assert!(two[0].2 <= two[1].1 + 0.1, "{two:?}");
+                beside += 1;
+            }
+        }
+        assert!(beside > 3, "{beside}");
+    }
 }
 
 #[test]
@@ -210,4 +266,11 @@ fn letters_a_font_lacks_are_each_copied_as_themselves() {
     assert_eq!(neue_core::kotlin::trim_end(&copied(&lacking)), words);
     let identity = |pdf: &[u8]| String::from_utf8_lossy(pdf).contains("/CIDToGIDMap /Identity");
     assert!(!identity(&lacking) && identity(&print("a word")));
+    // The map has a place for each glyph and one for each letter that is lacking, two bytes each.
+    let text = String::from_utf8_lossy(&lacking);
+    let map = text.split("/CIDToGIDMap ").nth(1).and_then(|rest| rest.split(' ').next()).expect("its number");
+    let length =
+        text.split(&format!("\n{map} 0 obj")).nth(1).and_then(|o| o.split("/Length ").nth(1)).expect("the map");
+    let length: i32 = length.split([' ', '>']).next().expect("its length").parse().expect("a number");
+    assert_eq!(length, 2 * (font("inter_regular").glyph_count + 3));
 }

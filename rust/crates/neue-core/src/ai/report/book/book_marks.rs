@@ -432,14 +432,15 @@ pub fn words(text: &str, marks: &BookMarks) -> Vec<(String, Option<BookMark>)> {
     tokens(text, marks).into_iter().map(|t| (t.word, t.mark)).collect()
 }
 
-/// `MarkedWords.lines(text, marks, face, medium, size, width, tracking)`: `faces` the words' own and the Medium.
+/// `MarkedWords.lines(text, marks, face, medium, size, width, tracking)`: `faces` the words' own and the Medium. A word longer
+/// than the width is `cut`, or stands past it.
 #[must_use]
 pub fn lines(
     text: &str,
     marks: &BookMarks,
     faces: (&Face, &Face),
     size: f32,
-    width: f32,
+    (width, cut): (f32, bool),
     tracking: f32,
 ) -> Vec<MarkedLine> {
     let word = |t: &Token| if t.medium { faces.1 } else { faces.0 }.width(&t.word, size, tracking);
@@ -450,8 +451,7 @@ pub fn lines(
     let mut used = 0.0;
     let whole = |t: Token| {
         let mark = wide(&t) - word(&t);
-        // One a hair too long stands whole, its end in the gutter: a label's "Monsters" on a phone is.
-        if wide(&t) <= width + size * 0.75 || mark >= width {
+        if !cut || wide(&t) <= width || mark >= width {
             return vec![t];
         }
         // A word longer than the line is cut, as one with no names about it is; its mark stands before the first piece.

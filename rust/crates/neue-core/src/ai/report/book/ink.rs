@@ -52,6 +52,7 @@ pub struct Face {
 }
 
 /// The accents a letter may be written with apart, as a Mac's file names have it, each with its letters: the bare one and the whole.
+/// Those of the languages written most, one accent to a letter: a letter with two, as in Vietnamese, and Romanian's comma below stay as they came.
 const ACCENTS: [(char, &str); 13] = [
     ('\u{300}', "AÀEÈIÌNǸOÒUÙaàeèiìnǹoòuù"),
     ('\u{301}', "AÁCĆEÉGǴIÍLĹNŃOÓRŔSŚUÚYÝZŹaácćeégǵiílĺnńoórŕsśuúyýzź"),

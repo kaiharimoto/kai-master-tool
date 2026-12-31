@@ -98,11 +98,13 @@ pub struct Setting {
     pub gray: f32,
     /// The most lines.
     pub most: usize,
+    /// Whether a word longer than its line is cut.
+    pub cut: bool,
 }
 
 impl From<Type> for Setting {
     fn from(kind: Type) -> Self {
-        Self { kind, weight: kind.weight, gray: INK, most: usize::MAX }
+        Self { kind, weight: kind.weight, gray: INK, most: usize::MAX, cut: true }
     }
 }
 
@@ -117,6 +119,12 @@ impl Setting {
     #[must_use]
     pub fn at_most(self, most: usize) -> Self {
         Self { most, ..self }
+    }
+
+    /// Its words whole, though one runs past its line: for the app's own words, which are known, and never for a writer's.
+    #[must_use]
+    pub fn uncut(self) -> Self {
+        Self { cut: false, ..self }
     }
 }
 
@@ -170,7 +178,7 @@ impl<'a> Pen<'a> {
     /// `set(text, x, lineTop, width, type, face, gray, max)`: the height it took.
     pub fn set(&mut self, text: &str, x: f32, line_top: f32, width: f32, how: impl Into<Setting>) -> f32 {
         let how = how.into();
-        let lines = self.layout(text, width, how.kind, how.weight);
+        let lines = self.laid(text, width, how);
         let shown = lines.len().min(how.most);
         for (i, line) in lines[..shown].iter().enumerate() {
             let top = line_top + self.lead_of(how.kind) * count(i);
@@ -183,14 +191,14 @@ impl<'a> Pen<'a> {
     #[must_use]
     pub fn set_height(&self, text: &str, width: f32, how: impl Into<Setting>) -> f32 {
         let how = how.into();
-        self.height_of(whole(self.layout(text, width, how.kind, how.weight).len().min(how.most)), how.kind)
+        self.height_of(whole(self.laid(text, width, how).len().min(how.most)), how.kind)
     }
 
     /// `lineCount(text, width, type, face)`.
     #[must_use]
     pub fn line_count(&self, text: &str, width: f32, how: impl Into<Setting>) -> i32 {
         let how = how.into();
-        whole(self.layout(text, width, how.kind, how.weight).len())
+        whole(self.laid(text, width, how).len())
     }
 
     /// `leadOf(type)`.
@@ -212,10 +220,14 @@ impl<'a> Pen<'a> {
     /// `layout(text, width, type, face)`.
     #[must_use]
     pub fn layout(&self, text: &str, width: f32, kind: Type, weight: Weight) -> Vec<MarkedLine> {
+        self.laid(text, width, Setting::from(kind).in_face(weight))
+    }
+
+    fn laid(&self, text: &str, width: f32, Setting { kind, weight, cut, .. }: Setting) -> Vec<MarkedLine> {
         let faces = (self.faces.by_weight(weight), self.faces.emphasis(weight));
         text.split('\n')
             .filter(|p| !kotlin::is_blank(p))
-            .flat_map(|p| book_marks::lines(p, &self.marks, faces, kind.size, width, self.tracking(kind)))
+            .flat_map(|p| book_marks::lines(p, &self.marks, faces, kind.size, (width, cut), self.tracking(kind)))
             .collect()
     }
 
