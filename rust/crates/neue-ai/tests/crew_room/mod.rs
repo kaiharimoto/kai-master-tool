@@ -169,7 +169,7 @@ impl App for Desk {
         held(&self.plan).clone()
     }
 
-    fn cue(&self, conversation: &str, words: &str) -> bool {
+    fn cue(&self, conversation: &str, words: &str, _on: &str) -> bool {
         held(&self.cues).push((conversation.to_string(), words.to_string()));
         true
     }

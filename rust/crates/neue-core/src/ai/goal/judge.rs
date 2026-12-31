@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use super::chapters;
 use super::record::{
     self, APP, CHAPTER, CLAUDE, DONE, DROPPED, ENTRY, Found, Goal, GoalBook, LINE, MET, NothingLeft, OPEN, PERSON,
-    PLAN, Piece, Wanted, Weight,
+    PLAN, Piece, Stamp, Wanted, Weight,
 };
 use crate::ai::playbook::playbook::Play;
 use crate::ai::swarm::rate::parts;
@@ -363,6 +363,58 @@ fn first_round(part: &str) -> &str {
 #[must_use]
 pub(super) fn is_ours(id: &str, goal: &Goal, offered: &[Offered], asked: &BTreeMap<String, String>) -> bool {
     if goal.by == APP { offered.iter().any(|o| o.part == first_round(id)) } else { asked.get(id) == Some(&goal.words) }
+}
+
+kotlinx_class! {
+    /// What this device itself knows of a goal in somebody's words that is worked on here: what proves it, who said so, and which proofs this
+    /// device found. A goal's file goes between devices, and its measure is no other's to say.
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct Held {
+        /// The goal's words then.
+        "words" => pub words: String = String::new(),
+        /// What proves it.
+        "proves" => pub proves: Vec<Wanted> = Vec::new(),
+        /// Who said so.
+        "measureBy" => pub measure_by: String = String::new(),
+        /// When.
+        "measured" => pub measured: Stamp = Stamp::default(),
+        /// The proofs found for it, by their keys, and when.
+        "found" => pub found: BTreeMap<String, i64> = BTreeMap::new(),
+        /// When this was written.
+        "at" => pub at: i64 = 0,
+    }
+}
+
+impl Held {
+    /// Of `goal`, as it is after this device's own work on it.
+    #[must_use]
+    pub fn of(goal: &Goal, now: i64) -> Self {
+        Self {
+            words: goal.words.clone(),
+            proves: goal.proves.clone(),
+            measure_by: goal.measure_by.clone(),
+            measured: goal.measured,
+            found: goal.found.iter().map(|(key, f)| (key.clone(), f.at)).collect(),
+            at: now,
+        }
+    }
+}
+
+/// The book with each goal that is `held` here measured as this device has it, whatever a file says by now. One that was put in other words is
+/// another goal, and left.
+#[must_use]
+pub(super) fn as_held(book: &GoalBook, held: &BTreeMap<String, Held>) -> GoalBook {
+    let mut out = book.clone();
+    for (id, goal) in out.goals.iter_mut().filter(|(_, g)| g.by != APP) {
+        let Some(own) = held.get(id).filter(|own| own.words == goal.words) else { continue };
+        (goal.proves, goal.measure_by, goal.measured) = (own.proves.clone(), own.measure_by.clone(), own.measured);
+        goal.found.retain(|key, f| {
+            let at = own.found.get(key);
+            f.at = at.copied().unwrap_or(f.at);
+            at.is_some()
+        });
+    }
+    out
 }
 
 /// The book with every goal of the app's as this app has it: its words, why, what proves it and its worth from what it finds the deck needs

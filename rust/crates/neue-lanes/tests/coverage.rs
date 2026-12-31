@@ -3934,6 +3934,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/goal/chapters.rs", "chapters", "../neue-core/tests/goal.rs"),
     ("ai/goal/judge.rs", "judge", "../neue-core/tests/goal.rs"),
     ("ai/goal/judge.rs", "Fact", "../neue-core/tests/goal.rs"),
+    ("ai/goal/judge.rs", "Held", "../neue-core/tests/goal.rs"),
     ("ai/goal/record.rs", "record", "../neue-core/tests/goal.rs"),
     ("ai/goal/record.rs", "GoalBook", "../neue-core/tests/goal.rs"),
     ("ai/goal/merge.rs", "merge", "../neue-core/tests/goal.rs"),

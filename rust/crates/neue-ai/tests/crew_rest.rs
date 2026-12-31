@@ -672,3 +672,53 @@ fn two_crews_ask_one_after_the_other() {
     until("asked", || held(&room.desk.confirmed).len() == 3);
     assert_eq!(room.desk.asked_at_once.load(Ordering::SeqCst), 1);
 }
+
+/// A night left for longer than a day is opened to be read: it waits for the person, and nothing is spent until they say something. Their answer has it go on.
+#[test]
+fn an_old_night_that_is_opened_waits_for_the_person() {
+    const HOUR: i64 = 3_600_000;
+    for (hours, cues) in [(23, 1), (25, 0)] {
+        for last in [Part::of_text("Whole."), call("a", "calculate", &[])] {
+            let mut room = Room::new();
+            *held(&room.time.0) = Some(1_000_000);
+            room.crews.begin("s", &preset(run_profile::OVERNIGHT)).expect("begun");
+            let mut session = asked("s");
+            session.turns.push(ChatTurn::new(Role::Assistant, vec![last], 2));
+            held(&room.desk.sessions).push(session);
+            *held(&room.desk.panel_shows) = Some(("s".into(), false));
+            room.again();
+            *held(&room.time.0) = Some(1_000_000 + hours * HOUR);
+            room.crews.restore("s");
+            thread::sleep(Duration::from_millis(1_900));
+            assert_eq!(held(&room.desk.cues).len(), cues, "{hours} hours");
+        }
+    }
+}
+
+/// A conversation's file goes between devices. One that names another connection than the swarm began on is carried on by nobody but the person: which of
+/// their connections is paid is not a file's to say.
+#[test]
+fn a_swarm_goes_on_by_itself_on_its_own_connection_alone() {
+    for (on, cues) in [("made-up", 1), ("another", 0)] {
+        let mut room = Room::new();
+        room.crews.begin("s", &preset(run_profile::OVERNIGHT)).expect("begun");
+        assert!(room.crews.begins_on("s", "made-up"));
+        room.crews.is_about("s", "deck-1");
+        assert_eq!(
+            (room.crews.began_on("s"), room.crews.deck_of("s")),
+            ("made-up".into(), Some(("deck-1".into(), false)))
+        );
+        let mut session = AiSession { connection: Some(on.into()), ..asked("s") };
+        session.turns.push(ChatTurn::new(Role::Assistant, vec![Part::of_text("Whole.")], 2));
+        held(&room.desk.sessions).push(session);
+        *held(&room.desk.panel_shows) = Some(("s".into(), false));
+        room.again();
+        room.crews.restore("s");
+        until("cued, or over", || !held(&room.desk.cues).is_empty() || room.crews.budgeted("s").is_none());
+        assert_eq!(held(&room.desk.cues).len(), cues, "{on}");
+        if cues == 0 {
+            let why = room.crews.of("s").snapshot().over_why;
+            assert!(why.is_none_or(|why| why.contains("another connection")));
+        }
+    }
+}

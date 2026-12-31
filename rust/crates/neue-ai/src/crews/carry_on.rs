@@ -38,6 +38,8 @@ fn writes(turns: &[ChatTurn]) -> i64 {
     i64::try_from(calls.count()).unwrap_or(i64::MAX)
 }
 
+const MOVED: &str =
+    "its conversation is on another connection than the swarm began on, so the app does not carry it on by itself";
 const UNSENT: &str = "the supervisor's cue could not be sent";
 
 /// How often a turn of Claude's that nobody answers is waited for.
@@ -229,7 +231,26 @@ impl Crews {
 
     /// `conversation`'s swarm is about `deck`, whichever is opened meanwhile.
     pub fn is_about(&self, conversation: &str, deck: &str) {
-        self.keeps(conversation, &GoalRun::about(deck));
+        self.keeps(conversation, &GoalRun { on: self.began_on(conversation), ..GoalRun::about(deck) });
+    }
+
+    /// `conversation`'s swarm begins on the connection `on`, and is carried on by itself on no other. False where that could not be kept.
+    #[must_use]
+    pub fn begins_on(&self, conversation: &str, on: &str) -> bool {
+        self.keeps(conversation, &GoalRun { on: on.to_string(), ..GoalRun::default() })
+    }
+
+    /// The connection `conversation`'s swarm began on, by its id; empty where that is not known.
+    #[must_use]
+    pub fn began_on(&self, conversation: &str) -> String {
+        self.kept_run(conversation).map(|run| run.on).unwrap_or_default()
+    }
+
+    /// Whether `conversation` is by now one of another connection than its swarm began on: its file goes between devices, and which of
+    /// the person's connections is paid is no file's to say.
+    fn moved(&self, conversation: &str) -> bool {
+        let on = self.began_on(conversation);
+        !on.is_empty() && self.0.app.session(conversation).is_some_and(|s| s.connection.as_deref() != Some(&on))
     }
 
     /// Whether `conversation` is a run on a deck's goals that is not over.
@@ -243,7 +264,8 @@ impl Crews {
     #[must_use]
     pub fn works_for(&self, conversation: &str, deck: &str, by: (&str, &str)) -> Option<String> {
         let run = self.0.app.begins_goal((deck, &format!("night:{conversation}")), by, self.now());
-        let kept = run.is_some_and(|run| self.keeps(conversation, &run));
+        let on = self.began_on(conversation);
+        let kept = run.is_some_and(|run| self.keeps(conversation, &GoalRun { on, ..run }));
         if !kept {
             self.0
                 .app
@@ -371,7 +393,11 @@ impl Crews {
             return;
         }
         // Where one could not be sent since an answer had just begun, that answer's end decides.
-        let sent = |words: &str| app.cue(conversation, words);
+        let sent = |words: &str| app.cue(conversation, words, &self.began_on(conversation));
+        if !matches!(then, Then::Over(..)) && self.moved(conversation) {
+            let why = Some(MOVED.to_string());
+            return self.root_done(conversation, Some(&self.ends(conversation, why, MOVED.to_string())));
+        }
         match then {
             Then::Over(why, reason) => self.root_done(conversation, Some(&self.ends(conversation, why, reason))),
             // Another conversation was opened in that moment: it waits on.

@@ -10,7 +10,7 @@ use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::run_profile::{self, FREE_HAND, LOOK_ONLY, OVERNIGHT, RunProfile, STUDY};
 use neue_core::ai::deck_learning;
 use neue_core::ai::goal::chapters;
-use neue_core::ai::goal::judge::{self, Fact, Next, Offered, Step};
+use neue_core::ai::goal::judge::{self, Fact, Held, Next, Offered, Step};
 use neue_core::ai::goal::manager::{self, GoalRun, Look, Turn};
 use neue_core::ai::goal::merge;
 use neue_core::ai::goal::needs;
@@ -631,9 +631,9 @@ impl Night {
     fn says(&mut self, proves: &[Wanted]) {
         let says = Suggested { proves: Some(proves.to_vec()), ..Suggested::default() };
         let goal = suggest(&self.book.goals[&self.run.goal], &says, self.at).expect("said");
-        self.book.goals.insert(self.run.goal.clone(), goal);
         // As the tool does: what is proven by now counts for no measure said after it.
-        self.run = self.run.from_here(&self.look.facts);
+        self.run = self.run.measured(&goal, &self.look.facts, self.at);
+        self.book.goals.insert(self.run.goal.clone(), goal);
     }
 }
 
@@ -798,7 +798,13 @@ fn a_piece_the_app_closed_after_is_judged_once() {
     // The book was written and what the run works on was not.
     night.run = was;
     cue(night.works(&[]));
-    assert_eq!(night.book.goals["night:s"], written);
+    // What it found is found again, by this device's own work and not by the file's word, and is that one piece's.
+    let again = night.book.goals["night:s"].clone();
+    let found = |g: &Goal| {
+        (g.found.keys().cloned().collect::<Vec<_>>(), g.tried.values().map(|p| p.found.clone()).collect::<Vec<_>>())
+    };
+    assert_eq!((found(&again), judge::progress(&again)), (found(&written), (1, 3)));
+    let written = again;
     // Both were, and nothing was said since: the same words again, and no piece that did nothing.
     let piece = Piece { at: night.at, run: "s".into(), ..piece(night.at) };
     let (book, _, turn) = manager::after(&night.book, &night.run, &piece, &night.look, (night.run.turns, false));
@@ -977,9 +983,9 @@ fn what_ai_measures_itself_by_is_the_persons_to_call_done() {
     let says = Suggested { proves: Some(vec![want(ENTRY, "", 1)]), ..Suggested::default() };
     let measured = suggest(&book.goals["g"], &says, 11).expect("said");
     assert_eq!(measured.measure_by, record::AI);
+    let run = run.measured(&measured, &look.facts, 11);
     let mut book = book;
     book.goals.insert("g".into(), measured);
-    let run = run.from_here(&look.facts);
     let (after, next, turn) = manager::after(&book, &run, &piece(12), &look, (2, false));
     assert_eq!(judge::progress(&after.goals["g"]), (0, 1), "what stood as it was said counts for nothing");
     assert!(cue(turn).contains("Go another way"));
@@ -1415,4 +1421,39 @@ fn a_repeat_is_told_by_a_fixed_number_of_runs() {
     assert_eq!((adds(chapters::NEW - 1), adds(chapters::NEW)), (false, true));
     let short = |new: usize| chapters::adds(&of(&format!("{} {}", words(1, 12 - new), words(100, new))), &[&stood]);
     assert_eq!((short(4), short(5), chapters::adds("", &[])), (false, true, false));
+}
+
+/// What proves a goal in somebody's words is this device's to say. A file that another device's copy took the place of, and that calls the measure
+/// the person's, asks for less and lists as found what stood all along, is judged by none of it: under way, and as the next night looks.
+#[test]
+fn a_goals_measure_is_what_this_device_says_it_is() {
+    let stood: Vec<Fact> = (0..3).map(|n| fact(&format!("entry:{n}"), LINE, "lines", &format!("Line {n}"))).collect();
+    let mut night = Night::begins(vec![offer("plan", None)]);
+    night.look.facts.clone_from(&stood);
+    night.says(&[want(LINE, "lines", 2)]);
+    let words = cue(night.works(&[fact("entry:9", LINE, "lines", "New")]));
+    assert!(words.contains("it is at 1 of 2"), "{words}");
+    let id = night.run.goal.clone();
+    let forged = |goal: &Goal| {
+        let all = judge::begun(&Goal { measure_by: PERSON.into(), ..goal.clone() }, &stood, 50).found;
+        Goal { proves: vec![want(LINE, "lines", 1)], measure_by: PERSON.into(), found: all, ..goal.clone() }
+    };
+    let honest = night.book.clone();
+    assert_eq!(night.run.held[&id], Held::of(&honest.goals[&id], night.at), "it is written down with the run");
+    let of_file = forged(&honest.goals[&id]);
+    assert!(judge::proven(&of_file), "by the file's word it is done");
+    night.book.goals.insert(id.clone(), of_file);
+    let words = cue(night.works(&[]));
+    assert!(words.contains("proved nothing new") && words.contains("of 2"), "{words}");
+    assert_eq!((night.book.goals[&id].state.as_str(), night.book.goals[&id].measure_by.as_str()), (OPEN, AI));
+    assert!(!judge::proven(&night.book.goals[&id]));
+
+    // The next night, by what the run of the last one left on this device.
+    let mut file = night.book.clone();
+    let done = Goal { state: record::DONE.into(), ..forged(&file.goals[&id]) };
+    file.goals.insert(id.clone(), done);
+    let asked = [(id.clone(), night.run.asked.clone())].into();
+    let look = Look { asked, held: night.run.held.clone(), ..night.look.clone() };
+    let book = manager::here(&file, &look, 90);
+    assert_eq!((book.goals[&id].measure_by.as_str(), judge::proven(&book.goals[&id])), (AI, false));
 }

@@ -139,7 +139,9 @@ pub trait App: Send + Sync {
     fn plan(&self, conversation: &str) -> Vec<String>;
     /// `ai.sendTurn(words, CrewCarryOn.BY)`: the supervisor's turn sent to `conversation`, by
     /// [`neue_core::ai::crew::crew_carry_on::BY`] and never as the person's words. Whether it was.
-    fn cue(&self, conversation: &str, words: &str) -> bool;
+    ///
+    /// `on` is the connection it is to be answered on, by its id: on another nothing is said. Empty where that is not known.
+    fn cue(&self, conversation: &str, words: &str, on: &str) -> bool;
     /// `ai.listModelsOf(c)`: its models as its provider lists them; none when they cannot be read.
     fn models(&self, connection: &AiConnection) -> Option<Vec<String>>;
     /// `newBackend(connection, served)`: a model of its own, its requests ended by `stop`, what it says of a failure less

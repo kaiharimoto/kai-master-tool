@@ -216,14 +216,16 @@ fn grants(app: &mut App) -> bool {
                 tells(app);
                 let _ = to.send(begun);
             }
-            Wish::Say { conversation, words, by, plan, to } => {
+            Wish::Say { conversation, words, by, on: began, plan, to } => {
                 let says = |app: &mut App| {
                     app.with(|ai: &mut AiState, app| {
                         // On another connection than the one in use, what is said begins another conversation.
                         let on = ai.connection(app).map(|c| c.id);
                         let there =
                             ai.session().is_some_and(|s| s.id == conversation && s.connection == on) && !ai.running();
-                        if !there {
+                        // Beside the panel both are the conversation's own word: a swarm's began on what this device knows of it.
+                        let its = began.is_empty() || on.as_ref() == Some(&began);
+                        if !there || !its {
                             return false;
                         }
                         if let Some(plan) = plan {

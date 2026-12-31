@@ -428,10 +428,13 @@ impl Crews {
             // Nothing was closed under one that answers: it is only shown again.
             return;
         }
-        let goes_on = self.profile_of(conversation).is_some_and(|profile| profile.resume);
+        // One left for longer than [`REOPEN_WINDOW_MS`] is opened to be read: it waits for the person, and spends nothing by itself.
+        let began = self.latest_log(&folder(conversation)).map(|(began, _)| began);
+        let fresh = began.is_none_or(|began| self.now().saturating_sub(began) <= REOPEN_WINDOW_MS);
+        let goes_on = fresh && self.profile_of(conversation).is_some_and(|profile| profile.resume);
         let cut_off = self.root_cut_off(conversation);
         // A night's run is its root's as well: the app may have closed between an answer and what comes after it.
-        let night = cut_off == Some(false) && self.goes_on_by_itself(conversation);
+        let night = fresh && cut_off == Some(false) && self.goes_on_by_itself(conversation);
         if cut_off == Some(true) || night {
             // Before its agents go on, which may be done in a moment; and where they wait for the person's Go on, too: their
             // reports are its to join, whoever has them go on (B752).
@@ -449,7 +452,7 @@ impl Crews {
             crew.taken_up(false);
         }
         // Its root was cut off too: cued to carry on when it is the panel's and idle, else Claude is told.
-        if !crew.is_over() {
+        if fresh && !crew.is_over() {
             self.resume_root(conversation);
         }
     }
