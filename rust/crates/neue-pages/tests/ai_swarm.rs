@@ -499,3 +499,65 @@ fn a_lesson_taught_as_a_keep_is_saved_is_never_written_over() {
     assert!(came(&mut w, saving));
     assert_eq!(playbook::read(Some(&kept(&w, &path)), "deck-two-hands"), Some(holds("both")));
 }
+
+const SUM: &str = "ai:campaign:sum";
+
+/// The amount a day is off until the person turns it on, and holds the card's Start until it says a sum.
+#[test]
+fn a_campaign_is_started_with_an_amount_a_day_to_stop_at() {
+    let (mut w, _) = card(vec![on("a", "anthropic")]);
+    w.click("ai:campaign:cancel");
+    let acts = over(&mut w);
+    start::open(&mut w.hands.app);
+    w.hands.lay_out();
+    assert!(!w.has(SUM) && w.says("Spending: a warning past $150 a day. Nothing stops on it."));
+    w.click("ai:campaign:day");
+    assert!(w.says("Spending: a warning past $150 a day.") && w.mentions("the next day it goes on by itself"));
+    assert_eq!(w.why_not(START).as_deref(), Some("Say how many dollars a day"));
+    w.click(SUM);
+    w.typed("0");
+    assert_eq!(w.why_not(START).as_deref(), Some("Say more than nothing, or turn it off."));
+    w.key("backspace");
+    w.typed("12,50");
+    assert!(w.says("$12.50"));
+    assert_eq!(w.why_not(START), None);
+    acts.done();
+    w.click(START);
+    let done = asked(&mut w, &acts);
+    assert!(done.last().is_some_and(|did| did.starts_with("start ") && did.ends_with("|1250")), "{done:?}");
+}
+
+/// Settings says it beside the day's spending, and changes it or takes it off by the person's press.
+#[test]
+fn the_amount_a_day_is_changed_in_settings() {
+    let (mut w, _) = window();
+    let acts = over(&mut w);
+    let now = library::now();
+    let spent = format!(r#"{{"n":2,"at":{now},"kind":"spent","unit":"u1","dollars":8.0}}"#);
+    campaign(&w, "a", "elsewhere", "Lantern", &[&spent]);
+    write(&w, "ai/swarm/a/day-stop.json", r#"{"cents":800}"#);
+    campaign(&w, "b", "elsewhere", "Torn", &[]);
+    write(&w, "ai/swarm/b/day-stop.json", "{");
+    set(&mut w, |ai| ai.heavy_swarm = true);
+    memory(&mut w);
+    until(&mut w, |w| w.mentions("Stopped for today at $8: it goes on by itself tomorrow"));
+    assert!(w.mentions("could not be read, so nothing is asked for it"));
+    acts.done();
+    w.click("settings:swarm:day:a");
+    assert!(w.says("What Lantern may spend a day") && w.says("$8.00"));
+    w.click(SUM);
+    for _ in 0..4 {
+        w.key("backspace");
+    }
+    w.typed("20");
+    w.click("ai:campaign:day-save");
+    assert_eq!(asked(&mut w, &acts), ["campaign a stops at Some(2000)"]);
+    w.click("settings:swarm:day:a");
+    w.click("ai:campaign:day");
+    w.click("ai:campaign:day-cancel");
+    assert!(acts.done().is_empty());
+    w.click("settings:swarm:day:a");
+    w.click("ai:campaign:day");
+    w.click("ai:campaign:day-save");
+    assert_eq!(asked(&mut w, &acts), ["campaign a stops at None"]);
+}

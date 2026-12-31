@@ -14,6 +14,7 @@ use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::swarm_paths;
@@ -353,8 +354,18 @@ impl Campaigns for Standing {
         self.swarms().study_line(deck, "");
     }
 
-    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String> {
-        self.swarms().start((deck, "", name), Some(decides), Some(writes)).map(|_| ())
+    fn start(
+        &self,
+        (deck, name): (&str, &str),
+        decides: Vec<RouteStep>,
+        writes: Vec<RouteStep>,
+        stop: Option<DayStop>,
+    ) -> Result<(), String> {
+        self.swarms().starts((deck, "", name), Some(decides), Some(writes), stop).map(|_| ())
+    }
+
+    fn stops_at(&self, campaign: &str, stop: Option<DayStop>) -> Result<(), String> {
+        self.swarms().stops_at(campaign, stop)
     }
 
     fn pause(&self, campaign: &str) -> Result<(), String> {

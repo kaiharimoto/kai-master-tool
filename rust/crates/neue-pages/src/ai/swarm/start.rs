@@ -14,10 +14,12 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
+use super::amount::Amount;
 use crate::ai::context::{form, labelled};
 use crate::ai::crew::listed;
 use crate::ai::crews;
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row as Line};
+use crate::desk::Input;
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row as Line};
 
 const CANCEL: &str = "ai:campaign:cancel";
 const START: &str = "ai:campaign:start";
@@ -42,6 +44,8 @@ const ORDERS: [(&str, &str); 2] = [
 /// The card: who decides, then who writes.
 struct Start {
     orders: [Vec<Row>; 2],
+    /// The amount a day at which it stops, off until the person turns it on.
+    amount: Amount,
     /// A model picked from a menu since it was last looked at: the order, the row and the model.
     picks: Rc<RefCell<Option<(usize, usize, String)>>>,
 }
@@ -56,7 +60,7 @@ pub fn open(app: &mut App) {
     for connection in ai.connections.clone() {
         listed::ask(app, &connection);
     }
-    app.open_dialog(Start { orders: [all.clone(), all], picks: Rc::default() });
+    app.open_dialog(Start { orders: [all.clone(), all], amount: Amount::default(), picks: Rc::default() });
 }
 
 fn named(c: &AiConnection) -> String {
@@ -89,7 +93,7 @@ impl Start {
         } else if none(1) {
             Some("Turn on a connection that writes")
         } else {
-            None
+            self.amount.read().err()
         }
     }
 
@@ -149,14 +153,18 @@ impl Dialog for Start {
         if !steps.is_empty() && start_orders::one_maker(&steps, &app.settings().ai.connections) {
             decides.push(words(ONE_MAKER));
         }
-        let spends = format!("Spending: a warning past ${} a day. Nothing stops on it.", DEFAULT_WARN as i64);
         let until = "It runs until you stop it \u{2014} through restarts, a provider running out, and the night. Undo anything it \
                      kept from the advisor's journal.";
+        let stops = if self.amount.is_on() { "" } else { " Nothing stops on it." };
+        let spends = format!("Spending: a warning past ${} a day.{stops}", DEFAULT_WARN as i64);
+        let mut spending = vec![words(&spends)];
+        spending.extend(self.amount.shown(kit));
+        spending.push(kit.words(until, false, true));
         let parts = vec![
             words(&unit),
             Node::column(0, Bias::START, decides).with(Modifier::FillMaxWidth),
             self.order(kit, app, 1),
-            Node::column(0, Bias::START, vec![words(&spends), kit.words(until, false, true)]),
+            Node::column(0, Bias::START, spending).with(Modifier::FillMaxWidth),
         ];
         Some(form(kit, parts))
     }
@@ -200,16 +208,39 @@ impl Dialog for Start {
             self.orders[of] = start_orders::only(&self.orders[of], &connection);
         } else if let Some((of, i)) = self.at(name, UP) {
             self.orders[of] = start_orders::moved(&self.orders[of], i, -1);
+        } else if self.amount.chose(name) {
+            return After::Stays;
         } else if name == CANCEL {
             return After::Closes;
         } else if name == START && self.why(app).is_none() {
             let Some(deck) = app.builder.deck_id.clone() else { return After::Stays };
             let name = app.builder.name.clone();
             let [decides, writes] = [0, 1].map(|order| start_orders::steps(&self.orders[order]));
-            crews::swarms(app, move |swarm| swarm.start(&deck, &name, decides, writes).err());
+            let Ok(stop) = self.amount.read() else { return After::Stays };
+            crews::swarms(app, move |swarm| swarm.start((&deck, &name), decides, writes, stop).err());
             return After::Closes;
         }
         After::Stays
+    }
+
+    fn typed(&mut self, _: &mut App, words: &str) -> bool {
+        self.amount.takes(&Input::Typed(words))
+    }
+
+    fn key(&mut self, _: &mut App, key: &str) -> bool {
+        self.amount.takes(&Input::Key(key, false, false, false))
+    }
+
+    fn said(&mut self, _: &mut App, words: &str) -> bool {
+        self.amount.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        self.amount.edits(change)
+    }
+
+    fn field(&self) -> Option<&str> {
+        self.amount.field()
     }
 
     fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {

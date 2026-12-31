@@ -25,6 +25,7 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::schedules::Schedule;
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::{App, Held, Waker};
@@ -240,12 +241,25 @@ pub trait Campaigns: Send + Sync {
     fn awake_why(&self) -> Option<String>;
     /// `studyLine(deck, "")`: one unit on the deck, started by the person.
     fn study_line(&self, deck: &str);
-    /// `start(deck, "", name, decides, writes)`: a campaign, started by the person's press on the start card.
+    /// `start(deck, "", name, decides, writes)`: a campaign, started by the person's press on the start card, which stops for the day at `stop`
+    /// where they set one.
     ///
     /// # Errors
     ///
     /// Why nothing began.
-    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String>;
+    fn start(
+        &self,
+        of: (&str, &str),
+        decides: Vec<RouteStep>,
+        writes: Vec<RouteStep>,
+        stop: Option<DayStop>,
+    ) -> Result<(), String>;
+    /// The amount a day at which it stops, set by the person or taken off.
+    ///
+    /// # Errors
+    ///
+    /// It is as it was.
+    fn stops_at(&self, campaign: &str, stop: Option<DayStop>) -> Result<(), String>;
     /// `pause(id)`.
     ///
     /// # Errors

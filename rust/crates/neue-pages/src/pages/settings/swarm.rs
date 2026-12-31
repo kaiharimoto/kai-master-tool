@@ -10,7 +10,7 @@ use neue_kit::press::Press;
 use super::rows::{Sheet, Switch};
 use crate::ai::crews;
 use crate::ai::swarm::campaigns::{self, Campaigns};
-use crate::ai::swarm::{journal, start};
+use crate::ai::swarm::{amount, journal, start};
 use crate::desk::Outcome;
 use crate::shell::App;
 
@@ -21,6 +21,7 @@ const JOURNAL: &str = "settings:swarm:journal";
 const PAUSE: &str = "settings:swarm:pause:";
 const GO_ON: &str = "settings:swarm:go:";
 const STOP: &str = "settings:swarm:stop:";
+const DAY: &str = "settings:swarm:day:";
 
 /// What an action of a campaign asks of whatever runs it, given its id.
 type Does = fn(&dyn crews::Campaigns, &str) -> Result<(), String>;
@@ -115,14 +116,14 @@ impl Sheet<'_> {
 
     fn campaigns(&mut self) {
         let help = "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes \
-                    full of units. Its spending only warns past your line.";
+                    full of units. Its spending only warns past your line, unless you give it an amount a day to stop at.";
         let (kit, deck) = (self.kit, self.app.builder.deck_id.as_deref());
         let standing = self.app.held::<Campaigns>().map_or(&[][..], |campaigns| &campaigns.standing);
         let mut parts = Vec::new();
         let plain = ActionStyle::default();
         for one in standing {
             let (says, does) = if one.running { ("Pause", PAUSE) } else { ("Go on", GO_ON) };
-            let ways = [(says, does), ("Stop", STOP)]
+            let ways = [(says, does), ("Stop", STOP), ("A day\u{2019}s amount", DAY)]
                 .map(|(says, does)| kit.action(says, plain).pressing(Press::new(format!("{does}{}", one.id))));
             parts.push(kit.words(&one.line, false, false));
             if !one.review.is_empty() {
@@ -149,6 +150,12 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<Outcome> {
         }
         START => start::open(app),
         JOURNAL => journal::open(app),
+        name if name.starts_with(DAY) => {
+            let id = &name[DAY.len()..];
+            let standing = app.held::<Campaigns>()?.standing.iter().find(|one| one.id == id)?;
+            let (of, stop) = (standing.name.clone(), standing.stop);
+            amount::open(app, id, &of, stop);
+        }
         name => {
             let ways: [(&str, Does); 3] = [
                 (PAUSE, |swarm, id| swarm.pause(id)),
