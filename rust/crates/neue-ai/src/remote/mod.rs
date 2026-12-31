@@ -21,6 +21,15 @@ pub trait Files: Send + Sync {
     /// It is as it was: why.
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String>;
 
+    /// Several written as [`Self::write`] writes one, their waits for the disk side by side where it can.
+    ///
+    /// # Errors
+    ///
+    /// One was not written: why. Others may have been.
+    fn write_all(&self, files: &[(String, String)]) -> Result<(), String> {
+        files.iter().try_for_each(|(path, text)| self.write(path, Some(text)))
+    }
+
     /// `appendText(line)`: `line` put at the end of a file, made when it is not there.
     ///
     /// # Errors

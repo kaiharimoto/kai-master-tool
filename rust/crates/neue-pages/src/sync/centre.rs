@@ -41,6 +41,7 @@ use super::queue::{Checks, FULL_MS, Queue, Request};
 use super::stores::{self, HELD};
 use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
+use crate::ai::crews::{self, Engine};
 use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
@@ -171,6 +172,8 @@ struct Synced {
 struct Remote {
     to: Sender<Told>,
     waker: Waker,
+    /// Whoever keeps what this device knows of a conversation.
+    crews: Option<Arc<dyn Engine>>,
 }
 
 impl Remote {
@@ -204,6 +207,9 @@ impl Window for Remote {
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
         self.ask(|done| Told::Open(path.to_string(), text.to_string(), done))
+    }
+    fn arrive(&self, talks: &[String]) -> Result<(), SyncError> {
+        self.crews.as_ref().map_or(Ok(()), |crews| crews.arrived(talks)).map_err(SyncError::Said)
     }
     fn mark(&self) -> Result<String, SyncError> {
         self.ask(Told::Mark)
@@ -529,7 +535,7 @@ impl SyncCenter {
     }
 
     fn remote(&self, app: &App) -> Remote {
-        Remote { to: self.told.0.clone(), waker: app.waker.clone() }
+        Remote { to: self.told.0.clone(), waker: app.waker.clone(), crews: crews::engine(app) }
     }
 
     fn request(&mut self, app: &mut App, request: Request) {
