@@ -907,5 +907,8 @@ are counted by a thread's name, "lines judged", so a new name would count none a
 Asked by the lead, tried: without `21fad9e7e2` (reviewer B's fault) the short night of order 0 falls on both checks: 907 runs of the engine for
 3 lines where 18 are allowed, and 369 begun in one hour where 300 are. The second depends on how fast the computer is; the first does not.
 
+That line is in, and what is left for the join has a yes: `the-night-with-a-full-tray.patch` (`hunt/ai` `76cc685396`) on `dac002a1e4`. The
+night's files are then `b46cc7f579`'s and that one check, compared file by file; order 5, both nights green.
+
 Expected: nothing by name. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
