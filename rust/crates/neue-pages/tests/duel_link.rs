@@ -302,6 +302,8 @@ fn a_guest_is_sent_each_line_once_and_all_of_them_when_it_is_back() {
 fn a_seat_is_nobody_elses() {
     let (mut t, token) = seated(duel_wire::OFF);
     let id = t.duel().game.as_ref().expect("a duel").header.id.clone();
+    // Heard from since it sat down, so it had its token (`a_guest_whose_welcome_never_came_has_its_seat`).
+    say(&mut t, &Wire::Look(Look { open: false }));
     ends(&mut t);
     for other in [None, Some("another".to_string())] {
         arrives(&mut t);
@@ -469,6 +471,46 @@ fn a_setting_said_again_writes_nothing() {
     assert!(!kept.exists());
     say(&mut t, &set(duel_wire::ALWAYS));
     assert!(std::fs::read_to_string(&kept).expect("kept again").contains(duel_wire::ALWAYS));
+}
+
+/// The line went before the welcome came: the guest has no token to come back by, and has its seat all the same. Nobody else has, nor
+/// has it once it was heard from, or while its first link still stands.
+#[test]
+fn a_guest_whose_welcome_never_came_has_its_seat() {
+    let (mut t, token) = seated(duel_wire::OFF);
+    let duel = |t: &Table| (t.log(), t.duel().game.as_ref().expect("a duel").header.id.clone());
+    let was = duel(&t);
+    let came = hello(&t);
+    let comes = |t: &mut Table, hello: &Hello| {
+        arrives(t);
+        say(t, &Wire::Hello(hello.clone()));
+        words()
+    };
+    let full = rejected("A duel is in play at this table.");
+    let first = FAR.with_borrow_mut(|far| far.hears.take());
+    assert_eq!(comes(&mut t, &came), full, "its first link still stands");
+    first.expect("its link")(Err("gone".into()));
+    heard(&mut t);
+    for other in [
+        Hello { name: "Robin".into(), ..came.clone() },
+        Hello { main: came.main[1..].to_vec(), ..came.clone() },
+        Hello { deck_name: "Lantern Parade".into(), ..came.clone() },
+        Hello { side: Some(Vec::new()), ..came.clone() },
+        Hello { token: Some("made up".into()), ..came.clone() },
+    ] {
+        assert_eq!(comes(&mut t, &other), full);
+    }
+    // What it waits for may be another thing by now.
+    arrives(&mut t);
+    say(&mut t, &Wire::Hello(Hello { windows: duel_wire::ALWAYS.into(), ..came.clone() }));
+    let told = said();
+    assert_eq!((welcomed(&told).token, updates(&told).len()), (token, 1));
+    assert_eq!(updates(&told)[0].lines.len(), t.entries(), "the whole log");
+    assert_eq!(duel(&t), was, "the same duel");
+    // Heard from, it has its token.
+    say(&mut t, &Wire::Look(Look { open: false }));
+    ends(&mut t);
+    assert_eq!(comes(&mut t, &came), full);
 }
 
 /// What holds the table for the guest is the guest's own to say, when it sits down and after.
