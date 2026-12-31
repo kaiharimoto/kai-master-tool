@@ -12,13 +12,15 @@ use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_review::{self, MemoryChange};
 use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::{playbook, playbook_review};
-use neue_core::ai::report::book::{book_review, guide_book};
+use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::{book_review, chapter_past};
 use neue_core::ai::report::session_report::{self, SessionReport};
 use neue_core::ai::skills::skills;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_profile::DataRoot;
 
 use super::answer::Sheet;
 use super::cards::Names;
@@ -336,6 +338,29 @@ impl Drop for Waits {
     }
 }
 
+/// What a chapter was in between, kept no longer once a review has put the chapter back: a later run would bring it back unasked.
+/// Before the book, so that one that cannot be written leaves the review as it was.
+fn unkept(
+    root: &DataRoot,
+    path: &str,
+    was: Option<&str>,
+    (now, back): (Option<&str>, Option<&str>),
+) -> Result<(), String> {
+    let Some(deck) = path.strip_prefix("guides/").and_then(|name| name.strip_suffix(".book.json")) else {
+        return Ok(());
+    };
+    let earlier = chapter_past::path(deck);
+    let Some(past) = on_disk(root, &earlier)?.and_then(|text| chapter_past::read(Some(&text))) else { return Ok(()) };
+    let (was, now, back) = (guide_book::read(was), guide_book::read(now), guide_book::read(back));
+    let gone = GuideBook::new("");
+    let next =
+        chapter_past::taken_back(&past, was.as_ref(), (now.as_ref().unwrap_or(&gone), back.as_ref().unwrap_or(&gone)));
+    if next == past {
+        return Ok(());
+    }
+    to_disk(root, &earlier, &chapter_past::write(&next).map_err(|why| why.what)?)
+}
+
 fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
     let unread: HashSet<String> = before.unread.union(&after.unread).cloned().collect();
     let mut changes = memory_review::diff(&before.pairs(false, &unread), &after.pairs(false, &unread));
@@ -483,6 +508,9 @@ impl Review {
         } else {
             memory_review::revert(now.as_deref(), change)
         };
+        if text != now && is_book(path) {
+            unkept(&root, path, self.before.of(path), (now.as_deref(), text.as_deref()))?;
+        }
         if text != now || !is_book(path) {
             Self::put_back(app, path, text.as_deref())?;
         }

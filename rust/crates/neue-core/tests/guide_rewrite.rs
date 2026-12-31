@@ -185,7 +185,11 @@ fn a_refused_number_is_told_where_it_was_looked_for() {
 #[test]
 fn a_share_of_the_web_stands_behind_a_line_that_names_its_deck() {
     let facts = judged("", (&[], &[]), "facts").message;
-    assert!(facts.contains("in percent, for a line that names the deck: Paper Lanterns 22; Ash 9."), "{facts}");
+    assert!(
+        facts
+            .contains("in percent, for a line that names the deck and says it is its share: Paper Lanterns 22; Ash 9."),
+        "{facts}"
+    );
     let kept = judged(
         "Paper lanterns are 22% of the field, so the second answer stays in for them.",
         (&[], &[]),
@@ -195,6 +199,7 @@ fn a_share_of_the_web_stands_behind_a_line_that_names_its_deck() {
     for line in [
         "You open the bell in 22% of hands, and lead with whatever else the hand has then.",
         "Hold it for the crashing wave, which comes in 9% of hands and ends the turn there.",
+        "You win 22% of the games against Paper Lanterns, so the second answer stays in.",
     ] {
         // Read back with the facts among the answers, as a conversation has them.
         let wrote = judged(line, (&[&facts], &[]), "write_chapter");
@@ -211,11 +216,12 @@ fn a_share_of_the_web_stands_behind_a_line_that_names_its_deck() {
 mod past_tests {
     use super::{as_read, begun, block, chapter, context, only, words};
     use neue_core::ai::report::book::book_writer::Written;
-    use neue_core::ai::report::book::chapter_past::{self, ChapterPast, MOST};
-    use neue_core::ai::report::book::guide_book::GuideBook;
+    use neue_core::ai::report::book::chapter_past::{self, ChapterPast};
+    use neue_core::ai::report::book::guide_book::{self, GuideBook};
     use neue_core::ai::report::book::guide_pages;
     use neue_core::ai::report::book::reader_guide_tool::{self, Proofs};
     use neue_core::json::{self, Element};
+    use neue_core::kotlinx;
 
     const HOUR: i64 = 3_600_000;
 
@@ -299,12 +305,64 @@ mod past_tests {
         past = change(&past, "write_chapter", 31, 5);
         let newest = chapter_past::versions(&past, &id)[0];
         assert!(newest.text.blocks().next().is_some_and(|b| format!("{b:?}").contains(&words(30))));
-        for n in 0..MOST {
+        for n in 0..5 {
             past = change(&past, "write_chapter", 40 + n, 9 * HOUR + i64::try_from(n).expect("small"));
         }
-        assert_eq!(chapter_past::versions(&past, &id).len(), MOST);
+        assert_eq!(chapter_past::versions(&past, &id).len(), 5);
         let same = chapter_past::remember(&past, (&book, &book), "write_chapter", 99 * HOUR);
         assert_eq!(same, past, "what is as it was is no version");
+    }
+
+    /// What the person wrote between two small mends is a version of its own: the next mend would take it with nothing kept of it.
+    #[test]
+    fn what_somebody_else_wrote_in_between_is_kept_though_the_mends_are_small() {
+        let book = begun(2);
+        let id = only(&book).id.clone();
+        let one = mended(&book, &words(20));
+        let past = chapter_past::remember(&ChapterPast::default(), (&book, &one), "replace_block", HOUR);
+        let theirs = mended(&one, "What the person wrote by hand, and would not have back.");
+        let two = mended(&theirs, &words(21));
+        let kept = chapter_past::remember(&past, (&theirs, &two), "replace_block", HOUR + 60_000);
+        let versions = chapter_past::versions(&kept, &id);
+        assert_eq!((versions.len(), &versions[0].text), (2, only(&theirs)));
+        let three = mended(&two, &words(22));
+        let kept = chapter_past::remember(&kept, (&two, &three), "replace_block", HOUR + 120_000);
+        assert_eq!(chapter_past::versions(&kept, &id).len(), 2, "Ai's own is one with the last");
+    }
+
+    /// Reviewer A's: what a review took back came back by a later run, which had read nothing and waited for nobody.
+    #[test]
+    fn what_a_review_took_back_is_no_version_any_more() {
+        let dated = |book: GuideBook, at: i64| GuideBook { updated_at: at, ..book };
+        let older = dated(begun(2), HOUR);
+        let id = only(&older).id.clone();
+        let was = dated(mended(&older, &words(20)), 2 * HOUR);
+        let bad = dated(mended(&was, "Words from a page nobody vouches for."), 5 * HOUR);
+        let last = dated(mended(&bad, &words(21)), 6 * HOUR);
+        let past = chapter_past::remember(&ChapterPast::default(), (&older, &was), "write_chapter", 2 * HOUR);
+        let past = chapter_past::remember(&past, (&was, &bad), "write_chapter", 5 * HOUR);
+        let past = chapter_past::remember(&past, (&bad, &last), "write_chapter", 6 * HOUR);
+        let texts = |past: &ChapterPast| -> Vec<_> {
+            chapter_past::versions(past, &id).into_iter().map(|w| w.text.clone()).collect()
+        };
+        let all = [only(&bad), only(&was), only(&older)].map(Clone::clone);
+        assert_eq!(texts(&past), all);
+        // A lesson's review, all of it undone: what stood before it, and before that, stays.
+        let back = chapter_past::taken_back(&past, Some(&was), (&last, &was));
+        assert_eq!(texts(&back), all[1..]);
+        // Nothing of the chapter put back: nothing goes.
+        assert_eq!(chapter_past::taken_back(&past, Some(&was), (&last, &last)), past);
+        // A chapter the run began leaves nothing.
+        let gone = GuideBook { chapters: Vec::new(), ..last.clone() };
+        assert!(texts(&chapter_past::taken_back(&past, None, (&last, &gone))).is_empty());
+        // One write of a swarm's, by what it wrote.
+        let wrote = kotlinx::encode(only(&bad), &guide_book::JSON).expect("its text");
+        assert_eq!(texts(&chapter_past::undone(&past, &[(&id, &wrote)])), all[1..]);
+        assert_eq!(chapter_past::undone(&past, &[("another", &wrote)]), past);
+        // The clock behind the book: a version is later than the book it was in all the same.
+        let early = chapter_past::remember(&ChapterPast::default(), (&was, &bad), "write_chapter", 5);
+        let early = chapter_past::remember(&early, (&dated(bad.clone(), 6), &last), "write_chapter", 7);
+        assert_eq!(texts(&chapter_past::taken_back(&early, Some(&was), (&last, &was))), all[1..2]);
     }
 
     #[test]

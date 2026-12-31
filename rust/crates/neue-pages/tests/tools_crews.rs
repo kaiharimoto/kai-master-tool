@@ -375,6 +375,12 @@ fn what_was_read_is_written_down() {
     u.call("playbook_search", "{}", by(agent(role("scout"), "conv")));
     let told = u.told();
     assert!(told[0].starts_with("conv/t1 read Outside(\"web_search") && told[1] == read("t1", "deck-open"), "{told:?}");
+    // Who wrote what a chapter was, and what they had read, nobody knows: putting it back waits for the person's Keep.
+    let said = u.panel("reader_guide", r#"{"action":"restore_chapter","id":"x","version":1}"#);
+    let told = u.told();
+    let of = told.iter().position(|t| t.starts_with("conv/root read Outside(\"an earlier version of a chapter"));
+    let wrote = told.iter().position(|t| t.starts_with("the root of conv wrote with reader_guide"));
+    assert!(of.is_some() && of < wrote, "{}: {told:?}", said.content);
     u.call("web_search", r#"{"query":"x"}"#, || claude(false));
     u.call("web_search", r#"{"query":"x"}"#, || claude(true));
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");

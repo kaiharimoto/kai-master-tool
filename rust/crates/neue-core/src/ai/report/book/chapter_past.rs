@@ -2,7 +2,8 @@
 //! ended with the review of the run that made it. A few versions of each chapter, `chapters/<deck>.json`, beside the book and never in
 //! it: the older app reads the book whole. Not Kotlin's.
 //!
-//! What the person writes by hand is not kept here: the reader has their own undo. What they wrote before Ai wrote over it is.
+//! What the person writes by hand is not kept here: the reader has their own undo. What they wrote before Ai wrote over it is. And
+//! what a review took back is kept no longer ([`taken_back`], [`undone`]): it would come back unasked, by a run that knows nothing of it.
 
 use std::collections::BTreeMap;
 
@@ -15,9 +16,9 @@ use crate::kotlinx_class;
 /// The shape's version. One written by a later app is read by nobody here, and never written over.
 const VERSION: i32 = 1;
 /// The folder under `<data>/ai/`.
-pub const FOLDER: &str = "chapters";
+pub(crate) const FOLDER: &str = "chapters";
 /// So many versions of a chapter are kept.
-pub const MOST: usize = 5;
+pub(crate) const MOST: usize = 5;
 /// Small mends within so long of the last version kept are one with it: ten of them would push out what is worth keeping.
 const TOGETHER: i64 = 60 * 60 * 1_000;
 
@@ -39,19 +40,21 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
-    /// A deck's chapters as they were, each by a name of its own, so that two devices' lists join.
+    /// A deck's chapters as they were. Of two devices' lists the newer stands, whole: joined, what one of them took back would come back.
     #[derive(Debug, Clone, PartialEq)]
     pub struct ChapterPast {
         /// [`VERSION`].
         "version" => pub version: i32 = VERSION,
         /// By `<chapter>@<when>`.
         "kept" => pub kept: BTreeMap<String, Was> = BTreeMap::new(),
+        /// The stamp of each chapter as Ai last left it: what reads otherwise since was written by somebody else.
+        "left" => pub left: BTreeMap<String, String> = BTreeMap::new(),
     }
 }
 
 impl Default for ChapterPast {
     fn default() -> Self {
-        Self { version: VERSION, kept: BTreeMap::new() }
+        Self { version: VERSION, kept: BTreeMap::new(), left: BTreeMap::new() }
     }
 }
 
@@ -86,7 +89,7 @@ pub fn versions<'a>(past: &'a ChapterPast, id: &str) -> Vec<&'a Was> {
 }
 
 /// `past` with every written chapter of `before` that `after` has otherwise or not at all. A rewrite, a removal and a chapter put back are
-/// each a version; smaller edits are one with the last version of the same hour.
+/// each a version; smaller edits are one with the last version of the same hour, unless somebody else wrote in between.
 #[must_use]
 pub fn remember(past: &ChapterPast, (before, after): (&GuideBook, &GuideBook), by: &str, now: i64) -> ChapterPast {
     let mut next = past.clone();
@@ -98,22 +101,60 @@ pub fn remember(past: &ChapterPast, (before, after): (&GuideBook, &GuideBook), b
             continue;
         }
         let last = versions(&next, &was.id).first().map(|w| w.at);
-        if !whole && last.is_some_and(|at| now.saturating_sub(at) < TOGETHER) {
+        let own = past.left.get(&was.id).is_some_and(|left| print(was).as_ref() == Some(left));
+        if !whole && own && last.is_some_and(|at| now.saturating_sub(at) < TOGETHER) {
             continue;
         }
-        // Later than the last, though the computer's clock was set back.
-        let at = last.map_or(now, |last| now.max(last.saturating_add(1)));
+        // Later than the last and than the book it was in, though the computer's clock was set back.
+        let at = now.max(before.updated_at.saturating_add(1)).max(last.map_or(i64::MIN, |last| last.saturating_add(1)));
         let one = Was { chapter: was.id.clone(), at, by: by.to_string(), text: was.clone() };
         next.kept.insert(format!("{}@{at}", was.id), one);
         let old: Vec<i64> = versions(&next, &was.id).iter().skip(MOST).map(|w| w.at).collect();
         next.kept.retain(|_, w| w.chapter != was.id || !old.contains(&w.at));
     }
+    for is in &after.chapters {
+        let was = before.chapters.iter().find(|c| c.id == is.id).and_then(print);
+        if let Some(stamp) = print(is).filter(|stamp| Some(stamp) != was.as_ref()) {
+            next.left.insert(is.id.clone(), stamp);
+        }
+    }
+    // Asked only beside a version: without one the next change keeps what was there whoever wrote it.
+    let ChapterPast { kept, left, .. } = &mut next;
+    left.retain(|id, _| kept.values().any(|w| w.chapter == *id));
+    next
+}
+
+/// `past` once a review put chapters of `now` back to what `back` has: without what they were in between, since the book was as it
+/// `was` before the run under review. What stood before that run stays.
+#[must_use]
+pub fn taken_back(past: &ChapterPast, was: Option<&GuideBook>, (now, back): (&GuideBook, &GuideBook)) -> ChapterPast {
+    let print =
+        |book: &GuideBook, id: &str| book.chapters.iter().find(|c| c.id == id).and_then(|c| guide_pages::stamp(c).ok());
+    let since = was.map_or(i64::MIN, |was| was.updated_at);
+    let mut next = past.clone();
+    next.kept.retain(|_, w| {
+        let id = w.chapter.as_str();
+        let stood =
+            || was.and_then(|was| print(was, id)).is_some_and(|stood| guide_pages::stamp(&w.text).ok() == Some(stood));
+        print(now, id) == print(back, id) || w.at <= since || stood()
+    });
+    next
+}
+
+/// `past` once one write of a swarm's was taken back: without what it had written, by the chapter's id and its whole text.
+#[must_use]
+pub fn undone(past: &ChapterPast, wrote: &[(&str, &str)]) -> ChapterPast {
+    let mut next = past.clone();
+    next.kept.retain(|_, w| {
+        let mut of = wrote.iter().filter(|(id, _)| *id == w.chapter);
+        !of.any(|(_, text)| guide_book::text_of(&w.text).is_ok_and(|own| own == *text))
+    });
     next
 }
 
 /// `book` with the chapter `was` in the place of the one there now, or, where it was taken out, behind the others.
 #[must_use]
-pub fn put_back(book: &GuideBook, was: &Was, now: i64) -> GuideBook {
+pub(crate) fn put_back(book: &GuideBook, was: &Was, now: i64) -> GuideBook {
     let mut next = book.clone();
     if let Some(place) = next.chapters.iter_mut().find(|c| c.id == was.chapter) {
         *place = was.text.clone();
