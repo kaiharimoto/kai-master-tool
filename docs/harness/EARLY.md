@@ -208,6 +208,8 @@ hunt/platform: B1586 at `49badce110`, with the sync's merge; tests alone `7e2752
 
 **22:20 UTC.** `as_left` is the test's own fault and older than any branch here (it falls on `3903b9609f` too): Chessy's pictures arrive once, seven to eight seconds after the window opens in an unoptimised build, and that asks for one frame. Mended in r72a-decks' `9b849f73ae`, the test alone: the lead's yes; r710a-sync takes it with its next round.
 
+**22:25 UTC.** critic A: yes to usability's `7f5b406c8d` with `98cb1b4486`, and `12549395c0`; so all of usability/practice is read but reviewer C's three. Yes to r62-book's `ba06b58abb`, `26e18531ee`, `fc7f08736f`, `45d544d279` with `4910d91226` and the kept answers `0ab84eaba5`: only https links go out, no words of a guide can make one, and a guide with none of the three comes out as before but for one line of style. They still wait for that branch's two red tests, and for kai to see them.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
