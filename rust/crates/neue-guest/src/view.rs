@@ -37,6 +37,14 @@ const LONGEST: i64 = 600;
 /// What a chosen file is given as (`FILE`, page.js): no passcode is less than one.
 const FILE: i32 = -1;
 
+/// What a screen reader was told last, by which numbers, and whether the page has changed since.
+#[derive(Default)]
+struct Heard {
+    words: String,
+    numbers: heard::Numbers,
+    old: bool,
+}
+
 /// The page in its window.
 pub struct View {
     app: App,
@@ -68,10 +76,8 @@ pub struct View {
     tapped: bool,
     /// Whether that was the passcode.
     hides: bool,
-    /// Whether the page changed since a screen reader was told of it, and what it was told.
-    untold: bool,
-    heard: String,
-    numbers: heard::Numbers,
+    /// What a screen reader was told.
+    heard: Heard,
     now: i64,
 }
 
@@ -127,9 +133,7 @@ impl View {
             chosen: String::new(),
             tapped: false,
             hides: false,
-            untold: false,
-            heard: String::new(),
-            numbers: heard::Numbers::default(),
+            heard: Heard::default(),
             now: 0,
         };
         view.sized(message);
@@ -156,7 +160,7 @@ impl View {
     }
 
     fn changed(&mut self) {
-        (self.laid, self.stale, self.untold) = (None, true, true);
+        (self.laid, self.stale, self.heard.old) = (None, true, true);
     }
 
     /// Something the script says: `is` says what.
@@ -178,7 +182,7 @@ impl View {
             }
             "listens" => {
                 self.app.listened = is(v, "on");
-                self.heard.clear();
+                self.heard = Heard::default();
                 self.changed();
             }
             "asked" => self.asked(v),
@@ -260,7 +264,8 @@ impl View {
 
     /// Something a screen reader asked of the page: done as the hand it stands for would do it.
     fn asked(&mut self, v: &Value) {
-        let Some((does, ask)) = heard::asked(&self.said(), &self.numbers, whole(v, "id") as u32, word(v, "ask")) else {
+        let Some((does, ask)) = heard::asked(&self.said(), &self.heard.numbers, whole(v, "id") as u32, word(v, "ask"))
+        else {
             return;
         };
         self.does(Input::Asked(&does, ask));
@@ -271,7 +276,7 @@ impl View {
 
     /// What a screen reader is told, where the page is not what it was told last.
     fn tells(&mut self) {
-        if !self.app.listened || !std::mem::take(&mut self.untold) {
+        if !self.app.listened || !std::mem::take(&mut self.heard.old) {
             return;
         }
         let mut page = self.said();
@@ -291,10 +296,10 @@ impl View {
             let (text, chosen) = written.map(|(text, caret)| (text, (caret.from, caret.at))).unwrap_or_default();
             heard::Written { id, text, chosen, hides }
         });
-        let told = heard::page(&page, (on, among), written.as_ref(), self.density, &mut self.numbers);
+        let told = heard::page(&page, (on, among), written.as_ref(), self.density, &mut self.heard.numbers);
         let words = told.to_string();
-        if words != self.heard {
-            self.heard = words;
+        if words != self.heard.words {
+            self.heard.words = words;
             self.wants.push(told);
         }
     }

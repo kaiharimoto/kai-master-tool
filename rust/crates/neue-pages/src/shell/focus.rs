@@ -214,7 +214,8 @@ impl Shell {
         // A field the keys were walked to and that has let them go has them no more.
         let left = |name: &String| self.field(app).is_none() && stops(placed).iter().any(|p| p.text && p.name == *name);
         let opened = app.overlaid() && self.focus.came(placed);
-        let of_the_page = || self.shown().stands(app).filter(|_| !app.overlaid());
+        // A field that has the keys is written in, wherever the arrows had come to: the command box over the table.
+        let of_the_page = || self.shown().stands(app).filter(|_| !app.overlaid() && self.field(app).is_none());
         if let Some(own) = of_the_page().filter(|_| self.focus.aside(placed)) {
             return Some(own);
         }

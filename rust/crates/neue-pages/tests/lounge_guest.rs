@@ -2745,3 +2745,111 @@ fn a_duel_that_begins_takes_the_keys_from_the_rooms_line() {
     b.click("guest:screen:0");
     assert_eq!(b.hands.shell.field(&b.hands.app), Some("Good lu"));
 }
+
+/// What a reader is told the keys are on, by its name.
+fn on(b: &Browser) -> Option<String> {
+    let page = b.hands.page.said();
+    let on = b.hands.shell.reads_on(&b.hands.app, &b.hands.page).or_else(|| b.hands.page.caret_name());
+    page.focused(on.as_deref()).and_then(|id| page.find(id)).map(|said| said.name.clone())
+}
+
+/// Whoever plays by ear at a friend's table goes to a card by the arrows and from there into the command box, and hears where they are;
+/// they came to their seat by Tab, past the page's own buttons.
+#[test]
+fn the_table_is_walked_and_written_to_by_ear() {
+    let (mut t, _door, mut b, ash) = seated(DESK, 1);
+    b.hands.app.listened = true;
+    for _ in 0..40 {
+        if on(&b).as_deref() == Some("Use") {
+            break;
+        }
+        key(&mut b, "tab");
+    }
+    assert_eq!(on(&b).as_deref(), Some("Use"));
+    key(&mut b, "enter");
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    roll(&mut t, &mut b, &ash);
+    key(&mut b, "down");
+    let card = on(&b).expect("a card");
+    assert!(card.ends_with(", in hand, 1 of 5"), "{card}");
+    key(&mut b, "slash");
+    assert_eq!(on(&b).as_deref(), Some("Type a move, or ask"));
+    key(&mut b, "escape");
+    assert_eq!(on(&b), Some(card));
+}
+
+/// What a reader is told of the page, every word of it.
+fn told(b: &Browser) -> Vec<String> {
+    let page = b.hands.page.said();
+    let words = |said: &neue_kit::reader::Said| {
+        [Some(said.name.clone()), said.more.clone(), said.value.clone(), said.also.clone()].into_iter().flatten()
+    };
+    page.all().into_iter().flat_map(words).chain(b.hands.app.aloud.said().into_iter().map(|said| said.name)).collect()
+}
+
+/// A reader hears what the seat may see and no more: the names of the other hand, of a card they have Set and of their deck are in
+/// nothing it is told, and neither player's in what a watcher is told in a room whose hands stay the players' own.
+#[test]
+fn no_card_is_named_to_a_reader_that_the_seat_may_not_see() {
+    let (mut t, door, mut b, ash) = seated(DESK, 1);
+    // No card of the one deck is in the other, so that a name says whose it is.
+    let all = monsters(&b);
+    let (own, theirs) = all.split_at(all.len() / 2);
+    let forty = |ids: &[i32]| ids.iter().copied().cycle().take(40).collect::<Vec<_>>();
+    ash.deck(&forty(theirs));
+    let lines: Vec<String> = forty(own).iter().map(i32::to_string).collect();
+    b.told(Answer::File("Own.ydk".into(), format!("#main\n{}\n#extra\n!side\n", lines.join("\n"))));
+    b.runs(&mut t);
+    let mut kept = ash.told().0.into_iter().filter_map(|w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    ash.says(&LoungeWire::Ready(Ready { deck: kept.next_back().unwrap() }));
+    let room = b.client().lounge.rooms[0].id.clone();
+    let set = RoomSet { room, ai: None, public_only: Some(true), best_of: None, legal_only: None, ai_strength: None };
+    // The host's alone to set.
+    t.window.hands.app.with(|host: &mut Client, _| host.ask(LoungeWire::RoomSet(set)));
+    b.runs(&mut t);
+    assert!(b.client().lounge.rooms[0].public_only);
+    let mine = b.client().decks.iter().position(|deck| deck.name == "Own").unwrap();
+    b.click(&format!("lounge:ready:{mine}"));
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    for page in [&mut b, &mut w] {
+        page.hands.app.listened = true;
+        page.runs(&mut t);
+    }
+    assert_eq!((b.screen(), w.screen()), (Screen::Table, Screen::Table));
+    roll(&mut t, &mut b, &ash);
+    let pool: HashMap<i32, String> =
+        b.hands.app.builder.cards.cards().iter().map(|card| (card.id.0, card.name.clone())).collect();
+    let named = |ids: &[i32]| ids.iter().map(|id| pool[id].clone()).collect::<Vec<_>>();
+    let (own, theirs) = (named(own), named(theirs));
+    let hears = |page: &Browser, names: &[String]| {
+        let told = told(page);
+        names.iter().filter(|name| told.iter().any(|words| words.contains(*name))).cloned().collect::<Vec<_>>()
+    };
+    let nobody = |page: &Browser, names: &[String]| assert_eq!(hears(page, names), Vec::<String>::new());
+    // Everything there is to stand on is stood on, so that the card read beside the table is each of them in turn.
+    let mut walks = |t: &mut Table| {
+        for page in [&mut b, &mut w] {
+            page.runs(t);
+            for way in ["up", "up", "up", "right", "right", "down", "down", "left", "down", "down", "right", "down"] {
+                key(page, way);
+                nobody(page, &theirs);
+            }
+        }
+        nobody(&w, &own);
+        assert!(!hears(&b, &own).is_empty(), "one's own hand is heard");
+    };
+    walks(&mut t);
+    let uid = ash.update().view.seats[0].hand[0].reference;
+    let to = Place::zone(0, ZoneKind::Monster, 2);
+    let down = Some(CardPosition::FaceDownDef);
+    intent(&ash, DuelAction::Move(Move { uid, to, pos: down, how: None, over: false }));
+    walks(&mut t);
+    for page in [&b, &w] {
+        let set = |words: &String| {
+            ["A hidden card, face-down, ", "a card never shown, Set, "].iter().any(|one| words.starts_with(one))
+        };
+        assert!(told(page).iter().any(set), "{:?}", told(page));
+    }
+}
