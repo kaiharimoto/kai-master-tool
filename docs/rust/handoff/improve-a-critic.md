@@ -946,5 +946,8 @@ device the devices can end holding different decks. The probes are in `critic-a-
 - Yes, 18:55 UTC: reviewer C's `4426cd8d29` (B1554), for the week. hunt/ai's `e1b0a10f97` with `f312e157f4`. r68a's `459e529fa9`, `a09b33f4ea`,
   `2a5262fc91`, `84cf62241e`; what B1469 does not know yet ("When you Special Summon", "a Special Summoned monster") is told to r68a.
 
+- Yes, 19:30 UTC: the lead's `01e3ec9af3`. Found beside it: rest_law and settings_places cut a file at its first `#[cfg(test)] mod tests;`, and so never
+  read what ships below it (some 2,200 lines in three files). Nothing wrong lies there now. Told to the lead; the mend waits for a number.
+
 Expected: usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
 B477 is right as built and waits for kai's own yes.
