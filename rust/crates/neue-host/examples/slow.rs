@@ -268,7 +268,10 @@ fn phone(root: &DataRoot, was: Slow) -> Phone {
         (PageId::Builder, "builder"),
         (PageId::Decks, "decks"),
     ] {
-        assert!(slow.host.lay_out().expect("a page").placed.press_at(&format!("shell:go:{name}")).is_some(), "no {name}");
+        assert!(
+            slow.host.lay_out().expect("a page").placed.press_at(&format!("shell:go:{name}")).is_some(),
+            "no {name}"
+        );
         page = page.max(tapped(&mut slow, Duration::ZERO, |placed| placed.press_at(&format!("shell:go:{name}"))));
         assert_eq!(slow.host.shell.on(), to);
     }

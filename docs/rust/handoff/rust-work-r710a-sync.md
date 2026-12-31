@@ -59,11 +59,18 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 47 | The first start's quicker copy (release-prep/installs), with the four tests a pick had lost | cbe68c121d |
 | 48 | The list of stores held by tests, `tests-lost.py`, reviewer A's two of the sync, the scripts' tool (B1574), and `STORES.md` written from the app | 48798fbea6 |
 | 49 | **B477**, whole, and its kept answers | e6434f7d33, 817265707a |
+| 50 | Of what had its yes by 18:48: the remote at its edges, one count for the tray and the report, B1547, B1534, B1537, logs cut off, swarms the app closed on, a night's own words, the phone's count, the keys alone, large letters, what a swarm wrote | 63d5b222bf to 63e7b701e1 |
+| 51 | r67c's week of nights by a turned clock, and a night that makes way (`4fd70dcfbc`) | 8b126a0540 to 0208f3a466 |
+| 52 | **usability's words, which kai sees first**, each a commit by itself so that it can come out again | a49d88b551 0dc1c6028a f78c40ce4d 84fa3ef6c5 7ae516598b |
+| 53 | B1469, LATER 78, B1236's first half, B1576, a device's name of forty letters at most | e3d93d7080 to 77cc21395b |
+| 54 | The lead's line at `c0780e5e75`, the base of 1.90.3 | 7673395822 |
+| 55 | B1550's tests, a rule read again, the kept games and the random inputs whatever fell before, reviewer A's four of B477, the phone's walk, what the laws found | the commits after it |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and notes alone.
 
 **Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
-**Waits for its reader**: hunt/ai's `ad285024f6`. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
+**Waits for its reader**: hunt/ai's `ad285024f6`; r62-book's two files moved (`2af02d9f1b`, `e7fe18c241`, `ecd8124a75`), with reviewer C; r64b's `3011bc4a74`, built on its `c8aae4f9b0`; usability's
+redesigns, a round of their own by reviewer A. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
 Of the referee's steps, 5 (Kotlin's players go, in `.github/` too; the lead's) and 6 (the ladder's book) wait until kai's week has ended well.
 
 **kai said yes to all 27 questions** (31 December, 15:58 UTC; `docs/harness/NEXT.md`), so nothing comes out of this tree and the patches that would have taken six pieces out are
@@ -136,7 +143,7 @@ gone.
 
 ## Still to do, in this order
 
-1. The line once more, when the lead says: with it `apart::stops_all` goes into `follows_the_switches`, as r67b-apps has it at `879cd0c66b`, and a test that a conversation apart ends as Ai is turned off.
+1. The line once more, at the hash the lead sends, with r67b-apps' `57dcf9a7c8` for B1587; then the laws whole, `tests-lost.py`, Android's lint, and the kept answers alone.
 2. `tools/rewrite/true-words.sh`, tried.
 3. usability's commits, once critic A and kai have seen the words.
 4. Of usability's look at the pictures: on a phone lying down the setup's first step has the lines about the network first, so Light and Dark stand under the fold.

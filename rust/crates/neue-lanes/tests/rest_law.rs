@@ -208,8 +208,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     (
         "neue-pages/src/ai/nights.rs",
-        1,
-        "for another program to be done with the computer, a look each five seconds, while a deck's night is under way",
+        2,
+        "for the person to be done at the app, four looks a second, and for another program to be done with the computer, one \
+         each five seconds, while a deck's night is under way and until it is stopped",
     ),
     (
         "neue-pages/src/art_library.rs",

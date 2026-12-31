@@ -3480,6 +3480,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "MAX_LENGTH", "eval refuses an expression past it, which ai-calc's 501 units ask"),
     ("ai/calc/calc.rs", "MAX_DEPTH", "every level of nesting is held to it, which ai-calc's 32 parentheses ask"),
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
+    ("ai/calc/calc.rs", "works", "numbers::answer asks it of what stands before a sum's =, which ai-evidence asks"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
     (
@@ -3505,6 +3506,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/context_windows.rs", "place_in", "`recall` and `memory_query::search` cut by it, which ai-memory asks"),
     ("ai/evidence/evidence.rs", "worked_out", "`sources` reads prep_state through it, which ai-evidence asks"),
     ("ai/evidence/evidence.rs", "values_of", "judge reads each source's numbers through it, which ai-evidence asks"),
+    ("ai/evidence/numbers.rs", "answer", "judge reads a tool's answer through it, which ai-evidence asks"),
     (
         "ai/memory/ai_memory.rs",
         "UNBOUNDED",
