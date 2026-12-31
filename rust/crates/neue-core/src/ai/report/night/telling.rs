@@ -322,7 +322,9 @@ fn noun(what: &str) -> (&'static str, &'static str) {
     }
 }
 
-fn some(n: usize, what: &str) -> String {
+/// So many of a thing, as the page says it.
+#[must_use]
+pub fn some(n: usize, what: &str) -> String {
     let (one, many) = noun(what);
     format!("{n} {}", if n == 1 { one } else { many })
 }
