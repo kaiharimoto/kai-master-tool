@@ -351,6 +351,11 @@
       heard.begins();
     },
   };
+  // While it loads, what has the page read is there already: the first Tab comes to it, and F2 is it.
+  addEventListener('keydown', e => {
+    if (guest || heard.tabs(e) || e.key !== 'F2' || e.repeat) return;
+    e.preventDefault(); heard.turns();
+  });
   const script = document.createElement('script');
   script.src = 'guest.js';
   script.onerror = fails;

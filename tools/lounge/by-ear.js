@@ -42,6 +42,29 @@ const code = ids => {
   const writes = async (name, words) => { await press('textbox', name); await page.keyboard.type(words); await wait(400); };
   const on = () => page.evaluate(() => { const e = document.activeElement; return `${e.getAttribute('role') || e.tagName.toLowerCase()} ${e.getAttribute('aria-label') || e.textContent}`; });
 
+  const ready = () => page.evaluate(() => document.getElementById('ready').textContent);
+  if (shape === 'desk') {
+    // Whoever comes while it loads can turn it on then, and hears that it is there; and a key pressed before it could answer takes nobody's
+    // first Tab (B1623).
+    const slow = async route => { await wait(2500); await route.continue(); };
+    const has = id => page.evaluate(id => document.activeElement.id === id, id);
+    await page.route('**/guest.wasm', slow);
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.keyboard.press('Tab');
+    holds(await has('hears') && await ready() === '', 'while it loads the first Tab comes to the button');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
+    await wait(1000);
+    holds(await finds('textbox', /passcode/i).count() === 1 && await ready() === '', 'and pressed then, the page is read once it is there');
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    for (const key of ['Enter', 'a', 'Tab']) await page.keyboard.press(key);
+    await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
+    holds(/^The Lounge is ready\. Press F2/.test(await ready()), `that it is there is said: ${await ready()}`);
+    await page.keyboard.press('Tab');
+    holds(await has('hears'), 'and the first Tab from then on comes to the button');
+    await page.unroute('**/guest.wasm', slow);
+  }
   await page.goto(url);
   await page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 60000 });
   await wait(1500);

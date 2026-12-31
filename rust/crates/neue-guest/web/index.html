@@ -22,6 +22,8 @@
   #heard * { position: fixed; margin: 0; border: 0; padding: 0; overflow: hidden; caret-color: transparent; font-size: 16px; resize: none; }
   #heard ::selection { background: transparent; }
   #notes { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Said to a screen reader as the page is there, and seen by nobody. */
+  #ready { position: fixed; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #loading { font: 13px/1.4 system-ui, sans-serif; position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; }
   #loading[hidden] { display: none; }
 </style>
@@ -31,6 +33,7 @@
 <canvas id="page" tabindex="0" role="application" aria-label="The Lounge"></canvas>
 <input id="typed" autocomplete="off" autocapitalize="off" spellcheck="false" tabindex="-1" aria-label="What you type">
 <div id="loading" role="status">The Lounge</div>
+<div id="ready" role="status"></div>
 <noscript><style>#loading { display: none; } p { padding: 24px; }</style><p>The Lounge needs JavaScript, which is turned off in this browser.</p></noscript>
 <script>
   // In words the oldest browser reads, before anything it may not: what cannot run the page is told so and shown no empty one.
