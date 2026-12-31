@@ -162,8 +162,8 @@ fn refusal(why: &str) -> Fault {
 }
 
 /// Where a page sends on to: its `Location` against the page's own address, as RFC 3986 has it. The query is the new
-/// address's own or there is none: what was asked of one place is never sent to the next. Kotlin's `takeFrom` keeps the last
-/// one's (`neue_core::ai::web::redirect`), which the lead decided is not followed here.
+/// address's own or there is none: what was asked of one place is never sent to the next. So has Kotlin's `UrlGuard.resolved`, which
+/// leaves the fragment and odd letters as they came, where this drops the one and escapes the other.
 #[must_use]
 pub fn sent_on(from: &str, location: &str) -> String {
     let location = kotlin::trim(location);
