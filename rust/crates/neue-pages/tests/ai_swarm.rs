@@ -123,57 +123,60 @@ fn each_press_of_its_settings_is_asked_of_whatever_runs_it() {
 
 #[test]
 fn a_campaign_says_what_its_log_says() {
-    let (mut w, _) = window();
-    let acts = over(&mut w);
-    let now = library::now();
-    let deck = w.hands.app.builder.deck_id.clone().expect("saved");
-    let spent = format!(r#"{{"n":2,"at":{now},"kind":"spent","unit":"u1","dollars":12.5}}"#);
-    let long_ago = r#"{"n":1,"at":1000,"kind":"spent","unit":"u0","dollars":99.0}"#;
-    campaign(&w, "a", "elsewhere", "Lantern", &[long_ago, &spent, "half a li"]);
-    campaign(
-        &w,
-        "b",
-        "elsewhere",
-        "Paused one",
-        &[&format!(r#"{{"n":1,"at":{now},"kind":"paused","why":"HTTP 404"}}"#)],
-    );
-    campaign(&w, "c", "elsewhere", "Over", &[&format!(r#"{{"n":1,"at":{now},"kind":"stopped"}}"#)]);
-    // Twenty drafts held for the person in each: only the one that runs waits for their review.
-    for (id, n) in ["a", "b"].into_iter().flat_map(|id| (1..=20).map(move |n| (id, n))) {
-        let of = format!(r#"{{"id":"d{n}","campaign":"{id}","resource":"playbook:elsewhere","state":"held"}}"#);
-        write(&w, &format!("ai/{}", swarm_paths::draft(id, &format!("d{n}"))), &of);
-    }
-    set(&mut w, |ai| ai.heavy_swarm = true);
-    memory(&mut w);
-    until(&mut w, |w| w.mentions("Lantern:"));
-    let review = "Waiting for you: 20 drafts to review";
-    assert_eq!(w.said().iter().filter(|words| *words == review).count(), 1, "{:?}", w.said());
-    assert!(
-        w.says("Lantern: running \u{b7} 0 running \u{b7} 0 ended \u{b7} Today: $12.5, over your $10 line"),
-        "{:?}",
-        w.said()
-    );
-    assert!(w.mentions("Paused one: paused") && !w.mentions("Over:"));
-    assert!(w.has("settings:swarm:pause:a") && w.has("settings:swarm:go:b") && !w.has("settings:swarm:stop:c"));
-    acts.done();
-    for (press, does) in [("pause:a", "pause a"), ("go:b", "go on b"), ("stop:a", "stop a")] {
-        w.click(&format!("settings:swarm:{press}"));
-        assert_eq!(asked(&mut w, &acts), [format!("campaign {does}")]);
-    }
-    acts.changes(|kept| kept.refuses = Some("It could not be written down.".into()));
-    w.click("settings:swarm:pause:a");
-    until(&mut w, |w| w.mentions("It could not be written down."));
-    // One that ends in the meantime is read again by itself.
-    campaign(&w, "b", "elsewhere", "Paused one", &[&format!(r#"{{"n":1,"at":{now},"kind":"stopped"}}"#)]);
-    acts.changes(|_| ());
-    until(&mut w, |w| !w.mentions("Paused one:"));
-    // Another on the same deck is not offered.
-    assert!(w.has("settings:swarm:start"));
-    campaign(&w, "d", &deck, "Here", &[]);
-    w.go(PageId::Builder);
-    memory(&mut w);
-    until(&mut w, |w| w.mentions("Here:"));
-    assert!(!w.has("settings:swarm:start"));
+    // What was spent is said of the day it was spent on.
+    common::said::in_one_day(|| {
+        let (mut w, _) = window();
+        let acts = over(&mut w);
+        let now = library::now();
+        let deck = w.hands.app.builder.deck_id.clone().expect("saved");
+        let spent = format!(r#"{{"n":2,"at":{now},"kind":"spent","unit":"u1","dollars":12.5}}"#);
+        let long_ago = r#"{"n":1,"at":1000,"kind":"spent","unit":"u0","dollars":99.0}"#;
+        campaign(&w, "a", "elsewhere", "Lantern", &[long_ago, &spent, "half a li"]);
+        campaign(
+            &w,
+            "b",
+            "elsewhere",
+            "Paused one",
+            &[&format!(r#"{{"n":1,"at":{now},"kind":"paused","why":"HTTP 404"}}"#)],
+        );
+        campaign(&w, "c", "elsewhere", "Over", &[&format!(r#"{{"n":1,"at":{now},"kind":"stopped"}}"#)]);
+        // Twenty drafts held for the person in each: only the one that runs waits for their review.
+        for (id, n) in ["a", "b"].into_iter().flat_map(|id| (1..=20).map(move |n| (id, n))) {
+            let of = format!(r#"{{"id":"d{n}","campaign":"{id}","resource":"playbook:elsewhere","state":"held"}}"#);
+            write(&w, &format!("ai/{}", swarm_paths::draft(id, &format!("d{n}"))), &of);
+        }
+        set(&mut w, |ai| ai.heavy_swarm = true);
+        memory(&mut w);
+        until(&mut w, |w| w.mentions("Lantern:"));
+        let review = "Waiting for you: 20 drafts to review";
+        assert_eq!(w.said().iter().filter(|words| *words == review).count(), 1, "{:?}", w.said());
+        assert!(
+            w.says("Lantern: running \u{b7} 0 running \u{b7} 0 ended \u{b7} Today: $12.5, over your $10 line"),
+            "{:?}",
+            w.said()
+        );
+        assert!(w.mentions("Paused one: paused") && !w.mentions("Over:"));
+        assert!(w.has("settings:swarm:pause:a") && w.has("settings:swarm:go:b") && !w.has("settings:swarm:stop:c"));
+        acts.done();
+        for (press, does) in [("pause:a", "pause a"), ("go:b", "go on b"), ("stop:a", "stop a")] {
+            w.click(&format!("settings:swarm:{press}"));
+            assert_eq!(asked(&mut w, &acts), [format!("campaign {does}")]);
+        }
+        acts.changes(|kept| kept.refuses = Some("It could not be written down.".into()));
+        w.click("settings:swarm:pause:a");
+        until(&mut w, |w| w.mentions("It could not be written down."));
+        // One that ends in the meantime is read again by itself.
+        campaign(&w, "b", "elsewhere", "Paused one", &[&format!(r#"{{"n":1,"at":{now},"kind":"stopped"}}"#)]);
+        acts.changes(|_| ());
+        until(&mut w, |w| !w.mentions("Paused one:"));
+        // Another on the same deck is not offered.
+        assert!(w.has("settings:swarm:start"));
+        campaign(&w, "d", &deck, "Here", &[]);
+        w.go(PageId::Builder);
+        memory(&mut w);
+        until(&mut w, |w| w.mentions("Here:"));
+        assert!(!w.has("settings:swarm:start"));
+    });
 }
 
 /// A campaign that runs does nothing without the cards, and an app that never got any says what brings them (LATER 70).
