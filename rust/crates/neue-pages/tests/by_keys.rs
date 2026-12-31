@@ -409,3 +409,21 @@ fn what_the_settings_search_finds_is_said() {
     w.typed("zzz");
     assert!(notes(&w).iter().any(|note| note.starts_with("No settings match")), "{:?}", notes(&w));
 }
+
+/// On the pages of an event no two buttons are called alike that do another thing, and what is chosen says so.
+#[test]
+fn an_events_controls_say_what_they_are_of() {
+    let mut w = Walker::over(PageId::Format, FORMS[0]);
+    for (view, name) in [("The event", "Siding against Glass Heron, "), ("Matchups", " siding against Glass Heron")] {
+        w.press(view);
+        assert_eq!(w.names().iter().filter(|own| own.contains(name)).count(), 1, "{view}: {:?}", w.names());
+    }
+    let web = |s: &Said| s.what == What::Choice && s.on == Some(true) && s.name == "Winter Regional, 5 decks";
+    assert!(w.told().iter().any(web), "{:?}", w.names());
+    w.press("The field");
+    w.press("Lantern Parade, 20%, main 40, extra 15, side 15");
+    w.0.go(PageId::Siding);
+    let turns: Vec<Option<bool>> =
+        w.told().iter().filter(|s| s.name.starts_with("Going ") && s.what == What::Choice).map(|s| s.on).collect();
+    assert_eq!(turns, [Some(true), Some(false)]);
+}

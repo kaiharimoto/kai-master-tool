@@ -524,6 +524,32 @@ fn at_the_table_no_more_is_said_aloud_or_in_a_notification_than_the_log_writes()
     }
 }
 
+/// The same of an answer said to a screen reader, which nobody reads aloud.
+#[test]
+fn at_the_table_a_screen_reader_is_told_no_more_than_the_log_writes() {
+    for (mode, told) in [(MODE_DUEL, "Ai: I set a card."), (MODE_CHAT, "Ai: I set ")] {
+        let (mut t, _mouth) = table();
+        let seen: Vec<String> = t.hand(0).into_iter().map(|uid| t.name(uid)).collect();
+        let held =
+            t.hand(1).into_iter().map(|uid| t.name(uid)).find(|name| !seen.contains(name)).expect("a card of its own");
+        let w = &mut t.window;
+        w.hands.app.listened = true;
+        let made = connected(&mut w.hands.app);
+        neue_pages::ai::hands::set_open(&mut w.hands.app, true);
+        w.settled();
+        w.click("ai:box");
+        w.typed("Your move");
+        w.key("enter");
+        until(w, "sent", |_| made.0.borrow().begun.len() == 1);
+        made.0.borrow_mut().begun[0].session.mode = mode.into();
+        lands(&made, &format!("I set {held}."));
+        let answer = |w: &Window| w.hands.app.aloud.said().into_iter().map(|s| s.name).find(|s| s.starts_with("Ai: "));
+        until(w, "said", |w| answer(w).is_some());
+        let said = answer(w).expect("said");
+        assert!(said.starts_with(told) && said.contains(&held) == (mode == MODE_CHAT), "{mode}: {said}");
+    }
+}
+
 /// A message typed in talk mode, while it listens, and sent; its microphone is open yet.
 fn typed_in_talk(w: &mut Window, made: &Made, mouth: &Mouth) {
     w.click(TALK);

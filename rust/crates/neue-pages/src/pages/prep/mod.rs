@@ -500,6 +500,7 @@ impl<'a> Sheet<'a> {
             }));
             let press = Press::labelled(format!("{EVENT}{}", e.id), untitled(&e.name));
             lines.push(Node::row(self.unit(2), Bias::CENTER, row).outside(vec![
+                Modifier::Is(Box::new(Is::a(What::Choice).on(open).called(untitled(&e.name)))),
                 Modifier::FillMaxWidth,
                 Modifier::HeightIn(self.px(tokens().grid.line as f32), neue_kit::layout::INFINITY),
                 Modifier::Press(if open { press } else { press.caption("Open") }),

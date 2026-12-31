@@ -358,6 +358,8 @@ fn moves(
 #[derive(Default)]
 pub(super) struct Heard {
     of: Option<String>,
+    /// Whose eyes read it, and the seat they sit at.
+    eyes: (Option<i32>, i32),
     lines: Vec<String>,
     box_said: Option<String>,
 }
@@ -388,12 +390,17 @@ pub(super) fn heard(
     let lines: Vec<String> = lines.into_iter().map(words).collect();
     let open = duels.spot.open.as_ref();
     let box_said = open.and_then(|open| open.problem.clone().or_else(|| open.answer.clone()));
-    let now = Heard { of, lines, box_said };
+    let now = Heard { of, eyes: (viewer, duels.bottom), lines, box_said };
     if let Some(was) = was.as_ref() {
         if now.box_said != was.box_said {
             app.says(now.box_said.as_deref().unwrap_or_default());
         }
-        app.says(&news(was, &now));
+        if now.eyes == was.eyes || now.of != was.of {
+            app.says(&news(was, &now));
+        } else if let Some(game) = duels.shown().filter(|_| now.eyes.1 != was.eyes.1) {
+            // The same moves in another seat's words are no news: only who sits there now.
+            app.says(&format!("{}'s seat", words::seat_name(&game.state, duels.bottom)));
+        }
     }
     *was = Some(now);
 }

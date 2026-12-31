@@ -106,11 +106,12 @@ impl Sheet<'_> {
             up,
         );
 
-        let field = |line: &Line, placeholder: &str, (least, most): (f32, f32)| {
+        let field = |line: &Line, called: &str, placeholder: &str, (least, most): (f32, f32)| {
             let wide = Modifier::WidthIn(kit.px(least), kit.px(most));
-            forms.draw(kit, app, line, placeholder, true).outside(vec![wide])
+            crate::parts::called(forms.draw(kit, app, line, placeholder, true).outside(vec![wide]), called)
         };
-        let fields = vec![field(&REPO, "owner/name", (180.0, 280.0)), field(&BRANCH, "main", (72.0, 120.0))];
+        let repo = field(&REPO, "Repository, owner and name", "owner/name", (180.0, 280.0));
+        let fields = vec![repo, field(&BRANCH, "Branch", "main", (72.0, 120.0))];
         let mut said = vec![Node::row(self.px(8.0), Bias::CENTER, fields)];
         let (repo, branch) = (forms.says(app, &REPO), forms.says(app, &BRANCH));
         if !kotlin::is_blank(repo) {
@@ -130,7 +131,7 @@ impl Sheet<'_> {
         let empty = forms.says(app, &TOKEN).is_empty();
         let placeholder = if site.has_token { "Saved \u{b7} type to change" } else { "None yet" };
         let mut token = vec![
-            field(&TOKEN, placeholder, (160.0, 240.0)),
+            field(&TOKEN, "Token", placeholder, (160.0, 240.0)),
             self.action(SAVE, "Save", PLAIN, empty.then_some("Type a token first")),
         ];
         if site.has_token && empty {
