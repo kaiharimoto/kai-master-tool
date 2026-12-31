@@ -532,10 +532,12 @@ fn snake(name: &str) -> String {
     out
 }
 
-/// Tests of Kotlin's whose rule is another here, and the test that holds ours.
-const OTHERWISE: [(&str, &str); 1] =
+/// Tests of Kotlin's that go by another name here, for the rule is another or more is held.
+const OTHERWISE: [(&str, &str); 2] = [
     // A thread goes on while more of its work is kept (IMPROVEMENTS 130), and no count of turns closes it.
-    [("aThreadClosesAtItsHops", "a_thread_that_moves_nothing_stops_after_three_exchanges")];
+    ("aThreadClosesAtItsHops", "a_thread_that_moves_nothing_stops_after_three_exchanges"),
+    ("noTokenSaysSo", "no_token_says_so_and_neither_does_one_that_will_not_start"),
+];
 
 #[test]
 fn every_kotlin_test_of_it_is_here_by_its_name() {
@@ -564,7 +566,7 @@ fn every_kotlin_test_of_it_is_here_by_its_name() {
                 .iter()
                 .find(|(kotlins, _)| kotlins == name)
                 .map_or_else(|| snake(name), |(_, is)| (*is).to_string());
-            assert!(ours.contains(&format!("fn {ours_is}")), "{file}.{name} is not here");
+            assert!(ours.contains(&format!("fn {ours_is}(")), "{file}.{name} is not here");
         }
     }
 }
