@@ -514,9 +514,10 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     if let Some(o) = &r.other {
         let words = format!("{}% of the room is decks you have not named, at {}.", o.share, pct(o.match_win));
         lines.push(sheet.quiet(&words));
-    } else if let Some(named) = accounted(sheet).filter(|named| *named < 100) {
-        // Nothing is said of the rest, and nothing is counted for it: with half the room named, these were read as the whole's.
-        lines.push(sheet.quiet(&format!("Against the {named}% of the room you have named, and nobody else.")));
+    }
+    if let Some(said) = accounted(sheet).filter(|said| *said < 100) {
+        // With half the room named, these were read as the whole's.
+        lines.push(sheet.quiet(&format!("{}% of the room is not said yet, and is not counted.", 100 - said)));
     }
     if sheet.event.count_time {
         lines.push(sheet.quiet("A match too long for the round counts as the loss it is."));
@@ -583,7 +584,7 @@ pub(in crate::pages) fn practise(r: &Reading, webs: &Webs) -> Vec<String> {
             Kind::SidedSecond => "games after siding, going second,",
         };
         let against = name(&step.opponent, &step.name);
-        format!("Practise to know your chances: {} {kind} against {against}, which tell the most.", step.games)
+        format!("Practise to know your chances. These tell you the most: {} {kind} against {against}.", step.games)
     });
     weak.into_iter().chain(step).collect()
 }
