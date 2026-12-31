@@ -31,6 +31,7 @@ use super::talk::{self, Talk};
 use crate::ai_face::{BAR, COMPOSER, COMPOSER_PHONE};
 use crate::builder::Form;
 use crate::chessy;
+use crate::pages::duel::duels::Duels;
 use crate::parts;
 use crate::shell::{App, keys};
 use crate::tray;
@@ -228,6 +229,18 @@ impl Panel<'_> {
         let typing = typing || lying && !self.ai.queue.waiting().is_empty();
         if configured && !typing {
             parts.push(self.tools());
+        }
+        // Read by whoever opens it, it is never told that these are not the log's words (LATER 56).
+        if !typing && self.app.held::<Duels>().is_some_and(|duels| duels.its_own_words(self.app)) {
+            let words = format!(
+                "{} talks to itself here, and may name its hidden cards. The log at the table does not.",
+                self.name()
+            );
+            let line = self.kit.words(&words, false, true);
+            parts.push(line.outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Padding(self.gutter(), 0, self.gutter(), self.unit(1)),
+            ]));
         }
         let strip = super::course::strip::draw(self.kit, self.app);
         // The demo has no box to write in.
