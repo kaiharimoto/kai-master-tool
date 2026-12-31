@@ -319,6 +319,35 @@ impl Launches {
         self.hand_over("neue-rollback.cmd", &cmd(&script))
     }
 
+    /// Whether a newer version is put over this one by [`Self::update`], as far as can be told without trying.
+    pub fn updates_itself(&self) -> bool {
+        match self.os {
+            Os::Windows => self.installed().is_ok(),
+            Os::Mac => self.bundle().is_ok(),
+            Os::Linux => false,
+        }
+    }
+
+    /// The person's own Update: the installer at `file` put over this app once it has gone, and the app opened again. Whoever asks closes the
+    /// app after it.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was begun, and why.
+    pub fn update(&self, file: &Path) -> Result<(), String> {
+        self.can_install()?;
+        let new = file.to_str().map(plain).ok_or("its place has a name that cannot be written down")?;
+        let (pid, quit) = (std::process::id().into(), self.path(unattended::QUIT)?);
+        if self.os == Os::Mac {
+            let out = self.kept("neue-update.out")?;
+            let script = mac_install::script(&new, self.bundle()?, pid, &out, None, Some(&quit));
+            return self.hand_over("neue-update.sh", script.as_bytes());
+        }
+        let log = self.path(unattended::LOG)?;
+        let script = unattended::windows_manual(&new, Some(self.installed()?), pid, &log, &quit);
+        self.hand_over("neue-update.cmd", &cmd(&script))
+    }
+
     fn windows_keeps(&self, on: bool) -> Result<(), String> {
         let startup = self.startup()?;
         if !on {

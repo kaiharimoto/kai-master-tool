@@ -1086,6 +1086,19 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
 }
 
+/// Where the app puts the newer version over itself, it says so before it is asked to: it closes once the installer is here.
+#[test]
+fn an_update_that_goes_by_itself_says_so() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    updates::installers_by(&mut window.hands.app, Arc::new(|_, _, _| panic!("asked for")));
+    updates::goes_over(&mut window.hands.app, true);
+    updates::offer(&mut window.hands.app, with_installer(true).0);
+    window.settled();
+    assert!(window.mentions("You have 0.4.0. It installs over this one and reopens."));
+    assert!(window.says("Install") && !window.says("Download"));
+}
+
 /// Android opens its own page over the app where updates are to be allowed, and the person is there for as long as they like: what to do
 /// next stands in the dialog they come back to, over none of its buttons, and nothing is fetched again.
 #[test]

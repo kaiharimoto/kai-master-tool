@@ -17,7 +17,7 @@ use neue_pages::{backups, brought, imports, installers, study, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
-use crate::Host;
+use crate::{Host, Leaves};
 
 /// What a file is opened for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,6 +149,15 @@ pub enum Pasted {
     Pixels(usize, usize, Vec<u8>),
 }
 
+/// How an installer the app fetched goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Installs {
+    /// A script waits for this app to go, puts the new version over it and opens that.
+    ByItself,
+    /// It is open, and the person goes on in it.
+    ByHand,
+}
+
 /// A desk's dialogs and its clipboard. A dialog is opened and left: how it ended is handed to [`Host::answered`].
 pub trait System {
     /// A file asked for.
@@ -182,8 +191,8 @@ pub trait System {
     /// The preview's own folder shown in the system's file manager, or why it could not be.
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String>;
 
-    /// The installer at `file`, one the app fetched and checked, opened as a double-click opens it, or why it could not be.
-    fn install(&mut self, file: &std::path::Path) -> Result<(), String>;
+    /// The installer at `file`, one the app fetched and checked, put over this app or opened, or why it could not be.
+    fn install(&mut self, file: &std::path::Path) -> Result<Installs, String>;
     /// The page `file` of the preview's own folder opened in the system's browser, or why it could not be.
     fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String>;
 }
@@ -258,10 +267,13 @@ impl Host {
                     Some(Err(why)) => Err(why.to_string()),
                     None => Err("this window has no folder of its own".to_string()),
                 };
-                self.app.note(match opened {
-                    Ok(()) => "The installer is open. Close Neue, then go on in it.".to_string(),
-                    Err(why) => format!("Could not start the installer: {why}"),
-                });
+                match opened {
+                    Ok(Installs::ByItself) => self.leaves = Some(Leaves::HandedOver),
+                    Ok(Installs::ByHand) => {
+                        self.app.note("The installer is open. Close Neue, then go on in it.".to_string());
+                    }
+                    Err(why) => self.app.note(format!("Could not start the installer: {why}")),
+                }
             }
             Ask::Browse(url) => {
                 let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };

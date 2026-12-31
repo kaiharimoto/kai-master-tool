@@ -247,6 +247,39 @@ fn a_path_and_a_moment_are_written_as_the_system_reads_them() {
     assert_eq!(local(at - zone::ahead(at)), "2026-12-24T13:38:43");
 }
 
+/// kai's own Update: Kotlin's scripts, which wait for this program, put the new version in its place and open it, with no way back.
+#[test]
+fn a_persons_update_is_put_over_this_app_by_itself() {
+    let place = Place::new();
+    let of = place.at(Os::Windows, WINDOWS_EXE);
+    let new = of.kept("a 100% new.msi").expect("its place");
+    assert!(of.updates_itself());
+    of.update(Path::new(&new)).expect("begun");
+    assert_eq!(place.asked.ran(), ["begun neue-update.cmd"]);
+    let script = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
+    let (log, quit) = (of.path("update.log").expect("its place"), of.path("quit").expect("its place"));
+    let pid = std::process::id().into();
+    assert_eq!(script, unattended::windows_manual(&new, Some(WINDOWS_EXE), pid, &log, &quit).replace('\n', "\r\n"));
+
+    let of = place.at(Os::Mac, &a_bundle(&place));
+    let new = of.kept("new.dmg").expect("its place");
+    assert!(of.updates_itself());
+    of.update(Path::new(&new)).expect("begun");
+    assert_eq!(place.asked.ran(), ["begun neue-update.sh"]);
+    let script = read(Path::new(&of.kept("neue-update.sh").expect("its place")));
+    assert!(script.contains(&new) && script.contains("open ") && !script.contains("ALIVE"), "{script}");
+
+    // Where the system or the person does it, nothing is begun.
+    for of in [
+        place.at(Os::Linux, "/opt/neue/neue-preview"),
+        place.at(Os::Mac, "/Volumes/Neue/Neue.app/Contents/MacOS/neue-preview"),
+        Launches { built: true, ..place.at(Os::Windows, WINDOWS_EXE) },
+    ] {
+        assert!(!of.updates_itself() && of.update(Path::new(&new)).is_err());
+    }
+    assert!(place.asked.ran().is_empty());
+}
+
 /// A Mac's bundle in the place's own folder, where another may be put beside it.
 fn a_bundle(place: &Place) -> String {
     let bundle = place.dir.path().join("Applications/Neue 'Rust'.app");
