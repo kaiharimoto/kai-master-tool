@@ -30,6 +30,7 @@ use neue_core::model::deck::Deck;
 use neue_core::ydk::deck_exports;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
+use neue_kit::reader::What;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -857,6 +858,47 @@ fn a_socket_that_never_opens_is_given_up_and_a_slow_one_is_waited_for() {
     b.told(Answer::Time);
     b.runs(&mut t);
     assert!(b.duels().my_seat() == 1 && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
+/// Several rooms, seats and decks each have the same word to press: whoever only hears it is told which it is of, and what each part of
+/// the page is about is a heading to go by.
+#[test]
+fn what_is_pressed_in_the_lounge_says_what_it_is_of() {
+    let (mut t, _door, mut b, _ash) = seated(DESK, 1);
+    let named = |b: &Browser, what: What| -> Vec<String> {
+        let page = b.hands.page.said();
+        page.all().into_iter().filter(|said| said.what == what).map(|said| said.name.clone()).collect()
+    };
+    let (room, deck) = (b.client().room().unwrap().name.clone(), b.client().decks[0].name.clone());
+    assert!(named(&b, What::Button).contains(&format!("Use, {deck}")), "{:?}", named(&b, What::Button));
+    let heads = named(&b, What::Heading);
+    assert!(
+        ["When the other player moves", "Here"].iter().all(|head| heads.iter().any(|said| said == head)),
+        "{heads:?}"
+    );
+    b.click("lounge:stand");
+    b.runs(&mut t);
+    assert!(named(&b, What::Button).contains(&"Sit, seat 2".to_string()), "{:?}", named(&b, What::Button));
+    b.click("lounge:back");
+    b.runs(&mut t);
+    let going = named(&b, What::Button);
+    assert!(going.iter().any(|said| *said == format!("Go in, {room}")), "{going:?}");
+    b.click("guest:screen:1");
+    for of in ["Edit", "Save as file", "Delete"] {
+        assert!(named(&b, What::Button).contains(&format!("{of}, {deck}")), "{:?}", named(&b, What::Button));
+    }
+    // Each step of the way in, and a line that went, is said once.
+    b.hands.app.listened = true;
+    let news = |b: &Browser| b.hands.app.aloud.said().into_iter().map(|said| said.name).collect::<Vec<_>>();
+    b.cut(true);
+    assert_eq!(news(&b), ["Reconnecting to the host's computer"]);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!(news(&b).last().map(String::as_str), Some("You are in the Lounge"));
+    b.told(Answer::Time);
+    b.told(Answer::Time);
+    let times = |words: &str| news(&b).iter().filter(|said| *said == words).count();
+    assert_eq!(times("You are in the Lounge"), 1, "{:?}", news(&b));
 }
 
 /// The line went before the page knew who is there: it was left with a button alone, and nobody told that the line was back.
