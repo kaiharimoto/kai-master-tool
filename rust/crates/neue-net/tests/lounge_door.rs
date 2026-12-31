@@ -65,7 +65,7 @@ impl Behind for Doorman {
         match id {
             1001 if original => Art::Here(b"large".to_vec()),
             1001 => Art::Here(b"small".to_vec()),
-            1003 => Art::Later,
+            1003 => Art::Later(Duration::from_millis(41_200)),
             _ => Art::None,
         }
     }
@@ -331,7 +331,7 @@ fn nothing_is_told_before_the_passcode() {
     assert_eq!(get(port, "/art/f/1001.jpg", &mine).body, b"large");
     // Not now is another thing than never: a page asks for that one again (LATER 47).
     let later = get(port, "/art/s/1003.jpg", &mine);
-    assert_eq!((later.status, later.header("Retry-After")), (503, Some("5")));
+    assert_eq!((later.status, later.header("Retry-After")), (503, Some("42")));
     for path in ["/art/s/1002.jpg", "/art/s/-1.jpg", "/art/s/x.jpg", "/art/s/1001.png", "/art/1001.jpg", "/art/"] {
         assert_eq!(get(port, path, &mine).status, 404, "{path}");
     }
