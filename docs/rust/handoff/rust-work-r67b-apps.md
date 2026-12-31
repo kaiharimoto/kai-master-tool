@@ -20,13 +20,27 @@ below.
   crew-schedules, duel-host, harness-lab, lounge-gate, lounge-rules, lounge-table, match-prompt, operator-decisions,
   operator-digest, operator-door, operator-inbox, operator-keep, operator-lock, operator-reach, operator-scripts,
   operator-tools, settings-catalogue, site-publish, swarm-keep, sync-cloud. Written here to look, all of them agreed.
-- **Tests that fail till they are written**, in `neue-pages`: pictures in `ai_shots` (desk, desk-tall), `duel_shots`
-  (lounge-open), `settings_shots` (site, updates, start, and their dark and phone ones), `world_shots` (thoughts-off); and answers in `tools` (the_brain,
-  the_effects, the_decks_the_cards_and_the_app), `lab` (a trial), `world_asked` and `world_desk`.
-- **Checks.** The whole of `neue-pages`, `neue-core` and most of `neue-ai` run: nothing fails but what is named above. The other crates
-  are running (31 December, 04:10 UTC); clippy is clean over the crates touched.
-- **Next.** Reviewer B's findings. `docs/rust/start/switch.md` still names a list that is gone, `AFTER_THE_SWITCH` (the lead's
-  page). Nothing else is in hand.
+- **Tests that fail till they are written.** `neue-pages`: pictures in `ai_shots` (desk, desk-tall), `duel_shots`
+  (lounge-open), `settings_shots` (site, updates, start, and their dark and phone ones) and `world_shots` (thoughts-off);
+  answers in `tools` (the_brain, the_effects, the_world, the_decks_the_cards_and_the_app), `lab` (a trial), `world_asked` and
+  `world_desk`. `neue-runs`: `crews_played_tests`, one refusal's place in Settings.
+- **A test that compares with Kotlin's own source**, left as it is: `lounge_pins`' `a_page_that_is_not_let_in_asks_for_the_passcode_again`
+  wants the words `LoungeAuth.ASKED_AGAIN` as Kotlin has them, which name kai. It is for the switch.
+- **LATER 74**, a backup of another device's: its conversations are marked as come from elsewhere, all at once and before any
+  file is in its place, as a sync's are (B1456). One that cannot be marked stays as it is here, is said with the files left
+  out, and the rest of the backup comes back.
+  - *Whose it is* the backup says by the device's name alone. The same name: one's own, and nothing is marked. Another's, or
+    none (blank, or "This computer", which a device with no name is called): each conversation is judged by itself.
+  - *An older copy of itself is not marked*: the messages that come are the first of those here, with the same instructions,
+    and no summary or conversation carried on from but the same. So a computer renamed since loses nothing by its own backup,
+    but where a summary was written again since, or messages were taken back.
+  - *Why the safer side there*: the mark is never read by the person's own Keep, nor by a crew's review. What it holds back is
+    a Keep by Claude at the desk, and Ai reading a conversation back by itself. One that is not here any more, or never was,
+    was not known before the restore either.
+  - *What it does not see*: two devices of one name. A backup of the other is taken for one's own.
+- **Checks.** Every crate's tests run whole once on 31 December: nothing fails but what is named above, and `log_law`, which reads
+  the lead's line (`neue-app/src/system.rs`, 923ad14a79), not this work.
+- **Next.** Reviewer B's findings on the four pieces. Nothing else is in hand.
 
 # R6.7b, the command-line apps and the app's own MCP server
 
