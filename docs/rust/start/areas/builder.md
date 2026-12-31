@@ -16,6 +16,7 @@ notes, Back.
 | `neue-pages/src/shell/keys.rs`, `commands.rs` | What an action does; the palette and a phone's More |
 | `neue-core/src/input/desk_shortcuts.rs`, `desk_mouse.rs`, `desk_touch.rs` | Every key, mouse and finger gesture, as tables. The help page draws them |
 | `neue-pages/src/builder.rs`, `desk.rs`, `edits.rs` | The builder drawn; its hands; its edits and their undo |
+| `neue-pages/src/pages/siding/`, `prep/`, `shootout/`, `format/` | The pages for an event. `prep/day.rs` is the day itself, on a phone first |
 | `neue-core/src/layout/`, `deck/`, `search/` | How the deck is fitted, the groups' pieces, the legality, the search |
 | `neue-pages/src/pages/settings/rows.rs`, `neue-core/src/settings/settings_catalog.rs` | Settings' rows; its index and search |
 
@@ -73,6 +74,9 @@ The field and whether it syncs are in [storage](storage.md#add-a-setting). Its r
   there are.
 - **Copies counted by passcode**: an alternate artwork is the same card. Count by `model/card_identity.rs`. What is legal is asked of
   `neue-pages/src/rules.rs`, never of the format alone.
+
+- **A siding plan changed under the person's hand by Ai.** It asks first, with both plans shown ([the tray](nights.md)). A deck may hold a second plan
+  against one opponent from before one was kept for each: only the one it is sided by is counted, drilled and printed (`--test siding_second`).
 
 Its tests: `gestures`, `deck_ways`, `kept_before`, `grouping`, `phone`, `fingers`, `settings`, `frame`, `decks`, `siding`,
 `webs`, `prep`, `shootout` in `neue-pages/tests/`.

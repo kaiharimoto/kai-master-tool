@@ -51,6 +51,10 @@ what it made and leaves what a hand changed. What it needs of the app is gathere
 - **A size from outside used as it is.** A file or Ai may say a box is a million wide, and drawing it ends the app. Every way in goes through
   `sane` in `present_codec.rs`.
 - **Something drawn in the editor and not in an export**, because it was drawn outside `paint/`.
+- **A picture of the camera stamped as it arrives.** One has the time it was taken, so that a machine that stood still for a moment loses none; one from
+  before the take is none of it.
+- **Unmute that lets by what was said while muted.** The first piece of sound after it is silent, for it may have begun before.
+- **What Check found told in the file's words.** Ai has the element's mark; a person is told what they see on the slide (`pages/present/said.rs`).
 - **A deck read live.** The show plays the deck kept inside the presentation, so an edit cannot break a recorded talk.
 - **A take in a sync or a backup.** Takes are gigabytes and stay (`take_syncs` in `neue-core/src/backup/paths.rs`).
 
