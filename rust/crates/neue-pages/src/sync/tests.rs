@@ -2935,3 +2935,21 @@ fn a_sync_that_ends_anywhere_in_a_folder_here_keeps_the_last_word_and_makes_no_c
     }
     assert!(early > 0 && ahead_deleted > 0 && undone > 0);
 }
+
+/// What this device was to work on for a deck is let go of where the deck was deleted elsewhere, and another deck's stays.
+#[test]
+fn the_goals_set_here_for_a_deck_deleted_there_are_let_go() {
+    use neue_core::ai::goal::asked::{self, AskedHere};
+    let pair = Pair::new();
+    for id in ["one", "two"] {
+        pair.desk.deck(id, id, &[1]);
+    }
+    pair.settle();
+    let at = format!("ai/{}", asked::PATH);
+    let two = AskedHere::default().with("two", "g1", "Ring the bell");
+    pair.phone.write(&at, &asked::write(&two.with("one", "g1", "Mend the net")));
+    pair.desk.drop_deck("one");
+    pair.settle();
+    assert_eq!(pair.phone.decks(), ["two"]);
+    assert_eq!(pair.phone.read(&at).and_then(|text| asked::read(&text)), Some(two));
+}
