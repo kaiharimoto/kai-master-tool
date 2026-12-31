@@ -60,6 +60,41 @@ fn a_disputed_claim_waits_for_a_tool_and_for_nobodys_word() {
     assert!(disputed::open(&settled).is_empty() && disputed::refusal(CLAIM, &settled).is_none());
 }
 
+/// A look-up settles what it was asked of, and not whatever shares a word with it.
+#[test]
+fn a_tool_run_on_something_else_settles_nothing() {
+    let claim = "The Made-up Lantern comes back from the graveyard every turn.";
+    let talk = advised(&format!("Disputed: {claim}"));
+    let settled = |tool: &str, input: &str, said: &str| {
+        disputed::refusal(claim, &then(&talk, &ran(tool, input, said, false))).is_none()
+    };
+    for (tool, input, said) in [
+        (
+            "card_info",
+            r#"{"cards":["Paper Bell"]}"#,
+            "Draw 1 card from your Deck, once per turn. It mentions the Lantern.",
+        ),
+        ("rulings", r#"{"card":"Paper Bell"}"#, "Banished from the hand every time."),
+        ("hand_odds", r#"{"cards":["Paper Bell"]}"#, "going first (5 cards): 33.7%"),
+        ("calculate", r#"{"expression":"2+2"}"#, "4"),
+    ] {
+        assert!(!settled(tool, input, said), "{tool}");
+    }
+    assert!(settled("card_info", r#"{"cards":["Paper Bell","Made-up Lantern"]}"#, "Once per turn."));
+    assert!(settled("rulings", r#"{"card":"Made-up Lantern"}"#, "None."));
+    let odds = "You see the Lantern in 34% of hands.";
+    let talk = advised(&format!("Disputed: {odds}"));
+    let settled = |tool: &str, input: &str, said: &str| {
+        disputed::refusal(odds, &then(&talk, &ran(tool, input, said, false))).is_none()
+    };
+    assert!(settled(
+        "hand_odds",
+        r#"{"group":"Starters"}"#,
+        "going first (5 cards): 33.7%\ngoing second (6 cards): 34.2%"
+    ));
+    assert!(!settled("hand_odds", r#"{"group":"Starters"}"#, "going first (5 cards): 60.4%"));
+}
+
 #[test]
 fn only_a_line_that_disputes_is_a_dispute() {
     assert!(disputed::open(&advised("I would not play it. Nothing here is disputed: go on.")).is_empty());

@@ -9,7 +9,7 @@ use crate::ai::chat::ChatTurn;
 use crate::ai::evidence::evidence::{self, CONSULT, PROOFS, Source};
 use crate::ai::evidence::numbers;
 use crate::ai::web::one_line;
-use crate::json::{Element, Object};
+use crate::json::{self, Element, Object};
 use crate::kotlin;
 
 /// What an advisor's line of it begins with.
@@ -47,10 +47,112 @@ fn claims(answer: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// Whether `s` computed or looked up something on the claim.
-fn settles(claim: &BTreeSet<String>, s: &Source) -> bool {
-    let tool = PROOFS.contains(&s.tool.as_str()) || LOOKS.contains(&s.tool.as_str());
-    tool && marks(&format!("{} {}", s.input, s.content)).iter().any(|w| claim.contains(w))
+/// Words that many claims and many names have, which tell none from another.
+const COMMON: &[&str] = &[
+    "back",
+    "banished",
+    "been",
+    "battle",
+    "card",
+    "cards",
+    "cannot",
+    "comes",
+    "count",
+    "deck",
+    "draw",
+    "draws",
+    "each",
+    "effect",
+    "every",
+    "extra",
+    "field",
+    "first",
+    "from",
+    "game",
+    "graveyard",
+    "hand",
+    "hands",
+    "have",
+    "into",
+    "level",
+    "link",
+    "made",
+    "main",
+    "monster",
+    "monsters",
+    "more",
+    "most",
+    "once",
+    "only",
+    "opens",
+    "play",
+    "plays",
+    "rank",
+    "second",
+    "side",
+    "special",
+    "spell",
+    "summon",
+    "summoned",
+    "than",
+    "that",
+    "their",
+    "them",
+    "then",
+    "there",
+    "this",
+    "time",
+    "times",
+    "trap",
+    "turn",
+    "turns",
+    "when",
+    "wins",
+    "with",
+    "your",
+];
+
+/// What tells `text` from another of its kind: its marks without the [`COMMON`] ones.
+fn own_marks(text: &str) -> BTreeSet<String> {
+    marks(text).into_iter().filter(|w| !COMMON.contains(&w.as_str())).collect()
+}
+
+/// The keys under which a tool is told which cards it is asked of.
+const CARDS: [&str; 7] = ["card", "cards", "with", "without", "and_cards", "name", "names"];
+
+/// Whether a card that `input` asks of is one the claim names.
+fn asks_of(claim: &BTreeSet<String>, input: &Object) -> bool {
+    let asked = |(key, e): (&str, &Element)| {
+        let names = match e {
+            Element::Array(all) => all.iter().filter_map(Element::content).collect(),
+            other => other.content().map(|name| vec![name]).unwrap_or_default(),
+        };
+        CARDS.contains(&key) && names.into_iter().any(|name| own_marks(name).iter().any(|w| claim.contains(w)))
+    };
+    input.entries().any(asked)
+}
+
+/// The numbers of `text`, as they are written.
+fn numerals(text: &str) -> BTreeSet<&str> {
+    text.split(|c: char| !c.is_ascii_digit()).filter(|n| !n.is_empty()).collect()
+}
+
+/// Whether `s` is about the claim: a card it names looked up or counted, or one of its numbers computed.
+fn settles(claim: &str, s: &Source) -> bool {
+    let input = json::parse(&s.input).ok().and_then(|i| i.as_object().cloned()).unwrap_or_default();
+    let of_card = || asks_of(&own_marks(claim), &input);
+    if LOOKS.contains(&s.tool.as_str()) {
+        return of_card();
+    }
+    let shares = || {
+        let own = numerals(claim);
+        let bare = numbers::BARE_TOOLS.contains(&s.tool.as_str());
+        let of = |text: &str| numerals(text).iter().any(|n| own.contains(n));
+        // Of any other answer only what it says a chance is: every answer has some number in it.
+        let said = || numbers::claimed(claim).iter().any(|c| numbers::found(c, &evidence::values_of(s)));
+        of(&s.input) || bare && of(&s.content) || said()
+    };
+    PROOFS.contains(&s.tool.as_str()) && (of_card() || shares())
 }
 
 /// The claims disputed in `turns` that nothing was run on since, the newest first.
@@ -62,7 +164,7 @@ pub fn open(turns: &[ChatTurn]) -> Vec<String> {
     for (at, asked) in sources.iter().enumerate().filter(|(_, s)| s.tool == CONSULT) {
         for claim in claims(&asked.content) {
             let own = marks(claim);
-            if !own.is_empty() && !sources[..at].iter().any(|s| settles(&own, s)) && !out.iter().any(|o| o == claim) {
+            if !own.is_empty() && !sources[..at].iter().any(|s| settles(claim, s)) && !out.iter().any(|o| o == claim) {
                 out.push(claim.to_string());
             }
         }
@@ -88,7 +190,7 @@ pub fn refused(text: &str, open: &[String]) -> Option<String> {
     let claim = open.iter().find(says)?;
     Some(format!(
         "Not written: the advisor you asked disputes {}, and nothing was run on it since. Neither your word nor the advisor's \
-         settles it: run calculate, hand_odds, card_info or rulings on that very claim, then write what it shows; or leave the \
+         settles it: run calculate or hand_odds with its numbers, or card_info or rulings on a card it names, then write what it shows; or leave the \
          claim out; or, if no tool can settle it, say so in that sentence with \u{201c}(estimate)\u{201d}.",
         one_line::quoted(claim, one_line::MAX)
     ))
