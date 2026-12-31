@@ -11,7 +11,8 @@ On Windows and the Macs, in this order:
  1. the download is cut off half way: nothing changes, and what came of it is gone on with;
  2. the newer version stands in the old one's place, and says so;
  3. the one that ends at once is put back;
- 4. on Windows, a file of the app's is held open by another program as the installer runs.
+ 4. on Windows, a file of the app's is held open by another program as the installer runs;
+ 5. the older again, and *Update* and *Install* pressed with the mouse, as a person does: it closes, and the newer opens.
 On Linux the app does not install itself: the system's own tool puts half a package, then the whole one, over the running app, and the
 app is started again by its own word.
 
@@ -24,6 +25,7 @@ preview for this user, so it runs only on a machine made to be thrown away: NEUE
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -37,6 +39,7 @@ from pathlib import Path
 
 import walk_pretends as pretends
 from walk_app import App, comes_back, fail, said
+from walk_press import Hand
 from walk_systems import THIS, run
 
 # Longer than an update's script waits for a new version to be alive (`SERVER_SECONDS`), with two installers after it.
@@ -326,9 +329,10 @@ def by_itself(app, github, of):
         fail("what was put back is not the program that was there")
     stands(app, new.version, decks, "One that ends at once, put back")
 
+    github.releases.pop()
     if sys.platform == "win32":
-        github.releases.pop()
         held_open(app, old, new, decks)
+    by_its_button(app, old, new, decks)
 
 
 def updates(app, to, seconds=300):
@@ -346,14 +350,44 @@ def updates(app, to, seconds=300):
     print("\n".join(f"  update.log: {line}" for line in app.reads("operator/update.log")[len(written):].splitlines() if line.strip()), flush=True)
 
 
-def held_open(app, old, new, decks):
-    """The older again, and a file of the app's open in another program as the newer is put over it. Whatever comes of that, what is said
-    is what is so."""
+def older_again(app, old, decks):
     app.closes()
     HERE.removes()
     HERE.installs(old.file)
     app.comes_up()
     stands(app, old.version, decks, "The older again")
+
+
+def by_its_button(app, old, new, decks):
+    """The person's own Update, by the mouse: its button says *Install* where the app does it by itself, and *Download* where it cannot. It
+    closes, and the newer one opens in its place."""
+    older_again(app, old, decks)
+    hand = Hand(NAME, HERE.program, getattr(HERE, "bundle", None), Path(tempfile.mkdtemp(prefix="pressed-")))
+    hand.presses(app, rf"Update( to)?( {re.escape(new.version)})?", lambda: hand.stands(app, "Install"))
+    before, began, gone, closed = app.reads("operator/alive.json"), app.ran(), app.pid, app.log().count("closed")
+
+    def begun():
+        # It says "Downloading", or the app is gone already.
+        try:
+            return not hand.stands(app, "Install")
+        except (OSError, http.client.HTTPException):
+            return True
+
+    hand.presses(app, "Install", begun)
+    app.waits("closed for its update", lambda: not THIS.alive(gone), 300)
+    app.ends(began)
+    comes_back(app, before)
+    if app.reads("operator/quit"):
+        fail("the update's hold was not let go")
+    if app.log().count("closed") <= closed:
+        fail("the older one did not say that it closed")
+    stands(app, new.version, decks, "The newer over the older, by its own button")
+
+
+def held_open(app, old, new, decks):
+    """The older again, and a file of the app's open in another program as the newer is put over it. Whatever comes of that, what is said
+    is what is so."""
+    older_again(app, old, decks)
     of = next((one for one in sorted(HERE.program.parent.rglob("*")) if one.is_file() and one != HERE.program), HERE.program)
     holder = HERE.holds(of)
     try:
