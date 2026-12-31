@@ -264,4 +264,23 @@ impl Crews {
         }
         Ok(yes)
     }
+    /// *Run it here instead*: the person asked on the whole card, and its clock begun when they said yes ([`super::schedules::Schedules::take_over`]).
+    ///
+    /// # Errors
+    ///
+    /// Why it runs where it did.
+    pub fn take_schedule_over(&self, id: &str, device: &str, stop: &Stop) -> Result<bool, String> {
+        let ask = |was: &Schedule, card: &str| {
+            let from = if kotlin::is_blank(&was.desk_name) { "another computer" } else { &was.desk_name };
+            let words = format!(
+                "It ran on {from} until now. If that computer is still in use, it stops there once both have synced.\n\n{card}"
+            );
+            self.0.app.confirm("Run it on this computer instead?", &words, RUN, stop)
+        };
+        let yes = self.0.schedules.take_over(id, (device, self.now()), &ask)?;
+        if yes {
+            self.start_schedules();
+        }
+        Ok(yes)
+    }
 }

@@ -615,6 +615,10 @@ impl page::Engine for Runs {
         self.crews.confirm_schedule(schedule, &Stop::new())
     }
 
+    fn take_over(&self, schedule: &str, device: &str) -> Result<bool, String> {
+        self.crews.take_schedule_over(schedule, device, &Stop::new())
+    }
+
     fn forget(&self) {
         self.crews.forget();
     }
