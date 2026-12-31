@@ -43,7 +43,7 @@ So **no clip is right that cuts through something drawn**. What is right by its 
    That covers a row under the pointer, a field typed in, a switch. It is built only once the first step is read.
 
 **The whole window** is painted, as today: the first frame, another size or density, another look, a step of Material's ground, a page with an unknown part, a
-page laid out again (until step 6), more than half of the window changed, and wherever the window's own buffer is not known.
+page laid out again (until step 6), more than a quarter of the window changed, and wherever the window's own buffer is not known.
 
 ## A face in a frame painted in part
 
@@ -94,7 +94,7 @@ costs 10 to 20 ms, of which laying out is 3 to 6.
    that does not is changed in its box. Only a card's picture, its foil and the marks on it need to: they are what a page has a hundred of.
 4. **The cards under the pointer** are told by painting them (`Lights::painted`), and a page laid out anew forgets where they were. So
    the page says where every card stands as it is asked how it stands, and painting tells it nothing more. The order is that of painting, the child that is over the others last.
-5. **What is not the tree's** is as it was: the words by the pointer, the buffers' ages, half of the window, one whole frame at rest.
+5. **What is not the tree's** is as it was: the words by the pointer, the buffers' ages, a quarter of the window, one whole frame at rest.
 
 **How it is proved**: the twins as they are, which lay out again at most turns, with every state of a page (`NEUE_ALL`) once; the same hand over the lists that grow and shrink; and
 planted mistakes in each thing compared, for a field left out of the comparison is what this can go wrong by. **A field added to `Placed` that nobody compares** fails to

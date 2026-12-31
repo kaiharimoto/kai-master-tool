@@ -82,7 +82,7 @@ pub fn changed(
     }
     let window = IRect::from_size(size);
     boxes = boxes.iter().filter_map(|one| IRect::intersect(one, &window)).collect();
-    // Past half of it the whole is no dearer.
+    // Past a quarter of it the whole is no dearer: it is painted where it stands, and not copied there.
     let area = |r: &IRect| i64::from(r.width()) * i64::from(r.height());
-    (boxes.iter().map(area).sum::<i64>() * 2 <= area(&window)).then_some(boxes)
+    (boxes.iter().map(area).sum::<i64>() * 4 <= area(&window)).then_some(boxes)
 }
