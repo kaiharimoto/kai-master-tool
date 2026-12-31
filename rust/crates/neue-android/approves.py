@@ -104,6 +104,16 @@ class Owner(Device):
     def fingers(self):
         return any(int(n) for n in re.findall(r'"count":\s*(\d+)', self.shell("dumpsys fingerprint")))
 
+    def refused(self):
+        """How many fingers Android has said no to; those at a prompt that signs are counted apart. None where it does not say."""
+        said = re.findall(r'"reject(?:Crypto)?":\s*(\d+)', self.shell("dumpsys fingerprint"))
+        return sum(map(int, said)) if said else None
+
+    def without(self, pattern):
+        """Whether the screen was read, and has no such words: one nobody could read says nothing of them."""
+        words = [words for words, _ in self.seen()]
+        return bool(words) and not any(re.fullmatch(pattern, one, re.S) for one in words)
+
 
 class Approves(day.Day):
     def __init__(self, phone, out, program):
@@ -161,10 +171,12 @@ class Approves(day.Day):
         self.desk = subprocess.Popen([self.program, code], stdin=subprocess.PIPE, stdout=open(self.log, "w", encoding="utf-8"))
         if not self.says("ready", 20):
             raise Gone("the made-up desk did not open")
-        phone.adb("push", code, "/data/local/tmp/code.bmp")
+        try:
+            phone.adb("push", code, "/data/local/tmp/code.bmp")
+        finally:
+            # A code is a secret while it is good: it is not among what is kept of the walk.
+            os.remove(code)
         phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/code.bmp files/code.bmp; rm /data/local/tmp/code.bmp")
-        # A code is a secret while it is good: it is not among what is kept of the walk.
-        os.remove(code)
         # A launch that carries something is a new document's, or Android drops what it carries (walk.sh).
         phone.shell(f"am start -W -f 0x18000000 -n {phone.activity} --es neue.picked code.bmp")
         phone.wait(3)
@@ -230,15 +242,17 @@ class Approves(day.Day):
         phone.wait(6)
         self.held(len(self.yeses()) == self.taken, f"{name}: nothing is signed" if len(self.yeses()) == self.taken else f"{name}: the desk was told yes")
         self.taken = len(self.yeses())
-        if phone.sees(ASKS, 1):
+        stood = bool(phone.sees(ASKS, 1))
+        if stood:
             # It may stand still, for its PIN: that is Android's to say. It is put away.
             self.note(f"- {name}: the prompt stands still")
             phone.back()
             phone.wait(2)
-        self.held(not phone.sees(ASKS, 1), f"{name}: the prompt is gone")
+        gone = phone.without(ASKS)
+        self.held(gone, f"{name}: the prompt is gone" if gone else f"{name}: the prompt stands, or the screen could not be read")
         # 0 is a yes; whoever waits has to hear of every other end, or the page would wait for ever.
         heard = phone.says("NeueRemote", r"^approval prompt: [1-9]", since, 5) and not phone.says("NeueRemote", r"^approval prompt: 0", since, 0.1)
-        self.held(heard, f"{name}: the app heard that it was no yes" if heard else f"{name}: the app heard nothing, or a yes")
+        self.held(heard, f"{name}: the app heard that it was no yes{', as Back put it away' if stood else ''}" if heard else f"{name}: the app heard nothing, or a yes")
         if not phone.in_front():
             phone.front()
             phone.wait(3)
@@ -249,9 +263,14 @@ class Approves(day.Day):
         self.phone.press(wide // 2, tall // 12)
 
     def wrong(self):
+        was = self.phone.refused()
         for _ in range(5):
             self.phone.finger(2)
             self.phone.wait(1.5)
+        now = self.phone.refused()
+        # Else a finger nobody felt would pass for one that was refused.
+        felt = was is not None and now is not None and now > was
+        self.held(felt, f"Android said no to {now - was} of the five fingers" if felt else f"Android tells of no finger it refused: {was} before, {now} after")
 
     def locks(self):
         phone = self.phone
