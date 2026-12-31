@@ -150,6 +150,16 @@ fn a_folder_that_is_a_set_itself_is_used_as_it_is() {
     fs::create_dir_all(set.join("NeueMasterTool/devices")).expect("made");
     fs::write(set.join("NeueMasterTool/devices/rs-3.json"), "x").expect("written");
     assert_eq!(FolderPlace::new(&set).list("devices").expect("read"), ["rs-3.json"]);
+    // But a device that is among this one's is not taken out of it by another's second set (an older app makes one still), unless it is
+    // of that one already.
+    let mine = |device: &str| FolderPlace::new(&set).of(device).list("devices").expect("read");
+    assert_eq!(mine("rs-1"), ["rs-1.json", "rs-2.json"]);
+    assert_eq!(
+        (mine("rs-3"), mine("rs-new"), mine("")),
+        (vec!["rs-3.json".into()], vec!["rs-3.json".into()], vec!["rs-3.json".into()])
+    );
+    fs::write(set.join("NeueMasterTool/devices/rs-1.json"), "x").expect("written");
+    assert_eq!(mine("rs-1"), ["rs-1.json", "rs-3.json"]);
     // And a folder of the person's own that only has one of its names is no set.
     let own = tempfile::tempdir().expect("a scratch folder");
     fs::create_dir_all(own.path().join("devices")).expect("made");

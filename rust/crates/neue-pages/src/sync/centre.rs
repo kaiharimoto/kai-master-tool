@@ -82,12 +82,12 @@ pub struct Drive {
 
 /// What a sync needs of the device: the ways to its places, and what only the system knows.
 pub trait Ways: Send + Sync {
-    /// The place in a folder the person chose.
+    /// The place in a folder the person chose, as `device` finds it: what this one is called among the others, nothing before its first sync.
     ///
     /// # Errors
     ///
     /// The device cannot reach it now.
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError>;
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError>;
     /// That folder as it is said to the person.
     fn folder_label(&self, folder: &str) -> String;
     /// The way to the server at the address the person typed.
@@ -404,7 +404,8 @@ impl Job {
         self.tell_phones(self.stamps.is_none() || self.phone_took());
         out.done = match self.prefs.service.as_str() {
             FOLDER => {
-                let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default());
+                let device = memory::on_disk(&self.root).map(|state| state.device).unwrap_or_default();
+                let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default(), &device);
                 Some(folder.and_then(|place| self.with(&*place, window, &mut out)))
             }
             WEB_DAV => {

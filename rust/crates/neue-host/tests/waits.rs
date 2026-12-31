@@ -218,7 +218,7 @@ impl SyncStore for Gate {
 }
 
 impl Ways for Gate {
-    fn folder(&self, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, _: &str, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         Ok(Box::new(self.clone()))
     }
     fn folder_label(&self, folder: &str) -> String {

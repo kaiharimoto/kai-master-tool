@@ -259,12 +259,13 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   meanwhile is made once they are. A tool of Ai's that needs a world before that still reads them where it stands. **Left out**: Duel's three files at its first look (half a second where each is
   150 ms late), and the few of the one world that was open last, which are read as before.
 - **47** A friend's page asks by itself for a card's picture that could not be had just then: after 3, 5, 10, 20 and 40 seconds, and no more. The door says 503 for *later* and 404 for *none*.
-  While the pictures' maker does not answer it is left alone for 20 seconds and everybody is told *later* at once, and nobody waits more than 3 seconds behind another's picture.
+  While the pictures' maker does not answer, or says that it is asked too fast (429, and 408), it is left alone for 20 seconds and everybody is told *later* at once, and nobody waits more than 3 seconds behind another's picture.
 - **58** The Mapper's training, turned off as it runs, pauses as its own *Pause* pauses it, and can be gone on with.
 - **63** Settings says by Ai's switch that Off stops it too. The studio's picture of that page (`fixtures/ui/settings/ai-connections`) is Kotlin's, with the old words: what is under them is
   judged a line lower there.
 - **66**, the first: the app's own `NeueMasterTool`, chosen for sync in place of the folder it lies in, is met as the set it is, on the desk and by Android's picker, and no second one is made in it. A
-  device that has such a second set by now goes on with it. **Left out**: a WebDAV address that ends in it.
+  device that is of such a second set by now goes on with it. Where an older app or Kotlin's makes one after that, a device whose own list is in the outer set stays there (reviewer A's); the older one is
+  alone in its own until it chooses the folder around it. `Ways::folder` is told the device's name for it. **Left out**: a WebDAV address that ends in it.
 - **66**, the small ones of the nine that need no redesign. An answer changed in Shootout from a loss to anything else lets *Bricked* go, and from a win *They bricked*, with their counts; the other reasons
   may be so of either and stay, and so does one marked against the answer from the first. A situation with no hands shows no number, and "No hands dealt here yet." The end of a duel says whose
   it was: "Logged to Prep: a loss for Tin Harbour against Paper Comet". And the words: "Imported 1 card.", "Ctrl Shift .", and all ten pages' keys. The studio's pictures `navigation` and `ai-teaching`
