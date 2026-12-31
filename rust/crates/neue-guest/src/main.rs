@@ -3,10 +3,13 @@
 //!
 //! - [`view`]: the window: its size, its hands, its pictures and its frame.
 //! - [`keys`]: a key by the name the shortcut table writes it in.
+//! - [`ear`]: the page for a screen reader, and what one asks of it.
 //! - [`doors`]: what the page's script calls. The script is `web/index.html`'s; nothing else is loaded.
 
 #[cfg(any(target_os = "emscripten", guests_alone))]
 mod doors;
+#[cfg(any(target_os = "emscripten", guests_alone, test))]
+mod ear;
 #[cfg(any(target_os = "emscripten", guests_alone, test))]
 mod keys;
 #[cfg(any(target_os = "emscripten", guests_alone, test))]
