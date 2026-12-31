@@ -46,6 +46,8 @@ impl Zone {
 
 /// So many states are counted at once, and no more: a question with too many words is refused, never answered slowly or nearly.
 const STATES: usize = 400_000;
+/// More than any deck has: a number beyond it is as good as this one, and refused like it.
+const MOST: i32 = 10_000;
 
 /// Whether a goal's condition asks of cards beyond the opening hand.
 #[must_use]
@@ -100,7 +102,7 @@ pub fn further(goal: &HandGoal, over: Over, more: Further) -> Result<Odds, Strin
             return Err(format!("{name} is given and the condition asks nothing of it: write {how}."));
         }
     }
-    let at = |hand: i32| joint(over.main, &words, &asks, [hand, more.draws.max(0), more.look.max(0)]);
+    let at = |hand: i32| joint(over.main, &words, &asks, [hand, more.draws.clamp(0, MOST), more.look.clamp(0, MOST)]);
     Ok(Odds { first: at(5)?, second: at(6)? })
 }
 
