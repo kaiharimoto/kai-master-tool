@@ -20,17 +20,22 @@ cmp build/one.txt build/other.txt                                 # the two apps
 copied into a checkout of the commit and are no test of the repository. The Rust half needs B900, and so a commit that has it; the
 Kotlin half plays older ones too. To try a change, commit it and name that commit.
 
-**Beside an older app** (`mixed.sh`, in Rust alone):
+**Beside an older app** (`mixed.sh`):
 
 ```
 tools/sync-clocks/mixed.sh <commit of before> build/as-now.txt 111      # every device runs that commit's engine
 tools/sync-clocks/mixed.sh <commit of before> build/mixed.txt 010 150   # the tablet does, the desk and the phone run this tree's
 cmp build/as-now.txt build/mixed.txt                                    # beside an older app all goes as it did
+tools/sync-clocks/mixed.sh <commit of before> build/kotlin.txt 040 150  # the tablet is the Kotlin app of 1.3.9
 ```
 
 Who runs what is a figure for the desk, the tablet and the phone: 0 this tree's, 1 the older one's, 2 the older one's until a step in the
-middle, 3 the other way about. `CUTS=1` has the store go away now and then in the middle of a sync, `SEED=20` plays that one alone, and `SHOW=1` says
-each step of it. Two kinds are added: `shared`, a setting every device may set, and `marks`, a guide's notes. The older engine there is the Rust app's;
-that Kotlin's does the same is what `play.sh` with `cmp` and the lane `sync-engine` say.
+middle, 3 the other way about. 4, 5 and 6 are 1, 2 and 3 with the Kotlin app's own engine as the older one, of `KOTLIN_AT` or else of `neue-v1.3.9`:
+its test (`SyncClocksServe.kt`) starts the play and answers it, a sync at a time, over a socket of this computer. `CUTS=1` has the store go away now and then in the middle of a sync, `SEED=20` plays that one alone, and `SHOW=1` says
+each step of it. Two kinds are added: `shared`, a setting every device may set, and
+`marks`, a guide's notes.
+
+**A device put back** from a newer Rust app to Kotlin's (6) leaves its list as it stands until it has something new to say, where the Rust app writes
+it at once; so these plays go other ways than those of 3, and only what is lost can be compared.
 
 Not played: settings one level down.

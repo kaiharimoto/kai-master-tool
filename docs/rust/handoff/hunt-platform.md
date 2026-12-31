@@ -10,17 +10,19 @@
   3. **Done, to join last of all**, once no Kotlin app syncs: the merge of a sync, with reviewer A's yes to its [design](#the-merge-of-a-sync-its-design) and to its
      commits: `303348e1b2`, `8466ba9642`, `2631037241`, `94851d6786`, `140b4104af`, `3e8019f9f6`, and its plays' tool, `c89ee71cf8`.
   4. **The two are kept apart** but for one line: `3cce4867be` also moves a comment over `peer_names` in `sync_engine.rs`. Joined before the merge, leave that line out.
-  5. **What the merge does beside an app of before**: nothing else than today, to the letter in 55,200 plays; Kotlin's own answers in the six lanes of a sync stand (1,333
-     cases, at `3cce4867be`).
+  5. **What the merge does beside an app of before**: nothing else than today. The play that had to pass is passed: **Kotlin's own engine of 1.3.9** as a device, on
+     the tablet, on the desk and the phone, everywhere, and updated in the middle; whole syncs and cut ones; 62,100 plays each. Each ends to the letter as it does
+     with the older Rust app in Kotlin's place. (Older is from before B1475, which Kotlin does not have; with it, plays that are cut end otherwise.)
   6. **For kai, when it joins, and nothing before**: may a device whose files were put back from a backup, without what it had agreed, lose what cannot be told from
      its person taking it out? Recommended: yes, as today; Neue's own way back puts both back and loses nothing.
-  7. **Not run**: anything of this on Windows or a Mac; Kotlin's engine as one of the devices of a mixed play (it and the older Rust one end 32,200 plays alike).
+  7. **Not run**: anything of this on Windows or a Mac. **Told, and no fault of ours**: a device put back from the new app to 1.3.9 leaves its list as it was, with
+     the word that it knows the merge, until it has something new to say. 49,680 plays of it lose no more than those put back to the older Rust app.
   8. **Seen, and left**: a Java runtime's own crash report is dated 1970 in the journal, in both apps, since its time is asked once the file is gone
      (`adopt_reports`, `adoptReports`). The Rust app hands in no place to look for one, so nothing of it is met there.
-  9. **In hand**: nothing. Nothing here waits for a machine, a key or an account, and what is pushed builds and passes its crates' tests. The report's date in 8 is
-     B1504, open in Kotlin alone.
-  10. **Next step for whoever comes after**: `tools/mistakes/pages.py` on `neue-ai`, which this page has not tried so. Tests that mostly wait are asked twenty at a
-     time instead of four: the number in its thread pool.
+  9. **In hand**: planted mistakes in `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` ([the next jobs](../../harness/NEXT.md)). The branch is laid on the
+     joined tree (`3903b9609f`) since `1464f9183f`. The report's date in 8 is B1504, open in Kotlin alone.
+  10. **Next step for whoever comes after**: those four; then `neue-android`'s Java, a mistake in each file and which walk sees it. Tests that mostly wait are asked
+     twenty at a time instead of four: the number in `pages.py`'s thread pool.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
