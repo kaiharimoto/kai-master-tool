@@ -754,7 +754,10 @@ impl Host {
             ai_settings::SEARCH_EFFECTS => Some(app.builder.prefs.search_effects.to_string()),
             _ => {
                 let all = ai_settings::flatten(app.settings());
-                all.into_iter().find(|(of, _)| of == key).map(|(_, is)| neue_core::json::to_text(&is))
+                all.into_iter().find(|(of, _)| of == key).map(|(_, is)| match is {
+                    Element::Primitive { content, .. } => content,
+                    is => neue_core::json::to_text(&is),
+                })
             }
         };
         let card = |name: &str| {
