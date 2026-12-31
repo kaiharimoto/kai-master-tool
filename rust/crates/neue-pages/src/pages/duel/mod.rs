@@ -100,14 +100,14 @@ use scene::{Hit, Scene};
 use store::Files;
 use table::{Layers, View};
 
+/// What stands on the page while the duel left in play is read from a slow disk.
+const READING: &str = "Reading the duel you left\u{2026}";
+
 /// The table's own box, in which every press on it is the arbiter's.
 const TABLE: &str = "duel:table";
 /// A window narrower than this says less in its bar, dp (`narrow`).
 const NARROW: f32 = 1500.0;
 /// What the page may be asked to open with.
-/// What stands on the page while the duel left in play is read from a slow disk.
-const READING: &str = "Reading the duel you left\u{2026}";
-
 const ASK_NEW: &str = "new";
 const ASK_TEST: &str = "test";
 const ASK_REPLAYS: &str = "replays";
