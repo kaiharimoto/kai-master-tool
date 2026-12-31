@@ -8,15 +8,15 @@ over, each time on a fresh copy of one folder.
 <a> and <b> are two `neue-preview`, <night> is `cargo build --release -p neue-host --example night` of the older one: it fills the folder
 with a made-up library of 14,000 cards. Linux alone, as root, with Xvfb, openbox and xdotool; the app has no network but this computer.
 
-What is read is the system's own count, never the app's: how long a thread ran (`/proc`), and what of its memory is the process's alone.
-`window` is what the window's thread ran for a thing done, in ms; `all` every thread, to 10 ms; `until` how long after the hand's doing
-that thread first lay still. The app has two cores, the hands the others. The middle of the rounds is told, and the least and the most.
+What is read is the system's own count, never the app's: how long a thread ran (`/proc`), and what memory it asked for and wrote.
+`window` is what the window's thread ran for a thing done, in ms; `all` every thread, to 10 ms; `until` a time by the clock. The app has two cores, the hands the others. The middle of the rounds is told, and the least and the most.
 """
 import json
 import os
 import pathlib
 import re
 import shutil
+import sqlite3
 import statistics
 import subprocess
 import sys
@@ -53,9 +53,9 @@ class App:
         return (int(words[11]) + int(words[12])) * 1000 / os.sysconf("SC_CLK_TCK")
 
     def held(self):
-        """What is the process's alone, in MB."""
+        """What it asked for and wrote, in MB. The program's own file is left out: how much of that is in memory is the system's doing."""
         told = pathlib.Path(f"/proc/{self.pid}/smaps_rollup").read_text()
-        return sum(int(n) for n in re.findall(r"^Private_\w+: +(\d+) kB", told, re.M)) / 1024
+        return int(re.search(r"^Anonymous: +(\d+) kB", told, re.M).group(1)) / 1024
 
     def stills(self, most=20.0, still=STILL):
         """Waits until the window's thread lies still: when it last ran, in seconds from now."""
@@ -70,10 +70,10 @@ class App:
         self.stills()
         window, every = self.ran(), self.all_ran()
         does()
-        until = self.stills()
+        self.stills()
         time.sleep(after)
         self.stills()
-        return {"window": self.ran() - window, "all": self.all_ran() - every, "until": until * 1000}
+        return {"window": self.ran() - window, "all": self.all_ran() - every}
 
     def ends(self):
         self.hands.close()
@@ -88,6 +88,8 @@ class App:
 
 def once(app, folder):
     """Everything done to one app, by what it is."""
+    # In the corner before it opens: over the deck its cards lean, and only the first app of all would find it there.
+    subprocess.run(["xdotool", "mousemove", "3", "3"], check=True)
     did, one = {}, App(app, folder)
     while not one.hands.find():
         if one.app.poll() is not None:
@@ -141,6 +143,17 @@ def once(app, folder):
     return did
 
 
+def quiet(data):
+    """Ai off, whose face moves in the bar for a minute after every touch, and no pictures fetched: the window's thread lies still then."""
+    with sqlite3.connect(next(data.glob("*.db"))) as store:
+        (said,) = store.execute("select prefValue from preferenceEntity where prefKey = 'neue.ui'").fetchone()
+        settings = json.loads(said)
+        settings.setdefault("ai", {})["enabled"] = False
+        settings["hdArt"] = False
+        store.execute("update preferenceEntity set prefValue = ? where prefKey = 'neue.ui'", (json.dumps(settings),))
+    store.close()
+
+
 def table(took, names):
     print(f"\n{'':34}{'':8}{names[0]:>26}{names[1]:>26}  change")
     for thing in took[0][0]:
@@ -174,6 +187,7 @@ def main(argv):
             data = pathlib.Path(home) / "data"
             env = {**os.environ, "NEUE_RS_DATA_DIR": str(data), "TMPDIR": home}
             subprocess.run([night, str(SCENE), "http://127.0.0.1:29118/v1", "29119", "x" * 43], env=env, check=True)
+            quiet(data)
             for turn in range(rounds):
                 # Neither is always the one that comes after the other.
                 for which in ((0, 1) if turn % 2 == 0 else (1, 0)):
