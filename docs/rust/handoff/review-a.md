@@ -179,7 +179,11 @@ the deck changed while a lesson is kept.
    **B1555** (`20f9e5f8ac`, hunt/platform): yes, for 1.90.3. **r62-book**'s three forms of a guide, `a9457d5c4d..b552dbb024`: yes but for a long word in a table,
    which may stand up to four points over its neighbour (told, with a table that shows it). **r72a-decks**' B1490 and B1489 (`8ba9e4b4ea`, `8413a0a895`): yes as one
    commit, since the first does not build for Android alone, and with another number than 42, which B1555 has. **usability** `e45c59a03d` to `0c8b85eeb4`: read, no fault, not run.
-9. **Next**: usability's pieces 16 to 21 and 24 as they are built, then the rest of neue-profile and neue-store as a stranger reads them.
+9. **After that**: B477 (`e6434f7d33`, r710a-sync): yes, four tests still to add. usability's ten (16, 18, 19, 20, 24, a deck pasted, an event on one page, another test hand,
+   a guide by hand, Ai's setup): read, and yes by reading but for 19, whose cover lets a card carried under it be played by the next player's click.
+   **Two tests of neue-runs waver under load** (three whole runs at once on four cores): `queued_stopped_and_queued_again…` ("it was never told Lantern 11 of 2?", claude-code:
+   `CROSSING_MS` is 100, as Kotlin's) and `a_swarm_on_a_plan_whose_budget_is_spent…` (codex: an answer that ended by itself is said to have been ended). With the lead.
+   **Next**: those two if the lead wants them of me; mistakes planted in usability's ten; then the rest of neue-profile and neue-store as a stranger reads them.
 10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
 
 ## As it stood on 31 December, 12:45 UTC
