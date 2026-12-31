@@ -2358,6 +2358,12 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     };
     let toggle = |name: &str, shown: bool, words: &str, tip: &str, key: Option<&str>| {
         let press = Press::new(name).caption(if shown { "Turn off" } else { "Turn on" }).tip(tip, key);
+        // Said whole, however short it is written.
+        let press = match words {
+            "Ex" => press.told("Extra"),
+            "Si" => press.told("Side"),
+            _ => press,
+        };
         kit.toggle(shown, words, true).pressing(press)
     };
     let groups = if on {

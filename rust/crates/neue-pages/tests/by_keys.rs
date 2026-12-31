@@ -371,3 +371,22 @@ fn what_comes_by_itself_is_said() {
     assert!(matches!(&drawn[..], [one] if one.starts_with("Player 1 draws ")), "{drawn:?}");
     assert_eq!((phase, back), (vec!["Standby Phase".to_string()], vec!["Taken back: Standby Phase".to_string()]));
 }
+
+/// A menu goes by its arrows, round at its ends, and one is chosen by Enter.
+#[test]
+fn a_menu_goes_by_the_arrows() {
+    let mut w = Walker::over(PageId::Builder, FORMS[0]);
+    w.press("format, TCG");
+    assert!(w.0.hands.app.menu.is_some());
+    w.key("down");
+    let first = w.stands_on();
+    w.key("down");
+    let second = w.stands_on();
+    assert!(!first.is_empty() && first != second, "{first} {second}");
+    w.key("up");
+    assert_eq!(w.stands_on(), first);
+    w.key("down");
+    w.key("enter");
+    assert!(w.0.hands.app.menu.is_none());
+    assert_eq!(w.stands_on(), "format, OCG");
+}

@@ -69,6 +69,10 @@ impl Shell {
         if let Some(action) = self.begins_hold(app, &chord) {
             return self.hold(app, drawn, key, action);
         }
+        // A menu goes by the arrows as well as by Tab, which is all a reader says of it.
+        if app.menu.is_some() && ["up", "down"].contains(&key) && !(ctrl || shift || alt) {
+            return self.step_focus(app, drawn, key == "up");
+        }
         // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
         // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
         if ["enter", "space"].contains(&key)
