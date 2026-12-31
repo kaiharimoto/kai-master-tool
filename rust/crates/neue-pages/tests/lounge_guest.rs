@@ -2140,6 +2140,37 @@ fn walked(script: &str, wide: i32) -> Vec<(String, f32, f32)> {
     places.into_iter().filter(|p| p.1 == wide).map(|(what, _, x, y)| (what, from_the_left(x), y)).collect()
 }
 
+/// The opening's dice, until somebody wins: the friend goes first either way, as the walk's host has it.
+fn rolls(t: &mut Table, b: &mut Browser) {
+    let throws = |t: &mut Table, action: DuelAction| {
+        t.window.hands.app.with(|duels: &mut Duels, app| duels.do_one(app, action));
+        t.window.settled();
+    };
+    while b.duels().state().unwrap().opening.as_ref().unwrap().first.is_none() {
+        match b.duels().state().unwrap().opening.as_ref().unwrap().winner {
+            Some(1) => {
+                b.types("/go first");
+                b.enters();
+            }
+            Some(_) => throws(t, DuelAction::GoFirst(GoFirst { seat: 0, first: false })),
+            None => {
+                mine(b, DuelAction::OpeningRoll(OpeningRoll { seat: 1, values: vec![], toss: None }));
+                throws(t, DuelAction::OpeningRoll(OpeningRoll { seat: 0, values: vec![], toss: None }));
+            }
+        }
+        b.runs(t);
+    }
+}
+
+/// The phone turned: its page this large from now on.
+fn turned(b: &mut Browser, (form, size, _): (Form, (i32, i32), f32)) {
+    b.hands.app.builder.form = form;
+    b.hands.size = size;
+    b.hands.lay_out();
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+}
+
 /// The phones of `tools/lounge/walk-phones.sh` tap by numbers, which went stale unseen as the page's bar became one row, and
 /// cost a release's run. Here the same friend goes the same way, and each place is what the walk takes it for, with room about it.
 #[test]
@@ -2220,39 +2251,11 @@ fn the_phones_walk_taps_what_it_means() {
         taps(&mut b, &up, "guest:log");
         taps(&mut b, &up, "duel:say");
 
-        let (form, size, _) = shape(high, wide);
-        b.hands.app.builder.form = form;
-        b.hands.size = size;
-        b.hands.lay_out();
-        b.hands.dispatch(Input::Tick);
-        b.hands.lay_out();
+        turned(&mut b, shape(high, wide));
         taps(&mut b, &lying, "duel:tab:1");
         taps(&mut b, &lying, "duel:say");
-        let (form, size, _) = shape(wide, high);
-        b.hands.app.builder.form = form;
-        b.hands.size = size;
-        b.hands.lay_out();
-        b.hands.dispatch(Input::Tick);
-        b.hands.lay_out();
-        // Whoever wins, the friend goes first, as the walk's host has it.
-        let throws = |t: &mut Table, action: DuelAction| {
-            t.window.hands.app.with(|duels: &mut Duels, app| duels.do_one(app, action));
-            t.window.settled();
-        };
-        while b.duels().state().unwrap().opening.as_ref().unwrap().first.is_none() {
-            match b.duels().state().unwrap().opening.as_ref().unwrap().winner {
-                Some(1) => {
-                    b.types("/go first");
-                    b.enters();
-                }
-                Some(_) => throws(&mut t, DuelAction::GoFirst(GoFirst { seat: 0, first: false })),
-                None => {
-                    mine(&mut b, DuelAction::OpeningRoll(OpeningRoll { seat: 1, values: vec![], toss: None }));
-                    throws(&mut t, DuelAction::OpeningRoll(OpeningRoll { seat: 0, values: vec![], toss: None }));
-                }
-            }
-            b.runs(&mut t);
-        }
+        turned(&mut b, shape(wide, high));
+        rolls(&mut t, &mut b);
         taps(&mut b, &up, "guest:log");
         b.hands.clock += 5_000;
         b.hands.dispatch(Input::Tick);
