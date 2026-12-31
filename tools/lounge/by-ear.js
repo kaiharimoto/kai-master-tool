@@ -146,5 +146,9 @@ const code = ids => {
   for (let i = 0; i < 6; i++) await says('/d');
   const cost = await page.evaluate(() => window.cost);
   console.log(`${shape}: the table told again on a slower processor, in ms: ${cost.join(' ')}`);
+  // And off again, by the last thing on the page: a phone has no F2.
+  await page.evaluate(() => document.getElementById('unhears').click());
+  await wait(500);
+  holds(await page.locator('#heard').count() === 0 && await page.evaluate(() => localStorage.getItem('lounge.hears')) === null, 'it is turned off, and kept so');
   await browser.close();
 })().catch(e => { console.log(`FAILED: ${e.message}`); process.exit(1); });
