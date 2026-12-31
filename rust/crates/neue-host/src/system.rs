@@ -321,11 +321,16 @@ impl Host {
             return;
         }
         let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(name)));
+        // Before anything is begun that ends this app.
+        updates::leaves(&self.app);
         let opened = match file {
             Some(Ok(file)) => system.install(&file),
             Some(Err(why)) => Err(why.to_string()),
             None => Err("this window has no folder of its own".to_string()),
         };
+        if !matches!(opened, Ok(Installs::ByItself)) {
+            updates::stays(&self.app);
+        }
         match opened {
             Ok(Installs::ByItself) => self.leaves = Some(Leaves::HandedOver),
             Ok(Installs::ByHand) => {
