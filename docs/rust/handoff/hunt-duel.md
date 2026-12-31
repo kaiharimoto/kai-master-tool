@@ -370,5 +370,12 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    a night ends the game it is at, came after it.
 4. **B1573** (85ee7a8373, 3b46e4c2ba): built. The log, the crashes' names and what the desk says of both are in the person's time; `log::Stamps` alone knows
    which versions wrote UTC. **At the first release with it, `LOCAL_SINCE` in `neue-host/src/log.rs` is that release's number.**
-5. **Readers**: reviewer C has said yes to 73942e70f6, cc40ae211a, `duel_bad_line.rs` and `pair-duel.py`'s `--before`. Not read yet: B1573 and that word.
-6. **In hand**: the thousand random duels over the bad line, held to the referee. Next: what it finds, and the planted mistakes it has to fall over.
+   Kotlin's app under one of our numbers (the way back) is told by its first line's own words (91c7a6aa6d, b312406a26).
+5. **Readers**: reviewer C has said yes to 73942e70f6, cc40ae211a, `duel_bad_line.rs` and `pair-duel.py`'s `--before`; release-prep/installs to B1573,
+   once b312406a26 is in, as it is. Not read yet: the word of point 3, and two lines added to `duel_line.rs` and `duel_link.rs`.
+6. **The thousand random duels over a bad line are played, 0 at fault** (349,667 moves, 86,431 messages lost, the line gone 25,428 times). They were played with 73942e70f6
+   and before cc40ae211a, which the kept duel and `duel_link` hold.
+7. **Eleven mistakes planted in the link.** The bad line alone sees three of them: whatever a new link sends again is mended before the end is compared.
+   `duel_link`, `duel_net` and `duel_line` see five more, and one that nothing saw, a yes that comes twice, `duel_link` sees now. Two change nothing that
+   can be seen, since another line does the same work: `asks.again`, and the guest's lines past the table's end.
+8. **Next**: what kai's week needs; then the bad line's tables compared at every quiet moment, not at the end alone.
