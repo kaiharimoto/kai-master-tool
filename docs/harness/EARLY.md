@@ -35,7 +35,7 @@ A piece's **form comes first**: its types, how it is stored and read, its rules 
 reader reads that before the rest is built, and whoever needs it takes it by its commits. Do not build your own copy of another's form.
 Where two pieces meet, the one named first in the table decides.
 
-## The next jobs, from 31 December, 01:20 UTC
+## The next jobs, from 31 December, 01:10 UTC
 
 kai asked on 31 December for this to go faster. So nobody waits: whoever is done takes the job below, and the one after it, without asking.
 The order of what counts has not changed: the switch and kai's week first, then what is in the table above, then these. All of it is
