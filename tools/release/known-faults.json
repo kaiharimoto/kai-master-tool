@@ -1,0 +1,9 @@
+{
+  "_": "What the public lists name in what we build with, and was looked at: docs/release/known-faults.md says of each why it may stand. The version is part of it, so another version is looked at anew.",
+  "seen": {
+    "RUSTSEC-2026-0543": ["chrono 0.4.46"],
+    "RUSTSEC-2026-0371": ["zbus_names 4.3.5"],
+    "RUSTSEC-2026-0370": ["zvariant 5.15.2"],
+    "RUSTSEC-2026-0372": ["zvariant_derive 5.15.1"]
+  }
+}

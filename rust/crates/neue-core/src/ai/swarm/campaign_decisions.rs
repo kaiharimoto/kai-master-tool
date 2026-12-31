@@ -99,7 +99,7 @@ pub fn ended(failure: &str, own_budget: bool, busy_since_ms: Option<i64>, now: i
         status,
         waited_ms: since.map_or(0, |since| now.wrapping_sub(since).max(0)),
         own_budget,
-        spent: status == Some(NO_CREDIT) || crew_failure::no_credit(failure),
+        spent: status == Some(NO_CREDIT),
         key_refused: crew_failure::key_refused(failure),
         busy,
     }
@@ -147,8 +147,7 @@ pub const COULD_NOT_START: &str = "The unit could not start";
 /// `pauses(failure)`: whether a unit's end pauses its campaign: it would fail the same way on every relaunch.
 #[must_use]
 pub fn pauses(failure: &str) -> bool {
-    let refused = !crew_failure::no_credit(failure) && matches!(status(failure), Some(400 | 404));
-    failure.starts_with(COULD_NOT_START) || refused
+    failure.starts_with(COULD_NOT_START) || matches!(status(failure), Some(400 | 404))
 }
 
 /// `MAX_BACKOFF_MS`.

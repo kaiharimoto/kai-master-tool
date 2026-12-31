@@ -9,7 +9,6 @@ use std::sync::Arc;
 
 use neue_core::duel::lounge::lounge_probe::Probe;
 use neue_core::kotlin;
-use neue_core::operator::held_questions::Told;
 use neue_core::operator::operator_inbox::InboxMessage;
 use neue_core::operator::operator_log::OperatorCall;
 use neue_kit::kit::Kit;
@@ -119,8 +118,6 @@ pub trait AtDesk: Send + Sync {
     fn ran(&self, _conversation: &str, _how: Ended) {}
     /// The person spoke in `conversation`, where Claude had a thread.
     fn person_spoke(&self, _conversation: &str) {}
-    /// What became of the questions held for the person, or of a deck's goals: lines of the inbox's `kind`, in turn.
-    fn tells(&self, _kind: &'static str, _told: Vec<Told>) {}
 }
 
 /// What the window holds of it.

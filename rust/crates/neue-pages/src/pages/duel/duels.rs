@@ -10,7 +10,7 @@
 //! [`super::shortcuts`] (their window), [`super::replays`] (duels kept and watched again), [`super::records`] (how the
 //! finished ones ended), [`super::solve`] (the best turn from here), [`super::reviews`] (what a replay's decisions gave up),
 //! [`super::net`] (two players over the network), [`super::search_seat`] (the app's own search in Ai's seat),
-//! [`super::matches`] (two of Ai's playing each other, watched). What is not here yet: Ai itself at the table (R7.3f).
+//! [`super::matches`] (two of Ai's playing each other, watched).
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -19,7 +19,7 @@ use std::rc::Rc;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction, Ping, Place, Zone};
-use neue_core::duel::battle::{BattleOutcome, DuelBattle};
+use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::effects::card_script::FxTag;
 use neue_core::duel::effects::fx_facts::FxFacts;
 use neue_core::duel::effects::fx_scribe::FactsCatalog;
@@ -50,7 +50,6 @@ use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
 use super::matches::{Matches, ON_THE_TABLE};
 use super::net::{Net, OTHERS, Role};
-use super::own_match::OwnMatch;
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
@@ -181,8 +180,6 @@ pub struct Duels {
     pub solver: Solver,
     /// The table over the network, when it is one.
     pub net: Net,
-    /// The match the duel on this screen's own table is of, once a game has ended.
-    pub(super) own_match: Option<OwnMatch>,
     /// The app's own search in Ai's seat.
     pub search: SearchSeat,
     /// A match of two of Ai's, watched in place of the duel in play.
@@ -355,7 +352,6 @@ impl Held for Duels {
                 duels.ai.answer.put_back = game.can_redo();
                 duels.game = Some(game);
                 duels.read_back();
-                duels.finds_the_table();
             }
             Kept::None => {}
             Kept::Unread => duels.leave(CURRENT, "The duel left in play"),
@@ -452,7 +448,6 @@ impl Duels {
             reviews: Reviews::default(),
             solver: Solver::default(),
             net: Net::default(),
-            own_match: None,
             search: SearchSeat::default(),
             matches: Matches::default(),
             pairs: BrainPairs::default(),
@@ -1261,15 +1256,11 @@ impl Duels {
             self.placed = None;
             went = true;
         }
-        let had = self.own_match.is_some();
-        self.follow_the_match(app);
-        went |= had != self.own_match.is_some();
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
         went |= self.keep_look(app) | self.looks_in_the_deck(app);
-        went |= self.pass_by_itself(app) | self.minute_turned();
-        went |= self.says_it_is_on_its_way();
+        went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
         self.read_their_moves(app);
@@ -1290,8 +1281,6 @@ impl Duels {
         next.into_iter()
             .flatten()
             .chain(self.passes_at(app))
-            .chain(self.slow_at())
-            .chain(self.minute_turns())
             .chain(self.rolls_at())
             .chain(self.pings().into_iter().map(|(_, until)| until))
             .min()
@@ -1302,29 +1291,11 @@ impl Duels {
         self.act(app, &[DuelAction::Shuffle(action::Shuffle { seat, pile: PileKind::Deck, salt: 0 })], Some(seat));
     }
 
-    /// What the attack declared last comes to, by the numbers on the cards, for this seat to press: all of it at a table of one's own,
-    /// and at a room's what is this player's part.
-    pub(super) fn battle_owed(&self, app: &App) -> Option<BattleOutcome> {
-        if self.replay.is_some() || self.battle_let_go == Some(self.turn()) {
-            return None;
-        }
-        if self.in_room() {
-            let battle = self.net.battle.as_ref().filter(|_| !self.watching())?;
-            return battle.part(self.state()?, self.my_seat());
-        }
-        DuelBattle::pending(self.in_play()?, &self.pool(app))
-    }
-
-    /// Settled by hand instead: it is not offered again.
-    pub(super) fn lets_the_battle_go(&mut self) {
-        self.net.battle = None;
-        self.battle_let_go = Some(self.turn());
-    }
-
     /// What an attack declared does, by the numbers on the cards, once its player applies it.
     pub fn apply_battle(&mut self, app: &App) {
-        let (Some(outcome), Some(state)) = (self.battle_owed(app), self.state()) else { return };
-        let actions = DuelBattle::actions(state, &outcome);
+        let Some(game) = self.in_play() else { return };
+        let Some(outcome) = DuelBattle::pending(game, &self.pool(app)) else { return };
+        let actions = DuelBattle::actions(&game.state, &outcome);
         self.act(app, &actions, Some(self.bottom));
     }
 

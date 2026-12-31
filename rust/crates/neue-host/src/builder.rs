@@ -98,7 +98,7 @@ fn afresh(root: &DataRoot, open: impl Fn(&DataRoot) -> Result<App, String>) -> O
     };
     let said = format!(
         "Your library could not be read, so the app has started an empty one. The damaged file was kept as {kept}. To get your \
-         work back, open Settings \u{203a} Data & offline \u{203a} Backups & restore, and bring back the newest one that has decks in it."
+         work back, open Settings, then Backups, and restore the newest one that has decks in it."
     );
     app.notes.say(Note::new(said.clone()).lasting(UNKEPT));
     Some(Ok((app, format!("{NAME}: {said}"))))

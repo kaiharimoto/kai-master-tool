@@ -1,6 +1,5 @@
 //! `core/deck/DeckGroups.kt`: the deck's breakdown into the person's own groups.
 
-use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::model::card::CardId;
 
@@ -15,14 +14,6 @@ pub struct DeckGroup {
     pub color: i32,
     /// Where it stands among the groups.
     pub order: i32,
-}
-
-impl DeckGroup {
-    /// Its name as it goes into anybody's words: one line, whatever a file or another device brought.
-    #[must_use]
-    pub fn named(&self) -> String {
-        one_line::joined(&self.name)
-    }
 }
 
 /// `DeckGroups`: the groups, which group each card is in, and the order cards are read in when the groups stand

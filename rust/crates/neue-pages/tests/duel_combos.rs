@@ -61,18 +61,7 @@ fn open(t: &mut Table) {
             t.click(way);
         }
     }
-    if t.window.has("duel:combos") {
-        t.click("duel:combos");
-    } else {
-        // A log in a tab too low for its own head: they are under Table there.
-        t.click("duel:bar:table");
-        let row = "Ai and combos\u{2026}";
-        let menu = t.window.hands.app.menu.as_ref().expect("a menu");
-        let at = menu.rows.iter().find(|r| r.entry.label == row).expect("its row");
-        let name = format!("menu:{}:{}", menu.name, at.key);
-        t.reach(&name);
-        t.choose(row);
-    }
+    t.click("duel:combos");
     assert!(t.window.says("Ai and combos"), "the dialog is open: {:?}", t.window.set());
 }
 

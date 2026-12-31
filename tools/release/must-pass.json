@@ -29,6 +29,7 @@
   "workflows": {
     "rust.yml": {
       "jobs": [
+        "Kotlin reference",
         "Lint (windows)",
         "Rust (linux)",
         "Rust (windows)",
@@ -36,6 +37,7 @@
         "Rust (macos-x64)",
         "The Mapper at its own budgets",
         "Whole duels, by the game's rules",
+        "Kotlin reads what Rust wrote",
         "Wrong ports are caught (1 of 12)",
         "Wrong ports are caught (2 of 12)",
         "Wrong ports are caught (3 of 12)",
@@ -48,25 +50,30 @@
         "Wrong ports are caught (10 of 12)",
         "Wrong ports are caught (11 of 12)",
         "Wrong ports are caught (12 of 12)",
-        "The Lounge's page",
-        "Windows scripts",
-        "Mapper trainer (CPU)"
+        "Studio specimen",
+        "The Lounge's page"
       ],
       "only_fetches": [
         "Run actions/checkout@v4",
         "Run actions/setup-java@v4",
         "Run actions/setup-node@v4",
+        "Run android-actions/setup-android@v3",
+        "Run gradle/actions/setup-gradle@v4",
         "Install the pinned toolchain",
         "Install the pinned toolchain and the browser's target",
         "FreeType and fontconfig for Skia, and what sound is built with",
         "The families the reference pictures were drawn with",
+        "Download what Kotlin answered",
+        "Download what each Rust job wrote",
         "Keep Emscripten between runs",
         "Fetch Emscripten",
         "Playwright's Chromium, Firefox and WebKit"
       ],
       "only_sends": [
         "Upload the Lounge's screenshots",
-        "Upload what the scripts did"
+        "Upload the database Rust wrote",
+        "Upload the reference",
+        "Upload what the studio drew"
       ],
       "only_reports": [
         "The kit's specimen on this system, reported"
@@ -177,8 +184,10 @@
     "update-by-itself.yml": "of the Kotlin app, which this release takes the place of",
     "guide-walk.yml": "started by hand, or by a change of the walk itself: a guide's page in three browsers",
     "pages.yml": "puts the website up, and tests nothing",
+    "release-rust-preview.yml": "the preview's own packages, which nobody's app is",
     "rust-android-day.yml": "started by hand, or by a change of the walk itself: an hour of use on a phone",
     "rust-android-sign-rehearsal.yml": "a rehearsal of the release's signing",
+    "rust-android-trial.yml": "the toolkit's trial, which is no part of the app",
     "rust-day-six.yml": "started by hand, or by a change of the walk itself: a day of kai's week on emulators",
     "rust-ear.yml": "started by a change of the walk itself, or by hand: what Orca and NVDA say of the app, for a person to read",
     "rust-lounge-evening.yml": "started by hand: an evening at the Lounge",

@@ -798,7 +798,7 @@ fn both_gone(t: &Table, (mine, theirs): (i32, i32), who: &str) {
 }
 
 /// At the person's table both are destroyed, whoever attacked and whoever settles it: the search, the person's press and the
-/// person's line.
+/// person's line. A match between two seats of Ai's destroys the attacker alone (B1069).
 #[test]
 fn two_monsters_of_equal_atk_both_go_at_the_persons_table() {
     let mut t = bench::desk(5);
@@ -851,100 +851,4 @@ fn ai_acts(t: &mut Table, ops: &str) -> String {
     });
     t.still();
     said.into_inner().expect("an answer").content
-}
-
-/// B1035 at the person's own table: the attack on their Set monster is fought, and not left behind as the search goes on.
-#[test]
-fn an_attack_on_the_persons_set_monster_is_fought() {
-    use neue_core::board::board_card::CardPosition::{FaceDownDef, FaceUpAtk};
-    let mut t = bench::desk(5);
-    settled(&mut t, false);
-    t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
-    let atk = |code: i32| fx_ref::cards().iter().find(|c| c.id.0 == code).and_then(|c| c.atk).unwrap_or(0);
-    let s = t.state().clone();
-    let one = |seat: i32, of: std::ops::Range<i32>| {
-        let extra = |uid: i32| s.seats.iter().any(|x| x.extra.contains(&uid));
-        s.cards.values().find(|c| c.owner == seat && !extra(c.uid) && of.contains(&atk(c.code))).expect("a monster").uid
-    };
-    let (theirs, mine) = (one(0, 1..1400), one(1, 2100..9000));
-    for (uid, seat, pos) in [(mine, 1, FaceUpAtk), (theirs, 0, FaceDownDef)] {
-        let to = zone(seat, ZoneKind::Monster, 2);
-        let put = DuelAction::Move(action::Move { uid, to, pos: Some(pos), how: None, over: false });
-        t.duels(|d, app| assert!(d.act(app, &[put], Some(seat))));
-    }
-    settled(&mut t, true);
-    bench::phase(&mut t, DuelPhase::Battle);
-    let attacked = |t: &Table| {
-        t.duel().game.as_ref().is_some_and(|g| g.played().iter().any(|e| matches!(e.action, DuelAction::Attack(_))))
-    };
-    until(&mut t, "its attack", attacked);
-    // Whoever turns the monster up, the turn does not go on before the battle.
-    until(&mut t, "the battle, or the turn gone on without it", |t| {
-        !t.stands(0, theirs) || t.state().phase != DuelPhase::Battle
-    });
-    assert!(!t.stands(0, theirs), "it left the Battle Phase with its attack never fought");
-}
-
-/// An attack the person answered by hand with a card that has no written effect: the search does not fight it, says so once in
-/// the log beside it, and goes on with its turn.
-#[test]
-fn an_attack_answered_by_an_unwritten_card_is_left_to_the_person() {
-    let mut t = bench::desk(5);
-    settled(&mut t, false);
-    let (mine, theirs) = even(&mut t, 1);
-    let written = t.duel().effects.written().expect("the bench's effects").book.clone();
-    let s = t.state().clone();
-    let blank = |u: &&i32| s.card(**u).is_some_and(|c| !written.has(c.code));
-    let hand = s.seats[0].hand.iter().chain(s.seats[0].deck.iter()).find(blank).copied();
-    let link = action::ChainAdd { seat: 0, uid: hand, note: "it is negated".into(), targets: Vec::new() };
-    for a in [DuelAction::ChainAdd(link), DuelAction::ChainResolve] {
-        t.duels(|d, app| assert!(d.act(app, &[a], Some(0)), "{:?}", d.problem));
-    }
-    let says = |t: &Table| {
-        let g = t.duel().game.as_ref().expect("a duel");
-        let held = |a: &DuelAction| matches!(a, DuelAction::Note(n) if n.text.contains("is not written here"));
-        g.played().iter().filter(|e| held(&e.action)).count()
-    };
-    settled(&mut t, true);
-    until(&mut t, "the turn handed back", |t| t.state().active == 0 && idle(t));
-    assert_eq!(says(&t), 1);
-    for uid in [mine, theirs] {
-        assert!(!matches!(t.state().place_of(uid), Some(action::Place::Pile(p)) if p.kind == PileKind::Gy), "{uid}");
-    }
-}
-
-/// A direct attack answered by a card that has no written effect, whose damage the person has already taken by hand: nothing is owed,
-/// so nobody is asked to apply that battle.
-#[test]
-fn a_battle_the_person_already_applied_is_not_asked_for_again() {
-    let mut t = bench::desk(5);
-    settled(&mut t, false);
-    t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
-    let written = t.duel().effects.written().expect("the bench's effects").book.clone();
-    let s = t.state().clone();
-    let atk = |code: i32| fx_ref::cards().iter().find(|c| c.id.0 == code).and_then(|c| c.atk).filter(|n| *n > 0);
-    let main = |u: &&i32| s.card(**u).is_some_and(|c| atk(c.code).is_some());
-    let mine = s.seats[1].hand.iter().chain(s.seats[1].deck.iter()).find(main).copied().expect("a monster");
-    let damage = s.card(mine).and_then(|c| atk(c.code)).expect("its ATK");
-    let up = Some(neue_core::board::board_card::CardPosition::FaceUpAtk);
-    let to = zone(1, ZoneKind::Monster, 2);
-    let put = DuelAction::Move(action::Move { uid: mine, to, pos: up, how: None, over: false });
-    t.duels(|d, app| assert!(d.act(app, &[put], Some(1))));
-    bench::phase(&mut t, DuelPhase::Battle);
-    let attack = DuelAction::Attack(action::Attack { seat: 1, attacker: mine, target: None });
-    t.duels(|d, app| assert!(d.act(app, &[attack], Some(1))));
-    let blank = |u: &&i32| s.card(**u).is_some_and(|c| !written.has(c.code));
-    let hand = s.seats[0].hand.iter().chain(s.seats[0].deck.iter()).find(blank).copied();
-    let link = action::ChainAdd { seat: 0, uid: hand, note: "I draw".into(), targets: Vec::new() };
-    let lp = DuelAction::Lp(action::Lp { seat: 0, delta: -damage, set: None });
-    for a in [DuelAction::ChainAdd(link), DuelAction::ChainResolve, lp] {
-        t.duels(|d, app| assert!(d.act(app, &[a], Some(0)), "{:?}", d.problem));
-    }
-    let left = t.state().seats[0].lp;
-    settled(&mut t, true);
-    until(&mut t, "the turn handed back", |t| t.state().active == 0 && idle(t));
-    let g = t.duel().game.as_ref().expect("a duel");
-    let held = |a: &DuelAction| matches!(a, DuelAction::Note(n) if n.text.contains("is not written here"));
-    assert_eq!(g.played().iter().filter(|e| held(&e.action)).count(), 0);
-    assert_eq!(t.state().seats[0].lp, left);
 }

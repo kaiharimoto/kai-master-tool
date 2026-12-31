@@ -46,7 +46,7 @@ pub fn words(profile: &SleepProfile, connection_name: &str) -> String {
 #[must_use]
 pub fn refusal(profile: &SleepProfile, priced: bool) -> Option<&'static str> {
     (profile.dollars > 0.0 && !priced).then_some(
-        "Sleep's spending cap needs a model the price list knows: lift the cap or choose a priced connection in \
-         Settings › Assistant › Runs & usage › Sleep.",
+        "Sleep's spending cap needs a model the price list knows: lift the cap or choose a priced connection in Settings \
+         › Ai › Sleep.",
     )
 }

@@ -297,7 +297,7 @@ impl Tune {
 
     /// A course whose deck is gone pointed at the open one.
     fn point(&mut self, app: &mut App, id: &str) {
-        let (deck, name) = (app.builder.deck_id.clone().unwrap_or_default(), app.builder.named());
+        let (deck, name) = (app.builder.deck_id.clone().unwrap_or_default(), app.builder.name.clone());
         let Some(root) = app.folder.clone() else { return };
         let course = app.held::<Studies>().and_then(|s| s.courses().iter().find(|c| c.id == id));
         let label = course.map(|course| course.label().to_string()).unwrap_or_default();

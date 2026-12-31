@@ -115,13 +115,12 @@ fn made(book: &GuideBook, with: &Reading, line: Option<&str>) -> Result<String, 
         art: GuideCardArt::new(with.art, with.marks, with.back, with.links),
         cannons: Cannons::of(with.decks.extra.unwrap_or_default(), &stats),
         room: Cell::new(IMAGE_BYTES),
-        with: with.clone(),
-        aloud: false,
+        with,
     };
     Ok(line.map_or_else(|| reader.render(), |text| reader.inline(text, false)))
 }
 
-pub(super) struct Reader<'a> {
+struct Reader<'a> {
     book: &'a GuideBook,
     refs: BookRefs,
     kind: CardKind<'a>,
@@ -130,9 +129,7 @@ pub(super) struct Reader<'a> {
     cannons: Cannons,
     /// The photos' bytes left to spend.
     room: Cell<usize>,
-    with: Reading<'a>,
-    /// Whether it is heard and not seen: a label is parted from its words by more than its weight.
-    aloud: bool,
+    with: &'a Reading<'a>,
 }
 
 fn joined(names: &[String]) -> String {
@@ -164,32 +161,6 @@ fn numeric(header: &[String], rows: &[Vec<String>], cols: usize) -> bool {
 }
 
 const PRINTS: Strip = Strip { full: true, down: false, keep_missing: false };
-
-impl<'a> Reader<'a> {
-    /// `book` as it is said a block at a time ([`super::guide_aloud`]), what is `known` of its deck worked out already.
-    pub(super) fn aloud(book: &'a GuideBook, known: Known<'a>, refs: BookRefs, with: Reading<'a>) -> Self {
-        let stats = |name: &str| known.marks.stats_of(name);
-        Self {
-            book,
-            refs,
-            kind: with.kind.clone().unwrap_or_else(|| known.kind.clone()),
-            art: GuideCardArt::new(with.art, with.marks, with.back, with.links),
-            cannons: Cannons::of(with.decks.extra.unwrap_or_default(), &stats),
-            room: Cell::new(0),
-            known,
-            with,
-            aloud: true,
-        }
-    }
-
-    /// A block with the person's marks on it; `ticked` whether what they ticked and answered is said in it.
-    pub(super) fn marked(&self, b: &Block, ticked: bool) -> String {
-        let mark = self.with.notes.of(&b.id());
-        let lit = if mark.is_some_and(|m| m.highlight) { "<p>Highlighted</p>" } else { "" };
-        let note = mark.map(|m| self.label("Your note", &m.note)).unwrap_or_default();
-        format!("{lit}{}{note}", self.inside(b, mark.filter(|_| ticked)))
-    }
-}
 
 impl Reader<'_> {
     fn render(&self) -> String {
@@ -351,7 +322,7 @@ impl Reader<'_> {
     }
 
     /// Consecutive list lines together; a lead-in beside its explanation.
-    pub(super) fn prose(&self, text: &str, labels: bool) -> String {
+    fn prose(&self, text: &str, labels: bool) -> String {
         let mut out = String::new();
         let mut tag = "";
         let mut lines: Vec<String> = Vec::new();
@@ -411,8 +382,7 @@ impl Reader<'_> {
         if kotlin::is_blank(text) {
             return String::new();
         }
-        let parted = if self.aloud { ":" } else { "" };
-        format!("<p><strong>{}</strong>{parted} {}</p>", esc(title), self.inline(text, false))
+        format!("<p><strong>{}</strong> {}</p>", esc(title), self.inline(text, false))
     }
 
     fn text(&self, b: &Text) -> String {
@@ -562,7 +532,6 @@ impl Reader<'_> {
             Block::Caption(b) => self.head(self.refs.captions.get(&b.id).map_or("", String::as_str)) + &prose(&b.text),
             Block::Note(b) => {
                 let number = self.refs.notes.get(&b.id).map(ToString::to_string).unwrap_or_default();
-                let number = if self.aloud { format!("Note {number}") } else { number };
                 self.head(&number) + &prose(&b.text) + &self.label("Source", &b.source)
             }
             Block::Visual(b) => self.visual(b),
@@ -654,8 +623,7 @@ impl Reader<'_> {
             out.push_str(&self.prose(&s.action, false));
             if !s.stopped_by.is_empty() {
                 let names: Vec<String> = s.stopped_by.iter().map(|c| self.art.named(c)).collect();
-                let parted = if self.aloud { ":" } else { "" };
-                let _ = write!(out, "<p><strong>Stopped by</strong>{parted} {}</p>", names.join(", "));
+                let _ = write!(out, "<p><strong>Stopped by</strong> {}</p>", names.join(", "));
             }
             let _ = write!(out, "{}</li>", self.prose(&s.if_stopped, false));
         }

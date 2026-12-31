@@ -132,44 +132,6 @@ fn none_is_lost_as_the_thread_takes_its_leave() {
     assert_eq!(said(&shelf).len(), 2_000);
 }
 
-/// Let go of while something is still being written, it waits until that is done: nothing asked is lost with the app. Not for ever: a disk
-/// that never answers does not keep the app open.
-#[test]
-fn what_was_asked_is_done_before_it_is_let_go_of() {
-    let (_dir, mut shelf, other) = shared();
-    let began = Instant::now();
-    shelf.ask_each(|_| std::thread::sleep(Duration::from_millis(600)));
-    let last = tries(&mut shelf);
-    drop(shelf);
-    assert!(began.elapsed() >= Duration::from_millis(600));
-    assert_eq!(last.now(), Answer::Came(true));
-    let count: i64 = other.query_row("SELECT COUNT(*) FROM said", [], |row| row.get(0)).expect("counted");
-    assert_eq!(count, 1);
-
-    let (_dir, mut shelf, _other) = shared();
-    let (_never, sleeps) = channel::<()>();
-    shelf.ask_each(move |_| sleeps.recv_timeout(Duration::from_mins(1)));
-    let began = Instant::now();
-    drop(shelf);
-    let took = began.elapsed();
-    assert!(took >= Duration::from_secs(4) && took < Duration::from_secs(40), "{took:?}");
-}
-
-/// The one that takes another's place comes after all that was asked of that one, and whoever is told is told of each.
-#[test]
-fn one_that_takes_another_s_place_waits_for_what_that_one_has() {
-    let (_dir, mut shelf, other) = shared();
-    shelf.ask_each(|_| std::thread::sleep(Duration::from_millis(300)));
-    let one = tries(&mut shelf);
-    let next = Database::open_in_memory().expect("one");
-    next.execute_batch("CREATE TABLE said (word TEXT)").expect("made");
-    shelf.replace(next);
-    assert!(shelf.idle());
-    assert_eq!(one.now(), Answer::Came(true), "it was done, in the one that was there");
-    let count: i64 = other.query_row("SELECT COUNT(*) FROM said", [], |row| row.get(0)).expect("counted");
-    assert_eq!((count, said(&shelf).len()), (1, 0));
-}
-
 /// The connection in the place of one that went with its drive has what is asked after it.
 #[test]
 fn another_takes_the_place_of_one_that_went() {

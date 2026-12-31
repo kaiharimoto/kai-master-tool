@@ -105,13 +105,13 @@ pub fn spec() -> ToolSpec {
         b.enumeration("reads", "judge: which reads better.", SIDES, false);
         b.string("variant", "decide: the variant's id.", false);
         b.enumeration("decision", "decide: adopt, reject or revert.", &[ADOPT, REJECT, REVERT], false);
-        b.string("evidence", "decide: the reading's numbers and the owner's pick, in a line.", false);
+        b.string("evidence", "decide: the reading's numbers and kai's pick, in a line.", false);
     });
     ToolSpec {
         destructive: true,
         ..ToolSpec::new(
             NAME,
-            "The harness lab (A/B trials of Ai's own harness on the owner's computer; docs/harness/LAB.md). op status: what runs, the day's spend against the owner's budget. variants: every variant, baseline first. write_variant: a variant from `text` (its JSON); refused if invalid. trials: every trial with its runs. make: a trial (`trial` id, `deck`, `connection`, `arms` two variant ids A then B, optional `repeats`, `intensity`, `judge`, `brief`, `focus_card`, `why`); its snapshot is taken now. start / stop: a trial's runs, one trial at a time, never beside a crew, study or campaign, and never before the owner allows trials in Settings. results: a trial's paired reading and its runs; reading them ends your blind judging of that trial, so while your readings are owed it needs unblind: true. judge_next: the next pair for you to judge blind, as two books Left and Right (offset pages it); judge: your verdict on it (`pair`, `ask`, `teaches` and `reads` each left, right or tie, `why`), kept once and never changed. decide: adopt, reject or revert a variant on a named trial (`variant`, `decision`, `trial`, `evidence`); refused without the owner's pick for it. the owner's pick and the budget are the owner's alone, in Settings.",
+            "The harness lab (A/B trials of Ai's own harness on kai's computer; docs/harness/LAB.md). op status: what runs, the day's spend against kai's budget. variants: every variant, baseline first. write_variant: a variant from `text` (its JSON); refused if invalid. trials: every trial with its runs. make: a trial (`trial` id, `deck`, `connection`, `arms` two variant ids A then B, optional `repeats`, `intensity`, `judge`, `brief`, `focus_card`, `why`); its snapshot is taken now. start / stop: a trial's runs, one trial at a time, never beside a crew, study or campaign, and never before kai allows trials in Settings. results: a trial's paired reading and its runs; reading them ends your blind judging of that trial, so while your readings are owed it needs unblind: true. judge_next: the next pair for you to judge blind, as two books Left and Right (offset pages it); judge: your verdict on it (`pair`, `ask`, `teaches` and `reads` each left, right or tie, `why`), kept once and never changed. decide: adopt, reject or revert a variant on a named trial (`variant`, `decision`, `trial`, `evidence`); refused without kai's pick for it. kai's pick and the budget are kai's alone, in Settings.",
             fields,
             ToolGroup::App,
         )
@@ -309,7 +309,7 @@ pub const SEEN: &str = "results-read";
 pub fn blind_refusal(events: &[LabEvent], trial: &str) -> Option<String> {
     events.iter().any(|e| e.kind == SEEN && e.trial == trial).then(|| {
         format!(
-            "You read trial {trial}'s measures: a verdict now would not be blind. Its books wait for the owner's pick and the API judge."
+            "You read trial {trial}'s measures: a verdict now would not be blind. Its books wait for kai's pick and the API judge."
         )
     })
 }

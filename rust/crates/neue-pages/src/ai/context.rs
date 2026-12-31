@@ -54,7 +54,7 @@ pub(super) fn owns(app: &App) -> bool {
 }
 
 /// `runsAsCli(connection)`: whether it is one of those.
-pub(crate) fn runs_as_cli(connection: &neue_core::stored::generated::AiConnection) -> bool {
+pub(super) fn runs_as_cli(connection: &neue_core::stored::generated::AiConnection) -> bool {
     let provider = providers::by_id(Some(&connection.provider));
     provider.is_some_and(|p| matches!(p.wire, Wire::ClaudeCli | Wire::CodexCli))
 }

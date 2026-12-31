@@ -7,8 +7,6 @@ use std::sync::{Mutex, MutexGuard};
 
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook, line_print};
-use neue_core::ai::report::book::guide_book::GuideBook;
-use neue_core::ai::swarm::keep::chapter::{self, Rests};
 use neue_core::ai::swarm::keep::draft::{self, ADD, Draft, DraftRun, DraftSource};
 use neue_core::kotlin;
 
@@ -24,7 +22,6 @@ pub const OUTSIDE_CHARS: usize = 300;
 const EXCERPT: usize = 600;
 
 /// Said of a write after its unit ended.
-const NOT_A_CHAPTER: &str = "This Heavy Swarm unit writes the playbook alone: the guide stays as it is.";
 const ENDED: &str = "This Heavy Swarm unit has ended: nothing more is written into its draft.";
 
 /// `distinct()`.
@@ -43,16 +40,6 @@ fn last<T>(mut all: Vec<T>, n: usize) -> Vec<T> {
     all.split_off(all.len().saturating_sub(n))
 }
 
-/// What a draft's numbers rest on, added to it: the last so many answers, each cut to a length.
-fn with_evidence(d: &mut Draft, evidence: &[Source]) {
-    let more = evidence.iter().map(|e| DraftSource {
-        tool: e.tool.clone(),
-        input: e.input.clone(),
-        content: take(&e.content, SOURCE_CHARS),
-    });
-    d.evidence = last(distinct(std::mem::take(&mut d.evidence).into_iter().chain(more)), MOST_SOURCES);
-}
-
 /// Keeps a draft, and says how it stands kept: never what was refused, so that a settled one is never replaced in memory
 /// either; none when it cannot be read back, and why when it was not written.
 pub type Keeps = Box<dyn Fn(&Draft) -> Result<Option<Draft>, String> + Send + Sync>;
@@ -67,8 +54,6 @@ pub struct Unit {
     pub deck: String,
     /// Its crew's conversation (`swarm-…`).
     pub conversation: String,
-    /// The chapter it writes.
-    chapter: Option<String>,
     keeps: Keeps,
     now: Mutex<Now>,
 }
@@ -105,7 +90,6 @@ impl Unit {
         (campaign, unit, deck): (&str, &str, &str),
         conversation: &str,
         start: Draft,
-        chapter: Option<String>,
         keeps: Keeps,
     ) -> Self {
         Self {
@@ -113,7 +97,6 @@ impl Unit {
             unit: unit.to_string(),
             deck: deck.to_string(),
             conversation: conversation.to_string(),
-            chapter,
             keeps,
             now: Mutex::new(Now { draft: start, frozen: false }),
         }
@@ -203,61 +186,12 @@ impl Unit {
         // The kind of its first entry, where they are of several.
         let first = d.ops.iter().find_map(|op| draft::play(Some(&op.after)));
         d.kind = first.map_or_else(String::new, |p| p.kind.word().to_string());
-        with_evidence(&mut d, evidence);
-        self.update(&mut now, d)
-    }
-
-    /// The chapter of the guide it writes, by its id; none for a unit of the playbook's.
-    #[must_use]
-    pub fn chapter(&self) -> Option<&str> {
-        self.chapter.as_deref()
-    }
-
-    /// The entries of the playbook its chapter teaches, by their ids.
-    #[must_use]
-    pub fn teaches(&self) -> Vec<String> {
-        self.held().draft.proofs.iter().filter_map(|p| Rests::of(p)).map(|r| r.id).collect()
-    }
-
-    /// The kept book with its own chapter on top: what it reads and writes from.
-    #[must_use]
-    pub fn guide(&self, stored: &GuideBook) -> GuideBook {
-        let now = self.held();
-        let own = now.draft.ops.first().and_then(|op| chapter::chapter(Some(&op.after)));
-        own.map_or_else(|| stored.clone(), |own| chapter::into(stored, &own))
-    }
-
-    /// Its chapter written, `after` its book with the write in it. Whatever else of the book that write changed is nobody's: it is
-    /// refused.
-    ///
-    /// # Errors
-    ///
-    /// It writes another chapter or the book's front, it has ended, or its draft could not be written: it stands as it was.
-    pub fn chaptered(&self, stored: &GuideBook, after: &GuideBook, evidence: &[Source]) -> Result<(), String> {
-        let id = self.chapter().ok_or(NOT_A_CHAPTER)?;
-        let Some(own) = after.chapters.iter().find(|c| c.id == id).filter(|c| c.written()) else {
-            return Err(format!("This unit writes the chapter {id} alone, and that is not in what was written."));
-        };
-        let was = self.guide(stored);
-        let others = |b: &GuideBook| GuideBook {
-            chapters: b.chapters.iter().filter(|c| c.id != id).cloned().collect(),
-            updated_at: 0,
-            notes_hash: String::new(),
-            deck_print: String::new(),
-            ..b.clone()
-        };
-        if others(&was) != others(after) {
-            return Err(format!("This unit writes the chapter {id} alone: the rest of the guide stays as it is."));
-        }
-        let mut now = self.open()?;
-        let mut d = now.draft.clone();
-        // What it stands over is what it first read, however often it writes: a change made meanwhile is seen at its Keep.
-        let mut op = chapter::op(stored.chapters.iter().find(|c| c.id == id), own).map_err(|why| why.what)?;
-        if let Some(first) = d.ops.first() {
-            (op.op, op.before, op.rev) = (first.op.clone(), first.before.clone(), first.rev.clone());
-        }
-        d.ops = vec![op];
-        with_evidence(&mut d, evidence);
+        let more = evidence.iter().map(|e| DraftSource {
+            tool: e.tool.clone(),
+            input: e.input.clone(),
+            content: take(&e.content, SOURCE_CHARS),
+        });
+        d.evidence = last(distinct(std::mem::take(&mut d.evidence).into_iter().chain(more)), MOST_SOURCES);
         self.update(&mut now, d)
     }
 

@@ -23,7 +23,6 @@ mod seminar;
 mod site;
 mod swarm;
 mod sync;
-mod weak;
 mod world;
 
 use forms::{Forms, Line, PLAIN};
@@ -205,8 +204,15 @@ impl Settings {
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
         rows::turned(app);
-        // The page turned under the keys, which are on nothing of it yet.
-        app.says(&format!("{}. {}", found.topic.title(), found.label));
+    }
+
+    /// Whichever field has the keys lets go of them, and what is kept as it is left is kept (`onFocusChange`). Whether one had.
+    fn lets_go(&mut self, app: &mut App) -> bool {
+        self.writing.take().is_some()
+            | self.forms.let_go(app)
+            | lab::lets_go(app)
+            | lounge::lets_go(app)
+            | running::lets_go(app)
     }
 
     /// Whether there is anything of the navigator's to put away (`hasBack`).
@@ -309,18 +315,13 @@ impl Settings {
 }
 
 impl Page for Settings {
-    fn stands(&self, _app: &App) -> Option<String> {
-        self.at.filter(|_| self.searching() && !self.picking).map(|at| format!("{RESULT}{at}"))
-    }
-
     fn id(&self) -> PageId {
         PageId::Settings
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let mut parts = Vec::new();
-        // Lying down a phone's bar says it, and there is no height to say it twice.
-        if parts::headed(kit, app, room) && !parts::lying(app) {
+        if parts::headed(kit, app, room) {
             parts.push(parts::head(kit, "Settings", Some(&stored(app)), Vec::new()));
         }
         parts.push(Sheet { kit, app, page: self }.navigator(room).weighted(1.0, true));
@@ -384,14 +385,7 @@ impl Page for Settings {
                 outcome
             }
             // A press on the page itself lets go of the field with the keys.
-            Input::Pressed(_, _, Button::Primary, _) => {
-                let was = self.writing.take().is_some()
-                    | self.forms.let_go(app)
-                    | lab::lets_go(app)
-                    | lounge::lets_go(app)
-                    | running::lets_go(app);
-                Outcome { redraw: was, ..Outcome::default() }
-            }
+            Input::Pressed(_, _, Button::Primary, _) => Outcome { redraw: self.lets_go(app), ..Outcome::default() },
             _ => Outcome::default(),
         }
     }
@@ -438,26 +432,22 @@ impl Page for Settings {
         lab::field(app).or_else(|| lounge::field(app)).or_else(|| running::field(app)).or_else(written)
     }
 
-    fn unwinds(&self, _app: &App, flags: &mut BackFlags) {
+    fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         flags.settings_navigation = self.has_back();
+        flags.focus = self.field(app).is_some();
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
             Unwind::SettingsNavigation => self.back(app),
-            Unwind::Focus => {
-                self.writing = None;
-                self.forms.let_go(app);
-            }
+            Unwind::Focus => _ = self.lets_go(app),
             _ => {}
         }
     }
 
     fn close(&mut self, app: &mut App) {
         crate::remote::left(app);
-        lab::lets_go(app);
-        running::lets_go(app);
-        self.forms.let_go(app);
+        self.lets_go(app);
         self.forms = Forms::default();
     }
 
@@ -668,9 +658,7 @@ impl Sheet<'_> {
             1 => "1 matching setting".to_string(),
             n => format!("{n} matching settings"),
         };
-        // Said as it comes: the keys are in the search.
-        let count = kit.nu_text(&count, Role::Label, kit.colors.ink, Some(3), TextAlign::Left);
-        let mut lines = vec![head, count.is(Is::a(What::Note).known("settings:found"))];
+        let mut lines = vec![head, kit.nu_text(&count, Role::Label, kit.colors.ink, Some(3), TextAlign::Left)];
         if results.is_empty() {
             lines.push(kit.words("Try a setting name or a task such as \u{201c}restore\u{201d}.", false, true));
         }
@@ -717,7 +705,7 @@ impl Sheet<'_> {
         ];
         if let Some(found) = page.opened.filter(|_| listed.missing) {
             let words = format!("\u{201c}{}\u{201d} is unavailable with the current setup.", found.label);
-            said.push(kit.words(&words, false, true).is(Is::a(What::Note).known("settings:missing")));
+            said.push(kit.words(&words, false, true));
         }
         let number = kit.label(&numeral(topic.family()), true).outside(vec![Modifier::Width(inset)]);
         let head = Node::row(0, Bias::START, vec![number, Node::column(0, Bias::START, said).weighted(1.0, false)]);

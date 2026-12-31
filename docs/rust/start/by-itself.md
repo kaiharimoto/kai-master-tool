@@ -109,25 +109,6 @@ Tests are named by their file. `host` is `neue-host/tests`, `pages` is `neue-pag
 | --- | --- | --- | --- |
 | `NeueHolders.closing` | Writes the deck Auto save owes, the duel, the World, Present, a seminar and the settings, and waits for them | `App::closing`, `Host::closing` | `host/window.rs`: `a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it`, `a_duels_last_move_is_kept_as_the_app_closes` |
 
-## What only this app does
-
-Added after the comparison above was read, so there is no Kotlin beside it. **None asks a model but the last three**, which go on with what the person began.
-
-| What starts it | How often | What it does | Where | Held by |
-| --- | --- | --- | --- | --- |
-| `Nights::start` | Looked for each 15 s while Ai is on; made as a run ends, and once a morning | Writes the morning report of each deck that is due one | `neue-ai/src/nights.rs` | `ai/nights.rs`: `the_reports_are_made_as_the_app_opens_and_as_a_run_ends` |
-| `Host::quiet` | After ten minutes with nobody there, no oftener than an hour, never beside something heavy | Plays a deck with the lines it had before a night against those it has now | `neue-pages/src/ai/nights.rs` | `pages/ai_nights.rs`: `a_night_goes_on_where_it_was_cut_and_is_said_in_the_morning` |
-| `writes::settle` | As the window looks at what stands | Keeps what of an agent's outside writes the app would have written itself; asks about the rest | `neue-pages/src/tray/writes.rs` | `neue-runs`: `what_is_proven_whole_goes_in_and_the_rest_is_asked_once` |
-| `drafted::answer_checked`, `run_disproved` | As a check finds an answer or an entry wrong | Drafts a rule that only watches until the person's yes | `neue-pages/src/lint/drafted.rs` | `pages/lint.rs`: `a_rule_ai_drafted_asks_for_its_yes` |
-| `under_way` | As the app opens | Puts a write the app was ended in into its review, with its Undo | `neue-ai/src/crews/reviews/` | `neue-runs`: `a_write_the_app_is_ended_in_can_be_undone_when_it_opens_again` |
-| `awake` | While a swarm works, where the person chose so | Keeps the computer from sleeping | `neue-runs/src/awake.rs` | `neue-runs`: `it_is_held_while_a_swarm_works_and_let_go_of_after` |
-| `crash_again` | As it opens | Says once that a crash keeps coming back | `neue-host/src/crash.rs` | `neue-core/tests/crash_again.rs` |
-| A table of two devices | On each move while a guest sits at it | Keeps the table, so that the person can open it again after a crash. It opens nothing by itself | `pages/duel/net_again.rs` | `pages/duel_net.rs`: `a_host_whose_app_ended_opens_the_table_again` |
-| A room of the Lounge | On each move | Keeps the duel, sealed; the rooms stand again as the Lounge is next opened | `lounge/host/kept.rs` | `neue-core/tests/room_kept.rs` |
-| A swarm's orchestrator after a restart | As it opens | Goes on, whichever conversation is on the panel | `neue-pages/src/ai/apart.rs` | `neue-runs`: `after_a_restart_the_night_goes_on_whichever_conversation_is_open` |
-| `GoalRun` | After each answer of a run on goals | Judges what is proven, and gives it its next goal | `neue-core/src/ai/goal/manager.rs` | `neue-runs`: `a_night_is_judged_by_what_is_proven_and_not_by_what_it_says` |
-| `day` | At a campaign's amount a day, and the next morning | Stops it, and goes on with it | `neue-ai/src/swarm/day.rs` | `ai/swarm.rs`: `a_campaign_stops_at_its_amount_and_goes_on_the_next_day` |
-
 ## What it found
 
 Four faults in Rust alone, mended with a test each: B358, B359, B360 and B361. None that is new in both.

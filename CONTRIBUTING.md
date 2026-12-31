@@ -1,7 +1,5 @@
 # Contributing
 
-**The app is Rust since 2.0.0, in `rust/`, and [`CLAUDE.md`](CLAUDE.md) says how to change it.** What follows is the Kotlin app before it, in `app/`, which stays as the way back and takes no changes.
-
 This is a personal tool that happens to be public. Issues and pull requests are
 welcome; so is reading the code and taking ideas out of it. What follows is what
 you need to know to change something without breaking a device that already has

@@ -1,2 +1,0 @@
-The Rust app writes what is kept in this folder (CLAUDE.md, "The kept answers"). While this file is here, the Kotlin app's own
-tests of these files stand aside, so that a release of it made in need is not red for what Rust has written since.

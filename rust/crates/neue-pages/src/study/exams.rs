@@ -314,7 +314,7 @@ impl Sits {
             *held(&self.given) = Some(course.deck_id.clone());
         }
         let soul = engine.soul(&given.name);
-        let system = exam_brief::system(&given.name, &soul, &course.deck_or(""), &guide, self.control);
+        let system = exam_brief::system(&given.name, &soul, &course.deck_name, &guide, self.control);
         let allowed = exam_brief::tools_for(self.control);
         let mut offered: Vec<ToolSpec> = given.tools.into_iter().filter(|t| allowed.contains(&&*t.name)).collect();
         offered.push(exam_brief::answer());
@@ -442,7 +442,7 @@ impl Sits {
         let course = &self.course;
         let step = Step {
             course: course.id.clone(),
-            deck: (course.deck_id.clone(), course.deck_or("")),
+            deck: (course.deck_id.clone(), course.deck_name.clone()),
             system: paper.system.clone(),
             brief: exam_brief::ask(p),
             offered: paper.offered.clone(),

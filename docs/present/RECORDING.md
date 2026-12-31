@@ -59,8 +59,7 @@ same; the tables and sections on JavaCV, CameraX's Kotlin and `TakeRenderer` are
 - While presenting: **R** records, pauses and carries on; **M** marks a chapter; **Shift R** stops and keeps the take
   (the show goes on); **Esc** ends the show and keeps the take. The recording bar (top left, the presenter's only — the
   audience's window never draws it, and the video never has it) does the same by mouse and finger: the light (click or
-  tap pauses, right-click or a held finger marks), Pause, Mute, Mark, Stop. **Mute** (Shift M, in the Rust app) goes on without the voice
-  until *Unmute*: the sound's file holds silence for as long, and the take in the list says from when to when. `PresentMouse`/`PresentTouch` hold the rows.
+  tap pauses, right-click or a held finger marks), Pause, Mark, Stop. `PresentMouse`/`PresentTouch` hold the rows.
 - **The live camera** stands in each slide's camera zone while presenting, recording or not, when the presentation's
   webcam is on and "Show my camera while presenting" is (the camera dialog). Mirrored by the Theme tab's switch
   (`WebcamZone.mirror`). Cropped to fill the zone's shape; the zone's own outline and border clip it.

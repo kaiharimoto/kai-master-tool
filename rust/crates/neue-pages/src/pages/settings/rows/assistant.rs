@@ -24,8 +24,8 @@ use super::super::seminar;
 use super::{Sheet, Switch, at, set, shows};
 use crate::ai::usage::Usage;
 use crate::ai::{face, hands, hearing, voice};
+use crate::art_library;
 use crate::chessy::stage;
-use crate::menus::Ask;
 use crate::shell::{App, Drawn, Menu, Row};
 use crate::sound::Sound;
 
@@ -225,8 +225,8 @@ impl Sheet<'_> {
             let key = super::chord(DeskAction::AiPanel);
             let key = if key.is_empty() { "its button" } else { &key };
             format!(
-                "{name} is on: in the bar, on {key}, beside every page. Off stops it and hides every trace of it; what it \
-                 remembers is kept."
+                "{name} is on: in the bar, on {key}, beside every page. Off hides every trace of it; what it remembers is \
+                 kept."
             )
         } else {
             "Off: nothing of the assistant shows anywhere in the app. Turn it on to set it up.".to_string()
@@ -424,11 +424,7 @@ impl Sheet<'_> {
     pub(super) fn runs(&mut self) {
         let name = self.app.assistant().to_string();
         for label in catalog::rows(SettingsTopic::Runs) {
-            if !shows(self.app, SettingsTopic::Runs, label)
-                || self.lab(label)
-                || self.weak(label)
-                || (label == "Remote" && self.remote())
-            {
+            if !shows(self.app, SettingsTopic::Runs, label) || self.lab(label) || (label == "Remote" && self.remote()) {
                 continue;
             }
             if label == "Usage" {
@@ -711,8 +707,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         BRAIN => hands::look_into(app),
         SCORES => hands::open_scores(app),
         VOICE => hands::open_brain(app, persona::FILE),
-        // Its files are a folder of the app's own.
-        FOLDER => app.asked.push(Ask::DataFolder),
+        FOLDER => art_library::shows(app, "ai"),
         FORGET_ALL => hands::ask_to_forget(app),
         ADVISOR => app.menu = advisors_menu(app, drawn.under_choice(name)),
         LIMIT => app.menu = limits_menu(app, drawn.under_choice(name)),

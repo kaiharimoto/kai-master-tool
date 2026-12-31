@@ -12,7 +12,6 @@ pub mod sleep_answers;
 pub mod sleep_brief;
 pub mod sleep_find;
 pub mod sleep_gate;
-pub mod sleep_half;
 pub mod sleep_ops;
 pub mod sleep_probes;
 pub mod sleep_profile;

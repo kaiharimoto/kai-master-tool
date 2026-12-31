@@ -129,8 +129,6 @@ fn again(name: &str, text: &str) -> Result<String, Not> {
 /// `value` in place of what stands at `keys` in `element`, wherever something does.
 fn put(element: &mut Element, keys: &[&str], value: &str) {
     match (element, keys) {
-        // A list whole, and else what stands in each of its items.
-        (at @ Element::Array(_), []) if value.starts_with('[') => *at = json::parse(value).unwrap_or(Element::Null),
         (Element::Array(items), _) => items.iter_mut().for_each(|item| put(item, keys, value)),
         (at, []) => *at = json::parse(value).unwrap_or(Element::Null),
         // Whatever it is called: the entries of a map.

@@ -12,8 +12,7 @@ use common::ai::{DESK, window};
 use common::crews::until;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
-use neue_core::ai::asked::Asked;
-use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, MODE_TUNE, Role, SESSION_JSON, ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{AiSession, ChatTurn, Role, SESSION_JSON, ToolResult, ToolUse};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
@@ -23,7 +22,6 @@ use neue_core::model::deck::Deck;
 use neue_core::stored::generated::{AiConnection, WebEntry};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
-use neue_pages::tools::Host;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 use neue_store::decks;
@@ -64,7 +62,7 @@ impl Models for Remembers {
         (system, words): (&str, &str),
         runner: &mut dyn ToolRunner,
         ending: &Ending,
-    ) -> Option<(Usage, Result<(), String>)> {
+    ) -> Option<Result<(), String>> {
         self.asked.lock().unwrap().push((by.clone(), system.into(), words.into()));
         while self.waits.load(Ordering::SeqCst) {
             if ending.over() {
@@ -86,7 +84,7 @@ impl Models for Remembers {
         }
         let told: Option<Vec<ToolResult>> = notes.into_iter().map(note).collect();
         self.told.lock().unwrap().extend(told?);
-        Some((Usage { input: 700, output: 30, ..Usage::default() }, Ok(())))
+        Some(Ok(()))
     }
 }
 
@@ -237,160 +235,6 @@ fn what_a_conversation_taught_is_kept_with_the_deck_it_was_about() {
     talks(&mut w, "four", 5);
     assert_eq!(refused(&mut w, &models), [true, true, true, false]);
     assert!(!holds(&w, "decks/reeds.md", "") && !holds(&w, "guides/reeds.md", ""));
-}
-
-/// Long after its note has gone, the brain says which entry it was and of what day, and takes it back there.
-#[test]
-fn what_it_kept_is_marked_and_taken_back_later() {
-    let (mut w, _) = desk();
-    talks(&mut w, "one", 4);
-    hands::new_chat(&mut w.hands.app);
-    until(&mut w, "it was marked", |w| root(w).read("ai/remembered/USER.json").is_ok());
-    hands::open_brain(&mut w.hands.app, "USER.md");
-    until(&mut w, "its entry", |w| w.says("Plays the lamp deck on Fridays."));
-    assert!(w.mentions("From a chat on 20"), "{:?}", w.said());
-    w.click("ai:memory:unmark:0");
-    until(&mut w, "it gone", |w| !w.says("Plays the lamp deck on Fridays."));
-    assert!(user(&w).is_empty() || !user(&w).contains("Fridays"), "{}", user(&w));
-}
-
-/// It is judged as the chat it is, whatever the panel is on by then: a number of the chat's own is proved by the chat, one of the
-/// panel's is not, no mode of the panel's bars it, and the panel shows nothing of it.
-#[test]
-fn it_is_judged_by_its_own_chat_and_not_by_the_one_on_the_panel() {
-    // The duel's table, whose conversation is given its own tools alone; and a run that has used all of its room in the guide.
-    for mode in [MODE_DUEL, MODE_TUNE] {
-        judged_beside(mode);
-    }
-}
-
-fn judged_beside(mode: &str) {
-    let (mut w, models) = desk();
-    models.waits.store(true, Ordering::SeqCst);
-    *models.notes.lock().unwrap() =
-        vec![("guide", "Going first wins 63% of games."), ("guide", "Going second wins 41% of games.")];
-    opens(&mut w, "lamps");
-    talks(&mut w, "one", 4);
-    hands::say(&mut w.hands.app, "Going first I win 63% of games.");
-    hands::new_chat(&mut w.hands.app);
-    w.settled();
-    let mut duel = AiSession::new("two");
-    duel.mode = mode.into();
-    duel.turns.push(ChatTurn::user("Going second I win 41% of games.", None, 0, Vec::new()));
-    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(duel)));
-    w.settled();
-    w.hands.app.with(|host: &mut Host, _| {
-        host.talk.worked.clear();
-        host.talk.guide_start = Some((0, 1, "a made-up run".into()));
-    });
-    models.waits.store(false, Ordering::SeqCst);
-    until(&mut w, "both notes", |_| models.told.lock().unwrap().len() == 2);
-    let told: Vec<(bool, String)> =
-        std::mem::take(&mut *models.told.lock().unwrap()).into_iter().map(|r| (r.is_error, r.content)).collect();
-    assert!(!told[0].0, "its own number: {told:?}");
-    assert!(told[1].0 && told[1].1.contains("41%"), "the panel's: {told:?}");
-    let shown = w.hands.app.with(|host: &mut Host, _| (host.talk.worked.len(), host.talk.working.clone()));
-    assert_eq!(shown, (0, None), "the panel is not at that work");
-}
-
-/// What it cost is counted with the chat it read, on the disk and where the person has gone back to it; never with the one on screen by
-/// then.
-#[test]
-fn what_it_cost_is_counted_with_its_own_chat() {
-    let (mut w, models) = desk();
-    models.waits.store(true, Ordering::SeqCst);
-    talks(&mut w, "one", 4);
-    hands::new_chat(&mut w.hands.app);
-    w.settled();
-    talks(&mut w, "two", 1);
-    models.waits.store(false, Ordering::SeqCst);
-    until(&mut w, "it counted", |w| kept(w, "one").is_some_and(|s| s.usage.input > 0));
-    let used = |s: &AiSession| (s.usage.input, s.usage.output);
-    assert_eq!(kept(&w, "one").as_ref().map(used), Some((700, 30)));
-    assert_eq!(kept(&w, "two").as_ref().map(used), Some((0, 0)));
-    // Read back again for what is new, and opened again meanwhile.
-    *models.notes.lock().unwrap() = vec![("user", "Travels light.")];
-    models.waits.store(true, Ordering::SeqCst);
-    let mut more = kept(&w, "one").expect("kept");
-    more.turns.extend((0..4).map(|i| ChatTurn::user(&format!("More {i}."), None, 0, Vec::new())));
-    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(more.clone())));
-    hands::new_chat(&mut w.hands.app);
-    w.settled();
-    let again = kept(&w, "one").expect("kept");
-    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(again)));
-    models.waits.store(false, Ordering::SeqCst);
-    let on = |w: &Window| w.hands.app.held::<AiState>().and_then(|ai| ai.session().map(used));
-    until(&mut w, "it counted there too", |w| on(w) == Some((1_400, 60)));
-    assert_eq!(kept(&w, "one").as_ref().map(used), Some((1_400, 60)));
-}
-
-/// While an answer is written in it, the answer's own copy would stand over what is added: it waits for its end.
-#[test]
-fn what_it_cost_waits_for_an_answer_under_way() {
-    let (mut w, made) = window(DESK);
-    let models = Arc::new(Remembers::default());
-    w.hands.app.models = Some(models.clone());
-    models.waits.store(true, Ordering::SeqCst);
-    talks(&mut w, "one", 4);
-    hands::new_chat(&mut w.hands.app);
-    w.settled();
-    let again = kept(&w, "one").expect("kept");
-    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(again)));
-    hands::say(&mut w.hands.app, "One thing more.");
-    w.settled();
-    let answering = made.0.borrow().begun[0].session.clone();
-    models.waits.store(false, Ordering::SeqCst);
-    until(&mut w, "it was marked", |w| root(w).read("ai/remembered/USER.json").is_ok());
-    for _ in 0..20 {
-        w.settled();
-    }
-    let input = |w: &Window| w.hands.app.held::<AiState>().and_then(|ai| Some(ai.session()?.usage.input));
-    assert_eq!(input(&w), Some(0), "it waits");
-    let mut ended = answering;
-    ended.usage.input = 50;
-    common::ai::tell(
-        &mut w,
-        &made,
-        [Told::Session(Box::new(ended)), Told::Over { problem: None, out_of_steps: false }],
-    );
-    until(&mut w, "both", |w| input(w) == Some(750));
-}
-
-/// Where the person is asked first, the card says what chat it comes of and what would be written, whichever is on the panel.
-#[test]
-fn its_card_says_which_chat_it_comes_of() {
-    let (mut w, models) = desk();
-    w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
-    talks(&mut w, "one", 4);
-    w.hands.app.with(|ai: &mut AiState, _| {
-        let session = ai.session().cloned().expect("on screen");
-        ai.show(Some(AiSession { title: "Lamps\non Fridays".into(), ..session }));
-    });
-    hands::new_chat(&mut w.hands.app);
-    let asked = |w: &Window| match w.hands.app.held::<AiState>().and_then(|ai| ai.asked().cloned()) {
-        Some(Asked::Confirm { detail, .. }) => Some(detail),
-        _ => None,
-    };
-    until(&mut w, "its card", |w| asked(w).is_some());
-    let said = asked(&w).expect("asked");
-    let begins = "This comes of the chat you left, \u{201c}Lamps on Fridays\u{201d}, read back once it was over. It would write: \u{201c}Plays the lamp deck on Fridays.\u{201d}. ";
-    assert!(said.starts_with(begins), "{said}");
-    assert!(models.asked.lock().unwrap().len() == 1 && user(&w).is_empty(), "nothing is written before the yes");
-}
-
-/// Four messages, one of them Claude's: three are the person's, and it is let be.
-#[test]
-fn what_claude_wrote_there_is_no_message_of_the_persons() {
-    let (mut w, models) = desk();
-    talks(&mut w, "one", 4);
-    w.hands.app.with(|ai: &mut AiState, _| {
-        let mut session = ai.session().cloned().expect("on screen");
-        session.turns[2].by = "claude".into();
-        ai.show(Some(session));
-    });
-    hands::new_chat(&mut w.hands.app);
-    w.settled();
-    assert_eq!(models.asked.lock().unwrap().len(), 0);
 }
 
 /// What a chat taught is no part of a lesson begun from it: the lesson is put before the person as what it learned itself.

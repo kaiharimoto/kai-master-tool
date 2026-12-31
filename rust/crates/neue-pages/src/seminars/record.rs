@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use neue_core::ai::seminar::{seminar, seminar_listening};
+use neue_core::ai::seminar::seminar;
 use neue_core::present::record::wav;
 use neue_sound::mic::Turn;
 
@@ -20,9 +20,6 @@ const MIC_TRIES: usize = 2;
 const MIC_RETRY_MS: u64 = 600;
 /// How long it rests when there is nothing to hear.
 const REST_MS: u64 = 40;
-
-/// How long the microphone hears nothing before it is said. A room is never as quiet as one that is muted.
-const QUIET_MS: i64 = 20_000;
 
 /// What becomes of the sound when the seminar stops.
 pub(super) const KEPT: u8 = 0;
@@ -51,42 +48,8 @@ pub(super) enum Heard {
     Unwritten,
     /// It stopped by itself.
     Lost,
-    /// It hears nothing, and has for a while; whether it ever heard anything.
-    Quiet { ever: bool },
-    /// It hears again.
-    Sounds,
     /// Nothing new: the window is woken to keep the working copy.
     Beat,
-}
-
-/// Whether the microphone hears anything, by the seminar's clock.
-#[derive(Default)]
-struct Quiet {
-    /// Since when it heard nothing; none while nothing is written.
-    since: Option<i64>,
-    said: bool,
-    ever: bool,
-}
-
-impl Quiet {
-    /// `more` was heard at `now`, and is written or not. What there is to say of it.
-    fn hears(&mut self, more: &[i16], writes: bool, now: i64) -> Option<Heard> {
-        if !writes {
-            self.since = None;
-            return None;
-        }
-        let sound: Vec<f32> = more.iter().map(|s| f32::from(*s) / 32_768.0).collect();
-        if seminar_listening::heard(&seminar_listening::levels(&sound)) {
-            (self.since, self.ever) = (Some(now), true);
-            return std::mem::take(&mut self.said).then_some(Heard::Sounds);
-        }
-        let since = *self.since.get_or_insert(now);
-        if self.said || now - since < QUIET_MS {
-            return None;
-        }
-        self.said = true;
-        Some(Heard::Quiet { ever: self.ever })
-    }
 }
 
 /// The sound of one seminar.
@@ -152,19 +115,14 @@ impl Sound<'_> {
             }
         });
         let mut heard: Vec<i16> = Vec::new();
-        let (mut beat, mut quiet) = (Instant::now(), Quiet::default());
+        let mut beat = Instant::now();
         while !asked.stopped() {
             // Many times a second for as long as it records, with a microphone or without: so a sleep is told from it.
-            let now = (self.looks)();
+            (self.looks)();
             let writes = self.line.writes.load(Ordering::SeqCst);
             match microphone.as_mut().map(|m| m.hear()) {
-                Some(Some(more)) => {
-                    if let Some(of) = quiet.hears(&more, writes, now) {
-                        tell.say(of);
-                    }
-                    if more.is_empty() {
-                        rests(REST_MS, asked);
-                    } else if writes {
+                Some(Some(more)) if !more.is_empty() => {
+                    if writes {
                         heard.extend(more);
                     }
                 }
@@ -172,7 +130,7 @@ impl Sound<'_> {
                     microphone = None;
                     tell.say(Heard::Lost);
                 }
-                None => rests(REST_MS, asked),
+                _ => rests(REST_MS, asked),
             }
             if heard.len() >= second && !self.writes_down(&raw, &mut heard) {
                 microphone = None;
@@ -211,7 +169,7 @@ mod tests {
     use neue_profile::DataRoot;
     use neue_sound::mic::{Mic, Owner};
 
-    use super::{Heard, Line, Quiet, Sound};
+    use super::{Heard, Line, Sound};
     use crate::seminars::files::Files;
     use crate::seminars::ways::{Ear, Microphone, Ways};
     use crate::shell::Waker;
@@ -297,20 +255,6 @@ mod tests {
         assert_eq!(files.known("ai/seminars/a/s2.json"), Ok(None));
         root.refuse_place("ai/seminars/a/s1.json", true);
         assert!(files.known("ai/seminars/a/s1.json").is_err());
-    }
-
-    #[test]
-    fn a_pause_is_no_quiet_of_the_microphone_s() {
-        let (none, loud) = ([0; 40], [6_000, -6_000]);
-        let mut quiet = Quiet::default();
-        assert_eq!(quiet.hears(&loud, true, 0), None);
-        assert_eq!(quiet.hears(&none, true, 15_000), None);
-        assert_eq!(quiet.hears(&none, false, 60_000), None);
-        assert_eq!(quiet.hears(&none, true, 61_000), None, "it is counted from where the seminar goes on");
-        assert_eq!(quiet.hears(&none, true, 80_999), None);
-        assert_eq!(quiet.hears(&none, true, 81_000), Some(Heard::Quiet { ever: true }));
-        assert_eq!(quiet.hears(&none, true, 99_000), None, "it is said once");
-        assert_eq!(quiet.hears(&loud, true, 100_000), Some(Heard::Sounds));
     }
 
     #[test]

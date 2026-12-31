@@ -9,8 +9,6 @@ use std::rc::Rc;
 use neue_core::ai::report::book::book_flow::{BookFlow, Decks as Zones, Known, Refs, Scroll};
 use neue_core::ai::report::book::book_grid::BookGrid;
 use neue_core::ai::report::book::book_marks::BookMarks;
-use neue_core::ai::report::book::book_notes::BookNotes;
-use neue_core::ai::report::book::guide_aloud::Heard;
 use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::ai::report::book::guide_facts::GuideFacts;
 use neue_core::ai::report::book::ink::Drawing;
@@ -52,8 +50,6 @@ pub struct Shape {
 /// The two flows a guide is drawn by, each made the first time something needs it and gone with the frame.
 pub struct Flows<'a> {
     source: &'a Source,
-    /// The person's marks, for whoever has the guide read to them.
-    pub(super) notes: &'a BookNotes,
     faces: &'a Faces,
     marks: BookMarks<'a>,
     kind: &'a dyn Fn(&str) -> Option<char>,
@@ -112,7 +108,6 @@ pub fn letter(card: &Card) -> Option<char> {
 pub fn flowing<R>(
     source: &Source,
     faces: &Faces,
-    notes: &BookNotes,
     shape: &Shape,
     card: &dyn Fn(&str) -> Option<Card>,
     limit: &dyn Fn(&Card) -> usize,
@@ -131,16 +126,7 @@ pub fn flowing<R>(
         stats: Some(&stats),
         refs: None,
     };
-    with(&Flows {
-        source,
-        notes,
-        faces,
-        marks,
-        kind: &kind,
-        shape: *shape,
-        chapters: OnceCell::new(),
-        cover: OnceCell::new(),
-    })
+    with(&Flows { source, faces, marks, kind: &kind, shape: *shape, chapters: OnceCell::new(), cover: OnceCell::new() })
 }
 
 /// The list at one width.
@@ -167,8 +153,6 @@ pub struct List {
     made: RefCell<HashMap<String, Option<Rc<Drawing>>>>,
     /// A custom home's cover, and whether it was made with its art.
     home: RefCell<Option<(bool, Rc<HomeCover>)>>,
-    /// What a screen reader is told of its rows, made as they are first told and while one listens alone.
-    pub(super) heard: RefCell<HashMap<String, Rc<Vec<Heard>>>>,
 }
 
 impl List {
@@ -192,7 +176,6 @@ impl List {
             tops: RefCell::default(),
             made: RefCell::default(),
             home: RefCell::default(),
-            heard: RefCell::default(),
             rows,
         })
     }

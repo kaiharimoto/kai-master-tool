@@ -689,12 +689,9 @@ impl OpenAiStream {
         if let Some(error) = &self.error {
             let message = self.passing.map_or_else(
                 || provider_trouble::worded_when(error, 0, None, self.no_credit),
-                |status| {
-                    let before = format!("The provider answered {status}");
-                    provider_trouble::worded_when(&before, status, Some(error), self.no_credit || status == 402)
-                },
+                |status| provider_trouble::worded(&format!("The provider answered {status}"), status, Some(error)),
             );
-            return BackendEvent::Failed { message, auth: false, retryable: self.passing.is_some() && !self.no_credit };
+            return BackendEvent::Failed { message, auth: false, retryable: self.passing.is_some() };
         }
         let (rest, _) = self.think.flush();
         self.text.push_str(&rest);

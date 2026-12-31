@@ -91,7 +91,7 @@ enum Beside {
 }
 
 /// A row of a hand, `block/hand`.
-pub(super) fn of_hand(block: &str, hand: usize) -> String {
+fn of_hand(block: &str, hand: usize) -> String {
     format!("{hand}/{block}")
 }
 
@@ -488,32 +488,14 @@ impl Page<'_, '_> {
 
     /// Under a block of a chapter written on an older deck: the numbers typed into it, said to be that deck's.
     fn typed_on_older(&self, block: &Block) -> Option<Node> {
-        let words = self.typed(block)?;
+        let typed = book_freshness::typed_numbers(block).ok().filter(|t| !t.is_empty())?;
+        let them = if typed.len() == 1 { "it" } else { "them" };
+        let name = self.reader.assistant(self.app);
+        let words = format!("{}, as {name} typed {them}, not worked out again.", typed.join(", "));
         let mut pieces = self.label("From an older deck");
         pieces.extend(self.said(&words, false));
         let above = Modifier::Padding(0, self.px(book_grid::LINE), 0, 0);
         Some(self.pictures(&pieces, self.scale(), None).outside(vec![above]))
-    }
-
-    fn typed(&self, block: &Block) -> Option<String> {
-        let typed = book_freshness::typed_numbers(block).ok().filter(|t| !t.is_empty())?;
-        let them = if typed.len() == 1 { "it" } else { "them" };
-        let name = self.reader.assistant(self.app);
-        Some(format!("{}, as {name} typed {them}, not worked out again.", typed.join(", ")))
-    }
-
-    /// The same words for a listener, where they stand under a block of the chapter at `chapter`.
-    pub(super) fn typed_words(&self, chapter: usize, block: &Block) -> Option<String> {
-        let older = self.reader.on_older_deck(i32::try_from(chapter).ok()?);
-        Some(format!("From an older deck: {}", self.typed(block).filter(|_| older)?))
-    }
-
-    /// A custom home's cover as it is written.
-    pub(super) fn home_words(&self) -> Option<Vec<Rc<Drawing>>> {
-        let home = &self.reader.book.as_ref()?.home;
-        let art = home::has_pack(home).then(|| self.reader.art(self.app, None)).flatten().is_some();
-        let make = || Some(home::cover(self.flows.cover()?, art, self.list.shape.cover));
-        Some(vec![Rc::clone(&self.list.home(art, make)?.drawing)])
     }
 
     /// `PuzzleHand`: its cards and the question first, its answer once asked for, then the person's own grade.

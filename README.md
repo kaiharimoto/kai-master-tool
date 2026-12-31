@@ -143,8 +143,6 @@ mouse and a keyboard work exactly as on the desktop.
 
 # How it is built
 
-**The app is Rust since 2.0.0, in `rust/`, and [`CLAUDE.md`](CLAUDE.md) says how to change it.** What follows is the Kotlin app before it, in `app/`, which stays as the way back and takes no changes.
-
 | Module | What it is |
 |---|---|
 | **`app/core`** | Pure Kotlin: models, YDK/YDKX codec, deck rules, search and filters, hand odds, layout solving, the keyboard and mouse tables, SQLite. No Compose, no platform code; compiles and tests with no Android SDK. |

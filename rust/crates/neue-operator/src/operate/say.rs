@@ -17,7 +17,7 @@ use crate::center::Center;
 use crate::window::Late;
 
 /// `SAY_CAP`.
-pub(super) const SAY_CAP: usize = 4_000;
+const SAY_CAP: usize = 4_000;
 
 const BUSY: &str = "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak.";
 
@@ -64,7 +64,7 @@ impl Center {
             let (id, word) = open.conversation.ok_or("No conversation is open in the panel: send new: true.")?;
             if let Some(asked) = asked.filter(|asked| *asked != id) {
                 return Err(format!(
-                    "Conversation {asked} is not the one open in the panel ({id}): the owner's panel is never switched under \
+                    "Conversation {asked} is not the one open in the panel ({id}): kai's panel is never switched under \
                      them. Send new: true, or speak in {id}."
                 ));
             }
@@ -122,7 +122,7 @@ impl Center {
         self.says(&format!("Claude at your desk said a turn in conversation {id}"));
         Ok(format!(
             "Said in conversation {id} as turn {at}. Ai answers under the person's own tiers; its answer comes to your \
-             inbox as ai_reply with replyTo {at} (desk_wait). Until you read it, Keep, a crew's Start and the owner's own moves \
+             inbox as ai_reply with replyTo {at} (desk_wait). Until you read it, Keep, a crew's Start and kai's own moves \
              wait."
         ))
     }

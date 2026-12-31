@@ -19,7 +19,6 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
-use skia_safe::textlayout::TextAlign;
 
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Corner, Shown, Slot};
@@ -317,31 +316,11 @@ impl<'a> Drawing<'a> {
 
     fn headed(&self, title: &str, hint: &str, count: usize, gap: f32, after: Option<Node>) -> Node {
         let kit = self.on.kit;
-        let hint = kit.words_line(&self.how(hint), true, TextAlign::Left);
+        let press = if self.on.app.builder.form.touch() { "tap" } else { "click" };
+        let hint = kit.words_line(&format!("{press} {hint}"), true, skia_safe::textlayout::TextAlign::Left);
         let mut row = vec![kit.label(title, false), kit.label(&count.to_string(), true), hint.weighted(1.0, false)];
         row.extend(after);
         Node::row(self.px(gap), Bias::CENTER, row)
-    }
-
-    /// The heading of a section `width` pixels wide on a page that scrolls: large letters have no room for the hint beside the
-    /// title, where it lost its last words, so it stands under it.
-    fn over(&self, title: &str, hint: &str, count: usize, width: i32) -> Node {
-        let kit = self.on.kit;
-        let line = kit.words_line(&self.how(hint), true, TextAlign::Left);
-        let row = vec![kit.label(title, false), kit.label(&count.to_string(), true), line];
-        let whole =
-            measure(&Node::row(self.px(10.0), Bias::CENTER, row), Constraints::up_to(INFINITY, INFINITY)).bounds.width;
-        if kit.text_scale <= 1.0 || whole <= width {
-            return self.header(title, hint, count, None);
-        }
-        let row = vec![kit.label(title, false), kit.label(&count.to_string(), true)];
-        let row = Node::row(self.px(10.0), Bias::CENTER, row);
-        Node::column(0, Bias::START, vec![row, kit.words(&self.how(hint), false, true)])
-    }
-
-    /// What a press on a card does, in words: a finger's or a mouse's.
-    fn how(&self, hint: &str) -> String {
-        format!("{} {hint}", if self.on.app.builder.form.touch() { "tap" } else { "click" })
     }
 
     /// The heading of a Side Deck read down, `width` dp wide: a column of cards may be narrower than its heading, which then
@@ -565,17 +544,17 @@ pub(super) fn stacked(on: &Siding<'_>, width: i32) -> Node {
     let hint = format!("to side out, {}", b.when());
     let mut parts = Vec::new();
     if narrow {
-        parts.push(b.over("Main Deck", &hint, b.main.cards.len(), width));
+        parts.push(b.header("Main Deck", &hint, b.main.cards.len(), None));
         parts.push(b.controls());
     } else {
         parts.push(b.header("Main Deck", &hint, b.main.cards.len(), Some(b.controls())));
     }
     parts.push(b.main_grid(&layout, main, tab));
     if b.shows_extra {
-        parts.push(b.over("Extra Deck", "to side out", b.extra.cards.len(), width));
+        parts.push(b.header("Extra Deck", "to side out", b.extra.cards.len(), None));
         parts.push(b.rows(&b.extra, across, small));
     }
-    parts.push(b.over("Side Deck", &format!("to bring in, {}", b.when()), b.side.cards.len(), width));
+    parts.push(b.header("Side Deck", &format!("to bring in, {}", b.when()), b.side.cards.len(), None));
     if b.side.cards.is_empty() {
         parts.push(kit.words("The Side Deck is empty.", false, true));
         if on.to_builder {

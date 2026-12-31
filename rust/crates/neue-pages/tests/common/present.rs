@@ -341,9 +341,6 @@ fn take(shot: &Shot, framed: &mut Framed, what: &str, slides: &[String]) {
     if what == "paused" {
         framed.run(DeskAction::PresentRecord);
     }
-    if what == "muted" {
-        framed.run(DeskAction::PresentMute);
-    }
     framed.dispatch_at(Input::Tick, 10_000);
 }
 

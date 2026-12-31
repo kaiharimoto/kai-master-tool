@@ -36,7 +36,7 @@ fn a_pull_request_runs_for_the_paths_a_push_does() {
     let workflow = fs::read_to_string(&file).expect("the workflow");
     let push = paths(&workflow, "push");
     let pull_request = paths(&workflow, "pull_request");
-    for held in ["rust/**", "fixtures/**", ".github/workflows/rust.yml"] {
+    for held in ["rust/**", "fixtures/**", "app/**", ".github/workflows/rust.yml"] {
         assert!(push.iter().any(|path| path == held), "the push list was read, and has {held}: {push:?}");
     }
     assert_eq!(pull_request, push);

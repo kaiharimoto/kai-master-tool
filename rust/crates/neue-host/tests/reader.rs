@@ -2,8 +2,7 @@
 
 use std::path::PathBuf;
 
-use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
-use neue_core::input::desk_shortcuts::DeskAction;
+use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::Input;
@@ -210,111 +209,4 @@ fn a_field_s_words_are_read_letter_by_letter_and_the_caret_followed() {
     let page = host.telling().expect("the caret went");
     let chosen = *found(&page, Role::TextInput, "Deck name").1.text_selection().expect("its caret");
     assert_eq!((chosen.anchor.character_index, chosen.focus.character_index), (7, 6), "one letter chosen");
-}
-
-/// A guide's words are headings as deep as they are, and what comes next can be asked into view (B1430).
-#[test]
-fn a_guide_s_headings_are_told_with_their_depth() {
-    use neue_kit::reader::{Does, PAGE, Said, What};
-
-    let words = |id, what, level| Said {
-        id,
-        what,
-        level,
-        name: "Start here".into(),
-        does: Does::Stands("told".into()),
-        at: [0.0, 0.0, 100.0, 20.0],
-        ..Said::default()
-    };
-    let inside = vec![words(7, What::Heading, Some(2)), words(8, What::Words, None)];
-    let page = Said { id: PAGE, inside, ..Said::default() };
-    let told = neue_host::reader::tree(&page, None, "Neue", None);
-    let node = |id| told.nodes.iter().find(|(own, _)| *own == NodeId(id)).map(|(_, node)| node.clone()).expect("it");
-    // AccessKit counts depth from 0.
-    assert_eq!((node(7).role(), node(7).level(), node(8).level()), (Role::Heading, Some(1), None));
-    let asks = |action| {
-        let request = ActionRequest { action, target_tree: TreeId::ROOT, target_node: NodeId(7), data: None };
-        neue_host::reader::asked(&page, &request)
-    };
-    assert!(node(7).supports_action(Action::ScrollIntoView));
-    let show = neue_host::reader::Asked::Of(Does::Stands("told".into()), neue_pages::desk::Ask::Show);
-    assert_eq!(asks(Action::ScrollIntoView), Some(show));
-}
-
-/// While the search keeps the keys, a listener follows the result the arrows are at.
-#[test]
-fn the_result_the_arrows_are_at_is_followed_from_the_search() {
-    let mut host = scene();
-    host.listens(true);
-    host.dispatch(Input::Key("slash", false, false, false));
-    host.dispatch(Input::Typed("made-up c"));
-    host.lay_out();
-    let at = |host: &Host| {
-        let page = host.tell();
-        let (_, field) = page.nodes.iter().find(|(id, _)| *id == page.focus).expect("the keys").clone();
-        assert_eq!(field.role(), Role::TextInput);
-        let row = field.active_descendant().expect("a result");
-        page.nodes.iter().find(|(id, _)| *id == row).and_then(|(_, node)| node.label().map(str::to_string))
-    };
-    let first = at(&host);
-    host.dispatch(Input::Key("down", false, false, false));
-    host.lay_out();
-    assert!(first.is_some() && at(&host).is_some() && at(&host) != first, "{first:?}");
-}
-
-#[test]
-fn what_comes_by_itself_is_told_as_live_words_and_only_while_somebody_listens() {
-    let mut host = scene();
-    host.app.says("nobody hears this");
-    host.listens(true);
-    let live = |page: &TreeUpdate| -> Vec<(NodeId, String)> {
-        let said = page.nodes.iter().filter(|(_, node)| node.live() == Some(Live::Polite));
-        said.map(|(id, node)| (*id, node.label().unwrap_or_default().to_string())).collect()
-    };
-    assert!(live(&host.telling().expect("the page")).is_empty());
-    host.app.says("Standby Phase");
-    host.dispatch(Input::Tick);
-    let first = live(&host.telling().expect("it is told"));
-    assert_eq!(first.iter().map(|(_, words)| words.as_str()).collect::<Vec<_>>(), ["Standby Phase"]);
-    // The same words again are another thing, or a reader would say nothing.
-    host.app.says("Standby Phase");
-    host.dispatch(Input::Tick);
-    let both = live(&host.telling().expect("it is told"));
-    assert!(both.len() == 2 && both[0] == first[0] && both[0].0 != both[1].0, "{both:?}");
-}
-
-/// The setup on the first opening keeps its title from step to step, so each step's own words are said as it is turned to.
-#[test]
-fn a_step_of_the_setup_is_said_as_it_is_turned_to() {
-    let mut host = scene();
-    host.listens(true);
-    neue_pages::start::offer(&mut host.app, true);
-    host.dispatch(Input::Tick);
-    let live = |page: &TreeUpdate| -> Vec<String> {
-        let said = page.nodes.iter().filter(|(_, node)| node.live() == Some(Live::Polite));
-        said.map(|(_, node)| node.label().unwrap_or_default().to_string()).collect()
-    };
-    let page = host.telling().expect("the setup");
-    assert!(live(&page).is_empty(), "the dialog itself is said as it opens");
-    let (next, _) = found(&page, Role::Button, "Next");
-    ask(&mut host, next, Action::Click, None);
-    let said = live(&host.telling().expect("the next step"));
-    assert!(matches!(&said[..], [one] if one.starts_with("What do you play? ")), "{said:?}");
-}
-
-/// A dialog's field shows its caret for as long as the dialog stands, and its buttons are said as they are come to.
-#[test]
-fn a_dialogs_buttons_are_told_though_its_field_shows_its_caret() {
-    let mut host = scene();
-    host.listens(true);
-    host.dispatch(Input::Chosen(DeskAction::Palette));
-    host.lay_out();
-    host.dispatch(Input::Typed("Rename this set of groups"));
-    host.lay_out();
-    host.dispatch(Input::Key("enter", false, false, false));
-    host.lay_out();
-    let role = |page: &TreeUpdate| page.nodes.iter().find(|(id, _)| *id == page.focus).map(|(_, node)| node.role());
-    assert_eq!(role(&host.telling().expect("the dialog")), Some(Role::TextInput));
-    host.dispatch(Input::Key("tab", false, false, false));
-    assert_eq!(role(&host.telling().expect("its first button")), Some(Role::Button));
 }

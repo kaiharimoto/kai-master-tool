@@ -7,7 +7,6 @@ use super::book_style;
 use super::guide_book::{self, Block, Chapter, GuideBook, Section};
 use super::guide_facts;
 use super::guide_home::{self, GuideHome};
-use crate::ai::web::one_line;
 use crate::ai::{text_of, units};
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -224,7 +223,7 @@ pub fn text(c: &Chapter, from: i32) -> Result<Page, Failure> {
 ///
 /// As [`stamp`].
 pub fn outline(book: &GuideBook) -> Result<String, Failure> {
-    let head = format!("# {}\n{}\n", one_line::joined(&book.title), tagline(book));
+    let head = format!("# {}\n{}\n", book.title, tagline(book));
     let mut rest = format!("{}\n{}\n", home(book), names(book));
     for (i, c) in book.chapters.iter().enumerate() {
         let us = units_of(c)?;
@@ -234,7 +233,7 @@ pub fn outline(book: &GuideBook) -> Result<String, Failure> {
         } else {
             "planned".to_string()
         };
-        rest.push_str(&format!("{}. [{}] {} \u{2014} {size}\n", i + 1, c.id, one_line::joined(&c.title)));
+        rest.push_str(&format!("{}. [{}] {} \u{2014} {size}\n", i + 1, c.id, c.title));
     }
     Ok(with_style(book, &head, &rest))
 }

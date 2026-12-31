@@ -4,8 +4,8 @@
 
 use neue_pages_common as common;
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::quick::quick;
@@ -27,8 +27,8 @@ use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
-use neue_pages::shell::{App, PageId};
-use neue_pages::world::{LineKind, RunOutcome, WorldMount, Worlds, Written, reading};
+use neue_pages::shell::App;
+use neue_pages::world::{LineKind, RunOutcome, WorldMount, Worlds, Written};
 use neue_parity::hurt::{self, Dice};
 use neue_script::python;
 
@@ -49,44 +49,6 @@ fn made(title: &str) -> Window {
     let mut w = window();
     world(&mut w, |x, app| x.create(app, title, None, AI));
     w
-}
-
-/// The page opens while its worlds are still read from a slow disk: it says so, holds nothing up, and has them once they come. A new one asked
-/// for meanwhile is made then, beside those there were (LATER 45).
-#[test]
-fn the_page_stands_while_its_worlds_are_read() {
-    let words = "Reading your worlds\u{2026}";
-    let disk = Arc::new(Mutex::new(()));
-    // The disk reads nothing until what it gives is let go of.
-    let opened = |before: &Window| {
-        let held = disk.lock().expect("the disk");
-        let mut w = again(before);
-        reading::slow(&mut w.hands.app, &disk);
-        w.go(PageId::World);
-        assert!(w.says(words) && w.hands.app.held::<Worlds>().is_none(), "{:?}", w.said());
-        (w, held)
-    };
-    let titles = |w: &mut Window| {
-        w.until("its worlds", |w| w.hands.app.held::<Worlds>().is_some());
-        assert!(!w.says(words));
-        world(w, |x, _| x.list.iter().map(|w| w.title.clone()).collect::<Vec<_>>())
-    };
-    let kept = made("Kept one");
-    let (mut w, held) = opened(&kept);
-    drop(held);
-    assert_eq!(titles(&mut w), ["Kept one"]);
-    // Left before they came, and opened again.
-    let (mut w, held) = opened(&kept);
-    w.go(PageId::Decks);
-    w.go(PageId::World);
-    drop(held);
-    assert_eq!(titles(&mut w), ["Kept one"]);
-    let (mut w, held) = opened(&kept);
-    w.click("world:bar:new");
-    assert!(w.hands.app.held::<Worlds>().is_none(), "nothing is read on the window's own thread");
-    drop(held);
-    let there = titles(&mut w);
-    assert!(there.len() == 2 && there.contains(&"Kept one".to_string()), "{there:?}");
 }
 
 /// What is running heard to its end, as the window hears it each time it is woken.

@@ -30,7 +30,6 @@ use super::seminar::bar;
 use super::state::{AiState, Writing};
 use crate::shell::{App, Field};
 use crate::work::{Asked, Came, Work};
-use crate::{nights, tray};
 
 pub(super) const BACK: &str = "ai:directory:back";
 pub(super) const FIND: &str = "ai:directory:find";
@@ -300,15 +299,6 @@ pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
         out.push(tool("Teach this deck", "Teach", detail, "training tuning tutor"));
         out.push(tool("About you", "Teach", "Learn about you and keep your profile", "interview profile"));
     }
-    // Only where there is one: the lines over the message box go once what they lead to was read.
-    if nights::any(app) {
-        let new = if nights::waits(app) { "Not read yet" } else { "What the work of a night came to" };
-        out.push(tool(nights::dialog::TITLE, "Read", new, "night overnight changed undo last night"));
-    }
-    if tray::any(app) {
-        let waits = tray::dialog::line(app).unwrap_or_else(|| "What you answered".to_string());
-        out.push(tool(tray::dialog::TITLE, "Read", &waits, "questions answers unsure waiting tray"));
-    }
     let guide = "guide reader book handbook player's reader's reader\u{2019}s";
     let detail = "Open the player\u{2019}s guide for the current deck";
     out.push(tool("Read the deck guide", "Read", detail, guide));
@@ -540,7 +530,7 @@ pub(super) fn delete(root: &DataRoot, id: &str) -> bool {
 }
 
 /// The day a moment falls on here.
-pub(super) fn day(app: &App, at: i64) -> String {
+fn day(app: &App, at: i64) -> String {
     prep_plan::iso_of((at + (app.zone)(at)).div_euclid(86_400_000))
 }
 

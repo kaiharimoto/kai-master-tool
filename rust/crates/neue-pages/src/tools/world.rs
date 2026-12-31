@@ -228,7 +228,7 @@ fn describe(w: &mut Worlds, app: &App, of: Option<&World>) -> String {
     } else if app.settings().world.python {
         "on"
     } else {
-        "off (the person allows it in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Python in Ai World)"
+        "off (the person allows it in Settings)"
     };
     out + "Python: " + python
 }

@@ -178,13 +178,12 @@ fn marks(canvas: &Canvas, shapes: &[Vec<(Path, f32)>], list: &MarkList, u: f32, 
 /// A square `size` dp a side that `frame` is drawn in as it is when it is painted, said as `words`.
 fn boxed(kit: &Kit, size: f32, words: String, frame: Rc<RefCell<Rc<AvatarFrame>>>, glyph: bool) -> Node {
     let wide = kit.px(size);
-    let draws = move |canvas: &Canvas, r: Rect, frame: &Rc<AvatarFrame>| {
+    let paint = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         let saved = canvas.save();
         canvas.translate((r.x as f32, r.y as f32));
-        draw(canvas, (r.width as f32, r.height as f32), frame, glyph);
+        draw(canvas, (r.width as f32, r.height as f32), &frame.borrow(), glyph);
         canvas.restore_to_count(saved);
-    };
-    let paint = Painter::tells(move || Rc::clone(&frame.borrow()), draws);
+    }));
     Node::space().outside(vec![
         Modifier::Width(wide),
         Modifier::Height(wide),

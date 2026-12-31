@@ -176,10 +176,6 @@ fn the_door_its_hostname_and_the_test_are_the_persons_to_set() {
     };
     let mut seat = Seat::with(Some(Tunnel::new(Box::new(start), Box::new(|| None))));
     seat.settings();
-    // Where its asking each time is turned off, in the words of its own documentation (IMPROVEMENTS 7).
-    assert!(seat.shows(
-        "Always allow, where it asks, stops that for that one tool, and Tool permissions on the connector's own page"
-    ));
     assert!(seat.shows("Closed") && seat.shows("https://<hostname>/mcp") && !seat.shows("Not in this version yet"));
     seat.press(DOOR);
     seat.press("settings:operator:only:off");

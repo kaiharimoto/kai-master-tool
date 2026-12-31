@@ -292,7 +292,7 @@ impl Tools {
     /// `toldOf(d)`: the same, as a campaign's line ends with it.
     fn told_of(files: &Files, at: &str) -> String {
         let words = Self::for_review(files, at);
-        if words.is_empty() { words } else { format!(" \u{b7} tells the owner \u{201c}{words}\u{201d}") }
+        if words.is_empty() { words } else { format!(" \u{b7} tells kai \u{201c}{words}\u{201d}") }
     }
 
     /// The campaigns that wait for the person's review, as the digest names them, the last touched first.

@@ -12,10 +12,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use neue_core::sync::sync::{DEVICES, SyncError, SyncStore};
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::sync::web_dav_store::ROOT;
 
-use crate::folder_place::{INNER, MOST, OUTER, is_set, list_of, plain};
+use crate::folder_place::{MOST, plain};
 
 const GONE: &str = "The sync folder can no longer be read. Choose it again in Settings › Data & offline › Device sync.";
 const RENAMED: &str = "The sync folder keeps files by other names than the app gives them. Choose another folder.";
@@ -94,8 +94,6 @@ pub fn label(root: &str) -> &str {
 pub struct TreePlace<D> {
     label: String,
     documents: D,
-    /// The file of this device's own list, where it is known.
-    list: Option<String>,
     /// Each folder's children by name, read once: a provider may be a server.
     children: RefCell<HashMap<String, BTreeMap<String, Document>>>,
 }
@@ -117,20 +115,7 @@ fn parts(name: &str) -> Result<(&str, &str), SyncError> {
 impl<D: Documents> TreePlace<D> {
     /// The place in the granted folder `documents` are, said as `label`.
     pub fn new(label: String, documents: D) -> Self {
-        Self { label, documents, list: None, children: RefCell::default() }
-    }
-
-    /// The same, looked at by `device`, which stays in the set its own list is in.
-    #[must_use]
-    pub fn of(self, device: &str) -> Self {
-        Self { list: list_of(device), ..self }
-    }
-
-    /// Whether this device's own list is in the set that is the folder `at`.
-    fn listed(&self, at: &str) -> Result<bool, SyncError> {
-        let Some(list) = &self.list else { return Ok(false) };
-        let Some(devices) = self.child(at, DEVICES)?.filter(|there| there.folder) else { return Ok(false) };
-        Ok(self.child(&devices.id, list)?.is_some())
+        Self { label, documents, children: RefCell::default() }
     }
 
     /// The document called `name` in the folder `parent`.
@@ -164,42 +149,10 @@ impl<D: Documents> TreePlace<D> {
         Ok(document)
     }
 
-    /// The granted folder's id, whether it is a set of the app's by what is in it, and whether it is the one this device uses: the app's own
-    /// folder, chosen in place of the one it lies in, is used as it is (LATER 66).
-    fn chosen(&self) -> Result<(String, bool, bool), SyncError> {
-        let at = self.documents.root().map_err(|_| SyncError::said(GONE))?;
-        let named = self.label.rsplit('/').next() == Some(ROOT);
-        let set = self.within(&at, |all| is_set(named, &|name| all.get(name).is_some_and(|one| one.folder)))?;
-        let ours = set
-            && match self.child(&at, ROOT)?.filter(|inner| inner.folder) {
-                None => true,
-                Some(inner) => self.listed(&at)? && !self.listed(&inner.id)?,
-            };
-        Ok((at, set, ours))
-    }
-
-    /// Whether a set lies in the folder `at` under the app's name.
-    fn holds_one(&self, at: &str) -> Result<bool, SyncError> {
-        let Some(inner) = self.child(at, ROOT)?.filter(|there| there.folder) else { return Ok(false) };
-        Ok(self.child(&inner.id, DEVICES)?.is_some_and(|there| there.folder))
-    }
-
-    /// [`SyncStore::beside`], where the folders can be read.
-    fn two(&self) -> Result<Option<&'static str>, SyncError> {
-        let (at, set, ours) = self.chosen()?;
-        let used = if ours { Some(at) } else { self.child(&at, ROOT)?.map(|there| there.id) };
-        if let Some(used) = used
-            && self.holds_one(&used)?
-        {
-            return Ok(Some(OUTER));
-        }
-        Ok((set && !ours).then_some(INNER))
-    }
-
     /// The folder at `path` under the app's own, made where `make` and it is missing.
     fn folder(&self, path: &str, make: bool) -> Result<Option<String>, SyncError> {
-        let (mut at, _, ours) = self.chosen()?;
-        for name in (!ours).then_some(ROOT).into_iter().chain(path.split('/').filter(|part| !part.is_empty())) {
+        let mut at = self.documents.root().map_err(|_| SyncError::said(GONE))?;
+        for name in std::iter::once(ROOT).chain(path.split('/').filter(|part| !part.is_empty())) {
             at = match self.child(&at, name)? {
                 Some(there) if there.folder => there.id,
                 Some(_) => return Err(SyncError::Said(format!("{name} in the sync folder is a file. Remove it."))),
@@ -236,10 +189,6 @@ impl<D: Documents> TreePlace<D> {
 impl<D: Documents> SyncStore for TreePlace<D> {
     fn label(&self) -> String {
         self.label.clone()
-    }
-
-    fn beside(&self) -> Option<&'static str> {
-        self.two().ok().flatten()
     }
 
     fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {

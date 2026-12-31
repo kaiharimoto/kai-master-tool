@@ -5,8 +5,6 @@ mod desk;
 use std::sync::Arc;
 
 use desk::{Came, FakeDesk, SECRET, failed, http, image, jpeg, number_after, parsed, rpc, text};
-use neue_core::duel::action::{self, DuelAction};
-use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
 use neue_core::json::{Element, Object};
 use neue_core::operator::operator_probe;
 use neue_core::operator::operator_tools as names;
@@ -168,12 +166,7 @@ fn initialize_lists_the_tools_with_their_hints() {
     }
     let instructions = said(&init, "instructions");
     assert!(instructions.starts_with("This is the Rust preview"), "it says which app it is first");
-    assert!(instructions.contains("ai/crews/<conversation>/log"));
-    // What Claude finds goes into the app's public repository only from a workspace that has it, which a stranger's has not (LATER 78).
-    let where_to = "Where the app's own repository, kai-master-tool, is already in your workspace, write it as an entry in its docs/IMPROVEMENTS.md. \
-                    Everywhere else, say it in a desk_note starting \"Improvement:\"";
-    assert!(instructions.contains(where_to));
-    assert_eq!(instructions.matches("docs/IMPROVEMENTS.md").count(), 1);
+    assert!(instructions.contains("ai/crews/<conversation>/log") && instructions.contains("docs/IMPROVEMENTS.md"));
     let listed = open.post(&rpc("tools/list", "{}"), &[]).result();
     let tools = list(&listed, "tools");
     // Those that read, then those that act, each saying which it is.
@@ -184,9 +177,7 @@ fn initialize_lists_the_tools_with_their_hints() {
     for (n, tool) in tools.iter().enumerate() {
         let notes = inner(tool, "annotations");
         let hints = (said(notes, "readOnlyHint"), said(notes, "destructiveHint"));
-        // A client takes one that says nothing for one that destroys: the note says that it does not (IMPROVEMENTS 7).
-        let acts = if said(tool, "name") == names::NOTE { "false" } else { "true" };
-        assert_eq!(hints, if n < reading { ("true", "") } else { ("", acts) }, "{tool:?}");
+        assert_eq!(hints, if n < reading { ("true", "") } else { ("", "true") }, "{tool:?}");
     }
     assert!(open.desk.logged().iter().any(|c| c.tool == "initialize"));
 }
@@ -207,10 +198,6 @@ fn every_tool_answers() {
     assert!(runs.contains("ai/crews/c1/t2/session.json"), "{runs}");
     assert!(ask(names::RUNS, "{}").contains("Overnight"));
     assert!(ask(names::RUNS, r#"{"id":"camp1"}"#).contains("refused its key"));
-    let night = ask(names::REPORT, "{}");
-    assert!(night.contains("Changed: 2 lines.") && !night.contains(SECRET), "{night}");
-    let back = open.call(names::REPORT, r#"{"back":1}"#);
-    assert!(failed(&back) && text(&back).contains("no page so far back"), "{back:?}");
     assert!(ask(names::PREFS, "{}").contains("\"theme\""));
     let refused = open.call(names::READ, r#"{"path":"secrets/credentials.json"}"#);
     assert!(failed(&refused) && !format!("{refused:?}").contains(SECRET));
@@ -661,65 +648,4 @@ fn a_broken_or_a_vast_message_is_answered_and_the_next_one_too() {
         }
     }
     assert_eq!(Open::new().ping(&[]), 200);
-}
-
-/// The duel in play as its file has it: two seats, every card with a number of its own.
-fn duel(id: &str, over: bool) -> String {
-    let main = |from: i32| (0..40).map(|n| from + n).collect::<Vec<_>>();
-    let seat = |name: &str, from| SeatSetup { name: name.into(), main: main(from), ..SeatSetup::default() };
-    let seats = vec![seat("Ash", 900_001_000), seat("Robin", 900_002_000)];
-    let game = DuelGame::start(&DuelHeader { id: id.into(), seats, ..DuelHeader::default() }, 1).expect("dealt");
-    let ends = [DuelAction::Concede(action::Concede { seat: 0 })];
-    let game = if over { game.act(&ends, Some(0), 2, false, None, &[]).expect("over").game } else { game };
-    DuelCodec::encode(&game.record("", None, None, 3)).expect("written")
-}
-
-/// A table of two devices is read through its player's own view.
-#[test]
-fn a_table_of_two_devices_is_read_through_its_players_own_view() {
-    let open = Open::new();
-    open.desk.data().create_dir("duel/net").expect("a folder");
-    let put = |name: &str, text: &str| open.desk.data().write(name, text.as_bytes()).expect("written");
-    let read = |path: &str| open.call(names::READ, &format!(r#"{{"path":"{path}"}}"#));
-    let planted = "900002";
-    let shut = |path: &str| {
-        let came = read(path);
-        let told = text(&came);
-        assert!(failed(&came) && told.contains("duel_state") && !told.contains(planted), "{path}: {told}");
-    };
-    let theirs = "n1800000000000";
-    for file in ["duel/current.json", "duel/current.json.unread", "duel/net/current.json", "duel/net/seat-7.txt"] {
-        put(file, &duel(theirs, false));
-    }
-    for path in ["duel/current.json", "duel//current.json", "duel/net/current.json", "duel/net/seat-7.txt", "duel/net"]
-    {
-        shut(path);
-    }
-    // Nor in any spelling a disk may take for the same, nor half written.
-    for path in ["DUEL/Net/current.json", "duel/net./seat-7.txt", "duel/net /seat-7.txt", "duel/Current.JSON"] {
-        shut(path);
-    }
-    for path in ["duel/.current.json.tmp", "duel/current.json.writing-1-2.tmp", "duel/net/.current.json.tmp"] {
-        shut(path);
-    }
-    let listed = text(&open.call(names::FILES, r#"{"path":"duel","depth":3}"#));
-    assert!(
-        listed.contains("net/  [refused") && listed.contains("current.json  [refused") && !listed.contains("seat-7"),
-        "{listed}"
-    );
-    // Left in the middle of it.
-    open.desk.data().remove_file("duel/net/current.json").expect("removed");
-    shut("duel/current.json");
-    // Over, and the table left; and over, with the table standing.
-    put("duel/current.json", &duel(theirs, true));
-    assert!(text(&read("duel/current.json")).contains(planted));
-    shut("duel/current.json.unread");
-    put("duel/net/current.json", "{}");
-    shut("duel/current.json");
-    // A duel on this screen alone is read as ever, and one that cannot be read is not handed out.
-    open.desk.data().remove_file("duel/net/current.json").expect("removed");
-    put("duel/current.json", &duel("d1800000000000", false));
-    assert!(text(&read("duel/current.json")).contains(planted));
-    put("duel/current.json", &duel(theirs, false)[1..]);
-    shut("duel/current.json");
 }

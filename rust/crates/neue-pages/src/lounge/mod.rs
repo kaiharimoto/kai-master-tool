@@ -11,5 +11,4 @@ pub mod guest;
 mod guest_decks;
 pub mod host;
 pub mod lobby;
-pub(crate) mod sides;
 pub mod speaker;

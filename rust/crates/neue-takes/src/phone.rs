@@ -59,8 +59,8 @@ pub enum Told {
     Released,
     /// Whether the system gives a microphone silence, because another app has it.
     Silenced(bool),
-    /// A camera's picture, a JPEG, and when it was taken, in ns by the camera's own clock; 0 where that is not said.
-    Picture(Vec<u8>, i64),
+    /// A camera's picture, a JPEG.
+    Picture(Vec<u8>),
     /// A piece of the microphone's sound.
     Samples(Vec<i16>),
 }
@@ -169,7 +169,7 @@ impl Phone {
         let mut waits = held(&line.told);
         // Whoever is slow has the newest pictures, and all that is said.
         let (alike, most): (fn(&Told) -> bool, _) = match told {
-            Told::Picture(..) => (|one| matches!(one, Told::Picture(..)), WAIT),
+            Told::Picture(_) => (|one| matches!(one, Told::Picture(_)), WAIT),
             Told::Samples(_) => (|one| matches!(one, Told::Samples(_)), PIECES),
             _ => (|_| false, usize::MAX),
         };
@@ -320,8 +320,7 @@ impl Capture for Handheld {
         let asking = Asking::new(&self.0, "camera", "", name.unwrap_or_default(), true);
         let (_, name) = asking.opened(wanted)?;
         let source = move || match asking.next() {
-            Some(Told::Picture(jpeg, 0)) => Next::Picture(jpeg),
-            Some(Told::Picture(jpeg, taken)) => Next::Taken(jpeg, taken / 1_000_000),
+            Some(Told::Picture(jpeg)) => Next::Picture(jpeg),
             Some(Told::Stalls(why)) => Next::Stalls(why),
             Some(Told::Gone(why) | Told::Failed(why)) => Next::Gone(why),
             _ => Next::Waiting,

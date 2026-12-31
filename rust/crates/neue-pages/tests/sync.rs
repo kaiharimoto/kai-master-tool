@@ -39,6 +39,7 @@ use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
 use neue_parity::hurt::{self, Dice};
+use neue_profile::DataRoot;
 use neue_store::decks::StoredDeck;
 use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
@@ -232,21 +233,14 @@ impl SyncStore for Slow {
     fn delete(&self, name: &str) -> Result<(), SyncError> {
         self.0.delete(name)
     }
-    fn beside(&self) -> Option<&'static str> {
-        self.0.beside()
-    }
 }
 
 impl Ways for Test {
-    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
         if folder == "falls" {
             return Ok(Box::new(Falls));
         }
-        Ok(Box::new(Slow(
-            FolderPlace::new(Path::new(folder)).of(device),
-            Arc::clone(&self.held),
-            Arc::clone(&self.ending),
-        )))
+        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held), Arc::clone(&self.ending))))
     }
     fn folder_label(&self, folder: &str) -> String {
         format!("~{folder}")
@@ -659,6 +653,37 @@ fn closing_the_app_in_the_middle_leaves_the_place_to_the_other_device() {
     assert!(phone.status().starts_with("Synced at"), "{}", phone.status());
 }
 
+/// The app itself, on the data it took over, joins a server where the person's other devices sync: the wall is the preview's alone.
+#[test]
+fn the_app_itself_joins_a_server_that_other_devices_sync_with() {
+    let made = Made::default();
+    let device = |name: &str| {
+        let mut device = Device::new(name, &made);
+        let place = device.app().folder.as_ref().expect("a folder").file_path("x").expect("its place");
+        let taken = DataRoot::open_taken_at(place.parent().expect("a folder")).expect("a made-up one");
+        device.app().folder = Some(taken);
+        device.reached(false);
+        device
+    };
+    let connect = |device: &mut Device| {
+        sync::connect(device.app(), "https://dav.example/files/", "rowan", WORD);
+        device.rest();
+        assert_eq!(sync::connecting(device.app()), (false, None));
+        assert!(device.status().starts_with("Synced at"), "{}", device.status());
+    };
+    // One the Kotlin app has used, whose list says that it has nothing.
+    let theirs = r#"{"device":"d12345678","name":"Tablet","at":5,"items":{}}"#;
+    let list = "/files/NeueMasterTool/devices/d12345678.json".to_string();
+    made.0.lock().expect("kept").files.insert(list, theirs.as_bytes().to_vec());
+    let (mut desk, mut phone) = (device("Desk"), device("Phone"));
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    connect(&mut desk);
+    connect(&mut phone);
+    assert_eq!(phone.names(), ["Lantern Parade"]);
+    let files: Vec<String> = made.0.lock().expect("kept").files.keys().cloned().collect();
+    assert!(!files.iter().any(|name| name.contains("preview")), "{files:?}");
+}
+
 #[test]
 fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
     let made = Made::default();
@@ -707,7 +732,12 @@ fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
         later(400_000);
         sync::follow(desk.app());
         desk.rest();
-        assert_eq!(desk.app().notes.said().map(|note| note.words().to_string()).as_deref(), told);
+        let said = desk.app().notes.said().map(|note| (note.words().to_string(), note.lasts()));
+        assert_eq!(
+            said,
+            told.map(|words| (words.to_string(), 30_000)),
+            "it stands as long as it takes to read (B1525)"
+        );
         assert_eq!((desk.status().as_str(), desk.asked()), ("Not one.", asked));
     }
     let root = desk.app().folder.clone().expect("a folder");
@@ -1712,45 +1742,6 @@ impl SyncStore for Falls {
     fn delete(&self, _: &str) -> Result<(), SyncError> {
         Ok(())
     }
-}
-
-/// The set that lies in the shared folder, chosen itself: this device stays in it where an older app makes a second one inside (LATER 66).
-#[test]
-fn another_devices_second_set_takes_nobody_out_of_the_first() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let mut desk = Device::new("Desk", &Made::default());
-    desk.folder(folder.path());
-    let set = folder.path().join("NeueMasterTool");
-    desk.folder(&set);
-    assert!(!desk.status().contains("two"), "{}", desk.status());
-    let inner = set.join("NeueMasterTool/devices");
-    // An older app's, made in a folder of its own and put there.
-    let elsewhere = tempfile::tempdir_in(folder.path()).expect("a folder");
-    Device::new("Old", &Made::default()).folder(elsewhere.path());
-    std::fs::rename(elsewhere.path().join("NeueMasterTool"), set.join("NeueMasterTool")).expect("put there");
-    let blobs = || std::fs::read_dir(set.join("blobs")).expect("there").count();
-    let was = blobs();
-    desk.window.keep("d1", "Lantern Parade", &[0], None);
-    sync::sync_now(desk.app());
-    desk.rest();
-    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
-    assert!(blobs() > was, "what is saved goes where it went");
-    assert_eq!(std::fs::read_dir(&inner).expect("there").count(), 1);
-    // And it is said, whichever of the two a device is in, until there is one.
-    let told = |this: &str, other: &str| {
-        format!(
-            "There are two NeueMasterTool folders there, one inside the other. This device uses the {this} one and doesn't meet devices \
-             that use the {other} one. To bring them together, choose the folder around both on every device."
-        )
-    };
-    assert!(desk.status().contains(&told("outer", "inner")), "{}", desk.status());
-    let mut new = Device::new("New", &Made::default());
-    new.folder(&set);
-    assert!(new.status().contains(&told("inner", "outer")), "{}", new.status());
-    std::fs::remove_dir_all(set.join("NeueMasterTool")).expect("gone");
-    sync::sync_now(desk.app());
-    desk.rest();
-    assert!(!desk.status().contains("two"), "{}", desk.status());
 }
 
 #[test]

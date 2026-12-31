@@ -17,9 +17,9 @@ export NEUE_STORES_HOME="$at/home"
 
 git -C "$root" worktree add -q --detach "$at/kotlin" "$of"
 trap 'git -C "$root" worktree remove --force "$at/kotlin"' EXIT
-declared="$at/generated.rs"
-cp "$at/kotlin/rust/crates/neue-core/src/stored/generated.rs" "$declared"
-(cd "$root/rust" && cargo xtask kept "$declared")
+schema="$at/stored-schema.json"
+cp "$at/kotlin/fixtures/parity/stored-schema.json" "$schema"
+(cd "$root/rust" && cargo xtask stored --against "$schema")
 bash "$at/kotlin/tools/rewrite/neue-tests.sh" '*EveryStoreTest'
 export NEUE_STORES_BACK="$at/back"
 (cd "$root/rust" && cargo test -p neue-app --test every_store)

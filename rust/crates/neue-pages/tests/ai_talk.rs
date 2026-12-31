@@ -409,13 +409,13 @@ fn a_question_the_app_ended_on_says_that_no_answer_comes() {
     let (mut w, made) = open(DESK);
     let calls = json!({"role": "ASSISTANT", "at": 0, "parts": [{"type": "tool_use", "id": "t", "name": "calculate", "input": {}}]});
     put(&mut w, &json!([asked("How do I open?")]), &json!({}));
-    assert!(w.mentions(NONE) && !w.mentions(BROKE_OFF), "{:?}", w.said());
+    assert!(w.says(NONE) && !w.says(BROKE_OFF), "{:?}", w.said());
     put(&mut w, &json!([asked("How do I open?"), calls]), &json!({}));
-    assert!(w.mentions(BROKE_OFF) && !w.mentions(NONE));
+    assert!(w.says(BROKE_OFF) && !w.says(NONE));
     put(&mut w, &json!([asked("How do I open?"), calls, told("calculate", "2")]), &json!({}));
-    assert!(w.mentions(BROKE_OFF));
+    assert!(w.says(BROKE_OFF));
     put(&mut w, &json!([asked("How do I open?"), said("Like this.")]), &json!({}));
-    let quiet = |w: &Window, at: &str| assert!(!w.mentions(NONE) && !w.mentions(BROKE_OFF), "{at}: {:?}", w.said());
+    let quiet = |w: &Window, at: &str| assert!(!w.says(NONE) && !w.says(BROKE_OFF), "{at}: {:?}", w.said());
     quiet(&w, "answered");
     // Asked again: steps, a card that asks first, a question of its own and a queued message, looked at at each.
     put(&mut w, &json!([asked("How do I open?")]), &json!({}));
@@ -455,48 +455,6 @@ fn a_question_the_app_ended_on_says_that_no_answer_comes() {
     quiet(&w, "stopped");
 }
 
-/// Beside those words stands the press that has the answer after all: the question asked as it stands and written once, and what broke off
-/// gone on with in the person's name. On another connection there is none, for what is said would begin another conversation.
-#[test]
-fn a_question_the_app_ended_on_is_asked_again_by_one_press() {
-    let (mut w, made) = open(DESK);
-    let begun = || made.0.borrow().begun.iter().map(|b| b.session.clone()).collect::<Vec<_>>();
-    put(&mut w, &json!([asked("How do I open?")]), &json!({"connection": "another"}));
-    assert!(w.says(&format!("{NONE} Send it again to ask.")) && !w.has("ai:ask-again"), "{:?}", w.said());
-    put(&mut w, &json!([asked("How do I open?")]), &json!({}));
-    assert!(w.says(NONE) && w.says("Ask again"), "{:?}", w.said());
-    w.click("ai:ask-again");
-    let [first] = &begun()[..] else { panic!("asked once") };
-    assert_eq!((first.turns.len(), first.turns[0].person_words()), (1, vec!["How do I open?".to_string()]));
-    assert!(ai(&w).running() && !w.mentions(NONE));
-    w.click("ai:stop");
-
-    let two = json!({"role": "ASSISTANT", "at": 0, "parts": [
-        {"type": "tool_use", "id": "t", "name": "calculate", "input": {}},
-        {"type": "tool_use", "id": "u", "name": "calculate", "input": {}}]});
-    let results = |first: Value, second: &str| {
-        json!({"role": "USER", "at": 0, "parts": [
-            first,
-            {"type": "tool_result", "id": "u", "name": "calculate", "content": second, "isError": true}]})
-    };
-    let had = json!({"type": "tool_result", "id": "t", "name": "calculate", "content": "2"});
-    let none = "Not run: the answer ended before it ran.";
-    let never = json!({"type": "tool_result", "id": "t", "name": "calculate", "content": none, "isError": true});
-    // Ended by the model or by Stop, there is no rest.
-    let by_hand = "Stopped by the person before it ran.";
-    for over in [results(never, none), results(had.clone(), by_hand)] {
-        put(&mut w, &json!([asked("How do I open?"), two, over]), &json!({}));
-        assert!(!w.mentions(BROKE_OFF) && !w.has("ai:ask-again"), "{:?}", w.said());
-    }
-    // Between two calls of one step, there is.
-    put(&mut w, &json!([asked("How do I open?"), two, results(had, none)]), &json!({}));
-    assert!(w.says(BROKE_OFF) && w.says("Go on"), "{:?}", w.said());
-    w.click("ai:ask-again");
-    let last = begun().pop().expect("begun");
-    assert_eq!(last.turns.last().expect("a turn").person_words(), ["Go on"]);
-    assert_eq!(last.turns.len(), 4);
-}
-
 /// The desk may still be at work on what a phone's sync brought: a phone never asks for it a second time.
 #[test]
 fn a_question_another_device_is_at_work_on_says_nothing() {
@@ -514,18 +472,18 @@ fn a_question_another_device_is_at_work_on_says_nothing() {
     let state = "sync/state.json";
     write(&w, state, json!({"ai/sessions/desks.json": version("d-there"), "ai/sessions/own.json": version("d-here")}));
     show(&mut w, at("desks", 4_000));
-    assert!(!w.mentions(NONE), "the desk may be at work on it");
+    assert!(!w.says(NONE), "the desk may be at work on it");
     show(&mut w, at("own", 4_000));
-    assert!(w.mentions(NONE));
+    assert!(w.says(NONE));
     show(&mut w, at("never-synced", 4_000));
-    assert!(w.mentions(NONE));
+    assert!(w.says(NONE));
     // Gone on with here since, it is this one's to say.
     show(&mut w, at("desks", 9_000));
-    assert!(w.mentions(NONE));
+    assert!(w.says(NONE));
     // Brought by a sync that has not ended, as the desk goes on with one that was ours.
     write(&w, "sync/taken.jsonl", json!({"ai/sessions/own.json": {"hash": "i", "at": 6_000, "device": "d-there"}}));
     show(&mut w, at("own", 5_500));
-    assert!(!w.mentions(NONE));
+    assert!(!w.says(NONE));
 }
 
 #[test]

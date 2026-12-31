@@ -143,7 +143,7 @@ fn with_ai_off_nothing_can_be_asked_for() {
     says(&w, "Ai is off: the library below is read, and nothing new can be asked for.");
     assert_eq!(
         w.why_not(&called(&w, "fx:write:")[0]).as_deref(),
-        Some("Ai is off: turn it on in Settings \u{203a} Assistant \u{203a} Connections to have effects written")
+        Some("Ai is off: turn it on in Settings to have effects written")
     );
     assert!(!w.has(&format!("effects:about:{LANTERN}")) && called(&w, "fx:write:").len() == 1);
 }

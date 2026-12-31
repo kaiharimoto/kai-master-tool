@@ -7,7 +7,6 @@
 
 use super::operator_inbox::{AI_FILE, FILE};
 use super::operator_log::{FOLDER, cut};
-use crate::backup::paths::{self, OfTable};
 use crate::kotlin;
 
 /// `REFUSED_FOLDERS`: refused whole: the keys, a command-line app's working folder, the study browser's logins.
@@ -17,11 +16,7 @@ pub const REFUSED_FOLDERS: &[&str] = &["secrets", "cli-run", "browser"];
 const REFUSED_COPIES: &[&str] = &["before-", "replaced"];
 /// Under `ai/`: the keys' old place, the phones' pins and a run's token.
 const REFUSED_AI: &[&str] = &["credentials.", ".credentials", "remote/", "run/"];
-/// The tables of two devices: their codes and the seats at them.
-const TABLES: &str = "duel/net";
 const REFUSED_NAMES: &[&str] = &["credentials.json", ".credentials.tmp", "members.json"];
-/// Under `lounge/`: the duels on in its rooms, with both players' hands in them.
-const REFUSED_LOUNGE: &str = "rooms";
 const REFUSED_EXTENSIONS: &[&str] = &["jks", "p12", "pfx", "pem", "key", "keystore"];
 const LONGEST: usize = 1024;
 
@@ -54,26 +49,13 @@ pub fn normalise(typed: &str) -> Result<String, &'static str> {
     Ok(parts.join("/"))
 }
 
-/// Whether `rel` is the folder of tables, or anything in it.
-fn of_tables(rel: &str) -> bool {
-    paths::of_a_table(rel) == Some(OfTable::Seats)
-}
-
-/// Whether a path is of the Lounge's rooms.
-fn rooms(segments: &[&str]) -> bool {
-    matches!(segments, [lounge, rooms, ..] if kotlin::equals_ignore_case(lounge, "lounge")
-        && kotlin::equals_ignore_case(rooms, REFUSED_LOUNGE))
-}
-
-/// Whether what stands at `rel` holds keys, or the hashes of them, or the hands of a duel that is on: of what [`refusal`] refuses, the part that is nobody's to
+/// Whether what stands at `rel` holds keys, or the hashes of them: of what [`refusal`] refuses, the part that is nobody's to
 /// read. A guide's review and Ai's messages are the person's own, and are refused to the operator alone.
 #[must_use]
 pub fn keys(rel: &str) -> bool {
     let segments: Vec<&str> = rel.split('/').collect();
     let name = kotlin::lowercase(segments[segments.len() - 1]);
     REFUSED_FOLDERS.contains(&segments[0])
-        || rooms(&segments)
-        || of_tables(rel)
         || rel.strip_prefix("ai/").is_some_and(|i| REFUSED_AI.iter().any(|r| i.starts_with(r)))
         || REFUSED_NAMES.contains(&name.as_str())
         || name.starts_with("credentials.")
@@ -99,11 +81,6 @@ pub fn refusal(rel: &str) -> Option<String> {
     if let Some(inside) = rel.strip_prefix("ai/").filter(|i| REFUSED_AI.iter().any(|r| i.starts_with(r))) {
         return Some(format!("ai/{inside} is never opened: keys and pins live there"));
     }
-    if of_tables(rel) {
-        return Some(format!(
-            "{TABLES}/ is never opened: a table's code and seats live there. Ask duel_state how the table stands"
-        ));
-    }
     // The author's private review, its half-written copies and sync's conflict copies among it.
     if let [ai, folder, name, ..] = segments[..]
         && kotlin::equals_ignore_case(ai, "ai")
@@ -121,9 +98,6 @@ pub fn refusal(rel: &str) -> Option<String> {
     }
     if !keys(rel) {
         return None;
-    }
-    if rooms(&segments) {
-        return Some(format!("{rel} is never opened: a duel that is on is there, both hands with it"));
     }
     let name = kotlin::lowercase(segments[segments.len() - 1]);
     if REFUSED_NAMES.contains(&name.as_str()) || name.starts_with("credentials.") {

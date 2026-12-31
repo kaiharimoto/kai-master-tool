@@ -318,8 +318,7 @@ fn with_ai_off_it_says_so_and_on_a_phone_all_of_it_fits() {
     assert!(foot - top >= 32.0 * 2.625, "a finger's line");
     w.hands.app.update_settings(|s| s.ai.enabled = false);
     w.settled();
-    let off = "Ai is off. Turn it on in Settings \u{203a} Assistant \u{203a} Connections to watch it think here.";
-    assert!(w.says(off) && !w.mentions("Counting."));
+    assert!(w.says("Ai is off. Turn it on in Settings to watch it think here.") && !w.mentions("Counting."));
 }
 
 #[test]

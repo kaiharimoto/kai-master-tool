@@ -4,7 +4,7 @@ The app asks a few things before you start. **Two of them matter on the first da
 
 ![The first page, with all the pages listed at the left](pictures/today-setup.png)
 
-1. **Light or dark.** Choose the one you like to read. **Foil** is the shine on a card. Press **Next**.
+1. **Paper or ink.** Paper is light, ink is dark. **Foil** is the shine on a card. Press **Next**.
 2. **What do you play?** Your decks are checked against its rules. Choose **TCG** if you play in Europe, the Americas or Oceania, and **OCG** in most of Asia. **Genesys** is a
    way to play with points. If you are not sure, ask your shop.
 

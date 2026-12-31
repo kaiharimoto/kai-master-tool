@@ -69,10 +69,6 @@ pub struct World {
 /// `HOLD_BACK`: version 0's chance that a player keeps a live answer rather than use it.
 pub const HOLD_BACK: f64 = 0.3;
 
-/// The DEF a Set monster is taken for in a world that has no card to guess it by, so that one of them does not hold a whole
-/// field off for good (B1035): most that are Set for their DEF have it, and a monster of less ATK still stays its hand.
-pub const UNSEEN_DEF: i32 = 1500;
-
 /// `deal(seen, prior, k, kit, hold)`: `k` worlds for the seat that `seen` what it has.
 #[must_use]
 pub fn deal(seen: &Seen, prior: &Prior, k: i32, kit: &GoldfishKit, hold: f64) -> Vec<World> {
@@ -247,13 +243,6 @@ fn one(seen: &Seen, prior: &Prior, n: i32, kit: &GoldfishKit, hold: f64) -> Worl
             }
         }
         _ => {}
-    }
-    for u in &hidden {
-        let set = matches!(s.place_of(*u), Some(Place::Zone(z)) if z.kind == ZoneKind::Monster);
-        let card = card_now(&changed, *u);
-        if set && card.code == DuelFork::UNKNOWN {
-            changed.push((*u, CardInst { def: Some(UNSEEN_DEF), ..card }));
-        }
     }
     let state = Rc::new(DuelState { cards: copied(&s, &changed), ..(*s).clone() });
     let dealt = DuelGame {

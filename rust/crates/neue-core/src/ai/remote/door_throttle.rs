@@ -102,20 +102,3 @@ pub fn url(address: &str) -> Option<String> {
     let odd = |c: char| kotlin::is_whitespace_char(c) || c == '/' || c == '@';
     (!kotlin::is_blank(host) && !host.contains(odd)).then(|| format!("wss://{host}{PATH}"))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The door is open to anybody: an address whose connections have ended leaves nothing behind but its last minute.
-    #[test]
-    fn an_address_that_is_gone_is_forgotten() {
-        let mut door = DoorThrottle::new(Limits::default());
-        for n in 0..50 {
-            let who = format!("address-{n}");
-            assert_eq!(door.admit(&who, n * MINUTE), None);
-            door.release(&who);
-        }
-        assert_eq!((door.live, door.live_by.len(), door.by_address.len(), door.all.len()), (0, 0, 1, 1));
-    }
-}

@@ -19,24 +19,6 @@ const PLAN_MODELS: &str = "NEUE_PLAN_MODELS";
 /// The two, by their connections.
 const BOTH: [&str; 2] = ["claude-code", "codex"];
 
-/// The one of `name` put in `base`, asking the made-up models at `models`; its conversations are in `home` beside it.
-pub(crate) fn program(base: &Path, name: &str, models: &str) -> PathBuf {
-    let own = std::env::current_exe().expect("this program");
-    // What a shell would hand on is handed on as it was given, a word a line.
-    let script = format!(
-        "#!/bin/sh\n{PLAN_ARGS}=$(printf '%s\\n' \"$0\" \"$@\")\nexport {PLAN_ARGS}\n{PLAN_HOME}='{}' {PLAN_MODELS}='{models}' \
-         exec '{}' evening_tests::plans::a_plan_s_app --exact --ignored --nocapture --test-threads=1\n",
-        base.join("home").display(),
-        own.display()
-    );
-    let at = base.join(name);
-    // By another process: a file this one holds open to write as another test starts a program cannot be run then.
-    let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&at).arg(script).status();
-    assert!(written.expect("a shell").success());
-    fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("its owner's to run");
-    at
-}
-
 /// Both apps, installed for a test.
 pub(super) struct Plans {
     base: tempfile::TempDir,
@@ -46,8 +28,21 @@ impl Plans {
     pub(super) fn installed(models: &Models) -> Self {
         let base = tempfile::tempdir().expect("a folder");
         fs::create_dir(base.path().join("home")).expect("made");
+        let own = std::env::current_exe().expect("this program");
         for name in ["claude", "codex"] {
-            program(base.path(), name, &models.at);
+            // What a shell would hand on is handed on as it was given, a word a line.
+            let script = format!(
+                "#!/bin/sh\n{PLAN_ARGS}=$(printf '%s\\n' \"$0\" \"$@\")\nexport {PLAN_ARGS}\n{PLAN_HOME}='{}' {PLAN_MODELS}='{}' \
+                 exec '{}' evening_tests::plans::a_plan_s_app --exact --ignored --nocapture --test-threads=1\n",
+                base.path().join("home").display(),
+                models.at,
+                own.display()
+            );
+            let at = base.path().join(name);
+            // By another process: a file this one holds open to write as another test starts a program cannot be run then.
+            let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&at).arg(script).status();
+            assert!(written.expect("a shell").success());
+            fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("its owner's to run");
         }
         Self { base }
     }

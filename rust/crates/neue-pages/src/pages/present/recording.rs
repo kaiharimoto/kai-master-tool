@@ -6,7 +6,7 @@ use neue_core::input::present_input::{self, PresentAction, PresentPress, Present
 use neue_core::present::record::take_paths;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::{Start, show};
@@ -20,7 +20,6 @@ const NOT_NOW: &str = "present:take:off";
 const RECORD: &str = "present:take:record";
 const MARK: &str = "present:take:mark";
 const STOP: &str = "present:take:stop";
-const MUTE: &str = "present:take:mute";
 
 /// Who wants the camera while a show stands (`TakesHost`).
 const SHOW: &str = "show";
@@ -34,7 +33,6 @@ fn light(own: &Recording, camera_stopped: Option<String>) -> String {
         (_, Some(why), None) => format!("Recording without sound \u{b7} {why}"),
         _ if own.silenced() => "Recording without sound \u{b7} the microphone is off or taken".into(),
         (_, None, Some(why)) => format!("Recording without the camera \u{b7} {why}"),
-        _ if own.muted() == Some(true) => "Recording, muted".into(),
         _ if !own.pictures && !own.sound => "Recording the slides".into(),
         _ if !own.sound => "Recording, no sound".into(),
         _ => "Recording".into(),
@@ -75,29 +73,18 @@ pub(super) fn bar(kit: &Kit, app: &App, idle: bool) -> Option<Node> {
                 } else {
                     ("Pause", "Pause: the take stops until you carry on")
                 };
-                let mute = own.muted().map(|muted| {
-                    let (words, tip) = if muted {
-                        ("Unmute", "Your voice is recorded again")
-                    } else {
-                        ("Mute", "The take goes on without your voice")
-                    };
-                    word(MUTE, words, Some(tip))
-                });
-                let mut parts = vec![
+                vec![
                     says,
                     kit.words(&take_paths::length(takes::length(app)), false, false),
                     word(RECORD, words, Some(tip)),
-                ];
-                parts.extend(mute);
-                parts.push(word(MARK, "Mark", Some("A chapter here, for the video's description")));
-                parts.push(word(STOP, "Stop", Some("Stop and keep the take; the show goes on")));
-                parts
+                    word(MARK, "Mark", Some("A chapter here, for the video's description")),
+                    word(STOP, "Stop", Some("Stop and keep the take; the show goes on")),
+                ]
             }
         }
     };
     let (wide, high) = (kit.px(8.0), kit.px(4.0));
-    // More than an upright phone is wide: what does not fit stands on a line below.
-    Some(Node::flow(kit.px(4.0), Along::Start, 0, parts).outside(vec![
+    Some(Node::row(kit.px(4.0), Bias::CENTER, parts).outside(vec![
         // A press beside its words is not a click on the slide under it.
         Modifier::Press(Press::hold()),
         Modifier::Ground(Ground::Over(kit.colors.paper)),
@@ -123,7 +110,7 @@ pub(super) fn over(kit: &Kit, app: &App, idle: bool, (width, height): (i32, i32)
     let whole = || vec![Modifier::Width(width), Modifier::Height(height)];
     let corner = kit.px(16.0);
     let bar = bar(kit, app, idle).map(|bar| {
-        let bar = bar.outside(vec![Modifier::Padding(corner, corner, corner, 0)]);
+        let bar = bar.outside(vec![Modifier::Padding(corner, corner, 0, 0)]);
         Node::stack((Bias::START, Bias::START), vec![bar]).outside(whole())
     });
     let count = count_in(kit, app).map(|count| Node::stack((Bias::CENTER, Bias::CENTER), vec![count]).outside(whole()));
@@ -148,7 +135,6 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
     match name {
         LIGHT | RECORD => record(app),
         MARK => takes::mark(app),
-        MUTE => takes::mute(app),
         NOT_NOW | STOP => takes::stop(app, false),
         _ => return name.starts_with(BAR),
     }
@@ -175,7 +161,6 @@ pub(super) fn run(app: &mut App, action: DeskAction) -> bool {
         DeskAction::PresentRecord => record(app),
         DeskAction::PresentRecordStop => takes::stop(app, false),
         DeskAction::PresentMark => takes::mark(app),
-        DeskAction::PresentMute => takes::mute(app),
         _ => return false,
     }
     true

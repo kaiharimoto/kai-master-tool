@@ -37,8 +37,8 @@ word on why, never deleted.
   connection, and its model is `ai.connections[].model`. `OperatorReach.REFUSED_AI_PREFS` refuses all of
   `ai.connections`, because the list holds addresses keys are sent to. Changing the model needed kai's own click.
 - **Change**: a narrow exception. A patch that changes only `model` (and `effort`) of an existing connection, with every
-  other field byte-identical, is allowed. Held by `OperatorLawTest`. kai should agree to the boundary first: it widens
-  the operator.
+  other field byte-identical, is allowed. Held by `OperatorLawTest`. **kai's yes: 31 December.** Claude says so in a note each
+  time, for a dearer model costs more. Built in the Rust app, after the switch (r68a).
 - **Size**: S. **Release**: yes.
 
 ### 3. An orchestrator that survives a plan limit
@@ -81,7 +81,8 @@ word on why, never deleted.
   destructive, so the Claude app asks each time. Claude cannot change its own permission settings, and should not.
 - **Change**:
   - Settings › Claude at your desk explains the one place kai allows it (the Claude app's prompt: "Always allow").
-  - Consider marking the safe operate tools (`desk_note`) as not destructive.
+  - `desk_note` alone is marked as not destructive.
+  - **kai's yes to both: 31 December.** Built in the Rust app, after the switch (r68a).
 - **Size**: S. **Release**: yes.
 
 ### 8. A crew's chapters are read back before they count
@@ -1001,7 +1002,6 @@ word on why, never deleted.
 
 - **What happens now** (found while takes on Android were being tested, 26 December): the microphone is chosen before a take, in the devices' dialog.
   Somebody who has to cough, or to answer another person, can only pause, or use the phone's own switch.
-- **Built** on 31 December in the Rust app, to be joined after the switch: *Mute* and *Unmute* in the bar, Shift M. The person's alone, never Ai's.
 - **Change**: one word in the recording bar, *Mute*, and a key. A take already keeps where the microphone went away and came back (a call does
   that), so the video needs nothing new.
 - **Size**: S. **Release**: after the switch, in the Rust app.

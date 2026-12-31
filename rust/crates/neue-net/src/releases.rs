@@ -62,7 +62,7 @@ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetE
     if !a_file(url) {
         return Err(NetError::Refused(url.to_string()));
     }
-    let sent_on = match crate::asked(url, None, &mut None, &mut |_, _| Ok(())) {
+    let sent_on = match crate::asked(url, None, &mut |_, _| Ok(())) {
         Err(NetError::Moved(to)) => to,
         Err(why) => return Err(why),
         Ok(_) => return Err(NetError::Unreadable("GitHub did not say where the file is".to_string())),
@@ -70,7 +70,7 @@ pub fn installer(url: &str, from: u64, on_piece: OnPiece<'_>) -> Result<(), NetE
     if !kept_at(&sent_on) {
         return Err(NetError::Refused(sent_on));
     }
-    crate::asked(&sent_on, Some(from), &mut None, on_piece).map(|_| ())
+    crate::asked(&sent_on, Some(from), on_piece).map(|_| ())
 }
 
 /// Where GitHub tells the tags of this app's own.

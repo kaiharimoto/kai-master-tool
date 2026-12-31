@@ -1,5 +1,5 @@
 //! Every shape an older build stored: `fixtures/old/documents.json`, a document a line. `test` says what it is a test of, `reads`
-//! what reads it ([`CODECS`]), and `refused` that it reads as nothing.
+//! what reads it ([`CODECS`]), and `refused` that it reads as nothing. Kotlin's `OldDataTest` writes the file while it is there.
 
 #![allow(dead_code, clippy::expect_used, clippy::panic)] // Each test file takes what it needs; one says what is missing by failing.
 

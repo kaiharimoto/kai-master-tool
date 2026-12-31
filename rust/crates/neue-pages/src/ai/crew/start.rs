@@ -47,8 +47,6 @@ const KIND: &str = "ai:start:kind:";
 const EFFECTS: &str = "ai:start:effects:";
 /// The same of nothing from outside: on, then off.
 const INSIDE: &str = "ai:start:inside:";
-const AWAKE: &str = "ai:start:awake:";
-const KEEP_AWAKE: &str = "Keep this computer awake";
 
 const KINDS: [&str; 3] = [CLOCK, DOLLARS, PLAN];
 const POLICIES: [&str; 3] = [ALLOW, ASK, OFF];
@@ -79,8 +77,6 @@ struct Start {
     cards: String,
     /// Nothing from outside the app: the person's alone, never a preset's or a proposal's.
     inside: bool,
-    /// This computer kept awake while a swarm works: this computer's own choice, taken at Start and no part of the profile.
-    awake: bool,
     /// The orchestrator's model's id as it is typed, and what it was when it was last looked at.
     typed: String,
     on: String,
@@ -133,7 +129,6 @@ pub fn open(app: &mut App, proposal: Option<Proposal>) {
         effects: ASK,
         cards: String::new(),
         inside: false,
-        awake: crews::engine(app).is_some_and(|engine| engine.keeps_awake()),
         typed: model.clone(),
         on: model,
         offered: Offered::default(),
@@ -279,13 +274,7 @@ impl Start {
             return;
         };
         self.refused = None;
-        let awake = self.awake;
-        let begins = move || {
-            // First, so that a swarm never begins under a dialog that stays open.
-            engine.keep_awake(awake).map_err(|why| format!("\u{201c}{KEEP_AWAKE}\u{201d} could not be kept: {why}"))?;
-            engine.start(&fields)
-        };
-        match Work::begin("ai-crew-start", app.waker.clone(), move |_, tell| tell.say(begins())) {
+        match Work::begin("ai-crew-start", app.waker.clone(), move |_, tell| tell.say(engine.start(&fields))) {
             Ok(work) => self.starting = Some(work),
             Err(why) => self.refused = Some(why),
         }
@@ -455,16 +444,6 @@ impl Start {
         labelled(kit, name, vec![toggle, kit.words(&about, false, true)])
     }
 
-    fn stays_awake(&self, kit: &Kit) -> Node {
-        let name = KEEP_AWAKE;
-        let about =
-            "While a swarm works. The screen may still turn off. Kept for this computer, for the next swarm too.";
-        let toggle = Self::chosen(kit, AWAKE, &["On", "Off"], Some(usize::from(!self.awake)));
-        let toggle =
-            toggle.with(Modifier::HeightIn(kit.line(), INFINITY)).outside(vec![Modifier::Describes(name.to_string())]);
-        labelled(kit, name, vec![toggle, kit.words(about, false, true)])
-    }
-
     fn effects(&self, kit: &Kit, app: &App) -> Node {
         let now = POLICIES.iter().position(|policy| *policy == self.effects);
         let mut holds = vec![Self::chosen(kit, EFFECTS, &POLICIES.map(effects_name), now)];
@@ -579,7 +558,6 @@ impl Dialog for Start {
             self.agents(kit, app, &read),
             self.outside(kit),
             self.effects(kit, app),
-            self.stays_awake(kit),
         ];
         Some(form(kit, parts))
     }
@@ -633,8 +611,6 @@ impl Dialog for Start {
                     self.effects = policy;
                 } else if let Some(way) = at(INSIDE) {
                     self.inside = way == 0;
-                } else if let Some(way) = at(AWAKE) {
-                    self.awake = way == 0;
                 } else if name == quick::USE {
                     self.use_typed(app);
                 } else if name == START {
