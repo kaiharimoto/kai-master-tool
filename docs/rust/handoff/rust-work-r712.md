@@ -689,7 +689,15 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   Seventeen planted mistakes, each caught by the test meant for it. The page is 4,496,616 bytes as sent, of 5,000,000.
 - **Not run**: Windows, Mac, Android.
 - **The evening** with a forced end once more, on 200d9f2b3f, in Chromium: it went well, with both tables gone on with. In all three browsers it runs
-  on GitHub's machine (52899833090).
+  on GitHub's machine: 52899833090 was red with four faults of one cause, the script's. It asked a phone that slept past its seat's time for its table, so
+  the app was never closed at 1:35, no page was loaded anew, and three lived through twenty duels instead of eleven: from 28 MB to 58, over the
+  script's bound. Mended. The two tables were gone on with after the forced end there too, with friends in all three browsers.
+- **How a page grows**: it keeps the words it set lately, some 20 KB a line and a thousand or two of them (`neue-kit`'s `set.rs` and Skia's own), so
+  about 20 MB more over an evening of new decks, and then no more (6,000 lines set: all of it by the first 2,000). No leak found. `--stays` leaves the
+  app open to the end and says how each page grew; its bound is not asked there.
+- **What the evening's friends meet now**: both tables after a forced end, a battle settled by each side for itself (at the desk by the box's first line,
+  which offers it at a room's table since 6b0aa4dd14; on a phone typed). The phones' walk chooses that every move waits. Not met there: the guests' list,
+  which `a_guest_is_let_go_of_from_the_settings` has with ten friends at a real door.
 - **At the join**: hunt/duel moves the siding strip out of `lounge/lobby.rs` to `lounge/sides.rs`; both touch `net.rs` and `duels.rs`.
 - **Next**: B1474's form is with reviewer C (below); the evening's friends meet what is new; then B1470, whose four pictures come last of all.
 
