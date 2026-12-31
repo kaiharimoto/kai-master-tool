@@ -245,6 +245,14 @@ enum Next {
     Forgets,
 }
 
+/// Falls where a point the window shows is not what the page would draw there now.
+fn stale((name, turn): (&str, i32), wide: usize, shown: &[u32], own: &[u32]) {
+    if let Some(at) = shown.iter().zip(own).position(|(one, other)| one != other) {
+        let (x, y) = (at % wide, at / wide);
+        panic!("{name}, turn {turn}: a stale point at {x}, {y}: {:08x} for {:08x}", shown[at], own[at]);
+    }
+}
+
 /// Two of the same page, `turns` of a hand at random over them: held to each other after every one.
 fn twins(page: &str, states: usize, turns: i32) {
     let only = std::env::var("NEUE_ONLY").unwrap_or_default();
@@ -329,16 +337,7 @@ fn twins(page: &str, states: usize, turns: i32) {
             // Whether it is the page that is another, by a clock or a chance of its own, or what the window shows of it.
             let shown = pair[0].shows.clone();
             let own = pair[0].afresh();
-            if let Some(at) = shown.iter().zip(&own).position(|(one, other)| one != other) {
-                let wide = size.0 as usize;
-                panic!(
-                    "{name}, turn {turn}: a stale point at {}, {}: {:08x} for {:08x}",
-                    at % wide,
-                    at / wide,
-                    shown[at],
-                    own[at]
-                );
-            }
+            stale((&name, turn), size.0 as usize, &shown, &own);
             // From here on it is held to itself alone.
             if parted.last().is_none_or(|last: &String| !last.starts_with(&format!("{} ", shot.name))) {
                 parted.push(format!("{} at {turn}", shot.name));
