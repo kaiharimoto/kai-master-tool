@@ -1,3 +1,33 @@
+# The app's words to a stranger, and what it asks the network for (IMPROVEMENTS 107, B950, B1454, LATER 37)
+
+On `rust-work/r67b-apps`, laid on the lead's line at b3b2d4d0e8, in Rust alone. The slice this page was first written for is
+below.
+
+- **Done.** 107: the Lounge calls its host by the name they gave, or "the host" (`ea75d13238`); what Claude and Ai are told
+  says "the owner", and a law holds it, `owner_words.rs` (`710cb80d73`); examples are `example.com`. B950: every sentence that
+  sends to Settings says a place that is there, `settings_places.rs` (`bd44604966`; its test wants the next commit's words
+  too). B1454: a finger pans the row it is on, on Sync's page and the Mapper's (`b1c7da61dc`). LATER 37: *What Neue asks for
+  by itself*, in Settings above Version and on a fresh setup's first page, with *Privacy →* (`8654347469`).
+- **Whose yes.** The lead's to the plan. Reviewer B's: asked on 31 December, not given yet.
+- **For kai: the name.** Every install has "kai" stored as the Lounge's name by default, so it is read as no name given. Until
+  kai types it in Settings › Sharing & integrations › Lounge hosting › Port and name, friends read in the room and the lobby
+  "Ai is not in this room: the host can let it in.", where they read kai's name before. Typed there, it is used.
+- **For kai: a switch.** The app looks for a new version by itself and the words say so; there is no switch to stop it. Not
+  built; I would add one after the first release, since it is a new stored setting.
+- **What did not change.** Nothing stored: `claude for kai`, the decided-by value `kai`, the files' own header. No guard asks
+  anything else than it did; only the words a refusal is said in moved. A profile with no name gives "the owner".
+- **Lanes that move, words alone, left unwritten for r710a-sync**: ai-predict, ai-prompt, ai-skills, ai-sleep, ai-tiers,
+  crew-schedules, duel-host, harness-lab, lounge-gate, lounge-rules, lounge-table, match-prompt, operator-decisions,
+  operator-digest, operator-door, operator-inbox, operator-keep, operator-lock, operator-reach, operator-scripts,
+  operator-tools, settings-catalogue, site-publish, swarm-keep, sync-cloud. Written here to look, all of them agreed.
+- **Tests that fail till they are written**, in `neue-pages`: pictures in `ai_shots` (desk, desk-tall), `duel_shots`
+  (lounge-open), `settings_shots` (site, updates, start, and their dark and phone ones), `world_shots` (thoughts-off); and answers in `tools` (the_brain,
+  the_effects, the_decks_the_cards_and_the_app), `lab` (a trial), `world_asked` and `world_desk`.
+- **Checks.** The whole of `neue-pages`, `neue-core` and most of `neue-ai` run: nothing fails but what is named above. The other crates
+  are running (31 December, 04:10 UTC); clippy is clean over the crates touched.
+- **Next.** Reviewer B's findings. `docs/rust/start/switch.md` still names a list that is gone, `AFTER_THE_SWITCH` (the lead's
+  page). Nothing else is in hand.
+
 # R6.7b, the command-line apps and the app's own MCP server
 
 On `rust-work/r67b-apps`, from `rust-work/r64b-studying` and the lead's branch. Brief: `docs/harness/briefs/r67b-apps.md`.
