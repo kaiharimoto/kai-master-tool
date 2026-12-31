@@ -107,7 +107,7 @@ edit(RUST,
      ("    name: Rust (${{ matrix.name }})\n    needs: kotlin\n", "    name: Rust (${{ matrix.name }})\n"),
      ("      # RUST-PLAN.md's proof for the search:", """      # Broken files, pages and messages, on what every lane keeps. The seed is the run's number, and is said with whatever is found.
       - name: Random inputs
-        if: matrix.name == 'linux'
+        if: ${{ !cancelled() && matrix.name == 'linux' }}
         env:
           NEUE_HURT_SEED: ${{ github.run_number }}
           NEUE_HURT_CASES: 10000
