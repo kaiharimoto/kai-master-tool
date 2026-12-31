@@ -19,10 +19,15 @@
      the word that it knows the merge, until it has something new to say. 49,680 plays of it lose no more than those put back to the older Rust app.
   8. **Seen, and left**: a Java runtime's own crash report is dated 1970 in the journal, in both apps, since its time is asked once the file is gone
      (`adopt_reports`, `adoptReports`). The Rust app hands in no place to look for one, so nothing of it is met there.
-  9. **In hand**: planted mistakes in `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` (the lead's `docs/harness/NEXT.md`). The branch is laid on the
+  9. **Done today for 1.90.3, each with a reader's yes**: B1555 (`20f9e5f8ac`), B1582 (`8676888f69`) and B1604 (`69cd3053e3`: a new microphone of the system ends no recording
+     on Windows; not run there). **To join with the sync merge and no sooner**: B1586. What another device sent and does not read here (a deck, a web, settings, Prep) is not counted
+     as come, nor said to be here; what is changed here meanwhile waits, as with Ai's files. What an app of before put on its shelf stands as it did.
+     Planted mistakes since: `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` are done, tests alone (`1b6a320473`, `d0b487e372`). The branch is laid on the
      joined tree (`3903b9609f`) since `1464f9183f`. The report's date in 8 is B1504, open in Kotlin alone.
-  10. **Next step for whoever comes after**: those four; then `neue-android`'s Java, a mistake in each file and which walk sees it. Tests that mostly wait are asked
-     twenty at a time instead of four: the number in `pages.py`'s thread pool.
+  10. **Next step for whoever comes after**: `neue-ai` without its `swarm` and `crews` folders (in hand; what got through is read file by file, `tests/connect.rs` is the first), then
+     `neue-android`'s Java, a mistake in each file and which walk sees it. After the week, in this order: B1605 to B1608 (sounds as headphones come or go, a slow camera, the Mac's
+     microphone at another rate, a microphone offered on Linux where there is none), then a link dropped from a browser and our own providers in a drop.
+     Where each stands is in the lead's list; a planted run leaves programs of Ai World's tests behind that never end: look for `python3 -I -u -c`.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
