@@ -29,11 +29,18 @@ pub fn stored(typed: &str) -> String {
     }
 }
 
-/// Whether `nick` is [`NONE`], alone or with the number that tells it from a guest's.
+/// Whether `nick` is [`NONE`].
 #[must_use]
 pub fn is_none(nick: &str) -> bool {
-    let rest = nick.strip_prefix(NONE).map(kotlin::trim_start);
-    rest.is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_digit()))
+    kotlin::equals_ignore_case(nick, NONE)
+}
+
+/// Whether a guest called `nick` would pass for the host: [`NONE`] or *the host* in any case, with a number or anything but letters
+/// about them. The host who gave no name bears no mark of their own, so nobody else is let in under such a name.
+#[must_use]
+pub fn reads_as_host(nick: &str) -> bool {
+    let letters: String = nick.chars().filter(|c| c.is_alphabetic()).collect();
+    matches!(kotlin::lowercase(&letters).as_str(), "host" | "thehost")
 }
 
 /// Whose Lounge it is, in words that stand inside a sentence. A friend's app reads it off the same list, so everyone is told of the same

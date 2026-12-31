@@ -890,9 +890,9 @@ fn the_host_sends_someone_away_and_their_token_with_them() {
 /// A name the host gave is what everybody is told; without one it is *the host*, and a guest who took that word first takes nothing else.
 #[test]
 fn a_friend_is_told_of_the_host_by_the_name_they_gave_and_of_nobody_else() {
-    for (stored, nick, says) in [("kai", "Host 2", "the host"), ("kai ", "kai", "kai"), ("Rowan", "Rowan", "Rowan")] {
+    for (stored, nick, says) in [("kai", "Host", "the host"), ("kai ", "kai", "kai"), ("Rowan", "Rowan", "Rowan")] {
         let mut l = Lounge::new();
-        let (ash, _) = l.joins(ASH, "Host");
+        let (ash, _) = l.joins(ASH, "Ash");
         l.joins(MIRA, "Mira");
         l.with(|host, around| host.host_joins(9, stored, around));
         assert_eq!(l.host.lounge.member(HOST).unwrap().nick, nick);

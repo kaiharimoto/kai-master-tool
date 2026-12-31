@@ -576,14 +576,6 @@ impl LoungeHost {
         }
     }
 
-    /// What a host who gave no name is called here: *Host*, with a number after it where a guest took that.
-    fn no_name(&self) -> String {
-        let of = |n: usize| if n == 1 { hosts_name::NONE.to_string() } else { format!("{} {n}", hosts_name::NONE) };
-        let taken =
-            |name: &str| self.lounge.members.iter().any(|m| m.id != HOST && kotlin::equals_ignore_case(&m.nick, name));
-        (1..=lounge_rules::MAX_MEMBERS + 1).map(of).find(|name| !taken(name)).unwrap_or_default()
-    }
-
     /// The host at the beginning of a sentence.
     fn host_first(&self) -> &str {
         match hosts_name::of(&self.lounge) {
@@ -594,7 +586,7 @@ impl LoungeHost {
 
     /// `hostJoin(s, nick)`: the app's own window, let in as the host with no token or passcode: it is the person's computer.
     pub fn host_joins(&mut self, session: u64, nick: &str, around: &Around<'_>) {
-        let nick = hosts_name::given(nick).map_or_else(|| self.no_name(), Into::into);
+        let nick = hosts_name::given(nick).unwrap_or(hosts_name::NONE).to_string();
         if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick, host: true }) {
             self.sessions.retain(|(_, m)| m != HOST);
             self.sessions.push((session, HOST.into()));
