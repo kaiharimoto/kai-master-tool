@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 77.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 79.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -103,6 +103,8 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1483** (Rust alone) The field of the life points is read out by its example, "-1000"
 - **B1484** (Rust alone) A dialog's description is read out with its words run together, the setups' worst; F1's two columns are read across
 - **B1485** (Rust alone) Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app
+- **B1486** At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good
+- **B1487** The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change
 
 *In tests, CI and tools*
 
@@ -1068,6 +1070,8 @@ These need odd input, or are only words.
 | B1483 | The field of the life points is read out by its example, "-1000". | `neue-pages/src/pages/duel` | Open in Rust; Kotlin not looked at. After the switch (r713) |
 | B1484 | A dialog's description is read out with its words run together, the setups' worst; F1's two columns are read across. | `neue-kit/src/reader.rs` | Open in Rust; Kotlin not looked at. After the switch (r713) |
 | B1485 | Ai's panel closed, and the first Tabs in full screen, say nothing to somebody who hears the app. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1486 | At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good: no question and no Undo. A round's result has no Undo either, and a round taken out in the middle cannot be put back in its place. On a phone the × stands where a right thumb scrolls. | `PrepPage.kt:721`, `:1030`; `neue-pages/src/pages/prep/practice.rs`, `UNLOG` | Open in both. After the switch (r78a): an Undo in the note, as the log of a duel has it |
+| B1487 | The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change. | `PrepPage.kt`; `neue-pages/src/pages/prep` | Open in both, by reading. After the switch (r78a); over an app the system ended it wants a stored field, so not while the way back is open |
 
 ## In tests, CI and tools
 
