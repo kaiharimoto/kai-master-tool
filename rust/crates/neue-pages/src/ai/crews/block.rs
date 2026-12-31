@@ -179,7 +179,9 @@ impl<'a> Block<'a> {
         }
         if let Some(p) = &crew.profile {
             let budget = if crew.over {
-                format!("Budget {}. It has ended.", p.budget.words())
+                let none = p.budget.sanitised().kind == NONE;
+                let was = if none { "No budget set".to_string() } else { format!("Budget {}", p.budget.words()) };
+                format!("{was}. It has ended.")
             } else {
                 budget(&p.budget, self.crews.used)
             };

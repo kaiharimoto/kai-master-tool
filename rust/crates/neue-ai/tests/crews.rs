@@ -242,10 +242,14 @@ fn a_swarm_that_is_over_is_shown_again_after_a_restart() {
     assert!(!room.crews.has("s-over"), "and nothing was begun");
     assert!(room.crews.resume("s-over", "t1").is_some());
     assert_eq!(room.read("s-over/log-1000.jsonl").as_ref(), Some(&whole));
-    // Deleted, it is not brought back.
+    // Deleted, it is not brought back by what is written late; and it is there again where its conversation is.
     room.crews.delete("s-over").expect("deleted");
+    room.put("s-over/log-1000.jsonl", &whole);
     room.crews.restore("s-over");
     assert!(room.crews.shown("s-over").is_none());
+    room.put("../sessions/s-over.json", "{}");
+    room.crews.restore("s-over");
+    assert!(room.crews.shown("s-over").is_some_and(|crew| crew.over));
 
     killed(&room, "s-next", "");
     room.put("s-next/log-1000.jsonl", &whole);

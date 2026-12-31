@@ -74,6 +74,11 @@ impl Center {
                 }
                 // Its log read back as the app left it, without changing the panel's conversation.
                 crews.restore(c);
+                if !crews.has(c) {
+                    return Ok(format!(
+                        "Crew {c} is over: nothing of it goes on, and what its agents wrote still waits. desk_runs {c} brief:true shows it."
+                    ));
+                }
                 Ok(format!(
                     "Crew {c} taken up again: tasks the app closed under go on when its profile says so, else wait for resume. \
                      desk_runs {c} brief:true shows them."

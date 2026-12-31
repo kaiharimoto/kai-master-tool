@@ -483,7 +483,7 @@ impl Crews {
         {
             let mut shown = held(&self.0.shown);
             // Forgotten or deleted meanwhile, it is not brought back. One begun anew says itself what is shown.
-            let gone = held(&self.0.gone).contains_key(&folder(conversation));
+            let gone = self.0.is_gone(&folder(conversation));
             if era != self.0.era.load(Ordering::SeqCst) || gone {
                 return true;
             }
