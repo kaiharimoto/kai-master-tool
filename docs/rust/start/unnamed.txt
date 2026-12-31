@@ -534,9 +534,9 @@ core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/world/apps/JsApp.kt
   removeEldestEntry: what a Kotlin or platform interface asks of whoever implements it
   AppError, sharedScope, readResolve, NO_REVIVER: a step inside its own file, folded into what calls it there
 core/src/wasmJsMain/kotlin/com/kaiharimoto/mastertool/core/duel/effects/goldfish/GoldfishPlatform.wasmJs.kt
-  goldfishCores, goldfishBlocking: the Lounge's page in a browser, which stays Kotlin's
+  goldfishCores, goldfishBlocking: the Lounge's page is Rust's too (neue-guest), and studies no hands
 core/src/wasmJsMain/kotlin/com/kaiharimoto/mastertool/core/look/material/FdMath.wasmJs.kt
-  FdMath: the Lounge's page in a browser, which stays Kotlin's
+  FdMath: the Lounge's page is Rust's too (neue-guest), and counts as the app does
 builder/src/androidMain/kotlin/com/kaiharimoto/mastertool/ui/gpu/StageShader.android.kt
   StageShader, compileStageShader, runtimeShadersAvailable, StageEffect, compileStageEffect: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
   AndroidUniforms: a step inside its own file, folded into what calls it there
@@ -548,24 +548,25 @@ builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/AppDependencies.kt
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/ImageLoading.kt
   configureImageLoader: folded into what calls it, or under a name that says what Rust's does
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt
-  UndoToken, KeepFirst, Inspection, RevealRequest, HistoryView: a type of the way Kotlin does it; Rust has another shape for the same
-  indexState, syncMessage, inspection, groupsState, groupManagerVisible, editingGoal, heldCard, filtersVisible, statsVisible, issuesVisible, helpVisible, eggVisible, focusedTextFields, statsSection, revealRequest, searchJob, toastCounter, rulesState, savesByItself, afterEverySave, onWebFile: a holder's own state, under another name or worked out when asked
+  UndoToken, HistoryView: a type of the way Kotlin does it; Rust has another shape for the same
+  KeepFirst, savesByItself: `keep_standing` in neue-pages' library.rs, asked by unsaved.rs
+  Inspection, inspection, groupManagerVisible, filtersVisible, statsVisible, issuesVisible, helpVisible, eggVisible, statsSection, nextLens, previousLens, removeOne, sortSection, moveGroupSet, setGoalHandSize, clearGoalAsks, exportToFile, pageInspection, onInspectionPageChanged: left of the old tablet app: nothing in Kotlin calls it any more
+  RevealRequest, revealRequest: the ring where a finger's card landed: neue-pages' fingers.rs, for `REVEAL_MS`
+  indexState, syncMessage, groupsState, editingGoal, heldCard, focusedTextFields, searchJob, toastCounter, rulesState: a holder's own state, under another name or worked out when asked
+  afterEverySave: `keep_version` in neue-pages' library.rs
+  onWebFile: `web_codec::is_web` in neue-pages' imports.rs and webs.rs opens it in Format
   canonicalOf, KeyingMemo, undoStack, redoStack, currentIdentity, applyIdentity, applyStoredGroups, mintGroupId, extendedForWrite: a step inside its own file, folded into what calls it there
-  useLens, nextLens, previousLens, clearTextFieldFocus, onTextFieldFocusChanged, adoptIndex, onQueryChange, clearFilters, removeOne, sortSection, sectionsHolding, peekHistory, moveGroupSet, setGoalName, setGoalHandSize, setGoalAsk, clearGoalAsks, setGoalCondition, saveGoal, deleteGoal, cancelGoal, setDraftName, setDraftColor, cancelGroupDraft, extendedNow, onFormatChange, adoptDeck, exportToFile, pageInspection, onInspectionPageChanged, consumeToast: folded into what calls it, or under a name that says what Rust's does
+  useLens, clearTextFieldFocus, onTextFieldFocusChanged, adoptIndex, onQueryChange, clearFilters, sectionsHolding, peekHistory, setGoalName, setGoalAsk, setGoalCondition, saveGoal, deleteGoal, cancelGoal, setDraftName, setDraftColor, cancelGroupDraft, extendedNow, onFormatChange, adoptDeck, consumeToast: folded into what calls it, or under a name that says what Rust's does
   mainStatistics: a value worked out in Rust where it is used
   importCopy: neue-host's guard.rs, with the same file and folder
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckLayoutState.kt
   DeckLayoutState: a type of the way Kotlin does it; Rust has another shape for the same
-  deckColumnHeightPx, builderWidthPx, saveJob: a holder's own state, under another name or worked out when asked
+  saveJob: a holder's own state, under another name or worked out when asked
+  deckColumnHeightPx, builderWidthPx, updateSection, toggleCollapsed, focusSection, columnsFor, setColumns, setFitAll, toggleSearchPane, setSortMode, resizePanes, resizeSearchPane: left of the old tablet app: nothing in Kotlin calls it any more
   flushScope, scheduleSave: a step inside its own file, folded into what calls it there
-  updateSection, toggleCollapsed, focusSection, columnsFor, setColumns, setFitAll, toggleSearchPane, setSortMode, resizePanes, resizeSearchPane: folded into what calls it, or under a name that says what Rust's does
   SAVE_DEBOUNCE_MS: a number or a word that stands in Rust where it is used
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/dnd/DragController.kt
-  DragSession, DragController: a type of the way Kotlin does it; Rust has another shape for the same
-  PaneRegistration: a step inside its own file, folded into what calls it there
-  rowTolerancePx, hysteresisPx, searchBounds: a holder's own state, under another name or worked out when asked
-  registerPane, registerSearchPane: folded into what calls it, or under a name that says what Rust's does
-  gridState, gridOrigin: what its class is made with; Rust hands it where it is used, under another name
+  DragSession, DragController, PaneRegistration, rowTolerancePx, hysteresisPx, searchBounds, registerPane, registerSearchPane, gridState, gridOrigin: left of the old tablet app: nothing in Kotlin calls it any more
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/gpu/StageShader.kt
   StageShader, compileStageShader, StageEffect, compileStageEffect, runtimeShadersAvailable: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
   BrushMemo, ShaderUniforms: a type of the way Kotlin does it; Rust has another shape for the same
@@ -579,14 +580,12 @@ builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/theme/PrismaticFoil.
   foilAngleFor: folded into what calls it, or under a name that says what Rust's does
   FOIL_REST, FOIL_INSET: a number or a word that stands in Rust where it is used
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/update/AppUpdater.kt
-  InstallOutcome, HandedToInstaller, NeedsInstallPermission, AppUpdater: a type of the way Kotlin does it; Rust has another shape for the same
+  InstallOutcome, HandedToInstaller, AppUpdater: a type of the way Kotlin does it; Rust has another shape for the same
+  NeedsInstallPermission: neue-android's NeueActivity.java (`install`) opens Android's page for it, and neue-pages' updates.rs says so
   currentVersionName, canInstallInPlace: a value worked out in Rust where it is used
   downloadAndInstall, openReleasePage: folded into what calls it, or under a name that says what Rust's does
 builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/update/UpdateState.kt
-  UpdateState: a type of the way Kotlin does it; Rust has another shape for the same
-  pendingUpdate, pendingUpdateIsManual, downloadProgress, isDownloading: a holder's own state, under another name or worked out when asked
-  currentVersionName, canInstallInPlace: a value worked out in Rust where it is used
-  openInBrowser, consumeMessage: folded into what calls it, or under a name that says what Rust's does
+  UpdateState, pendingUpdate, pendingUpdateIsManual, downloadProgress, isDownloading, currentVersionName, canInstallInPlace, openInBrowser, consumeMessage: left of the old tablet app: nothing in Kotlin calls it any more
 builder/src/skikoMain/kotlin/com/kaiharimoto/mastertool/ui/gpu/StageShader.skiko.kt
   StageShader, compileStageShader, runtimeShadersAvailable, StageEffect, compileStageEffect: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
   DesktopUniforms: a step inside its own file, folded into what calls it there
@@ -598,11 +597,11 @@ table/src/androidMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.android.kt
 table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Keyboard.android.kt
   softKeyboardVisible, softKeyboardState: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Overlays.android.kt
-  PlatformTip, ProvideTextMenus: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
-  ClearOfTheFinger: a step inside its own file, folded into what calls it there
+  ProvideTextMenus: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  PlatformTip, ClearOfTheFinger: `Tip` gives its words to the cursor wherever there is one, and `NeueApp.kt` gives every window one: a finger held on a control names it in neither app (B1465)
   calculatePosition: what a Kotlin or platform interface asks of whoever implements it
 table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Portable.android.kt
-  twoPlaces: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  twoPlaces: every amount in Kotlin is given its own words, so nobody sees these two places
 table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Scrollbars.android.kt
   ScrollbarFor: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 table/src/androidMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.android.kt
@@ -617,12 +616,11 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtSources.kt
   ArtSource, CustomPictures: a type of the way Kotlin does it; Rust has another shape for the same
   LocalArtSource, LocalCustomPictures: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/ArtWaits.kt
-  ArtWaits: a type of the way Kotlin does it; Rust has another shape for the same
   LocalArtWaits: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/Foil.kt
   FoilStyle: a type of the way Kotlin does it; Rust has another shape for the same
   drawClassic: a step of Compose's drawing; Rust paints it with Skia where it is used
-  FoilGlyph: drawn by Compose; the page lays the same part out where it stands
+  FoilGlyph: nothing in Kotlin calls it any more
 table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/Holo.kt
   regionOf: folded into what calls it, or under a name that says what Rust's does
   pathSize, pathFrame: a holder's own state, under another name or worked out when asked
@@ -685,11 +683,12 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelRulings.kt
   rulingsRead: a holder's own state, under another name or worked out when asked
   loadRulings: folded into what calls it, or under a name that says what Rust's does
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelShortcuts.kt
-  askingForAnother: a value worked out in Rust where it is used
-  onPlayed: a holder's own state, under another name or worked out when asked
+  askingForAnother: nothing in Kotlin calls it any more
+  onPlayed: the marks "played by you" (`effects/played.json`) are kept by neue-pages' pages/duel/effects.rs
   askedOn: a holder's own state, under another name or worked out when asked
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelSpotlightState.kt
-  lineHistories, spotlightTyping, spotlightFocus, spotlightMarks, spotlightLevels, spotlightSeed: a holder's own state, under another name or worked out when asked
+  spotlightTyping, spotlightFocus, spotlightMarks, spotlightLevels, spotlightSeed: a holder's own state, under another name or worked out when asked
+  lineHistories: `LINES` in neue-pages' pages/duel/spotlight.rs: the same `duel/lines.txt`, a seat's lines apart
   typeIntoSpotlight: folded into what calls it, or under a name that says what Rust's does
   linesLock: a step inside its own file, folded into what calls it there
 table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelStore.kt
@@ -733,9 +732,8 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt
   alwaysAwake: a holder's own state, under another name or worked out when asked
   restNow, awaitAwake, restUntilAwake: folded into what calls it, or under a name that says what Rust's does
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Controls.kt
-  animatedColor: drawn by Compose; the page lays the same part out where it stands
-  TRIPLE_MS, TRIPLE_SLOP: a number or a word that stands in Rust where it is used
-  focusSink: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  animatedColor, focusSink: nothing in Kotlin calls it any more
+  TRIPLE_MS, TRIPLE_SLOP: a third press takes all of a field in neue-pages' shell/editing.rs (`press_field`), each within `DOUBLE_MS` of the one before: 300 ms, and 500 in Kotlin
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Fitted.kt
   WithLetters: drawn by Compose; the page lays the same part out where it stands
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Keyboard.kt
@@ -747,7 +745,8 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/NameAndHint.kt
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/NuKit.kt
   LARGE_LETTERS: `Kit::large`
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Overlays.kt
-  PlatformTip, ProvideTextMenus: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  ProvideTextMenus: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  PlatformTip: `Tip` gives its words to the cursor wherever there is one, and `NeueApp.kt` gives every window one: a finger held on a control names it in neither app (B1465)
   dismissDialog: folded into what calls it, or under a name that says what Rust's does
   LocalOverlays: Compose's way of handing a value down; Rust hands it to who asks
   OverlayLayer: drawn by Compose; the page lays the same part out where it stands
@@ -760,31 +759,34 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Pointer.kt
   inspectableProperties, shouldAutoInvalidate: what a Kotlin or platform interface asks of whoever implements it
   byFinger, isPrimaryPress: a value worked out in Rust where it is used
   TextFocus: a type of the way Kotlin does it; Rust has another shape for the same
-  LocalTextFocus, LocalReasonNote: Compose's way of handing a value down; Rust hands it to who asks
+  LocalTextFocus: Compose's way of handing a value down; Rust hands it to who asks
+  LocalReasonNote: a tap on what cannot be pressed says why: `Down::why` in neue-pages' shell/pointer.rs
   reportsTextFocus, releasesTyping: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
-  keepsTaps, KeepsTapsElement, KeepsTapsNode, sharePointerInputWithSiblings, onPointerEvent, onCancelPointerInput, giveBack: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  sharePointerInputWithSiblings, onPointerEvent, onCancelPointerInput, giveBack: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
+  keepsTaps, KeepsTapsElement, KeepsTapsNode: only the reader's running head, which neue-pages' reader/chrome.rs draws
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Portable.kt
-  twoPlaces: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  twoPlaces: every amount in Kotlin is given its own words, so nobody sees these two places
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/PressEcho.kt
   collectIsHotAsState: drawn by Compose; the page lays the same part out where it stands
 table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Tilt.kt
   LocalTilt, LocalDeviceTilt: Compose's way of handing a value down; Rust hands it to who asks
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeClient.kt
-  tableAi, roomLines, aiHint: the Lounge's page in a browser, which stays Kotlin's
+  tableAi, roomLines: `Client::room_is` in neue-pages' lounge/client.rs hands the table the room's words and its talk with Ai
+  aiHint: under the log in neue-pages' pages/duel/log.rs, and `ai_row` in lounge/lobby.rs. That Ai is let in and cannot play now is under the log in neither app
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt
-  RoomPanel, ChatStrip, watchersLine: the Lounge's page in a browser, which stays Kotlin's
+  RoomPanel, ChatStrip, watchersLine: neue-pages' lounge/lobby.rs, for the page a friend opens and the app alike
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt
-  netStatus, netCode, remoteLines, takeBackAsked, myWindows, askedToLeave, roomChanged: the Lounge's page in a browser, which stays Kotlin's
+  netStatus, netCode, remoteLines, takeBackAsked, myWindows, roomChanged: neue-pages' pages/duel/net.rs and room.rs: a room's table is the app's own, in a browser too
+  askedToLeave: `asks_first` in neue-pages' lounge/client.rs and pages/duel/room.rs
   deckTold: the guest's own Deck is asked of the host in neue-pages' pages/duel/open_deck.rs
 table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/RoomTableArea.kt
-  RoomTableArea: the Lounge's page in a browser, which stays Kotlin's
-table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/TableKeys.kt
-  onKey: the Lounge's page in a browser, which stays Kotlin's
+  RoomTableArea: neue-pages' lounge/guest.rs: the page is the app's own, with what a friend never comes to left out
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.kt
   GroundPixels, groundPixelsWork: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/GroundRest.kt
   awaitMoving: folded into what calls it, or under a name that says what Rust's does
-  HoldGround, HoldGroundWhile: drawn by Compose; the page lays the same part out where it stands
+  HoldGroundWhile: drawn by Compose; the page lays the same part out where it stands
+  HoldGround: nothing in Kotlin calls it any more
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/MaterialGround.kt
   ShaderStep, HoldSlot: a type of the way Kotlin does it; Rust has another shape for the same
   shaderStep, brushFor, shaderBroke, bitmapsMade, recedeOn, lastPath, lastFailure: a holder's own state, under another name or worked out when asked
@@ -795,7 +797,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/MaterialGround.kt
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/MaterialSksl.kt
   MaterialSksl: a type of the way Kotlin does it; Rust has another shape for the same
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/Nu.kt
-  isDark: a value worked out in Rust where it is used
+  isDark: nothing in Kotlin calls it any more
   QUIET_HIGH: a number or a word that stands in Rust where it is used
   LocalNu, LocalNuText: Compose's way of handing a value down; Rust hands it to who asks
   Nu: a type of the way Kotlin does it; Rust has another shape for the same
