@@ -225,7 +225,8 @@ fn rule(kit: &Kit, name: &str, of: &Ruled, (at, open): (usize, Option<&(String, 
             whole.is_some().then(|| press(kit, if shown { "Close" } else { "Read it" }, format!("{READ}{at}:{thing}")));
         let row = Node::row(kit.px(8.0), Bias::CENTER, std::iter::once(words).chain(read).collect());
         let Some(whole) = whole.filter(|_| shown) else { return row };
-        let mut parts = vec![row, kit.words(&came_from(&whole, of.elsewhere.iter().any(|of| of == key)), false, false)];
+        let mut parts =
+            vec![row, kit.words(&came_from(&whole, of.another_devices.iter().any(|of| of == key)), false, false)];
         let line = |(deep, words): &(usize, String)| {
             let pad = Modifier::Padding(kit.px(12.0) * i32::try_from(*deep).unwrap_or(0), 0, 0, 0);
             kit.words(words, false, false).outside(vec![pad])
