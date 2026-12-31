@@ -20,7 +20,7 @@ use std::time::Duration;
 use neue_core::ai::agent_loop::{
     self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, ToolRunner, TurnRequest,
 };
-use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
+use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult};
 use neue_core::ai::cli::{self, CliWeb};
 use neue_core::ai::course::study_chunks::{self, RetryKind};
 use neue_core::ai::crew::crew_log::ROOT;
@@ -960,7 +960,8 @@ impl Running {
                     };
                     if let Some(usage) = usage {
                         spent = Some(usage.clone());
-                        heard.session.usage = heard.session.usage.plus(&priced(usage, &heard.session, connection));
+                        heard.session.usage =
+                            heard.session.usage.plus(&prices::beside(usage, &heard.session.usage, connection));
                         shared.commit(heard);
                     }
                 })
@@ -1013,13 +1014,4 @@ impl ModelBackend for Unstopped<'_> {
         }
         self.model.turn(request, inbox, emit)
     }
-}
-
-/// What a summary spent, priced when the conversation's own rounds are: unpriced beside them it would count as nothing.
-fn priced(mut usage: Usage, session: &AiSession, connection: &AiConnection) -> Usage {
-    if usage.cost_usd.is_none() && session.usage.cost_usd.is_some() {
-        let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
-        usage.cost_usd = price.map(|p| prices::cost(p, &usage));
-    }
-    usage
 }

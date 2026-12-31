@@ -13,7 +13,7 @@ use common::crews::until;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::asked::Asked;
-use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Role, SESSION_JSON, ToolResult, ToolUse};
+use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Role, SESSION_JSON, ToolResult, ToolUse, Usage};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
@@ -64,7 +64,7 @@ impl Models for Remembers {
         (system, words): (&str, &str),
         runner: &mut dyn ToolRunner,
         ending: &Ending,
-    ) -> Option<Result<(), String>> {
+    ) -> Option<(Usage, Result<(), String>)> {
         self.asked.lock().unwrap().push((by.clone(), system.into(), words.into()));
         while self.waits.load(Ordering::SeqCst) {
             if ending.over() {
@@ -86,7 +86,7 @@ impl Models for Remembers {
         }
         let told: Option<Vec<ToolResult>> = notes.into_iter().map(note).collect();
         self.told.lock().unwrap().extend(told?);
-        Some(Ok(()))
+        Some((Usage { input: 700, output: 30, ..Usage::default() }, Ok(())))
     }
 }
 
@@ -266,6 +266,37 @@ fn it_is_judged_by_its_own_chat_and_not_by_the_one_on_the_panel() {
     assert!(told[1].0 && told[1].1.contains("41%"), "the panel's: {told:?}");
     let shown = w.hands.app.with(|host: &mut Host, _| (host.talk.worked.len(), host.talk.working.clone()));
     assert_eq!(shown, (0, None), "the panel is not at that work");
+}
+
+/// What it cost is counted with the chat it read, on the disk and where the person has gone back to it; never with the one on screen by
+/// then.
+#[test]
+fn what_it_cost_is_counted_with_its_own_chat() {
+    let (mut w, models) = desk();
+    models.waits.store(true, Ordering::SeqCst);
+    talks(&mut w, "one", 4);
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    talks(&mut w, "two", 1);
+    models.waits.store(false, Ordering::SeqCst);
+    until(&mut w, "it counted", |w| kept(w, "one").is_some_and(|s| s.usage.input > 0));
+    let used = |s: &AiSession| (s.usage.input, s.usage.output);
+    assert_eq!(kept(&w, "one").as_ref().map(used), Some((700, 30)));
+    assert_eq!(kept(&w, "two").as_ref().map(used), Some((0, 0)));
+    // Read back again for what is new, and opened again meanwhile.
+    *models.notes.lock().unwrap() = vec![("user", "Travels light.")];
+    models.waits.store(true, Ordering::SeqCst);
+    let mut more = kept(&w, "one").expect("kept");
+    more.turns.extend((0..4).map(|i| ChatTurn::user(&format!("More {i}."), None, 0, Vec::new())));
+    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(more.clone())));
+    hands::new_chat(&mut w.hands.app);
+    w.settled();
+    let again = kept(&w, "one").expect("kept");
+    w.hands.app.with(|ai: &mut AiState, _| ai.show(Some(again)));
+    models.waits.store(false, Ordering::SeqCst);
+    let on = |w: &Window| w.hands.app.held::<AiState>().and_then(|ai| ai.session().map(used));
+    until(&mut w, "it counted there too", |w| on(w) == Some((1_400, 60)));
+    assert_eq!(kept(&w, "one").as_ref().map(used), Some((1_400, 60)));
 }
 
 /// Where the person is asked first, the card says what chat it comes of and what would be written, whichever is on the panel.
