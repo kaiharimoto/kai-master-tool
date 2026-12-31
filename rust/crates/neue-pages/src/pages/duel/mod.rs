@@ -57,7 +57,7 @@ mod match_bar;
 mod match_dialog;
 pub mod matches;
 pub mod net;
-mod online;
+pub(crate) mod online;
 mod open_deck;
 mod opening;
 mod picking;
