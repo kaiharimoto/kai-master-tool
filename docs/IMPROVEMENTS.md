@@ -269,18 +269,21 @@ word on why, never deleted.
 - **Change**: every review page with controls shows one line of its settings to copy, and keeps them where Claude can
   read them back.
 - **Size**: S. **Release**: no.
+- **Looked at on 31 December 2026**: the Material pages do it (`a599f2da00`). It stands as a habit for every new page.
 
 ### 31. A loop that waits by the clock is refused unless it rests with the app
 - **What happened** (2026-12-07): the faces, the group slides and the glitching name each ran their own timed loop and
   kept the window drawing while nobody was there.
 - **Change**: a law test refuses a `delay` loop in drawing code that does not wait on `Ambient.awaitAwake()`.
 - **Size**: S. **Release**: no.
+- **Looked at on 31 December 2026**: the Rust app holds it by a law (`neue-kit`'s `rest_law.rs`, `6d2df6d088`); it ships with 2.0.0.
 
 ### 32. The index-free mesh goes when the leak upstream is fixed
 - **What happened** (2026-12-07): Chessy's mesh is drawn without indices (`MeshFlat`) because the indexed call leaks
   in the drawing library the app ships.
 - **Change**: when the library is at a version with the fix, `ChessyMeshLeakTest` says so, and `MeshFlat` is removed.
 - **Size**: S. **Release**: yes.
+- **Looked at on 31 December 2026**: falls away with 2.0.0. The Rust app draws her itself (`4beff51b34`), and a long run holds its memory (`c0df232d08`).
 
 ### 33. Claude starting a crew or speaking never clears what kai was typing
 - **What happened** (2026-12-07): `desk_crew` `start` sent its words through the panel's own send, which takes the
@@ -288,6 +291,7 @@ word on why, never deleted.
 - **Change**: Claude's turns go in by a path that leaves the box alone (`sendTurn`). Built on `claude/operator-loop`;
   ships with the operator workflow release.
 - **Size**: S. **Release**: yes, desktop.
+- **Looked at on 31 December 2026**: done (`e762b7be26`), and in the Rust app too.
 
 ### 34. The cloud build environment compiles the app
 - **What happened** (2026-12-07): in Claude's cloud sessions Maven Central answers 429 and the Android SDK is absent, so
@@ -296,6 +300,7 @@ word on why, never deleted.
 - **Change**: with kai's agreement, the environment's setup script points Gradle at a mirror of Maven Central and
   installs the Android SDK. This widens what a session reaches, so it is kai's to approve (A5).
 - **Size**: S. **Release**: no.
+- **Looked at on 31 December 2026**: done for the Rust app, which every session builds and tests (`09970c0b8c`). The APK still wants the Android SDK, which kai allowed on 24 December.
 
 ### 35. `desk_tree` is checked on kai's desk
 - **What happened** (2026-12-07): `desk_tree` reads the window's controls through the system's accessibility tree. CI
@@ -303,6 +308,7 @@ word on why, never deleted.
 - **Change**: check it on kai's PC with the release that carries it. If it shows containers only, read the kit's own
   cursor nodes (label and bounds) instead.
 - **Size**: M. **Release**: with the operator workflow release.
+- **Looked at on 31 December 2026**: the Rust window tells its controls by name, held by tests and by a real screen reader on Linux. Still nobody has looked at `desk_tree` on kai's PC: in the week.
 
 ### 36. The Windows update script runs on a real Windows machine in CI
 - **What happened** (2026-12-07): on kai's PC the script 1.2.18 wrote installed 1.2.19 and put 1.2.18 back ten seconds

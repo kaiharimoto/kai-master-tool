@@ -41,6 +41,8 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 36 | "TalkBack does not read me the guide" | B1430 | By its row | The same |
 | 37 | "I cannot undo that line of the swarm's." Keep the line you proved, then delete the entry on the playbook's page | B1448 | By its row | The same |
 | 38 | "I opened Neue again, and what the swarm changed has no *Keep* and no *Undo* any more." The changes stand; Heavy Swarm's report still reaches its own | B1463 | By the walk of usability, 31 December | The same, by reading alone |
+| 39 | "At the event I brushed the ×, and round 3 was gone." Log it again: it gets the next number | B1486 | Read: `prep/practice.rs` | The same |
+| 40 | "My screen reader says nothing when Ai answers, or when I draw a card." A person who hears the app and does not see it | B1478 to B1485 | Heard with a real screen reader on Linux, 31 December | Not tried |
 
 If you can only mend one more: **30**, which needs no choice. 4, 8, 9, 20 and 26 each wait for one.
 

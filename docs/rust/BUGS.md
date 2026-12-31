@@ -20,6 +20,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 **In the Rust app: 77.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 65.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 78.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 87.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -108,6 +109,16 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1465** (Rust alone) On a phone or a tablet a finger held on a control does not say what the control is
 - **B1489** (Rust alone) With a mouse on a tablet the pointer is Android's own arrow
 - **B1490** (Rust alone) In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it
+- **B1486** At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good
+- **B1487** The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change
+- **B1489** (Rust alone) With a mouse on a tablet the pointer is Android's own arrow, not the triangle of the desk
+- **B1490** (Rust alone) In deep zen on a 90 or 120 Hz screen the phone goes on drawing at the screen's full pace, where Kotlin asks for 60
+- **B1491** At the first start *Next* says nothing to somebody who hears the app, at any of its steps
+- **B1492** (Rust alone) In a dialog with a field, Tab on to its buttons is silent
+- **B1493** (Rust alone) A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does
+- **B1494** The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing…
+- **B1495** (Rust alone) Ai World's words draw no small picture of a card before its name, where the old app does
+- **B1496** For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a…
 
 *In tests, CI and tools*
 
@@ -1078,6 +1089,16 @@ These need odd input, or are only words.
 | B1465 | On a phone or a tablet a finger held on a control does not say what the control is. Kotlin shows its words clear of the finger, for a second and a half after the lift, and the lift then clicks nothing. By reading: no device here. | `neue-pages/src/fingers.rs`; `desk_touch::LABEL_LINGER_MS`, which nothing reads; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks ([its form](handoff/uncalled.md)) |
 | B1489 | With a mouse on a tablet the pointer is Android's own arrow. Kotlin shows the triangle there, as on the desk. | `neue-android`; `neue_pages::cursor::triangle_image`, which only the desk calls; Kotlin's `NeueCursor.android.kt` | Open in Rust alone. For after the switch, by r72a-decks |
 | B1490 | In deep zen a screen of 90 or 120 Hz is not asked for 60, as Kotlin asks it: it costs battery alone. | `neue-android`, `NeueActivity.java`; Kotlin's `MainActivity.kt`, `calm` | Open in Rust alone. For after the switch, by r72a-decks |
+| B1486 | At an event, one press on the × at the end of a round's line, or of a practice game's, takes it out for good: no question and no Undo. A round's result has no Undo either, and a round taken out in the middle cannot be put back in its place. On a phone the × stands where a right thumb scrolls. | `PrepPage.kt:721`, `:1030`; `neue-pages/src/pages/prep/practice.rs`, `UNLOG` | Open in both. After the switch (r78a): an Undo in the note, as the log of a duel has it |
+| B1487 | The opponent chosen for the round is forgotten on turning to Siding or another tab, and the result is then kept as "Unknown", which nothing can change. | `PrepPage.kt`; `neue-pages/src/pages/prep` | Open in both, by reading. After the switch (r78a); over an app the system ended it wants a stored field, so not while the way back is open |
+| B1489 | With a mouse on a tablet the pointer is Android's own arrow, not the triangle of the desk. | `NeueCursor.android.kt`; `neue-android/src/shell.rs` | Open in Rust alone. After the switch (r72a-decks) |
+| B1490 | In deep zen on a 90 or 120 Hz screen the phone goes on drawing at the screen's full pace, where Kotlin asks for 60: it costs battery and nothing else. | `MainActivity.kt:437`; `neue-android/src/shell.rs` | Open in Rust alone. After the switch (r72a-decks) |
+| B1491 | At the first start *Next* says nothing to somebody who hears the app, at any of its steps: what is asked now is not told. | `StartSteps`; `neue-pages/src/start` | Open in both. After the switch (r713) |
+| B1492 | In a dialog with a field, Tab on to its buttons is silent: *Cancel* and *Add* go unheard. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
+| B1493 | A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does. | `neue-pages/src/pages/settings` | Open in Rust; the first half in Kotlin not looked at. After the switch (r713) |
+| B1494 | The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing says so | what a swarm writes, and the list of what waits | Open in both. Being mended for after the switch |
+| B1495 | Ai World's words draw no small picture of a card before its name, where the old app does | Ai World | Open in Rust alone. After the switch |
+| B1496 | For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a new web opens without a word | Format, the settings | Open in both. Mended for after the switch |
 
 ## In tests, CI and tools
 
@@ -1099,7 +1120,8 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
-| After Tab had led to a button, a field that took the keys by a key of its own (the search by `/`, Ai's box by Ctrl I) left Enter and the space with that button: the first space of a message to Ai pressed it (B1477). A field has them now from when the caret comes to it; a dialog's field, which goes on showing its caret, lets Tab go on from it as before. | `neue-pages/src/shell/focus.rs` (`follows`); `tabbing.rs`, `a_field_that_took_the_keys_has_enter_and_the_space`, `the_keys_go_on_from_a_dialogs_field_to_its_actions` | 31 December, Rust alone |
+| On a phone or tablet *Play* on a take's finished video did nothing and said nothing, and so did *Play* in the note as a render ends (B1488). Android was never asked: the request was dropped as a desk's alone. It opens in the player the person chooses, that one file lent to be read, and where nothing plays it the app says so in Kotlin's words. Found by r72a-decks, who read every function the desk reaches and the phone does not | `neue-android/src/asks.rs` (`plays`), `NeueActivity.java` (`play`), `file_paths.xml`; `wiring.rs`, `a_takes_video_is_opened_in_a_player`; `takes.py` presses it on an emulator | 31 December, Rust alone |
+| After Tab had led to a button, a field that took the keys by a key of its own (the search by `/`, Ai's box by Ctrl I) left Enter and the space with that button: the first space of a message to Ai pressed it (B1477). A field has them now from when the caret comes to it; a dialog's field, which goes on showing its caret, lets Tab go on from it as before. What the keys were on has them again, marked, once that field is gone, also through a dialog that opened over it. | `neue-pages/src/shell/focus.rs` (`follows`); `tabbing.rs`, `a_field_that_took_the_keys_has_enter_and_the_space`, `the_keys_go_on_from_a_dialogs_field_to_its_actions`, `the_keys_are_back_on_the_button_once_a_field_over_it_has_closed`, `the_keys_are_back_in_the_dialog_under_one_that_has_closed`, `what_opened_over_a_field_gives_the_keys_back_to_the_field_first` | 31 December, Rust alone |
 | The wheel over the deck gave its cards their new size in one jump, where Kotlin's close on it in about a fifth of a second (B1460). `deck_zoom::approach` was held to Kotlin's by a lane, and nothing called it. | `neue-pages/src/sizing.rs`; `sizing.rs`, three tests | 31 December, Rust alone |
 | Where the cards' originals are on the disk, *Export* in Present could give up after ten seconds with "Some slide artwork did not load", and Ai's look at a slide come without its picture (B1472): both waited for a card's small picture as well, which nobody asks for once the original is drawn. And where the small ones were here, what was written out could be drawn from them alone, softer than on screen. Kotlin waits for whichever it draws, the original first. | `neue-pages/src/present/stand.rs`, `faces.rs` (`sharpens`), `pages/present/export.rs`; `present_out.rs`, `an_export_waits_for_no_small_picture_where_the_originals_are_here`, `an_export_is_drawn_from_the_originals` | 31 December, Rust alone |
 | Present kept each slide's picture for as long as its presentation was the same. A card's picture that came, was sharpened or was changed for another artwork since then did not show on it until the presentation was edited, or the app opened again (B1459). `Stands::forget` was to do it, and nothing called it. Kotlin draws the cards anew by itself. | `neue-pages/src/present/stand.rs` (`Worn`), `faces.rs` (`print`); `present_page.rs`, `a_slide_shows_the_picture_its_cards_have_now` | 31 December, Rust alone |
