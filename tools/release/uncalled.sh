@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # What of the Rust app nothing in it calls: ported and tested, and reached from no program. No lane sees that, for a lane asks the function.
 #
-#   tools/rewrite/uncalled.sh > uncalled.txt
+#   tools/release/uncalled.sh > uncalled.txt
 #
 # The desk's program is built as a debug build is, without inlining, as the preview and as the app itself, and so is the Lounge's page. The
 # linker drops what nothing leads to. Told are the functions of our crates that are in none of the three: about eleven hundred, most of them
