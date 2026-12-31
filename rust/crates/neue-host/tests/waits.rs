@@ -652,6 +652,9 @@ impl crews::Engine for Busy {
         Err(NEVER.into())
     }
     fn forget(&self) {}
+    fn take_over(&self, _: &str, _: &str) -> Result<bool, String> {
+        Err(NEVER.into())
+    }
 }
 
 impl crews::Campaigns for Busy {
