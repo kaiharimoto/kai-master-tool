@@ -32,6 +32,9 @@ const NOTE: &str = "duel:replay:note";
 pub(super) const LINES: f32 = 600.0;
 const SPEED: &str = "duel:replay:speed:";
 
+/// The page's width, in dp, under which a decision's sentence has lines of its own.
+const JUDGED: f32 = 480.0;
+
 /// The rows, dp: a desk's one, each of a phone's three, and the timeline.
 const ROW: f32 = 48.0;
 const PHONE_ROW: f32 = 44.0;
@@ -47,6 +50,8 @@ pub(super) struct Around<'a> {
     /// The page's width, in pixels.
     pub width: i32,
     pub phone: bool,
+    /// It stands beside the table, in the card's column.
+    pub beside: bool,
     pub noting: Noting<'a>,
     /// Why its turn cannot be solved from here.
     pub unsolved: Option<String>,
@@ -142,16 +147,18 @@ pub(super) fn points(x: f64) -> String {
 
 /// `Judgement`: the decision just played, its mark and what it gave up, what was better, and the line. To eyes that do not see
 /// the seat it was made from, only what it gave up.
-fn judgement(kit: &Kit, j: &Judged, sees: bool) -> Node {
+fn judgement(kit: &Kit, j: &Judged, sees: bool, narrow: bool) -> Node {
     let (x, y) = (kit.px(SIDE), kit.px(6.0));
     let said = match &j.why {
         Some(why) => vec![kit.words(&format!("Not judged: {why}."), false, true)],
-        None => judged(kit, j, sees),
+        None => judged(kit, j, sees, narrow),
     };
     Node::column(0, Bias::START, said).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)])
 }
 
-fn judged(kit: &Kit, j: &Judged, sees: bool) -> Vec<Node> {
+/// `narrow` where the sentence has no room between its mark and the way to the better line: it was left a figure wide, and that way
+/// ran off the edge.
+fn judged(kit: &Kit, j: &Judged, sees: bool, narrow: bool) -> Vec<Node> {
     let mark = mark_of(j);
     let drop = points(j.drop);
     let mut words = if mark.is_some() {
@@ -167,12 +174,19 @@ fn judged(kit: &Kit, j: &Judged, sees: bool) -> Vec<Node> {
     }
     let mut row = Vec::new();
     row.extend(mark.map(|m| kit.label(&format!("{} {}", m.sign(), m.words()), false)));
-    row.push(line_of(kit, &words, false, false, 2).weighted(1.0, true));
+    if !narrow {
+        row.push(line_of(kit, &words, false, false, 2).weighted(1.0, true));
+    }
     if mark.is_some() && sees {
         let goes = ActionStyle { goes: true, ..ActionStyle::default() };
         row.push(kit.action("Show the better line", goes).pressing(press("better")));
     }
-    let mut said = vec![Node::row(kit.px(8.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)];
+    let mut said = if narrow {
+        let flow = Node::flow(kit.px(8.0), Along::Between, 0, row).with(Modifier::FillMaxWidth);
+        vec![flow, kit.words(&words, false, false)]
+    } else {
+        vec![Node::row(kit.px(8.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)]
+    };
     if mark.is_some() && sees && !j.line.is_empty() {
         said.push(line_of(kit, &format!("The search's line: {}", j.line.join(" \u{b7} ")), false, true, 2));
     }
@@ -216,7 +230,10 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
     let name = line_of(kit, r.name(), false, false, 1);
     let stands = kit.label(&format!("{} of {}", r.at, r.record.entries.len()), true);
     let gap = || Node::space().weighted(1.0, true);
-    let mut rows = Vec::new();
+    // Where a line holds little, what is said of the moment comes before what is done with the replay.
+    let judged = around.review.as_ref().is_some_and(|review| review.here.is_some());
+    let narrow = around.beside || phone && (kit.text_scale > 1.0 || judged && parts::under(kit, around.width, JUDGED));
+    let (mut rows, mut last) = (Vec::new(), None);
     if phone {
         let mut first = vec![head, name.with(Modifier::FillMaxWidth).weighted(1.0, true)];
         first.extend(keep(kit, r));
@@ -233,11 +250,16 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
             let mut third = vec![written];
             third.extend(edits(kit, r, around));
             let flow = Node::flow(kit.px(6.0), Along::Start, 0, third);
-            rows.push(Node::stack((Bias::START, Bias::CENTER), vec![flow]).outside(vec![
+            let edits = Node::stack((Bias::START, Bias::CENTER), vec![flow]).outside(vec![
                 Modifier::FillMaxWidth,
                 Modifier::HeightIn(kit.px(PHONE_ROW), INFINITY),
                 Modifier::Padding(side, 0, side, 0),
-            ]));
+            ]);
+            if narrow {
+                last = Some(edits);
+            } else {
+                rows.push(edits);
+            }
         }
     } else {
         let wide = if r.kept { 180.0 } else { 300.0 };
@@ -283,7 +305,8 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
         Modifier::FillMaxSize,
     ]));
     let review = around.review.as_ref();
-    rows.extend(review.and_then(|r| Some(judgement(kit, r.here.as_ref()?, r.sees))));
+    rows.extend(review.and_then(|r| Some(judgement(kit, r.here.as_ref()?, r.sees, narrow))));
+    rows.extend(last);
     Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth)
 }
 
