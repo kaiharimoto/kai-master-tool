@@ -334,11 +334,8 @@ impl Studio {
         let (mut at, mut nodes) = (Vec::new(), Vec::new());
         for i in shown {
             let (card, chosen) = (cards[i], Some(i) == chosen);
-            let shown = Shown {
-                corner: state.corner(&marks, card, None),
-                copies: state.copies_in_deck(card),
-                ..Shown::default()
-            };
+            let shown =
+                Shown { corner: state.offered(&marks, card), copies: state.copies_in_deck(card), ..Shown::default() };
             let thumb = rows.thumb;
             let face = faces::face(kit, &app.faces, Slot::Found(card.id.0), card, thumb, aspect_height(thumb), shown);
             let press = Press::new(format!("{ROW}{i}")).caption("Read").with_menu();
