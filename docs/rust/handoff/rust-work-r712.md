@@ -679,3 +679,15 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   `members.json` has `at` beside each, which older versions pass over and write back without.
 - **Found on the way**: a step of the setup was met as far down as the one before it was scrolled.
 - **The evening** (`tools/lounge/evening.py`) asks for both tables back after a forced end, with the same players, to the last move.
+
+# Where this stands (31 December, 04:20 UTC)
+
+- **Done**: LATER 60, 65, 38 and 44, IMPROVEMENTS 121 and 120, and a step of the setup met from its top. Rust alone; nothing in `app/`.
+- **Whose yes**: reviewer C's to everything from f2649309d2 up to and with a62c6c771a. Not read yet: the choices wrapping in the room alone (one
+  commit), and the kept answers, the last commit, alone: the lanes `duel-host`, `lounge-rules`, `match-prompt`, and three pictures of the setup's step.
+- **Run**: the pages' lounge, duel, settings, setup and picture tests; the lanes' coverage, pins, stale and hidden tests; whole parity green.
+  Seventeen planted mistakes, each caught by the test meant for it. The page is 4,496,616 bytes as sent, of 5,000,000.
+- **Not run**: Windows, Mac, Android, WebKit; the page of this tree in a browser.
+- **In hand**: the evening with a forced end once more, on this tree; it went well on f2649309d2, before the rooms' key was one opening's.
+- **At the join**: hunt/duel moves the siding strip out of `lounge/lobby.rs` to `lounge/sides.rs`; both touch `net.rs` and `duels.rs`.
+- **Next**: nothing begun. New duel still cuts off its fourth choice, *Every move waits*, on a phone (as Kotlin's does): one line if it is wanted.
