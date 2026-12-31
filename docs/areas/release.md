@@ -1,6 +1,6 @@
 # Numbers and names that can never change
 
-What to do to ship is in [the first page](../CLAUDE.md#how-a-change-is-made), and how the workflow does it in
+What to do to ship is in [the first page](../../CLAUDE.md#how-a-change-is-made), and how the workflow does it in
 `docs/release/rust-release.md`. This is what neither may change.
 
 Installed apps find their next version, their data and their shortcuts by these. `cargo test -p xtask` holds the ones in the packaging to

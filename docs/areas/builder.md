@@ -38,7 +38,7 @@ in `Page::chose`. What several pages share is a type with `Held`, made the first
    shows the key beside it by itself. The help and Ai's `run_action` take it from the table.
    An action that already has a palette row gains its key there, so the row's words have less room.
 4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways --test frame`, then the
-   [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `desk-menu-bar` move, which name every action, and `ai-catalogue` where Ai
+   [kept answers](../../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `desk-menu-bar` move, which name every action, and `ai-catalogue` where Ai
    may run it. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
 
 Goes wrong when: two rows of one scope share a chord (the first wins, silently: search the table for yours first); a bare letter has
@@ -56,7 +56,7 @@ The field and whether it syncs are in [storage](storage.md#add-a-setting). Its r
 3. `cargo test -p neue-pages --test settings`. Two lists in the test take the new row: every topic's rows
    (`every_topic_holds_its_settings_in_kotlins_order`) and, for one that stands on a phone or tablet,
    `a_tablet_and_a_phone_have_what_is_theirs`. Then `--test settings_shots`: every row under yours has moved down in its topic's picture, which is
-   [written anew](../CLAUDE.md#the-kept-answers).
+   [written anew](../../CLAUDE.md#the-kept-answers).
 
 ## Add a page
 

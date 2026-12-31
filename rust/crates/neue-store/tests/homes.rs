@@ -617,11 +617,10 @@ fn a_line_lost_and_a_document_of_nothing_are_not_read() {
     assert_eq!(files::read("ai/evidence/d.json", r#"{"made":"up"}"#), Reading::Unread);
 }
 
-/// A file for every store on the list (`cargo xtask stores`), by the paths its rows give: a `*` is a made-up name, a folder has
+/// A file for every store on the list (`stores.txt`), by the paths its rows give: a `*` is a made-up name, a folder has
 /// one file in it, and a name with no folder of its own lies beside the one before it.
 fn every_store() -> Vec<(String, String)> {
-    let list =
-        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../xtask/src/stores.txt")).expect("the list");
+    let list = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stores.txt")).expect("the list");
     let mut out = Vec::new();
     for row in
         list.replace("\r\n", "\n").lines().filter(|line| !line.starts_with([' ', '#', '-']) && line.contains(" | "))

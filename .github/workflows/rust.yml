@@ -1,20 +1,16 @@
-name: Rust rewrite
+name: Checks
 
-# The Rust rewrite of Neue Master Tool (docs/perf/RUST-PLAN.md), held to the Kotlin app, which is the reference and
-# the shipping app. This workflow only ever checks: it makes no release, no tag and no commit (docs/rust/R0.md).
+# The app, checked: no release, no tag and no commit is made here.
 #
-#   kotlin    What Kotlin answers at this commit: a fresh copy of the parity fixtures, and the duel engine's trace.
-#   windows   What only Windows compiles, linted without waiting for Kotlin's answers.
-#   rust      On Linux, Windows and both Macs: the workspace's own tests, then the port against that fresh copy
-#             (cargo xtask parity), the dependency gate, the duel's rules (neue_core::duel) against the engine trace, and the
-#             specimen's reference with its controls.
-#   exchange  Kotlin reads the database each Rust job wrote, with the app's own driver; each Rust job has already read
-#             the one Kotlin wrote (fixtures/exchange/store.json, docs/rust/R2.md).
-#   mapper    The Mapper at the budgets the app gives it, Kotlin's maps and the port's.
-#   duels     Whole duels between the app's own players, held to Kotlin's prints and to the game's rules.
-#   mutants   Every wrong port a lane lists, built and held to failing that lane.
-#   specimen  What Kotlin draws at this commit: the studio shoots the type specimen again, and it has to be the
-#             committed one pixel for pixel; the tokens file has to be what Kotlin's theme answers.
+#   windows   What only Windows compiles, linted.
+#   rust      On Linux, Windows and both Macs: every crate's own tests, every kept answer (cargo xtask parity), the
+#             dependency gate, and the pictures of the kit and the builder.
+#   mutants   Every wrong version of the code a lane lists, built and held to failing that lane.
+#   windows-scripts  What an update runs, run on a real Windows.
+#   mapper    The Mapper at the budgets the app gives it, against the maps that are kept.
+#   duels     Whole duels between the app's own players, held to the prints that are kept and to the game's rules.
+#   mapper-trainer   The Mapper's Python, and one round of training from the app's side.
+#   lounge    The Lounge's page built for a browser, and two friends playing through it.
 
 # The two path lists are one list, written twice (rust/crates/xtask/tests/workflow.rs holds them equal). A path filter
 # reads only the first 300 files a push changes, and a push runs its last commit alone, so a commit that is judged
@@ -28,10 +24,7 @@ on:
       - 'rust/**'
       - 'fixtures/**'
       - 'tools/perf/duel-physics/**'
-      # Kotlin is the reference, and the port's tests read its files all over the app: a change to any of it runs the comparison.
-      - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
-      - 'tools/shoot.sh'
       - 'tools/rewrite/slow.sh'
       - 'tools/lounge/**'
       - '.gitattributes'
@@ -41,10 +34,7 @@ on:
       - 'rust/**'
       - 'fixtures/**'
       - 'tools/perf/duel-physics/**'
-      # Kotlin is the reference, and the port's tests read its files all over the app: a change to any of it runs the comparison.
-      - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
-      - 'tools/shoot.sh'
       - 'tools/rewrite/slow.sh'
       - 'tools/lounge/**'
       - '.gitattributes'
@@ -73,89 +63,7 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
-  kotlin:
-    name: Kotlin reference
-    runs-on: ubuntu-latest
-    # 19 minutes on most machines, and past 30 on a slow one (24 December).
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      # The committed fixtures, byte for byte, are what this commit's Kotlin answers (build-app's core tests run the
-      # same check, but not when only fixtures/ changed). --rerun: the build cache may never answer for a test.
-      - name: The committed fixtures are what Kotlin answers
-        working-directory: app
-        run: ./gradlew :core:jvmTest -Pmastertool.android=false --tests 'com.kaiharimoto.mastertool.core.parity.*' --rerun --stacktrace
-
-      # A fresh copy for every Rust job, so the port is held to this commit's Kotlin and not to a file; and the duel
-      # engine's trace, as RUST-PLAN.md's baseline writes it.
-      - name: Export fresh fixtures and the engine trace
-        working-directory: app
-        env:
-          NEUE_PARITY_OUT: ${{ runner.temp }}/reference/parity
-          NEUE_PERF_TRACE: ${{ runner.temp }}/reference/trace
-        run: |
-          mkdir -p "$NEUE_PERF_TRACE"
-          ./gradlew :core:jvmTest -Pmastertool.android=false \
-            --tests 'com.kaiharimoto.mastertool.core.parity.ParityFixturesTest' \
-            --tests '*EngineTraceTest' --rerun --stacktrace
-          test -s "$NEUE_PARITY_OUT/manifest.json"
-          test -s "$NEUE_PERF_TRACE/trace.jsonl"
-          test -s "$NEUE_PERF_TRACE/kotlin.txt"
-          grep -E '^moves [0-9]+, actions [0-9]+' "$NEUE_PERF_TRACE/kotlin.txt"
-
-      # What reads text or a stored document (a page, a replay, a deck, the settings) is held to random inputs too:
-      # Kotlin's answers on the first 200 of each kind (ParityStir), which are the same at every run.
-      - name: Export Kotlin's answers on random inputs
-        working-directory: app
-        env:
-          NEUE_PARITY_STIR: 0-199
-          NEUE_PARITY_OUT: ${{ runner.temp }}/reference/stirred
-        run: |
-          ./gradlew :core:jvmTest -Pmastertool.android=false \
-            --tests 'com.kaiharimoto.mastertool.core.parity.ParityFixturesTest.theFixturesAreWhatKotlinAnswers' --rerun --stacktrace
-          test -s "$NEUE_PARITY_OUT/manifest.json"
-
-      # The ladder's games at the app's own Fast strength, and v0 at Strong, the table's own (R4): every cue a player
-      # was given and every decision it made, for the Linux job to replay in release.
-      - name: Export the ladder at Fast and Strong
-        working-directory: app
-        env:
-          NEUE_LADDER_TRACE: ${{ runner.temp }}/reference/ladder
-        run: |
-          mkdir -p "$NEUE_LADDER_TRACE"
-          ./gradlew :core:jvmTest -Pmastertool.android=false --tests '*LadderTraceTest' --rerun --stacktrace
-          test -s "$NEUE_LADDER_TRACE/games.jsonl"
-          test -s "$NEUE_LADDER_TRACE/cues.jsonl"
-          grep -E '^games [0-9]+, cues [0-9]+, decisions [0-9]+, calls [0-9]+' "$NEUE_LADDER_TRACE/kotlin.txt"
-
-      # A database as the app writes one, the exchange fixture's made-up cards and decks, for every Rust job to read.
-      - name: Write Kotlin's database for Rust to read
-        working-directory: app
-        env:
-          NEUE_EXCHANGE_OUT: ${{ runner.temp }}/reference/exchange
-        run: |
-          ./gradlew :core:jvmTest -Pmastertool.android=false \
-            --tests 'com.kaiharimoto.mastertool.core.data.RustExchangeTest' --rerun --stacktrace
-          test -s "$NEUE_EXCHANGE_OUT/kotlin-wrote.db"
-
-      # Only what Kotlin computed from values written in its tests: no profile, no deck of anyone's, no artwork.
-      - name: Upload the reference
-        uses: actions/upload-artifact@v4
-        with:
-          name: kotlin-reference
-          path: ${{ runner.temp }}/reference
-          if-no-files-found: error
-          retention-days: 7
-
-  # What only Windows compiles is linted at once: the job below waits for Kotlin's answers, three quarters of an hour.
+  # What only Windows compiles is linted at once.
   windows:
     name: Lint (windows)
     runs-on: windows-latest
@@ -187,7 +95,6 @@ jobs:
 
   rust:
     name: Rust (${{ matrix.name }})
-    needs: kotlin
     strategy:
       fail-fast: false
       matrix:
@@ -284,14 +191,6 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      # Nothing built is cached between runs: a build is a few minutes, and the repository's cache room is what
-      # build-app's Gradle caches live in.
-      - name: Download what Kotlin answered
-        uses: actions/download-artifact@v4
-        with:
-          name: kotlin-reference
-          path: ${{ runner.temp }}/reference
-
       # Files read the same everywhere, and there are now more of them than one command line of Windows's holds.
       - name: Format
         if: matrix.name == 'linux'
@@ -316,33 +215,21 @@ jobs:
           LEFT: --skip rust_answers_as_kotlin_does --skip every_case_of_every_lane_was_compared --skip a_changed_answer_is_noticed_every_time
         run: cargo test --workspace --locked --no-fail-fast -- $LEFT
 
-      # The port against the fresh copy from this commit's Kotlin, which must also be the committed fixtures; then
-      # the comparison against changed answers, which it must notice every time.
-      - name: Parity with Kotlin at this commit
+      # Every kept answer, and then the comparison itself against changed answers, which it must notice every time.
+      - name: Every lane, and the comparison itself
         # Though a test failed: these are tests too.
         if: ${{ !cancelled() }}
-        run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
+        run: cargo xtask parity
 
-      # Every step from here on is run though a test failed: a red *Test* hid them all, and each cost a run of its own to hear.
-      - name: Parity with Kotlin on random inputs
-        if: ${{ !cancelled() }}
-        run: cargo xtask parity --stirred "$RUNNER_TEMP/reference/stirred"
-
-      # The stored documents' types are what Kotlin's serializers declare: generated from the committed fixture, and
-      # the committed file is what it makes (fixtures/parity/stored-schema.json, docs/rust/R2.md).
-      - name: The stored documents' types are Kotlin's
-        if: ${{ !cancelled() && matrix.name == 'linux' }}
-        run: cargo xtask stored --check
-
-      # What a Kotlin release has already written on somebody's computer is read with the port's own names and defaults.
-      - name: The newest Kotlin release of each track stores nothing the port lacks
+      # What a release has written on somebody's computer, the next one reads: a stored field is only ever added.
+      - name: The newest release of each track stores nothing this one lacks
         if: ${{ !cancelled() && matrix.name == 'linux' }}
         run: |
           for track in neue-v v; do
             tag=$(git ls-remote --tags origin "$track[0-9]*" | sed -nE "s#.*refs/tags/($track[0-9]+\.[0-9]+\.[0-9]+)\$#\1#p" | sort -V | tail -1)
             test -n "$tag"
             git fetch -q --depth 1 origin tag "$tag"
-            cargo xtask stored --against "$tag"
+            cargo xtask kept "$tag"
           done
 
       # Who wrote what the installers carry, and their licences: written again whenever a crate is taken in.
@@ -354,44 +241,30 @@ jobs:
       # held, not only the debug build. Once is enough: the optimiser is the same on every system.
       - name: Parity in the release profile
         if: ${{ !cancelled() && matrix.name == 'linux' }}
-        run: cargo run --quiet --locked --release --package xtask -- parity --fresh "$RUNNER_TEMP/reference/parity"
+        run: cargo run --quiet --locked --release --package xtask -- parity
+
+      # Broken files, pages and messages, on what every lane keeps. The seed is the run's number, and is said with whatever is found.
+      - name: Random inputs
+        if: matrix.name == 'linux'
+        env:
+          NEUE_HURT_SEED: ${{ github.run_number }}
+          NEUE_HURT_CASES: 10000
+        run: cargo test --release --locked -p neue-lanes --test hurt -- --ignored for_long --nocapture
+
+      # The only whole games there are, as Kotlin last played them.
+      - name: The whole games that are kept
+        run: |
+          for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt; do
+            mkdir -p "$RUNNER_TEMP/whole/${file%/*}"
+            gzip -dc "../fixtures/whole/$file.gz" > "$RUNNER_TEMP/whole/$file"
+          done
 
       # RUST-PLAN.md's proof for the search: the ladder's players make Kotlin's moves on Kotlin's seeds, at the app's
       # own Fast strength, which only a release build plays in time. Every call, decision and ending is held, with
       # floors, and a copy with one move changed must be refused. Linux alone, as the release parity is.
       - name: The ladder's players against Kotlin's at Fast and Strong
         if: ${{ !cancelled() && matrix.name == 'linux' }}
-        run: cargo run --quiet --locked --release --package xtask -- ladder-gate --trace "$RUNNER_TEMP/reference/ladder"
-
-      # The database Kotlin wrote, read on this system without a byte of it written, as the fixture says; and one
-      # written here for the exchange job's Kotlin to read.
-      - name: Read the database Kotlin wrote
-        if: ${{ !cancelled() }}
-        run: cargo xtask exchange --read "$RUNNER_TEMP/reference/exchange"
-
-      # §3's check on a copy made of what the Kotlin app wrote: its database, and every backup it made that the
-      # repository keeps, read, written back and restored with nothing lost.
-      - name: The copy check on a copy of Kotlin's files
-        if: ${{ !cancelled() }}
-        run: |
-          copy="$RUNNER_TEMP/copy"
-          mkdir -p "$copy/backups"
-          cp "$RUNNER_TEMP/reference/exchange/kotlin-wrote.db" "$copy/kai_master_tool.db"
-          cp ../fixtures/backups/*.nmtbackup "$copy/backups/"
-          cargo xtask copy-check "$copy"
-
-      - name: Write a database for Kotlin to read
-        if: ${{ !cancelled() }}
-        run: cargo xtask exchange --write "$RUNNER_TEMP/exchange/${{ matrix.name }}"
-
-      - name: Upload the database Rust wrote
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: rust-wrote-${{ matrix.name }}
-          path: ${{ runner.temp }}/exchange/${{ matrix.name }}
-          if-no-files-found: error
-          retention-days: 7
+        run: cargo run --quiet --locked --release --package xtask -- ladder-gate --trace "$RUNNER_TEMP/whole/ladder"
 
       - name: Licences, one network client, the toolkit only where it draws, names of its own
         if: ${{ !cancelled() }}
@@ -403,7 +276,7 @@ jobs:
       # trace with one hash changed, or one move's actions changed, must be refused.
       - name: The duel's rules and effects engine against Kotlin's engine trace
         if: ${{ !cancelled() }}
-        run: cargo xtask trace-gate --trace "$RUNNER_TEMP/reference/trace"
+        run: cargo xtask trace-gate --trace "$RUNNER_TEMP/whole/trace"
 
       # The committed pictures read whole on this system, their tokens and fonts are the tree's, and every candidate
       # made wrong on purpose is answered as expected. The pictures themselves are drawn on Linux (the specimen job).
@@ -458,9 +331,8 @@ jobs:
           cargo run --quiet --locked --release --package neue-kit --example specimen -- --brief "$RUNNER_TEMP/brief" --out "$RUNNER_TEMP/kit"
           cargo xtask specimen --candidate "$RUNNER_TEMP/kit" --require bounded
 
-  # The Mapper at the app's own budgets (R4.5): Kotlin maps each bench deck at the page's 500 hands and 20,000 moves a
-  # map, runs a stress test and solves three puzzles; the port, built in release, must answer every one as Kotlin did.
-  # Each side takes about ten minutes, so it is a job of its own beside the others, holding none of them up.
+  # The Mapper at the app's own budgets: each bench deck's 500 hands at 20,000 moves a map, a stress run and three puzzles, as
+  # Kotlin last mapped them (fixtures/whole/mapper/). Some ten minutes, so it is a job of its own beside the others.
   mapper:
     name: The Mapper at its own budgets
     runs-on: ubuntu-latest
@@ -468,22 +340,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Export the Mapper at the app's own budgets
-        working-directory: app
-        env:
-          NEUE_MAPPER_TRACE: ${{ runner.temp }}/mapper
+      - name: The maps that are kept
         run: |
-          mkdir -p "$NEUE_MAPPER_TRACE"
-          ./gradlew :core:jvmTest -Pmastertool.android=false --tests '*MapperTraceTest' --rerun --stacktrace
-          test -s "$NEUE_MAPPER_TRACE/cases.jsonl"
-          grep -E '^cases [0-9]+ \(runs [0-9]+, stress [0-9]+, puzzles [0-9]+\), hands [0-9]+' "$NEUE_MAPPER_TRACE/kotlin.txt"
+          mkdir -p "$RUNNER_TEMP/mapper"
+          for file in cases.jsonl kotlin.txt; do gzip -dc "fixtures/whole/mapper/$file.gz" > "$RUNNER_TEMP/mapper/$file"; done
 
       - name: Install the pinned toolchain
         working-directory: rust
@@ -523,39 +383,6 @@ jobs:
       - name: A thousand tables of any verb on any card
         run: cargo run --quiet --locked --release --package xtask -- duel-gate --hands
 
-  exchange:
-    name: Kotlin reads what Rust wrote
-    needs: rust
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Download what each Rust job wrote
-        uses: actions/download-artifact@v4
-        with:
-          pattern: rust-wrote-*
-          path: ${{ runner.temp }}/rust-wrote
-
-      # One file from each system, every one opened with the app's own driver: already at the schema's version, whole,
-      # read as the fixture says, and not a byte of it changed by the reading.
-      - name: Kotlin reads every database Rust wrote
-        working-directory: app
-        env:
-          NEUE_EXCHANGE_IN: ${{ runner.temp }}/rust-wrote
-        run: |
-          test "$(find "$NEUE_EXCHANGE_IN" -name rust-wrote.db | wc -l)" -eq 4
-          ./gradlew :core:jvmTest -Pmastertool.android=false \
-            --tests 'com.kaiharimoto.mastertool.core.data.RustExchangeTest' --rerun --stacktrace
-          test "$(wc -l < "$NEUE_EXCHANGE_IN/read-by-kotlin.txt")" -eq 4
-
   mutants:
     name: Wrong ports are caught (${{ matrix.shard }} of 12)
     # A worker's own branch, dispatched to see Windows and the Macs, leaves its twelve machines to the runs a release waits for
@@ -589,63 +416,6 @@ jobs:
       # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
       - name: Every wrong port fails its lane
         run: cargo xtask mutants --shard ${{ matrix.shard }}/12
-
-  specimen:
-    name: Studio specimen
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      # The studio draws with :builder and :neue, which need the Android SDK even for the desktop (build-app's
-      # studio job does the same).
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: ''
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      # The whole tokens file, byte for byte, is what Kotlin's theme answers. build-app's neue job runs this test
-      # too, but not when only fixtures/ changed. --rerun: the build cache may never answer for a test.
-      - name: The committed tokens are what Kotlin answers
-        working-directory: app
-        run: ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.UiTokensFixtureTest' --rerun -Pmastertool.android=true --stacktrace
-
-      # A data folder of its own: the specimen reads no pool, no deck and no art, and writes nothing there.
-      - name: Shoot the specimen with this commit's Kotlin
-        run: |
-          out="$RUNNER_TEMP/specimen"
-          mkdir -p "$out" "$RUNNER_TEMP/specimen-data"
-          tools/shoot.sh --specimen=r0 --commit="$GITHUB_SHA" --out="$out" --data="$RUNNER_TEMP/specimen-data"
-          test -s "$out/manifest.json"
-
-      - name: Install the pinned toolchain
-        working-directory: rust
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
-          test -n "$channel"
-          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
-
-      # Kotlin against Kotlin is exact: the same pixels and the same measures, or the committed reference is no
-      # longer what the app draws and has to be shot again on purpose (fixtures/README.md).
-      - name: The committed specimen is what Kotlin draws at this commit
-        working-directory: rust
-        run: cargo xtask specimen --fresh "$RUNNER_TEMP/specimen"
-
-      # Eight lines of sample words in the app's own fonts: nothing of anyone's.
-      - name: Upload what the studio drew
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio-specimen
-          path: ${{ runner.temp }}/specimen
-          if-no-files-found: warn
-          retention-days: 7
 
   lounge:
     name: The Lounge's page
@@ -738,3 +508,98 @@ jobs:
             shots/lounge-phones
           if-no-files-found: ignore
           retention-days: 7
+
+  # What an update runs on somebody's computer, run on a real Windows with no console: a script that is only read passes and still
+  # waits no time (`timeout` needs a console, which cost the update of 1.2.19).
+  windows-scripts:
+    name: Windows scripts
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install the pinned toolchain
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      - name: Write them as this build does
+        shell: bash
+        working-directory: rust
+        run: cargo xtask update-scripts "$(cygpath -w "$RUNNER_TEMP/scripts")"
+
+      - name: Run them as the app does
+        shell: pwsh
+        run: |
+          javac -d "$env:RUNNER_TEMP/harness" tools/harness/WinScripts.java
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process javaw -ArgumentList '-cp', "$env:RUNNER_TEMP/harness", 'WinScripts', "$env:RUNNER_TEMP/scripts/windows-scripts", "$env:RUNNER_TEMP/work", "$env:RUNNER_TEMP/results.md" -Wait -PassThru
+          if (Test-Path "$env:RUNNER_TEMP/results.md") {
+            Get-Content "$env:RUNNER_TEMP/results.md" | Add-Content $env:GITHUB_STEP_SUMMARY
+            Get-Content "$env:RUNNER_TEMP/results.md"
+          } else {
+            Write-Host "::error::the harness wrote no results (exit $($p.ExitCode))"
+          }
+          exit $p.ExitCode
+
+      - name: Upload what the scripts did
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-scripts-run
+          path: ${{ runner.temp }}/work
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The Mapper's training is a Python program the app carries. Without this job its one whole test passes by not being run.
+  mapper-trainer:
+    name: Mapper trainer (CPU)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: .github/workflows/rust.yml
+
+      - name: torch for the CPU, numpy, onnx and onnxruntime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy onnx onnxruntime
+
+      - name: The trainer's tests and self-test
+        working-directory: tools/mapper-train
+        shell: bash
+        run: |
+          python -m unittest discover -s tests
+          python -m mapper_train.selftest | tee selftest.log
+          tail -n 1 selftest.log | grep -qx PASS
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: One round from the app's side
+        working-directory: rust
+        shell: bash
+        run: |
+          export NEUE_TRAINER_PYTHON="$(which python)"
+          cargo test --locked --release -p neue-prior --test whole -- --nocapture 2>&1 | tee "$RUNNER_TEMP/round.txt"
+          # It ran, and did not pass by being passed over.
+          grep -q '^test result: ok. [1-9]' "$RUNNER_TEMP/round.txt"
+          grep -qE 'asked [1-9][0-9]* times' "$RUNNER_TEMP/round.txt"

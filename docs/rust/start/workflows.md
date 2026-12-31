@@ -100,13 +100,13 @@ One run of `rust-release.yml` makes both, under one number ([how](../../release/
   that is less, and from nothing else. Held by `cargo test -p xtask`.
 - The last `1.x` release of each track is never deleted. The way back, and this trial, fetch it by its tag.
 - The upgrade code, the bundle's id, the package's name, the APK's id and its key stay ([the
-  table](areas/release.md)).
+  table](../../areas/release.md)).
 
 `rust-release.yml` holds the tags, the kinds, the five files by name, the certificate and the sums, and reads both back as an app does.
 
 ## `CLAUDE.md`
 
-[The start page](CLAUDE.md) takes its place whole. These are its sentences that stop being true, for whoever still has the old one in mind.
+[The start page](../../../CLAUDE.md) takes its place whole. These are its sentences that stop being true, for whoever still has the old one in mind.
 
 | It says | From then on |
 | --- | --- |
@@ -130,7 +130,7 @@ One run of `rust-release.yml` makes both, under one number ([how](../../release/
 
 The start page says how to work here, not what each feature is. So these go out of sight on that day:
 
-1. **What kai decided, that no test holds.** Written out now, in [decisions](areas/decisions.md), so that it is not lost.
+1. **What kai decided, that no test holds.** Written out now, in [decisions](../../areas/decisions.md), so that it is not lost.
 2. **How each feature came to be and what it does in detail**, a page of `CLAUDE.md` each. All of it is in `docs/NEUE.md`, `docs/HISTORY.md` and
    `docs/phases/`, which stay.
 3. **Where a holder's code lives** in Kotlin. The area pages say it of Rust.

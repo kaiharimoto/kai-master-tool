@@ -38,7 +38,7 @@ left on screen.
 4. A tool that writes about a deck asks [the deck's rules](nights.md#hold-one-more-of-ais-doors-to-the-rules) last. One that changes what the person
    made by hand is a question to them first: [the tray](nights.md#have-ai-ask-before-something-of-yours-is-changed).
 5. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law`, then the
-   [kept answers](../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
+   [kept answers](../../CLAUDE.md#the-kept-answers): `ai-catalogue`, `ai-tiers` and `crew-claims` move. A case of your tool's own in
    `ai-tiers` says what it is allowed as.
    `cargo test -p neue-pages --test tools` moves too, by words that count or list the tools: `agent_roles` names each one a look-only agent
    has, and `context_status` says how much of the conversation the tools take. `NEUE_ANSWERS_WRITE=1` writes them.

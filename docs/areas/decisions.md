@@ -1,7 +1,7 @@
 # What kai decided
 
 Decisions that no test holds, or that a test holds without saying whose they are. **Only kai changes one.** When your work meets one, ask. What a law
-holds already is on [the first page](../CLAUDE.md#the-laws) and not repeated here.
+holds already is on [the first page](../../CLAUDE.md#the-laws) and not repeated here.
 
 ## How it looks and speaks
 
@@ -14,7 +14,7 @@ holds already is on [the first page](../CLAUDE.md#the-laws) and not repeated her
   itself.
 - Shadows are zen's, and the flat ones under Chessy and her toys. Nothing else of the app's own has one.
 - The foil on a card's name is stamped in the letters. The card's back is kai's own picture, drawn as it is.
-- "Ai", never "AI". The guide's writing is Ai's one style ([the guide's part](../../../guide/STYLE.md)).
+- "Ai", never "AI". The guide's writing is Ai's one style ([the guide's part](../guide/STYLE.md)).
 - The screenshot has two shapes, Picture and List. A deck too large for one QR code is several, all shown at once.
 - A presentation begins in the app's own paper and ink. Ai's Restyle changes the look and never the content.
 - Chessy's pictures are the approved drawings and are never redrawn. She is never shown under 104 dp: a smaller place has her mark. Her irises

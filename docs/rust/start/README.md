@@ -4,7 +4,7 @@
 
 | Page | What |
 | --- | --- |
-| [CLAUDE.md](CLAUDE.md), [areas/](areas/) | How the app is changed from then on. They take the place of the old `CLAUDE.md` in step 9 |
+| [CLAUDE.md](../../../CLAUDE.md), [areas/](../../areas/) | How the app is changed from then on. They take the place of the old `CLAUDE.md` in step 9 |
 | [switch.md](switch.md) | What goes, what stays and why, on that day and on the day the way back closes |
 | [workflows.md](workflows.md) | What each of GitHub's workflows guarded, and what does afterwards |
 | [proof.md](proof.md) | How these pages were tried, and what was missing |
@@ -49,7 +49,7 @@ since a release cannot be taken back.
     - `ai/course`, `course-phone`: Ai's face moves by itself, and is caught at another moment.
     - `ai/takeover-tall-light-43.8`, `-wide-dark-43.8`: where Kotlin's had grey patches, the two faces are drawn.
 11. ☁ **Push the branch**, wait for the same two workflows, and push the commit to `main`. Nothing in it reaches a person, so it needs no release.
-12. **The first new feature** is made by [the first page](CLAUDE.md#how-a-change-is-made), under what [the way back](areas/storage.md#while-the-way-back-is-open)
+12. **The first new feature** is made by [the first page](../../../CLAUDE.md#how-a-change-is-made), under what [the way back](../../areas/storage.md#while-the-way-back-is-open)
     still forbids: no new field in settings, webs, Prep or decks until every device of kai's names 2.0.0 or later under Device sync, and
     in others' hands not before the way back is closed. Which one is kai's choice, from the list of [improvements](../../IMPROVEMENTS.md).
 

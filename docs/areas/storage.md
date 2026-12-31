@@ -42,7 +42,7 @@ choose, each device writing only its own list.
    `pages/duel/bar.rs`. It is read by `app.settings().deck_ages` and changed by
    `app.update_settings(|s| s.deck_ages = on)`, which saves it.
 6. `cargo test -p neue-core --test sync --test ai_tools`, then the
-   [kept answers](../CLAUDE.md#the-kept-answers): `stored-docs` (some nine hundred, each a sum), `stored-schema`, `sync-items`, and for one
+   [kept answers](../../CLAUDE.md#the-kept-answers): `stored-docs` (some nine hundred, each a sum), `stored-schema`, `sync-items`, and for one
    that Ai is told of, `ai-settings`; `settings-catalogue` once it has its row. `--test tools` of `neue-pages` moves by `get_settings`, which says them all.
 
 ## Add a file
@@ -90,7 +90,7 @@ and a new one are the same. No earlier build opens the file again, so it is rare
 
 ## What breaks when done wrong
 
-Beside what [the first page](../CLAUDE.md#stored-data-outlives-every-version) says of a field renamed, a file that does not read and a bare list:
+Beside what [the first page](../../CLAUDE.md#stored-data-outlives-every-version) says of a field renamed, a file that does not read and a bare list:
 
 - **A field an older device drops.** It reads and saves the whole document. What must survive that goes in a file of its own.
 - **A new key inside a deck's `siding`.** An older app writes the whole of `siding` anew at any edit of a plan, and the key is gone on every
