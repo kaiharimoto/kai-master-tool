@@ -296,7 +296,9 @@ pub fn replace_classic_ui(connection: &Connection, text: &str) -> Result<(), Sav
             let unknown: Vec<_> =
                 stored.entries().filter(|(key, _)| known.get(key).is_none() && next.get(key).is_none()).collect();
             if !unknown.is_empty() {
-                unknown.into_iter().for_each(|(key, value)| next.put(key, value.clone()));
+                for (key, value) in unknown {
+                    next.put(key, value.clone());
+                }
                 text = json::write(&Element::Object(next))
                     .map_err(|e| SaveError::Encoding(Failure::new(e.to_string())))?;
             }
