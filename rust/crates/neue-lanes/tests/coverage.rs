@@ -3813,6 +3813,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "questions",
         "sync_engine::joined joins two trays with it, which neue-core's questions asks",
     ),
+    ("ai/playbook/playbook.rs", "on_lines", "playbook_search gives every entry out by it; neue-core's playbook_told"),
     ("siding/deck_siding.rs", "beside", "Webs::in_use asks it, which neue-pages' siding_second asks"),
     ("siding/side_coverage.rs", "second_words", "words says it, which neue-pages' siding_second asks"),
     (
