@@ -80,6 +80,22 @@ A frame the system itself asks for, nothing having changed, paints nothing and h
 - **Planted mistakes**: a number that says nothing of a face's light, a box a pixel short, an age taken for one less, the paper left out. Each has to be noticed.
 - Time and memory before and after by `weak_machine.rs`, the same table as in [my note](rust-work-r76b.md).
 
+## What it is worth
+
+The middle move of a pointer at 3840 by 2160, two cores and no graphics card (`weak_machine.rs`, `WHOLE=1` for before), in milliseconds. **The numbers here and in my note
+before 31 December, 07:30 were wrong for the builder** (16 to 19 and 0.6): that table never let the clock turn, so no card near the hand leaned, and in the app they do.
+
+| Where the hand is | Whole | In part |
+|---|---|---|
+| The builder's deck, whose cards lean (`frame/dialog`) | 46 | 44, most of them still painted whole |
+| Ai's panel beside the builder (`ai/tables`) | 38 | 38 |
+| A duel's field (`duel/field`) | 7.8 | 9.0 |
+| Siding (`siding/siding`) | 17.3 | 0.9 |
+| The reader (`reader/at-text`) | 15.3 | 2.6 |
+| A card opened large (`building/view`), in Material | 23, 37 | 0.7, 0.7 |
+
+So a page that lies still gains nearly all of it, and a deck under a hand nothing: ten to twenty cards lean there, each drawn and foiled anew, and that is the cost.
+
 ## Point 6 in full: a page laid out again
 
 A row under the pointer, a letter typed, a switch: the page is laid out anew and nearly all of it is what it was. Measured at 3840 by 2160, such a move
@@ -90,8 +106,8 @@ costs 10 to 20 ms, of which laying out is 3 to 6.
 2. **The two trees are walked together from the top.** Two boxes are the same when everything of them but their children is: their place, ground, clip, layers'
    answers, words (the same `Rc` from `set.rs`, drawn from the same point), caret, what is chosen, and their painter. Where they are not, what each draws itself is
    changed, where it was and where it is. Where they have not as many children, or a layer or a fade answers otherwise, all of both is.
-3. **A painter is another each time a page is laid out**, so it says what it was made from (`Painter::made_from(value)`), compared as an answer is. One
-   that does not is changed in its box. Only a card's picture, its foil and the marks on it need to: they are what a page has a hundred of.
+3. **A painter is another each time a page is laid out**, so it is made from one value (`Painter::made(value, draws)`), compared as an answer is and handed to `draws`, which is a
+   function and no closure: it has nothing else to draw from, so nothing can be left out of what is compared. One that is not made so is changed in its box. Only a card's picture, its foil and the marks on it need to: they are what a page has a hundred of.
 4. **The cards under the pointer** are told by painting them (`Lights::painted`), and a page laid out anew forgets where they were. So
    the page says where every card stands as it is asked how it stands, and painting tells it nothing more. The order is that of painting, the child that is over the others last.
 5. **What is not the tree's** is as it was: the words by the pointer, the buffers' ages, a quarter of the window, one whole frame at rest.

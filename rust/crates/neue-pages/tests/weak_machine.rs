@@ -276,11 +276,24 @@ struct Tried {
 }
 
 impl Tried {
-    /// How long `input` took, and whether anything was drawn for it.
+    /// How long a frame took in which `input` came, the clock's turn after it as a window has it (the cards near a hand lean by that, and
+    /// a light goes on), and whether anything was drawn for it.
     fn does(&mut self, input: Input<'_>) -> Option<f64> {
-        let size = self.framed.size;
         self.time += 17;
+        self.framed.app.ambient.input(self.time);
         let begun = Instant::now();
+        let heard = self.hears(input);
+        let turned = self.hears(Input::Tick);
+        let shone = self.framed.app.faces.lights().take_repaint();
+        (heard || turned || shone).then(|| {
+            self.paints();
+            ms(begun.elapsed())
+        })
+    }
+
+    /// `input` heard and the page laid out for it: whether it is to be drawn.
+    fn hears(&mut self, input: Input<'_>) -> bool {
+        let size = self.framed.size;
         let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
         let outcome = self.framed.shell.input(&mut self.framed.app, &drawn, input, self.time);
         for _ in 0..SETTLES {
@@ -295,11 +308,7 @@ impl Tried {
                 break;
             }
         }
-        let shone = self.framed.app.faces.lights().take_repaint();
-        (outcome.redraw || outcome.repaint || shone).then(|| {
-            self.paints();
-            ms(begun.elapsed())
-        })
+        outcome.redraw || outcome.repaint
     }
 
     fn paints(&mut self) {

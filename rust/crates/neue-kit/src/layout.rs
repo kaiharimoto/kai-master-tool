@@ -154,7 +154,7 @@ pub fn kotlin_round(value: f32) -> i32 {
 pub struct Painter {
     draws: Rc<DrawsFrom>,
     pub(crate) says: Says,
-    /// What it was made from, where that was said ([`Painter::made_from`]).
+    /// What it was made from and what draws it, where that is known ([`Painter::made`]).
     made: Option<Rc<dyn Said>>,
     /// Told where it stands ([`Painter::stands`]).
     pub(crate) stands: Option<Rc<Hears>>,
@@ -222,6 +222,31 @@ impl Painter {
         }
     }
 
+    /// One that draws from `value` alone, which it is handed: the painter of a page laid out again that was made from the same is the
+    /// same painter. `draws` is a function and no closure, so it has nothing else to draw from that could be left out.
+    pub fn made<T: PartialEq + 'static>(value: T, draws: fn(&Canvas, Rect, &T)) -> Self {
+        let value = Rc::new(value);
+        let own = Rc::clone(&value);
+        Painter {
+            made: Some(Rc::new(Made { value, by: [draws as *const (); 2] })),
+            ..Self::still(Rc::new(move |canvas: &Canvas, bounds: Rect| draws(canvas, bounds, &own)))
+        }
+    }
+
+    /// The same of one that draws from what `says` answers too ([`Painter::tells`]).
+    pub fn made_telling<T: PartialEq + 'static, S: PartialEq + 'static>(
+        value: T,
+        says: fn(&T) -> S,
+        draws: fn(&Canvas, Rect, &T, &S),
+    ) -> Self {
+        let value = Rc::new(value);
+        let (asked, own) = (Rc::clone(&value), Rc::clone(&value));
+        Painter {
+            made: Some(Rc::new(Made { value, by: [says as *const (), draws as *const ()] })),
+            ..Self::tells(move || says(&asked), move |canvas, bounds, said| draws(canvas, bounds, &own, said))
+        }
+    }
+
     /// One that draws from something that may be another with nothing laid out: what `says` answers, which `draws` is given.
     pub fn tells<T: PartialEq + 'static>(
         says: impl Fn() -> T + 'static,
@@ -245,14 +270,6 @@ impl Painter {
         if let Says::This(_, within) = &mut self.says {
             *within = true;
         }
-        self
-    }
-
-    /// The same, which was made from `value` and draws nothing else that it was made with: the painter of a page laid out again that
-    /// was made from the same is the same painter.
-    #[must_use]
-    pub fn made_from<T: PartialEq + 'static>(mut self, value: T) -> Self {
-        self.made = Some(Rc::new(value));
         self
     }
 
@@ -282,6 +299,36 @@ impl Painter {
 
 fn made_alike(one: Option<&Rc<dyn Said>>, other: Option<&Rc<dyn Said>>) -> bool {
     one.zip(other).is_some_and(|(one, other)| one.is_as(&**other))
+}
+
+/// What a painter was made from, and where the functions it is drawn by lie: the same value may be drawn in two ways. A function that
+/// was compiled twice is another, and is only painted again; two that were made one do the same.
+struct Made<T> {
+    value: Rc<T>,
+    by: [*const (); 2],
+}
+
+impl<T: PartialEq> PartialEq for Made<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.by == other.by && self.value == other.value
+    }
+}
+
+/// Something shared, the same as another only where it is the very same: for what a painter is made from and reads as it draws.
+pub struct Same<T: ?Sized>(pub Rc<T>);
+
+impl<T: ?Sized> std::ops::Deref for Same<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: ?Sized> PartialEq for Same<T> {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 impl PartialEq for Painter {
@@ -331,11 +378,21 @@ impl Through {
         Through { retells: Rc::new(retells), says: Some(Rc::new(move || Rc::new(asks()))), made: None }
     }
 
-    /// The same, made from `value` alone ([`Painter::made_from`]).
-    #[must_use]
-    pub fn made_from<T: PartialEq + 'static>(mut self, value: T) -> Self {
-        self.made = Some(Rc::new(value));
-        self
+    /// The same, made from `value` alone ([`Painter::made_telling`]).
+    pub fn made_telling<T: PartialEq + 'static, S: PartialEq + 'static>(
+        value: T,
+        says: fn(&T) -> S,
+        retells: fn(&Canvas, Rect, &Picture, (&T, &S)),
+    ) -> Self {
+        let value = Rc::new(value);
+        let (asked, own) = (Rc::clone(&value), Rc::clone(&value));
+        Through {
+            made: Some(Rc::new(Made { value, by: [says as *const (), retells as *const ()] })),
+            ..Self::tells(
+                move || says(&asked),
+                move |canvas, bounds, picture, said| retells(canvas, bounds, picture, (&own, said)),
+            )
+        }
     }
 
     /// Whether it draws as `other` does, but for what each of them says.
