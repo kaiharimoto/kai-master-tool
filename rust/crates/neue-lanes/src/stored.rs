@@ -125,12 +125,9 @@ fn kotlins_private(rel: &str) -> bool {
 
 /// Why the Rust app keeps a name of Ai's folder at home that Kotlin's lets travel (B1452), told here without asking the port: the folder is spelt
 /// as the app spells none, or it is a file by the name of one of the app's own folders, or one of a device's own files spelt otherwise.
-/// Or it is one of the two things Kotlin has no word for: what a chapter was before Ai wrote over it, whose list on another device would bring back
-/// what a review took back here, and whether *What is weak* is on.
 /// **No other reason counts**: one of the app's own folders kept at home by a mistake is a difference from Kotlin and nothing else.
 fn at_home_here(rel: &str) -> bool {
-    const FOLDERS: [&str; 10] =
-        ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses", "better", "chapters"];
+    const FOLDERS: [&str; 8] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses"];
     let letters = |name: &str| -> String {
         let name = kotlin::lowercase(&kotlin::uppercase(name));
         name.chars().filter(char::is_ascii).collect::<String>().trim_end_matches(' ').to_string()
@@ -141,8 +138,6 @@ fn at_home_here(rel: &str) -> bool {
             folder.ends_with(' ') && FOLDERS.contains(&letters(folder).as_str())
                 || !folder.chars().all(ours)
                 || letters(folder) == "sessions" && letters(file).starts_with("seat-")
-                || folder == "chapters"
-                || folder == "better" && letters(file.split('/').next().unwrap_or(file)) == "device.json"
         }
         None => FOLDERS.contains(&letters(rel).as_str()) || letters(rel).starts_with("credentials."),
     }

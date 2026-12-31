@@ -128,7 +128,7 @@ fn a_phones_more_is_taller_than_the_phone_and_a_finger_brings_its_last_row_up() 
         let foot = height as f32;
         let last = |h: &Hands| h.page.press_at("menu:more:updates").expect("its last row");
         assert!(last(&h)[3] <= foot, "{form:?}: nothing of a menu stands past the window: {:?}", last(&h));
-        for _ in 0..6 {
+        for _ in 0..4 {
             let x = more.0 - 200.0;
             h.drag((x, foot * 0.8), (x, foot * 0.2), 12);
         }

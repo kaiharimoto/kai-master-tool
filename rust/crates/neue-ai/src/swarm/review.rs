@@ -1,14 +1,11 @@
 //! The person's review of what the advisor decided: a decision reversed, agreed with or withdrawn, at the desk or by a phone's
 //! signature over what it showed; their marks, the order its units start on, and a class of drafts paused or resumed.
 
-use neue_core::ai::operator_words;
 use neue_core::ai::remote::remote_messages::STEER_MARKS;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
-use neue_core::ai::swarm::keep::chapter;
 use neue_core::ai::swarm::keep::draft::{Draft, HELD, KEPT, REFUSED, UNDONE};
 use neue_core::ai::swarm::keep::keep_apply;
-use neue_core::ai::swarm::keep::keep_gates;
-use neue_core::ai::swarm::keep::keep_journal::{self, DESK, JournalEntry, JournalOutcome, OPERATOR, Reversal};
+use neue_core::ai::swarm::keep::keep_journal::{self, DESK, JournalEntry, JournalOutcome, Reversal};
 use neue_core::ai::swarm::keep::keeper_calibration;
 use neue_core::ai::swarm::steer::{self, WRONG};
 use neue_core::ai::swarm::swarm_feed;
@@ -16,7 +13,6 @@ use neue_core::kotlin;
 use neue_net::live::Stop;
 
 use super::Swarms;
-use super::judge::claims;
 use super::study::waits;
 use crate::crews::hosted::Stopped;
 use crate::crews::take;
@@ -171,11 +167,7 @@ impl Swarms {
 
     /// `undoKeep(…)`: a Keep's entries out again, if the store allows, and what was built on it said.
     fn undo_keep(&self, of: &Of<'_>) -> Result<String, String> {
-        let taken = if Self::is_chapter(&of.draft) {
-            Some(self.undo_chapter(&of.draft))
-        } else {
-            self.taken_out(&of.draft.deck, |now| keep_apply::undo(now, &of.standing.undo))
-        };
+        let taken = self.taken_out(&of.draft.deck, |now| keep_apply::undo(now, &of.standing.undo));
         let Some(taken) = taken else { return Ok("The playbook cannot be read.".to_string()) };
         if let Err(err) = taken {
             // The held line keeps the undo it could not apply: a later Keep sees that its entries are still there.
@@ -207,9 +199,6 @@ impl Swarms {
         if self.0.home.deck_is_gone(&of.draft.deck) {
             return Ok("Not kept: its deck is not in the library any more. The draft stays as it is.".to_string());
         }
-        if chapter::is(&of.draft) {
-            return self.chapter_by_hand(&of.draft, &of.reversal(JournalOutcome::Kept, self.now()));
-        }
         let Some(stored) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
         let last = keep_journal::last_undo(&of.all, &of.draft.id);
@@ -226,11 +215,7 @@ impl Swarms {
         let Some(gates) = self.gates(&of.draft, &stored, &cards) else {
             return Ok("Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string());
         };
-        // A rule made of a mistake is the person's own word, and their Keep is a newer one: it stops the rule. It is theirs alone to
-        // give, and lifts no other gate.
-        if !gates.is_empty() && gates.iter().all(|r| r.gate == keep_gates::G14) && of.by.device != OPERATOR {
-            self.0.home.rules_outvoted(&of.draft.deck, &claims(&of.draft));
-        } else if let Some(first) = gates.first() {
+        if let Some(first) = gates.first() {
             return Ok(format!("Not kept: {first} still refuses it, and your word does not lift a gate."));
         }
         // Their decision, carried as theirs through any wait: it lands as their reversal, never as one the advisor makes.
@@ -325,8 +310,7 @@ impl Swarms {
             Ok(e) => e,
             Err(why) => return format!("Not marked: it could not be written down. {why}"),
         };
-        // Claude's words at the desk are Claude's, and never kept as the person's.
-        if mark == WRONG && !kotlin::is_blank(words) && !operator_words::is_led(words) {
+        if mark == WRONG && !kotlin::is_blank(words) {
             let draft = steer::correction(words, target, e.n, &self.0.home.local(e.at).day);
             let said = self.0.home.correct(deck, &draft);
             // Said as kept only when the playbook holds them, never from the call alone.

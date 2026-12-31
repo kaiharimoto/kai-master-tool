@@ -180,25 +180,20 @@ fn members(word: &Word, over: Over, absent: &mut Vec<String>) -> Result<Vec<Card
 }
 
 /// What is between the brackets of `word (…)`, a pattern Kotlin reads with `^word\s*\((.*)\)$`, case ignored.
-pub(super) fn inside<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+fn inside<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     let head = text.get(..word.len()).filter(|h| h.eq_ignore_ascii_case(word))?;
     let rest = text[head.len()..].trim_start_matches([' ', '\t', '\n', '\u{b}', '\u{c}', '\r']).strip_prefix('(')?;
     let rest = rest.strip_suffix('\u{85}').unwrap_or(rest).strip_suffix(')')?;
     (!rest.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'])).then_some(rest)
 }
 
-pub(super) fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
+fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
     let Over { main, groups, name, .. } = over;
     let t = kotlin::trim(text);
     if let Some(list) = inside(t, "any") {
         let mut all = Vec::new();
-        let is = |w: &str| {
-            groups.groups.iter().any(|g| kotlin::equals_ignore_case(&g.name, w))
-                || main.iter().any(|c| name(*c).is_some_and(|n| kotlin::equals_ignore_case(&n, w)))
-                || over.known.is_some_and(|known| known(w))
-        };
-        for one in goals::listed(list, &is) {
-            all.extend(named(&one, over, absent)?);
+        for one in kotlin::split(list, ',').map(|w| kotlin::trim(w).trim_matches('"')).filter(|w| !w.is_empty()) {
+            all.extend(named(one, over, absent)?);
         }
         return Ok(all);
     }
@@ -215,9 +210,6 @@ pub(super) fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<
     if let Some(g) = groups.groups.iter().find(|g| kotlin::equals_ignore_case(&g.name, t)) {
         return Ok(picked(main, |c| groups.group_of(c) == Some(&g.id)));
     }
-    // A passcode is its card, whichever printing the deck has of it.
-    let code = kotlin::to_int(t).ok().filter(|_| t.bytes().all(|b| b.is_ascii_digit())).and_then(|n| name(CardId(n)));
-    let t = code.as_deref().unwrap_or(t);
     let cards = picked(main, |c| name(c).is_some_and(|n| kotlin::equals_ignore_case(&n, t)));
     if !cards.is_empty() {
         return Ok(cards);

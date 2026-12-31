@@ -52,11 +52,6 @@ impl File {
         self.doc.as_ref().map_or(0, |doc| doc.entries.len())
     }
 
-    /// The place of `entry` among its entries.
-    pub fn place(&self, entry: &str) -> Option<usize> {
-        self.doc.as_ref()?.entries.iter().position(|of| of == entry)
-    }
-
     pub fn paged(&self) -> bool {
         self.text.encode_utf16().count() > WHOLE && self.entries() > PAGE
     }

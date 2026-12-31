@@ -35,7 +35,7 @@ use neue_store::guide_art;
 use skia_safe::Image;
 
 use super::contents::{Decks, Search, Title, rail_opacity};
-use super::drawing::{Called, Look, Pictures, TAG, card_places};
+use super::drawing::{Look, Pictures, TAG, card_places};
 use super::editors::{HomeEditor, TaglineEditor, TextEditor};
 use super::fitted::{FittedDeck, Grid};
 use super::item::{self, Page, board_drawing};
@@ -750,9 +750,7 @@ impl Reader {
             let cards = |name: &str| self.card(app, name);
             let opens = |tag: &str| self.topic(app, tag).map(|topic| topic.name);
             let (names, corner) = (self.names.as_ref(), |card: &Card| app.builder.plainly(card));
-            let called = |row: &str, tag: &str| self.called(app, list, row, tag);
-            let heard = app.listened.then_some(&called as &Called<'_>);
-            let look = Look { kit, faces: &app.faces, cards: &cards, corner: &corner, names, opens: &opens, heard };
+            let look = Look { kit, faces: &app.faces, cards: &cards, corner: &corner, names, opens: &opens };
             with(&Page { kit, app, reader: self, list, flows, look, bare, sheet })
         })
     }
@@ -760,7 +758,7 @@ impl Reader {
     fn flowing<R>(&self, app: &App, shape: &Shape, with: impl FnOnce(&Flows<'_>) -> R) -> Option<R> {
         let rules = app.builder.rules();
         let card = |name: &str| self.card(app, name);
-        Some(flowing(self.source.as_ref()?, &self.faces, &self.notes, shape, &card, &|c| rules.copy_limit(c), with))
+        Some(flowing(self.source.as_ref()?, &self.faces, shape, &card, &|c| rules.copy_limit(c), with))
     }
 
     /// The list for a window `width` pixels wide, laid out when it is not yet, the place in it kept.

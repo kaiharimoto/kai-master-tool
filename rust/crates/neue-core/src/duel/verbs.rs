@@ -767,7 +767,7 @@ pub struct With<'a> {
     /// `effect`: for a Shortcut, which one.
     pub effect: Option<&'a str>,
     /// `over`: a Field Spell goes over the seat's own, which goes to its owner's GY, as the rules have it (B1192). Asked for by
-    /// a person's own hand, by Ai's typed moves, by the app's search and at a match.
+    /// a person's own hand and by Ai's typed moves; the app's players and a match are refused as ever.
     pub over: bool,
 }
 

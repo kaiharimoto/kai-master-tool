@@ -1,6 +1,8 @@
 //! The duel's marks (`DuelTable.kt`'s frames, arrows and rings, `CardMarks.kt`): what is drawn on the play surface and on its
 //! cards, never on chrome, so this one file is named for them in the look's law.
 
+use std::rc::Rc;
+
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::text::position_glyphs;
 use neue_core::layout::slot::Slot;
@@ -43,39 +45,39 @@ fn stroke(colour: Color, width: f32) -> Paint {
 
 /// Outlines a dp wide at exact places, in pixels from the box's own corner: every zone and pile of the table.
 pub(super) fn outlines(kit: &Kit, boxes: Vec<[f32; 4]>) -> Painter {
-    Painter::made((kit.colors.quiet, kit.density, boxes), |canvas, at, (quiet, density, boxes)| {
-        let line = stroke(*quiet, *density);
-        for [x, y, w, h] in boxes {
+    let line = stroke(kit.colors.quiet, kit.density);
+    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+        for [x, y, w, h] in &boxes {
             canvas.draw_rect(skia_safe::Rect::from_xywh(at.x as f32 + x, at.y as f32 + y, *w, *h), &line);
         }
-    })
+    }))
 }
 
 /// `Modifier.border(width, colour)`: a stroke its own width wide inside the box's edge.
 pub(super) fn border(kit: &Kit, width: f32, colour: Color) -> Modifier {
     let line = (width * kit.density).ceil();
-    Modifier::Draw(Painter::made((colour, line), |canvas, at, &(colour, line)| {
+    let paint = stroke(colour, line);
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         let (r, half) = (skia_rect(at), line / 2.0);
-        let inside = skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half);
-        canvas.draw_rect(inside, &stroke(colour, line));
-    }))
+        canvas.draw_rect(skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half), &paint);
+    })))
 }
 
 /// A block of one colour behind what stands on a card.
 pub(super) fn block(colour: Color) -> Modifier {
-    Modifier::Draw(Painter::made(colour, |canvas, at, colour| {
+    Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         let mut paint = Paint::default();
-        paint.set_color(*colour);
+        paint.set_color(colour);
         canvas.draw_rect(skia_rect(at), &paint);
-    }))
+    })))
 }
 
 /// The table's arrows: ink over a paper edge, so they read on any art, each with its head at what it points at.
 pub(super) fn arrows(kit: &Kit, shafts: Vec<Shaft>) -> Painter {
-    let made = ((kit.colors.ink, kit.colors.paper, kit.density), shafts);
-    Painter::made(made, |canvas, at, &((ink, paper, density), ref shafts)| {
+    let (ink, paper, density) = (kit.colors.ink, kit.colors.paper, kit.density);
+    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         let on = |p: (f32, f32)| (at.x as f32 + p.0, at.y as f32 + p.1);
-        for s in shafts {
+        for s in &shafts {
             let (from, to) = (on(s.from), on(s.to));
             canvas.draw_line(from, to, &stroke(paper, s.under * density));
             canvas.draw_line(from, to, &stroke(ink, s.line * density));
@@ -91,7 +93,7 @@ pub(super) fn arrows(kit: &Kit, shafts: Vec<Shaft>) -> Painter {
             fill.set_color(ink);
             canvas.draw_path(&path.detach(), &fill);
         }
-    })
+    }))
 }
 
 /// How a dashed line on the table is broken, dp on and off.
@@ -130,19 +132,19 @@ fn veiled(canvas: &Canvas, kit: (Color, f32), at: Rect, holes: &[Slot]) {
 /// `SpotlightDim`: the table dimmed but for the cards `lit`, each with the selected card's line, and the places they go,
 /// each with a dashed one.
 pub(super) fn spot_dim(kit: &Kit, lit: Vec<Slot>, dest: Vec<Slot>) -> Painter {
-    let made = ((kit.colors.ink, kit.colors.veil, kit.density), lit, dest);
-    Painter::made(made, |canvas, at, &((ink, veil, density), ref lit, ref dest)| {
-        let holes: Vec<Slot> = lit.iter().chain(dest).copied().collect();
+    let (ink, veil, density) = (kit.colors.ink, kit.colors.veil, kit.density);
+    let holes: Vec<Slot> = lit.iter().chain(&dest).copied().collect();
+    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         veiled(canvas, (veil, density), at, &holes);
         let line = stroke(ink, 2.0 * density);
-        for slot in lit {
+        for slot in &lit {
             canvas.draw_rect(grown(density, at, slot, 5.0), &line);
         }
         let line = dashed(line, DASHES, density);
-        for slot in dest {
+        for slot in &dest {
             canvas.draw_rect(grown(density, at, slot, 3.0), &line);
         }
-    })
+    }))
 }
 
 /// How the edge of a zone that is closed to a question is broken.
@@ -177,10 +179,11 @@ impl Lit {
 /// holding some framed, a zone open to it on paper with a dashed edge (the keys' one solid), a closed one dotted; the card
 /// using the effect ringed, with a line to each target picked; and the zones of the cards placed so far dashed.
 pub(super) fn shortcut_marks(kit: &Kit, lit: Lit) -> Painter {
-    let c = &kit.colors;
-    let made = ((c.ink, c.paper, c.quiet, c.veil), kit.density, lit);
-    Painter::made(made, |canvas, at, &((ink, paper, quiet, veil), density, ref lit)| {
-        veiled(canvas, (veil, density), at, &lit.all());
+    let (c, density) = (&kit.colors, kit.density);
+    let (ink, paper, quiet, veil) = (c.ink, c.paper, c.quiet, c.veil);
+    let holes = lit.all();
+    Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
+        veiled(canvas, (veil, density), at, &holes);
         let ring = |slot: &Slot, by: f32, line: &Paint| {
             canvas.draw_rect(grown(density, at, slot, by), line);
         };
@@ -208,13 +211,13 @@ pub(super) fn shortcut_marks(kit: &Kit, lit: Lit) -> Painter {
         }
         let thin = dashed(stroke(ink, 1.5 * density), DASHES, density);
         lit.placed.iter().for_each(|slot| ring(slot, 1.0, &thin));
-    })
+    }))
 }
 
 /// `PositionGlyph`: a battle position as a line drawing, `size` dp, on the pixel grid.
 pub(super) fn position_glyph(kit: &Kit, position: CardPosition, size: f32, colour: Color) -> Node {
     let px = kit.px(size);
-    let draw = Painter::made((position, px, colour), |canvas, at, &(position, px, colour)| {
+    let draw = Painter(Rc::new(move |canvas: &Canvas, at: Rect| {
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
         paint.set_color(colour);
@@ -222,7 +225,7 @@ pub(super) fn position_glyph(kit: &Kit, position: CardPosition, size: f32, colou
             let (x, y) = (at.x as f32, at.y as f32);
             canvas.draw_rect(skia_safe::Rect::new(x + m.l, y + m.t, x + m.r, y + m.b), &paint);
         }
-    });
+    }));
     Node::space().with(Modifier::Width(px)).with(Modifier::Height(px)).with(Modifier::Draw(draw))
 }
 

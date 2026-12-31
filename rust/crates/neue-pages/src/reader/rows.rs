@@ -17,8 +17,6 @@ use neue_core::kotlin;
 pub const SOURCES: &str = "sources";
 /// The row of the person's notes on parts a rewrite took out.
 pub const ORPHANS: &str = "orphans";
-/// The glossary's first row.
-pub const GLOSSARY_ROW: &str = GLOSSARY;
 /// The chapter the glossary's rows say they are in, and the sources'.
 pub const IN_GLOSSARY: i32 = i32::MAX - 1;
 /// The sources' own.

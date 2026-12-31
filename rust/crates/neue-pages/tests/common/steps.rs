@@ -103,10 +103,10 @@ impl Asked {
 
 /// A phone's index along the bottom.
 const TABS: [&str; 13] =
-    ["01", "Builder", "02", "Decks", "03", "Siding", "04", "Format", "05", "Prep", "07", "Duel", "Settings"];
+    ["01", "Builder", "02", "Decks", "03", "Siding", "04", "Format", "05", "Prep", "09", "Shootout", "Settings"];
 
 /// The same beside the page of a phone lying down.
-const STRIP: [&str; 8] = ["Builder", "Decks", "Siding", "Format", "Prep", "Duel", "Settings", "Search"];
+const STRIP: [&str; 8] = ["01", "02", "03", "04", "05", "09", "Settings", "Search"];
 
 /// The ways of bringing a deck in that only a device has.
 const SCANS: [&str; 2] = ["Scan a QR code", "A picture of a QR code"];
@@ -356,9 +356,7 @@ impl Steps {
         let Some(note) = app.notes.said().cloned() else { return Value::Null };
         app.notes = Notes::default();
         let said = json!([note.words(), note.acts()]);
-        // The scripts count the Undos Kotlin's page had: a round's, and one taken out's, are the Rust app's own.
-        let ours = note.words().starts_with("Round ") || note.words().ends_with(" is taken out");
-        if note.acts() && !ours {
+        if note.acts() {
             self.notes.push(note);
         }
         said
@@ -641,11 +639,6 @@ pub trait Plays {
     fn played(&mut self, step: &Value, _answer: &Value) -> Value {
         self.play(step)
     }
-    /// `step` as the page stands now, asked where answers are written: a control that says what it was pressed for (`_answer`) may stand at
-    /// another place since.
-    fn stands(&mut self, step: &Value, _answer: &Value) -> Value {
-        step.clone()
-    }
     /// What the step said, as [`Steps::said`] has it.
     fn said(&mut self) -> Value {
         self.steps().said()
@@ -667,10 +660,9 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
                 own.begins(line, played.left());
                 continue;
             }
-            let step = played.stands(&line[0], &line[1]);
-            let (answer, said) = (played.played(&step, &line[1]), played.said());
+            let (answer, said) = (played.played(&line[0], &line[1]), played.said());
             played.steps().window.hands.lay_out();
-            own.step(n, line, (step, answer), said, played.left());
+            own.step(n, line, answer, said, played.left());
         }
         own.ends();
         return None;

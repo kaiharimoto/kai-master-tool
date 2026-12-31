@@ -35,18 +35,6 @@ pub struct Identity {
     pub covers: Vec<i32>,
 }
 
-/// Whose step it was. It is kept with the history, which lasts as long as the deck stands on the builder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Hand {
-    /// The person's, and whatever the app does at their press.
-    #[default]
-    Person,
-    /// Ai's, by one of its tools.
-    Ai,
-    /// Claude's at the desk, by one of Ai's tools.
-    Claude,
-}
-
 /// One step of the history (`HistoryEntry`): the deck as it was, and who it was and its groups only when the step
 /// changed them.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,8 +45,6 @@ pub struct Entry {
     pub identity: Option<Identity>,
     /// Its groups, for a step that touched them.
     pub groups: Option<StoredGroups>,
-    /// Whose step it was.
-    pub by: Hand,
 }
 
 impl Entry {
@@ -74,7 +60,6 @@ impl Entry {
                 covers: Vec::new(),
             }),
             groups: Some(deck_groups_codec::read(extended.as_ref())),
-            by: Hand::Person,
         }
     }
 }
@@ -147,7 +132,7 @@ impl BuilderState {
     /// `pushUndo`: the deck as it was before an edit, with who it was and its groups when the edit changes them. A new
     /// edit forgets what was undone.
     fn push_undo(&mut self, previous: Deck, identity: Option<Identity>, groups: Option<StoredGroups>) {
-        self.history.undo.push(Entry { deck: previous, identity, groups, by: self.hand });
+        self.history.undo.push(Entry { deck: previous, identity, groups });
         if self.history.undo.len() > UNDO_DEPTH {
             self.history.undo.remove(0);
         }
@@ -200,7 +185,7 @@ impl BuilderState {
         self.extended = extended;
         self.owes = Vec::new();
         self.apply_groups(groups);
-        self.say_undo(crate::imports::imported(self.deck.total_cards(), ""));
+        self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
     }
 
     /// The deck there is the one called `id` from now on.
@@ -248,7 +233,7 @@ impl BuilderState {
                 .filter_map(|entry| {
                     let Some(who) = &entry.identity else { return (!its).then_some(entry) };
                     its = who.id.as_ref() == Some(&stored.entry.id);
-                    Some(if its { Entry { by: entry.by, ..Entry::of(stored) } } else { entry })
+                    Some(if its { Entry::of(stored) } else { entry })
                 })
                 .collect();
             kept.reverse();
@@ -291,12 +276,8 @@ impl BuilderState {
         if self.deck_id.as_ref() != Some(&stored.entry.id) || !self.unkept() {
             return false;
         }
-        let was = Entry {
-            deck: self.deck.clone(),
-            identity: Some(self.identity()),
-            groups: Some(self.stored_groups()),
-            by: Hand::Person,
-        };
+        let was =
+            Entry { deck: self.deck.clone(), identity: Some(self.identity()), groups: Some(self.stored_groups()) };
         self.load(stored);
         self.history.undo.push(was);
         true
@@ -414,19 +395,6 @@ impl BuilderState {
         insert_before: i32,
     ) -> bool {
         self.apply(deck_editor::move_at(&self.deck, card, from, from_index, to, insert_before))
-    }
-
-    /// The step from `before` to the deck as it is, in words, and how many cards it holds now.
-    pub(crate) fn changed_from(&self, before: &Deck, groups: bool) -> String {
-        let name = |id: CardId| self.cards.by_id(id).map(|card| card.name.clone());
-        let step = deck_history::describe(before, &self.deck, groups, false, false, name);
-        // Its signs are read as signs, or not at all.
-        let step = match (step.strip_prefix("+ "), step.strip_prefix("\u{2212} ")) {
-            (Some(gained), _) => format!("Added {gained}"),
-            (_, Some(lost)) => format!("Removed {lost}"),
-            _ => step,
-        };
-        format!("{step}. {} cards", self.deck.total_cards())
     }
 
     /// `removeAt`: the copy at `index` of `section` out of the deck, said in a note.
@@ -579,7 +547,6 @@ impl BuilderState {
             deck: self.deck.clone(),
             identity: entry.identity.as_ref().map(|_| self.identity()),
             groups: entry.groups.as_ref().map(|_| self.stored_groups()),
-            by: entry.by,
         };
         self.history.redo.push(back);
         self.restore(entry);
@@ -592,7 +559,6 @@ impl BuilderState {
             deck: self.deck.clone(),
             identity: entry.identity.as_ref().map(|_| self.identity()),
             groups: entry.groups.as_ref().map(|_| self.stored_groups()),
-            by: entry.by,
         };
         self.history.undo.push(back);
         self.restore(entry);

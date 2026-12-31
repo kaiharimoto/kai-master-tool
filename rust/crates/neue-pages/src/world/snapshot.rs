@@ -16,7 +16,6 @@ use neue_core::duel::effects::goldfish::goldfish::{DESK_HANDS, PHONE_HANDS};
 use neue_core::duel::effects::goldfish::goldfish_result::{self, GoldfishDoc};
 use neue_core::duel::fork::{DuelFork, Source};
 use neue_core::duel::log::{DuelCodec, DuelGame};
-use neue_core::duel::net::net_match;
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::DeckEntry;
 use neue_core::prep::test_stats;
@@ -130,8 +129,7 @@ pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept:
     let own = stored.iter().find(|d| Some(&d.entry.id) == mine.as_ref()).map(|d| d.entry.name.as_str());
     // A real round is a match's result, and never a first game of practice.
     let logged = prep.map(|p| p.doc().games.iter().filter(|g| g.round.is_none()).cloned().collect::<Vec<_>>());
-    let games =
-        test_stats::mirrored(&net_match::as_told(logged.unwrap_or_default()), mine.as_deref(), &Vec::from_iter(own));
+    let games = test_stats::mirrored(&logged.unwrap_or_default(), mine.as_deref(), &Vec::from_iter(own));
     let open = (!b.deck.is_empty()).then(|| DeckEntry {
         id: open_id,
         name: b.name.clone(),

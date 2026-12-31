@@ -48,7 +48,6 @@ use neue_core::ai::wire::unreachable::{self, Fault};
 use neue_core::data::pool_sync::PoolVersion;
 use neue_core::model::card::Card;
 use neue_core::remote::card_dto;
-use neue_core::sync::web_dav_store::wait_ms;
 use neue_core::update::download;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
@@ -165,27 +164,7 @@ pub fn get(url: &str) -> Result<Vec<u8>, NetError> {
 
 /// The bytes at `url`, if it is allowed, with how many have arrived told after each piece read.
 pub fn get_reporting(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Vec<u8>, NetError> {
-    answered(url, on_bytes).map(|answer| answer.bytes).map_err(|missed| missed.why)
-}
-
-/// Why the bytes did not come, and how long the server asked to be left alone, where it said so.
-#[derive(Debug)]
-pub struct Missed {
-    /// Why.
-    pub why: NetError,
-    /// `Retry-After`, as [`wait_ms`] reads it.
-    pub wait: Option<Duration>,
-}
-
-impl From<NetError> for Missed {
-    fn from(why: NetError) -> Self {
-        Missed { why, wait: None }
-    }
-}
-
-/// The bytes at `url`, if it is allowed, or for how long the server wants not to be asked.
-pub fn get_or_wait(url: &str) -> Result<Vec<u8>, Missed> {
-    answered(url, &mut |_| {}).map(|answer| answer.bytes)
+    answered(url, on_bytes).map(|answer| answer.bytes)
 }
 
 /// What a server answered: its status and its bytes.
@@ -201,36 +180,31 @@ pub struct Answer {
 pub type OnPiece<'a> = &'a mut dyn FnMut(u64, &[u8]) -> Result<(), String>;
 
 /// The status and the bytes at `url`, if it is allowed, with how many bytes have arrived told after each piece read.
-pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, Missed> {
+pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetError> {
     if !allowed(url) {
-        return Err(NetError::Refused(url.to_string()).into());
+        return Err(NetError::Refused(url.to_string()));
     }
-    let (mut bytes, mut wait) = (Vec::new(), None);
-    let status = asked(url, None, &mut wait, &mut |_, piece| {
+    let mut bytes = Vec::new();
+    let status = asked(url, None, &mut |_, piece| {
         bytes.extend_from_slice(piece);
         on_bytes(i64::try_from(bytes.len()).unwrap_or(i64::MAX));
         Ok(())
-    })
-    .map_err(|why| Missed { why, wait })?;
+    })?;
     Ok(Answer { status, bytes })
 }
 
 /// The one request every other is made through, by `agent`, of an address its caller has judged ([`allowed`],
 /// [`releases::installer`], [`speech::model`]): each piece of the answer, `most` bytes of it, handed to `on_piece` with the byte
-/// of the file it begins at. `from`: an installer's, and asked for from that byte on. An error's `Retry-After` is put in `wait`.
-fn asked_by(
-    agent: &Agent,
-    most: u64,
-    url: &str,
-    from: Option<u64>,
-    wait: &mut Option<Duration>,
-    on_piece: OnPiece<'_>,
-) -> Result<u16, NetError> {
-    let mut request = agent.get(url).config().http_status_as_error(false).build();
+/// of the file it begins at. `from`: an installer's, and asked for from that byte on.
+fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+    let mut request = agent.get(url);
     if let Some(from) = from.filter(|from| *from > 0) {
         request = request.header("Range", format!("bytes={from}-"));
     }
-    let response = request.call().map_err(|e| NetError::Failed(live::words(&e, url)))?;
+    let response = request.call().map_err(|e| match e {
+        ureq::Error::StatusCode(code) => NetError::Status(code),
+        other => NetError::Failed(live::words(&other, url)),
+    })?;
     let status = response.status().as_u16();
     let header = |name: &str| response.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
     if response.status().is_redirection()
@@ -238,10 +212,8 @@ fn asked_by(
     {
         return Err(NetError::Moved(to));
     }
-    // Nothing reads a page of an error as a pool.
+    // ureq answers an error status as an error already; said here too, so nothing reads a page of an error as a pool.
     if !response.status().is_success() {
-        let ms = wait_ms(header("retry-after").as_deref()).and_then(|ms| u64::try_from(ms).ok());
-        *wait = ms.map(Duration::from_millis);
         return Err(NetError::Status(status));
     }
     let mut at = match from {
@@ -262,9 +234,9 @@ fn asked_by(
 }
 
 /// The same by the agent all but a speech model is asked by.
-fn asked(url: &str, from: Option<u64>, wait: &mut Option<Duration>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
     let most = if from.is_some() { download::MOST } else { MOST };
-    asked_by(agent(), most, url, from, wait, on_piece)
+    asked_by(agent(), most, url, from, on_piece)
 }
 
 /// The words at `url`, and what went wrong said as Kotlin's request says it (`BanlistCenter.get`): a server that answered
@@ -335,8 +307,6 @@ pub fn version_of(bytes: &[u8]) -> Result<PoolVersion, NetError> {
     Ok(PoolVersion { database, updated: text("last_update") })
 }
 
-#[cfg(test)]
-mod error_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

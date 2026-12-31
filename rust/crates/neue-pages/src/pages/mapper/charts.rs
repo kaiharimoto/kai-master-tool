@@ -22,7 +22,7 @@ pub(super) type Scale = ((i32, i32), usize, Option<(i32, i32)>);
 /// The map's squares, drawn over a box.
 pub(super) fn board_points(kit: &Kit, marks: Vec<Mark>, scale: Scale) -> Painter {
     let (ink, density) = (kit.colors.ink, kit.density);
-    Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| draw_points(canvas, r, &marks, scale, ink, density)))
+    Painter(Rc::new(move |canvas: &Canvas, r: Rect| draw_points(canvas, r, &marks, scale, ink, density)))
 }
 
 /// `drawBoardPoints`: a square a point, larger where more boards share it, filled where one is unbeaten, ringed where the
@@ -53,7 +53,7 @@ fn draw_points(canvas: &Canvas, r: Rect, marks: &[Mark], ((max_x, max_y), most, 
 /// A round's curves over a box: the training loss by its step, the held-out objective the same, and the last step of either.
 pub(super) fn training_curves(kit: &Kit, steps: Vec<(i32, f64)>, evals: Vec<(i32, f64)>, last: i32) -> Painter {
     let (ink, paper, density) = (kit.colors.ink, kit.colors.paper, kit.density);
-    Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         draw_curves(canvas, r, (&steps, &evals), last, (ink, paper), density);
     }))
 }

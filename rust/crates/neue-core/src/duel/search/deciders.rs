@@ -11,7 +11,7 @@ use crate::duel::state::DuelState;
 pub fn of(d: &Decision, s: &DuelState, mover: i32) -> i32 {
     let by = match d {
         Decision::Cards(c) => c.by,
-        Decision::Order { by, .. } | Decision::YesNo { by, .. } | Decision::Option { by, .. } => *by,
+        Decision::Order { by, .. } | Decision::YesNo { by, .. } => *by,
         _ => None,
     };
     if let Some(by) = by {

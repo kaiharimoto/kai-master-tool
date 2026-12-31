@@ -5,17 +5,16 @@ use neue_core::kotlin;
 use neue_core::prep::decklist_sheet::{self, Content, Line};
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::{PrepDoc, PrepProfile};
-use neue_kit::kit::{Kit, Role};
+use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
-use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::{OPENS, PLAIN, PRIMARY, Prep, Sheet, plan, stands};
+use super::{PLAIN, PRIMARY, Sheet, plan, stands};
 use crate::decklist_pdf;
 use crate::menus::Ask;
 use crate::parts::figures;
 use crate::prep::Prep as Kept;
-use crate::shell::{After, App, Dialog, Stands};
+use crate::shell::App;
 use crate::webs::{self, Webs};
 
 const NAME: &str = "prep:in:player";
@@ -23,10 +22,6 @@ const GAME_ID: &str = "prep:in:game-id";
 const COUNTRY: &str = "prep:in:country";
 const COPY: &str = "prep:copy";
 const PDF: &str = "prep:pdf";
-const ALONE: &str = "prep:list-alone";
-const CLOSE: &str = "prep:list-close";
-/// What the list scrolls in, shown alone.
-const LIST: &str = "scroll:prep:list";
 
 pub(super) fn kept(doc: &PrepDoc, name: &str) -> Option<String> {
     let p = &doc.profile;
@@ -82,58 +77,9 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
                 None => app.note("The decklist could not be made"),
             }
         }
-        ALONE => app.open_dialog(Alone),
         _ => return false,
     }
     true
-}
-
-/// The list over the whole window, for a judge or an opponent to read.
-struct Alone;
-
-/// Whether the list is shown alone: the screen stays on while somebody reads it.
-pub fn is_alone(app: &App) -> bool {
-    app.dialog_is::<Alone>()
-}
-
-impl Dialog for Alone {
-    fn title(&self, _app: &App) -> String {
-        "Decklist".to_string()
-    }
-
-    fn stands(&self) -> Stands {
-        Stands::Whole
-    }
-
-    fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
-        let page = Prep::default();
-        let sheet = Sheet::of(kit, app, &page)?;
-        let pad = sheet.px(16.0);
-        let close = kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close"));
-        let p = &sheet.prep.doc().profile;
-        let who = [p.name.as_str(), p.card_game_id.as_str()].into_iter().filter(|w| !kotlin::is_blank(w));
-        let who = kit.nu_text(
-            &who.collect::<Vec<_>>().join(" \u{b7} "),
-            Role::Text,
-            kit.colors.ink,
-            Some(2),
-            TextAlign::Left,
-        );
-        let head = Node::row(sheet.px(8.0), Bias::CENTER, vec![who.weighted(1.0, true), close]);
-        let head = head.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(2 * pad, 0, 0, 0)]);
-        let list = preview(&sheet, &content(app)?, room - 2 * pad).outside(vec![
-            Modifier::FillMaxWidth,
-            Modifier::Named(LIST.to_string()),
-            Modifier::VerticalScrolled(sheet.px(30.0), app.scrolled(LIST)),
-            Modifier::Padding(pad, 0, pad, 0),
-        ]);
-        let parts = vec![head, list.weighted(1.0, true)];
-        Some(Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize))
-    }
-
-    fn chose(&mut self, _app: &mut App, name: &str) -> After {
-        if name == CLOSE { After::Closes } else { After::Stays }
-    }
 }
 
 // ---- how it is drawn -------------------------------------------------------------------------------------------------
@@ -156,11 +102,6 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
         lines.push(sheet.quiet("Choose your deck on Plan to make its decklist."));
         return sheet.column(12.0, lines);
     };
-    // Asked for by a judge, it is the first thing there on a phone, lying down as well.
-    if sheet.phone {
-        let alone = sheet.act("Show the list alone", OPENS, ALONE).outside(vec![sheet.kit.flush_start()]);
-        lines.insert(0, alone);
-    }
     let does = vec![sheet.act("Copy as text", PLAIN, COPY), sheet.act("Decklist \u{b7} PDF", PRIMARY, PDF)];
     lines.push(Node::row(sheet.px(8.0), Bias::START, does).outside(vec![sheet.kit.flush_start()]));
     if kotlin::is_blank(&p.name) || kotlin::is_blank(&p.card_game_id) {

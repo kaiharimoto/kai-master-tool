@@ -126,8 +126,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "Ok(bytes.filter(|bytes| sha256::hex(bytes) == hash))",
-        to: "bytes.map(|_| self.fetch(&Version { hash: hash.to_string(), ..Version::default() })).transpose()",
+        from: "return Ok(self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).ok());",
+        to: "return self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).map(Some);",
         what: "a spoilt content of long ago stops the merge of today",
     },
     Mutant {

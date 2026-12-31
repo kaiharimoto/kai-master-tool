@@ -12,7 +12,7 @@ use neue_store::decks::StoredDeck;
 use neue_store::{decks, prefs};
 
 use super::memory;
-use crate::ai::{AiState, apart};
+use crate::ai::AiState;
 use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
 use crate::present::holder::Presentations;
@@ -256,9 +256,6 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         crate::ai::hands::loses_deck(app, id);
         crate::study::deck_gone(app, id);
         crate::ai::playbook_series::deck_gone(app, id);
-        crate::tray::deck_gone(app, id);
-        crate::goals::deck_gone(app, id);
-        crate::ai::nights::deck_gone(app, id);
         crate::ai::swarm::deck_gone(app, id, None);
         crate::site::deleted_elsewhere(app, id);
         app.builder.gone_behind(id);
@@ -299,7 +296,7 @@ pub(super) fn stands_open(path: &str) -> bool {
 /// and not written over it (B1380). False while the screen holds what its file does not: it waits.
 pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
     if let Some(file) = document(path, "ai/sessions/") {
-        return app.held::<AiState>().is_none() || apart::came_elsewhere(app, file, text);
+        return app.held::<AiState>().is_none() || app.with(|ai: &mut AiState, app| ai.came_elsewhere(app, file, text));
     }
     if let Some(id) = document(path, "present/") {
         let held = app.held::<Presentations>().is_some();
@@ -313,23 +310,22 @@ pub(super) fn open_here(app: &mut App, path: &str, text: &str) -> bool {
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)". Its id is made of what is in it: where two devices
-/// settle the same two versions, each keeps the same copy and there is one of it. The id, and the deck as it is synced; none where it was there.
-pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result<Option<(String, String)>, SyncError> {
+/// settle the same two versions, each keeps the same copy and there is one of it.
+pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result<(), SyncError> {
     let Some(library) = &app.library else { return Err(fault("there is none")) };
     let name = format!("{} (from {from})", deck.name);
     let text = SyncedDeck { name: name.clone(), ..deck.clone() }.text()?;
     let mut id = format!("copy-{}", &sha256::hex(text.as_bytes())[..32]);
     if let Some(there) = decks::by_id(library, &id).map_err(fault)? {
         if deck_text(&there)? == text {
-            return Ok(None);
+            return Ok(());
         }
         // The person has gone on with that one since.
         id = crate::library::new_id();
     }
-    decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now).map_err(unwritten)?;
-    // As the library has it now, which is what the next sync will find.
-    let kept = decks::by_id(library, &id).map_err(fault)?;
-    kept.map(|kept| Ok((id, deck_text(&kept)?))).transpose()
+    decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now)
+        .map(|_| ())
+        .map_err(unwritten)
 }
 
 /// The library's mark ([`memory`]), as a sync begins.

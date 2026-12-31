@@ -14,7 +14,6 @@ use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source;
 use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
-use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::App;
@@ -72,23 +71,6 @@ pub trait Unit: Send + Sync + Debug {
     ///
     /// As [`Self::drafted`]'s.
     fn ran(&self, play: &Play, verdict: &str, words: &str, check: Option<Check>, at: i64) -> Result<(), String>;
-    /// The chapter of the guide it writes, by its id, and the entries of the playbook it teaches, by theirs; none for a unit of the
-    /// playbook's.
-    fn chapter(&self) -> Option<(String, Vec<String>)>;
-    /// The kept book with its own chapter on top.
-    fn guide(&self, stored: &GuideBook) -> GuideBook;
-    /// Its chapter written, `after` its book with the write in it.
-    ///
-    /// # Errors
-    ///
-    /// It writes anything else of the guide; and as [`Self::drafted`]'s.
-    fn chaptered(&self, stored: &GuideBook, after: &GuideBook, evidence: &[Source]) -> Result<(), String>;
-    /// A decision or a ruling measured, which has no check to put on it: whether it held, and what was found.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::drafted`]'s.
-    fn measured(&self, play: &Play, held: bool, verdict: &str, words: &str, at: i64) -> Result<(), String>;
 }
 
 /// What a write may change, as text just before it ran: a file's name and what it said, none where there was none.
@@ -101,11 +83,6 @@ pub type Waits<T> = Box<dyn FnMut(&mut App) -> Poll<T>>;
 pub trait Crews {
     /// `profileOf`: what `conversation`'s crew may do, when the person started one.
     fn profile_of(&self, conversation: &str) -> Option<RunProfile>;
-    /// The deck `conversation`'s swarm is about, as it was begun, and whether it is so for its root in the panel too: a night on that deck's
-    /// goals. Its agents, and its root beside the panel, keep to it whatever is opened meanwhile.
-    fn deck_of(&self, _conversation: &str) -> Option<(String, bool)> {
-        None
-    }
     /// What of the crews' is at work now, in the words a lab run is refused with (`Labs.busyNow`).
     fn at_work(&self) -> Option<&'static str> {
         None
@@ -117,10 +94,6 @@ pub trait Crews {
     fn stands(&mut self, _conversation: &str) -> Option<Waits<()>> {
         None
     }
-    /// What a tool's answer to `conversation`'s root is to say of a note of Claude's that waits for it, or nothing.
-    fn claudes_note(&self, _conversation: &str) -> String {
-        String::new()
-    }
     /// `claimsOf`: what an agent and the one that started it claimed.
     fn claims_of(&self, agent: &Agent) -> Vec<Claim>;
     /// `ask`: an agent's question, answered as its crew's profile says: none for yes, else what the agent is told.
@@ -131,27 +104,6 @@ pub trait Crews {
     ///
     /// One could not be read, in words: the tool is not run, since its write could not be undone.
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String>;
-    /// `by`'s `tool` is about to write over `before`: what stood is put down first, so that a write the app is ended in the middle of is in
-    /// the review when it opens again.
-    ///
-    /// # Errors
-    ///
-    /// It could not be, in words: the tool is not run.
-    fn begins_write(&mut self, _by: Wrote<'_>, _tool: &str, _before: &Before) -> Result<(), String> {
-        Ok(())
-    }
-    /// The same call writes only now, after a wait, and `before` is what stands by now: whatever changed since it began is no write of its.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::begins_write`]'s.
-    fn writes_now(&mut self, _by: Wrote<'_>, _tool: &str, _before: &Before) -> Result<(), String> {
-        Ok(())
-    }
-    /// It was let go of before it ended: what it had written is put in the review now.
-    fn cut_off(&mut self, _by: Wrote<'_>) {}
-    /// It answered with an error: what it had written all the same is put in the review.
-    fn failed(&mut self, _by: Wrote<'_>) {}
     /// `reviews.outsideOf`: what a task read from outside the app, and what it was handed by those that did.
     fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String>;
     /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it. Its record

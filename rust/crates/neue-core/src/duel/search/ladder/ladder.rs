@@ -8,7 +8,6 @@ use std::rc::Rc;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
 
-use super::super::super::matches::match_table;
 use super::super::search_player::{Decided, SearchPlayer, Strength, name};
 use super::super::search_version::{self, SearchVersion};
 use super::super::seat_door::DoorPlayer;
@@ -160,12 +159,6 @@ impl LadderRoster {
         fast(self.in_use_version().n)
     }
 
-    /// Whether the version `id` plays won its place under earlier rules.
-    #[must_use]
-    pub fn won_under_earlier_rules(&self, id: &str) -> bool {
-        self.fast_version(id).is_some_and(|v| v.won_under_earlier_rules())
-    }
-
     /// `candidates`: every version made from another, oldest first.
     #[must_use]
     pub fn candidates(&self) -> Vec<SearchVersion> {
@@ -271,8 +264,8 @@ impl LadderRoster {
     }
 }
 
-/// `MatchTable.PAIRING`: how a game now is played. One played another way is kept and never counted.
-pub const PAIRING: i32 = match_table::PAIRING;
+/// `MatchTable.PAIRING`: the pairing seats are named under, by their place.
+pub const PAIRING: i32 = 2;
 
 kotlinx_class! {
     /// `LadderGame`: one game on the ladder.

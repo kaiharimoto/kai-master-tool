@@ -60,7 +60,7 @@ There is nothing to save. The app keeps every change by itself.
 
 ## 5. Draw a hand
 
-Press **Duel**, at the bottom, then **Test hand**. Your deck is shuffled, and you have five cards.
+Press **More…** at the top right, then **Duel**, then **Test hand**. Your deck is shuffled, and you have five cards.
 
 ![Duel in the list, a card's moves, and the next turn](pictures/nothing-phone-play.png)
 

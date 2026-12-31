@@ -774,7 +774,9 @@ fn scroll(state: &mut BuilderState, view: &View<'_>, pixels: f32) -> Outcome {
     if pixels == 0.0 || !pixels.is_finite() {
         return Outcome { handled: true, ..Outcome::default() };
     }
-    let moved = state.run_pool(&grid, pixels);
+    let before = grid.pixels(&state.pool_scroll);
+    state.pool_scroll = grid.scrolled(&state.pool_scroll, pixels);
+    let moved = grid.pixels(&state.pool_scroll) != before;
     Outcome { redraw: moved, handled: true, ..Outcome::default() }
 }
 

@@ -3,11 +3,10 @@
 //! no lane may ask the network, so what is here is held by its own tests, and its Kotlin lines are pinned
 //! (`neue-lanes/tests/webs_pins.rs`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use neue_core::deck::legality;
 use neue_core::prep::{dates, prep_plan};
-use neue_core::remote::real_lists::{self, Sorted, Unreal};
 use neue_core::remote::tournament_decks::{DAY_MS, DeckFormat, TournamentDeck};
 
 /// The answers' address (`YgoProDeckDecks.base`).
@@ -43,18 +42,9 @@ pub struct RecentDecks {
     pub today: Option<i64>,
     /// `ends`: tiers whose lists all came after the window, with how old the oldest is.
     pub ends: Vec<(i32, i32)>,
-    /// How many of what was posted are no decks of an event, by why.
-    pub left: BTreeMap<Unreal, usize>,
 }
 
 impl RecentDecks {
-    /// With those of `lists` that are decks of an event, and how many are none.
-    #[must_use]
-    pub fn sorted(self, lists: Vec<TournamentDeck>) -> Self {
-        let Sorted { kept: decks, left } = real_lists::sort(lists);
-        Self { decks, left, ..self }
-    }
-
     /// `covers(asked)`: the days the lists really cover.
     #[must_use]
     pub fn covers(&self, asked: i32) -> i32 {
@@ -202,7 +192,8 @@ pub fn recent_as_of(
         seen.push(d.number);
         first && read.window.is_none_or(|window| age(d) <= window)
     });
-    read.sorted(out)
+    read.decks = out;
+    read
 }
 
 /// `YgoProDeckDecks.MAX_PROBES`: requests a tier may spend finding where a past window ends.
@@ -324,7 +315,7 @@ mod tests {
             format,
             days_ago,
             tier: 2,
-            deck: Deck { main: (1..=40).map(CardId).collect(), ..Deck::default() },
+            deck: Deck { main: vec![CardId(1)], ..Deck::default() },
             url: String::new(),
             date: None,
             day: None,

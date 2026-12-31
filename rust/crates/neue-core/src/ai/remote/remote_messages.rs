@@ -10,8 +10,6 @@ use super::remote_approval::{self, Approval, Asked, Nonces};
 use super::remote_feed::{Change, Question};
 use crate::ai::crew::crew_form::MAX_MINUTES;
 use crate::ai::feedback::{GOOD, KINDS, NOT_GOOD, NOT_NOW};
-use crate::ai::questions::asking::{ANSWER, MOST_OPEN};
-use crate::ai::questions::telling;
 use crate::ai::take;
 use crate::duel::text::capital;
 use crate::json::Element;
@@ -229,28 +227,6 @@ kotlinx_class! {
     }
 }
 
-kotlinx_class! {
-    /// The person's yes or no to a question of the tray (IMPROVEMENTS 126): Rust's own. Both are signed.
-    #[derive(Debug, Clone, PartialEq, Eq)]
-    pub struct Decide {
-        /// The question's deck.
-        "deck" => pub deck: String,
-        /// Its id.
-        "id" => pub id: String,
-        /// Yes, or no.
-        "yes" => pub yes: bool,
-        /// The person's words.
-        "why" => pub why: String = String::new(),
-        /// The question as the phone showed it.
-        "print" => pub print: String = String::new(),
-        /// The signature.
-        "approval" => pub approval: Option<Approval> = None,
-        /// Where several were asked at once, each that stood in the list: its id, a `/`, and the print of what was shown of it. The yes or the no is to
-        /// these and to nothing else.
-        "parts" => pub parts: Vec<String> = Vec::new(),
-    }
-}
-
 /// Declares [`RemoteMessage`]: each kind with its `"type"`, and whether it carries an approval.
 macro_rules! messages {
     ($( $(#[$meta:meta])* $kind:ident = $serial:literal ),* $(,)?) => {
@@ -311,8 +287,6 @@ messages! {
     SwarmClass = "swarm-class",
     /// `SwarmStart`.
     SwarmStart = "swarm-start",
-    /// `Decide`.
-    Decide = "decide",
 }
 
 /// `RemoteMessages.YES`.
@@ -452,17 +426,7 @@ pub fn words(m: &RemoteMessage, name: &str, asked: &str) -> Option<String> {
         RemoteMessage::SwarmRoute(m) => format!("Use the order '{}' for this campaign?", take(&m.order, 60)),
         RemoteMessage::SwarmClass(m) => format!("{} the advisor's {}?", capital(&m.op), take(&m.cls, 60)),
         RemoteMessage::SwarmStart(m) => format!("{} the campaign{}", capital(&m.op), about(" ", asked, 200)),
-        RemoteMessage::Decide(m) => {
-            let asked = take(kotlin::trim(asked), 1_600);
-            format!("Say {} to this?\n{asked}", if m.yes { "yes" } else { "no" })
-        }
     })
-}
-
-/// "id/print", neither of them empty and nothing of the lines they are signed in.
-fn named(part: &str) -> bool {
-    let mut two = part.split('/').map(|p| !kotlin::is_blank(p) && !p.contains('\n'));
-    two.next() == Some(true) && two.next() == Some(true) && two.next().is_none()
 }
 
 /// `RemoteMessages.print(c)`: a change as the phone is shown it.
@@ -537,12 +501,6 @@ pub fn approves(m: &RemoteMessage) -> Option<(&'static str, String)> {
             ("swarm-class", format!("{}/{}/{}/{}", m.campaign, hash(&m.cls), m.op, m.print))
         }
         RemoteMessage::SwarmStart(m) => ("swarm-start", format!("{}/{}/{}", m.campaign, m.op, m.print)),
-        RemoteMessage::Decide(m) => {
-            let word = if m.yes { YES } else { NO };
-            let parts =
-                if m.parts.is_empty() { String::new() } else { format!("/several:{}", hash(&m.parts.join("\n"))) };
-            ("decide", format!("{}/{}/{word}/{}/{}{parts}", hash(&m.deck), m.id, m.print, hash(&m.why)))
-        }
     })
 }
 
@@ -562,7 +520,6 @@ pub fn ambiguity(m: &RemoteMessage) -> Option<&'static str> {
         RemoteMessage::SwarmRoute(m) => vec![&m.campaign, &m.print],
         RemoteMessage::SwarmClass(m) => vec![&m.campaign, &m.op, &m.print],
         RemoteMessage::SwarmStart(m) => vec![&m.campaign, &m.op, &m.print],
-        RemoteMessage::Decide(m) => vec![&m.id, &m.print],
     };
     parts.iter().any(|p| p.contains('/')).then_some("an id in a signed message holds a '/'")
 }
@@ -581,7 +538,6 @@ fn approval(m: &RemoteMessage) -> Option<&Approval> {
         RemoteMessage::SwarmRoute(m) => m.approval.as_ref(),
         RemoteMessage::SwarmClass(m) => m.approval.as_ref(),
         RemoteMessage::SwarmStart(m) => m.approval.as_ref(),
-        RemoteMessage::Decide(m) => m.approval.as_ref(),
     }
 }
 
@@ -680,16 +636,6 @@ pub fn shape(m: &RemoteMessage, profiles: &[String]) -> Option<String> {
         RemoteMessage::SwarmStart(m) => first(&[
             (!known(CAMPAIGN_OPS, &m.op), "a campaign is started, paused or stopped from the phone"),
             (unsigned(&m.print), "a campaign is signed as the phone showed it"),
-        ]),
-        RemoteMessage::Decide(m) => first(&[
-            (
-                (m.id == telling::SEVERAL) == m.parts.is_empty()
-                    || m.parts.len() > MOST_OPEN
-                    || !m.parts.iter().all(|p| named(p)),
-                "an answer to several names each as the phone showed it",
-            ),
-            (unsigned(&m.print) || kotlin::is_blank(&m.id), "a yes or a no is signed as the phone showed the question"),
-            (kotlin::length(&m.why) > ANSWER, "your words with an answer are at most 2,000 characters"),
         ]),
     };
     why.or_else(|| ambiguity(m)).map(str::to_string)

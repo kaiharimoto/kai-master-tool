@@ -123,7 +123,7 @@ fn a_camera_gives_its_newest_pictures_says_what_stops_it_and_is_let_go_of() {
         if what == "camera" {
             assert_eq!(words, "Back camera");
             phone.told(number, Told::Open(0, "Back camera".into()));
-            phone.told(number, Told::Picture(vec![1], 0));
+            phone.told(number, Told::Picture(vec![1]));
         }
     }));
     let camera = java.device().camera(Some("Back camera"), nobody(), &|| true).expect("open");
@@ -131,14 +131,14 @@ fn a_camera_gives_its_newest_pictures_says_what_stops_it_and_is_let_go_of() {
     until("a picture", || camera.picture().is_some_and(|picture| *picture.jpeg == [1]));
     java.phone.told(1, Told::Stalls("Another app is using the camera".into()));
     until("said", || camera.error().as_deref() == Some("Another app is using the camera"));
-    java.phone.told(1, Told::Picture(vec![2], 0));
+    java.phone.told(1, Told::Picture(vec![2]));
     until("back by itself", || camera.error().is_none() && camera.picture().is_some_and(|one| *one.jpeg == [2]));
     java.phone.told(1, Told::Gone("it was closed".into()));
     until("gone", || camera.error().as_deref() == Some("The camera stopped: it was closed"));
     drop(camera);
     until("let go of", || java.asked() == ["camera 1", "close 1"]);
     // What comes late is nobody's.
-    java.phone.told(1, Told::Picture(vec![3], 0));
+    java.phone.told(1, Told::Picture(vec![3]));
 }
 
 #[test]
@@ -179,10 +179,10 @@ fn whoever_is_slow_has_the_newest_pictures_and_everything_that_was_said() {
     });
     until("asked", || !phone.take().is_empty());
     phone.told(1, Told::Open(0, "One".into()));
-    phone.told(1, Told::Picture(vec![0], 0));
+    phone.told(1, Told::Picture(vec![0]));
     is_held.recv_timeout(Duration::from_secs(20)).expect("held up");
     for n in 1..=9 {
-        phone.told(1, Told::Picture(vec![n], 0));
+        phone.told(1, Told::Picture(vec![n]));
     }
     goes.send(()).expect("it waits");
     assert_eq!(opens.join().expect("seen"), Some(4), "the first, and the last three");

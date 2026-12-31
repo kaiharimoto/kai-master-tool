@@ -16,14 +16,12 @@ use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::swarm::campaign::RUNNING;
 use neue_core::ai::swarm::campaign_decisions;
-use neue_core::ai::swarm::keep::chapter::{self, Rests};
-use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, Draft, DraftKind, OPEN, RETRY_MS, UNDONE, WAITING, Who};
+use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, Draft, OPEN, RETRY_MS, UNDONE, WAITING, Who};
 use neue_core::ai::tool_tiers::OFF;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
-use super::chapters::Teaches;
 use super::unit::Unit;
 use super::{HAND, Moment, PREFIX, Swarms, held};
 use crate::crews::asked::Ask;
@@ -47,10 +45,6 @@ pub(super) struct Runs<'a> {
     pub carried: Option<Draft>,
     pub against: &'a str,
     pub kind: &'a str,
-    /// Its end is a campaign's to write down: until it is, it is among those ending.
-    pub ends: bool,
-    /// The chapter of the guide it writes, for a unit that writes one.
-    pub teaches: Option<&'a Teaches>,
     /// The campaign step's own pinned model, empty for none, where the connection is a campaign order's step: the order decides
     /// the connection and the pin wins over the worker's route. None for a unit started by hand, which is routed as any worker.
     pub pin: Option<&'a str>,
@@ -193,10 +187,6 @@ impl Swarms {
         if self.0.home.sitting(deck) {
             return Ok("The deck's exam is sitting: a unit starts once it ends.".to_string());
         }
-        // As a campaign's step waits for them: nothing it wrote could be checked, and it would be paid for (LATER 70).
-        if self.no_cards() {
-            return Ok("The app has not read its cards yet: a unit starts once it has.".to_string());
-        }
         let Some(connection) = self.0.app.chosen() else { return Ok("No connection is set up.".to_string()) };
         let unit = format!("u{}", self.now());
         let ran = self.run_unit(
@@ -209,8 +199,6 @@ impl Swarms {
                 carried: None,
                 against: "",
                 kind: "",
-                ends: false,
-                teaches: None,
                 pin: None,
                 since: self.0.crews.stops(),
                 began: &|_, _| Ok(()),
@@ -316,14 +304,6 @@ impl Swarms {
         Ok(left)
     }
 
-    /// What a unit is told, and the rules of its deck.
-    fn with_rules(&self, of: &Runs<'_>) -> String {
-        match self.0.home.rules_told(of.deck) {
-            told if told.is_empty() => of.brief.to_string(),
-            told => format!("{}\n\n{told}", of.brief),
-        }
-    }
-
     /// `runUnit(…)`: waited for to its end; the draft is left open for the caller to judge.
     pub(super) fn run_unit(&self, of: &Runs<'_>, stop: &Stop) -> Result<UnitRan, Cut> {
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
@@ -331,8 +311,7 @@ impl Swarms {
         if of.carried.is_none() && self.settled(of.campaign, of.unit) {
             return Ok(nothing(SETTLED.to_string(), of.connection));
         }
-        let worker = if of.teaches.is_some() { agent_role::chapter_writer() } else { agent_role::worker() };
-        let (crews, at) = (&self.0.crews, self.now());
+        let (crews, at, worker) = (&self.0.crews, self.now(), agent_role::worker());
         let named = |id: &str| ai_memory::safe_id(id);
         let conversation = format!("{PREFIX}{}-{}-{at}", named(of.campaign), named(of.unit));
         // The worker's route as the spawn resolves it: the connection it really runs on is its writer.
@@ -346,7 +325,6 @@ impl Swarms {
             (of.campaign, of.unit, of.deck),
             &conversation,
             start.clone(),
-            of.teaches.map(|t| t.chapter.clone()),
             Box::new(move |d| {
                 keeps.save_draft(d)?;
                 Ok(keeps.draft(&d.campaign, &d.id))
@@ -355,7 +333,6 @@ impl Swarms {
         self.save_draft(&start)?;
         let unit = Arc::new(unit);
         held(&self.0.units).insert(conversation.clone(), unit.clone());
-        self.works(of.unit);
         let at_work = AtWork { swarms: self, unit: unit.clone() };
         let cut = || {
             let crew = crews.of(&conversation).snapshot();
@@ -373,12 +350,11 @@ impl Swarms {
         }
         // No claim to write: its writes are its own draft's, so units on one deck never wait for each other; the playbook is
         // claimed only by the Keep, briefly, as it writes.
-        let brief = self.with_rules(of);
         let spawned = crews.spawn(&Ask {
             mode: Some(MODE_SWARM),
             connection: Some(of.connection),
             campaign_pin: of.pin,
-            ..Ask::new(&conversation, Some(&worker), &brief)
+            ..Ask::new(&conversation, Some(&worker), of.brief)
         });
         let Some(task) = spawned.task else {
             let why = spawned.refused.unwrap_or_else(|| "no reason given".to_string());
@@ -416,11 +392,7 @@ impl Swarms {
             crews.cancel(&conversation, &ids[0]);
         }
         outside();
-        if of.ends {
-            held(&self.0.campaigns.ending).insert(of.unit.to_string());
-        }
         drop(at_work);
-        self.0.home.moment(Moment::UnitEnds);
         let crew = crews.of(&conversation).snapshot();
         let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
@@ -464,21 +436,14 @@ fn start_of(of: &Runs<'_>, on: &AiConnection, role: &str, at: i64) -> Draft {
     let (against, unit_kind) = (or(of.against, |d| &d.against), or(of.kind, |d| &d.unit_kind));
     let mut writers = of.carried.as_ref().map_or_else(Vec::new, Draft::all_writers);
     writers.retain(|w| *w != writer);
-    let store = of.teaches.map_or_else(|| format!("playbook:{}", of.deck), |_| chapter::store(of.deck));
-    let mut start = of.carried.clone().unwrap_or_else(|| Draft {
+    let start = of.carried.clone().unwrap_or_else(|| Draft {
         campaign: of.campaign.to_string(),
         unit: of.unit.to_string(),
         role: role.to_string(),
         at,
         deck: of.deck.to_string(),
-        ..Draft::new(of.unit, &store)
+        ..Draft::new(of.unit, &format!("playbook:{}", of.deck))
     });
-    // What a chapter is written on is written down by the app, as it was handed to the unit, and never as the unit says.
-    if let Some(t) = of.teaches {
-        start.kind = DraftKind::Chapter.word().to_string();
-        start.proofs = t.rests.iter().map(Rests::word).collect();
-        start.read = t.rests.iter().map(|r| format!("p:{}", r.id)).collect();
-    }
     Draft { writer, writers, state: OPEN.to_string(), against, unit_kind, ..start }
 }
 

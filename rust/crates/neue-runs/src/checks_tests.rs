@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role};
 use neue_core::ai::check::fact_check::Verdict;
-use neue_core::ai::lint::rule;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Duels;
@@ -130,34 +129,6 @@ fn a_wrong_claim_is_said_under_the_answer_and_put_right_once() {
     assert!(reads(&mut room).contains(SAID));
 }
 
-/// What the check found not true of a card is a rule that waits for the person's yes, on the deck in view and on no other; and with no
-/// deck in view there is none.
-#[test]
-fn a_claim_found_wrong_of_a_card_becomes_a_rule_that_waits() {
-    const OF_A_CARD: &str = r#"{\"claims\": [{\"claim\": \"Paper Lantern 1 can be used twice in one turn\", \"verdict\": \"wrong\", \"correction\": \"It has no effect\", \"source\": \"card_info\"}]}"#;
-    let (mut room, _) = chat(|body| match () {
-        () if checks(body) => Says::Words(OF_A_CARD),
-        () if corrects(body) => Says::Words(PUT_RIGHT),
-        () => Says::Words(ANSWER),
-    });
-    room.host.app.builder.deck_id = None;
-    room.says("Can it attack?");
-    settled(&mut room);
-    assert!(room.root.list("ai/rules").unwrap_or_default().is_empty());
-    room.host.app.builder.deck_id = Some("deck-1".into());
-    room.says("Can it attack now?");
-    settled(&mut room);
-    assert_eq!(room.root.list("ai/rules").expect("a folder"), ["deck-1.json"]);
-    let text = String::from_utf8(room.root.read("ai/rules/deck-1.json").expect("there")).expect("text");
-    let rules = rule::read(Some(&text)).expect("read").rules;
-    let [(_, one)] = rules.as_slice() else { panic!("{rules:?}") };
-    assert_eq!(
-        (one.from.as_str(), one.yes, one.says.words.as_str()),
-        (rule::NOTICED, 0, "can be used twice in one turn")
-    );
-    assert_eq!(one.mistakes[0].why, "It has no effect (card_info)");
-}
-
 /// What nothing could settle is said, and nothing is put right; and with the setting off nothing is looked at.
 #[test]
 fn only_a_wrong_claim_is_put_right_and_only_where_the_person_wants_checks() {
@@ -165,11 +136,6 @@ fn only_a_wrong_claim_is_put_right_and_only_where_the_person_wants_checks() {
     room.says("Can it attack?");
     let talk = settled(&mut room);
     assert_eq!((talk.checks.len(), talk.turns.len(), asked.lock().expect("held").len()), (1, 2, 2));
-    // Kept with its conversation, though nothing is said after it.
-    room.until("the check on the disk", |room| {
-        let kept = room.root.read(&format!("ai/sessions/{}.json", talk.id)).ok()?;
-        String::from_utf8_lossy(&kept).contains("The lantern is made of paper").then_some(())
-    });
     room.host.app.update_settings(|s| s.ai.fact_check = false);
     room.says("And now?");
     let talk = settled(&mut room);

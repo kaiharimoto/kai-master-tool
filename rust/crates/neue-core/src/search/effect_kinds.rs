@@ -117,7 +117,7 @@ fn matches(card: &Card, kind: EffectKind, lowered: &Lowered) -> bool {
     let (text, s) = (lowered.text.as_str(), lowered.points.as_slice());
     match kind {
         EffectKind::Search => search(s),
-        EffectKind::SpecialSummon => removed(s, no_summon).contains("special summon"),
+        EffectKind::SpecialSummon => removed(s, summon_condition).contains("special summon"),
         EffectKind::Draw => draw(s),
         // "This card's Normal Summon cannot be negated" is not a negation.
         EffectKind::Negate => removed(s, cannot_be_negated).contains("negate"),
@@ -367,54 +367,17 @@ fn removed(s: &[char], pattern: fn(&[char], usize) -> Option<usize>) -> String {
     out
 }
 
-/// `(must (first )?be|can only be|must be|can be) special summoned` at `at`: where it ends; Kotlin's `cannot be` is [`no_summon`]'s. Each alternative is
+/// `(cannot|must (first )?be|can only be|must be|can be) special summoned` at `at`: where it ends. Each alternative is
 /// tried in its order, the optional `first ` taken first, and each with the rest of the pattern.
 fn summon_condition(s: &[char], at: usize) -> Option<usize> {
     let rest = |from: usize| lit(s, from, " special summoned");
-    lit(s, at, "must first be")
+    lit(s, at, "cannot be")
         .and_then(rest)
+        .or_else(|| lit(s, at, "must first be").and_then(rest))
         .or_else(|| lit(s, at, "must be").and_then(rest))
         .or_else(|| lit(s, at, "can only be").and_then(rest))
         .or_else(|| lit(s, at, "can be").and_then(rest))
 }
-
-/// What says "special summon" and summons nothing: how the card itself comes out ([`summon_condition`]), and what players may not do, or may
-/// do alone: "you cannot Special Summon monsters, except", "cannot be Normal or Special Summoned". Kotlin reads those as summoning.
-fn no_summon(s: &[char], at: usize) -> Option<usize> {
-    // The other summons that stand between: "cannot Normal Summon/Set or Special Summon".
-    let past = |from: usize, end: &str| {
-        let mut at = from;
-        loop {
-            if let Some(end) = lit(s, at, end) {
-                return Some(end);
-            }
-            at = any_of(s, at, &OTHER_SUMMONS).next()?;
-        }
-    };
-    summon_condition(s, at)
-        .or_else(|| lit(s, at, "cannot be ").and_then(|from| past(from, "special summoned")))
-        .or_else(|| {
-            any_of(s, at, &["cannot ", "neither player can ", "can only "])
-                .find_map(|from| past(from, "special summon"))
-        })
-}
-
-/// What may stand between a "cannot" and the Special Summon it is of. The longer before what it begins with.
-const OTHER_SUMMONS: [&str; 13] = [
-    "normal ",
-    "flip ",
-    "tribute ",
-    "pendulum ",
-    "summoned/set, ",
-    "summoned/set ",
-    "summoned, ",
-    "summoned ",
-    "summon/set, ",
-    "summon/set ",
-    "summon, ",
-    "summon ",
-    "or ",
-];
 
 /// `(cannot|can't|can not) be negated` at `at`: where it ends.
 fn cannot_be_negated(s: &[char], at: usize) -> Option<usize> {

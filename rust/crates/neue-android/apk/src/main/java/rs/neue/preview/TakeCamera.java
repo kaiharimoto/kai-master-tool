@@ -178,7 +178,7 @@ final class TakeCamera implements LifecycleOwner {
             if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, jpeg)) {
                 throw new IllegalStateException("it would not encode");
             }
-            Rust.picture(number, jpeg.bytes(), jpeg.size(), proxy.getImageInfo().getTimestamp());
+            Rust.picture(number, jpeg.bytes(), jpeg.size());
         } catch (RuntimeException e) {
             // One that comes again at every picture is in the log once.
             if (!e.toString().equals(logged)) {

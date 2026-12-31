@@ -1,5 +1,5 @@
-//! The duel in play, and each room's of the Lounge, written away from the window (`Duels.save`, B203): from a copy, on a thread of
-//! its own that writes one at a time. While one is being written only the newest of those that come is waited for, so an older one never lands over it and the
+//! The duel in play written away from the window (`Duels.save`, B203): from a copy, on a thread of its own that writes one at a
+//! time. While one is being written only the newest of those that come is waited for, so an older one never lands over it and the
 //! last is always written.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -20,43 +20,30 @@ pub const A_MOMENT: Duration = Duration::from_secs(1);
 
 /// What a duel is written from, copied from the table. A fork's header holds the table it began on, which is the window's own to
 /// read, so the header crosses as its text.
-pub(crate) struct Copied {
+struct Copied {
     header: Result<String, String>,
     entries: Vec<DuelEntry>,
     cursor: usize,
     parent: Option<(String, i32)>,
 }
 
-pub(crate) const UNWRITTEN: &str = "its log does not write";
+const UNWRITTEN: &str = "its log does not write";
 
 impl Copied {
-    /// `game` as it is now; `parent` is the replay it was played on from, and from where.
-    pub(crate) fn of(game: &DuelGame, parent: Option<&(String, i32)>) -> Self {
-        Copied {
-            header: kotlinx::encode(&game.header, &DuelCodec::JSON).map_err(|_| UNWRITTEN.to_string()),
-            entries: game.entries.clone(),
-            cursor: game.cursor,
-            parent: parent.cloned(),
-        }
-    }
-
-    /// The duel as a replay has it.
-    pub(crate) fn record(self) -> Result<DuelRecord, String> {
+    fn text(self) -> Result<String, String> {
         let header: DuelHeader = kotlinx::decode(&self.header?, &DuelCodec::JSON).map_err(|_| UNWRITTEN)?;
         let (parent, parent_at) = self.parent.unzip();
         let cursor = i32::try_from(self.cursor).map_err(|_| UNWRITTEN)?;
-        Ok(DuelRecord { header, entries: self.entries, cursor, parent, parent_at, ..DuelRecord::default() })
+        let record = DuelRecord { header, entries: self.entries, cursor, parent, parent_at, ..DuelRecord::default() };
+        DuelCodec::encode(&record).map_err(|_| UNWRITTEN.to_string())
     }
 }
-
-/// A file's text made and written: why it was not.
-pub(crate) type Writes = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
 /// What the window and the thread share.
 #[derive(Default)]
 struct Desk {
     /// The newest one not begun.
-    next: Option<Writes>,
+    next: Option<Copied>,
     /// Whether a thread is at it: it takes what is next until there is nothing.
     busy: bool,
     /// Why the last one written was not kept.
@@ -102,7 +89,7 @@ impl Drop for AtIt<'_> {
     }
 }
 
-fn runs(shared: &(Mutex<Desk>, Condvar), waker: &Waker) {
+fn runs(shared: &(Mutex<Desk>, Condvar), store: &Store, waker: &Waker) {
     let mut at_it = AtIt { shared, waker, over: false };
     loop {
         let next = {
@@ -111,11 +98,11 @@ fn runs(shared: &(Mutex<Desk>, Condvar), waker: &Waker) {
             desk.busy = next.is_some();
             next
         };
-        let Some(writes) = next else {
+        let Some(copied) = next else {
             at_it.over = true;
             break;
         };
-        let done = writes();
+        let done = copied.text().and_then(|text| store.write(CURRENT, &text));
         let refused = done.is_err();
         wrote(&mut held(&shared.0), done);
         if refused {
@@ -133,31 +120,31 @@ impl Saves {
 
     /// `game` is the duel in play now, to be kept in `store`; `parent` is the replay it was played on from, and from where.
     pub fn keep(&self, store: &Store, game: &DuelGame, parent: Option<&(String, i32)>) {
-        let (store, copied) = (store.clone(), Copied::of(game, parent));
-        self.writes(Box::new(move || {
-            let text = DuelCodec::encode(&copied.record()?).map_err(|_| UNWRITTEN)?;
-            store.write(CURRENT, &text)
-        }));
-    }
-
-    /// `writes` done, away from the window; it stands in for whatever was asked for before it and is not begun.
-    pub(crate) fn writes(&self, writes: Writes) {
         let Some(waker) = &self.away else {
-            let done = writes();
+            let record = game.record("", parent.map(|(id, _)| id.as_str()), parent.map(|(_, at)| *at), 0);
+            let text = DuelCodec::encode(&record).map_err(|_| UNWRITTEN.to_string());
+            let done = text.and_then(|text| store.write(CURRENT, &text));
             return wrote(&mut held(&self.shared.0), done);
+        };
+        let copied = Copied {
+            header: kotlinx::encode(&game.header, &DuelCodec::JSON).map_err(|_| UNWRITTEN.to_string()),
+            entries: game.entries.clone(),
+            cursor: game.cursor,
+            parent: parent.cloned(),
         };
         {
             let mut desk = held(&self.shared.0);
-            desk.next = Some(writes);
+            desk.next = Some(copied);
             if desk.busy {
                 return;
             }
             desk.busy = true;
         }
-        let (its, theirs) = (Arc::clone(&self.shared), waker.clone());
-        if thread::Builder::new().name("the duel's save".into()).spawn(move || runs(&its, &theirs)).is_err() {
+        let (shared, store, waker) = (Arc::clone(&self.shared), store.clone(), waker.clone());
+        let (its, here) = (Arc::clone(&shared), (store.clone(), waker.clone()));
+        if thread::Builder::new().name("the duel's save".into()).spawn(move || runs(&its, &store, &waker)).is_err() {
             // No thread to be had: the window waits for it.
-            runs(&self.shared, waker);
+            runs(&shared, &here.0, &here.1);
         }
     }
 

@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use neue_core::ai::agent_loop::ToolRunner;
-use neue_core::ai::chat::Usage;
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::CodePackage;
@@ -85,7 +84,7 @@ impl Models for Judged {
         asks: (&str, &str),
         runner: &mut dyn ToolRunner,
         ending: &Ending,
-    ) -> Option<(Usage, Result<(), String>)> {
+    ) -> Option<Result<(), String>> {
         self.reaching.reflect(by, asks, runner, ending)
     }
 

@@ -11,14 +11,6 @@
   let guest = null, socket = null, held = false, ended = false, due = 0, timer = 0, field = false;
   // What the page waits for before it tries the door again, and whether a finger is being lifted.
   let waiting = 0, lifting = false, raises = null;
-  // Safari lets a page open a chooser, or save a file, for a tap: the end of the touch, which comes after the pointer is up.
-  const lifts = [];
-  const byHand = does => { if (lifting) lifts.push(does); else does(); };
-  // What is asked of the door and not answered in `ms` is given up. (`AbortSignal.timeout` is of Safari 16 and Chrome 103.)
-  const within = (ms, what) => {
-    const ends = new AbortController(), clock = setTimeout(() => ends.abort(), ms);
-    return what(ends.signal).finally(() => clearTimeout(clock));
-  };
 
   const stop = why => {
     ended = true; window.stopped = true;
@@ -56,9 +48,8 @@
   const next = () => {
     while (fetching < 6 && pictures.length) {
       const id = pictures.shift(); fetching++;
-      // What is had, nothing where there is none, and in how many seconds where it may be had in a while: the door is busy, or did not answer.
-      fetch(`/art/s/${id}.jpg`).then(r => r.ok ? r.arrayBuffer() : r.status >= 500 ? Number(r.headers.get('Retry-After')) || 0 : new ArrayBuffer(0)).catch(() => 0)
-        .then(bytes => { fetching--; if (typeof bytes === 'number') tell({ is: 'later', id, after: bytes }); else gives(id, new Uint8Array(bytes)); next(); });
+      fetch(`/art/s/${id}.jpg`).then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
+        .then(bytes => { fetching--; gives(id, new Uint8Array(bytes)); next(); });
     }
   };
   // How long ago the page last ran before it was put to sleep, for half a minute after it woke, else nothing. A tab that is only
@@ -82,13 +73,10 @@
     mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
   const does = {
-    me: () => fetch('/api/me').then(r => [r.status, r.headers.get('X-Lounge-Known') === '1']).catch(() => [0, false])
-      .then(([status, known]) => tell({ is: 'me', status, known })),
-    // Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
-    remember: a => { fetch('/api/keep', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body }).catch(() => {}); },
+    me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
     // A line that hangs gives the button back too.
-    enter: a => within(20000, signal => fetch('/api/enter', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
-      .then(async r => [r.status, await r.text()])).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
+    enter: a => fetch('/api/enter', { signal: AbortSignal.timeout(20000), method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
+      .then(async r => [r.status, await r.text()]).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),
     cards: () => fetch('/cards.json').then(r => r.ok ? r.arrayBuffer() : new ArrayBuffer(0)).catch(() => new ArrayBuffer(0))
       .then(bytes => gives(0, new Uint8Array(bytes))),
     open,
@@ -100,11 +88,9 @@
     keys: a => { held = a.on; },
     copy: a => { if (navigator.clipboard) navigator.clipboard.writeText(a.text).catch(() => {}); },
     picture: a => { pictures.push(a.id); next(); },
-    choose: () => byHand(() => {
+    choose: () => {
       const input = document.createElement('input');
-      input.type = 'file'; input.style.display = 'none';
-      // A phone knows no such kind of file, and would show a friend's decks in grey: there every file is offered.
-      if (!touch) input.accept = '.ydk,.ydkx,.txt';
+      input.type = 'file'; input.accept = '.ydk,.ydkx,.txt'; input.style.display = 'none';
       // In the document: Safari opens no chooser for an input that is not.
       document.body.appendChild(input);
       input.onchange = () => {
@@ -116,13 +102,12 @@
       };
       input.oncancel = () => input.remove();
       input.click();
-    }),
-    save: a => byHand(() => {
+    },
+    save: a => {
       const link = document.createElement('a'), url = URL.createObjectURL(new Blob([a.text], { type: 'text/plain' }));
       link.href = url; link.download = a.name; link.click();
-      // An iPhone asks first whether to download it, and reads it only then.
-      setTimeout(() => URL.revokeObjectURL(url), 600000);
-    }),
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
     field: a => {
       field = a.says !== null;
       if (!touch) return;
@@ -200,7 +185,6 @@
     canvas.addEventListener('pointermove', pointer('move', 'move'));
     canvas.addEventListener('pointerdown', e => {
       if (e.button > 0 && e.button !== 2) return;
-      lifts.length = 0;
       try { canvas.setPointerCapture(e.pointerId); } catch { /* It has gone already. */ }
       e.preventDefault();
       if (!touch) canvas.focus({ preventScroll: true });
@@ -211,7 +195,7 @@
       pointer('up', 'up')(e);
       lifting = false;
     });
-    canvas.addEventListener('touchend', () => { if (raises) raises(); for (const does of lifts.splice(0)) does(); });
+    canvas.addEventListener('touchend', () => { if (raises) raises(); });
     canvas.addEventListener('pointercancel', pointer('lost', 'gone'));
     canvas.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') tell({ is: 'left' }); });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -221,8 +205,7 @@
       tell({ is: 'wheel', by, ...mods(e) });
     }, { passive: false });
     addEventListener('keydown', e => {
-      // The key that ends a word written by its sound is the keyboard's own; Safari says so by its number alone.
-      if (e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing) return;
       const soft = e.target === typed;
       // The browser's own keys stay its own, but for those the duel is played by, and the ones a field needs.
       const ours = !(e.ctrlKey || e.metaKey) || (held && 'lkzyLKZY'.includes(e.key)) || (field && 'aA'.includes(e.key));
@@ -279,20 +262,17 @@
   window.Module = {
     onAbort: () => { if (!guest) fails(); },
     instantiateWasm: (imports, takes) => {
-      const came = answer => { if (!answer.ok) throw new Error(`the door said ${answer.status}`); return answer; };
-      const whole = answer => answer.arrayBuffer().then(bytes => WebAssembly.instantiate(bytes, imports));
-      // A door between that names it something else is no reason to give up: its bytes are read whole.
-      const reads = answer => WebAssembly.instantiateStreaming && /^application\/wasm\b/i.test(answer.headers.get('Content-Type') || '')
-        ? WebAssembly.instantiateStreaming(answer, imports) : whole(answer);
-      // What a phone with too little free says, in every engine's own words.
-      const little = e => e instanceof RangeError || /memory/i.test(String(e));
-      // Nor is a browser that cannot read it as it comes: it is asked for once more, uncounted, and read whole.
-      fetch('guest.wasm').then(came).then(counted).then(reads).catch(e => { if (little(e)) throw e; return fetch('guest.wasm').then(came).then(whole); })
-        .then(made => takes(made.instance, made.module)).catch(e => {
-          console.error(e);
-          if (little(e)) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
-          else fails();
-        });
+      fetch('guest.wasm').then(counted).then(answer => {
+        if (!answer.ok) throw new Error(`the door said ${answer.status}`);
+        // A door between that names it something else is no reason to give up: its bytes are read whole.
+        if (WebAssembly.instantiateStreaming && /^application\/wasm\b/i.test(answer.headers.get('Content-Type') || '')) return WebAssembly.instantiateStreaming(answer, imports);
+        return answer.arrayBuffer().then(bytes => WebAssembly.instantiate(bytes, imports));
+      }).then(made => takes(made.instance, made.module)).catch(e => {
+        console.error(e);
+        // What a phone with too little free says, in every engine's own words.
+        if (e instanceof RangeError || /memory/i.test(String(e))) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
+        else fails();
+      });
       return {};
     },
     onRuntimeInitialized() {

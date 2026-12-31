@@ -27,9 +27,6 @@ use neue_net::live::Stop;
 use neue_profile::DataRoot;
 use scripted::Ticking;
 
-#[allow(dead_code)] // The played crews read more of it.
-#[path = "common/only_here.rs"]
-mod only_here;
 mod scripted;
 
 fn fixture(name: &str) -> Object {
@@ -182,7 +179,7 @@ impl ModelBackend for Talks {
             "asked",
             vec![
                 ("by", Element::string(by)),
-                ("system", self.play.text(&only_here::as_kotlin_says(&request.system).0)),
+                ("system", self.play.text(&request.system)),
                 ("said", self.play.text(&first.text())),
                 ("tools", Element::string(tools.join(" "))),
                 ("pictures", count(pictures)),

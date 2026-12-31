@@ -176,7 +176,7 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         "decks/../../x.json",
         "ai/MEMORY.md/x",
     ];
-    let (mut taken, mut rests) = (0, 0);
+    let mut taken = 0;
     for n in 0..hurt::cases(120) {
         let mut entries: Vec<(String, Vec<u8>)> =
             read.entries().map(|(name, data)| (name.to_string(), data.to_vec())).collect();
@@ -186,22 +186,10 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         }
         entries.push(((*dice.pick(&names)).to_string(), b"not here".to_vec()));
         let entries: Vec<(&str, Vec<u8>)> = entries.iter().map(|(name, data)| (name.as_str(), data.clone())).collect();
-        let file = match n % 3 {
-            0 => hurt::bytes(&mut dice, &good),
-            1 => hurt::bytes(&mut dice, &zipped(&entries)),
-            _ => zipped(&entries),
-        };
+        let file = if n % 3 == 0 { hurt::bytes(&mut dice, &good) } else { zipped(&entries) };
         let before = whole(&at);
         match soon("a backup", || neue_store::backup::read(&file)) {
-            Err(_) => {
-                let rest = soon("the rest of a backup", || neue_store::backup::read_rest(&file));
-                assert_eq!(whole(&at), before, "{n}: refused, and yet something changed");
-                if let Ok(rest) = rest {
-                    rests += 1;
-                    let done = soon("a restore", || neue_store::backup::restore(&connection, &root, &rest.backup, 60));
-                    assert!(done.is_ok(), "{n}: {done:?}");
-                }
-            }
+            Err(_) => assert_eq!(whole(&at), before, "{n}: refused, and yet something changed"),
             Ok(backup) => {
                 taken += 1;
                 let done = soon("a restore", || neue_store::backup::restore(&connection, &root, &backup, 60));
@@ -213,7 +201,7 @@ fn a_backup_made_to_hurt_writes_nowhere_else_and_refused_changes_nothing() {
         let kept = ["data/neue.lock", "data/secrets/key", "data/ai/credentials.json"];
         assert!(kept.iter().all(|name| there.get(*name).is_none_or(|b| b != b"not here")), "{n}: {:?}", there.keys());
     }
-    assert!(taken > 0 && rests > 0, "none of them was restored at all, or none in part: {taken}, {rests}");
+    assert!(taken > 0, "none of them was restored at all");
     assert!(neue_store::prefs::neue_ui(&connection).is_ok(), "the settings still read");
 }
 

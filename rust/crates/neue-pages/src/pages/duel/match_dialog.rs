@@ -1,7 +1,6 @@
 //! Starting Ai against Ai (`AiVsAi.kt`'s `AiVsAiDialog`): each seat's deck and connection, the turns and the budget it is held
 //! to, and what it may cost, said beside the action that spends it.
 
-use neue_core::ai::web::one_line;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -164,7 +163,7 @@ impl AiVsAi {
             MatchSeat {
                 name: names[i].clone(),
                 deck_id: deck.id.clone(),
-                deck_name: one_line::joined(deck.name.strip_suffix(" (the builder)").unwrap_or(&deck.name)),
+                deck_name: deck.name.strip_suffix(" (the builder)").unwrap_or(&deck.name).to_string(),
                 main: codes(&deck.deck.main),
                 extra: codes(&deck.deck.extra),
                 connection: called(c).to_string(),

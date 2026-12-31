@@ -136,16 +136,6 @@ pub fn gone_back(path: &str, one: &Version, other: &Version) -> bool {
     others.bases.iter().take_while(|hash| Some(*hash) != own.as_ref()).any(|hash| ones.bases.contains(hash))
 }
 
-/// Whether `gone` is the deletion of the very thing that `made` is, each made on its own device out of nothing: the copy of a deck that two devices
-/// keep as they settle one clash in the same moment. What was made of anything, or put back, is none. Not Kotlin's (`docs/rust/BUGS.md`, B1236).
-#[must_use]
-pub(crate) fn undoes_twin(path: &str, gone: &Version, made: &Version) -> bool {
-    let (Some(of), Some(from)) = (&gone.guide, &made.guide) else { return false };
-    let own = name(path, made);
-    let same = own.is_some_and(|own| of.bases == [own]);
-    guide_deck(path).is_none() && gone.deleted && same && from.bases.is_empty()
-}
-
 /// `GuideHistory.diverge(a, b)`: two edits, neither made with the other in it.
 #[must_use]
 pub fn diverge(a: &Version, b: &Version) -> bool {

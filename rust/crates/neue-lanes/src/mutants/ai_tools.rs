@@ -2074,15 +2074,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-words",
         file: LEARNING,
-        from: "seminar::dir(deck_id), night::dir(deck_id)]",
-        to: "format!(\"seminars/{}\", safe_id(deck_id)), night::dir(deck_id)]",
+        from: "seminar::dir(deck_id)]",
+        to: "format!(\"seminars/{}\", safe_id(deck_id))]",
         what: "a blank id's seminars in the seminars folder itself",
     },
     Mutant {
         lane: "ai-words",
         file: LEARNING,
-        from: "        playbook::path,\n        playbook_words,\n        rule::path,",
-        to: "        playbook::path,\n        playbook::path,\n        rule::path,",
+        from: "        playbook::path,\n        playbook_words,\n    ];",
+        to: "        playbook::path,\n        playbook::path,\n    ];",
         what: "a copy leaves the playbook's words behind",
     },
     Mutant {

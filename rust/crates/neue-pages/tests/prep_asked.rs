@@ -112,21 +112,10 @@ impl<'a> Played<'a> {
 
     /// Everything of the page there is to press but its fields and the things to bring, and whether it can be now.
     fn others(&self) -> Vec<(String, bool)> {
-        // Down to the odds is the Rust app's own, and is in no script's count of them.
-        let own = |name: &str| {
-            let ours = name.starts_with(TICK)
-                || ["prep:down", "prep:round-siding", "prep:round-clock", "prep:list-alone"].contains(&name);
-            ["prep:", "siding:"].iter().any(|of| name.starts_with(of)) && !ours
-        };
+        let own = |name: &str| ["prep:", "siding:"].iter().any(|of| name.starts_with(of)) && !name.starts_with(TICK);
         let all = self.on.window.hands.page.presses();
         let all = all.into_iter().filter(|(press, _)| own(&press.name) && !press.text && !is_field(&press.name));
-        let mut all: Vec<(String, bool)> = all.map(|(press, _)| (press.name.clone(), !press.off)).collect();
-        // On a phone the rounds written stand under the next one, and the scripts count them before it.
-        if all.iter().any(|(name, _)| name.starts_with("prep:round:")) {
-            let written = |name: &str| name.starts_with("prep:unlog:");
-            all.sort_by_key(|(name, _)| if written(name) { 1 } else { 2 * i32::from(name.starts_with("prep:round")) });
-        }
-        all
+        all.map(|(press, _)| (press.name.clone(), !press.off)).collect()
     }
 
     fn away(&mut self, does: impl FnOnce(&mut Self)) {

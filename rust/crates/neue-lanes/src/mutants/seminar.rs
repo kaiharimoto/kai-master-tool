@@ -425,20 +425,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "seminars",
         file: LISTENING,
-        from: "is_some_and(|n| n >= 3)",
-        to: "is_some_and(|n| n >= 2)",
-        what: "a letter said twice taken for noise",
-    },
-    Mutant {
-        lane: "seminars",
-        file: LISTENING,
-        from: "!c.is_ascii() && c.is_alphabetic()",
-        to: "!c.is_ascii() && c.is_numeric()",
-        what: "a seminar in another alphabet taken for noise",
-    },
-    Mutant {
-        lane: "seminars",
-        file: LISTENING,
         from: "t.wrapping_mul(10)",
         to: "t",
         what: "hundredths read as thousandths",

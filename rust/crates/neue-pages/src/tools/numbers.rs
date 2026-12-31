@@ -5,11 +5,9 @@ use neue_core::ai::calc::calc;
 use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::crew::run_profile;
 use neue_core::ai::tool_spec;
-use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::{deck_groups_codec, legality};
 use neue_core::duel::effects::goldfish::kit::BLANK;
-use neue_core::hand::further::{self, Further};
 use neue_core::hand::goal_count::{self, Over};
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::json::Object;
@@ -120,11 +118,11 @@ fn hand_odds(desk: &mut Desk<'_>, i: &Object) -> Reply {
     let app = &mut *desk.app;
     let (name, list, groups) = if open(app, id) {
         let b = &app.builder;
-        (b.named(), b.deck.clone(), b.groups.groups.clone())
+        (b.name.clone(), b.deck.clone(), b.groups.groups.clone())
     } else {
         let id = id.unwrap_or_default();
         match stored(app, id) {
-            Ok(Some(s)) => (s.entry.named(), s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups),
+            Ok(Some(s)) => (s.entry.name, s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups),
             Ok(None) => return Answer::fail(format!("No deck {id}. list_decks shows the ids.")).into(),
             Err(why) => return Reply::Threw(why),
         }
@@ -189,7 +187,7 @@ struct Asked<'a> {
 
 impl Asked<'_> {
     fn group_names(&self) -> String {
-        let names: Vec<String> = self.groups.groups.iter().map(DeckGroup::named).collect();
+        let names: Vec<&str> = self.groups.groups.iter().map(|g| g.name.as_str()).collect();
         let names = names.join(", ");
         if kotlin::is_blank(&names) { "it has none".into() } else { names }
     }
@@ -265,26 +263,6 @@ fn counted(cards: &CardIndex, asked: &Asked<'_>, mut main: Vec<CardId>) -> Reply
         let named = |id: CardId| cards.by_id(id).map(|c| c.name.clone());
         let searchers = |targets: &[CardId]| odds::searchers(&main, cards, targets);
         let over = Over { main: &main, groups: asked.groups, name: &named, searchers: Some(&searchers), known: None };
-        let more = |key: &str| tool_spec::int(asked.i, key).unwrap_or(0);
-        let more = Further { draws: more("draws"), look: more("look") };
-        // What asks of cards beyond the hand is read there alone: elsewhere `look(X)` is no group and no card.
-        if more != Further::default() || further::beyond(&goal) {
-            return match further::further(&goal, over, more) {
-                Err(why) => Answer::fail(format!("{why} Groups: {}.", asked.group_names())).into(),
-                Ok(odds) => {
-                    let words = goals::words(condition);
-                    let of = |n: i32, what: &str| (n > 0).then(|| format!("{n} {what}"));
-                    let then: Vec<String> = [of(more.draws, "drawn after it"), of(more.look, "looked at next")]
-                        .into_iter()
-                        .flatten()
-                        .collect();
-                    let lines = asked.lines(odds.first, odds.second);
-                    let head =
-                        format!("\u{201c}{name}\u{201d}{changes}, {} cards, {words}, {}:", main.len(), then.join(", "));
-                    Answer::ok(format!("{head}\n{lines}{dated}"), format!("Worked out the odds of {words}")).into()
-                }
-            };
-        }
         if let Some(why) = goal_count::problem(&goal, over) {
             return Answer::fail(format!("{why} Groups: {}.", asked.group_names())).into();
         }
@@ -317,7 +295,7 @@ fn set(cards: &CardIndex, asked: &Asked<'_>, (of, group, which): (&str, &str, &s
             ));
         };
         let ids = asked.groups.assignments.iter().filter(|(_, of)| **of == g.id).map(|(id, _)| *id).collect();
-        return Ok(Some(Set { label: g.named(), ids, missing: Vec::new() }));
+        return Ok(Some(Set { label: g.name.clone(), ids, missing: Vec::new() }));
     }
     let named = trimmed(asked.i, of);
     if named.is_empty() {

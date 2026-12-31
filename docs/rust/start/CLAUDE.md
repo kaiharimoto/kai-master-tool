@@ -75,9 +75,6 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
   writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
   `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
   A test begins `use neue_pages_common as common;`: that folder is built once, as a crate, and a new file in it is a `pub mod` of its `mod.rs`.
-- **Written, tested and called by nothing** is a fault no test here sees: five were found on 31 December 2026, a whole seat of a swarm among them.
-  `tools/release/uncalled.sh` names what no program reaches, and `tools/release/uncalled-android.sh` what the desk reaches and the phone does not, by what the
-  linker keeps, on Linux, in ten minutes each. Ask after a large piece of work. A name that is new there is one to look at.
 - **On Android** `rust/crates/neue-android/README.md` builds the APK and `walk.sh` walks it on an emulator.
 
 ## The kept answers

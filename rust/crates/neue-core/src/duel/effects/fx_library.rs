@@ -1,6 +1,6 @@
 //! `core/duel/effects/FxLibrary.kt`: the library of written effects: its files' names, the warnings a person accepted,
 //! and what each card's script comes to. Which files travel is [`crate::backup::paths::fx_syncs`]. `FxHost`, the door
-//! Ai World's scripts read cards through, waits for the World's own slice.
+//! a card's script reads the pool through, is `neue-pages`' (`effects/compile.rs`).
 //!
 //! Parity lane: `fx-library`.
 

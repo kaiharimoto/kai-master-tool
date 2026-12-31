@@ -27,7 +27,6 @@ use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::claude_tools;
 use neue_core::ai::crew::schedules;
-use neue_core::ai::goal_tools;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::persona;
@@ -162,18 +161,17 @@ pub(crate) fn now() -> i64 {
 
 /// The window's tools as a run calls them, each wait ended with `stop`.
 pub fn runner(calls: &Calls, stop: &Stop) -> Runner {
-    lined(calls, stop, None, None)
+    lined(calls, stop, None)
 }
 
 /// The same for the panel's own run, in the name of the conversation `line` when Claude opened it: nothing else gives a call that
-/// name, by which alone Ai's word to Claude is answered. `of` is the conversation whose own run it is, which its tools read wherever it
-/// goes on ([`neue_pages::ai::apart`]).
-fn lined(calls: &Calls, stop: &Stop, of: Option<String>, line: Option<String>) -> Runner {
+/// name, by which alone Ai's word to Claude is answered.
+fn lined(calls: &Calls, stop: &Stop, line: Option<String>) -> Runner {
     let stop = stop.clone();
     let until = move |end: Ends| Box::new(stop.also(end)) as Box<dyn std::any::Any>;
     Runner {
         calls: calls.clone(),
-        caller: Arc::new(move || Caller { claude_line: line.clone(), of: of.clone(), ..Caller::default() }),
+        caller: Arc::new(move || Caller { claude_line: line.clone(), ..Caller::default() }),
         until: Box::new(until),
     }
 }
@@ -210,38 +208,16 @@ impl Drop for Checks {
 }
 
 impl Run for Desktop {
-    fn another(&self) -> Option<Box<dyn Run>> {
-        // Beside the panel only a swarm's orchestrator works, and there are none without the crews.
-        self.runs.as_ref()?;
-        Some(Box::new(Desktop {
-            version: self.version.clone(),
-            root: self.root.clone(),
-            talker: self.talker.clone(),
-            models: self.models.clone(),
-            runs: self.runs.clone(),
-            talk: None,
-            served: None,
-            checks: None,
-        }))
-    }
-
     fn begin(&mut self, begin: Begin) -> Result<(), String> {
-        let Begin { mut session, connection, prefs, device, strength, names, work, mut tools, calls, inbox, waker } =
-            begin;
-        // A deck's goals are spoken of by the run that works on them alone.
-        if self.runs.as_ref().is_some_and(|runs| runs.crews().works_on_goals(&session.id)) {
-            tools.extend(goal_tools::all());
-        }
+        let Begin { mut session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker } = begin;
         let stop = Stop::new();
         let cli = runs_as_cli(&connection);
         let line = claude_line(&session, &work, &tools);
-        let of = Some(session.id.clone());
         let served = if cli {
             // What this run is offered and no more: the window refuses the rest whatever is called.
             let offered = talk::offered(&tools, &session.mode, &prefs, &connection, line.is_some());
-            let (calls, stop, of, line) = (calls.clone(), stop.clone(), of.clone(), line.clone());
-            let runners =
-                Box::new(move || Box::new(lined(&calls, &stop, of.clone(), line.clone())) as Box<dyn ToolRunner>);
+            let (calls, stop, line) = (calls.clone(), stop.clone(), line.clone());
+            let runners = Box::new(move || Box::new(lined(&calls, &stop, line.clone())) as Box<dyn ToolRunner>);
             let name = providers::by_id(Some(&connection.provider)).map_or("it", |p| p.label);
             let cannot = |why| format!("The app could not open its tools to {name}: {why}");
             Some(mcp_desk::own(&self.version, offered, runners).map_err(cannot)?)
@@ -258,7 +234,7 @@ impl Run for Desktop {
         }
         told_of_tools(&mut session);
         let tells_claude = line.is_some();
-        let tools_of = lined(&calls, &stop, of, line);
+        let tools_of = lined(&calls, &stop, line);
         let standing = Standing { calls, connection: connection.clone(), stop: stop.clone() };
         let work = match work {
             Work::Answer => talk::Work::Answer,
@@ -375,8 +351,7 @@ impl Run for Desktop {
                 stop: &stop,
             };
             let table = of.session.mode == MODE_DUEL;
-            let _ =
-                to.send(helper.check(&of.session.turns[at].text(), &of.cards, table, of.session.deck_id.as_deref()));
+            let _ = to.send(helper.check(&of.session.turns[at].text(), &of.cards, table));
             of.waker.wake();
         };
         if let Err(why) = thread::Builder::new().name("ai-fact-check".into()).spawn(looks) {

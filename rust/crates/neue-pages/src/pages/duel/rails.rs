@@ -17,8 +17,6 @@ use skia_safe::textlayout::TextAlign;
 use super::chrome::{action, chip, glyph, key_of, over, over_words};
 use super::duels::{Aim, Duels};
 use super::marks;
-use super::net_games;
-use super::own_match;
 use super::table::{View, line_of};
 use crate::faces::{self, Shown};
 use crate::shell::App;
@@ -75,12 +73,8 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
 fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Node> {
     let kit = v.kit;
     let gap = kit.px(8.0);
-    let mut said = words_of(v, inst);
-    // On a phone lying down the art fills the rail's height, and a name under it is out of sight. Not Kotlin's.
-    let name = (room.is_some() && v.app.builder.form.phone()).then(|| said.remove(0));
-    let words = Node::column(gap, Bias::START, said).outside(vec![Modifier::Width(width)]);
-    let high = |node: &Node| measure(node, Constraints::up_to(width, INFINITY)).bounds.height;
-    let words_high = high(&words) + name.as_ref().map_or(0, |name| high(name) + gap);
+    let words = Node::column(gap, Bias::START, words_of(v, inst)).outside(vec![Modifier::Width(width)]);
+    let words_high = measure(&words, Constraints::up_to(width, INFINITY)).bounds.height;
     let least = kit.px(LEAST_ART).min(width);
     #[allow(clippy::cast_possible_truncation)] // Kotlin cuts the pixels off.
     let art_w = room.map_or(least, |room| {
@@ -100,7 +94,7 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
         .outside(vec![Modifier::Width(width), Modifier::Height(art_h)]);
-    name.into_iter().chain([art, words]).collect()
+    vec![art, words]
 }
 
 /// `InspectedWords`: its name, its text, the rulings agreed about it and what is under it.
@@ -308,7 +302,7 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
 /// `DuelOverBar`: who won, and how, and what comes `after`, the one sentence under the other where they do not fit side by side.
 pub(super) fn over_bar(
     kit: &Kit,
-    (duels, app): (&Duels, &App),
+    duels: &Duels,
     s: &DuelState,
     end: (Option<i32>, &str),
     (width, height): (i32, i32),
@@ -321,15 +315,7 @@ pub(super) fn over_bar(
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
     words.extend(after.map(|after| kit.words(after, false, true)));
-    let first = Node::flow(kit.px(12.0), Along::Start, 0, words);
-    let mut offers = net_games::offers(kit, duels, app);
-    offers.extend(own_match::offers(kit, duels));
-    let held = if offers.is_empty() {
-        first
-    } else {
-        Node::column(0, Bias::START, std::iter::once(first).chain(offers).collect())
-    };
-    held.outside(vec![
+    Node::flow(kit.px(12.0), Along::Start, 0, words).outside(vec![
         Modifier::WidthIn(0, width),
         Modifier::HeightIn(0, height),
         over(kit),

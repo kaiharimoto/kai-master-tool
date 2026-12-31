@@ -193,11 +193,7 @@ const BEHIND: &[(&str, &[&str], &str)] = &[
     ("combos.rs", &["effects::asks::blocked"], "the dialog of combos, which `open` shuts"),
     ("effects.rs", &["effects::entry", "effects::kept"], "files read, and a friend has no folder"),
     ("library.rs", &["ai::marked"], "the dialog of replays, which `open` shuts"),
-    (
-        "matches.rs",
-        &["ai::crews::seats", "effects::kit", "tools::learn::table_view"],
-        "a match of Ai's, whose dialog is shut",
-    ),
+    ("matches.rs", &["effects::kit", "tools::learn::table_view"], "a match of Ai's, whose dialog is shut"),
     ("reviews.rs", &["ai::ladder::versions"], "a review, which `review` shuts"),
     (
         "search_seat.rs",

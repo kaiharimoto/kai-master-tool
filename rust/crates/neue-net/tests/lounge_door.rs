@@ -17,7 +17,7 @@ use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_gate::{FAILURES, HEADER, WINDOW_MS};
 use neue_core::duel::lounge::lounge_probe;
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, MAX_IN};
-use neue_net::lounge_door::{self as door, Art, Behind, EACH, Holds, MOST};
+use neue_net::lounge_door::{self as door, Behind, EACH, Holds, MOST};
 use neue_net::ws::Says;
 use quick::quick;
 
@@ -37,8 +37,6 @@ struct House {
     remote: AtomicU64,
     /// Where those who asked wait for each other, just before their passcodes are checked.
     together: Mutex<Option<Arc<Barrier>>>,
-    /// Whom browsers' cookies named as they opened.
-    came: Mutex<Vec<String>>,
 }
 
 struct Doorman(Arc<House>);
@@ -67,22 +65,8 @@ impl Behind for Doorman {
         (of, Arc::new(format!("[{of}]").into_bytes()))
     }
 
-    fn art(&self, original: bool, id: i32) -> Art {
-        match id {
-            1001 if original => Art::Here(b"large".to_vec()),
-            1001 => Art::Here(b"small".to_vec()),
-            1003 => Art::Later(Duration::from_millis(41_200)),
-            _ => Art::None,
-        }
-    }
-
-    fn knows(&self, token: &str) -> bool {
-        token == "ash0known1"
-    }
-
-    fn came(&self, guest: u64, token: &str) {
-        assert!(self.0.here.lock().unwrap().iter().all(|(id, _)| *id != guest), "it is said first");
-        self.0.came.lock().unwrap().push(token.into());
+    fn art(&self, original: bool, id: i32) -> Option<Vec<u8>> {
+        (id == 1001).then(|| if original { b"large".to_vec() } else { b"small".to_vec() })
     }
 
     fn opened(&self, guest: u64, says: Says) {
@@ -282,11 +266,8 @@ fn the_passcode_lets_in_and_guesses_wait() {
         set.starts_with("lounge=") && set.contains("; HttpOnly; SameSite=Strict; ") && !set.contains("Secure"),
         "{set}"
     );
-    assert!(set.contains(&format!("; Max-Age={}", neue_core::duel::lounge::lounge_gate::MAX_AGE_MS / 1000)), "{set}");
     // Through the tunnel the cookie goes back over https alone.
     let body = format!("{{\"passcode\":\"{RIGHT}\"}}");
-    let through = ask(port, "POST", "/api/enter", &[("CF-Visitor", "{\"scheme\":\"https\"}")], &body);
-    assert!(through.header("Set-Cookie").unwrap().ends_with("; Secure"));
     let through = ask(port, "POST", "/api/enter", &[("X-Forwarded-Proto", "https")], &body);
     assert!(through.header("Set-Cookie").unwrap().ends_with("; Secure"));
     // A right one clears the count; then six wrong ones make the address wait, even for the right one.
@@ -298,39 +279,6 @@ fn the_passcode_lets_in_and_guesses_wait() {
     *house.passcode.lock().unwrap() = None;
     house.clock.store(WINDOW_MS * 10, Ordering::SeqCst);
     assert_eq!(enter(port, "", None).status, 503);
-}
-
-/// What a friend is known by is guessed by nobody, and is no other's.
-#[test]
-fn every_visit_has_a_word_of_its_own() {
-    let (_house, holds) = opened();
-    let words = [cookie(holds.port, RIGHT), cookie(holds.port, RIGHT)];
-    let plain = words.each_ref().map(|word| word.trim_start_matches("lounge=").to_string());
-    assert!(plain[0] != plain[1] && plain[0].len() >= 40, "{plain:?}");
-    let kinds = |word: &str| word.chars().collect::<std::collections::BTreeSet<_>>().len();
-    assert!(plain.iter().all(|word| kinds(word) > 6), "{plain:?}");
-}
-
-#[test]
-fn a_right_passcode_lets_go_of_the_wrong_ones_before_it() {
-    let (_house, holds) = opened();
-    for _ in 0..3 {
-        for n in 0..5 {
-            assert_eq!(enter(holds.port, &format!("wrong-{n}"), None).status, 403);
-        }
-        assert_eq!(enter(holds.port, RIGHT, None).status, 204);
-    }
-}
-
-/// Only where it was asked to be is it there for the rest of the network.
-#[cfg(target_os = "linux")]
-#[test]
-fn a_door_for_this_computer_is_at_its_own_address_alone() {
-    for lan in [false, true] {
-        let house = Arc::new(House::default());
-        let holds = door::open(Box::new(Doorman(house)), "door-test", 0, lan).unwrap();
-        assert_eq!(TcpStream::connect(("127.0.0.2", holds.port)).is_ok(), lan);
-    }
 }
 
 #[test]
@@ -380,9 +328,6 @@ fn nothing_is_told_before_the_passcode() {
     assert_eq!(get(port, "/api/me", &mine).status, 204);
     assert_eq!(get(port, "/art/s/1001.jpg", &mine).body, b"small");
     assert_eq!(get(port, "/art/f/1001.jpg", &mine).body, b"large");
-    // Not now is another thing than never: a page asks for that one again (LATER 47).
-    let later = get(port, "/art/s/1003.jpg", &mine);
-    assert_eq!((later.status, later.header("Retry-After")), (503, Some("42")));
     for path in ["/art/s/1002.jpg", "/art/s/-1.jpg", "/art/s/x.jpg", "/art/s/1001.png", "/art/1001.jpg", "/art/"] {
         assert_eq!(get(port, path, &mine).status, 404, "{path}");
     }
@@ -919,78 +864,4 @@ fn a_friend_who_goes_without_a_goodbye_is_asked_after_by_the_system() {
             told[1].ends_with(&mine) && told[3] == "01" && told[5].starts_with("02:")
         })
     });
-}
-
-/// Safari takes away what a page's script kept (B1474), so the door gives the page's token back as a cookie: to this page alone, in a
-/// browser that gave the passcode, and only what is written as a token is.
-#[test]
-fn a_friends_token_is_kept_as_a_cookie_and_names_them_as_they_open() {
-    let (house, holds) = opened();
-    let port = holds.port;
-    let (session, page) = (cookie(port, RIGHT), format!("http://127.0.0.1:{port}"));
-    let keep = |body: &str, headers: &[(&str, &str)]| ask(port, "POST", "/api/keep", headers, body);
-    let own = [("Cookie", session.as_str()), ("Origin", &page), ("Content-Type", "application/json")];
-    let token = r#"{"token":"ash0known1"}"#;
-    let got = keep(token, &own);
-    assert_eq!(got.status, 204);
-    let line = "lounge_me=ash0known1; Path=/; HttpOnly; SameSite=Strict; Max-Age=7776000";
-    assert_eq!(got.header("Set-Cookie"), Some(line));
-    // Through the tunnel, by the name no other site of the domain may give one.
-    let secure = [own[0], own[1], own[2], ("X-Forwarded-Proto", "https")];
-    assert_eq!(keep(token, &secure).header("Set-Cookie"), Some(&*format!("__Host-{line}; Secure")));
-
-    // Not without the passcode, from another page, or as anything but JSON.
-    for (at, other, status) in [
-        (0, ("Cookie", "lounge=guessed"), 401),
-        (1, ("Origin", "https://elsewhere.example"), 403),
-        (1, ("X-Nothing", "none"), 403),
-        (2, ("Content-Type", "text/plain"), 403),
-    ] {
-        let mut headers = own;
-        headers[at] = other;
-        let got = keep(token, &headers);
-        assert_eq!((got.status, got.header("Set-Cookie")), (status, None), "{other:?}");
-    }
-    // Nothing that would write a line of its own into the answer, nor a body too long to be one.
-    let long = format!(r#"{{"token":"{}"}}"#, "a".repeat(27));
-    let longer = format!(r#"{{"token":"{}"}}"#, "a".repeat(400));
-    for body in [
-        r#"{"token":"a\r\nX: 1"}"#,
-        r#"{"token":"a; Domain=x"}"#,
-        r#"{"token":"A1"}"#,
-        r#"{"token":""}"#,
-        "{}",
-        "",
-        &long,
-        &longer,
-    ] {
-        let got = keep(body, &own);
-        assert_eq!((got.status, got.header("Set-Cookie")), (400, None), "{body}");
-    }
-    assert_eq!(get(port, "/api/keep", &[]).status, 404);
-
-    // Whether the host knows them, and never who; to one who gave the passcode alone.
-    let me = |cookies: &str, more: &[(&str, &str)]| {
-        let headers: Vec<(&str, &str)> = [("Cookie", cookies)].into_iter().chain(more.iter().copied()).collect();
-        let got = get(port, "/api/me", &headers);
-        assert!(!got.head.contains("ash0known1"));
-        (got.status, got.header("X-Lounge-Known").map(str::to_string))
-    };
-    let known = || Some("1".to_string());
-    assert_eq!(me(&format!("{session}; lounge_me=ash0known1"), &[]), (204, known()));
-    assert_eq!(me(&format!("{session}; lounge_me=letgoof"), &[]), (204, None));
-    assert_eq!(me(&session, &[]), (204, None));
-    assert_eq!(me("lounge_me=ash0known1", &[]), (401, None));
-    let there = [("X-Forwarded-Proto", "https")];
-    assert_eq!(me(&format!("{session}; __Host-lounge_me=ash0known1"), &there), (204, known()));
-    assert_eq!(me(&format!("{session}; lounge_me=ash0known1"), &there), (204, None), "set by whoever it may be");
-
-    // As the socket opens, before anything is said on it.
-    let mut friend = Friend::new(port, &format!("{session}; lounge_me=ash0known1"), &page);
-    assert!(friend.send(0x81, &decks()));
-    friend.hear().unwrap();
-    let mut other = Friend::new(port, &format!("{session}; lounge_me=Not!One"), &page);
-    assert!(other.send(0x81, &decks()));
-    other.hear().unwrap();
-    assert_eq!(*house.came.lock().unwrap(), ["ash0known1"]);
 }

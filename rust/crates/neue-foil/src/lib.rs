@@ -14,8 +14,6 @@ pub use helpers::Helpers;
 /// How many pixels are worked out together.
 const LANES: usize = 8;
 type Lane = [f32; LANES];
-/// How many columns of a leaning card's row are looked over at once ([`Near::bare`]).
-const STRETCH: usize = 16;
 /// One number a pixel for each of three colours, or three directions.
 type Three = [Lane; 3];
 
@@ -61,53 +59,7 @@ pub struct Place {
 /// clear: inside the print and the artwork, and beyond the card. `back` takes a place on what is drawn on to one on the card,
 /// by rows, perspective and all.
 pub fn shade(foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
-    helpers::shade(Sheet::new(foil, back, place))
-}
-
-/// The same of as much of `place` as holds foil, and which part that is ([`trimmed`]); none where there is none.
-pub fn shade_what_there_is(foil: &Uniforms, back: &[f32; 9], place: Place) -> Option<(Place, Vec<u8>)> {
-    let whole = Sheet::new(foil, back, place);
-    let part = trimmed(&whole)?;
-    // Past its edge the foil goes on for as far as it did.
-    Some((part, helpers::shade(Sheet { place: part, ..whole })))
-}
-
-/// The part of a sheet's place that holds all the foil there is in it, with a clear row or column on every side that was cut; none where there is
-/// no foil at all. A card larger than the screen is mostly artwork, and a sheet of that is long to clear and to look through.
-fn trimmed(Sheet { back, place, near, .. }: &Sheet) -> Option<Place> {
-    let Place { at, size: (width, height) } = *place;
-    // The places with no foil that all four corners of these columns and rows lie in: none has a hollow, so all of them does.
-    let bare = |columns: &Range<usize>, rows: &Range<usize>| {
-        let mut all = u16::MAX;
-        for (column, row) in
-            [(columns.start, rows.start), (columns.end, rows.start), (columns.start, rows.end), (columns.end, rows.end)]
-        {
-            let (x, y) = ((at.0 + column as i32) as f32, (at.1 + row as i32) as f32);
-            let whole = back[6] * x + back[7] * y + back[8];
-            if whole <= 0.0 {
-                return false;
-            }
-            let on = [(back[0] * x + back[1] * y + back[2]) / whole, (back[3] * x + back[4] * y + back[5]) / whole];
-            all &= near.bare(on);
-        }
-        all != 0
-    };
-    if width == 0 || height == 0 || bare(&(0..width), &(0..height)) {
-        return None;
-    }
-    // How many of `long` there is nothing in from an end, a stretch at a time: all but one of them are cut.
-    let from_an_end = |long: usize, holds: &dyn Fn(Range<usize>) -> bool| {
-        let clear = (0..long / STRETCH).take_while(|n| holds(n * STRETCH..(n + 1) * STRETCH)).count();
-        (clear * STRETCH).saturating_sub(1)
-    };
-    let top = from_an_end(height, &|rows| bare(&(0..width), &rows));
-    let bottom =
-        height - from_an_end(height - top, &|rows| bare(&(0..width), &(height - rows.end..height - rows.start)));
-    let rows = top..bottom;
-    let left = from_an_end(width, &|columns| bare(&columns, &rows));
-    let right =
-        width - from_an_end(width - left, &|columns| bare(&(width - columns.end..width - columns.start), &rows));
-    Some(Place { at: (at.0 + left as i32, at.1 + top as i32), size: (right - left, bottom - top) })
+    helpers::shade(foil, back, place)
 }
 
 /// A foil to be shaded, whole or some of its rows.
@@ -137,7 +89,7 @@ impl Sheet {
         let width = place.size.0;
         let mut batch = Batch::default();
         // The columns to look at, and for which rows they were found.
-        let (mut spans, mut found) = (Vec::new(), None);
+        let (mut spans, mut found) = (runs(width, |_| true), None);
         for row in rows.clone() {
             let y = (place.at.1 + row as i32) as f32 + 0.5;
             let start = [back[1] * y + back[2], back[4] * y + back[5], back[7] * y + back[8]];
@@ -152,11 +104,6 @@ impl Sheet {
                     found = Some(across);
                     spans = runs(width, |column| near.holds(there(column)));
                 }
-            } else {
-                // Whatever is behind the eye is not between its ends.
-                let whole = |column: usize| back[6] * ((place.at.0 + column as i32) as f32 + 0.5) + start[2];
-                let ahead = width > 0 && whole(0) > 0.0 && whole(width - 1) > 0.0;
-                stretches(width, |from, to| ahead && near.bare(there(from)) & near.bare(there(to)) != 0, &mut spans);
             }
             for column in spans.iter().cloned().flatten() {
                 let at = there(column);
@@ -189,22 +136,6 @@ fn runs(width: usize, holds: impl Fn(usize) -> bool) -> Vec<Range<usize>> {
         }
     }
     runs
-}
-
-/// The stretches of `width` columns, one that joins the last one of them, but for those `bare` says have nothing from their first column
-/// to the one after their last.
-fn stretches(width: usize, bare: impl Fn(usize, usize) -> bool, into: &mut Vec<Range<usize>>) {
-    into.clear();
-    for from in (0..width).step_by(STRETCH) {
-        let to = width.min(from + STRETCH);
-        if bare(from, to.min(width - 1)) {
-            continue;
-        }
-        match into.last_mut() {
-            Some(run) if run.end == from => run.end = to,
-            _ => into.push(from..to),
-        }
-    }
 }
 
 /// How far a pixel reaches across the card, either way: twice what an edge through it needs.
@@ -259,17 +190,6 @@ impl Near {
     /// Which of the rectangles a row at `y` goes through: two rows that go through the same ones hold the same columns.
     fn across(&self, y: f32) -> [bool; 4] {
         [self.card, self.print, self.frame, self.art].map(|[_, top, _, bottom]| y > top && y < bottom)
-    }
-
-    /// Which of the places with no foil a point is in, a bit each: beyond each of the card's edges, in the artwork, and in the print on each
-    /// side of the frame. None has a hollow, so what lies between two points of one is in it too, and a row of the screen is a line on the
-    /// card however it leans.
-    fn bare(&self, at: [f32; 2]) -> u16 {
-        let beyond =
-            |[left, top, right, bottom]: [f32; 4]| [at[0] <= left, at[0] >= right, at[1] <= top, at[1] >= bottom];
-        let print = inside(at, self.print);
-        let sides = beyond(self.card).into_iter().chain(beyond(self.frame).map(|side| side && print));
-        sides.chain([print && inside(at, self.art)]).fold(0, |bits, one| bits << 1 | u16::from(one))
     }
 
     fn holds(&self, at: [f32; 2]) -> bool {
@@ -547,98 +467,6 @@ mod tests {
         }
     }
 
-    /// The foil worked out a pixel at a time, none of them left out.
-    fn each(foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
-        let mut out = vec![0; place.size.0 * place.size.1 * 4];
-        let mut batch = Batch::default();
-        for pixel in 0..place.size.0 * place.size.1 {
-            let across = (place.at.0 + (pixel % place.size.0) as i32) as f32 + 0.5;
-            let down = (place.at.1 + (pixel / place.size.0) as i32) as f32 + 0.5;
-            let start = [back[1] * down + back[2], back[4] * down + back[5], back[7] * down + back[8]];
-            let whole = back[6] * across + start[2];
-            let at = [(back[0] * across + start[0]) / whole, (back[3] * across + start[1]) / whole];
-            if !inside(at, Near::of(foil, reach(back, place)).card) {
-                continue;
-            }
-            match foil.at(at) {
-                Pixel::Ink(alpha) => out[pixel * 4 + 3] = byte(alpha),
-                Pixel::Foil(point) => batch.add(pixel * 4, at, foil, point),
-            }
-            batch.shade(foil, &mut out);
-        }
-        out
-    }
-
-    /// `place` shaded as it is cut to what holds foil, and laid where that is; a side that was cut is clear.
-    fn cut(foil: &Uniforms, back: &[f32; 9], place: Place) -> (Vec<u8>, usize) {
-        let mut out = vec![0; place.size.0 * place.size.1 * 4];
-        let Some((part, own)) = shade_what_there_is(foil, back, place) else { return (out, 0) };
-        let (left, top) = ((part.at.0 - place.at.0) as usize, (part.at.1 - place.at.1) as usize);
-        let row = part.size.0 * 4;
-        for (n, line) in own.chunks_exact(row).enumerate() {
-            let from = ((top + n) * place.size.0 + left) * 4;
-            out[from..from + row].copy_from_slice(line);
-            let ends =
-                [(left > 0).then_some(&line[..4]), (left + part.size.0 < place.size.0).then_some(&line[row - 4..])];
-            assert!(ends.into_iter().flatten().flatten().all(|byte| *byte == 0));
-        }
-        let clear = |line: &[u8]| line.iter().all(|byte| *byte == 0);
-        assert!(top == 0 || clear(&own[..row]));
-        assert!(top + part.size.1 == place.size.1 || clear(&own[own.len() - row..]));
-        (out, part.size.0 * part.size.1)
-    }
-
-    /// Cards leaning every way, at every size from a small mark to one that fills the screen.
-    #[test]
-    fn what_is_passed_over_on_a_leaning_card_has_no_foil() {
-        let (mut state, mut none, mut less) = (7u32, 0, 0);
-        let mut of = |from: f32, to: f32| {
-            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            from + (to - from) * ((state >> 8) as f32 / 16_777_216.0)
-        };
-        for n in 0..400 {
-            let w = of(20.0, 300.0);
-            let h = w * 1.45;
-            let (left, top) = (w * of(0.03, 0.2), h * of(0.1, 0.3));
-            let foil = Uniforms {
-                size: [w, h],
-                feel: [of(-1.0, 1.0), of(-1.0, 1.0)],
-                band: (w * 0.04).max(1.0),
-                groove: 3.0,
-                bevel: (w * 0.006).max(1.5),
-                line: 1.0,
-                art: [left, top, w - left, h * of(0.5, 0.9)],
-                art_bevel: if n % 5 == 0 { 0.0 } else { (w * 0.02).max(1.0) },
-                link: n % 3 == 0,
-                corner: w * 0.08,
-                edge: w * 0.1,
-                sheet: n % 11 == 0,
-            };
-            // One in four so near the eye that a row of it may go behind.
-            let near = if n % 4 == 0 { 4.0 } else { 0.5 };
-            let (turn, eye) = (of(-0.4, 0.4), near / (w * 2.2));
-            let (sin, cos) = turn.sin_cos();
-            let off = [of(-4.0, 4.0), of(-4.0, 4.0)];
-            let back = [cos, sin, off[0], -sin, cos, off[1], of(-eye, eye), of(-eye, eye), 1.0];
-            let place =
-                Place { at: (of(-60.0, 5.0) as i32, of(-60.0, 5.0) as i32), size: (w as usize + 60, h as usize + 60) };
-            let one = each(&foil, &back, place);
-            assert_eq!(shade(&foil, &back, place), one, "{foil:?} {back:?} {place:?}");
-            // As much of it as a window of any size shows of a card larger than that, too.
-            let part = Place {
-                at: (of(0.0, w * 0.6) as i32, of(0.0, h * 0.6) as i32),
-                size: (1 + of(0.0, w * 0.7) as usize, 1 + of(0.0, h * 0.7) as usize),
-            };
-            for (place, one) in [(place, one), (part, each(&foil, &back, part))] {
-                let (out, looked) = cut(&foil, &back, place);
-                assert_eq!(out, one, "{foil:?} {back:?} {place:?}");
-                none += usize::from(looked == 0);
-                less += usize::from(looked > 0 && looked < place.size.0 * place.size.1);
-            }
-        }
-        assert!(none > 10 && less > 50, "{none} with no foil, {less} cut");
-    }
-
     /// Every kind of foil, upright and leaning, at three densities: to the byte, whoever shades it and however many.
     #[test]
     fn many_shade_what_one_does() {
@@ -675,12 +503,11 @@ mod tests {
                         [whole, Place { at: (3, 2), size: (whole.size.0, 1) }, Place { at: (3, 2), size: (5, 3) }]
                     {
                         let one = alone.shade(&foil, &back, place);
-                        // Every pixel looked at, whatever its row, and every stretch of one.
+                        // Every pixel looked at, whatever its row.
                         let every = Sheet { upright: false, ..Sheet::new(&foil, &back, place) };
                         let mut looked = vec![0; one.len()];
                         every.shade(&(0..place.size.1), &mut looked);
                         assert_eq!(looked, one);
-                        assert_eq!(each(&foil, &back, place), one);
                         assert!(many.iter().all(|many| many.shade(&foil, &back, place) == one));
                         assert_eq!(shade(&foil, &back, place), one);
                         foils += usize::from(one.iter().any(|byte| *byte != 0));
@@ -711,16 +538,6 @@ mod tests {
             };
             let card = Uniforms { art_bevel: w * 0.02, ..card };
             let place = Place { at: (0, 0), size: (w as usize, h as usize) };
-            let lean = [0.99, 0.02, -2.0, -0.02, 0.99, 3.0, 0.0002, -0.0002, 1.0];
-            let mut times: Vec<u128> = (0..400)
-                .map(|_| {
-                    let began = std::time::Instant::now();
-                    std::hint::black_box(alone.shade(&card, &lean, place));
-                    began.elapsed().as_micros()
-                })
-                .collect();
-            times.sort_unstable();
-            println!("{width} by {h}, leaning, alone: {} µs", times[200]);
             let took = |helpers: &Helpers| {
                 let mut times: Vec<u128> = (0..400)
                     .map(|_| {

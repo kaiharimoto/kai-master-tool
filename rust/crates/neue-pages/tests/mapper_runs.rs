@@ -3,21 +3,17 @@
 
 use neue_pages_common as common;
 
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::mapper::{
-    DECK, KNIGHT, LAMP, SCOUT, SNARE, WARD, WRITTEN, app, asked, asking, came, folder, mapper, on, opened, over,
-    over_with, said, until,
+    DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, asked, asking, came, folder, mapper, on, opened, over, over_with,
+    said, until,
 };
 use common::place::{meets, synced};
 use common::quick::quick;
 use common::window::Window;
-use neue_core::ai::lint::claim;
-use neue_core::ai::lint::rule::{self, Mistake, Rule, Rules, Says};
-use neue_core::ai::playbook::playbook::{self, Playbook, line_print};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::kit;
 use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
@@ -37,8 +33,6 @@ use neue_pages::effects::goldfish_deck;
 use neue_pages::mapper::runs::{Ask, Kind, RUN_BUDGET};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
-use neue_pages::tools::Waiting;
-use serde_json::{Value, json};
 
 const FIRST: &str = "library.json";
 
@@ -833,210 +827,4 @@ fn a_check_of_a_deck_that_changed_meanwhile_is_not_kept() {
 fn nothing_runs_the_engine_until_the_mapper_does() {
     let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &WRITTEN);
     assert!(!neue_pages::mapper::runs_now(app(&mut w)));
-}
-
-/// A line of Ai's that had stood and cannot be played leaves a rule that watches, made by the app, and once; what the person said
-/// themselves leaves none.
-#[test]
-fn a_line_the_engine_disproves_becomes_a_rule_that_waits() {
-    let mut w = desk();
-    let root = w.dir.path().join("data/ai");
-    let name = |id: i32| fx_ref::cards().iter().find(|c| c.id.0 == id).expect("a card").name.clone();
-    let (scout, ward) = (name(SCOUT), name(WARD));
-    let put = |source: &str| {
-        let line = format!(
-            r#"{{"id":"line-1","kind":"LINE","title":"Both at once","needs":["{scout}","{ward}"],"steps":[{{"card":"{scout}","action":"Normal Summon"}},{{"card":"{ward}","action":"Normal Summon"}}],"endBoard":"{scout} on the field","sources":[{{"ref":"{source}"}}]}}"#
-        );
-        std::fs::create_dir_all(root.join("playbooks")).expect("made");
-        let book = format!(r#"{{"deckId":"{DECK}","entries":[{line}]}}"#);
-        std::fs::write(root.join(format!("playbooks/{DECK}.json")), book).expect("written");
-    };
-    let rules = || {
-        let text = std::fs::read_to_string(root.join(format!("rules/{DECK}.json"))).ok();
-        rule::read(text.as_deref()).expect("they read")
-    };
-    put("the person, 2026-12-30");
-    let (_, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
-    assert!(said.contains("it stops at step 2"), "{said}");
-    assert!(rules().rules.is_empty(), "what the person said is no mistake of Ai's");
-    put("a made-up study");
-    let (_, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
-    assert!(said.contains("A mistake was noticed. A rule waits for your yes"), "{said}");
-    let made = rules();
-    let [(_, one)] = made.rules.as_slice() else { panic!("{made:?}") };
-    assert_eq!((one.from.as_str(), one.yes, one.hand.as_str()), (rule::NOTICED, 0, ""));
-    assert_eq!((one.says.form.as_str(), &one.says.cards), (rule::PROOF, &vec![scout.clone(), ward.clone()]));
-    assert!(one.mistakes[0].why.contains("Every way was searched"), "{:?}", one.mistakes);
-    let (_, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
-    assert!(!said.contains("noticed"), "{said}");
-    assert_eq!(rules().rules[0].1.mistakes.len(), 1, "checked again as it was, it is no second mistake");
-}
-
-// ---- a line run before it is written ---------------------------------------------------------------------------------------
-
-/// A playbook and the rules of [`DECK`], as they are kept.
-struct Shelf {
-    root: PathBuf,
-    scout: String,
-    ward: String,
-    snare: String,
-}
-
-impl Shelf {
-    fn new(w: &mut Window) -> Self {
-        // In the library: nothing is written for a deck that is not. What is open in the builder is the deck as it is.
-        w.keep(DECK, "Example Scouts", &[0, 1], None);
-        let name = |id: i32| fx_ref::cards().iter().find(|c| c.id.0 == id).expect("a card").name.clone();
-        let root = w.dir.path().join("data/ai");
-        for folder in ["playbooks", "rules"] {
-            std::fs::create_dir_all(root.join(folder)).expect("made");
-        }
-        Self { root, scout: name(SCOUT), ward: name(WARD), snare: name(SNARE) }
-    }
-
-    fn book(&self) -> Playbook {
-        let text = std::fs::read_to_string(self.root.join(format!("playbooks/{DECK}.json"))).ok();
-        playbook::read(text.as_deref(), DECK).expect("it reads")
-    }
-
-    fn titles(&self) -> Vec<(String, bool)> {
-        self.book().entries.iter().map(|p| (p.title.clone(), p.checked())).collect()
-    }
-
-    /// A rule of the person's, on the first card.
-    fn rule(&self, form: &str, words: &str, proof: &str) {
-        let cards = vec![self.scout.clone()];
-        let says = Says { form: form.into(), cards, words: words.into(), proof: proof.into(), ..Says::default() };
-        let claim = claim::of_words(vec![format!("{} {words}.", self.scout)], Vec::new());
-        let mistakes = vec![Mistake { claim, ..Mistake::default() }];
-        let mut rules = Rules::default();
-        rules.put(&rule::id(&says), Rule { says, from: rule::PERSON.into(), mistakes, ..Rule::default() });
-        let path = self.root.join(format!("rules/{DECK}.json"));
-        std::fs::write(path, rule::write(&rules).expect("written")).expect("written");
-    }
-
-    /// The first card summoned and a Trap set, which can be played.
-    fn alone(&self, title: &str, body: &str) -> Value {
-        json!({ "kind": "line", "title": title, "body": body, "needs": [self.scout, self.snare],
-            "end_board": format!("{} on the field; set {}", self.scout, self.snare),
-            "steps": [{ "card": self.scout, "action": "Normal Summon" }, { "card": self.snare, "action": "Set" }],
-            "sources": [{ "ref": "a made-up study" }] })
-    }
-
-    /// Two Normal Summons of one turn, which cannot.
-    fn both(&self) -> Value {
-        let mut line = self.alone("Both at once", "");
-        line["needs"] = json!([self.scout, self.ward]);
-        line["end_board"] = json!(format!("{} on the field", self.scout));
-        line["steps"] = json!([{ "card": self.scout, "action": "Normal Summon" }, { "card": self.ward, "action": "Normal Summon" }]);
-        line
-    }
-}
-
-fn adds(run: bool, entries: &[Value]) -> String {
-    json!({ "op": "add", "run": run, "entries": entries }).to_string()
-}
-
-/// A rule that wants a run refuses a line that has none and says how it gets one: run first, written with the check on it where it passes, and
-/// not at all where it does not.
-#[test]
-fn a_line_is_run_before_it_is_written() {
-    let mut w = desk();
-    let shelf = Shelf::new(&mut w);
-    shelf.rule(rule::PROOF, "", "engine");
-    let (alone, both) = (shelf.alone("The scout alone", ""), shelf.both());
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(false, std::slice::from_ref(&alone)));
-    assert!(refused && said.contains("needs a run of the engine") && said.contains("run: true"), "{said}");
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, std::slice::from_ref(&both)));
-    assert!(refused && said.starts_with("Not written \u{2014} \u{201c}Both at once\u{201d}: not verified"), "{said}");
-    assert!(said.contains("it stops at step 2") && shelf.titles().is_empty(), "{said}");
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, &[both, alone]));
-    assert!(!refused && said.contains("\u{201c}The scout alone\u{201d}: its steps and end board verified"), "{said}");
-    assert!(said.contains("Not written \u{2014} \u{201c}Both at once\u{201d}"), "{said}");
-    assert_eq!(shelf.titles(), [("The scout alone".to_string(), true)]);
-    let book = shelf.book();
-    assert_eq!(book.entries[0].check.as_ref().expect("checked").entry, line_print(&book.entries[0]));
-    // Changed, it is another line: refused as it is, and run again with it.
-    let to = |run: bool| {
-        json!({ "op": "update", "id": book.entries[0].id, "run": run, "entry": { "needs": [shelf.scout, shelf.snare, shelf.ward] } })
-            .to_string()
-    };
-    let (refused, said) = asked(&mut w, "playbook_write", &to(false));
-    assert!(refused && said.contains("run: true"), "{said}");
-    let (refused, said) = asked(&mut w, "playbook_write", &to(true));
-    assert!(!refused, "{said}");
-    let now = shelf.book();
-    assert!(now.entries[0].needs.len() == 3 && now.entries[0].checked(), "{now:?}");
-}
-
-/// What no run can mend is refused before one, and a run that passes speaks for nothing but what it ran.
-#[test]
-fn a_run_mends_nothing_but_the_want_of_one() {
-    let mut w = desk();
-    let shelf = Shelf::new(&mut w);
-    let told = format!("{} can be used twice.", shelf.scout);
-    let line = shelf.alone("The scout alone", &told);
-    shelf.rule(rule::UNTRUE, "can be used twice", "");
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, std::slice::from_ref(&line)));
-    assert!(refused && said.contains("Not true of") && said.contains("\nNothing was run or written:"), "{said}");
-    // The words beside the moves want a proof of their own.
-    shelf.rule(rule::PROOF, "", "engine");
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, std::slice::from_ref(&line)));
-    assert!(refused && said.contains("\nNothing was run or written:") && !said.contains("run: true"), "{said}");
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(false, std::slice::from_ref(&line)));
-    assert!(refused && !said.contains("run: true"), "a run is not all it lacks: {said}");
-    // Only a line can be run.
-    let card = json!({ "kind": "card", "title": "The ward", "body": "Kept for later.", "cards": [shelf.ward], "sources": [{ "ref": "a made-up study" }] });
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, &[shelf.alone("Alone", ""), card]));
-    assert!(refused && said.contains("\u{201c}The ward\u{201d} is none"), "{said}");
-    // Each a line of its own, or they were refused as one.
-    let own = |n: i32| {
-        let mut line = shelf.alone(&format!("Line {n}"), "");
-        line["steps"][0]["action"] = json!(format!("Normal Summon it, way {n}"));
-        line
-    };
-    let (refused, said) = asked(&mut w, "playbook_write", &adds(true, &(0..40).map(own).collect::<Vec<_>>()));
-    assert!(refused && said.contains("lines are run a call"), "{said}");
-    let (refused, said) = asked(&mut w, "playbook_write", r#"{"op":"remove","id":"line-1","run":true}"#);
-    assert!(refused && said == "run goes with op add and update alone." && shelf.titles().is_empty(), "{said}");
-}
-
-/// What moved while it ran is read again: the deck, or the line that was to be changed. Then nothing is written.
-#[test]
-fn a_line_run_on_what_moved_meanwhile_is_not_written() {
-    let mut w = desk();
-    let shelf = Shelf::new(&mut w);
-    let line = shelf.alone("The scout alone", "");
-    let waiting = begun(&mut w, &shelf, &adds(true, std::slice::from_ref(&line)));
-    w.hands.app.builder.deck.main.pop();
-    let (refused, said) = came(&mut w, "playbook_write", &waiting);
-    assert!(refused && said.contains("The deck changed while they ran") && shelf.titles().is_empty(), "{said}");
-    assert!(!asked(&mut w, "playbook_write", &adds(false, &[line])).0);
-    let book = shelf.root.join(format!("playbooks/{DECK}.json"));
-    let as_it_was = std::fs::read_to_string(&book).expect("there");
-    let id = shelf.book().entries[0].id.clone();
-    let change = json!({ "op": "update", "id": id, "run": true, "entry": { "title": "Alone" } }).to_string();
-    let waiting = begun(&mut w, &shelf, &change);
-    let moved = as_it_was.replace("on the field", "in the GY");
-    assert_ne!(moved, as_it_was);
-    std::fs::write(&book, &moved).expect("written");
-    let (refused, said) = came(&mut w, "playbook_write", &waiting);
-    assert!(refused && said.contains("The playbook changed while they ran"), "{said}");
-    assert_eq!(std::fs::read_to_string(&book).expect("there"), moved);
-}
-
-/// A call that runs still after the tick it began at. A machine with much to do may be done within it: it is asked again then.
-fn begun(w: &mut Window, shelf: &Shelf, input: &str) -> Waiting {
-    let book = shelf.root.join(format!("playbooks/{DECK}.json"));
-    let was = std::fs::read(&book).ok();
-    let waiting = (0..200).find_map(|_| {
-        match &was {
-            Some(was) => std::fs::write(&book, was).expect("written"),
-            None => drop(std::fs::remove_file(&book)),
-        }
-        let waiting = asking(w, "playbook_write", input);
-        w.hands.dispatch(Input::Tick);
-        waiting.now().is_none().then_some(waiting)
-    });
-    waiting.expect("a run still under way after the tick it began at")
 }
