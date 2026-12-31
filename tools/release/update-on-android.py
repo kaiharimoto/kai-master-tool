@@ -416,9 +416,10 @@ class Emulated(day_six.Emulator):
     def gives_leave(self, given):
         """On Android's page for it: the switch pressed, or not; then back to the app, as a person goes."""
         for _ in range(3 if given else 0):
-            # Android's own word on it, for a finger may come before its page listens.
+            # Android's own word on it, for a finger may come before its page listens. It is a switch: it is asked for some seconds, since
+            # a yes written down late would be taken back by the next finger.
             self.press("(?i)allow from this source", then=2)
-            if "REQUEST_INSTALL_PACKAGES: allow" in self.shell(f"appops get {APP} REQUEST_INSTALL_PACKAGES"):
+            if any(self.has_leave() or self.wait(1) for _ in range(4)):
                 break
         self.picture(f"leave-{'given' if given else 'refused'}")
         for _ in range(4):
@@ -427,6 +428,9 @@ class Emulated(day_six.Emulator):
             self.back()
             self.wait(2)
         raise Gone(f"{self.on_top()} is in front, and not the app")
+
+    def has_leave(self):
+        return "REQUEST_INSTALL_PACKAGES: allow" in self.shell(f"appops get {APP} REQUEST_INSTALL_PACKAGES")
 
     def handed(self, seconds):
         end = time.time() + seconds
@@ -458,18 +462,24 @@ class Emulated(day_six.Emulator):
             if self.version() == version:
                 break
             self.wait(2)
-            # A finger may come before the page listens: it asks still, and is answered again.
-            if turn % 5 == 0 and self.asks_to_install():
-                self.installs()
+            if turn % 5 == 0:
+                self.installs_still()
         self.picture("android-has-installed")
         # Its own page finished and put away first: an app opened while it still works is closed again.
         self.wait(8)
         self.home()
         self.wait(2)
 
-    def asks_to_install(self):
-        """Whether the installer's page still has its *Update* to be pressed, read off the page itself."""
-        return "packageinstaller" in self.on_top() and any(re.fullmatch("(?i)update|install", one) for one, *_ in self.words())
+    def installs_still(self):
+        """A finger may come before the installer's page listens. Where one look finds its *Update* there still, that very box is pressed again,
+        and nothing else: the page goes on by itself, and the same button's next words are *Open* and *Done*."""
+        said = self.shell("rm -f /sdcard/six.xml; uiautomator dump /sdcard/six.xml > /dev/null 2>&1; cat /sdcard/six.xml 2> /dev/null")
+        for node in re.findall(r"<node [^>]*>", said):
+            if re.search(r'package="[^"]*packageinstaller"', node) and 'enabled="false"' not in node and re.search(r' text="(?i:update|install)"', node):
+                l, t, r, b = map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', node).groups())
+                if r > l and b > t:
+                    self.tap((l + r) // 2, (t + b) // 2)
+                    return
 
     def put_away(self):
         for name in ("com.google.android.packageinstaller", "com.android.packageinstaller"):
@@ -491,10 +501,12 @@ class Emulated(day_six.Emulator):
             if said:
                 self.picture("refused-by-android")
                 return said
-            if (pressed is None or turn - pressed >= 5) and any(re.fullmatch("(?i)update|install", one) for one in words):
+            if pressed is None and any(re.fullmatch("(?i)update|install", one) for one in words):
                 self.picture("another-key")
                 self.installs()
                 pressed = turn
+            elif pressed is not None and (turn - pressed) % 5 == 4:
+                self.installs_still()
             self.wait(1.5)
         return None
 
