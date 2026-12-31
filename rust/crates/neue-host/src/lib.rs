@@ -110,6 +110,11 @@ const HEALS_WITHIN: Duration = Duration::from_mins(1);
 /// How often at most the library's file is looked at for what the app's own threads wrote to it.
 const LOOKS_AGAIN: Duration = Duration::from_secs(30);
 
+/// How long after a reader began a dialog that stands there already is said to have the keys. For half a second NVDA goes by its
+/// first look at a new window, and takes what has the keys by Windows' older way, in which a dialog is a "window" and says none of
+/// its words (B1507). It heard everything whole that was told after that.
+const LOOKS_FIRST: Duration = Duration::from_secs(if cfg!(windows) { 1 } else { 0 });
+
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
     /// Whether the picture at `url` may be asked for at all. A card whose address may not be asked for has failed at
@@ -231,6 +236,8 @@ pub struct Host {
     /// Whether a screen reader listens, and whether what it was last told is still so.
     read: bool,
     heard_whole: bool,
+    /// Until when a reader that has just begun is told of what is open over the page and not that the keys are in it ([`LOOKS_FIRST`]).
+    settling: Option<Instant>,
     /// What an input method is making at the caret.
     making: Option<compose::Making>,
     /// What the field with the keys said as the page was last told, and what was chosen of it, the caret last.
@@ -375,6 +382,7 @@ impl Host {
             laid: None,
             read: false,
             heard_whole: false,
+            settling: None,
             making: None,
             written: None,
             still: false,
@@ -914,7 +922,13 @@ impl Host {
     /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
     /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
     pub fn listens(&mut self, on: bool) {
+        self.listens_from(on, Instant::now() + LOOKS_FIRST);
+    }
+
+    /// The same, a reader's first look at the window over at `settled`.
+    pub fn listens_from(&mut self, on: bool, settled: Instant) {
         self.app.listened = on;
+        self.settling = Some(settled).filter(|at| on && *at > Instant::now());
         self.tells(on);
     }
 
@@ -939,6 +953,9 @@ impl Host {
 
     /// The page for a screen reader, when one listens and it was not told of this one yet.
     pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
+        if self.settling.take_if(|at| *at <= Instant::now()).is_some() {
+            self.heard_whole = false;
+        }
         if !self.read || self.heard_whole {
             return None;
         }
@@ -963,7 +980,8 @@ impl Host {
         let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
         // A dialog's field goes on showing its caret as the keys go on to its buttons, so it has them only where nothing else does.
         let field = self.laid.as_ref().and_then(|laid| laid.placed.caret_name());
-        let on = reader::focused(&page, on.as_deref().or(field.as_deref()));
+        let on = on.as_deref().or(field.as_deref());
+        let on = if on.is_none() && self.settling.is_some() { None } else { reader::focused(&page, on) };
         let written = on.zip(self.written.clone()).map(|(id, (text, chosen))| reader::Written { id, text, chosen });
         let mut tree = reader::tree(&page, on, self.shell.on().title(), written.as_ref());
         // The field keeps the keys, and a listener follows the row the arrows are at.
@@ -2172,6 +2190,7 @@ impl Host {
             .chain(again)
             .chain(meter)
             .chain(heals)
+            .chain(self.settling)
             .min()
     }
 

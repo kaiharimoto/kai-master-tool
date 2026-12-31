@@ -1,6 +1,7 @@
 //! The page as the system's own accessibility is handed it, and what a screen reader asks through it.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use accesskit::{Action, ActionData, ActionRequest, Live, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -58,6 +59,29 @@ fn a_page_is_told_when_it_changes_and_only_to_a_reader_that_listens() {
     host.listens(false);
     host.dispatch(Input::Key("tab", false, false, false));
     assert!(host.telling().is_none(), "the reader left");
+}
+
+/// A dialog that stands there as a reader begins has the keys once the reader has looked at the window, and no sooner (B1507); a key
+/// that goes to something is told of at once.
+#[test]
+fn a_dialog_that_was_there_first_is_gone_to_once_the_reader_has_settled() {
+    let mut host = scene();
+    host.dispatch(Input::Key("f1", false, false, false));
+    let settled = Instant::now() + Duration::from_millis(300);
+    host.listens_from(true, settled);
+    let page = host.telling().expect("the page");
+    let (dialog, _) = found(&page, Role::Dialog, "Keyboard and mouse");
+    assert_eq!(page.focus, page.tree.as_ref().expect("a tree").root, "not gone to yet");
+    assert!(host.telling().is_none(), "told once");
+    assert!(host.tick().is_some_and(|at| at <= settled), "the window wakes for it");
+    std::thread::sleep(settled.saturating_duration_since(Instant::now()));
+    assert_eq!(host.telling().expect("told again").focus, dialog);
+    assert!(host.telling().is_none(), "and no more");
+    host.listens_from(true, Instant::now() + Duration::from_mins(1));
+    host.dispatch(Input::Key("escape", false, false, false));
+    host.dispatch(Input::Key("tab", false, false, false));
+    let after = host.telling().expect("the keys moved");
+    assert_ne!(after.focus, after.tree.as_ref().expect("a tree").root);
 }
 
 /// On Android a keeper of passwords asks for the page as a screen reader does: it is told, and whoever has one goes on by eye, with zen
