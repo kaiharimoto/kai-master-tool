@@ -91,7 +91,7 @@ fn plain(inlines: &[Inline]) -> String {
 
 /// The press that opens `card` large.
 pub(super) fn opens(card: &Card) -> Press {
-    Press::new(format!("{CARD}{}", card.id.0)).caption("Open")
+    Press::labelled(format!("{CARD}{}", card.id.0), card.name.as_str()).caption("Open")
 }
 
 impl Sheet<'_> {

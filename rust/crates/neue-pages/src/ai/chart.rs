@@ -6,8 +6,10 @@
 use std::rc::Rc;
 
 use neue_core::ai::text::chat_chart::{self, Chart, Type};
+use neue_core::kotlin;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Modifier, Node, Painter, Rect, kotlin_round};
+use neue_kit::reader::{Is, What};
 use neue_kit::text::asked;
 use skia_safe::textlayout::Paragraph;
 use skia_safe::{Canvas, Color, Paint, PaintStyle, PathBuilder, PathEffect};
@@ -227,12 +229,30 @@ fn tall(chart: &Chart) -> i32 {
 /// `ChartMarks`, as wide as it may be.
 pub(super) fn marks(kit: &Kit, chart: &Chart) -> Node {
     let height = kit.px(tall(chart) as f32);
+    let heard = Is::a(What::Picture).called(said(chart));
     let chart = chart.clone();
     let draw = drawn(kit, move |pen, size| match chart.kind {
         Type::Hbar => pen.horizontal(&chart, size),
         Type::Bar | Type::Line | Type::Stacked => pen.vertical(&chart, size),
     });
-    Node::space().outside(vec![Modifier::FillMaxWidth, Modifier::Height(height), draw])
+    Node::space().is(heard).outside(vec![Modifier::FillMaxWidth, Modifier::Height(height), draw])
+}
+
+/// A chart by its values, for whoever hears it: each label, and what every series has there.
+pub(crate) fn said(chart: &Chart) -> String {
+    let named = |i: usize, name: &str| match chart.series.len() {
+        0 | 1 => String::new(),
+        _ if kotlin::is_blank(name) => format!("series {} ", i + 1),
+        _ => format!("{name} "),
+    };
+    let point = |(at, label): (usize, &String)| {
+        let own = chart.series.iter().enumerate().filter_map(|(i, series)| {
+            let value = series.values.get(at)?;
+            Some(format!("{}{}", named(i, &series.name), chat_chart::label(*value, &chart.unit)))
+        });
+        format!("{label}: {}", own.collect::<Vec<_>>().join(", "))
+    };
+    format!("Chart. {}", chart.labels.iter().enumerate().map(point).collect::<Vec<_>>().join("; "))
 }
 
 /// `ChartSwatch`: the legend's square for the series at `index`, filled as its bars are and edged in ink.
