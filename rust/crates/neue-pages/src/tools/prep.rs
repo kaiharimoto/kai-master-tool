@@ -130,7 +130,7 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
         None => deck_validator::validate(deck, find, state.format, day, None),
     };
     let extra = |id| find(id).map(Card::is_extra_deck);
-    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
+    let items = prep_plan::check(deck, &validation, &webs::in_use(app, mine), e.tier, Some(&extra));
     let items = prep::waiting(items, state.unjudged_of(deck));
     let one = |item: prep_plan::Item| {
         let sign = match (item.ok, item.warning) {
@@ -503,7 +503,7 @@ struct Drilled {
 
 fn plans(app: &App, mine: &StoredDeck) -> Vec<Drilled> {
     let mut out = Vec::new();
-    for m in &webs::siding_of(app, mine).matchups {
+    for m in &webs::in_use(app, mine).matchups {
         for turn in Turn::ENTRIES {
             let (word, plan) = (if turn == Turn::First { "FIRST" } else { "SECOND" }, m.plan(turn));
             if plan.sided() {
