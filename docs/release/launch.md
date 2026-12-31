@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | 1 | **Ask a lawyer about the cards.** Neue shows Konami's card names, texts and pictures. Ask three things: may a free app do that; may the project's page show them; and are your privacy page and terms right for people in the EU and the UK? | The largest risk there is. Other fan tools do the same, and nobody has found a rule that allows it | An hour with a lawyer. It costs money |
 | 2 | **Write to YGOPRODeck.** Every card and picture comes from them. Tell them that you will offer the app to the public and roughly to how many, and ask whether that is fine and whether it may read their tournament lists | Neue keeps to their written rules, but the tournament page is not in them. If they shut the door, new people get no cards | One e-mail |
-| 3 | **Say from what age.** Claude and Gemini both ask for 18, and children play this game | Question 23 of the lead's list. We advise one line where Ai is set up: "18 or older, or as your provider allows" | One answer |
+| 3 | ~~Say from what age~~: answered on 31 December | "18 or older, or as your provider allows" stands where Ai is set up, from the first version after the switch | Done |
 | 4 | **Turn on private reports.** On GitHub: the project's *Settings*, *Advanced Security*, *Private vulnerability reporting*, *Enable* | Today somebody who finds a hole can only tell the whole world | A minute |
 | 5 | **Guard your GitHub account.** Two-step sign-in, best with a key or passkey. Then protect `main`: *Settings*, *Rules*, *New branch ruleset*, no force pushes and no deleting | Whoever gets into that account can send an update to everybody who has Neue | Ten minutes |
 | 6 | **Make the new Android key**, by [its page](android-key.md), and then register the app's name with Google | The old key is in the public project, so anybody could make a false Neue that Android takes for an update. Google's check costs 25 dollars, once | An evening. The lead says when |
@@ -25,7 +25,7 @@
 | 10 | Ai's own web search reads a page of DuckDuckGo's, and they ask programs to stay off it | Leave it out for the public, and let the provider's own search do it |
 | 11 | Sign the updates with a key kept off GitHub? | Yes, in the months after. It makes 5 less frightening |
 
-**Nice to have:** a private address for questions about privacy, and your answers to 24 and 25 of the lead's list (two sentences of the privacy page).
+**Nice to have:** a private address for questions about privacy, and two sentences of the privacy page a lawyer should see first.
 
 ## Ours
 
@@ -39,7 +39,7 @@
 | ☑ | A release refuses itself where a test fell, and what others wrote for it is held to one version |
 | ☐ | The notices in the APK too, and opened from *Licences* in Settings, with Yugipedia (CC BY-SA 4.0) named there. The session for the notices has it |
 | ☐ | Once 4 is done: the words below at the head of `docs/SECURITY.md`, which GitHub shows to whoever asks how to report |
-| ☐ | Once 3, 8, 9 and 10 are answered: each of them |
+| ☐ | 3 as kai answered it (usability), and 8, 9 and 10 once they are answered |
 | ☐ | Skia raised, in the first months after 2.0.0 |
 | ☐ | Keys kept by the system's own keychain on a computer. Today they are in a file that only the person's own account can read |
 
