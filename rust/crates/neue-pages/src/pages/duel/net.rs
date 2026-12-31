@@ -678,7 +678,14 @@ impl Duels {
         self.net.guest_looks = false;
         let host_name = self.net.host_seat.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let token = self.net.guest_token.clone().unwrap_or_default();
-        self.net.say(&Wire::Welcome(Welcome { seat: 1, token, host_name, proto: duel_wire::PROTO, looks: true }));
+        self.net.say(&Wire::Welcome(Welcome {
+            seat: 1,
+            token,
+            host_name,
+            proto: duel_wire::PROTO,
+            looks: true,
+            matches: false,
+        }));
         self.send_update(app, None);
     }
 
@@ -924,6 +931,7 @@ impl Duels {
             secret: table.secret,
             token: self.net.token.clone(),
             windows: app.settings().duel.windows.clone(),
+            side: None,
         };
         self.net.say(&Wire::Hello(hello));
         true

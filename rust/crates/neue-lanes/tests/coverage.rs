@@ -4152,6 +4152,9 @@ const OWN: &[(&str, &str, &str)] = &[
     ("duel/battle_sent.rs", "BattleSent", "../neue-core/tests/battle_sent.rs"),
     ("duel/lounge/hosts_name.rs", "hosts_name", "../neue-core/tests/hosts_name.rs"),
     ("ai/report/book/read_back.rs", "read_back", "../neue-core/tests/read_back.rs"),
+    ("duel/net/net_match.rs", "net_match", "../neue-core/tests/net_match.rs"),
+    ("duel/net/net_match.rs", "NetMatch", "../neue-core/tests/net_match.rs"),
+    ("duel/net/net_match.rs", "Ended", "../neue-core/tests/net_match.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

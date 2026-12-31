@@ -1,0 +1,219 @@
+//! A match between two people's apps, as the host holds it (B176): which game ended how, who is ready for the next and with what, and
+//! what is dealt then. The score, who chooses and what may be sided are the Lounge's own rules ([`lounge_match`]).
+//!
+//! - **A game's result is fixed as it ends.** Only a take-back the other agreed to changes it, and that undoes both readies.
+//! - **Being ready is a state.** It names its game, so what comes late counts for none, and saying it ten times is saying it once.
+//! - **What is sided is told to nobody**: the other learns that a seat is ready, and nothing else. Nor is who goes first said before
+//!   the game is dealt.
+//! - **A game is dealt with its copies numbered anew.** A copy's number goes by its place in the list it was dealt from, and one seen in
+//!   the last game would tell what was sided before it.
+//!
+//! An app of before says nothing of any of this: then the host is ready for both, and the decks are as they were brought.
+
+use crate::ai::web::one_line;
+use crate::duel::lounge::lounge_match::{self, MatchScore};
+use crate::duel::rules::DuelRandom;
+use crate::model::card::CardId;
+use crate::model::deck::Deck;
+
+use super::duel_host;
+use super::duel_wire::{Next, Played};
+
+/// The games a match is the best of.
+const GAMES: i32 = 3;
+/// How often a seat may change its mind between two games before no more of it is heard: each time the other is told.
+const CHANGES: i32 = 30;
+/// The most games of a match a host is believed to say were played, draws among them.
+const MOST: i32 = 99;
+
+/// How a game ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ended {
+    /// Its winner; none for a draw.
+    pub winner: Option<i32>,
+    /// Who went first.
+    pub first: i32,
+}
+
+/// A game to deal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deal {
+    /// Its number in its match, from 1.
+    pub game: i32,
+    /// Each seat's Main and Extra Deck, in an order of chance's.
+    pub decks: [(Vec<i32>, Vec<i32>); 2],
+    /// Who goes first; none for a match's first game, which is rolled for.
+    pub first: Option<i32>,
+}
+
+/// What a seat said of the next game.
+#[derive(Debug, Clone, Default)]
+struct Said {
+    /// The deck it is ready with; none while it is not.
+    deck: Option<Deck>,
+    first: Option<bool>,
+    changes: i32,
+}
+
+/// The match at a host's table.
+#[derive(Debug, Clone)]
+pub struct NetMatch {
+    brought: [Deck; 2],
+    /// The guest's app knows of matches.
+    plays: bool,
+    /// As it stood when the game on the table was dealt.
+    before: MatchScore,
+    ended: Option<Ended>,
+    said: [Said; 2],
+}
+
+fn place(seat: i32) -> Option<usize> {
+    usize::try_from(seat).ok().filter(|i| *i < 2)
+}
+
+fn codes(ids: &[CardId], seed: i64) -> Vec<i32> {
+    DuelRandom::riffle(ids, seed).iter().map(|id| id.0).collect()
+}
+
+impl NetMatch {
+    /// A table's match as its first game is dealt, each deck as it was brought. `plays` whether the guest's app can say that it is ready.
+    #[must_use]
+    pub fn new(brought: [Deck; 2], plays: bool) -> Self {
+        Self { brought, plays, before: lounge_match::start(GAMES), ended: None, said: Default::default() }
+    }
+
+    /// The game on the table is over. Said again it is nothing: whatever is done to the table after it, that is how it ended.
+    pub fn ends(&mut self, how: Ended) {
+        self.ended.get_or_insert(how);
+    }
+
+    /// A move was taken back, as the other agreed: the game is over as the table says now, or is not. Nobody is ready any more.
+    pub fn taken_back(&mut self, how: Option<Ended>) {
+        self.ended = how;
+        self.nobody_ready();
+    }
+
+    fn nobody_ready(&mut self) {
+        for said in &mut self.said {
+            (said.deck, said.first) = (None, None);
+        }
+    }
+
+    /// The match with the game on the table counted once it is over.
+    fn counted(&self) -> MatchScore {
+        let Some(Ended { winner, first }) = self.ended else { return self.before.clone() };
+        let after = lounge_match::after(&self.before, winner, first);
+        // One that cannot say it leaves the choice to the host.
+        let chooser = if self.plays { after.chooser } else { after.chooser.map(|_| 0) };
+        MatchScore { chooser, ..after }
+    }
+
+    /// How it stands, for the line by the names and for the guest: none before the first game has ended. Who goes first is not in it.
+    #[must_use]
+    pub fn score(&self) -> Option<MatchScore> {
+        let counted = self.counted();
+        let sided = vec![self.ready(0), self.ended.is_some() && (self.ready(1) || !self.plays)];
+        (counted.games > 0).then_some(MatchScore { sided, first: None, ..counted })
+    }
+
+    /// Whether a seat is ready for the next game.
+    #[must_use]
+    pub fn ready(&self, seat: i32) -> bool {
+        place(seat).is_some_and(|i| self.said[i].deck.is_some())
+    }
+
+    /// The game a table that has ended waits to deal, by its number in its match: 1 once the last match is over.
+    #[must_use]
+    pub fn waits_for(&self) -> Option<i32> {
+        self.ended?;
+        let counted = self.counted();
+        Some(if counted.over() { 1 } else { counted.game() })
+    }
+
+    /// Whether what the host's app keeps of this table's duels is not to be looked at yet: it holds the other player's whole deck, and
+    /// they are still to play it.
+    #[must_use]
+    pub fn hides(&self) -> bool {
+        !self.counted().over()
+    }
+
+    /// What a seat says of the next game. Whether that is another thing for the other to be told; what is not of the game waited for, or
+    /// comes too often, is passed by.
+    ///
+    /// # Errors
+    ///
+    /// Why a deck is not the one brought, for that seat alone.
+    pub fn next(&mut self, seat: i32, says: &Next, is_extra: &dyn Fn(CardId) -> Option<bool>) -> Result<bool, String> {
+        let Some(i) = place(seat).filter(|_| self.waits_for() == Some(says.game)) else { return Ok(false) };
+        let was = self.said[i].deck.is_some();
+        if self.said[i].changes >= CHANGES {
+            return Ok(false);
+        }
+        let deck = if !says.ready {
+            None
+        } else if says.game == 1 || !self.plays {
+            // A new match is played with what was brought, and so is every game with somebody who cannot side.
+            Some(self.brought[i].clone())
+        } else {
+            if let Some(why) = duel_host::too_large(says.main.len(), says.extra.len(), says.side.len()) {
+                return Err(why);
+            }
+            let ids = |of: &[i32]| of.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+            let sided = Deck { main: ids(&says.main), extra: ids(&says.extra), side: ids(&says.side) };
+            if let Some(why) = lounge_match::check(&self.brought[i], &sided, is_extra) {
+                return Err(why);
+            }
+            Some(sided)
+        };
+        let is = deck.is_some();
+        let said = &mut self.said[i];
+        (said.deck, said.first) = (deck, says.first.filter(|_| says.ready));
+        said.changes += i32::from(was != is);
+        Ok(was != is)
+    }
+
+    /// The next game, once both are ready and the other player is `there`; from then on it is the one on the table. `seed` is chance's.
+    pub fn deals(&mut self, there: bool, seed: i64) -> Option<Deal> {
+        let game = self.waits_for().filter(|_| there)?;
+        let [Some(host), guest] = [&self.said[0].deck, &self.said[1].deck] else { return None };
+        let guest = if self.plays { guest.as_ref()? } else { &self.brought[1] };
+        let of = |deck: &Deck, n: i64| {
+            let own = seed.wrapping_add(n);
+            (codes(&deck.main, own), codes(&deck.extra, own.wrapping_add(1)))
+        };
+        let decks = [of(host, 0), of(guest, 2)];
+        let counted = self.counted();
+        let fresh = counted.over();
+        let chosen = counted.chooser.filter(|_| !fresh).map(|chooser| {
+            let first = place(chooser).and_then(|i| self.said[i].first).unwrap_or(true);
+            if first { chooser } else { 1 - chooser }
+        });
+        self.before =
+            if fresh { lounge_match::start(GAMES) } else { MatchScore { siding: false, chooser: None, ..counted } };
+        (self.ended, self.said) = (None, Default::default());
+        Some(Deal { game, decks, first: chosen })
+    }
+}
+
+/// The score a host says, as far as it can be one: two seats, no more games won than a match has, and nothing of who goes first. None for
+/// what no match comes to.
+#[must_use]
+pub fn believed(said: &MatchScore) -> Option<MatchScore> {
+    let [one, two] = said.wins[..] else { return None };
+    let won = |n: i32| (0..=lounge_match::need(GAMES)).contains(&n);
+    let sound = said.best_of == GAMES
+        && won(one)
+        && won(two)
+        && one.min(two) < lounge_match::need(GAMES)
+        && (one + two..=MOST).contains(&said.games)
+        && said.sided.len() == 2
+        && said.chooser.is_none_or(|c| place(c).is_some());
+    sound.then(|| MatchScore { first: None, ..said.clone() })
+}
+
+/// The deck the other player says they played, as one plain line; none for a name with nothing in it.
+#[must_use]
+pub fn named(says: &Played) -> Option<String> {
+    let name = one_line::flat(&says.name, duel_host::MAX_NAME);
+    (!name.is_empty()).then_some(name)
+}

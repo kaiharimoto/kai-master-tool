@@ -1133,6 +1133,7 @@ fn hello(secret: i32) -> Hello {
         secret,
         token: None,
         windows: duel_wire::ACTIVATIONS.into(),
+        side: None,
     }
 }
 
