@@ -167,6 +167,12 @@ fn own(door: &str) -> Vec<String> {
             "WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500 align:start\n<v Host>Lantern Warden &amp; Keeper</v>\n\n00:03.250 --> 00:04.000\nopens the hand\nat once\n",
             "1\r\n00:00:01,000 --> 00:00:02,000\r\nFirst.\r\n\r\n2\r\n01:00:03,120 --> 01:00:04,000\r\nSecond.\r\n",
         ]),
+        // None of them is taken from outside, and none a letter away.
+        "sync: where a file goes" => {
+            ["secrets/credentials.json", "Secrets /credentials.json", "operator/log.jsonl", "ai/USER.md"]
+                .map(String::from)
+                .to_vec()
+        }
         "phone: a pairing" => {
             let print = "ab".repeat(32);
             let (secret, bytes) = ([7_u8; 64], remote_pairing::SECRET_BYTES);
@@ -387,8 +393,10 @@ fn doors() -> Vec<Door> {
         }),
         // What the log and a diagnostics file hold of all this, and where a name is made of it.
         Door("kept: a line and a name", &["key-scrub", "file-names", "web-text", "ai-text"], |s| {
-            assert!(!one_line::of(s, 80, false).contains(['\n', '\r']), "two lines of one");
-            assert!(!one_line::quoted(s, 80).contains(['\n', '\r']), "two lines of one");
+            let ends = ['\n', '\r', '\u{2028}', '\u{2029}'];
+            assert!(!one_line::of(s, 80, false).contains(ends), "two lines of one");
+            assert!(!one_line::quoted(s, 80).contains(ends), "two lines of one");
+            assert!(!one_line::joined(s).contains(ends), "two lines of one");
             let name = file_names::safe(s);
             assert!(!name.contains(['/', '\\', '\0', '\n']) && name != ".." && name != ".", "a file called {name:?}");
             let _ = black_box((
@@ -450,6 +458,10 @@ fn placed(s: &str) {
     if let Some(at) = paths::safe(s) {
         let out = at.starts_with('/') || at.contains(['\\', '\0', ':']) || at.split('/').any(|p| p == ".." || p == ".");
         assert!(!out && !at.is_empty(), "it leads out: {at:?}");
+        // A device's own, by name here too, so that one left out of the app's own list is missed.
+        let folder = at.split('/').next().unwrap_or_default().to_lowercase();
+        let own = ["secrets", "cli-run", "operator", "crashes", "updates", "site"];
+        assert!(!own.contains(&folder.trim_end_matches(' ')), "a folder of the device's own: {at:?}");
     }
     let _ =
         black_box((paths::route(s), paths::of_a_table(s), sync::rule(s), data_tree::visible(s), data_tree::rel_of(s)));
