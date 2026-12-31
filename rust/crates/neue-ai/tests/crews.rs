@@ -720,6 +720,61 @@ fn the_apps_own_work_is_one_at_a_time_and_ends_with_whoever_asked() {
     assert_eq!(next.join().expect("over").as_deref(), Ok("checked"));
 }
 
+/// A Stop between a helper's asking and its beginning, or while it is waited for, ends the helper too: one that nobody waits for would work to
+/// its end and be paid for (B1617).
+#[test]
+fn no_helper_works_on_after_its_stop() {
+    type Asks = fn(&neue_ai::crews::running::Crews, &str, &Stop) -> Option<Result<String, String>>;
+    let delegates: Asks = |crews, of, stop| crews.delegate(of, "Read it", 40, stop);
+    let consults: Asks = |crews, of, stop| crews.consult(of, None, "Which?", stop);
+    for asks in [delegates, consults] {
+        let room = Room::new();
+        room.mind(|_, request, _| {
+            thread::sleep(Duration::from_millis(5));
+            let n = request.history.len().to_string();
+            vec![round(vec![call(&n, "search_cards", &[("query", &n)])], used(1, 1, None))]
+        });
+        let stop = Stop::new();
+        stop.stop();
+        room.crews.stop("before");
+        assert_eq!(asks(&room.crews, "before", &stop), None);
+        assert!(room.crews.of("before").snapshot().tasks.is_empty(), "nothing is begun");
+        // At work by the time it is stopped, and by its asker's Stop alone.
+        let stop = Stop::new();
+        let (crews, its) = (room.crews.clone(), stop.clone());
+        let asking = thread::spawn(move || asks(&crews, "during", &its));
+        until("at work", || room.crews.working("during"));
+        stop.stop();
+        assert_eq!(asking.join().expect("over"), None);
+        until("it ended", || !room.crews.working("during"));
+        assert_eq!(room.crews.of("during").snapshot().tasks[0].state, TaskState::Cancelled);
+    }
+}
+
+/// Two asked for in one round are asked at once, and are counted one after the other all the same.
+#[test]
+fn the_last_advisor_is_given_once() {
+    let room = Room::new();
+    held(&room.desk.prefs).routes = RoutePrefs { preset: "balanced".into(), ..plain("{}") };
+    held(&room.desk.prefs).connections[0].model = "claude-sonnet-5-5".into();
+    *held(&room.desk.models) = Some(["claude-opus-5-5", "claude-sonnet-5-5"].map(String::from).to_vec());
+    for n in 0..20 {
+        let of = format!("s-{n}");
+        room.crews.begin(&of, &RunProfile { consults: 1, ..preset(run_profile::LOOK_ONLY) }).expect("begun");
+        let both = Arc::new(std::sync::Barrier::new(2));
+        let asking = [0, 1].map(|_| {
+            let (crews, of, both) = (room.crews.clone(), of.clone(), both.clone());
+            thread::spawn(move || {
+                both.wait();
+                crews.consult(&of, None, "Which?", &Stop::new()).expect("heard")
+            })
+        });
+        let said = asking.map(|one| one.join().expect("over"));
+        assert_eq!(said.iter().filter(|one| one.is_ok()).count(), 1, "{said:?}");
+        assert_eq!(room.crews.of(&of).snapshot().tasks.len(), 1);
+    }
+}
+
 /// `anAgentRunsOnItsRoutesModelAndItIsRecorded`.
 #[test]
 fn an_agent_runs_on_its_routes_model_and_it_is_recorded() {
