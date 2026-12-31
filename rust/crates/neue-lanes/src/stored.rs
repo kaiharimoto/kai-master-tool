@@ -123,12 +123,32 @@ fn kotlins_private(rel: &str) -> bool {
         || (rel.starts_with("brain/") && !neue_core::backup::paths::brain_synced(rel))
 }
 
-/// What is asked for `name`. The Rust app keeps more of Ai's folder at home than Kotlin's does: a folder spelt as the app spells none, and
-/// a file by the name of one of its own (B1452, held by `neue_core::backup`'s own tests). A name kept back by that alone is asked for
-/// with as many plain letters where the folder's name was, so that every other rule is still held to Kotlin's answer for it.
+/// Why the Rust app keeps a name of Ai's folder at home that Kotlin's lets travel (B1452), told here without asking the port: the folder is spelt
+/// as the app spells none, or it is a file by the name of one of the app's own folders, or one of a device's own files spelt otherwise.
+/// **No other reason counts**: one of the app's own folders kept at home by a mistake is a difference from Kotlin and nothing else.
+fn at_home_here(rel: &str) -> bool {
+    const FOLDERS: [&str; 8] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses"];
+    let letters = |name: &str| -> String {
+        let name = kotlin::lowercase(&kotlin::uppercase(name));
+        name.chars().filter(char::is_ascii).collect::<String>().trim_end_matches(' ').to_string()
+    };
+    match rel.split_once('/') {
+        Some((folder, file)) => {
+            let ours = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == ' ';
+            folder.ends_with(' ') && FOLDERS.contains(&letters(folder).as_str())
+                || !folder.chars().all(ours)
+                || letters(folder) == "sessions" && letters(file).starts_with("seat-")
+        }
+        None => FOLDERS.contains(&letters(rel).as_str()) || letters(rel).starts_with("credentials."),
+    }
+}
+
+/// What is asked for `name`. The Rust app keeps more of Ai's folder at home than Kotlin's does ([`at_home_here`], held by `neue_core::backup`'s
+/// own tests). A name kept back by that alone is asked for with as many plain letters where the folder's name was, so that every other
+/// rule is still held to Kotlin's answer for it.
 fn asked_for(name: &str) -> String {
     let Some(rel) = name.strip_prefix("ai/") else { return name.to_string() };
-    if !neue_core::backup::paths::ai_private(rel) || kotlins_private(rel) {
+    if !neue_core::backup::paths::ai_private(rel) || kotlins_private(rel) || !at_home_here(rel) {
         return name.to_string();
     }
     let first = rel.split('/').next().unwrap_or(rel);
