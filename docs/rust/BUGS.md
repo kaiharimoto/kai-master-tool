@@ -87,7 +87,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1437** (Rust alone) In a language the input method makes of several keys to a letter (Chinese, Japanese, Korean, Vietnamese and others), a letter typed on a keyboard plugged into a phone or…
 - **B1430** A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone
 
-**In the Kotlin app alone, or in its tests: 71.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1376, B1272, B1362, B1355, B1365, B63, B64, B65, B66, B67, B90, B619.
 *In tests, CI and tools*
 
 - **B1432** (Rust alone) A test that holds Ai's answers to Kotlin's drawing (`studios`) reads what a picture says to a screen reader in Kotlin's own form alone, so it breaks at the first of Ai's…
