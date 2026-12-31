@@ -617,39 +617,95 @@ fn a_line_lost_and_a_document_of_nothing_are_not_read() {
     assert_eq!(files::read("ai/evidence/d.json", r#"{"made":"up"}"#), Reading::Unread);
 }
 
-/// A file for every store on the list (`stores.txt`), by the paths its rows give: a `*` is a made-up name, a folder has
-/// one file in it, and a name with no folder of its own lies beside the one before it.
-fn every_store() -> Vec<(String, String)> {
+/// The rows of the list of stores (`stores.txt`), each cut into its parts.
+fn rows() -> Vec<Vec<String>> {
     let list = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stores.txt")).expect("the list");
+    let rows = list.lines().filter(|line| !line.starts_with([' ', '#', '-']) && line.contains(" | "));
+    rows.map(|row| row.split(" | ").map(|part| part.trim_ascii().to_string()).collect()).collect()
+}
+
+/// The paths a row gives: a name with no folder of its own lies beside the one before it.
+fn places(row: &[String]) -> Vec<String> {
     let mut out = Vec::new();
-    for row in
-        list.replace("\r\n", "\n").lines().filter(|line| !line.starts_with([' ', '#', '-']) && line.contains(" | "))
-    {
-        let fields: Vec<&str> = row.split(" | ").collect();
-        let mut folder = String::new();
-        for (at, place) in fields[0].split(", ").enumerate() {
-            let place = place.split(" (").next().expect("a place").trim_ascii();
-            // What lies outside the data folder, or is not a name.
-            if place == "..." || place.contains(' ') || place.starts_with("LaunchAgents") {
-                continue;
-            }
-            let own = place.trim_end_matches('/').contains('/');
-            let mut path = if at == 0 || own { place.to_string() } else { format!("{folder}{place}") };
-            if at == 0 {
-                folder = place
-                    .rfind('/')
-                    .filter(|_| !place.ends_with('/'))
-                    .map_or(String::new(), |i| place[..=i].to_string());
-            }
+    let mut folder = String::new();
+    for (at, place) in row[0].split(", ").enumerate() {
+        let place = place.split(" (").next().expect("a place").trim_ascii();
+        // What lies outside the data folder, or is not a name.
+        if place == "..." || place.contains(' ') || place.starts_with("LaunchAgents") {
+            continue;
+        }
+        let own = place.trim_end_matches('/').contains('/');
+        out.push(if at == 0 || own { place.to_string() } else { format!("{folder}{place}") });
+        if at == 0 {
+            folder =
+                place.rfind('/').filter(|_| !place.ends_with('/')).map_or(String::new(), |i| place[..=i].to_string());
+        }
+    }
+    out
+}
+
+/// A file for every store on the list, by the paths its rows give: a `*` is a made-up name, and a folder has one file in it.
+fn every_store() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for row in rows() {
+        for mut path in places(&row) {
             if path.ends_with('/') {
                 path.push_str("made-up.txt");
             }
-            out.push((path.replace('*', "made-up"), fields[2].trim_ascii().to_string()));
+            out.push((path.replace('*', "made-up"), row[2].clone()));
         }
     }
     out.sort();
     out.dedup();
     out
+}
+
+/// Whether `file` lies where `place` says: a `*` stands for any part of one name, and a folder holds whatever is beneath it.
+fn lies_at(place: &str, file: &str) -> bool {
+    let named = |pattern: &str, name: &str| match pattern.split_once('*') {
+        None => pattern == name,
+        Some((before, after)) => {
+            name.len() >= before.len() + after.len() && name.starts_with(before) && name.ends_with(after)
+        }
+    };
+    let (folder, place) = place.strip_suffix('/').map_or((false, place), |folder| (true, folder));
+    let (place, file): (Vec<&str>, Vec<&str>) = (place.split('/').collect(), file.split('/').collect());
+    let long_enough = if folder { file.len() > place.len() } else { file.len() == place.len() };
+    long_enough && place.iter().zip(&file).all(|(pattern, name)| named(pattern, name))
+}
+
+/// A store nobody put on the list is in no backup, no move and no restore that is tried here. Each kind of file the app knows has its row.
+#[test]
+fn every_kind_of_file_is_on_the_list() {
+    let places: Vec<String> = rows().iter().flat_map(|row| places(row)).collect();
+    let missed: Vec<&str> = files::kinds()
+        .filter(|kind| !places.iter().any(|place| lies_at(place, &kind.replace('*', "made-up"))))
+        .collect();
+    assert!(missed.is_empty(), "no row of tests/stores.txt for {missed:#?}");
+    assert!(lies_at("a/*/b-*.json", "a/x/b-1.json") && lies_at("a/*/", "a/x/y/z") && lies_at("a/", "a/b"));
+    assert!(!lies_at("a/*.json", "a/x/b.json") && !lies_at("a/*/", "a/x") && !lies_at("a/b.json", "a/c.json"));
+}
+
+/// Where a row says that the app opens it, the words it names stand in that file.
+#[test]
+fn what_a_row_says_of_the_code_stands() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let wrong: Vec<String> = rows()
+        .iter()
+        .filter(|row| {
+            let stands = |proof: &String| {
+                let (file, words) = proof.split_once(" :: ")?;
+                fs::read_to_string(crates.join(file)).ok().filter(|text| text.contains(words))
+            };
+            match row[2].as_str() {
+                "opened" | "format" => row.get(3).and_then(stands).is_none(),
+                "rebuilt" | "device" | "none" => row.len() != 3,
+                _ => true,
+            }
+        })
+        .map(|row| row.join(" | "))
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// B1375: a folder taken over is rid of what Kotlin left half written in it, but not of words that lie nowhere else, nor in the copy
@@ -781,6 +837,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
         "ai/remote/desk.json",
         "ai/remote/devices.json",
         "ai/remote/mail-made-up",
+        "ai/remote/started.json",
         "ai/run/made-up.txt",
         "ai/run/made-up.txt",
         "backups/made-up.nmtbackup",

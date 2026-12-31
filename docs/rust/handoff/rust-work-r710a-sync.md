@@ -152,6 +152,10 @@ hold. What was found:
 3. **What a piece changed under `docs/rust/start/` has to be laid at `docs/areas/` and in `CLAUDE.md`**, where the switch moves those pages.
 4. `whole-games.sh` takes 25 minutes on a machine with nothing else to do, and ten more for its folder of stores. Where Maven Central answers 429, `tools/rewrite/maven.sh` first.
 
+**Tests gone since the pieces were made** (`tools/rewrite/tests-lost.py fc173d07f9`): four of the first start's copy had been lost as `26fc2baa45` was laid, and are back (`cbe68c121d`). Three more are
+gone and rightly: `a_scheduled_report_carried_from_a_synced_conversation_has_its_writes_wait` is B477's and comes with it, and two of improvement 133 asked what is said where 126, 127 and 132 are not there
+yet (`f0055e5a1d`). A fourth was renamed: `more_than_the_tray_holds_are_laid_out_quickly`.
+
 ## What order would have been better
 
 - **126 whole before 132 and the siding plan.** Both were built on its first half, so the tray was settled three times.
