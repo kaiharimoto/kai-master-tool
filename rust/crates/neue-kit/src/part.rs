@@ -651,6 +651,26 @@ mod tests {
         assert!(same && boxes.is_some_and(|boxes| !boxes.is_empty()));
     }
 
+    /// The same of a layer that is read as the page is painted, as a card's lean is.
+    #[test]
+    fn a_layer_read_as_it_is_painted_and_turned_over_where_it_stands_is_painted_again() {
+        let over = Rc::new(Cell::new(false));
+        let now = Rc::clone(&over);
+        let layer = Layered(Rc::new(move |r| {
+            let middle = |at: i32, side: i32| 2.0 * (at as f32 + side as f32 / 2.0);
+            Some(if now.get() {
+                Matrix::concat(&Matrix::translate((middle(r.x, r.width), 0.0)), &Matrix::scale((-1.0, 1.0)))
+            } else {
+                Matrix::concat(&Matrix::translate((0.0, middle(r.y, r.height))), &Matrix::scale((1.0, -1.0)))
+            })
+        }));
+        let half =
+            Node::place(vec![(0, 0), (20, 0)], vec![square(20, filled(Color::RED)), square(20, filled(Color::BLUE))]);
+        let turned = half.outside(vec![Modifier::Layered(layer), Modifier::Width(40), Modifier::Height(20)]);
+        let (boxes, same) = after(&Node::place(vec![(30, 20)], vec![turned]), None, || over.set(true));
+        assert!(same && boxes.is_some_and(|boxes| !boxes.is_empty()));
+    }
+
     #[test]
     fn what_is_held_over_materials_ground_is_painted_as_far_as_it_fades() {
         let mut surface = surfaces::raster_n32_premul((60, 40)).expect("a surface");
