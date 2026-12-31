@@ -335,6 +335,12 @@ impl Nights {
 
     /// The crews of the conversation whose folder is `folder`; none where it holds none.
     fn crew(&self, files: &dyn Files, folder: &str) -> Option<Crew> {
+        // Asked before its log is read, and one that is over is waited for on the disk: read the other way round, or before its last line
+        // was there, it was said that the app had closed under it.
+        let live = self.0.crews.goes_on(folder);
+        if !live {
+            self.0.crews.settle_within(SETTLES);
+        }
         let at = format!("{}/{folder}", crew_log::FOLDER);
         let mut logs: Vec<(i64, String)> =
             files.list(&at).into_iter().filter_map(|name| Some((began(&name)?, name))).collect();
@@ -350,7 +356,7 @@ impl Nights {
         let last = logs.last().and_then(|(_, log)| log.as_deref()).unwrap_or_default();
         let parts = crew_fold::fold(last, true).profile.is_some_and(|p| !p.parts.is_empty());
         let plan = if parts { self.0.crews.desk().0.session(folder).as_ref().map(plan) } else { Some(Vec::new()) };
-        Some(Crew { conversation: folder.to_string(), logs, live: self.0.crews.goes_on(folder), writes, plan })
+        Some(Crew { conversation: folder.to_string(), logs, live, writes, plan })
     }
 }
 
