@@ -797,3 +797,16 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   refused (`duel_host.rs` 408), a Set of a card one sees in one's own Deck (148), a line that takes a card to the other's hand (`duel_mirror.rs` 62), and a
   few cards more or less in what a table may hold (87 to 96). Each only refuses more, or less near a limit; none shows a card.
 - The switch by the environment is five lines in the copy's `mutate::on`, not kept. It would be a good addition to `run.py`: `--tests`.
+
+# Where this stands (31 December, 21:05 UTC), in ten lines
+
+1. On the joined tree at 3903b9609f, Rust alone, no kept answer moved, nothing half done.
+2. **The bad line** (78fff00ec4 to c44e7796b6, f30f565fe6): a line that is back is found in 5 s, not in more than three minutes; every asking has an end. Reviewer C's yes.
+3. **LATER 47** was done in the joined tree before. **IMPROVEMENTS 120 and 121** are in it too.
+4. **B1578** (ed4ed474a7, 936d2f0aa5): what goes nowhere while the line is gone is told, and the words stay. Reviewer C's yes to the first; the second is what they asked for.
+5. **By ear**: r713's page stands; mine is what is said and how things are called (fff305f4b8, 4503225bdb). Reviewer C's yes. 9a83dcb139 and 5e31bfacec are undone by c82e6aec65.
+6. **Every small mistake** in `duel/lounge` and `duel/net`: 36 cases that nothing held are held now, in tests alone; with reviewer C.
+7. **Not run**: Firefox and WebKit, the whole suite, `rust.yml`. The bad line's walk is `tools/lounge/bad-line.sh`, for its Lounge job if the lead wants it there.
+8. **At the join**: r713 and I both touch `lounge/guest.rs`, in other places; `page.js` too (theirs a few lines, mine the fetches and the tabs).
+9. **For the lead**: ed4ed474a7 and 936d2f0aa5 show a friend a line they did not see before. Whether kai is to see it first is yours.
+10. **Next**, if nothing else is wanted: the page of the week's own commit at this door, and the walks in the other two browsers once they have run.
