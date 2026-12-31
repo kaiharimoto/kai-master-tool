@@ -68,6 +68,8 @@ fn id(of: &History, text: Option<&str>) -> String {
 #[test]
 fn each_version_is_a_file_of_its_own() {
     assert_eq!(skill_versions::FOLDER, "better/skills");
+    // What other devices sent is read up to so much: a text of a megabyte, 32 at a look.
+    assert_eq!((skill_versions::LONGEST, skill_versions::MOST), (1 << 20, 32 << 20));
     assert_eq!(skill_versions::folder("Made Up!"), "better/skills/made-up");
     assert_eq!(skill_versions::path("Made Up!", "5-ab"), "better/skills/made-up/5-ab.json");
     assert_eq!(skill_versions::id_of("5-ab.json"), Some("5-ab"));
