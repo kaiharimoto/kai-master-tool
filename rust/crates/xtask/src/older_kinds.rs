@@ -38,6 +38,7 @@ use neue_core::ai::report::session_report::SessionReport;
 use neue_core::ai::seminar::seminar::Seminar;
 use neue_core::ai::swarm::campaign::Campaign;
 use neue_core::ai::swarm::campaign_log::CampaignEntry;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::swarm::keep::draft::Draft;
 use neue_core::ai::swarm::keep::keep_journal::JournalEntry;
 use neue_core::ai::swarm::measure::gate_ledger::GateEntry;
@@ -158,6 +159,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/run/confirmed.json", of::<Confirmed>),
     ("ai/run/routes-seen.json", of::<Seen>),
     ("ai/swarm/*/campaign.json", of::<Campaign>),
+    ("ai/swarm/*/day-stop.json", of::<DayStop>),
     ("ai/swarm/*/log.jsonl", of::<CampaignEntry>),
     ("ai/swarm/*/journal.jsonl", of::<JournalEntry>),
     ("ai/swarm/*/gates.jsonl", of::<GateEntry>),

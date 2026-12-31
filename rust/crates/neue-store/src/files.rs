@@ -27,7 +27,7 @@ use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::keep::{draft, keep_journal};
 use neue_core::ai::swarm::measure::gate_ledger;
-use neue_core::ai::swarm::{campaign, campaign_log};
+use neue_core::ai::swarm::{campaign, campaign_log, day_stop};
 use neue_core::ai::trace::run_trace;
 use neue_core::companion::session::CompanionSession;
 use neue_core::crash::crash_entry::crash_journal;
@@ -125,6 +125,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/run/confirmed.json", Whole, |t| schedules::write_confirmed(&schedules::read_confirmed(Some(t))).ok()),
     ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
     ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
+    ("ai/swarm/*/day-stop.json", Whole, |t| day_stop::write(&day_stop::read(Some(t)).ok()??).ok()),
     ("ai/swarm/*/log.jsonl", Lines, |t| {
         Some(lines(t, |one| campaign_log::line(campaign_log::read(Some(one)).first()?).ok()))
     }),

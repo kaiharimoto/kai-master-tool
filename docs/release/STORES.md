@@ -69,7 +69,7 @@ another thing's own id.
 | `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
 | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
-| `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
+| `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
 | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
