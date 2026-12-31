@@ -61,7 +61,10 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
   - **What could be wrong**: a server that puts a new picture up under an old date would answer 304. The press sees through that; the weekly look does not.
   - **Kai sees it before it joins**: `r67b-b1580-picture-again.png`. On a phone the button is far down the card opened large.
 - Reviewer B's yes to B1537 and B1560 (31 December, 18:43). Their two small ones are done in `013ea0a861`.
-- **Next.** hunt/pages' word on B1580, reviewer B's on B1103, the backup tests and `013ea0a861`. Then rest.
+- **B1580 has hunt/pages' yes** (31 December, 19:38), `50fdf75279` and `1064725c9d` with it. Kai's word on the button is out.
+- **B1587** (`57dcf9a7c8`), reviewer C reads: Explorer is always handed a path in quotation marks (`handed`, neue-app/src/system.rs). Its test
+  runs on Windows alone and has not run yet; here the lines were compiled for Windows by themselves.
+- **Next.** r78a's B1589 to read, when it comes. Reviewer C's word on B1587, reviewer B's on B1103, the backup tests and `013ea0a861`.
 
 # Before the joined tree
 
