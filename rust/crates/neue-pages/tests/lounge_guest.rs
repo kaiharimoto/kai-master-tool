@@ -13,9 +13,9 @@ use std::sync::mpsc::{Receiver, channel};
 use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
-use neue_core::board::board_card::CardPosition;
+use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{
-    ChainAdd, Chat, Concede, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Propose, Reveal, Zone,
+    Attack, ChainAdd, Chat, Concede, DuelAction, GoFirst, Lp, Move, OpeningRoll, Phase, Place, Propose, Reveal, Zone,
 };
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
@@ -2227,4 +2227,40 @@ fn the_phones_walk_taps_what_it_means() {
         taps(&mut b, &lying, "duel:say");
         assert_eq!((up.len(), lying.len()), (11, 2), "each place of the table is asked for");
     }
+}
+
+/// An attack at a room's table says what it comes to by the numbers on the cards, as one at a table of one's own does: to whoever it
+/// falls on, once, with nothing to press for the other player.
+#[test]
+fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    mine(&mut b, DuelAction::EndTurn);
+    b.runs(&mut t);
+    let theirs = ash.update().view.seats[0].hand[0].reference;
+    let to = Place::zone(0, ZoneKind::Monster, 3);
+    let pos = Some(CardPosition::FaceUpAtk);
+    intent(&ash, DuelAction::Move(Move { uid: theirs, to, pos, how: None, over: false }));
+    intent(&ash, DuelAction::Phase(Phase { phase: DuelPhase::Battle }));
+    b.runs(&mut t);
+    let life = |b: &Browser| b.duels().state().unwrap().seats[1].lp;
+    assert!(!b.has("duel:battle:apply") && life(&b) == 8_000);
+    let attacks = |b: &mut Browser, t: &mut Table| {
+        intent(&ash, DuelAction::Attack(Attack { seat: 0, attacker: theirs, target: None }));
+        b.runs(t);
+    };
+    attacks(&mut b, &mut t);
+    let code = b.duels().state().unwrap().card(theirs).unwrap().code;
+    let atk = b.hands.app.builder.cards.by_id(CardId(code)).unwrap().atk.unwrap();
+    assert!(b.says(&format!("Apply {atk} to Mira")), "{:?}", b.said());
+    b.click("duel:battle:apply");
+    b.runs(&mut t);
+    assert_eq!(life(&b), 8_000 - atk);
+    assert!(!b.has("duel:battle:apply"), "it is done: {:?}", b.said());
+    // Let go of, it is not asked again however the table is sent.
+    attacks(&mut b, &mut t);
+    b.click("duel:battle:no");
+    intent(&ash, DuelAction::Chat(Chat { seat: 0, text: "go on".into() }));
+    b.runs(&mut t);
+    assert!(!b.has("duel:battle:apply") && life(&b) == 8_000 - atk, "{:?}", b.said());
 }

@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::battle::DuelBattle;
+use neue_core::duel::battle_sent::BattleSent;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::net::asked::{self, Asked};
 use neue_core::duel::net::duel_host::{self, How, LOOKS};
@@ -133,6 +134,8 @@ pub struct Net {
     pub(super) deck: OpenDeck,
     /// The attack whose arrow stands on the host's table (`OpenDeck.attack`).
     pub(super) attack: Option<Attack>,
+    /// At a room's table, what the last attack comes to until it is done.
+    pub(super) battle: Option<BattleSent>,
     /// The guest has theirs open on their screen, and is told what is in it.
     guest_looks: bool,
     /// The log as the guest was sent it.
@@ -207,6 +210,7 @@ impl Default for Net {
             remote: None,
             deck: OpenDeck::default(),
             attack: None,
+            battle: None,
             guest_looks: false,
             lines: Vec::new(),
             remote_waiting: None,
@@ -1083,6 +1087,7 @@ impl Duels {
         if self.net.guest() {
             self.net.remote = None;
             self.net.attack = None;
+            self.net.battle = None;
             self.net.deck = OpenDeck::default();
             self.net.lines = Vec::new();
             self.bottom = 0;
