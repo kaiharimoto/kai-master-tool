@@ -446,6 +446,7 @@ fn through(place: &Place, host: &mut Host, port: u16, auth: &str, body: &str) ->
         system: "a test".to_string(),
         ran: 65 * 60_000,
         memory: "a little".to_string(),
+        machine: "8 threads".to_string(),
         tunnel: Some(vec!["lounge".to_string(), "operator".to_string()]),
     };
     while !asks.is_finished() {

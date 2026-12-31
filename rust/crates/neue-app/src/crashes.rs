@@ -156,6 +156,17 @@ pub fn health() -> String {
     KEEPER.get().map_or_else(|| memory::read().words(HERE), |keeper| keeper.health.now())
 }
 
+/// What the computer has to run this on: its processor's threads, and on Windows what every program may ask for together. The window is
+/// drawn by the processor, so there is no graphics card to name.
+pub fn machine() -> String {
+    let threads = thread::available_parallelism().map_or_else(|_| "?".to_string(), |n| n.to_string());
+    let commit = memory::read().commit.map(|(all, left)| {
+        let left = left.map(|left| format!(", {left} left")).unwrap_or_default();
+        format!(" \u{b7} commit limit {all} MB{left}")
+    });
+    format!("{threads} threads{} \u{b7} drawn by the processor", commit.unwrap_or_default())
+}
+
 /// A line a minute from now on, `told` handed the memory read for each.
 pub fn watch(told: impl Fn(Memory) + Send + 'static) {
     if let Some(keeper) = KEEPER.get() {
