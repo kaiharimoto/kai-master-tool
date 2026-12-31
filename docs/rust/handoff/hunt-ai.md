@@ -13,7 +13,9 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 5. **New words for kai to see before they join**: in the chapter, and under "Words" at its end.
 6. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
 7. **Read**: critic A and reviewer B have said yes to all of it but `9b7bf75724`, reviewer B's own small wish: a model that gave no summary is asked for one again only after six more turns.
-8. **Nothing is in hand.** What is left is written at the end of the chapter.
+8. **What today's app has from its libraries unasked** (31 December, evening): B1593, B1594 and B1595 are mended for 1.90.3, four commits in [one file for the line](b1593-to-b1595-on-the-line.patch) and on this branch. Release-prep/security reads B1593 and B1595,
+   reviewer B B1594. After the week: B1596 to B1598 (rows by the lead), and **B1617**, an agent begun after a Stop, which is mine.
+9. Else nothing is in hand. What is left is written at the end of the chapter.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
