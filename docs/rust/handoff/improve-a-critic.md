@@ -880,5 +880,7 @@ same task's next (tried, with a full disk), and a tool that fails after it wrote
 **`32ff77abdb` (`improve/a`) has a yes** and joins with `7ac7d98beb`, which alone turns neue-operator's `law` red over a pattern that only
 reads (missed here when that one was read). `law` 19 and neue-pages `lint` 33, green.
 
+By improve-a's word the joined tree has the same mend already (`025397982d`), so `32ff77abdb` falls away at the join.
+
 Expected: `hunt/ai`'s small commit on B1494. Nothing else waits.
 B477 is right as built and waits for kai's own yes.
