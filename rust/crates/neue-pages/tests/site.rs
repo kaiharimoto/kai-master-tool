@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::deck::deck_versions::Saved;
 use neue_core::json::{self, Element};
+use neue_core::model::deck::Deck;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::site::site_publish;
 use neue_core::site::{git_blob, site_head};
@@ -19,8 +21,8 @@ use neue_pages::library;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::site::{self, Reach};
-use neue_store::guide_art;
 use neue_store::secrets::Secrets;
+use neue_store::{decks, guide_art};
 
 const TOKEN: &str = "a-made-up-token";
 const HOST: &str = "https://api.github.com/repos/rowan/reeds/contents/";
@@ -769,4 +771,71 @@ fn a_guide_with_a_home_page_of_its_own_goes_up_with_it() {
     }
     assert!(page.contains("@keyframes guide-cover-pulse"));
     assert!(!page.contains(r#"id="tune-art""#), "a preview's own links do not go up");
+}
+
+/// A list that came whole from YGOPRODeck waits for a second yes, by the reader's Publish and by Update alike; a yes holds while the list
+/// does.
+#[test]
+fn a_list_from_ygoprodeck_goes_up_by_a_second_yes_alone() {
+    let mut desk = Desk::ready();
+    let came = "From YGOPRODeck: https://ygoprodeck.com/deck/41 \u{2014} 1st of 412 at Regional Example (2026-12-01), piloted by A. Player.";
+    let keeps = |desk: &mut Desk, main: &[usize], notes: &str, at: i64| {
+        let app = desk.app();
+        let ids: Vec<_> = main.iter().map(|at| app.builder.cards.cards()[*at].id).collect();
+        let list = Deck { main: ids, ..Deck::default() };
+        decks::save(app.library.as_deref().expect("a library"), "d1", "Reed Boats", &list, None, notes, at)
+            .expect("kept");
+        library::reread(app);
+        // A version of what is saved, as the app keeps.
+        let saved = Saved { deck_id: "d1", deck: &list, name: "Reed Boats", at, parent_deck: None, parent_print: None };
+        library::record(app.folder.as_ref().expect("a folder"), &saved, Some(&|id| app.builder.cards.by_id(id)));
+    };
+    keeps(&mut desk, &[0, 0, 1], came, 7);
+    let asked = |desk: &Desk| desk.window.has("site:whole");
+    // Publish asks, and Cancel, Esc and a yes to nothing put nothing up.
+    desk.publish("d1");
+    assert!(asked(&desk) && desk.window.says("Publish a list from YGOPRODeck?"));
+    let from = "This deck came from YGOPRODeck: 1st of 412 at Regional Example (2026-12-01), piloted by A. Player.";
+    assert!(desk.window.says(from), "{:?}", desk.window.said());
+    assert!(!desk.holds("since."), "nothing was changed: {:?}", desk.window.said());
+    desk.window.click("site:not-whole");
+    desk.rest();
+    assert!(!asked(&desk));
+    desk.publish("d1");
+    desk.window.key("escape");
+    desk.window.settled();
+    desk.rest();
+    assert_eq!((desk.github.writes(), asked(&desk)), (0, false));
+    // A yes puts it up, and is a yes to this list: neither press asks again, though the guide is written on.
+    desk.publish("d1");
+    desk.window.click("site:whole");
+    desk.rest();
+    assert!(desk.github.page().contains("The first turn"));
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 9, "More."));
+    desk.settings();
+    desk.window.click("settings:site:update");
+    desk.rest();
+    assert!(!asked(&desk) && desk.github.page().contains("More."));
+    // Another list is asked for, by Update too, which says how much of it was changed.
+    keeps(&mut desk, &[0, 2, 2], came, 8);
+    desk.write("ai/guides/d1.book.json", &guide("Rowing upstream", 11, "Yet more."));
+    desk.settings();
+    desk.window.click("settings:site:update");
+    desk.rest();
+    assert!(asked(&desk) && desk.window.says("You have changed 2 cards since."), "{:?}", desk.window.said());
+    assert!(!desk.github.page().contains("Yet more."));
+    desk.window.click("site:whole");
+    desk.rest();
+    assert!(desk.github.page().contains("Yet more."));
+    // Taken down, it is asked for anew.
+    desk.window.click("settings:site:down");
+    desk.rest();
+    desk.publish("d1");
+    assert!(asked(&desk));
+    desk.window.click("site:not-whole");
+    // The person's own deck, and one whose notes only speak of the site, are asked about once, as ever.
+    let writes = desk.github.writes();
+    keeps(&mut desk, &[0, 0, 1], "My own. Not From YGOPRODeck: at all.", 9);
+    desk.publish("d1");
+    assert!(!asked(&desk) && desk.github.writes() > writes);
 }
