@@ -51,6 +51,18 @@ New-Item -ItemType Directory -Force "$reader\userConfig" | Out-Null
 	synth = silence
 '@ | Set-Content -Encoding ascii "$reader\userConfig\nvda.ini"
 
+# The whole screen as it stands, kept as a picture.
+$picture = {
+    param($at)
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $image = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+    $pen = [System.Drawing.Graphics]::FromImage($image)
+    $pen.CopyFromScreen($screen.Left, $screen.Top, 0, 0, $image.Size)
+    $image.Save($at, [System.Drawing.Imaging.ImageFormat]::Png)
+    $pen.Dispose(); $image.Dispose()
+}
+
 $rule = "neue-ear-$PID"
 $walks = @(
     @{ name = 'seeded'; seeds = $true },
@@ -99,9 +111,14 @@ try {
         }
         $app = Start-Process $Program @words -PassThru -RedirectStandardOutput "$kept\app.txt" -RedirectStandardError "$kept\app-errors.txt"
         try {
+            # Beside the walk, which hears the window open from its first word.
+            $begins = Start-Job -ScriptBlock { param($picture, $at) Start-Sleep 8; & ([scriptblock]::Create($picture)) $at } `
+                -ArgumentList $picture.ToString(), "$kept\begins.png"
             python tools/ear/walk.py $walk.name "$kept\heard.txt"
             if ($LASTEXITCODE) { throw "the walk $($walk.name) ended by itself" }
         } finally {
+            try { & $picture "$kept\ends.png" } catch { Write-Warning "no picture of its end: $_" }
+            $begins | Wait-Job -Timeout 20 | Receive-Job -ErrorAction Continue
             Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
             if ($table) { Stop-Process -Id $table.Id -Force -ErrorAction SilentlyContinue }
             Start-Process "$reader\nvda.exe" -ArgumentList '--quit' -Wait

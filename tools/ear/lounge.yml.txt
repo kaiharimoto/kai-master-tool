@@ -86,3 +86,4 @@
           path: |
             ${{ runner.temp }}/ear/*/*.txt
             ${{ runner.temp }}/ear/*/*.log
+            ${{ runner.temp }}/ear/*/*.png
