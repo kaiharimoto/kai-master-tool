@@ -277,7 +277,7 @@ fn what_was_decided_of_a_goal_is_in_the_decision_log_and_what_the_app_took_up_is
 }
 
 fn line(key: &str) -> Fact {
-    Fact { key: key.into(), kind: LINE.into(), of: "lines".into(), says: key.into(), play: None }
+    Fact { key: key.into(), kind: LINE.into(), of: "lines".into(), says: key.into(), play: None, runs: String::new() }
 }
 
 /// Putting a goal aside and taking it up again does not start its count anew: what brings nothing is dropped by the app all the same (critic A).

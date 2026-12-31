@@ -258,7 +258,7 @@ impl Crews {
 
     /// Whether `conversation` is by now one of another connection than its swarm began on: its file goes between devices, and which of
     /// the person's connections is paid is no file's to say.
-    fn moved(&self, conversation: &str) -> bool {
+    fn changed_hands(&self, conversation: &str) -> bool {
         let on = self.began_on(conversation);
         !on.is_empty() && self.0.app.session(conversation).is_some_and(|s| s.connection.as_deref() != Some(&on))
     }
@@ -409,7 +409,7 @@ impl Crews {
         }
         // Where one could not be sent since an answer had just begun, that answer's end decides.
         let sent = |words: &str| app.cue(conversation, words, &self.began_on(conversation));
-        if !matches!(then, Then::Over(..)) && self.moved(conversation) {
+        if !matches!(then, Then::Over(..)) && self.changed_hands(conversation) {
             let why = Some(MOVED.to_string());
             return self.root_done(conversation, Some(&self.ends(conversation, why, MOVED.to_string())));
         }

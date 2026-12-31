@@ -1490,7 +1490,8 @@ fn a_goal_said_anew_at_this_desk_is_held_as_it_was_said() {
     let run = night.run.said_here(&id, &forged, &words, 70);
     assert_eq!(run.held[&id], Held { words: "Know them all".into(), at: 70, ..own.clone() });
 
-    let measured = Goal { proves: vec![want(LINE, "lines", 3)], measured: Stamp { at: 70, ..was.measured }, ..forged.clone() };
+    let measured =
+        Goal { proves: vec![want(LINE, "lines", 3)], measured: Stamp { at: 70, ..was.measured }, ..forged.clone() };
     let run = night.run.said_here(&id, &forged, &measured, 70);
     let held = &run.held[&id];
     assert_eq!((held.proves[0].count, held.measured.at, &held.found), (3, 70, &own.found));
