@@ -62,8 +62,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-editor",
         file: EDITOR,
-        from: "    if from == to {\n        return DeckEdit::Applied(deck.clone());\n    }",
-        to: "",
+        from: "return if there { DeckEdit::Applied(deck.clone()) } else { not_present() };",
+        to: "let _ = there;",
         what: "a move within a section made as an edit",
     },
     Mutant {

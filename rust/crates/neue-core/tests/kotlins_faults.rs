@@ -1,6 +1,8 @@
 //! What the port copied from Kotlin on purpose and answers otherwise now (improvements 89 and 91): Kotlin's own answers stay in the lanes.
 
-use neue_core::model::card::Card;
+use neue_core::deck::deck_editor::{self, DeckEdit};
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_likeness;
 use neue_core::search::effect_kinds::{self, EffectKind};
 
@@ -50,4 +52,14 @@ fn an_archetype_is_known_in_the_possessive_and_between_two_apostrophes() {
     for text in ["Add 1 \"Reed Looms\" card.", "A Reed Loom's word."] {
         assert!(!like(text), "{text}");
     }
+}
+
+/// A card that is not in the section it is to be moved within is not there, and nothing says that it was moved.
+#[test]
+fn a_card_that_is_not_there_is_not_moved_within_its_section() {
+    let card = Card { id: CardId(900_000_001), alternate_ids: vec![CardId(900_000_002)], ..Card::default() };
+    let within = |deck: &Deck| deck_editor::move_copy(deck, &card, DeckSection::Main, DeckSection::Main);
+    assert!(!matches!(within(&Deck::default()), DeckEdit::Applied(_)));
+    let held = Deck::default().with(DeckSection::Main, vec![CardId(900_000_002)]);
+    assert!(matches!(within(&held), DeckEdit::Applied(deck) if deck == held), "as another printing it is");
 }
