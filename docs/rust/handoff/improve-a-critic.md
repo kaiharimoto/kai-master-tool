@@ -862,5 +862,7 @@ run at the last: neue-ai `crews` 37, `swarm` 86, the lib's crew test, neue-runs'
 `whole_crews_run_as_kotlin_ran_them` was not run: r68a says it is red on `30ddab1497` too. *Should*, later: a run that waits for the
 person after a restart is said to be "taken up again"; it is to say that it waits, in a note of its own.
 
+That *should* is done and has a yes: `060bc0a1fe` (neue-ai `crews` 38, green).
+
 Expected: `hunt/ai`'s mend of an entry left with no Keep and no Undo when the app ends just as it is written. Nothing else waits.
 B477 is right as built and waits for kai's own yes.
