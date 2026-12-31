@@ -9,6 +9,7 @@ pub(crate) mod drafted;
 use std::cell::RefCell;
 
 use neue_core::ai::brain::brain_items;
+use neue_core::ai::brain::sleep::sleep;
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::lint::claim::{self, Claim, Move};
 use neue_core::ai::lint::forms;
@@ -17,9 +18,11 @@ use neue_core::ai::lint::standing::{self, Held, Judged, Kept};
 use neue_core::ai::playbook::playbook::{Kind, Play};
 use neue_core::ai::seminar::{seminar, seminar_codec};
 use neue_core::json::{Element, Object, to_text};
+use neue_core::kotlinx::{self, Config};
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 use neue_core::siding::deck_siding::{SidePlan, Turn};
+use neue_core::sync::sha256;
 
 use crate::library::now;
 use crate::shell::App;
@@ -29,6 +32,10 @@ use crate::tools::learn;
 
 /// What Ai is told when the file does not read: nothing is written past rules nobody can ask.
 const UNREADABLE: &str = "This deck\u{2019}s rules could not be read, so nothing of Ai\u{2019}s is written until they can: the file is left as it is. Tell the person.";
+/// The tools whose writes are held to the rules, and so are kept with where they come from.
+pub(crate) const DOORS: [&str; 4] = ["set_siding_plan", "playbook_write", "memory", "reader_guide"];
+/// How many calls refused on this device are known for its own.
+const HERE: usize = 200;
 /// How many rules whoever writes for a deck is told of.
 const TOLD: usize = 30;
 
@@ -67,7 +74,8 @@ fn held(app: &App, deck: &str) -> Held {
     let entries = learn::view(app, deck).map(|book| book.entries).unwrap_or_default();
     let kept = |p: &Play| Kept {
         name: format!("{}, {}", p.id, p.title),
-        claim: claim::of_play(p, p.kind == Kind::Ruling),
+        claim: claim::of_play(p, &if p.kind == Kind::Ruling { p.all_cards() } else { Vec::new() }),
+        place: format!("playbook:{}", p.id),
         when: p.updated_at,
         spoken: false,
     };
@@ -80,6 +88,7 @@ fn held(app: &App, deck: &str) -> Held {
         said.extend(s.speech.iter().map(|part| Kept {
             name: format!("your seminar {}: \u{201c}{}\u{201d}", s.deck_name, crate::tools::units(&part.text, 80)),
             claim: claim::of_speech(&part.text),
+            place: String::new(),
             when: s.started_at.saturating_add(part.from),
             spoken: true,
         }));
@@ -154,6 +163,10 @@ impl Deck {
     /// They could not be written.
     pub(crate) fn keep(&mut self, app: &App, place: &str, came: &str) -> Result<(), String> {
         let said = self.said.take();
+        // One that may come back by itself does only on the device that refused it.
+        if came.contains(BY_ITSELF) && said.iter().any(|(_, _, judged)| !judged.refused.is_empty()) {
+            let _ = refused_here(app, &self.id, came);
+        }
         for (every, claim, judged) in said {
             let rules = if every { &mut self.every } else { &mut self.own };
             let refused = judged.refused.iter().map(|(id, _)| (id, false));
@@ -211,9 +224,50 @@ pub(crate) fn in_conversation(caller: &Caller) -> bool {
     caller.agent.is_none() && caller.study.is_none() && caller.read_back.is_none()
 }
 
-/// A call of a tool on `deck` as it is kept with the rule that refused it, with whether it may come back with no press of the
-/// person's on it: only where `caller` is the conversation on the panel, had read nothing from outside, and runs no crew whose writes
-/// wait for a Keep.
+/// What a call that may come back by itself says of it.
+const BY_ITSELF: &str = "\"byItself\":true";
+
+/// Where the calls refused on this device are known by their prints: a file of this device's own, which no sync brings.
+fn here(deck: &str) -> String {
+    format!("{}/refused-here.json", sleep::dir(deck))
+}
+
+fn refused_here(app: &App, deck: &str, came: &str) -> Result<(), String> {
+    let mut all = files::known_as(app, &here(deck), read_here)?;
+    let print = sha256::hex_text(came);
+    if !all.contains(&print) {
+        all.push(print);
+        let over = all.len().saturating_sub(HERE);
+        all.drain(..over);
+        files::write(app, &here(deck), &kotlinx::encode(&all, &Config::DEFAULT).map_err(|why| why.what)?)?;
+    }
+    Ok(())
+}
+
+fn read_here(text: Option<&str>) -> Option<Vec<String>> {
+    text.map_or_else(|| Some(Vec::new()), |text| kotlinx::decode(text, &Config::DEFAULT).ok())
+}
+
+/// Whether `came` was refused on this device, for a rule of `deck`'s.
+fn was_here(app: &App, deck: &str, came: &str) -> bool {
+    files::known_as(app, &here(deck), read_here).is_ok_and(|all| all.contains(&sha256::hex_text(came)))
+}
+
+/// Who a call came from, for the person.
+fn whose(caller: &Caller) -> &'static str {
+    match caller {
+        Caller { study: Some(_), .. } => "A course study",
+        Caller { agent: Some(_), .. } => "An agent of a swarm",
+        Caller { operator: Some(_), .. } => "Claude at your desk",
+        Caller { read_back: Some(_), .. } => "Ai, reading back a chat that was over",
+        Caller { within, .. } if within.in_crew => "Ai, with a swarm of its own",
+        _ => "Ai, in a chat with you",
+    }
+}
+
+/// A call of a tool on `deck` as it is kept with the rule that refused it, with who made it and what they had read outside the app, and
+/// whether it may come back with no press of the person's on it: only where `caller` is the conversation on the panel, had read nothing
+/// from outside, and runs no crew whose writes wait for a Keep.
 pub(crate) fn call(caller: &Caller, deck: &str, tool: &str, input: &Object) -> String {
     let within = caller.within;
     let own = in_conversation(caller) && !within.read_outside && !within.in_crew;
@@ -221,6 +275,10 @@ pub(crate) fn call(caller: &Caller, deck: &str, tool: &str, input: &Object) -> S
     out.put("tool", Element::string(tool));
     out.put("deck", Element::string(deck));
     out.put("byItself", Element::literal(own.to_string()));
+    out.put("by", Element::string(whose(caller)));
+    if !caller.outside.is_empty() {
+        out.put("outside", Element::Array(caller.outside.iter().map(|of| Element::string(of.as_str())).collect()));
+    }
     out.put("input", Element::Object(input.clone()));
     to_text(&Element::Object(out))
 }

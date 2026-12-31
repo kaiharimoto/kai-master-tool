@@ -111,7 +111,7 @@ fn mistaken(
             return Err(format!("{} is the person's own word: ask them, and change it if they say so", p.id));
         }
         // A run stands behind some of it, which the rule is held to as any is.
-        return Ok((claim::of_run(p, false, false), format!("playbook:{}", p.id)));
+        return Ok((claim::of_run(p, &[], false), format!("playbook:{}", p.id)));
     }
     let turns = at.talk.session.as_ref().map_or(&[][..], |s| &s.turns);
     let own = turns.iter().rev().filter(|t| t.role == Role::Assistant).map(ChatTurn::text);

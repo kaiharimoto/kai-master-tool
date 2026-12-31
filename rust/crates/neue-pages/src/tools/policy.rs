@@ -35,6 +35,7 @@ use neue_store::decks;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
+use crate::lint;
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
 use crate::present::holder::Presentations;
@@ -231,8 +232,9 @@ impl Host {
                 if name == question_tools::HOLD {
                     self.question_of(app, j);
                 }
-                // What it would change is asked of the person first, where a plan stands.
-                if name == question_tools::HOLD || name == "set_siding_plan" {
+                // What it would change is asked of the person first, where a plan stands; and what a rule refuses is kept with where it
+                // comes from.
+                if name == question_tools::HOLD || lint::DOORS.contains(&&*name) {
                     j.caller.outside = self.told_by(app, j);
                 }
                 if name == GOAL {

@@ -4,6 +4,8 @@ use crate::ai::distinct;
 use crate::ai::playbook::line_read;
 use crate::ai::playbook::matchup_words;
 use crate::ai::playbook::playbook::{Going, Kind, Play, Step};
+use crate::ai::rules::ygo_org;
+use crate::ai::web::untrusted;
 use crate::kotlin;
 use crate::kotlinx_class;
 use crate::siding::deck_siding::Turn;
@@ -12,6 +14,10 @@ use super::forms;
 
 /// The tool that looks a ruling up.
 pub const RULINGS: &str = "rulings";
+/// What its answer says before the card's name where Konami's own documents were read.
+pub const KONAMI: &str = "Official rulings (Konami's OCG FAQ and Q&A) for ";
+/// And where Yugipedia's page has rulings on it.
+pub const YUGIPEDIA: &str = "Yugipedia's rulings for ";
 
 /// Going first, as a rule and a claim say it. Nothing is said of either.
 pub const FIRST: &str = "first";
@@ -51,8 +57,8 @@ kotlinx_class! {
         "plans" => pub plans: Vec<Move> = Vec::new(),
         /// What it names as its sources.
         "sources" => pub sources: Vec<String> = Vec::new(),
-        /// Whether a ruling that was looked up stands behind it: said by the app, never by the one who wrote it.
-        "ruled" => pub ruled: bool = false,
+        /// The cards of it that a ruling was looked up on, and found: said by the app, never by the one who wrote it.
+        "rulings" => pub ruled: Vec<String> = Vec::new(),
         /// What a run of the engine proved of it: each step's card and the one thing done with it, in the app's own words where the step
         /// says more, and the board where it is cards and places alone. All else it says is only told.
         "ran" => pub ran: Vec<String> = Vec::new(),
@@ -82,24 +88,48 @@ pub fn turn(turn: Option<Turn>) -> &'static str {
     }
 }
 
-/// Whether a ruling that names one of `cards` was looked up: by what the app's own tool answered, never by what is written of it.
-/// `sources`: each tool with what it was asked and what it said.
+/// Which of `cards` a ruling was looked up on, and found: by what the app's own tool answered, never by what is written of it. A page with
+/// nothing on it is no ruling, and one on another card is none on this. `sources`: each tool with what it said.
 #[must_use]
-pub fn looked_up<'a>(mut sources: impl Iterator<Item = (&'a str, &'a str, &'a str)>, cards: &[String]) -> bool {
-    sources.any(|(tool, asked, said)| {
-        tool == RULINGS && cards.iter().any(|c| said.contains(c.as_str()) || asked.contains(c.as_str()))
-    })
+pub fn looked_up<'a>(sources: impl Iterator<Item = (&'a str, &'a str)>, cards: &[String]) -> Vec<String> {
+    let found: Vec<String> =
+        sources.filter(|(tool, _)| *tool == RULINGS).flat_map(|(_, said)| found_on(said)).collect();
+    cards.iter().filter(|card| found.iter().any(|of| forms::same_name(of, card))).cloned().collect()
 }
 
-/// An entry of the playbook, or one about to be. `ruled`: whether the app saw a ruling on its cards looked up for it.
+/// The cards an answer of the rulings' tool holds something on: by the lines the app wrote round what it read.
+fn found_on(said: &str) -> Vec<String> {
+    let name = |rest: &str| rest.strip_prefix('\u{201c}')?.split('\u{201d}').next().map(String::from);
+    let (mut out, mut inside, mut konami) = (Vec::new(), false, None);
+    for line in kotlin::lines(said) {
+        if line == format!("</{}>", untrusted::TAG) {
+            inside = false;
+        } else if line.starts_with(&format!("<{} ", untrusted::TAG)) {
+            inside = true;
+        } else if !inside {
+            konami = line.strip_prefix(KONAMI).and_then(name).or(konami);
+            out.extend(line.strip_prefix(YUGIPEDIA).and_then(name));
+        } else if line.starts_with("FAQ notes") && line != ygo_org::NO_NOTES {
+            out.extend(konami.clone());
+        } else if let Some((of, many)) = line.strip_prefix("Q&A").and_then(|rest| rest.rsplit_once(": ")) {
+            // Of two cards asked together, the questions are those both are in.
+            if many.split(' ').next().and_then(|n| n.parse::<i32>().ok()).is_some_and(|n| n > 0) {
+                out.extend(konami.clone().into_iter().chain(of.strip_prefix(" shared with ").and_then(name)));
+            }
+        }
+    }
+    out
+}
+
+/// An entry of the playbook, or one about to be. `ruled`: its cards that the app saw a ruling found on.
 #[must_use]
-pub fn of_play(p: &Play, ruled: bool) -> Claim {
+pub fn of_play(p: &Play, ruled: &[String]) -> Claim {
     of_run(p, ruled, p.checked())
 }
 
 /// The same where the caller says whether a run stands behind it: a draft's own run is no check on the entry yet.
 #[must_use]
-pub fn of_run(p: &Play, ruled: bool, ran: bool) -> Claim {
+pub fn of_run(p: &Play, ruled: &[String], ran: bool) -> Claim {
     let some = |all: Vec<String>| all.into_iter().filter(|t| !kotlin::is_blank(t)).collect::<Vec<_>>();
     // What a run proves is what it read of a line and played: each step's card with the one verb its words name, and the board where it is
     // cards and places alone. A step that says more is put in the app's words; the rest of it is the writer's telling, as a decision is.
@@ -140,7 +170,7 @@ pub fn of_run(p: &Play, ruled: bool, ran: bool) -> Claim {
         against_id: p.against_id.clone(),
         going: going.to_string(),
         sources: p.sources.iter().filter(|_| sourced).map(|s| s.ref_.clone()).collect(),
-        ruled,
+        ruled: ruled.to_vec(),
         ran: if ran { proved } else { Vec::new() },
         theirs: matchup_words::about_them(p),
     }
