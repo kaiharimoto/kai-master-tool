@@ -199,6 +199,15 @@ impl Device {
         decks::save(app.library.as_deref().expect("a library"), id, name, &deck, None, "", now()).expect("saved");
     }
 
+    /// Its library takes no write of the document `key` from now on.
+    fn takes_no(&self, key: &str) {
+        let refuses = format!(
+            "CREATE TRIGGER full BEFORE INSERT ON preferenceEntity WHEN NEW.prefKey = '{key}' \
+             BEGIN SELECT RAISE(ABORT, 'no room'); END"
+        );
+        self.app.borrow().library.as_ref().expect("a library").execute_batch(&refuses).expect("made so");
+    }
+
     fn drop_deck(&self, id: &str) {
         decks::delete(self.app.borrow().library.as_ref().expect("a library"), id).expect("deleted");
     }
@@ -351,6 +360,47 @@ fn the_window_is_not_asked_for_all_it_holds_for_each_deck_and_file_that_comes() 
         (sends, pair.phone.looks.get())
     };
     assert_eq!(looks(20), looks(1));
+}
+
+/// B1531: an app put back to the version before it finds what the newer one kept. What another device changes comes all the same, and
+/// what this version does not know of its own documents is in them still.
+#[test]
+fn what_a_newer_app_left_here_stops_no_sync_and_stays() {
+    use neue_core::stored::documents;
+    let mut pair = Pair::new();
+    // As the app itself after the switch.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    let web = pair.desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.create(app, "A field"));
+    pair.desk.app.borrow_mut().update_settings(|settings| settings.zen_labels = !settings.zen_labels);
+    pair.settle();
+    let kept = [documents::NEUE_UI, documents::WEBS, documents::CLASSIC_UI];
+    {
+        let app = pair.phone.app.borrow();
+        let library = app.library.as_deref().expect("a library");
+        for key in kept {
+            let text = prefs::get(library, key).expect("read").unwrap_or_else(|| r#"{"format":"TCG"}"#.into());
+            prefs::upsert(library, key, &text.replacen('{', r#"{"fromLater":1,"#, 1)).expect("written");
+        }
+    }
+    pair.phone.restart();
+    let auto_save = {
+        let app = &mut *pair.desk.app.borrow_mut();
+        app.update_settings(|settings| settings.auto_save_on = !settings.auto_save_on);
+        app.with(|webs: &mut Webs, app| webs.set_notes(app, &web, "bog"));
+        app.builder.format = Format::Ocg;
+        app.settings().auto_save_on
+    };
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    pair.phone.restart();
+    let phone = &mut *pair.phone.app.borrow_mut();
+    let format = prefs::classic_ui(phone.library.as_deref().expect("a library")).expect("read").value.format;
+    assert_eq!((phone.settings().auto_save_on, format), (auto_save, Format::Ocg));
+    assert_eq!(phone.with(|webs: &mut Webs, _| webs.library().webs[0].notes.clone()), "bog");
+    for key in kept {
+        let text = prefs::get(phone.library.as_deref().expect("a library"), key).expect("read").expect("kept");
+        assert!(text.contains(r#""fromLater":1"#), "{key}: {text}");
+    }
 }
 
 #[test]
@@ -2115,11 +2165,7 @@ fn settings_that_cannot_be_kept_here_are_said_and_nothing_older_goes_out_over_th
     pair.settle();
     pair.phone.app.borrow_mut().update_settings(|settings| settings.theme = NeueTheme::Ink);
     pair.sync(&pair.phone);
-    // The desk's row was written by a newer app: it is read, and never written over.
-    let app = pair.desk.app.borrow();
-    let library = app.library.as_deref().expect("a library");
-    prefs::upsert(library, "neue.ui", r#"{"from a later year":1}"#).expect("written");
-    drop(app);
+    pair.desk.takes_no("neue.ui");
     pair.desk.restart();
     let was = pair.desk.app.borrow().settings().clone();
     let phone = memory::on_disk(&pair.phone.root).expect("it has synced").device;
@@ -2408,9 +2454,7 @@ fn webs_that_cannot_be_kept_here_are_said_and_never_told_as_deleted() {
     let web = window::web_of(br#"{"id":"w","name":"A field"}"#).map(Box::new);
     pair.phone.put(Came::Web("w".into(), web), None).expect("kept");
     pair.sync(&pair.phone);
-    // The desk's row was written by a newer app: it is read, and never written over.
-    let row = r#"{"webs":[],"from a later year":1}"#;
-    prefs::upsert(pair.desk.app.borrow().library.as_ref().expect("a library"), "neue.webs", row).expect("written");
+    pair.desk.takes_no("neue.webs");
     pair.desk.restart();
     for _ in 0..3 {
         let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();

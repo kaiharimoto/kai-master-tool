@@ -2943,6 +2943,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "let_go", "Rust's own, once what it lets go of is kept: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
+    ("store/prefs.rs", "does_not_read", "Rust's own: kept_as_it_is asked, as a sync and the app's opening do"),
     ("store/prefs.rs", "kept_as_it_is", "check_copy keeps what the preview never writes over through it"),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
     ("store/schema.rs", "CREATE", "create makes the schema through it"),

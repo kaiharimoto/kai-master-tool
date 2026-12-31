@@ -1204,16 +1204,16 @@ fn on_a_taken_folder(folder: &std::path::Path, form: Form, size: (i32, i32), den
     window
 }
 
-/// A row that holds something this version does not know is never saved over: each start says so, before anything is changed.
+/// A row that does not read here is never saved over: each start says so, before anything is changed. One that holds something this
+/// version does not know is, with that in it still, so nothing is said of it (B1531).
 #[test]
 fn what_is_not_kept_is_said_as_the_app_opens() {
-    let newer = r#"{"aLaterBuildsKey":1}"#;
-    let opens = |rows: &[&str], used: bool| {
+    let holding = |text: &str, rows: &[&str], used: bool| {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_taken_at(dir.path()).expect("a made-up one");
         let library = neue_store::open(&root).expect("a database");
         for key in rows {
-            neue_store::prefs::upsert(&library, key, newer).expect("written");
+            neue_store::prefs::upsert(&library, key, text).expect("written");
         }
         drop((library, root));
         std::fs::create_dir_all(dir.path().join("backups")).expect("made");
@@ -1223,6 +1223,7 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
         }
         note(&on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0))
     };
+    let opens = |rows: &[&str], used: bool| holding("[1]", rows, used);
     let rest = "hold something this version cannot read, as a newer Neue writes it. They are left as they are, and what you change in \
                 them is not kept once Neue closes.";
     assert_eq!(opens(&["neue.prep"], true), format!("Your events and games {rest}"));
@@ -1230,6 +1231,7 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
     assert!(all.starts_with("This is the new Neue. "), "{all}");
     assert!(all.ends_with(&format!(" Your settings, webs and events and games {rest}")), "{all}");
     assert_eq!(opens(&[], true), "");
+    assert_eq!(holding(r#"{"aLaterBuildsKey":1}"#, &["neue.ui", "neue.webs", "neue.prep"], true), "");
 }
 
 /// The page Decks leaves a web's decks to Format: told of five decks and shown two, somebody took the other three for lost.
