@@ -15,7 +15,7 @@ use super::app::App;
 use super::menu::{Menu, Row};
 use super::meter;
 use super::page::{Page, PageId};
-use super::palette::Command;
+use super::palette::{ASKS_WHERE, Command, SETS};
 use super::rail::turns;
 use crate::ai::hands;
 use crate::builder::{BuilderState, Selection};
@@ -158,21 +158,24 @@ fn rest(app: &App) -> Vec<Command> {
         act("Deck", "New deck", DeskAction::NewDeck),
         act("Deck", "Import a .ydk or .ydkx", DeskAction::Import),
         act("Deck", "Export", DeskAction::Export),
-        writes("Export as a .ydk file", Format::Ydk),
-        writes("Export as a .ydkx file, with groups", Format::Ydkx),
+        writes("Export as a .ydk file", Format::Ydk).kais(ASKS_WHERE),
+        writes("Export as a .ydkx file, with groups", Format::Ydkx).kais(ASKS_WHERE),
         writes("Copy the YDKe code", Format::Ydke),
         writes("Copy the decklist as text", Format::Text),
         Command::new("Deck", "Read this deck's guide", |app: &mut App| reader::page::open(app, None)).also(GUIDE),
         writes("Show the deck as a QR code to scan", Format::Qr),
         Command::new("Deck", hide(settings.extra_visible, "extra"), |app: &mut App| {
             app.update_settings(|s| s.extra_visible = !s.extra_visible);
-        }),
+        })
+        .kais(SETS),
         Command::new("Deck", hide(settings.side_visible, "side"), |app: &mut App| {
             app.update_settings(|s| s.side_visible = !s.side_visible);
-        }),
+        })
+        .kais(SETS),
         Command::new("Deck", if state.prefs.foil { "Foil off" } else { "Foil on" }, |app: &mut App| {
             app.builder.prefs.foil = !app.builder.prefs.foil;
-        }),
+        })
+        .kais(SETS),
         act("Deck", "Undo", DeskAction::Undo),
         act("Deck", "Redo", DeskAction::Redo),
         act("Deck", "Legality", DeskAction::Issues).also(LEGALITY),
@@ -182,7 +185,8 @@ fn rest(app: &App) -> Vec<Command> {
             "App",
             if settings.auto_zen { "Zen by itself: off" } else { "Zen by itself: on" },
             |app: &mut App| app.update_settings(|s| s.auto_zen = !s.auto_zen),
-        ),
+        )
+        .kais(SETS),
         act("Card", "Next artwork", DeskAction::NextArt),
         act("Cards", "Advanced search", DeskAction::AdvancedSearch),
         act("Cards", "Put the card on the list, or take it off", DeskAction::ListCard),
@@ -203,7 +207,7 @@ fn rest(app: &App) -> Vec<Command> {
             PlayChoice::Genesys => GENESYS,
         };
         let label = format!("Play {}", choice.label());
-        Command::new("Deck", label, move |app: &mut App| rules::play(app, choice)).also(words)
+        Command::new("Deck", label, move |app: &mut App| rules::play(app, choice)).also(words).kais(SETS)
     }));
     let paper = settings.theme == NeueTheme::Paper;
     rows.extend([

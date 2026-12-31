@@ -26,6 +26,12 @@ const TALL: f32 = 480.0;
 const LINE: f32 = 24.0;
 const TOUCH_LINE: f32 = 48.0;
 
+/// Of a row that changes a setting: what the person decided of one is judged where it is set, and kept as Claude's there.
+pub const SETS: &str =
+    "It changes a setting: set that by its path with desk_set_prefs, or with Ai's own tool for what is played.";
+/// Of a row that opens the system's own window for a file: nobody may be sitting there to answer it.
+pub const ASKS_WHERE: &str = "It opens the system's own window for a file, which stands there until kai answers it: Ai's tools read a deck without.";
+
 /// One row of the palette (`Command`): its group, its words, what else does it, and what it does.
 #[derive(Clone)]
 pub struct Command {
@@ -39,6 +45,8 @@ pub struct Command {
     pub words: Vec<&'static str>,
     /// The desk's own action, where it is one.
     pub action: Option<DeskAction>,
+    /// Why Claude at the desk does not run it by its words, and what it does instead: [`SETS`] or [`ASKS_WHERE`].
+    pub kais: Option<&'static str>,
     /// What it does.
     pub does: Deed,
     /// What Shift and Enter do, where that is something else.
@@ -54,6 +62,7 @@ impl Command {
             hint: None,
             words: Vec::new(),
             action: None,
+            kais: None,
             does: std::rc::Rc::new(does),
             alt: None,
         }
@@ -66,6 +75,13 @@ impl Command {
             action: Some(action),
             ..Command::new(group, label, move |app: &mut App| app.run(action))
         }
+    }
+
+    /// Not for Claude at the desk to run by its words, for `why`. A row that changes a setting or opens a file's window has to say so.
+    #[must_use]
+    pub fn kais(mut self, why: &'static str) -> Self {
+        self.kais = Some(why);
+        self
     }
 
     /// Which also answers to `words`.
