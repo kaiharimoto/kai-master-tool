@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 29 December at 06:20 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 31 December in the evening. The brief is `docs/harness/briefs/review-a.md`.
 
 **Planted mistakes in what was joined since 1.3.7** (28 and 29 December; `tools/mistakes/pages.py`, whose README says how). The tests are on
 `review/a-tests`, each seen to fail with its mistake; no fault in the app but B1386, found by a test that wavered.
@@ -163,7 +163,23 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 12:45 UTC
+## Where this stands, 31 December, in the evening
+
+1. **On the line for 1.90.3, mine**: B1549 and B1566 (a key of August's in `deckbuilder.ui`), B1529 (joining a server others sync with), B1530 (a sync's cost).
+2. **Waits for the version after 2.0.0**: B1531, `f5c31e25ae` in `review/a-tests`, on the joined tree. Reviewer C's yes, with 200,000 made-up documents. Joining it with
+   B1566 needs a hand in `replace_classic_ui`: take B1531's form, which does all that the other does.
+3. **stores.sh** on the line at `b2bd578249`: passed, both ways; the Rust half once more with `cardBack` put into its row by hand.
+4. **hunt/platform's merge of a sync**: Kotlin 1.3.9's own engine has been played as one of the devices (`015dc91aae`), so nothing holds my yes back. It joins last.
+5. **hunt/pages**: `75a57c9dd6`, `76e380901c`, `931604678e` and B1495 (`9eb564a894`) read, no fault found; no mistakes planted in them.
+6. **r72a-decks**: B1501 (`58f0ad6f59`): yes; `duel_net` 61 green, five mistakes planted, all caught.
+7. **Settled about old settings**: at all 525 release tags every stored class was compared with 1.3.9's: the only keys ever dropped are
+   `UiPreferences`' `cardBack` (v1.2.12 to v1.2.42) and v1.1.0's `cardGutter`, `theme` and `lastDeckId`. All four are B1549's.
+8. **Small, seen and left**: the weekly backup is made only as the app opens, though Settings says "once a week" (both apps); a picture of a guide cut short on a WebDAV
+   server is never sent again, since `sync/art.rs` goes by its name alone; `sync/shelf.json` stays behind on a way back to Kotlin (by reading).
+9. **Next**: hunt/platform's B1555 when it comes, usability's pieces 16 to 21 and 24 as they are built, then the rest of neue-profile and neue-store as a stranger reads them.
+10. **Never run by me**: the parity lanes whole, Windows, a Mac, Android, a phone, and Kotlin 1.3.9 reading a text B1531 wrote.
+
+## As it stood on 31 December, 12:45 UTC
 
 **Yes**, each told to its builder and the lead:
 
