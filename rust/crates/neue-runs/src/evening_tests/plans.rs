@@ -7,31 +7,17 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::mpsc::{Receiver, channel};
 
+use neue_core::ai::crew::run_profile::{self, PLAN, RunBudget, RunProfile};
+use neue_core::ai::operator_words;
+
 use super::*;
+use crate::quick::quick;
 
 const PLAN_HOME: &str = "NEUE_PLAN_HOME";
 const PLAN_ARGS: &str = "NEUE_PLAN_ARGS";
 const PLAN_MODELS: &str = "NEUE_PLAN_MODELS";
 /// The two, by their connections.
 const BOTH: [&str; 2] = ["claude-code", "codex"];
-
-/// The one of `name` put in `base`, asking the made-up models at `models`; its conversations are in `home` beside it.
-pub(crate) fn program(base: &Path, name: &str, models: &str) -> PathBuf {
-    let own = std::env::current_exe().expect("this program");
-    // What a shell would hand on is handed on as it was given, a word a line.
-    let script = format!(
-        "#!/bin/sh\n{PLAN_ARGS}=$(printf '%s\\n' \"$0\" \"$@\")\nexport {PLAN_ARGS}\n{PLAN_HOME}='{}' {PLAN_MODELS}='{models}' \
-         exec '{}' evening_tests::plans::a_plan_s_app --exact --ignored --nocapture --test-threads=1\n",
-        base.join("home").display(),
-        own.display()
-    );
-    let at = base.join(name);
-    // By another process: a file this one holds open to write as another test starts a program cannot be run then.
-    let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&at).arg(script).status();
-    assert!(written.expect("a shell").success());
-    fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("its owner's to run");
-    at
-}
 
 /// Both apps, installed for a test.
 pub(super) struct Plans {
@@ -42,8 +28,21 @@ impl Plans {
     pub(super) fn installed(models: &Models) -> Self {
         let base = tempfile::tempdir().expect("a folder");
         fs::create_dir(base.path().join("home")).expect("made");
+        let own = std::env::current_exe().expect("this program");
         for name in ["claude", "codex"] {
-            program(base.path(), name, &models.at);
+            // What a shell would hand on is handed on as it was given, a word a line.
+            let script = format!(
+                "#!/bin/sh\n{PLAN_ARGS}=$(printf '%s\\n' \"$0\" \"$@\")\nexport {PLAN_ARGS}\n{PLAN_HOME}='{}' {PLAN_MODELS}='{}' \
+                 exec '{}' evening_tests::plans::a_plan_s_app --exact --ignored --nocapture --test-threads=1\n",
+                base.path().join("home").display(),
+                models.at,
+                own.display()
+            );
+            let at = base.path().join(name);
+            // By another process: a file this one holds open to write as another test starts a program cannot be run then.
+            let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&at).arg(script).status();
+            assert!(written.expect("a shell").success());
+            fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("its owner's to run");
         }
         Self { base }
     }
@@ -576,46 +575,55 @@ fn an_evening_adds_up_on_each_plan() {
 #[test]
 fn whatever_becomes_of_the_program_the_conversation_goes_on() {
     for on in BOTH {
-        let models = Models::serve(evening());
-        let plans = Plans::installed(&models);
-        let folder = DataRoot::scratch().expect("a folder");
-        let mut app = App::opens(folder.root(), &models.at);
-        plans.used_by(&mut app, on);
-        let limit = if on == "codex" { CODEX_LIMIT } else { LIMIT };
-        let name = if on == "codex" { "codex stopped" } else { "claude stopped" };
-        for (n, (trouble, why)) in
-            [("limit", limit), ("dies", name), ("half", name), ("hangs", ""), ("long", "")].into_iter().enumerate()
-        {
-            plans.meets(trouble);
-            app.says(&format!("How many lanterns, time {n}?"));
-            if trouble == "hangs" {
-                app.until("it hangs", |app| app.ai(AiState::running).then_some(()));
-                thread::sleep(Duration::from_millis(700));
-                assert!(app.ai(AiState::running));
-                let began = Instant::now();
-                hands::stops(&mut app.host.app);
-                app.host.dispatch(Input::Tick);
-                assert!(began.elapsed() < Duration::from_secs(2) && !app.ai(AiState::running));
-            } else {
-                app.until("it is over", |app| app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(())));
+        quick(Duration::from_secs(2), || {
+            let models = Models::serve(evening());
+            let plans = Plans::installed(&models);
+            let folder = DataRoot::scratch().expect("a folder");
+            let mut app = App::opens(folder.root(), &models.at);
+            plans.used_by(&mut app, on);
+            let mut took = Duration::MAX;
+            let limit = if on == "codex" { CODEX_LIMIT } else { LIMIT };
+            let name = if on == "codex" { "codex stopped" } else { "claude stopped" };
+            for (n, (trouble, why)) in
+                [("limit", limit), ("dies", name), ("half", name), ("hangs", ""), ("long", "")].into_iter().enumerate()
+            {
+                plans.meets(trouble);
+                app.says(&format!("How many lanterns, time {n}?"));
+                if trouble == "hangs" {
+                    app.until("it hangs", |app| app.ai(AiState::running).then_some(()));
+                    thread::sleep(Duration::from_millis(700));
+                    assert!(app.ai(AiState::running));
+                    let began = Instant::now();
+                    hands::stops(&mut app.host.app);
+                    app.host.dispatch(Input::Tick);
+                    took = began.elapsed();
+                    assert!(!app.ai(AiState::running));
+                } else {
+                    app.until("it is over", |app| {
+                        app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(()))
+                    });
+                }
+                let wrong = app.ai(|ai| ai.wrong().map(String::from)).unwrap_or_default();
+                assert!(
+                    if why.is_empty() { wrong.is_empty() } else { wrong.contains(why) },
+                    "{on}, {trouble}: {wrong}"
+                );
+                app.says(&format!("Go on, time {n}"));
+                let talk = app.answered();
+                for words in [format!("How many lanterns, time {n}?"), format!("Go on, time {n}")] {
+                    let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
+                    assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}, {trouble}: {words}");
+                }
+                // It is the same conversation of the program's: what was said before is before it.
+                let last = models.asked.lock().expect("asked").last().cloned().expect("asked");
+                assert!(last.contains("How many lanterns, time 0?"), "{on}, {trouble}");
+                nothing_begun_is_told_again(&models, &format!("How many lanterns, time {n}?"));
+                models.refused_nothing();
             }
-            let wrong = app.ai(|ai| ai.wrong().map(String::from)).unwrap_or_default();
-            assert!(if why.is_empty() { wrong.is_empty() } else { wrong.contains(why) }, "{on}, {trouble}: {wrong}");
-            app.says(&format!("Go on, time {n}"));
-            let talk = app.answered();
-            for words in [format!("How many lanterns, time {n}?"), format!("Go on, time {n}")] {
-                let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
-                assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}, {trouble}: {words}");
-            }
-            // It is the same conversation of the program's: what was said before is before it.
-            let last = models.asked.lock().expect("asked").last().cloned().expect("asked");
-            assert!(last.contains("How many lanterns, time 0?"), "{on}, {trouble}");
-            nothing_begun_is_told_again(&models, &format!("How many lanterns, time {n}?"));
-            models.refused_nothing();
-        }
-        app.nobody_is_left_at_work();
-        plans.left_nothing(folder.root());
-        let _ = app;
+            app.nobody_is_left_at_work();
+            plans.left_nothing(folder.root());
+            took
+        });
     }
 }
 
@@ -959,5 +967,57 @@ fn a_campaign_on_a_plan_goes_on_to_a_keep_after_the_app_was_ended() {
         let homes = || Home { plan: Some((plans.base.path().into(), on.into())), ..Home::new() };
         ended_campaigns(&models, 5, &homes);
         plans.nothing_runs();
+    }
+}
+
+/// An orchestrator on a plan has a loop of its own: told that its budget is spent, it has one round more there too, however many calls of
+/// the first were refused, and its program is ended once it asks for tools again. A plan's share that cannot be read is spent.
+#[test]
+fn a_swarm_on_a_plan_whose_budget_is_spent_is_asked_once_more() {
+    for on in BOTH {
+        for asks_on in [true, false] {
+            let round = move |_: &str, tools: usize| {
+                let mut says = words("I look.");
+                if asks_on || tools == 0 {
+                    says.extend(call("get_deck", json!({})));
+                    says.extend(call("app_state", json!({})));
+                    says.extend(call("get_deck", json!({})));
+                }
+                says
+            };
+            let models = Models::serve(Arc::new(round));
+            let plans = Plans::installed(&models);
+            let home = Home::new();
+            let mut app = App::opens(&home.root(), &models.at);
+            plans.used_by(&mut app, on);
+            app.host.dispatch(Input::Tick);
+            let budget = RunBudget { kind: PLAN.into(), plan_percent: 10, ..RunBudget::default() };
+            let profile = RunProfile { budget, ..run_profile::preset(OVERNIGHT, "ask", None, None) };
+            let runs = app.runs.clone();
+            spawned(move || drop(runs.starts("Count the lanterns.", &profile, operator_words::BY).expect("begun")));
+            let id = app.until("its run over", |app| {
+                let logs = app.crew_logs("");
+                let over = logs.iter().any(|crew| crew.over) && !app.ai(AiState::running);
+                over.then(|| app.ai(|ai| ai.session().map(|s| s.id.clone()))).flatten()
+            });
+            let later = Instant::now() + Duration::from_millis(2_500);
+            while Instant::now() < later {
+                app.host.dispatch(Input::Tick);
+                thread::sleep(Duration::from_millis(5));
+            }
+            let (asked, talk) = (models.asked.lock().expect("asked").len(), app.ai(|ai| ai.session().cloned()));
+            let turns = talk.expect("it").turns;
+            // It asks again in the moment it takes to end it, at the most.
+            assert!(asked == 2 || asks_on && asked == 3, "{on}: {asked}");
+            let texts: Vec<_> = turns.iter().map(ChatTurn::text).collect();
+            assert!(texts[1].contains("I look."), "{on}: what it said stays: {texts:?}");
+            let ended = crew_carry_on::ended_there();
+            assert_eq!(texts.iter().filter(|t| **t == ended).count(), usize::from(asks_on), "{on}: {texts:?}");
+            assert_eq!(turns.iter().filter(|t| t.by == crew_carry_on::BY).count(), usize::from(asks_on), "{on}");
+            let why = app.crew_logs(&id).iter().find_map(|crew| crew.over_why.clone());
+            assert_eq!(why.as_deref(), Some(crew_carry_on::SPENT), "{on}");
+            plans.nothing_runs();
+            app.host.closing();
+        }
     }
 }

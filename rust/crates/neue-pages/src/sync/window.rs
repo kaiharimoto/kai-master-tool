@@ -256,7 +256,6 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         crate::ai::hands::loses_deck(app, id);
         crate::study::deck_gone(app, id);
         crate::ai::playbook_series::deck_gone(app, id);
-        crate::ai::nights::deck_gone(app, id);
         crate::ai::swarm::deck_gone(app, id, None);
         crate::site::deleted_elsewhere(app, id);
         app.builder.gone_behind(id);

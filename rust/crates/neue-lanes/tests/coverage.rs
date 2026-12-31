@@ -2224,6 +2224,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "UNREACHED", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
+    ("ai/crew/crew_carry_on.rs", "ended_there", "said where an answer was ended for its budget, which neue-runs plays"),
+    ("ai/agent_loop.rs", "refuse", "a swarm's root is held to its budget by it, which neue-runs plays"),
+    ("ai/cli/codex.rs", "rounds", "an answer of Codex's is held to its budget by it, which neue-ai plays"),
     ("ai/crew/crew_carry_on.rs", "SILENT", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waited", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "waits", "a night waits for its provider by it, which neue-runs plays"),
@@ -3895,16 +3898,6 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
-    ("duel/matches/series/nights.rs", "nights", "../neue-core/tests/nights.rs"),
-    ("duel/matches/series/nights.rs", "Nights", "../neue-core/tests/nights.rs"),
-    ("duel/matches/series/nights.rs", "Night", "../neue-core/tests/nights.rs"),
-    ("duel/matches/series/nights.rs", "NightDeal", "../neue-core/tests/nights.rs"),
-    ("duel/matches/series/nights.rs", "UnderWay", "../neue-core/tests/nights.rs"),
-    ("duel/matches/series/nights.rs", "Answer", "../neue-core/tests/nights.rs"),
-    ("duel/matches/series/nights.rs", "Switch", "../neue-core/tests/nights.rs"),
-    ("duel/matches/series/night_rest.rs", "night_rest", "../neue-core/tests/night_rest.rs"),
-    ("duel/matches/series/night_rest.rs", "Load", "../neue-core/tests/night_rest.rs"),
-    ("duel/matches/series/night_rest.rs", "Rest", "../neue-core/tests/night_rest.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

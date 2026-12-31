@@ -14,12 +14,12 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
         "MainEvent::LostFocus => { self.host.set_focused(false);",
         "MainEvent::GainedFocus => { self.host.set_focused(true);",
         "neue_pages::sound::sound_over(&mut host.app, system.clone(), Arc::new(SystemSpeaker));",
-        "if key.action() == KeyAction::Up { let outcome = self.host.dispatch(Input::LetGo(Some(name)));",
+        "if let Some(name) = name { self.host.dispatch(Input::LetGo(Some(name))); } return;",
     ] {
         assert_eq!(shell.matches(line).count(), 1, "{line}");
     }
     // Before anything that may turn the key away: a key is not down for ever because the page has no size.
-    let key = shell.split("fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {").nth(1).expect("it hears keys");
+    let key = shell.split("fn key(&mut self, key: &Heard) {").nth(1).expect("it hears keys");
     let (up, measured) = (key.find("Input::LetGo").expect("up"), key.find("self.measure()").expect("measured"));
     assert!(up < measured);
 }
@@ -156,10 +156,31 @@ fn fingers_are_heard_before_the_clock() {
     let shell = shell();
     let turn = shell.split("while !shell.gone {").nth(1).expect("its loop");
     let at = |line: &str| turn.find(line).unwrap_or_else(|| panic!("{line}"));
-    let (heard, clock) = (at("app.poll_events(Some(Duration::ZERO), |event| {"), at("shell.next_look()"));
+    let (heard, clock) = (at("listens(app, Duration::ZERO, |event| {"), at("shell.next_look()"));
     // A frame is drawn in `after_events`: one between the two is time the fingers are not heard in, 440 ms on the emulator.
     assert!(heard < clock && !turn[heard..clock].contains("after_events"));
     assert!(clock < at("if heard { Duration::ZERO } else { next }"));
+}
+
+/// Whoever presses a field is asked about its soft keyboard: a finger, a mouse, and a screen reader, whose press comes once the keys were
+/// looked after and so has them looked after again (B1447).
+#[test]
+fn a_field_wants_its_keyboard_whoever_presses_it() {
+    let shell = shell();
+    let of = |from: &str, to: &str| {
+        let body = shell.split(from).nth(1).unwrap_or_else(|| panic!("{from}"));
+        body[..body.find(to).unwrap_or_else(|| panic!("{to}"))].to_string()
+    };
+    let mouse = of("fn mouse(&mut self,", " fn ");
+    assert!(
+        mouse.find("self.host.dispatch(input)").expect("dispatched")
+            < mouse.find("self.pressed();").expect("asked about")
+    );
+    let reader = of("for asked in reader::asked() {", " fn ");
+    let at = |line: &str| reader.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(at("asked_by_reader") < at("self.pressed();") && at("self.pressed();") < at("self.follow_keys();"));
+    // The finger's, the mouse's and the reader's.
+    assert_eq!(shell.matches("self.pressed();").count(), 3);
 }
 
 /// A document the person picked is opened to be cut first: some places keep the end of a longer old file after the new one's, and an
@@ -327,6 +348,85 @@ fn an_update_is_handed_to_android_only_once_everything_is_kept() {
     assert_eq!(asks.matches("ask(app, what::INSTALL").count(), 1, "by no other way");
 }
 
+/// Android lets no app open a page over another, and says nothing of it: an update that came while the person was elsewhere, and the page
+/// where updates are allowed, are opened as they come back.
+#[test]
+fn an_update_that_came_out_of_sight_is_handed_over_as_the_person_comes_back() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    let install = java.split_once("private void install(String name, File from) {").expect("it hands over").1;
+    let install = install.split_once(" private void whenSeen(").expect("and has a way to wait").0;
+    assert_eq!(install.matches("startActivity(").count(), 2, "its page to allow it, and the installer");
+    assert_eq!(install.matches("whenSeen(() -> { try { startActivity(").count(), 2, "both once it is seen");
+    for line in [
+        "runOnUiThread(() -> { if (inSight) { opens.run(); } else { onceSeen = opens; } });",
+        "super.onStart(); inSight = true;",
+        "super.onStop(); inSight = false;",
+        "Runnable waited = onceSeen; onceSeen = null; if (waited != null) { waited.run(); } }",
+    ] {
+        assert!(java.contains(line), "{line}");
+    }
+}
+
+/// The text input beside the page takes no key until it is shown, and one that came before was lost; and one Android 16's input method
+/// keeps while it is told something is lost too (B1431). So a keyboard's keys go past both to the app, which has them in one row with the
+/// fingers and writes them itself; and no letter of a secret stands in the log.
+#[test]
+fn a_keyboards_letters_go_to_the_app_and_never_to_the_input_beside_it() {
+    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let java = words(include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"));
+    assert!(java.contains(
+        "public void setOnKeyListener(View.OnKeyListener beside) { input = (InputConnection) beside; super.setOnKeyListener((view, code, event) -> \
+         (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0 && input.onKey(view, code, event)); }"
+    ));
+    for line in [
+        "public boolean onKeyPreIme(int code, KeyEvent event) { return goesStraight(code, event) || super.onKeyPreIme(code, event); }",
+        "if (ITS_OWN.contains(code) || (event.getFlags() & KeyEvent.FLAG_SOFT_KEYBOARD) != 0) { return false; }",
+        "ITS_OWN = Arrays.asList(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_LANGUAGE_SWITCH,",
+        "return straight.remove(code) && onKeyUp(code, event);",
+        "!straight.contains(code) && !aLetterIsAKey()) { return false; } boolean taken = onKeyDown(code, event);",
+        "if (!LETTERS.contains(likely.getScript()) || MADE.contains(likely.getLanguage())) { return false; }",
+    ] {
+        assert!(java.contains(line), "{line}");
+    }
+    let shell = words(include_str!("../src/shell.rs"));
+    let key = shell.split_once("fn key(&mut self, key: &Heard) {").expect("it hears keys").1;
+    let key = key.split_once(" fn heard(").expect("each by its turn").0;
+    assert!(key.contains("self.host.dispatch(Input::Typed(letter.encode_utf8(&mut [0; 4])))"));
+    assert!(key.contains("match name.filter(|_| !hides)"), "a secret's letters are not said");
+    // Android's glue tells of a moment's keys before its fingers: each waits for those before it.
+    for line in [
+        "waiting.waits(key.event_time(), heard);",
+        "self.keys_before(&mut waiting, Some(time));",
+        "while let Some(said) = said.pop_front_if(|said| said.after < time / 1_000_000) { self.wrote(&said); }",
+        "let mut said = typing::take_said(); let app = self.app.clone(); let Ok(mut events) = app.input_events_iter()",
+    ] {
+        assert!(shell.contains(line), "{line}");
+    }
+    assert_eq!(shell.matches("self.key(").count(), 1, "by no other way");
+    // And the two sides hear of each other by the app's own road alone, each word with the number of the telling it was made from.
+    for theirs in
+        ["set_text_input_state", "show_soft_input", "hide_soft_input", "set_ime_editor_info", "InputEvent::TextEvent"]
+    {
+        assert!(!shell.contains(theirs), "{theirs} goes by the library's");
+    }
+    let tells = java.split_once("private void tells(String text, String[] of) {").expect("it is told").1;
+    let steps = [
+        "setImeEditorInfoFields(",
+        "telling = 0;",
+        "input.setState(",
+        "telling = Long",
+        "setSoftKeyboardActive(true",
+        "Rust.wrote(",
+    ];
+    let places: Vec<usize> = steps.iter().map(|step| tells.find(step).expect("a step")).collect();
+    assert!(places.is_sorted(), "one after the other: {places:?}");
+    let says = java.split_once("public void stateChanged(State now, boolean dismissed) {").expect("it says").1;
+    assert!(
+        says.starts_with(" if (telling != 0) { Rust.wrote(telling, now.text,") && !java.contains("super.stateChanged")
+    );
+}
+
 /// Android 16 sends no key for Back: the activity asks for it beforehand, only while the app has something to close, and Rust is told
 /// of the press by a way of its own. Kotlin's `MainActivity` has a callback for the same.
 #[test]
@@ -448,4 +548,37 @@ fn the_page_stands_before_a_reader_can_ask_for_it() {
     let at = |line: &str| road.find(line).expect(line);
     assert!(at("Rust.reads(mSurfaceView);") < at("page.post(() -> {"));
     assert!(at("page.post(() -> {") < at("notifySubtreeAccessibilityStateChanged(page, page,"));
+}
+
+/// Android may end the app once `onStop` returns, and one swiped away at once it does: what the app keeps as it goes out of sight is
+/// waited for in there, whichever turn of the app's thread hears of the stop (B1435).
+#[test]
+fn android_waits_until_all_is_kept() {
+    let source = include_str!("../src/shell.rs");
+    assert_eq!(
+        source.matches(".poll_events(").count(),
+        1,
+        "a turn that hears the system by itself says of no stop that it is done with"
+    );
+    let shell = shell();
+    let listens =
+        shell.split("fn listens(").nth(1).expect("it listens").split("STOPS.one_more();").next().expect("and says so");
+    let at = |line: &str| listens.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(
+        at("matches!(event, PollEvent::Main(MainEvent::Stop));") < at("hears(event);")
+            && at("hears(event);") < at("if stops {")
+    );
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let stop =
+        java.split("protected void onStop() {").nth(1).expect("it stops").split("\n    }\n").next().expect("its end");
+    let at = |line: &str| stop.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(at("long before = Rust.stops();") < at("super.onStop();"));
+    assert!(stop.ends_with(" Rust.kept(before);"), "nothing is left to do after it");
+    assert_eq!(
+        stop.matches("Rust.kept(").count(),
+        1,
+        "before the stop is handed on it would wait for nothing, to the end"
+    );
+    let platform = include_str!("../src/platform.rs");
+    assert!(platform.contains("STOPS.follows(u64::try_from(before).unwrap_or(0), LONGEST)"), "and it does wait");
 }

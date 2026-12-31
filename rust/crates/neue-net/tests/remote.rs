@@ -1376,27 +1376,32 @@ fn plain_start() -> Start {
 /// `aRevokedPhoneIsCutOffLiveThroughTheDoor`.
 #[test]
 fn the_door_changes_nothing_of_who_may_come_in() {
-    let one = Open::new();
-    let (url, _) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
-    let (phone, stranger) = (Phone::new(&one.print()), Phone::new(&one.print()));
-    one.window();
-    let mut sign = |data: &[u8]| phone.approval.sign(data);
-    let refused = |phone: &Phone| {
-        through(&url, &phone.tls).and_then(|mut l| l.send(&stop(), now(), &mut |d| phone.approval.sign(d))).is_err()
-    };
-    assert!(refused(&stranger) && one.devices().is_empty() && one.server.window_left() > 0);
-    let gone = one.pair(&phone);
-    assert!(refused(&stranger));
-    // Pinned to another desk: the phone refuses this one.
-    let elsewhere = identity::phone_end(phone.who.clone(), &print(&made("x"))).expect("a phone");
-    assert!(through(&url, &Arc::new(elsewhere)).is_err());
-    let mut link = through(&url, &phone.tls).expect("a line");
-    assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
-    one.server.revoke(&gone.fingerprint).expect("let go");
-    let began = Instant::now();
-    assert!(link.send(&stop(), now(), &mut sign).is_err() && began.elapsed() < Duration::from_secs(3), "cut off live");
-    assert!(refused(&phone));
-    assert_eq!(one.applied(), 1);
+    quick(Duration::from_secs(3), || {
+        let one = Open::new();
+        let (url, _) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
+        let (phone, stranger) = (Phone::new(&one.print()), Phone::new(&one.print()));
+        one.window();
+        let mut sign = |data: &[u8]| phone.approval.sign(data);
+        let refused = |phone: &Phone| {
+            through(&url, &phone.tls).and_then(|mut l| l.send(&stop(), now(), &mut |d| phone.approval.sign(d))).is_err()
+        };
+        assert!(refused(&stranger) && one.devices().is_empty() && one.server.window_left() > 0);
+        let gone = one.pair(&phone);
+        assert!(refused(&stranger));
+        // Pinned to another desk: the phone refuses this one.
+        let elsewhere = identity::phone_end(phone.who.clone(), &print(&made("x"))).expect("a phone");
+        assert!(through(&url, &Arc::new(elsewhere)).is_err());
+        let mut link = through(&url, &phone.tls).expect("a line");
+        assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
+        one.server.revoke(&gone.fingerprint).expect("let go");
+        let began = Instant::now();
+        let cut = link.send(&stop(), now(), &mut sign).is_err();
+        let took = began.elapsed();
+        assert!(cut, "cut off live");
+        assert!(refused(&phone));
+        assert_eq!(one.applied(), 1);
+        took
+    });
 }
 
 /// A door that is closed, lies, or says nothing.
@@ -1407,9 +1412,11 @@ fn a_door_that_does_not_open_is_said_so() {
     let why = |how| through(&a_door(1, how).0, &phone.tls).expect_err("no way through");
     assert_eq!(why(Answers::Closed), "The door refused the remote (403).");
     assert_eq!(why(Answers::Falsely), "What answered is no door of Neue's.");
-    let began = Instant::now();
-    assert_eq!(why(Answers::Never), "The door did not answer.");
-    assert!(began.elapsed() < phone_link::TIMEOUT + Duration::from_secs(2));
+    quick(phone_link::TIMEOUT + Duration::from_secs(2), || {
+        let began = Instant::now();
+        assert_eq!(why(Answers::Never), "The door did not answer.");
+        began.elapsed()
+    });
     // Its desk's end is not there.
     assert!(through(&a_door(1, Answers::Well).0, &phone.tls).is_err());
     for not in ["ws://192.0.2.1/remote", "https://made-up.example/remote", "x"] {

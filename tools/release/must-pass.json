@@ -1,0 +1,203 @@
+{
+  "documents": [
+    "docs/IMPROVEMENTS.md",
+    "docs/harness/*.md",
+    "docs/release/*.md",
+    "docs/releases/*.md",
+    "docs/rust/*.md",
+    "docs/rust/bugs/*.md",
+    "docs/rust/handoff/*.md"
+  ],
+  "but_read": [
+    "docs/release/STORES.md",
+    "docs/release/kais-week.md"
+  ],
+  "hosts": [
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+    "maven-central.storage-download.googleapis.com",
+    "dl.google.com",
+    "maven.google.com",
+    "plugins.gradle.org",
+    "services.gradle.org",
+    "downloads.gradle.org",
+    "static.crates.io",
+    "index.crates.io",
+    "static.rust-lang.org",
+    "raw.githubusercontent.com"
+  ],
+  "workflows": {
+    "rust.yml": {
+      "jobs": [
+        "Kotlin reference",
+        "Lint (windows)",
+        "Rust (linux)",
+        "Rust (windows)",
+        "Rust (macos-arm64)",
+        "Rust (macos-x64)",
+        "The Mapper at its own budgets",
+        "Whole duels, by the game's rules",
+        "Kotlin reads what Rust wrote",
+        "Wrong ports are caught (1 of 12)",
+        "Wrong ports are caught (2 of 12)",
+        "Wrong ports are caught (3 of 12)",
+        "Wrong ports are caught (4 of 12)",
+        "Wrong ports are caught (5 of 12)",
+        "Wrong ports are caught (6 of 12)",
+        "Wrong ports are caught (7 of 12)",
+        "Wrong ports are caught (8 of 12)",
+        "Wrong ports are caught (9 of 12)",
+        "Wrong ports are caught (10 of 12)",
+        "Wrong ports are caught (11 of 12)",
+        "Wrong ports are caught (12 of 12)",
+        "Studio specimen",
+        "The Lounge's page"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/setup-java@v4",
+        "Run actions/setup-node@v4",
+        "Run android-actions/setup-android@v3",
+        "Run gradle/actions/setup-gradle@v4",
+        "Install the pinned toolchain",
+        "Install the pinned toolchain and the browser's target",
+        "FreeType and fontconfig for Skia, and what sound is built with",
+        "The families the reference pictures were drawn with",
+        "Download what Kotlin answered",
+        "Download what each Rust job wrote",
+        "Keep Emscripten between runs",
+        "Fetch Emscripten",
+        "Playwright's Chromium, Firefox and WebKit"
+      ],
+      "only_sends": [
+        "Upload the Lounge's screenshots",
+        "Upload the database Rust wrote",
+        "Upload the reference",
+        "Upload what the studio drew"
+      ],
+      "only_reports": [
+        "The kit's specimen on this system, reported"
+      ],
+      "only_publishes": []
+    },
+    "rust-android.yml": {
+      "jobs": [
+        "Lint and build the APK",
+        "Walk on the emulator (pixel_tablet)",
+        "Walk on the emulator (pixel_7)"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/download-artifact@v4",
+        "Run actions/setup-java@v4",
+        "Run android-actions/setup-android@v3",
+        "Run gradle/actions/setup-gradle@v4",
+        "Kotlin's packages, from the mirror and checked",
+        "Install the pinned toolchain and cargo-ndk"
+      ],
+      "only_sends": [
+        "Keep the pictures and the logs",
+        "Run actions/upload-artifact@v4"
+      ],
+      "only_reports": [],
+      "only_publishes": []
+    },
+    "rust-switch-trial.yml": {
+      "jobs": [
+        "The Kotlin app's newest installers and its scripts",
+        "Desk (linux)",
+        "Desk (windows)",
+        "Desk (macos-arm64)",
+        "Desk (macos-x64)",
+        "Android (emulator)"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/download-artifact@v4",
+        "Run actions/setup-java@v4",
+        "Run android-actions/setup-android@v3",
+        "Run gradle/actions/setup-gradle@v4",
+        "Kotlin's packages, from the mirror and checked",
+        "Install the pinned toolchain",
+        "Install the pinned toolchain and cargo-ndk",
+        "Skia's Linux link libraries, and what sound is built with"
+      ],
+      "only_sends": [
+        "Run actions/upload-artifact@v4"
+      ],
+      "only_reports": [],
+      "only_publishes": []
+    },
+    "rust-release.yml": {
+      "jobs": [
+        "The version, its notes and the app itself",
+        "The Lounge's page",
+        "Desk (linux)",
+        "Desk (windows)",
+        "Desk (macos-arm64)",
+        "Desk (macos-x64)",
+        "The APK",
+        "Start (linux)",
+        "Start (windows)",
+        "Start (macos-arm64)",
+        "Start (macos-x64)",
+        "Start (Android)",
+        "The five files and their sums"
+      ],
+      "only_fetches": [
+        "Run actions/checkout@v4",
+        "Run actions/download-artifact@v4",
+        "Run actions/setup-java@v4",
+        "Run android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407",
+        "Run gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a",
+        "It fits all four systems, and rises on both tracks",
+        "Install the pinned toolchain",
+        "Install the pinned toolchain and Emscripten",
+        "Install the pinned toolchain and cargo-ndk",
+        "What it is built with on Linux",
+        "FFmpeg, as Kotlin ships it"
+      ],
+      "only_sends": [
+        "Run actions/upload-artifact@v4"
+      ],
+      "only_reports": [],
+      "only_publishes": [
+        "Published from main, with notes, and as the app",
+        "main is the commit to be released, and every test passed on it",
+        "Sign it with both keys",
+        "A trial from another branch, as it was built",
+        "Both releases"
+      ]
+    }
+  },
+  "not_asked": {
+    "android-key-check.yml": "opens kai's key, by hand",
+    "android-key-rehearsal.yml": "a rehearsal of the key's handing over",
+    "android-release-rehearsal.yml": "a rehearsal of release.yml",
+    "android-smoke.yml": "of the Kotlin app, which this release takes the place of",
+    "build-app.yml": "of the Kotlin app, which this release takes the place of",
+    "class-archive.yml": "of the Kotlin app, which this release takes the place of",
+    "memory-soak.yml": "of the Kotlin app, which this release takes the place of",
+    "release-neue.yml": "of the Kotlin app, which this release takes the place of",
+    "release.yml": "of the Kotlin app, which this release takes the place of",
+    "shots.yml": "of the Kotlin app, which this release takes the place of",
+    "update-by-itself.yml": "of the Kotlin app, which this release takes the place of",
+    "guide-walk.yml": "started by hand, or by a change of the walk itself: a guide's page in three browsers",
+    "pages.yml": "puts the website up, and tests nothing",
+    "release-rust-preview.yml": "the preview's own packages, which nobody's app is",
+    "rust-android-day.yml": "started by hand, or by a change of the walk itself: an hour of use on a phone",
+    "rust-android-sign-rehearsal.yml": "a rehearsal of the release's signing",
+    "rust-android-trial.yml": "the toolkit's trial, which is no part of the app",
+    "rust-day-six.yml": "started by hand, or by a change of the walk itself: a day of kai's week on emulators",
+    "rust-lounge-evening.yml": "started by hand: an evening at the Lounge",
+    "rust-operator-walk.yml": "started by hand, or by a change of the walk itself: Claude at your desk",
+    "rust-phone-duel.yml": "started by hand, or by a change of the walk itself: a whole duel by finger and by mouse",
+    "rust-power-cut.yml": "started by hand, or by a change of the walk itself: the move of the data in a power cut",
+    "rust-soak.yml": "started by hand, or by a change of the walk itself: a night of the app",
+    "rust-update-walk.yml": "started by hand, or by a change of the walk itself: an update of the preview",
+    "rust-week-boxes.yml": "started by hand, or by a change of the walk itself: the boxes of kai's week",
+    "rust-window-walk.yml": "it does not hold yet: one of its nine runs was green. The lead asks for it by hand",
+    "switch-scripts.yml": "tries the scripts of the switch, which are not in the app",
+    "windows-letters.yml": "started by hand, or by a change of the walk itself: accounts in other letters"
+  }
+}

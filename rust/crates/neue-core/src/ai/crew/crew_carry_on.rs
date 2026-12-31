@@ -211,6 +211,14 @@ fn body(item: &str) -> &str {
     kotlin::trim(marks.iter().fold(kotlin::trim(item), |left, mark| left.strip_prefix(mark).unwrap_or(left)))
 }
 
+/// Said in the conversation whose answer was ended because its budget was spent ([`crate::ai::agent_loop::Spent`]).
+#[must_use]
+pub fn ended_there() -> String {
+    lead(
+        "This run may spend no more, and the answer went on asking for tools, so it was ended there. What was done and written stays.",
+    )
+}
+
 /// `CrewCarryOn.lead(words)`: led by [`LEAD`], once.
 #[must_use]
 pub fn lead(words: &str) -> String {

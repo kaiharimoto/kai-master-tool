@@ -17,7 +17,6 @@ use neue_core::ai::deck_learning;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
 use neue_core::ai::skills::skills;
-use neue_core::duel::matches::series::nights;
 use neue_core::kotlin;
 use neue_core::shootout::store::shootout_paths;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -814,7 +813,6 @@ fn forget_everything(app: &mut App) -> usize {
         engine.forget();
     }
     super::review::forgotten(app);
-    let no_nights = super::nights::forgotten(app);
     let Some(root) = app.folder.clone() else { return 0 };
     // Before `run/` is emptied, and with it this desk's id.
     let mut left = unsaid + usize::from(forget_schedules(&root).is_err());
@@ -829,9 +827,7 @@ fn forget_everything(app: &mut App) -> usize {
     left += below(&root, &format!("{}/{FOLDER}", crate::sync::ASIDE), &mut files);
     // One that is not there is no longer kept: it went with the file it was to be, or never was.
     let gone = |file: &String| root.is_none(file);
-    left += files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count();
-    // What the person said of this device is no memory of Ai's.
-    left + usize::from(no_nights.is_some_and(|no| to_disk(&root, nights::SWITCH, &no.write()).is_err()))
+    left + files.iter().filter(|file| root.remove_file(file).is_err() && !gone(file)).count()
 }
 
 /// The files below `at`, the half-written ones too (B1375), put to `files`, and how many places there would not be looked into. One of
