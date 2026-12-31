@@ -491,6 +491,10 @@ impl Play {
         if plan.back == "state" {
             self.all[0].state.replace(kept.1);
             self.all[0].was.replace(kept.2);
+            // What the last sync had said lay beside it, and went with it.
+            self.all[0].taken_new.take();
+            self.all[0].taken_old.take();
+            self.all[0].sent.take();
         }
         if self.keyed() {
             for k in 0..2 {
