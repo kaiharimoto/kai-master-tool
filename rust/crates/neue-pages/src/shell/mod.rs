@@ -53,7 +53,7 @@ pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
-pub use notes::{Note, Notes};
+pub use notes::{LASTS_MS, Note, Notes};
 pub use page::{Bar, Beside, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Pointer, Room};
 pub use palette::{Command, keys};
 pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};

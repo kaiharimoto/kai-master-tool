@@ -275,7 +275,10 @@ impl Prep {
     fn write(&mut self, app: &mut App) {
         self.typed = false;
         if self.unread {
-            app.note("Prep could not be read, so nothing is written over it. Open the app again to go on");
+            app.note_lasting(
+                "Prep could not be read, so nothing is written over it. Open the app again to go on",
+                30_000,
+            );
             return;
         }
         let doc = self.doc.clone();
@@ -294,7 +297,7 @@ impl Prep {
         if let Err(why) = came {
             // Said once, and still owed where only the disk refused it: the window tries again.
             if !std::mem::replace(&mut self.failed, true) {
-                app.note(format!("Prep was not saved: {why}"));
+                app.note_lasting(format!("Prep was not saved: {why}"), 20_000);
             }
             (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
         } else {

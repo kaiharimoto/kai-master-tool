@@ -27,7 +27,7 @@ use neue_pages::lounge::center::{self, Center, PASSCODE, TUNNEL};
 use neue_pages::lounge::client::Client;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::net::{OTHERS, THEIRS_TO_KEEP};
-use neue_pages::shell::PageId;
+use neue_pages::shell::{Note, PageId};
 use neue_store::secrets::Secrets;
 
 /// The duel page, with a way to a door and a passcode kept.
@@ -473,6 +473,8 @@ fn a_passcode_that_cannot_be_kept_is_not_called_saved() {
             t.window.settled();
         }
         assert!(kept || t.window.mentions(why));
+        let stands = t.window.hands.app.notes.said().filter(|note| note.words().starts_with(why)).map(Note::lasts);
+        assert!(kept || stands == Some(10_000), "{stands:?}");
         assert_eq!(t.window.mentions("Saved."), kept, "{:?}", t.window.said());
     };
     // A file stands where the keys' folder goes.
