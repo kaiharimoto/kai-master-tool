@@ -18,6 +18,7 @@ pub mod mapper_corroboration;
 pub mod matchup_words;
 pub mod own_line;
 #[allow(clippy::module_inception)]
+pub mod play_numbers;
 pub mod playbook;
 pub mod playbook_edits;
 pub mod playbook_ids;
