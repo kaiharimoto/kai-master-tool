@@ -23,7 +23,7 @@ Nothing here is mended: who does each is the lead's to say.
 
 ## 2. Nothing lost
 
-- **Android's, about 205.** The phone's end of the remote (`phone_remote.rs`, `phone_link.rs`, `door_relay.rs`), the takes' `phone.rs`, `lent.rs` and `tree_place.rs`,
+- **Android's, about 210.** The phone's end of the remote (`phone_remote.rs`, `phone_link.rs`, `door_relay.rs`), the takes' `phone.rs` and `yuv420.rs`, `lent.rs` and `tree_place.rs`,
   `recognised.rs`, `Host`'s own for a phone, the tilt, Back's chain. **Held by the text alone**: `neue-android` names them, or names what leads to
   them. Its library cannot be built here. The same way works there, with the NDK's `llvm-nm` on the library `rust-android.yml` makes, against the
   crates' own; that wants a build without inlining.
@@ -52,11 +52,13 @@ Whole files, or all of a file but its types, that no program reaches and Kotlin'
 | `ai/swarm/measure/three_way.rs`, `sealed_exam.rs`, `ai/swarm/rate/teach_back.rs`, `ai/swarm/effects_plan.rs` | Switched off, or never begun: ask kai before they go |
 | `update/update_checker.rs` | The classic app's; `release_track.rs` is in use |
 | `ai/web/redirect.rs` | Ktor's reading of an address; ours is `web.rs`' own, as the lead decided |
-| `present/record/take_rate.rs`, `yuv420.rs`, `synthetic_camera.rs` | A take's measure by hand, and pixels Java now hands to the encoder |
+| `present/record/take_rate.rs` | A take's evenness measured by hand |
 | `neue-ai/src/memory_room.rs`, but for what its tests hold | `tools/memory.rs` has the one in use |
 | `ai/usage/plan_usage.rs`'s reader | Waits for a real capture of a plan's own meter: keep |
 
-`shootout/sim/`, `duel/effects/fx_samples.rs`, `fx_ref.rs`'s own, `ai/eval/puzzles.rs` and `optimizations.rs` are the tests' tables and simulated judges: they stay.
+`shootout/sim/`, `duel/effects/fx_samples.rs`, `fx_ref.rs`'s own, `ai/eval/puzzles.rs` and `optimizations.rs` are the tests' tables and simulated judges: they stay, and `synthetic_camera.rs`, which
+draws the scenes' camera. `yuv420.rs` is the phone's. Each file of the table was looked for by its name in every crate: beside the lanes, only `neue-ai/tests/swarm.rs`
+asks for two of them.
 
 ## 4. The other way round
 
