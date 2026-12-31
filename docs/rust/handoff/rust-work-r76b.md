@@ -4,6 +4,16 @@ Slices R7.6b, the World's scripts, desktop and programs ([the brief](../../harne
 that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Browser
 ([its brief](../../harness/briefs/r76c.md)). R7.6c has its own part at the end.
 
+**31 December, evening** (the second tree's row in `docs/harness/NEXT.md`, laid on the joined tree `3903b9609f`):
+
+- **Done**: the week's build and the joined tree beside each other ([the table](two-builds.md), `tools/perf/two_builds.py`). As quick or quicker, but for 1 to 2 ms in
+  turning to World, Shootout and the Mapper. It was 20 to 29 MB heavier, by my own sheet, and is not any more (`6fab101763`).
+- **LATER 45, its second half**: Duel opens before the duel left in play is read (`1f6e9e881e`); World's half was hunt/pages'. Both by `first_look.rs`.
+- **For 1.90.3, on the line's tip**: B1551 and B1552, the Mac's menu bar and title bar (`79436c1a79`). Not seen on a Mac.
+- **Whose yes**: `hunt/pages` to all of these; the small commit after them (two points of its own) it has not seen again.
+- **In hand**: half an hour's night of each build, and where those 1 to 2 ms go.
+- **Next**: what is left of LATER 24, which is Windows, a Mac and Wayland's own windows, not tried.
+
 **31 December, where it stands** (LATER 24, only what changed is painted; [the form](painted-in-part.md)):
 
 - **Done, pushed**: points 1 to 5, a page that stands as it was laid out, painted only where it changed (the words by the pointer, a card's light, Ai's face,
