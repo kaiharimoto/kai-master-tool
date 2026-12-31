@@ -1,8 +1,9 @@
 What Orca 46.1 says of the walk `lounge` in tools/ear/walk.py, 31 December: a friend in Chromium at a made-up table of the Lounge, everything made up.
 
-(as it opens) The Lounge frame. | Finished loading The Lounge. | The Lounge | The Lounge is loading, 9 %
+(as it opens) The Lounge frame. | Finished loading The Lounge. | The Lounge
 
 ## The way in
+until:The Lounge is ready The Lounge is loading, 13 % | The Lounge is ready. Press F2 to have the page read by a screen reader.
 Tab            Have the page read by a screen reader: Enter here, or F2 at any time push button.
 Return         Passcode password text. | Focus mode
 =made-up-nigh  (nothing)
@@ -22,7 +23,7 @@ Return         (nothing)
 to:Paste       Paste a ydke:// code entry.
 =ydke://...  (nothing)
 Tab            Add push button.
-Return         The Lounge embedded.
+Return         The Lounge embedded. | Pasted deck is in your decks
 .1             (nothing)
 Tab            Lobby. | not selected radio button
 
@@ -30,22 +31,22 @@ Tab            Lobby. | not selected radio button
 to:Lobby       Lobby. | not selected radio button
 Return         (nothing)
 to:Go in       Go in, Locals push button.
-Return         The Lounge embedded.
+Return         The Lounge embedded. | You are in Locals
 .1             (nothing)
 to:Sit         Sit, seat 2 push button.
-Return         The Lounge embedded.
+Return         The Lounge embedded. | You have seat 2
 .1             (nothing)
 to:Use         Use, Pasted deck push button.
-Return         The Lounge embedded. | Turn 1. kai shuffles their Deck. kai draws 5 cards. Rin shuffles their Deck. Rin draws 5 cards
+Return         The Lounge embedded. | You are ready Turn 1. kai shuffles their Deck. kai draws 5 cards. Rin shuffles their Deck. Rin draws 5 cards
 .4             (nothing)
 
 ## The roll
-shift+r        Rin rolls 4 and 5 (9) kai rolls 3 and 3 (6) · Rin wins the roll and chooses
+shift+r        Rin rolls 1 and 3 (4) kai rolls 6 and 3 (9) · kai wins the roll and chooses kai wins the roll and goes second
 .5             (nothing)
 .5             (nothing)
 slash          Type a move, or ask entry.
 =go first      (nothing)
-Return         The Lounge embedded. | Rin wins the roll and goes first
+Return         The Lounge embedded. | Who goes first is decided
 .1             (nothing)
 Escape         (nothing)
 
@@ -54,12 +55,12 @@ d              Rin draws Made-up Compass
 .1             (nothing)
 n              Standby Phase
 n              Main 1 Phase
-Down           Made-up Easel, in hand, 1 of 6 push button.
-Right          Made-up Kettle, in hand, 2 of 6 push button.
-Right          Made-up Anchor, in hand, 3 of 6 push button.
+Down           Made-up Thimble, in hand, 1 of 6 push button.
+Right          Made-up Easel, in hand, 2 of 6 push button.
+Right          Made-up Cartwheel, in hand, 3 of 6 push button.
 Return         Summon push button.
 Down           Special Summon push button.
-Return         Made-up Anchor, Monster Zone 3, 2100 ATK, 1900 DEF push button. | Rin Special Summons Made-up Anchor from the hand to M3
+Return         Made-up Cartwheel, Monster Zone 3, 2700 ATK, 300 DEF push button. | Rin Special Summons Made-up Cartwheel from the hand to M3
 .1             (nothing)
 Up             their Extra Monster Zone on the left, empty push button.
 Right          their Extra Monster Zone on the right, empty
