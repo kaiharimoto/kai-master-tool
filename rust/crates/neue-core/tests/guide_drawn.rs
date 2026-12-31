@@ -251,6 +251,25 @@ fn a_letter_and_its_accent_written_apart_are_one() {
     }
 }
 
+/// A heading over several chapters stands once in the contents, above the first of them.
+#[test]
+fn the_contents_have_the_headings_over_the_chapters() {
+    let book = r#"{"title":"T","chapters":[{"id":"a","title":"One","sections":[{"title":"S","blocks":[{"type":"text","text":"W."}]}],"part":"First things"},{"id":"b","title":"Two","sections":[{"title":"S","blocks":[{"type":"text","text":"W."}]}],"part":"First things"},
+        {"id":"c","title":"Three","sections":[{"title":"S","blocks":[{"type":"text","text":"W."}]}],"part":"Last things"}]}"#;
+    let (family, notes) = (family(), BookNotes::default());
+    let book = guide_book::read(Some(book)).expect("a guide");
+    let sheets = book_pdf::recorded(&book, &family, &Print::plain(&notes)).expect("the pages");
+    let said: Vec<String> = sheets[0]
+        .flat()
+        .into_iter()
+        .filter_map(|op| if let Op::Text(t) = op { Some(t.text.clone()) } else { None })
+        .collect();
+    let at = |words: &str| -> Vec<usize> { (0..said.len()).filter(|i| said[*i] == words).collect() };
+    assert_eq!((at("First things").len(), at("Last things").len()), (1, 1), "{said:?}");
+    let order = ["First things", "One", "Two", "Last things", "Three"].map(|words| at(words)[0]);
+    assert!(order.is_sorted(), "{said:?}");
+}
+
 /// Every letter that a font lacks is drawn as the same box, and copied as itself; a print with none is as it was.
 #[test]
 fn letters_a_font_lacks_are_each_copied_as_themselves() {
