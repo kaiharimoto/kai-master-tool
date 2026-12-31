@@ -596,7 +596,7 @@ impl App {
 
     /// Says `words` in a passing note (`neue.note`).
     pub fn note(&mut self, words: impl Into<String>) {
-        self.notes.say(Note::new(words));
+        self.notes.beside(Note::new(words));
     }
 
     /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to

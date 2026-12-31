@@ -21,6 +21,7 @@ use super::answer::{Sheet, opens};
 use super::crews::block::{Block, REPORTS_WAIT};
 use super::directory::file;
 use super::face;
+use super::proposed::No;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
@@ -686,11 +687,14 @@ impl Talk<'_> {
             parts.push(kit.words(&format!("From: {}", p.evidence.join(" \u{b7} ")), false, true));
         }
         if let Some((noes, unlike)) = self.ai.beside.get(&p.id) {
-            parts.push(kit.label("You said no before", false));
+            let when = if *unlike == No::Since { "You said no" } else { "You said no before" };
+            parts.push(kit.label(when, false));
             parts.extend(noes.iter().map(|words| kit.words(words, false, false)));
-            if let Some(unlike) = unlike {
+            if let No::Others(unlike) = unlike {
                 parts.push(kit.label(&format!("How this is another, says {}", self.app.assistant()), false));
                 parts.push(kit.words(unlike, false, false));
+            } else if *unlike == No::Since {
+                parts.push(kit.words("That is this very change: the deck was left as it was.", false, false));
             } else if p.state == OPEN {
                 // What is known, and no answer put in their mouth.
                 let said = format!(
@@ -711,7 +715,14 @@ impl Talk<'_> {
             _ => {
                 // Why an Apply did not go through: another deck's unsaved changes, or a deck no longer kept.
                 let why = self.ai.applied.get(&p.id).map(|why| kit.words(why, true, false));
-                let row = self.decides(("Apply", format!("{APPLY}{i}")), format!("{DECLINE}{i}"));
+                let said_no = self.ai.beside.get(&p.id).is_some_and(|(_, no)| *no == No::Since);
+                let row = if said_no {
+                    // Their no is said already. A newer word of theirs goes before it.
+                    let apply = kit.action("Apply all the same", ActionStyle::default());
+                    apply.pressing(Press::new(format!("{APPLY}{i}")))
+                } else {
+                    self.decides(("Apply", format!("{APPLY}{i}")), format!("{DECLINE}{i}"))
+                };
                 parts.push(Node::column(kit.px(6.0), Bias::START, why.into_iter().chain([row]).collect()));
             }
         }

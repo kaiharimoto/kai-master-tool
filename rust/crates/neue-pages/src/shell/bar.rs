@@ -13,7 +13,7 @@ use super::app::App;
 use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
-use crate::ai::{face, hands};
+use crate::ai::{apart, face, hands};
 use crate::art_library;
 use crate::operator;
 use crate::pages::world;
@@ -146,8 +146,9 @@ fn waits(kit: &Kit, app: &App, page: PageId, phone: bool) -> Option<Node> {
     if !hands::enabled(app) || hands::open(app) || matches!(page, PageId::Duel | PageId::World) {
         return None;
     }
-    let asked = tray::waiting(app);
-    let (words, press) = if nights::waits(app) {
+    let asked = tray::dialog::count(app);
+    // What a swarm asks as it works is gone on without after a while: it stands before a report, which does not go.
+    let (words, press) = if nights::waits(app) && apart::asks(app).is_empty() {
         (if phone { "Report" } else { nights::dialog::TITLE }.to_string(), nights::dialog::OPEN)
     } else if asked > 0 {
         let words = if phone { format!("{asked} asked") } else { tray::dialog::line(app)? };
