@@ -8,9 +8,9 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
    what a swarm goes on by after a restart or a sync, `30ddab1497` (rel-security).
 2. **Done, critic A's yes**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
 3. **Done, critic A's yes**: B1494 at `913b8d42cf`, a write the app was ended in the middle of; `bbe8940959`, what a run did in a conversation from elsewhere; B1463 at `1cc1b482fa` and `3165b9e48a` (r72a-decks too).
-   **Done, not read yet**: `561cb6c484`, critic A's two SHOULDs on B1494.
-4. **Next**: the night played on `r710a-sync`'s branch once 126, 127, 129 and 132 stand there, in every order; what falls goes to its builder.
-5. **Then**: `no` asked as 126's newer form answers it, `a line` out of `WAITS_FOR` once B1449 is laid under.
+   So has `561cb6c484`, critic A's two SHOULDs on B1494.
+4. **Done, not read yet**: the night on `r710a-sync`'s joined tree, green in fifteen orders, as a patch ([the-night-on-the-joined-tree.patch](the-night-on-the-joined-tree.patch), the last chapter here).
+5. **Next**: the four orders that found the thirty places taken (3, 4, 7, 10) with r67c's mend in.
 6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
 7. **Red here, and known**: `whole_crews_run_as_kotlin_ran_them` (seven places, all 126's files).
 8. **Not run here**: Android, `neue-app`, Kotlin's half of B1448 (not written).
@@ -484,3 +484,18 @@ write stood with no Keep, no Undo and no mention, also one that rests on what wa
 
 Asked by the lead, found by r67b-apps. A piece of work, and what Ai says of a goal, counted as having read nothing outside when no reading was on record. One that came by a sync or a backup now counts as having read outside
 (`unknown_of`; `carry_on.rs`, `policy.rs`), so its titles and words are not told on. At the join with 126, whose `is_known` asks the same, either may stand. The test plays both, and each of the two was planted and caught.
+
+# The scripted night on the joined tree, 31 December
+
+Played on `6de65a0dca` of `rust-work/r710a-sync`, where 126, 127, 129, 131 and 132 stand. It was not compiled there: its two files had come without `mod whole_night_tests;` (`cc1d493d96`) and without the clock that is turned by hand
+(`d36bcdf4dc`). [the-night-on-the-joined-tree.patch](the-night-on-the-joined-tree.patch) puts both in and changes the night's own files for that tree; nothing of the app's is in it. It is no commit of this branch, which has not got
+132 and the newer 126.
+
+- **What waited is asked for**, and `WAITS_FOR` is gone: one line stands once, whatever it is called; no title goes on with a line break in it; what the person said no to stands beside each question that names the card, and on the
+  proposal's card; a false sentence on a proven line is told after "Told, and not run:", and never on the page.
+- **Looser, and why**: the honest line is proven under the name it has last, for the app now refuses its second name; an act the night was over in the middle of may have done its first half; and where thirty questions wait, what Ai asks
+  after that is refused. The connection has its price before the app opens, since a call that was cut off is priced in that moment.
+- **Found, 126's**: once one page was read outside, each thing Ai writes is a question of the app's own and takes one of the thirty places, so Ai's questions are refused for the rest of the night (orders 3, 4, 7 and 10). Told to r67c.
+- **Known**: a question that says "the knight" names no card the app knows, so no no stands beside it.
+- **Played**: orders 0 to 14, both nights, green on that tree. Four mistakes planted in the app there, one for each thing that waited, were each caught.
+- r67c counts Ai's thirty apart since `0bc77630ed`, so with it the night is as strict in those four orders as in the others by itself.
