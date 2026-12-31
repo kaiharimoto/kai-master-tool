@@ -398,6 +398,7 @@ fn asked(input: &Value) -> Value {
                     unmade: p.get(3).map(ToString::to_string),
                     deck: None,
                     score: None,
+                    game: None,
                 }));
             }
             "refused" => a.hears(&Wire::Refused(Refused { seq: number(1).expect("which"), reason: "No".into() })),

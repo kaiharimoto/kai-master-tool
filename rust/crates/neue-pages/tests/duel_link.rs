@@ -28,6 +28,7 @@ use neue_pages::desk::Input;
 use neue_pages::mapper::puzzles;
 use neue_pages::pages::duel::duels::{Aim, Duels};
 use neue_pages::pages::duel::net::{Network, Role, table_over};
+use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_parity::hurt;
 
@@ -338,7 +339,7 @@ fn a_seat_is_nobody_elses() {
 fn each_link_says_the_code_before_anything_else() {
     let (mut t, _) = seated(duel_wire::OFF);
     let from = t.entries();
-    let asks = Wire::TakeBack(TakeBack { ask: true, yes: false });
+    let asks = Wire::TakeBack(TakeBack::new(true, false));
     // Were it heard, the host's next move would wait for an answer.
     let waits = Wire::SetWindows(SetWindows { windows: duel_wire::ALWAYS.into() });
     for unasked in [waits, intent(1, lp(1, -100)), asks] {
@@ -487,8 +488,8 @@ fn the_guest_says_what_waits_for_it() {
 /// A guest's yes counts once, for what the host asked, until the host moves on or is told no.
 #[test]
 fn a_yes_is_only_an_answer() {
-    let yes = Wire::TakeBack(TakeBack { ask: false, yes: true });
-    let no = Wire::TakeBack(TakeBack { ask: false, yes: false });
+    let yes = Wire::TakeBack(TakeBack::new(false, true));
+    let no = Wire::TakeBack(TakeBack::new(false, false));
     let (mut t, _) = seated(duel_wire::OFF);
     t.played("lp -100");
     let _ = said();
@@ -532,7 +533,7 @@ fn a_yes_is_only_an_answer() {
 /// What the guest asks back is its own last move, or nothing.
 #[test]
 fn a_guest_takes_back_only_its_own() {
-    let asks = Wire::TakeBack(TakeBack { ask: true, yes: false });
+    let asks = Wire::TakeBack(TakeBack::new(true, false));
     let (mut t, _) = seated(duel_wire::OFF);
     t.played("lp -100");
     let (was, stood) = (t.log(), t.entries());
@@ -577,7 +578,7 @@ fn a_puzzle_is_saved_from_no_table_of_two_devices() {
 #[test]
 fn a_table_left_keeps_its_seat_and_no_link() {
     let (mut t, token) = seated(duel_wire::OFF);
-    say(&mut t, &Wire::TakeBack(TakeBack { ask: true, yes: false }));
+    say(&mut t, &Wire::TakeBack(TakeBack::new(true, false)));
     let _ = said();
     t.click("duel:bar:undo");
     t.duels(|d, _| d.leave_table());
@@ -595,7 +596,7 @@ fn a_table_left_keeps_its_seat_and_no_link() {
     // And what the host had asked of the one before is not this one's to grant.
     t.played("lp -100");
     let was = t.log();
-    say(&mut t, &Wire::TakeBack(TakeBack { ask: false, yes: true }));
+    say(&mut t, &Wire::TakeBack(TakeBack::new(false, true)));
     assert_eq!(t.log(), was);
     // The guest's own word that it goes.
     let _ = said();
@@ -741,7 +742,7 @@ fn a_score_that_is_not_the_tables_own_is_said_to_be_so() {
     joins(&mut t);
     say(&mut t, &welcome("Robin"));
     host.acts(0, lp(0, -8_000));
-    let says = |wins: [i32; 2]| {
+    let says = |game: i32, wins: [i32; 2]| {
         let Wire::Update(update) = host.sends(0, None) else { panic!("a table") };
         let stands = MatchScore {
             best_of: 3,
@@ -752,13 +753,55 @@ fn a_score_that_is_not_the_tables_own_is_said_to_be_so() {
             sided: vec![false, false],
             first: None,
         };
-        Wire::Update(Update { score: Some(stands), ..update })
+        Wire::Update(Update { score: Some(stands), game: Some(game), ..update })
     };
-    say(&mut t, &says([0, 1]));
+    say(&mut t, &says(1, [0, 1]));
     assert!(t.window.mentions("1\u{2013}0 to you, game 2 of 3") && !t.window.mentions("By your own table"));
-    say(&mut t, &says([1, 0]));
+    say(&mut t, &says(1, [1, 0]));
     assert!(t.window.mentions("1\u{2013}0 to Robin"), "{:?}", t.window.said());
     assert!(t.window.says("By your own table it is 1\u{2013}0 to you."), "{:?}", t.window.said());
+    // And of the match after it, whose games are counted from none.
+    say(&mut t, &says(4, [0, 1]));
+    assert!(!t.window.mentions("By your own table"));
+    say(&mut t, &says(4, [1, 0]));
+    assert!(t.window.says("By your own table it is 1\u{2013}0 to you."), "{:?}", t.window.said());
+    // What is made at that table says which game it is.
+    said();
+    t.click("duel:bar:undo");
+    assert!(matches!(said()[..], [Some(Wire::TakeBack(asks))] if asks.ask && asks.game == Some(4)));
+    t.duels(|d, app| d.say(app, "well played"));
+    assert!(matches!(&said()[..], [Some(Wire::Intent(says))] if says.game == Some(4)));
+}
+
+/// A game dealt and over while this device's line was down is another game all the same: its own Prep has both. The host's name is a
+/// plain line.
+#[test]
+fn a_game_missed_whole_is_counted() {
+    let mut host = Host::new();
+    let mut t = app();
+    t.window.hands.app.builder.deck_id = Some("deck".into());
+    t.window.hands.app.update_settings(|s| s.duel.log_games = true);
+    joins(&mut t);
+    say(&mut t, &welcome("Robin\nsays \u{202e}this"));
+    assert_eq!(t.duel().net.peer.as_deref(), Some("Robin says this"));
+    say(&mut t, &host.sends(0, None));
+    host.acts(0, lp(0, -8_000));
+    let ended = |games: i32, wins: [i32; 2]| {
+        let Wire::Update(update) = host.sends(0, None) else { panic!("a table") };
+        let (siding, sided) = (games < 2, vec![false, false]);
+        let score = MatchScore { best_of: 3, wins: wins.to_vec(), games, siding, chooser: Some(0), sided, first: None };
+        Wire::Update(Update { score: Some(score), game: Some(games), ..update })
+    };
+    let games = |t: &mut Table| {
+        t.window.hands.app.with(|prep: &mut Prep, _| prep.doc().games.iter().map(|g| g.game).collect::<Vec<_>>())
+    };
+    say(&mut t, &ended(1, [0, 1]));
+    assert_eq!(games(&mut t), [1]);
+    say(&mut t, &ended(1, [0, 1]));
+    assert_eq!(games(&mut t), [1], "sent again it is the same one");
+    say(&mut t, &ended(2, [0, 2]));
+    assert_eq!(games(&mut t), [1, 2]);
+    assert!(t.window.mentions("You won the match 2\u{2013}0"), "{:?}", t.window.said());
 }
 
 /// The log the guest has is what it was sent: added to, sent again, and shorter when something is taken back.
@@ -821,13 +864,13 @@ fn what_a_guest_asks_is_numbered_and_only_asked() {
     // Its answers to what is asked of it.
     say(&mut t, &host.sends(0, Some(0)));
     t.click("duel:net:allow");
-    assert_eq!(words(), [Some(spelt(&Wire::TakeBack(TakeBack { ask: false, yes: true })))]);
+    assert_eq!(words(), [Some(spelt(&Wire::TakeBack(TakeBack::new(false, true))))]);
     assert!(!t.window.has("duel:net:allow"));
     say(&mut t, &host.sends(0, Some(0)));
     t.click("duel:net:refuse");
-    assert_eq!(words(), [Some(spelt(&Wire::TakeBack(TakeBack { ask: false, yes: false })))]);
+    assert_eq!(words(), [Some(spelt(&Wire::TakeBack(TakeBack::new(false, false))))]);
     t.click("duel:bar:undo");
-    assert_eq!(words(), [Some(spelt(&Wire::TakeBack(TakeBack { ask: true, yes: false })))]);
+    assert_eq!(words(), [Some(spelt(&Wire::TakeBack(TakeBack::new(true, false))))]);
     assert_eq!(t.note(), "Asked Robin to let you take it back");
 }
 
@@ -1065,7 +1108,7 @@ fn a_guest_answers_for_its_own_seat() {
 fn the_row_says_what_there_is_to_say() {
     let (mut t, _) = seated(duel_wire::OFF);
     assert!(!t.window.says("Online"), "nothing waits");
-    say(&mut t, &Wire::TakeBack(TakeBack { ask: true, yes: false }));
+    say(&mut t, &Wire::TakeBack(TakeBack::new(true, false)));
     assert!(t.window.says("Online"));
     let mut t = Table::phone();
     t.duels(|d, _| {

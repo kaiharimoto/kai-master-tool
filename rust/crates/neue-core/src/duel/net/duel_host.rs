@@ -586,6 +586,7 @@ pub fn update(
         unmade: None,
         deck: None,
         score: None,
+        game: None,
     })
 }
 

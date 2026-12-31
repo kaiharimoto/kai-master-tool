@@ -81,6 +81,8 @@ kotlinx_class! {
         /// `deck`: [`Update::deck`] as the guest had it, when they were made with its Deck open: what a card named out of it is
         /// read by.
         "deck" => pub deck: Option<Vec<i32>> = None,
+        /// `game`: [`Update::game`] of the table they were made at; none from an app that does not say.
+        "game" => pub game: Option<i32> = None,
     }
 }
 
@@ -88,7 +90,14 @@ impl Intent {
     /// `Wire.Intent(seq, actions, force)`.
     #[must_use]
     pub fn new(seq: i32, actions: Vec<DuelAction>, force: bool) -> Self {
-        Self { seq, actions: actions.into_iter().map(LenientAction).collect(), force, seen: None, deck: None }
+        Self {
+            seq,
+            actions: actions.into_iter().map(LenientAction).collect(),
+            force,
+            seen: None,
+            deck: None,
+            game: None,
+        }
     }
 
     /// `actions`.
@@ -106,6 +115,16 @@ kotlinx_class! {
         "ask" => pub ask: bool = true,
         /// `yes`.
         "yes" => pub yes: bool = false,
+        /// `game`: [`Update::game`] of the table it is about; none from an app that does not say.
+        "game" => pub game: Option<i32> = None,
+    }
+}
+
+impl TakeBack {
+    /// `Wire.TakeBack(ask, yes)`.
+    #[must_use]
+    pub fn new(ask: bool, yes: bool) -> Self {
+        Self { ask, yes, game: None }
     }
 }
 
@@ -169,6 +188,9 @@ kotlinx_class! {
         /// `match`: how the match stands; none before its first game has ended, and from a host that plays none. A guest that has one may
         /// say a [`Next`].
         "match" => pub score: Option<MatchScore> = None,
+        /// `game`: which of the games dealt at this table it is, from 1, over every match; none from an app that deals one. What is made at a
+        /// table says it back, since a card's number and the log's length mean another thing in the next game.
+        "game" => pub game: Option<i32> = None,
     }
 }
 

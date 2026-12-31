@@ -81,6 +81,8 @@ pub struct Games {
     second: bool,
     /// How many games were dealt here; none until a table is seen.
     deal: u32,
+    /// The guest's: which game its table is, by the host.
+    on: Option<i32>,
     end: Option<End>,
     /// Who went first in the game on the table.
     went: Option<i32>,
@@ -152,19 +154,27 @@ impl Games {
         }
     }
 
-    /// The score a guest was sent with a table. Whether that table is another game's.
-    pub(super) fn told(&mut self, score: Option<&MatchScore>) -> bool {
-        let now = score.and_then(net_match::believed);
-        let was = std::mem::replace(&mut self.score, now);
-        let dealt = match (&was, &self.score) {
-            (Some(was), Some(now)) => was.siding && !now.siding && !now.over() && was.games == now.games,
-            (Some(was), None) => was.over(),
-            (None, _) => false,
-        };
-        if dealt || self.deal == 0 {
-            self.deals(self.score.is_none());
+    /// The score and the game a guest was sent with a table. Whether that is another game than the one it had.
+    pub(super) fn told(&mut self, score: Option<&MatchScore>, game: Option<i32>) -> bool {
+        self.score = score.and_then(net_match::believed);
+        let another = self.on.is_some() && self.on != game;
+        self.on = game;
+        if another || self.deal == 0 {
+            // How many games of the match were over before this one.
+            let before = self.score.as_ref().map_or(0, |s| s.games - i32::from(s.siding || s.over()));
+            self.deals(before == 0);
         }
-        dealt
+        another
+    }
+
+    /// The game on the table, as both devices call it; none where the host's app does not say.
+    pub(super) fn game(&self) -> Option<i32> {
+        if self.host.is_some() { i32::try_from(self.deal).ok() } else { self.on }
+    }
+
+    /// Whether something said names the game on the table, or none, as an app of before.
+    pub(super) fn is_on(&self, game: Option<i32>) -> bool {
+        game.is_none() || game == self.game()
     }
 
     /// Whether what the host keeps of these games is not to be looked at yet.
