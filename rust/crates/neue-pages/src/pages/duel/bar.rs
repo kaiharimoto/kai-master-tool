@@ -151,9 +151,9 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
 
 fn full_screen(kit: &Kit, app: &App) -> Node {
     let (words, tip) = if app.immersive() {
-        ("Leave full screen", "Leave immersive mode")
+        ("Leave full screen", "Back to a window")
     } else {
-        ("Full screen", "Immersive mode: full screen, the bar out of the way")
+        ("Full screen", "The table alone, the bar out of the way")
     };
     let press = Press::new(FULL).tip(tip, key_of(DeskAction::Immersive).as_deref());
     action(kit, words, ActionStyle::default(), press)

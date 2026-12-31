@@ -491,7 +491,7 @@ impl Sheet<'_> {
 
     fn navigation(&mut self) {
         let zen = format!(
-            "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
+            "In full screen, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
             chord(DeskAction::Zen)
         );
         let itself = self.toggle(&ZEN);
@@ -633,7 +633,12 @@ impl Sheet<'_> {
         if checking {
             said.push(kit.working("Checking", None));
         }
-        said.push(self.action(CHECK_UPDATES, "Check now", ActionStyle::default(), checking.then_some("Checking")));
+        said.push(self.action(
+            CHECK_UPDATES,
+            "Check for updates",
+            ActionStyle::default(),
+            checking.then_some("Checking"),
+        ));
         let said = Node::row(self.px(12.0), Bias::CENTER, said);
         self.row("Version", &updates::status(app), None, said);
         let again = self.action(SETUP, "Show again", goes, None);

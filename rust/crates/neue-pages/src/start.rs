@@ -40,6 +40,7 @@ const BACK: &str = "start:back";
 const SKIP: &str = "start:skip";
 const NEXT: &str = "start:next";
 const PRIVACY: &str = "start:privacy";
+const LOUNGE_STEPS: &str = "start:lounge:steps";
 const PAST: &str = "start:past";
 const FETCH: &str = "start:fetch";
 const TYPES: &str = "start:types";
@@ -531,7 +532,7 @@ impl Sheet<'_> {
                 crate::places::to(SettingsTopic::Teaching, Some("Seminars"), "Assistant \u{203a} Seminars")
             )
         } else {
-            "Fast is quickest for short commands. Holding M without the model asks again.".to_string()
+            "Fast is best for short commands. If you skip this, the app asks again when you first hold M.".to_string()
         };
         parts.push(self.quiet(&then));
         self.column(16.0, parts)
@@ -578,7 +579,7 @@ impl Sheet<'_> {
         let legality = if app.builder.form.phone() {
             "the line under the deck's name, or More \u{203a} Legality."
         } else {
-            "\u{201c}Legal in \u{2026}\u{201d} beside the deck's name, or I."
+            "\u{201c}Legal in \u{2026}\u{201d} beside the deck's name, or press I."
         };
         parts.push(self.column(
             6.0,
@@ -670,9 +671,10 @@ impl Sheet<'_> {
         ]));
         let place = crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
         parts.push(self.quiet(&format!(
-            "The address friends open and Cloudflare's tunnel are in {place}; docs/LOUNGE.md walks \
-             through them. Open it from Duel \u{203a} New duel \u{203a} The Lounge.",
+            "The address friends open and Cloudflare's tunnel are in {place}. Open the Lounge from Duel \u{203a} New duel \
+             \u{203a} The Lounge.",
         )));
+        parts.push(self.actions(vec![self.action(LOUNGE_STEPS, "The steps, one by one", true)]));
         self.column(16.0, parts)
     }
 
@@ -793,6 +795,7 @@ impl Dialog for Setup {
                     return After::Closes;
                 }
                 PRIVACY => updates::privacy(app),
+                LOUNGE_STEPS => updates::lounge_steps(app),
                 AI_OFF => {
                     hands::enable(app, false);
                     return self.next(app);

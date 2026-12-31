@@ -239,8 +239,8 @@ impl<'a> Items<'a> {
             });
             if let Some(odd) = odd.or_else(|| there.is_ok_and(|t| !t.is_dir()).then(|| folder.to_string())) {
                 return Err(SyncError::Said(format!(
-                    "\u{201c}{odd}\u{201d} in the data folder is a link, or no folder, so nothing is synced: what it stands for \
-                     would be deleted on your other devices. Put the folder itself back there."
+                    "Put the folder \u{201c}{odd}\u{201d} back in the data folder. A link or a file stands in its place, \
+                     so sync has stopped: going on would delete what it holds on your other devices."
                 )));
             }
             for (at, meta) in files {

@@ -418,7 +418,7 @@ impl Dialog for Living {
         };
         let entries = text.map_or(0, |text| text.doc.entry_count());
         let all = if entries > 0 { format!(" {entries} entries, all of them here.") } else { String::new() };
-        Some(format!("{name}'s teaching notes for this deck, kept across every Fine Tuning session. {sessions}.{all}"))
+        Some(format!("{name}'s notes on this deck, kept across every Fine Tuning session. {sessions}.{all}"))
     }
 
     fn width(&self) -> f32 {

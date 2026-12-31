@@ -488,8 +488,7 @@ impl Sheet<'_> {
             (
                 format!("Numbers from {name}'s code"),
                 format!(
-                    "Whether a number {name}'s own admitted code computed may stand behind a guide entry, always said as \
-                     its code's, apart from the app's."
+                    "{name} may use numbers it worked out with programs of its own. They are always marked as such."
                 ),
                 &CODE,
             ),
@@ -510,8 +509,8 @@ impl Sheet<'_> {
             ),
             (
                 "Cooled items at the table".to_string(),
-                "With the brain at the table on, the items a sleep cooled come after every other one, shown only where room \
-                 is left. Nothing is deleted. Off, the table reads no cooling."
+                "Notes that Sleep set aside are read last, and only where there is room. Nothing is deleted. It works \
+                 with the brain at the table on."
                     .to_string(),
                 &COOLING,
             ),

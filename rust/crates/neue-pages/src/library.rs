@@ -515,7 +515,7 @@ pub fn heard(app: &mut App) -> Option<Heard> {
     let came = match app.saving.as_ref()?.asked.now() {
         Answer::Waits => return None,
         Answer::Came(came) => came,
-        Answer::Never => Err(Unsaved { why: "the save broke down".into(), gone: false }),
+        Answer::Never => Err(Unsaved { why: "something went wrong in the app".into(), gone: false }),
     };
     let Saving { standing, by_hand, .. } = app.saving.take()?;
     let state = &mut app.builder;
@@ -854,7 +854,7 @@ fn copied(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) ->
         }
         Answer::Waits | Answer::Never => {
             gone(app, &id);
-            Err("it broke down".into())
+            Err("something went wrong in the app".into())
         }
     }
 }

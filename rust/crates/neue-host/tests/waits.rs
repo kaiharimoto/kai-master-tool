@@ -868,7 +868,7 @@ const BEGUN: [(&str, Begins); 35] = [
     }),
     ("Ai's test scores", asks_the_questions),
     ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
-    ("a Gameplay Mapper run", maps),
+    ("a Mapper run", maps),
     // A round itself needs the person's Python: this is one made up for a picture, and it goes on as a real one does.
     ("the Mapper's training", |desk| {
         desk.app().with(|t: &mut Training, app| {

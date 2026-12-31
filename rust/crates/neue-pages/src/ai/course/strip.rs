@@ -66,8 +66,8 @@ pub(in crate::ai) fn draw(kit: &Kit, app: &App) -> Option<Node> {
         let waiting = course.chapters.iter().filter(|c| c.has_video && !c.watched).count();
         if waiting > 0 && !studies.can_watch {
             let said = format!(
-                "{waiting} chapter video{} without captions wait for the voice model: download it in {}, \
-                 and they are watched next.",
+                "{waiting} chapter video{} without captions wait to be heard. Download the speech model in {}, and they \
+                 are next.",
                 s(waiting),
                 crate::places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice")
             );
@@ -128,11 +128,11 @@ fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: 
         }
     }
     if sitting {
-        action(if studies.exam.control { "Stop the control" } else { "Stop the exam" }, END_EXAM, plain, None);
+        action(if studies.exam.control { "Stop the exam" } else { "Stop the exam" }, END_EXAM, plain, None);
     } else if held(course) > 0 {
         let why = studies.exam_refusal(app).or_else(|| set_up.clone());
         action("Take the exam", EXAM, plain, why.clone());
-        action("Sit the control", CONTROL, plain, why);
+        action("Take it untaught", CONTROL, plain, why);
     }
     let opens = ActionStyle { opens: true, ..plain };
     if course.replays.iter().any(|r| read(r.state)) {

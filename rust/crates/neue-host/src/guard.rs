@@ -148,7 +148,7 @@ const WORK: [Work; 33] = [
     ("the speech model is downloading", hearing::fetching),
     ("Ai's test scores", |app| app.held::<Exams>().is_some_and(Exams::running)),
     ("a trial of the lab", |app| app.held::<Labs>().is_some_and(Labs::runs)),
-    ("a Gameplay Mapper run", |app| app.held::<Mappers>().is_some_and(Mappers::busy)),
+    ("a Mapper run", |app| app.held::<Mappers>().is_some_and(Mappers::busy)),
     ("the Mapper's training", |app| app.held::<Training>().is_some_and(Training::running)),
     ("a goldfish run", |app| app.held::<GoldfishRuns>().is_some_and(|g| g.running().is_some())),
     ("a Shootout fit", |app| app.held::<Shootouts>().is_some_and(|s| s.thinking || s.versus.thinking)),

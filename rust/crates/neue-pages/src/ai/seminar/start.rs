@@ -32,7 +32,7 @@ impl Dialog for Start {
 
     fn describes(&self, _: &App) -> Option<String> {
         let about = "Teach Ai this deck the way you would teach a friend: talk through your card choices in the builder, then \
-                     play test hands on the Duel page. Everything you do and say is stamped on one clock.";
+                     play test hands on the Duel page. Everything you do and say is recorded together.";
         Some(about.to_string())
     }
 

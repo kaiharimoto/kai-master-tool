@@ -187,7 +187,7 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
         parts.push(kit.words(said, false, false));
         let new: Vec<Node> = q.since(yes).iter().map(|p| kit.words(&p.text, false, false)).collect();
         parts.push(if new.is_empty() {
-            let said = "What is new came from another device, and was there before your yes was heard of.";
+            let said = "This was changed on another device before it had your yes.";
             kit.words(said, false, true)
         } else {
             part(kit, "New since then", new)
@@ -223,7 +223,7 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
     }
     let unlike = if cards::says_nothing(q) { "It did not say." } else { &q.unlike };
     if !kotlin::is_blank(unlike) {
-        parts.push(part(kit, &format!("How this is another, says {name}"), vec![kit.words(unlike, false, false)]));
+        parts.push(part(kit, &format!("How this one is different, by {name}"), vec![kit.words(unlike, false, false)]));
     }
     if !q.outside.is_empty() {
         let from = format!("Asked after reading outside the app: {}.", q.outside.join("; "));
@@ -523,7 +523,7 @@ fn in_talks(kit: &Kit, app: &App) -> Vec<Node> {
 /// Said after the last question of the trays.
 fn nothing_else(kit: &Kit, app: &App) -> Node {
     let below = !apart::asks(app).is_empty();
-    kit.words(if below { "What is asked beneath waits still." } else { "Nothing else waits for you." }, false, true)
+    kit.words(if below { "The question below still waits." } else { "Nothing else waits for you." }, false, true)
 }
 
 /// Every answer the person gave, the newest first.

@@ -128,7 +128,8 @@ impl View<'_> {
         } else if w.edited {
             let mut state = vec![quiet(if w.refused { "Not saved" } else { "Edited" }, 4.0)];
             if w.refused {
-                let lets = Press::new(LETS_GO).tip("Your edit goes, and the file is read again as it is", None);
+                let lets =
+                    Press::new(LETS_GO).tip("What you typed is discarded, and the file is read again as it is", None);
                 state.push(self.act(LET_GO, ActionStyle::default(), lets));
             }
             state.push(self.act("Save", primary, Press::new(SAVE)));
