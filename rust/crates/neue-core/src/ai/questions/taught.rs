@@ -3,10 +3,11 @@
 //!
 //! Held by `tests/questions.rs`: no Kotlin came before it.
 
+use crate::ai::brain::brain_items::said_by_person;
 use crate::ai::evidence::evidence::PERSON;
-use crate::ai::playbook::playbook::{Confidence, Play};
-use crate::ai::playbook::playbook_edits::ACCOUNT;
-use crate::ai::questions::tray::{Deed, Tray};
+use crate::ai::playbook::playbook::{Confidence, Play, Source};
+use crate::ai::playbook::playbook_edits::{self, ACCOUNT, Draft};
+use crate::ai::questions::tray::{Deed, State, Tray};
 use crate::ai::{questions::asking, take};
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
@@ -91,6 +92,44 @@ pub fn undone(deed: &Deed, p: &Play) -> Option<Play> {
         confidence: was.confidence,
         ..p.clone()
     })
+}
+
+/// `p`, written in place of the entries `was`, as Ai's account of the person again, where one of those was theirs by their yes alone and its words are
+/// others now: the yes was to the words they were shown. None where nothing of it was, or what is new in it stands in what they wrote (`said`).
+#[must_use]
+pub fn reworded(tray: &Tray, was: &[&str], p: &Play, said: &[String]) -> Option<Play> {
+    let yes = tray.all().filter(|q| tray.state(q) == State::Yes).filter_map(|q| q.does.as_ref());
+    let yes = yes.filter(|deed| deed.kind == KIND && was.contains(&deed.of.as_str()));
+    let of: Vec<(&Deed, Play)> =
+        yes.filter_map(|deed| Some((deed, kotlinx::decode::<Kept>(&deed.data, &JSON).ok()?.entry))).collect();
+    // One of the things they said yes to, word for word.
+    if of.is_empty() || of.iter().any(|(_, was)| key(&Play { id: p.id.clone(), ..was.clone() }) == key(p)) {
+        return None;
+    }
+    let made: Vec<String> = of.iter().flat_map(|(_, was)| theirs(was).sources).map(|s| s.ref_).collect();
+    let old = |f: fn(&Play) -> &String| of.iter().any(|(_, was)| f(was) == f(p));
+    let new = |f: fn(&Play) -> &String| (!old(f)).then(|| f(p).clone());
+    let (sources, others): (Vec<_>, Vec<_>) = p.sources.iter().cloned().partition(|s| made.contains(&s.ref_));
+    if !sources.iter().any(|s| said_by_person(&s.ref_)) {
+        return None;
+    }
+    let bare = |s: Source| Source { note: String::new(), ..s };
+    let draft = Draft {
+        sources: Some(sources.iter().cloned().map(bare).collect()),
+        title: new(|p| &p.title),
+        body: new(|p| &p.body),
+        situation: new(|p| &p.situation),
+        choice: new(|p| &p.choice),
+        why: new(|p| &p.why),
+        end_board: new(|p| &p.end_board),
+        ..Draft::default()
+    };
+    let (draft, told) = playbook_edits::from_person(&draft, said, &[]);
+    told?;
+    let of_account = draft.sources.unwrap_or_default().into_iter().zip(sources);
+    let of_account = of_account.map(|(now, was)| Source { note: was.note, ..now });
+    let confidence = if p.confidence == Confidence::Stated { Confidence::Inferred } else { p.confidence };
+    Some(Play { sources: of_account.chain(others).collect(), confidence, ..p.clone() })
 }
 
 /// `tray` without the questions of entries that say another thing now, or are gone: a yes to one could only fail.

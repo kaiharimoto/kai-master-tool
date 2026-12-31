@@ -21,6 +21,7 @@ use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked};
+use neue_core::ai::questions::taught;
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -500,6 +501,29 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
     Ok(Reader { app, near, decks, theirs, run })
 }
 
+/// Every entry says where it was learned.
+const SOURCED: bool = true;
+
+/// What became the person's own word by their yes, and says another thing by this write, is Ai's account of them again, and they are asked anew.
+fn reworded(app: &App, of: &str, i: &Object, out: &mut playbook_edits::Outcome, said: &[String]) -> Result<(), String> {
+    let folded = tool_spec::strings(i, "fold");
+    let was: Vec<&str> = ["id", "keep"]
+        .iter()
+        .filter_map(|k| tool_spec::string(i, k))
+        .chain(folded.iter().map(String::as_str))
+        .collect();
+    if was.is_empty() {
+        return Ok(());
+    }
+    let tray = crate::tray::of(app, of)?;
+    for p in out.book.entries.iter_mut().filter(|p| out.changed.contains(&p.id)) {
+        if let Some(account) = taught::reworded(&tray, &was, p, said) {
+            *p = account;
+        }
+    }
+    Ok(())
+}
+
 /// What `playbook_write` adds where the person is asked about an account of them it has `changed` in the deck `of`.
 ///
 /// Only they can say whether it is fair, and only while they are there is it worth asking. What came after reading outside waits for them in the
@@ -527,9 +551,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
         );
     }
     let reader = reader(desk, of, &book)?;
-    // Every entry says where it was learned.
-    let sourced = true;
-    let out = match op {
+    let mut out = match op {
         Some("add") => {
             let entries: Vec<&Object> = match (i.get("entries"), i.get("entry")) {
                 (Some(Element::Array(all)), _) => {
@@ -539,14 +561,14 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
                 _ => return no("op add needs entries: [{kind, title, \u{2026}}]."),
             };
             let drafts: Vec<Draft> = entries.into_iter().map(|o| reader.entry(o, None, &mut notes)).collect();
-            playbook_edits::add(&book, &drafts, at, sourced)
+            playbook_edits::add(&book, &drafts, at, SOURCED)
         }
         Some("update") => {
             let Some(id) = tool_spec::string(i, "id") else { return no("op update needs the id.") };
             let Some(Element::Object(entry)) = i.get("entry") else {
                 return no("op update needs entry: the fields to change.");
             };
-            playbook_edits::update(&book, id, &reader.entry(entry, book.entry(id), &mut notes), at, sourced)
+            playbook_edits::update(&book, id, &reader.entry(entry, book.entry(id), &mut notes), at, SOURCED)
         }
         Some("merge") => {
             let Some(keep) = tool_spec::string(i, "keep") else { return no("op merge needs keep.") };
@@ -561,6 +583,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     if out.changed.is_empty() {
         return no(&out.message());
     }
+    reworded(desk.app, of, i, &mut out, &reader.theirs)?;
     // A number in an entry carries its proof, as in the guide; only words that are new are judged.
     let fresh = |p: &&Play| op != Some("merge") && book.entry(&p.id).map(text) != Some(text(p));
     let said_by = evidence::sources(desk.proof());
