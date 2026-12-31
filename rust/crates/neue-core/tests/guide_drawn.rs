@@ -13,6 +13,7 @@ use neue_core::ai::report::book::book_html::{self, Page};
 use neue_core::ai::report::book::book_marks::{self, BookMarks, MarkedRun};
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::book_pdf::{self, Print};
+use neue_core::ai::report::book::book_slides;
 use neue_core::ai::report::book::guide_book::{self, Chart, GuideBook};
 use neue_core::ai::report::book::ink::{self, Op};
 use neue_core::ai::report::book::pen::{BookType, Faces, Pen, Setting};
@@ -249,6 +250,29 @@ fn a_letter_and_its_accent_written_apart_are_one() {
     ] {
         assert_eq!(ink::normal(apart), one);
     }
+}
+
+/// A block's own links are in a print and in slides, to be pressed, and on a page, each by its name; and one that is no `https` address is in none.
+#[test]
+fn a_blocks_own_links_go_where_they_say() {
+    let book = r#"{"title":"T","chapters":[{"id":"c","title":"C","sections":[{"title":"S","blocks":[{"type":"text","text":"Words.","links":[
+        {"label":"The \"first\" of them","url":"https://guides.example/a(1)?b=2&c=%203"},{"label":"Unsafe","url":"javascript:alert(1)"}]}]}]}]}"#;
+    let (book, family, notes) =
+        (guide_book::read(Some(book)).expect("a guide").with_ids(), family(), BookNotes::default());
+    let print = Print::plain(&notes);
+    let pdf = book_pdf::render(&book, &family, &print, &guide_book::kept).expect("a print");
+    let slides = book_slides::render(&book, &family, &print, &guide_book::kept).expect("slides");
+    for made in [pdf, slides] {
+        let text = String::from_utf8_lossy(&made).to_string();
+        let goes: Vec<&str> = text.split("/S /URI /URI (").skip(1).filter_map(|rest| rest.split(')').next()).collect();
+        assert_eq!(goes, ["https://guides.example/a%281%29?b=2&c=%203"]);
+        let said = copied(&made);
+        assert!(said.contains("The \"first\" of them \u{2192}") && !said.contains("Unsafe"), "{said}");
+    }
+    let faces = Faces::of(&family);
+    let html = book_html::render(&book, &Page::plain(&faces, &notes), &guide_book::kept).expect("a page");
+    let link = r#"<a href="https://guides.example/a(1)?b=2&amp;c=%203" target="_blank" rel="noopener noreferrer" aria-label="The &quot;first&quot; of them""#;
+    assert_eq!((html.matches(link).count(), html.contains("javascript:alert")), (3, false));
 }
 
 /// A heading over several chapters stands once in the contents, above the first of them.

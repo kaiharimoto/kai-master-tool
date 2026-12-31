@@ -10,7 +10,7 @@ const UNSAID: [&str; 3] = ["A kind this version does not know.", "Not written ye
 
 /// What a reader is to find of the book: its words as they are written, no marks of a name's or of Medium's, and no codes.
 fn phrases(of: &Element, out: &mut Vec<String>) {
-    const CODES: [&str; 32] = [
+    const CODES: [&str; 31] = [
         "roles",
         "id",
         "type",
@@ -31,7 +31,6 @@ fn phrases(of: &Element, out: &mut Vec<String>) {
         "archetypes",
         "math",
         "equation",
-        "links",
         "captions",
         "stoppedBy",
         "endBoard",

@@ -37,6 +37,8 @@ pub use words::{continued, hyphen_at, same, whole};
 pub const CHUNK: usize = 6;
 /// `BookFlow.GLOSSARY`: the glossary's id.
 pub const GLOSSARY: &str = "glossary";
+/// What the tag of a block's own link begins with: its address, which has no space in it, then a space and its words.
+pub(super) const WEB: &str = "web:";
 /// `BookFlow.MAX_COPIES`.
 pub const MAX_COPIES: i32 = 3;
 /// `BookFlow.SMALL_WORLD_ROUTES`: Small World's ways to one card, shown at most.

@@ -246,8 +246,14 @@ struct Link {
     top: f32,
     w: f32,
     h: f32,
-    target: PageId,
-    target_top: f32,
+    to: To,
+}
+
+/// Where a link goes: to a page of the print, so far down it, or out of it.
+#[derive(Debug, Clone, PartialEq)]
+enum To {
+    Page(PageId, f32),
+    Web(String),
 }
 
 #[derive(Debug, Clone)]
@@ -327,7 +333,12 @@ impl Page<'_> {
 
     /// `link(x, top, w, h, target, targetTop)`.
     pub fn link(&mut self, (x, top, w, h): (f32, f32, f32, f32), target: PageId, target_top: f32) {
-        self.page().links.push(Link { x, top, w, h, target, target_top });
+        self.page().links.push(Link { x, top, w, h, to: To::Page(target, target_top) });
+    }
+
+    /// A link out of the print, to an `https` address. Kotlin's prints have none (B1618).
+    pub fn web(&mut self, (x, top, w, h): (f32, f32, f32, f32), url: &str) {
+        self.page().links.push(Link { x, top, w, h, to: To::Web(url.to_string()) });
     }
 
     /// `fillRect(x, top, w, h, gray)`.
@@ -484,6 +495,20 @@ fn hex4(n: i32) -> String {
 fn pdf_string(s: &str) -> String {
     let units: Vec<String> = s.encode_utf16().map(|u| format!("{u:04x}")).collect();
     format!("<FEFF{}>", units.concat())
+}
+
+/// An address as a print has it: the letters an address may hold as they are, and every other byte by its number. So none closes the
+/// string it stands in.
+fn address(url: &str) -> String {
+    let mut out = String::new();
+    for b in url.bytes() {
+        if b.is_ascii_graphic() && !matches!(b, b'(' | b')' | b'\\') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 fn utf16_hex(cp: i32) -> String {
@@ -676,8 +701,11 @@ impl PdfDocument {
             for (l, id) in page.links.iter().zip(ids) {
                 let foot = page.height - l.top - l.h;
                 let rect = [l.x, foot, l.x + l.w, foot + l.h].map(num).join(" ");
-                let to = dest(l.target, l.target_top);
-                out.obj(*id, &format!("<< /Type /Annot /Subtype /Link /Rect [{rect}] /Border [0 0 0] /Dest {to} >>"));
+                let to = match &l.to {
+                    To::Page(page, top) => format!("/Dest {}", dest(*page, *top)),
+                    To::Web(url) => format!("/A << /S /URI /URI ({}) >>", address(url)),
+                };
+                out.obj(*id, &format!("<< /Type /Annot /Subtype /Link /Rect [{rect}] /Border [0 0 0] {to} >>"));
             }
         }
         if let (Some(first), Some(end)) = (marks.first(), marks.last()) {
