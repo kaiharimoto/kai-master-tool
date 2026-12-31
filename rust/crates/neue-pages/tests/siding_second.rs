@@ -3,9 +3,11 @@
 
 use neue_pages_common as common;
 
+use common::crews::over;
 use common::said::object;
 use common::window::Window;
 use neue_core::ai::chat::ToolUse;
+use neue_core::ai::goal::record;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
@@ -111,4 +113,20 @@ fn a_second_plan_is_neither_drilled_nor_printed_nor_checked() {
     let kept = deck_siding::read(w.deck(&ids[0]).extended.as_ref());
     assert_eq!(kept.matchups.len(), 4);
     assert!(kept.by_id(Some("old")).is_some_and(|m| m.plan(Turn::First).sided()));
+}
+
+/// A goal of so many siding plans takes the pair for the one plan it is.
+#[test]
+fn a_second_plan_proves_no_goal() {
+    let (mut w, ids, name) = two_plans();
+    let acts = over(&mut w);
+    let wishes = acts.at(|kept| kept.wishes.clone()).expect("its wishes");
+    let deck = ids[0].clone();
+    let asks = std::thread::spawn(move || neue_pages::goals::look(&wishes, &deck));
+    w.until("it came", |_| asks.is_finished());
+    let facts = asks.join().expect("it ran").expect("it reads").facts;
+    let plans: Vec<(&str, &str)> =
+        facts.iter().filter(|f| f.kind == record::PLAN).map(|f| (f.key.as_str(), f.says.as_str())).collect();
+    let (linked, against) = (format!("siding:{}", ids[1]), format!("against {name}"));
+    assert_eq!(plans, [("siding:~somebody else", "against Somebody else"), (linked.as_str(), against.as_str())]);
 }
