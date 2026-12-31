@@ -359,25 +359,26 @@ fn card_of(w: &mut Window) -> (u64, String, String) {
     panic!("it asks: {:?}", w.said())
 }
 
-/// A yes to a file is to what it held when the person was asked.
+/// A yes to a file is to what it held when the person was asked, and so it is to those that it can bring in.
 #[test]
 fn a_yes_to_a_file_is_to_what_it_held() {
-    let run = |change: Option<(&str, &str)>, path: &str| {
+    let run = |change: Option<(&str, &str)>, input: &str, on_it: &[&str]| {
         let mut w = Window::desk(PageId::Builder);
         assert!(!asked(&mut w, "world_new", r#"{"title":"Lamps"}"#).0);
         for (path, text) in [("study.js", "ygo.print(1)"), ("study.py", "import other"), ("other.py", "a = 1")] {
-            let input = format!(r#"{{"path":"{path}","text":"{text}"}}"#);
-            let wrote = asked(&mut w, "world_write", &input);
+            let wrote = asked(&mut w, "world_write", &format!(r#"{{"path":"{path}","text":"{text}"}}"#));
             assert!(!wrote.0, "{wrote:?}");
         }
         let id = w.hands.app.held::<Worlds>().and_then(|all| Some(all.open.as_ref()?.id.clone())).expect("open");
-        let waiting = asking(&mut w, "world_run", &format!(r#"{{"path":"{path}"}}"#));
-        w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
-        w.hands.app.update_settings(|s| s.ai.tiers.outward = "ask".into());
+        let waiting = asking(&mut w, "world_run", input);
+        w.hands.app.update_settings(|s| (s.ai.tiers.write, s.ai.tiers.outward) = ("ask".into(), "ask".into()));
         let (at, detail, whole) = card_of(&mut w);
-        assert!(detail.contains(&format!("Path: \u{201c}{path}\u{201d}")), "{detail}");
-        assert!(detail.contains("The file now: 12 characters"), "{detail}");
-        assert!(whole.contains("The file holds:\n1. \u{201c}") && !detail.contains("The file holds"), "{whole}");
+        for words in on_it {
+            assert!(detail.contains(words), "{words}: {detail}");
+        }
+        assert!(detail.contains("It can bring in") == input.contains("py"), "{detail}");
+        assert!(whole.contains("The file holds:\n1. \u{201c}") == input.contains("path"), "{whole}");
+        assert!(!detail.contains("The file holds"), "{detail}");
         if let Some((path, text)) = change {
             let root = w.hands.app.folder.clone().expect("a folder");
             root.write(&format!("world/{id}/files/{path}"), text.as_bytes()).expect("written");
@@ -386,9 +387,16 @@ fn a_yes_to_a_file_is_to_what_it_held() {
         came(&mut w, "world_run", &waiting).1
     };
     let changed = |path: &str| format!("\u{201c}{path}\u{201d} changed since this was asked. Ask again.");
-    assert!(!run(None, "study.js").contains("changed since"));
-    assert_eq!(run(Some(("study.js", "ygo.print(2)")), "study.js"), changed("study.js"));
-    assert!(!run(Some(("other.py", "a = 2")), "study.js").contains("changed since"));
-    // A script of Python brings in the others beside it.
-    assert_eq!(run(Some(("other.py", "a = 2")), "study.py"), changed("study.py"));
+    let (js, py) = (r#"{"path":"study.js"}"#, r#"{"path":"study.py"}"#);
+    let long = "The file now: 12 characters";
+    assert!(!run(None, js, &["Path: \u{201c}study.js\u{201d}", long]).contains("changed since"));
+    assert_eq!(run(Some(("study.js", "ygo.print(2)")), js, &[]), changed("study.js"));
+    let other = Some(("other.py", "a = 2"));
+    assert!(!run(other, js, &[]).contains("changed since"));
+    assert_eq!(run(other, py, &[long, "It can bring in: \u{201c}other.py\u{201d}"]), changed("other.py"));
+    // A snippet of Python brings them in as a file does.
+    let snippet = r#"{"code":"import other","lang":"py"}"#;
+    assert_eq!(run(other, snippet, &["It can bring in: \u{201c}other.py, study.py\u{201d}"]), changed("other.py"));
+    assert!(!run(None, snippet, &[]).contains("changed since"));
+    assert!(!run(other, r#"{"code":"1"}"#, &[]).contains("changed since"));
 }
