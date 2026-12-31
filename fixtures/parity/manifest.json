@@ -36,7 +36,7 @@
 "ai-trace":{"file":"ai-trace.json","kotlin":"com.kaiharimoto.mastertool.core.ai.trace.RunTrace, RunTracer, TraceBook, TraceWords, traced; providers.Prices","cases":241,"sha256":"24f7afae98611f5647eaa52eab601a2ec4af70e1c1cb4a1a95bb9ff6dab40296"},
 "ai-trials":{"file":"ai-trials.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval: AdvisorTrial, CrewTrial","cases":67,"sha256":"6a256c9a0b948e4f46eeb02c9771f8e53e90cc861005aa15bacabb894b4555d9"},
 "ai-trust":{"file":"ai-trust.json","kotlin":"com.kaiharimoto.mastertool.core.ai.eval.TrustWords","cases":807,"sha256":"530a9e94254c609da2a14efc3a8a7ab375b963b1baa515c06de7753097837526"},
-"ai-video":{"file":"ai-video.json","kotlin":"com.kaiharimoto.mastertool.core.ai.video: YouTube, GeminiVideo","cases":9,"sha256":"616904539766dbaeb385e29e2404cccf7d139164a85ce4f83d24f4d534f84894"},
+"ai-video":{"file":"ai-video.json","kotlin":"com.kaiharimoto.mastertool.core.ai.video: YouTube, GeminiVideo","cases":10,"sha256":"f31751bb511390dd8a6bbd31771857c908873d7eeaedb47e77aab1b37832dcb0"},
 "ai-windows":{"file":"ai-windows.json","kotlin":"com.kaiharimoto.mastertool.core.ai.ContextWindows, ContextBreakdown; memory.MemoryBudget.tagged, taggedChars","cases":47,"sha256":"ff4ad1b7f3a80cf66b963290173db0e7c94d63865724946491d6dbeb76ae24a8"},
 "ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld","cases":318,"sha256":"c43d971848ef4ac05077125eb949021e830f9f88251a5635cbc96f66d2ee9147"},
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":30,"sha256":"41f9b4d699796f67aea4b159dba0cfd00ee570d7803289ee3710aad3a9e6e69e"},
