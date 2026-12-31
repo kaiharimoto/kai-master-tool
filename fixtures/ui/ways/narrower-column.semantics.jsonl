@@ -13,13 +13,13 @@
 {"bounds":[700.0,14.0,734.0,34.0],"props":{"Text":"[More]"}}
 {"bounds":[760.0,12.0,784.0,36.0],"props":{"ContentDescription":"[Full screen]"}}
 {"bounds":[767.0,14.0,777.0,34.0],"props":{"Text":"[↗]"}}
+{"bounds":[40.0,48.0,41.0,80.0],"props":{"ContentDescription":"[Main 40, Extra 15, Side 15]"}}
 {"bounds":[48.0,54.0,122.0,74.0],"props":{"Text":"[Show cards]"}}
 {"bounds":[150.0,54.0,198.0,74.0],"props":{"Text":"[Groups]"}}
 {"bounds":[226.0,54.0,259.0,74.0],"props":{"Text":"[Set 1]"}}
 {"bounds":[297.0,54.0,321.0,74.0],"props":{"Text":"[Foil]"}}
 {"bounds":[349.0,54.0,384.0,74.0],"props":{"Text":"[Extra]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Side]"}}
-{"bounds":[403.0,56.0,459.0,72.0],"props":{"ContentDescription":"[Main 40, Extra 15, Side 15]"}}
 {"bounds":[479.0,54.0,509.0,74.0],"props":{"Text":"[As is]"}}
 {"bounds":[525.0,54.0,565.0,74.0],"props":{"Text":"[Fitted]"}}
 {"bounds":[581.0,54.0,640.0,74.0],"props":{"Text":"[Separate]"}}
