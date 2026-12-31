@@ -24,7 +24,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 
 if [ "${1:-}" != "--do-it" ]; then
-    sed -n '2,23p' "$0"
+    sed -n '2,21p' "$0"
     exit 2
 fi
 [ -z "$(git status --porcelain)" ] || { echo "switched: the tree has changes of its own. Commit them first; if they are a run's that stopped: git reset --hard && git clean -fd fixtures rust docs tools .github" >&2; exit 1; }
