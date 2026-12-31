@@ -284,16 +284,34 @@ mod tests {
         assert!(read >= 14, "{read}");
     }
 
-    /// Every package of the app carries them, the APK too.
+    /// Every package of the desktop's carries them.
     #[test]
-    fn whatever_is_shipped_carries_the_notices() {
+    fn the_desktops_packages_carry_the_notices() {
         let packaging =
             ["app/linux/package.sh", "app/macos/package.sh", "app/windows/package.ps1", "app/windows/neue.wxs"];
         let packaging = packaging.map(|of| format!("rust/packaging/{of}"));
-        let apk = "rust/crates/neue-android/apk/build.gradle.kts".to_string();
-        for of in packaging.into_iter().chain([apk]) {
+        for of in packaging {
             let text = fs::read_to_string(repository().join(&of)).expect("a script");
             assert!(text.contains("THIRD-PARTY.txt"), "{of}");
         }
+    }
+
+    /// The APK carries the very file the desktop's packages do: copied at every build, before anything of it is put together.
+    #[test]
+    fn the_apk_carries_the_notices() {
+        let gradle = repository().join("rust/crates/neue-android/apk/build.gradle.kts");
+        let gradle = fs::read_to_string(gradle).expect("the APK's build");
+        for line in [
+            "val noticeAssets = layout.buildDirectory.dir(\"noticeAssets\")",
+            "    sourceSets[\"main\"].assets.srcDir(noticeAssets)",
+            "    from(workspace.resolve(\"packaging/THIRD-PARTY.txt\"))",
+            "    into(noticeAssets.map { it.dir(\"licences\") })",
+            "tasks.named(\"preBuild\") { dependsOn(keepOwnNames, copyScene, copyNotices) }",
+        ] {
+            assert!(gradle.lines().any(|of| of == line), "no longer there: {line}");
+        }
+        assert!(
+            fs::metadata(repository().join("rust/packaging/THIRD-PARTY.txt")).is_ok_and(|file| file.len() > 100_000)
+        );
     }
 }
