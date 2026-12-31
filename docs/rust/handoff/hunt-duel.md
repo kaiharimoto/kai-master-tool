@@ -358,8 +358,16 @@ Mended in Rust (31 December 2026), one commit, 8ae983280d, Reviewer C's yes: a r
 was brought always passes. `lounge_match::check` and its lane are as they were. Test: `a_deck_as_it_was_brought_is_played_on_with`
 (`lounge_host.rs`). Its row in `BUGS.md` is on the lead's line and not on this branch: Kotlin's half is open.
 
-## What comes next
+## The jobs of NEXT.md, the row of this branch
 
-Everything the lead ordered on 31 December is built and pushed: B176, 105, B1341, B1453. Reviewer C has said yes to every
-commit of theirs; the pictures (`hunt-duel/`) and their test nobody has read. **Next**: r710a-sync's questions about 131, if any. Nothing else is begun. To run it all: `duel_net`, `duel_link`, `duel_own_match`, `lounge_host`
-(`neue-pages`), `net_match` (`neue-core`), `server` (`neue-operator`), and `tools/rewrite/pair-duel.py` as its README says.
+**Where it stands (31 December 2026).**
+
+1. **Tables of mixed versions**: `pair-duel.py --before <an older commit's folder>` and `--host other|rust|both`. The joined tree with the week's commit and
+   with Kotlin's 1.3.9, each as host and as guest: 54 duels and 54, 7,442 steps each, 0 at fault.
+2. **A bad line**: `neue-pages/tests/duel_bad_line.rs` plays whole duels at two devices over a line that loses, holds and breaks off; one is kept in CI,
+   `NEUE_EVENING=<folder>` plays a folder of them. It found B1553 (the lost welcome), whose mend is 73942e70f6 and cc40ae211a.
+3. **B1571** (cbc590631f) and **B1572** (7a32d4370e): on the line for the week. **B1548** (0e992d27a2): built, for reviewer B.
+4. **B1573** (85ee7a8373, 3b46e4c2ba): built. The log, the crashes' names and what the desk says of both are in the person's time; `log::Stamps` alone knows
+   which versions wrote UTC. **At the first release with it, `LOCAL_SINCE` in `neue-host/src/log.rs` is that release's number.**
+5. **Readers**: reviewer C has read 73942e70f6. Not read yet: cc40ae211a, `duel_bad_line.rs`, `pair-duel.py`'s `--before`, B1548, B1573.
+6. **In hand**: the thousand random duels over the bad line, held to the referee. Next: what it finds, and the planted mistakes it has to fall over.
