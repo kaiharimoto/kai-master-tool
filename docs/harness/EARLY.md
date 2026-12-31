@@ -71,6 +71,10 @@ work counts: where a row turns out to be done, not worth it or wrong, say so in 
 - **By 2 January, 00:00 UTC**: a note of ten lines in your handoff page, pushed: what is done, with whose yes, what is in hand, the next
   step. From then on nothing is begun that would take longer than an hour to leave tidy. Work may stop at any moment after it: what is not pushed is lost.
 
+**02:30 UTC, before all of these**: the base before kai's week is open again (DECISIONS). release-prep/installs: Claude's update in the app itself, then the person's own; release-prep/security: conversations that come by sync; r72a-decks: what is ported and never called; reviewer C reads the three.
+Yeses since: B1448 `d1f0ca6dd7` (critic A); hunt/pages up to `dc6585132b` without `7ad73a1464` and `cae2e27b07` (reviewer A); r67c up to `0f2346d7ec` (reviewer B; `fd6c4a1647` and `92f53ad327` are one commit); 126's point of rel-security's `e27eeee8c8`; LATER 27 `f9b64c85e2` with `90cd2e621c`, and the forms of B176 and LATER 60 (reviewer C).
+129 needs `162a32f618`, `86dfe2fd13` and `6689d237e4` too (the last waits for release-prep/security's yes), 133 `1d24070423` and `3ed904cf75`. The joined tree stands on rust-work/r710a-sync, its tests under way.
+
 ## How to begin
 
 Your branch holds older work. Take the lead's tree whole and keep your history, so that your push needs no force:

@@ -20,7 +20,6 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 7 | "My friend and I finished game one, and there is no game two." Between two devices both leave and join again. In the Lounge a match goes on | B176 | Read: only `lounge/host.rs` deals another game | The same |
 | 8 | "I made the letters larger, and the guide is as small as before." | B899 | Read: the page is laid out by its width. kai's to choose | The same |
 | 9 | "On my small phone the cards in Shootout are tiny", upright, on 360 dp and against an opponent | B789 | By its row, measured there | The same |
-| 11 | "Android wants to open every file with Neue." | B608 | Read: the manifest takes any host and any kind. To be tried on devices before it is narrowed | The same |
 | 12 | "It told me to look under Settings › Ai, and there is no such page." | B950 | Its list says that the app's own sentences are mended in Rust. Left: what Ai and some refusals say | The same, and more |
 | 13 | "I dragged a picture from the browser onto the card and nothing happened." Copy and paste it, or save it first | LATER 15 | By its line: the window's library hands on files alone | **It takes it** |
 | 15 | "I changed that on my tablet, and it is the old way again." When two devices change settings or notes before they have synced. Seldom | B1007, B901, B1006 | Read: a merge is sent with the time it was made at (`sync_engine.rs`); how often, by the rows | B901 the same. **The other two came with 1.3.7's mend**, which stopped worse: 1.3.6 takes the later device's settings whole |

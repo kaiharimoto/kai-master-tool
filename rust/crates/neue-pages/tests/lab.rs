@@ -469,7 +469,9 @@ fn scene(given: &Value) -> Played {
     }))
 }
 
-fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTreeMap<String, Value>) {
+/// A scene played, or nothing where a midnight fell into it: what a day has spent is counted by the day (B1450).
+fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> Option<(Vec<Value>, BTreeMap<String, Value>)> {
+    let begun = day(library::now());
     let played = scene(given);
     let mut w = opens(cards, &played);
     let mut held = 0;
@@ -499,6 +501,9 @@ fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTre
         let said = said.map_or(Value::Null, |s| played.0.text(&s));
         let last = played.0.text(&last);
         played.0.note(asked(step), &json!({ "said": said, "last": last }));
+        if day(library::now()) != begun {
+            return None;
+        }
         let log = played.0.log.lock().unwrap();
         for (n, (ours, its)) in log.iter().zip(kotlin).enumerate().skip(held) {
             assert_eq!(ours, its, "{}, line {}", given["name"], n + 1);
@@ -506,7 +511,8 @@ fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTre
         held = log.len();
     }
     let log = std::mem::take(&mut *played.0.log.lock().unwrap());
-    (log, left(&w.hands.app))
+    let left = left(&w.hands.app);
+    (day(library::now()) == begun).then_some((log, left))
 }
 
 #[test]
@@ -522,7 +528,7 @@ fn a_trial_is_run_as_kotlin_ran_it() {
         let kotlin = was["scenes"].as_array().expect("scenes").iter().find(|s| s["name"] == name);
         let kotlin = kotlin.unwrap_or_else(|| panic!("{name} was not played by Kotlin"));
         let its = kotlin["log"].as_array().expect("a log");
-        let (log, left) = play(&cards, scene, its);
+        let (log, left) = std::iter::repeat_with(|| play(&cards, scene, its)).flatten().next().expect("played");
         assert_eq!(log.len(), its.len(), "{name}");
         let files = kotlin["left"].as_object().expect("files");
         for (path, said) in &left {
