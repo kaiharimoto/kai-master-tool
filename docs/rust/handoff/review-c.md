@@ -434,3 +434,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     first device brought up to date has the old copies of such seats deleted once on one that still runs the app before.
 20. Yes to the evening and the walk as mended (`r712` `84904d566`), by reading, not run again. Two smaller gaps, Ai's
     hand at the Quarry and a deck dealt while the pages are looked into, are closed at `3abbe8773`: yes to that too, by reading.
+21. Yes to `hunt/platform` `3cce4867b` (tests for `neue-host`; one doc comment moved in what ships): 22 mistakes planted, at least one for each test,
+    and all fell; none failed under load, on Linux. One remark of what a crash report leaves out went by message.
