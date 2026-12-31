@@ -792,4 +792,15 @@ The musts are with its builder, what it shows of the app is with the lead.
 **kai has not said yes to B477**: whether the person goes on in a scheduled run's conversation is still kai's to answer. It is built and read to be
 shown, and joins on kai's word alone.
 
+**31 December, 02:40 UTC, where each piece stands with me** (the ten lines asked for by 2 January)
+
+- improve/a, 132 and B1446: yes. B1449: yes, but for names told as they are stored outside the tools' folders (`1c6f764b01`); one mend.
+- improve/a next: the kept answers, LATER 40 and 56, IMPROVEMENTS 115.
+- r64b, 129: yes, whole. r710a-sync, 133: yes, with its kept answers.
+- r68a, 130: yes. IMPROVEMENTS 108 `0ba24b1118`: one must. B477 `7b42804d28`: one must, and it joins on kai's own yes alone.
+- hunt/ai, B1448: yes. The scripted night `011565c62d`: not yet, five musts; 127's repeated chapter is with it.
+- release-prep/security, IMPROVEMENTS 122 up to `54b4d0abd6`: not yet, one must: a paused campaign's units go past the amount (run: $32 past $5).
+- Nothing of these is on the lead's line, `main` or in a release.
+- To go on: read each mend alone, by its hash, with the test that shows it.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
