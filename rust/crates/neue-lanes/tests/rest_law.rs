@@ -285,6 +285,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "for whoever holds the app's own word of who was here last to let it go, five times at most, a twenty-fifth of a second apart",
     ),
+    (
+        "neue-takes/src/listen.rs",
+        1,
+        "for the next of a video's sound, looking whether the study still wants it, until FFmpeg is held to have stopped",
+    ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
     ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
@@ -513,6 +518,8 @@ fn shipped() -> Vec<(String, String)> {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");
             let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+            // Tests that some systems alone can run.
+            let text = text.split("\n#[cfg(all(test, ").next().unwrap_or_default();
             let code = text.lines().filter(|line| !line.trim_start_matches(' ').starts_with("//"));
             (name, code.collect::<Vec<_>>().join("\n"))
         })

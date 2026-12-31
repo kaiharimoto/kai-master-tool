@@ -417,14 +417,9 @@ mod tests {
         let (dir, root) = folder();
         let ffmpeg = || Some(program(dir.path(), "exit 0"));
         let (none, _) = ears(&root, false, Says::default(), ffmpeg());
-        let place = "Assistant \u{203a} Voice & teaching \u{203a} Seminar speech model";
-        let said = |place| {
-            format!("To listen to a course's videos, download the voice model first (Settings \u{203a} {place}).")
-        };
-        assert_eq!(none.missing(MODEL), Some(said(place)), "where Settings has it");
-        places::as_the_studio(true);
-        assert_eq!(none.missing(MODEL), Some(said("Voice")), "and else as Kotlin says it");
-        places::as_the_studio(false);
+        let place = "Settings \u{203a} Assistant \u{203a} Voice & teaching \u{203a} Seminar speech model";
+        let said = format!("To listen to a course's videos, download the voice model first ({place}).");
+        assert_eq!(none.missing(MODEL), Some(said), "where Settings has it");
         assert!(none.hears(FILM, MODEL, 1.0, &Halt::default()).1.is_some());
         let (whole, _) = ears(&root, true, Says::default(), ffmpeg());
         assert_eq!(whole.missing(MODEL), None);
