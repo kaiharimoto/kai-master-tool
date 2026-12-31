@@ -260,6 +260,31 @@ fn only_the_rows_in_sight_are_made() {
     assert!(reading.down() > 30_000, "{}", reading.down());
 }
 
+/// A chapter copied with the ids of its blocks, as a book from elsewhere may have it: a turn of the wheel goes on, and never back to the first
+/// of the rows by one name.
+#[test]
+fn a_book_whose_blocks_share_their_ids_is_read_to_its_end() {
+    let mut book = guide();
+    for i in 0..6 {
+        let mut next = book.chapters[0].clone();
+        next.id = format!("more-{i}");
+        book.chapters.push(next);
+    }
+    let long = guide_book::write(&book).expect("a guide");
+    let mut reading = Reading::new(Form::Desk, (1_920, 1_080), 1.0, Some(&long));
+    let mut down = reading.down();
+    loop {
+        reading.wheel(5.0);
+        let now = reading.down();
+        assert!(now >= down, "from {down} back to {now}");
+        if now == down {
+            break;
+        }
+        down = now;
+    }
+    assert!(down > 30_000, "{down}");
+}
+
 #[test]
 fn nothing_asks_for_a_frame_while_nothing_moves() {
     let mut reading = Reading::desk();
