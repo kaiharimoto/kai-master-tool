@@ -1210,7 +1210,19 @@ fn a_skill_changed_on_both_keeps_both_texts() {
             assert_eq!(texts.iter().filter(|kept| *kept == text).count(), 1, "{text} on {}: {texts:?}", device.name);
         }
         assert!(kept.versions().iter().all(|(_, v)| v.how == skill_versions::FOUND));
+        // Which of them this device wrote is its own to know, and goes to no other.
+        let own = kept.versions().iter().filter(|(id, _)| kept.is_here(id)).count();
+        assert!((1..3).contains(&own), "{own} on {}", device.name);
     }
+    assert_ne!(pair.desk.read("ai/run/skill-versions.json"), pair.phone.read("ai/run/skill-versions.json"));
+    // A version is written once: another text under its name stays where it was written.
+    let one = pair.desk.root.files("ai/better/skills/pond-folding").expect("listed").remove(0);
+    let was = pair.desk.read(&one).expect("there");
+    NOW.with(|now| now.set(now.get() + 60_000));
+    pair.phone.write(&one, &was.replacen("\"text\":\"", "\"text\":\"Never said. ", 1));
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    assert_eq!(pair.desk.read(&one), Some(was));
 }
 
 /// The voice open in its editor while a sync brings another device's: what each changed stays, and two changes of the words above the

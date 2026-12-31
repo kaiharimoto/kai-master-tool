@@ -242,6 +242,14 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/better/skill_versions.rs Here::read",
+        lanes: &[],
+        samples: &[r#"{"wrote":{"better/skills/pond-folding/5-a1b2c3d4e5f6.json":"a1b2c3"}}"#],
+        keeps: &[],
+        // One that does not read says of none that it was written here, and is written anew.
+        again: |t| Some(ai::better::skill_versions::Here::read(Some(t)).write().map_err(|e| e.to_string())),
+    },
+    Reader {
         name: "ai/crew/crew_clearing.rs read",
         lanes: &[],
         samples: &[

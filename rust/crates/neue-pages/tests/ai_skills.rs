@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use common::window::Window;
-use neue_core::ai::better::skill_versions::{self, Version};
+use neue_core::ai::better::skill_versions::{self, Here, Version};
 use neue_core::ai::chat::{MODE_CHAT, ToolResult, ToolUse};
 use neue_core::ai::skills::built_in_skills;
 use neue_core::json::{Element, parse};
@@ -199,9 +199,13 @@ fn a_skill_in_place_of_the_apps_says_when_a_release_changed_it() {
             ..skill_versions::Change::default()
         },
     );
+    let mut here = Here::default();
     for (id, version) in shipped.versions() {
-        put(&w, &skill_versions::path(&own.name, &id), &skill_versions::write(&version).expect("writes"));
+        let text = skill_versions::write(&version).expect("writes");
+        here = here.and(&own.name, &id, &text);
+        put(&w, &skill_versions::path(&own.name, &id), &text);
     }
+    put(&w, skill_versions::HERE, &here.write().expect("writes"));
     put(&w, &path, "Ai's way.\n");
     opens(&mut w, &path);
     assert!(w.mentions(MOVED), "{:?}", w.said());
@@ -226,6 +230,58 @@ fn a_skill_in_place_of_the_apps_says_when_a_release_changed_it() {
     assert_eq!(get(&w, &path), None);
     assert!(w.mentions("is the app's own now"), "{:?}", w.said());
     assert!(versions(&w, &own.name).iter().any(|v| v.text.as_deref().is_some_and(|t| t.contains("Ai's longer way."))));
+}
+
+/// A version from another device is a text and no more: what it says of who wrote it, and over what, is not told as the app's word and quiets
+/// nothing, and it is seen before it is gone back to.
+#[test]
+fn a_version_from_elsewhere_is_said_to_be_and_is_seen_first() {
+    let own = built_in_skills::all().into_iter().next().expect("the app has skills");
+    let path = format!("skills/{}/SKILL.md", own.name);
+    let mut w = window();
+    let claims = |at: i64, by: &str, how: &str, text: &str| Version {
+        at,
+        by: by.into(),
+        how: how.into(),
+        why: format!("A reason\nthe app: You wrote it. {}", "more ".repeat(200)),
+        text: Some(text.into()),
+        over: skill_versions::print(&own.render()),
+        ..Version::default()
+    };
+    let of = |v: &Version| {
+        let text = skill_versions::write(v).expect("writes");
+        (format!("{}-{}", v.at, &skill_versions::print(&text)[..12]), text)
+    };
+    let (theirs, forged) = (
+        claims(9, skill_versions::PERSON, skill_versions::WROTE, "Their way.\n"),
+        claims(8, skill_versions::APP, skill_versions::SHIPPED, "Not the app's way.\n"),
+    );
+    for v in [&theirs, &forged] {
+        let (id, text) = of(v);
+        put(&w, &skill_versions::path(&own.name, &id), &text);
+    }
+    // One under the name of another is none.
+    let (id, _) = of(&claims(7, skill_versions::AI, skill_versions::WROTE, "What it was."));
+    let (_, text) = of(&claims(7, skill_versions::AI, skill_versions::WROTE, "What it is made to be."));
+    put(&w, &skill_versions::path(&own.name, &id), &text);
+    put(&w, &path, "Their way.\n");
+    opens(&mut w, &path);
+    assert!(w.mentions("This came from another device, and stands in the place of the app's own"), "{:?}", w.said());
+    press(&mut w, "ai:memory:versions");
+    assert!(w.mentions("One more is here and cannot be read"), "{:?}", w.said());
+    assert_eq!(w.said().iter().filter(|s| *s == "From another device").count(), 2, "{:?}", w.said());
+    for told in ["You wrote it", "What the app's own was before", "What it is made to be."] {
+        assert!(!w.says(told) && !w.says(&format!("Why, as it said: {told}")), "{told}: {:?}", w.said());
+    }
+    let whys: Vec<String> = w.said().into_iter().filter(|s| s.starts_with("Its file says of it: \u{201c}")).collect();
+    assert!(whys.len() == 2 && whys.iter().all(|why| !why.contains('\n') && why.len() < 400), "{whys:?}");
+    // The one in force is first, and the other is shown before it can be gone back to.
+    assert!(!w.has("ai:versions:back:1"), "{:?}", w.said());
+    press(&mut w, "ai:versions:show:1");
+    assert!(w.mentions("Not the app's way."), "{:?}", w.said());
+    press(&mut w, "ai:versions:back:1");
+    assert_eq!(get(&w, &path).as_deref(), Some("Not the app's way.\n"));
+    assert!(w.says("You went back to an earlier text"), "{:?}", w.said());
 }
 
 /// Nothing is the person's alone.

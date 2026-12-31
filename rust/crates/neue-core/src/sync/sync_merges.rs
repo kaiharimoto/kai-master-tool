@@ -10,6 +10,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use super::playbook_twins;
+use crate::ai::better::skill_versions;
 use crate::ai::brain::sleep::sleep::{self, Archived, BrainMarks};
 use crate::ai::crew::schedules::{self, Schedule};
 use crate::ai::distinct_by;
@@ -151,6 +152,10 @@ pub fn goals(mine: &str, theirs: &str) -> Result<Option<String>, Failure> {
 /// person or a script wrote under that ending ([`judged`]) is theirs.
 #[must_use]
 pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
+    // A version of a skill is written once: another text never takes the place of one, whoever sends it.
+    if let Some(of) = path.strip_prefix("ai/").filter(|of| of.starts_with(skill_versions::FOLDER)) {
+        return std::str::from_utf8(bytes).is_ok_and(|text| skill_versions::may_stand(of, text));
+    }
     let own = path.strip_suffix(".json").is_some() && judged(path);
     if rule == ConflictRule::KeepBoth || (rule == ConflictRule::Newer && !own) {
         return true;
