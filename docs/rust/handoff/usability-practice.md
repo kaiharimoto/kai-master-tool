@@ -1,21 +1,21 @@
 # usability/practice
 
-## As it stands (31 December, 07:55 UTC)
+## As it stands (31 December, evening)
 
-1. **Everything built here has a reader's yes.** Reviewer A's: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9, 381f167b4c, 73db8f366c, and every redesign before them. Reviewer C's: r64b's 9180a31531.
-2. **In the joined tree** (`rust-work/r710a-sync` at 1817fa9f54): all of it but 73db8f366c, which picks onto that tip cleanly. Take commits from here, not the branch: joining it whole clashes in `shell/bar.rs`, where that tip is the right one.
-3. **Waits for kai**, and is in the joined tree already: with Ai's panel closed, a word beside the face says that a report or questions wait (d5389b0fa9, there 106f6c8ef4). I recommend keeping it. If kai says no, undo that commit; nothing else needs it.
-4. **Waits for kai too:** the line in `docs/help/using-ai.md` that says how the show after the fifth answer ends. I recommend keeping it. The older design questions went to the lead for kai on 31 December, with the pictures in `docs/usability/for-kai/`: the app as an opponent, a table for two on a phone lying down, the ground under a phone's card page, the cover between turns, cards not legal marked in the pool, and the index's little sentences. The setup says *Light* and *Dark* (055025a56b, and its guide 097e10c7e4), decided by the lead for after the switch, with reviewer A's yes. It moves every `start*` picture of `settings_shots`.
-5. **The new parts of Ai, met as a stranger does:** [the morning after](../../usability/the-morning-after.md). The two guides, `using-ai.md` and `writing-a-guide.md`, were walked beside a pretend model. A key or a plan was not tried, and nobody else has followed them.
-6. **neue-pages whole**, on 7c330afc7b: 3,498 passed. What failed was kept pictures, kept answers (`shootout_asked`, `tools`), and six tests in `duel_combos`, `sets`, `mapper_runs` and `siding_questions`, which r710a-sync's later commits say they mend; I have not run them there.
-7. **Not run:** the APK, neue-android, the guest page in a browser, and the other crates' tests.
-8. **Pictures: none kept yet.** They are written once, in a commit alone, when r710a-sync says the tree stands still: `touch fixtures/SWITCHED`, every `*_shots` test and `frame` of neue-pages (18) with `NEUE_ANSWERS_WRITE=1`, again without, take `SWITCHED` out. Eleven were written and looked at on f0055e5a1d; the other seven (ai, effects, foil, present_takes, reader, readme, zen) were not.
-9. **Next:** those pictures, on that word; then r67c's one question for all that one swarm wrote of a deck after reading outside, met by the scripted night at a desk and a phone's size: is a person through it in five minutes, and do they know what they said yes to? And r78a's form (LATER 76, B1486, B1487), looked at as somebody at an event would, when they ask. `docs/release/kais-week.md` is read twice, last at cbe02ceeb7: every line changed there can be done as written, by the app on Linux; Windows and a real tablet or phone were not tried.
-10. **How to open that night in the app:** let `a_whole_night_of_lies` copy its folder before it is judged, put `fx_ref::cards()` in its store (`neue_store::cards::replace_all`) and `start.seen` in its settings, and start the app with that folder as its data.
+Everything here lies on the joined tree, `3903b9609f`, as commits of their own: take them one by one, never the branch.
 
-**The redesigns are at `51d58dfd9`, in this branch's history and no longer at its tip.** From the commit after it the branch is the lead's base
-(`ef8d825da`) with these documents, and R7.8f on top, since this session may push to this branch alone. To take the redesigns, join
-`51d58dfd9` itself: joining the tip does not bring them.
+1. **The words**, critic A's three parts: `dbcd380df2` (palette, menus, keys) and `0c8b85eeb4` (the rest). [Before and after, a line each](../../usability/words.md), with what was left alone and why. **kai sees it before it joins**; critic A reads.
+2. **Small mends**: `e45c59a03d` Ai's face with its eyes in the World's pictures, `67af8f3c45` no mouse on a phone's pictures, `5debfb3323` the finger's tip over the cards and not over the setup, `a65727376e` an empty title not scolded as it is opened. `8a83975eea` the report's count: reviewer B, with r67c's piece.
+3. **Three redesigns for the second tree**, laid anew: *Paste a deck* `73ef5ae441`, *An event, on one page* `8506c5527f` with `d35b5fe5d5`, *Another test hand* `b9af0d7db9`. [Pictures before and after, and what came of them](../../usability/second-tree.md). **kai sees them before they join.** Played by a new stranger at a desk: 63 presses where it was 175.
+4. **Of kai's yes**: 17 (a) and 21 were in the joined tree already; 16 the app as an opponent `63f4ec7c2e`, 18 the plain ground behind a card on a phone `87d75cb4f7`, 19 the cover between turns `25da657318` (on; its switch is `duel/cover.json`, this device's own, no new field in the settings), 20 the cross in the search `538786fb0a`, 24 the age where Ai is set up `14f5cf2977`. Reviewer A reads.
+5. **Two more that a stranger asked for**, built, approved, and in no tree: *A guide by hand* `fbc98bd378` and *Ai set up by who you are* `e8f6c266e1`.
+6. **Strangers on the joined tree**: [four of them](../../usability/strangers-on-the-joined-tree.md), one at a time, with every place they were stuck and where each stands.
+7. **Tests**: see the last lines of the newest commit's message. The kept answers and the pictures are written once, in a commit alone and last.
+8. **Not run**: the APK, neue-android's build (*Paste a deck* touches `asks.rs`), the guest page in a browser.
+9. **The help** (`docs/help/`): the pages for importing, a test hand, an event, siding and a duel say what the tree does with these in it, and `cargo run -p neue-pages --example help_pictures` draws 13 of their pictures (`d94bd30164`), press by press, and shows what moved. **Next**: the other pictures, then what the strangers left open.
+10. **How to open a scripted night in the app:** let `a_whole_night_of_lies` copy its folder before it is judged, put `fx_ref::cards()` in its store (`neue_store::cards::replace_all`) and `start.seen` in its settings, and start the app with that folder as its data.
+
+Other redesigns that wait (the setup in three steps, an empty deck that says what it needs) are at `51d58dfd9`, in this branch's history.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 

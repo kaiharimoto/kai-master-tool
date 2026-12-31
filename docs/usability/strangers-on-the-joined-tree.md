@@ -31,7 +31,7 @@ Nothing closed, froze or was lost. **Both would have left at the first goal**, t
 | 3 | *Test hand* is gone once a hand is dealt, and *New…* opens a duel for two | *Another test hand*, 56959d8e7 |
 
 All three are built, tried, and have critic A's yes ([where they stand](../rust/handoff/usability-practice.md)). None is in the joined tree, and none asks kai anything. **They are the first
-thing I would put into the next one.**
+thing I would put into the next one.** They are laid since, and a fourth stranger played the evening in 63 presses: [before and after](second-tree.md).
 
 ## What else they met
 
@@ -79,7 +79,7 @@ Its three wishes: the cost in words ("Free: runs on this computer"); *Add a para
 
 | | What else | Where it stands |
 | --- | --- | --- |
-| 16 | *Edit section* opens with "Title cannot be empty." before anything is typed | Looked at next |
+| 16 | *Edit section* opens with "Title cannot be empty." before anything is typed | Mended: it waits until something is typed |
 | 17 | The one who only reads meets the maker's side in the same bar and menu: *Suggest*, *Publish…*, *Update*, *Writing style…*, *Review Center…*, *Writing pass…*, *Teaching notes…*, *JSON* | Critic A asked whether it is so: **it is**. I would show *Edit*, *Share…* and what reads, and the rest once *Edit* is on |
 | 18 | The person's own sentences look like the helper's a week later. Only a note says "Your note" | Open. It matters to them: "Update with Ai…" does not say whether it would write over theirs |
 | 19 | "The more each answer costs", said of a model on one's own computer | With 6 |

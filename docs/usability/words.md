@@ -175,5 +175,5 @@ now; and Prep's *Brier* and *Calibration* are *Score* and "When it said so, how 
 - **Shootout's five words** for teaching Ai to judge (*exam*, *calibration set*, *apprentice*, *audit*, *trust*): the page wants its four steps drawn again, which is more than words.
 - **Present's and the reader's short orders** beside the rest of the app, which says what stands: the sentences are many, and each needs a look at what is safe when it fails.
 - **The reader's making side** in the same menu as reading. A stranger met it before choosing *Edit*, so critic A is right that it is so; moving it is a change of the page.
-- **Prep's two boxes** in one sentence: they come with *An event, on one page*, which draws that part again.
+- **Prep's two boxes** in one sentence: [An event, on one page](second-tree.md) says over them what each of the two is.
 - ***Through your door***, ***instrument*** beside *study*, and *board* beside *page* past the one row above: each is on a page that Ai's own words name too.
