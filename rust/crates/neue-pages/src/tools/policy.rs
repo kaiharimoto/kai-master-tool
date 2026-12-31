@@ -133,6 +133,16 @@ impl Judged {
     fn agent(&self) -> Option<&Agent> {
         self.caller.agent.as_ref().filter(|_| self.caller.study.is_none())
     }
+
+    /// Whose write is under way, where it is one that a crew's review holds.
+    pub(super) fn writes(&self) -> Option<Wrote<'_>> {
+        self.writer().filter(|_| !self.before.is_empty())
+    }
+
+    /// Whose write it is in a crew's review: an agent's, or its root's.
+    fn writer(&self) -> Option<Wrote<'_>> {
+        self.agent().map(Wrote::Agent).or_else(|| self.root.as_deref().map(Wrote::Root))
+    }
 }
 
 /// Across the table from the person, what is kept of a deck is read of its own seat's alone (`OF_A_DECK`): why `j` is refused, or
@@ -219,6 +229,11 @@ impl Host {
                         Ok(before) => before,
                         Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
                     };
+                    if let Some(by) = j.writes()
+                        && let Err(why) = self.crews.begins_write(by, &spec.name, &j.before)
+                    {
+                        return Next::Step(Step::Replied(super::Reply::Threw(why)));
+                    }
                     let deck = match &needs[..] {
                         [only] if name == "reader_guide" => only.strip_prefix("deck:"),
                         _ => None,
@@ -711,6 +726,9 @@ impl Host {
         let outside = j.runs && (answer.outside || world::reads_outside(app, name, &j.input));
         if name == "world_new" && !answer.is_error && j.caller.within.read_outside {
             world::made(app, &j.input);
+        }
+        if let Some(by) = j.writes().filter(|_| answer.is_error) {
+            self.crews.wrote_nothing(by);
         }
         if answer.is_error && !outside {
             return Ok(String::new());

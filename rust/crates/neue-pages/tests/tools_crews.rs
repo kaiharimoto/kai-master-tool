@@ -33,6 +33,8 @@ type Told = Arc<Mutex<Vec<String>>>;
 #[derive(Default, Clone)]
 struct Double {
     told: Told,
+    /// Each write as it began, and each that ended with nothing written.
+    under_way: Told,
     profile: Option<RunProfile>,
     spent: Option<String>,
     claims: Vec<Claim>,
@@ -41,7 +43,7 @@ struct Double {
     outside: Arc<Mutex<Vec<String>>>,
     /// The one task that read it; every one when none is named.
     whose: Option<&'static str>,
-    /// What cannot be kept: "snapshot", "read" or "wrote".
+    /// What cannot be kept: "snapshot", "begin", "read" or "wrote".
     fails: Option<&'static str>,
     /// What happens to the app while an agent waits for its answer.
     moves: Option<fn(&mut App)>,
@@ -57,6 +59,13 @@ impl Double {
 
     fn note(&self, words: String) {
         self.told.lock().unwrap().push(words);
+    }
+}
+
+fn whose(by: Wrote<'_>) -> String {
+    match by {
+        Wrote::Agent(agent) => agent.task.clone(),
+        Wrote::Root(conversation) => format!("the root of {conversation}"),
     }
 }
 
@@ -91,6 +100,17 @@ impl Crews for Double {
         self.note(format!("snapshot of {tool}: {}", needs.join(", ")));
         Ok(needs.iter().map(|n| (n.clone(), None)).collect())
     }
+    fn begins_write(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
+        self.kept("begin")?;
+        self.under_way.lock().unwrap().push(format!("{} begins {tool} over {}", whose(by), before[0].0));
+        Ok(())
+    }
+    fn cut_off(&mut self, by: Wrote<'_>) {
+        self.under_way.lock().unwrap().push(format!("{} was cut off", whose(by)));
+    }
+    fn wrote_nothing(&mut self, by: Wrote<'_>) {
+        self.under_way.lock().unwrap().push(format!("{} wrote nothing", whose(by)));
+    }
     fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
         if self.whose.is_some_and(|whose| whose != task) {
             return Vec::new();
@@ -110,10 +130,7 @@ impl Crews for Double {
         before: &Before,
         book: Option<&BookWrite>,
     ) -> Result<(), String> {
-        let by = match by {
-            Wrote::Agent(agent) => agent.task.clone(),
-            Wrote::Root(conversation) => format!("the root of {conversation}"),
-        };
+        let by = whose(by);
         let book = book.map(|b| format!(", the book of {}", b.deck)).unwrap_or_default();
         self.note(format!("{by} wrote with {tool} ({summary}): {} files{book}", before.len()));
         self.kept("wrote")
@@ -137,8 +154,12 @@ struct Says(Told);
 
 impl Group for Says {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        if i.get("query").and_then(Element::content) == Some("fail") {
+        let says = |word| ["query", "text"].iter().any(|key| i.get(key).and_then(Element::content) == Some(word));
+        if says("fail") {
             return Some(Answer::fail("It failed.").into());
+        }
+        if says("long") {
+            return Some(Reply::Waits(Box::new(|_| Poll::Pending)));
         }
         let nothing = i.get("query").and_then(Element::content) == Some("nothing");
         let who = (desk.caller.agent.is_some(), desk.caller.study.is_some(), desk.caller.operator.is_some());
@@ -392,6 +413,10 @@ fn what_could_not_be_written_down_is_said() {
         let said = calls(&mut u, "memory", add);
         assert_eq!((said.is_error, said.content.as_str()), (true, "memory failed: The snapshot was not kept."));
         assert!(u.ran().is_empty());
+        let mut u = failing("begin");
+        let said = calls(&mut u, "memory", add);
+        assert_eq!((said.is_error, said.content.as_str()), (true, "memory failed: The begin was not kept."));
+        assert!(u.ran().is_empty());
         let mut u = failing("read");
         let said = calls(&mut u, "playbook_search", "{}");
         let words = "playbook_search failed: what it read could not be written down. The read was not kept.";
@@ -401,6 +426,39 @@ fn what_could_not_be_written_down_is_said() {
         assert!(said.is_error && said.content.starts_with("memory was done, but could not be put"), "{}", said.content);
         assert_eq!(u.ran().len(), 1);
     }
+}
+
+/// A write is written down as it begins, whoever's it is, and one whose tool failed is let go of; what changes nothing that is reviewed never is.
+#[test]
+fn a_write_is_known_from_before_its_tool_runs() {
+    let under_way = Told::default();
+    let of = Double { under_way: under_way.clone(), claims: vec![claim("guide:deck-open")], ..profile(PROFILE) };
+    let mut u = under(of).free();
+    let add = |text: &str| format!(r#"{{"action":"add","scope":"guide","text":"{text}"}}"#);
+    u.panel("memory", &add("x"));
+    u.call("memory", &add("x"), worker());
+    u.panel("memory", &add("fail"));
+    u.panel("list_decks", "{}");
+    let began =
+        ["the root of conv", "t1", "the root of conv"].map(|by| format!("{by} begins memory over guide:deck-open"));
+    let mut all = began.to_vec();
+    all.push("the root of conv wrote nothing".into());
+    assert_eq!(std::mem::take(&mut *under_way.lock().unwrap()), all);
+    // Stopped in the middle, it is not left as it was.
+    let calls = u.host(|h| h.calls());
+    let made = ToolUse {
+        id: "long".into(),
+        name: "memory".into(),
+        input: object(&add("long")),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let waits = calls.ask(made, worker());
+    u.w.settled();
+    assert!(waits.now().is_none());
+    drop(waits);
+    u.w.settled();
+    assert_eq!(*under_way.lock().unwrap(), ["t1 begins memory over guide:deck-open", "t1 was cut off"]);
 }
 
 /// Claude's law: what it says no to, and what it was told was done.

@@ -109,6 +109,19 @@ pub trait Crews {
     ///
     /// One could not be read, in words: the tool is not run, since its write could not be undone.
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String>;
+    /// `by`'s `tool` is about to write over `before`: what stood is put down first, so that a write the app is ended in the middle of is in
+    /// the review when it opens again.
+    ///
+    /// # Errors
+    ///
+    /// It could not be, in words: the tool is not run.
+    fn begins_write(&mut self, _by: Wrote<'_>, _tool: &str, _before: &Before) -> Result<(), String> {
+        Ok(())
+    }
+    /// It was let go of before it ended: what it had written is put in the review now.
+    fn cut_off(&mut self, _by: Wrote<'_>) {}
+    /// It ended, and wrote nothing.
+    fn wrote_nothing(&mut self, _by: Wrote<'_>) {}
     /// `reviews.outsideOf`: what a task read from outside the app, and what it was handed by those that did.
     fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String>;
     /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it. Its record

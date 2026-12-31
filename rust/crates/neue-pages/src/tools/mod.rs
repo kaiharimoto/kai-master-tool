@@ -968,6 +968,10 @@ impl Host {
             if let Stage::Asks(id, _) = &run.stage {
                 self.asked.retain(|(ask, _)| ask != id);
             }
+            // Stopped in the middle, what it wrote by then is in the review all the same.
+            if let Some(by) = run.judged.writes() {
+                self.crews.cut_off(by);
+            }
             // Beside the panel what is said to be at work goes with its run.
             let of = run.judged.caller.of.as_ref();
             let here = of.is_none_or(|of| self.talk.session.as_ref().is_some_and(|s| s.id == *of));

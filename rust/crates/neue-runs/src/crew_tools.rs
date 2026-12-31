@@ -162,6 +162,21 @@ impl Crews for Policy {
         self.0.crews().reviews().snapshot(tool, needs)
     }
 
+    fn begins_write(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
+        self.0.crews().reviews().begins(writer(by), tool, before, now())
+    }
+
+    fn cut_off(&mut self, by: Wrote<'_>) {
+        if let Err(why) = self.0.crews().reviews().cut_off(writer(by)) {
+            crate::event(&format!("crews: a write that was stopped could not be put in its review: {why}"));
+        }
+        self.0.window().shows();
+    }
+
+    fn wrote_nothing(&mut self, by: Wrote<'_>) {
+        self.0.crews().reviews().ends(writer(by));
+    }
+
     fn outside_of(&self, _: &App, crew: &str, task: &str) -> Vec<String> {
         self.0.crews().reviews().outside().of(crew, task)
     }
