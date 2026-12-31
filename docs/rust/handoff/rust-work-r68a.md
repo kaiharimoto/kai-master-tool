@@ -748,6 +748,6 @@ The branch is laid anew on it. Four things that are each right alone and odd tog
 
 Sound: a question asked as the app closed is on show once after the restart; what the chat's Keep decides goes from an open tray; a yes in the tray cannot be undone twice; a
 deleted conversation's write is still asked about, and a No takes it out; a night and a schedule missed while the app was shut are taken up at one opening, each once.
-The last three are tests now (`proving_tests/one_evening_tests.rs`); the two of the tray were seen red with the tray's own rules taken out, the third when a schedule was
+The second, the fourth and the fifth are tests now (`proving_tests/one_evening_tests.rs`); the two of the tray were seen red with the tray's own rules taken out, the third when a schedule was
 begun before the launch was over, which the app never does. Run: those and all of `proving_tests` (24), clippy on neue-runs, `stale` and `rest_law`. Not run: the
 rest of neue-runs, parity, Windows, a Mac, a phone. Not played: a campaign's Keep and Undo by its journal, and the phone's answers. Nobody has read the tests.
