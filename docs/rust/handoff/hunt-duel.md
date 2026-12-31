@@ -366,8 +366,9 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    with Kotlin's 1.3.9, each as host and as guest: 54 duels and 54, 7,442 steps each, 0 at fault.
 2. **A bad line**: `neue-pages/tests/duel_bad_line.rs` plays whole duels at two devices over a line that loses, holds and breaks off; one is kept in CI,
    `NEUE_EVENING=<folder>` plays a folder of them. It found B1553 (the lost welcome), whose mend is 73942e70f6 and cc40ae211a.
-3. **B1571** (cbc590631f) and **B1572** (7a32d4370e): on the line for the week. **B1548** (0e992d27a2): built, for reviewer B.
+3. **B1571** (cbc590631f) and **B1572** (7a32d4370e): on the line for the week. **B1548** (0e992d27a2): reviewer B's yes; a word they asked for, that
+   a night ends the game it is at, came after it.
 4. **B1573** (85ee7a8373, 3b46e4c2ba): built. The log, the crashes' names and what the desk says of both are in the person's time; `log::Stamps` alone knows
    which versions wrote UTC. **At the first release with it, `LOCAL_SINCE` in `neue-host/src/log.rs` is that release's number.**
-5. **Readers**: reviewer C has read 73942e70f6. Not read yet: cc40ae211a, `duel_bad_line.rs`, `pair-duel.py`'s `--before`, B1548, B1573.
+5. **Readers**: reviewer C has said yes to 73942e70f6, cc40ae211a, `duel_bad_line.rs` and `pair-duel.py`'s `--before`. Not read yet: B1573 and that word.
 6. **In hand**: the thousand random duels over the bad line, held to the referee. Next: what it finds, and the planted mistakes it has to fall over.
