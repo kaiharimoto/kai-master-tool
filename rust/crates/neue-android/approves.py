@@ -40,7 +40,7 @@ class Owner(Device):
         """What the screen says to a reader: the words, and where."""
         for _ in range(3):
             said = self.shell("rm -f /sdcard/approves.xml; uiautomator dump /sdcard/approves.xml > /dev/null 2>&1; cat /sdcard/approves.xml 2> /dev/null")
-            found = []
+            found, self.dumped = [], said
             for node in re.findall(r"<node [^>]*>", said):
                 of = {name: html.unescape(words) for name, words in re.findall(r'([\w-]+)="([^"]*)"', node)}
                 at = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", of.get("bounds", ""))
@@ -52,6 +52,11 @@ class Owner(Device):
                 return found
             self.wait(1)
         return []
+
+    def asks_pin(self):
+        """Whether a field for a secret has the screen, whatever Android calls it there."""
+        self.seen()
+        return 'password="true"' in self.dumped
 
     def sees(self, pattern, seconds=5):
         end = time.time() + seconds
@@ -125,18 +130,27 @@ class Approves(day.Day):
         """The emulator's finger 1, let in by Android's own pages, whose words and number are another on each version."""
         phone = self.phone
         phone.shell("am start -a android.settings.FINGERPRINT_ENROLL")
-        for _ in range(60):
-            if phone.fingers():
-                break
-            phone.wait(1)
-            words = [words for words, _ in phone.seen()]
-            press = next((w for w in words if re.fullmatch(r"(I )?agree|More|Next|Start|Continue|OK|Set up", w, re.I)), None)
-            if any(re.search(r"\b(enter|confirm) your PIN\b", w, re.I) for w in words):
-                phone.pin()
-            elif press:
-                phone.push(re.escape(press), 2, 1)
-            else:
-                phone.finger(1)
+        phone.wait(3)
+        shown, pages = None, 0
+        # Each page's words are kept, and its picture: where this fails is what is wanted of it.
+        with open(os.path.join(self.out, "enrol.txt"), "w", encoding="utf-8") as to:
+            for _ in range(60):
+                if phone.fingers():
+                    break
+                secret = phone.asks_pin()
+                words = [words for words, _ in phone.seen()]
+                if words != shown and pages < 20:
+                    shown, pages = words, pages + 1
+                    to.write(f"{pages}: {' | '.join(words)}\n")
+                    phone.picture(f"0-enrol-{pages}")
+                press = next((w for w in words if re.fullmatch(r"(I )?agree|More|Next|Start|Continue|OK|Set up", w, re.I)), None)
+                if secret:
+                    phone.pin()
+                elif press:
+                    phone.push(re.escape(press), 2, 1)
+                else:
+                    phone.finger(1)
+                    phone.wait(1)
         phone.picture("0-the-finger")
         phone.shell("input keyevent KEYCODE_HOME")
         return phone.fingers()
@@ -258,7 +272,9 @@ class Approves(day.Day):
             if "successfully" not in phone.shell(f"locksettings verify --old {PIN}"):
                 raise Gone(f"the emulator took no PIN: {said.strip()[:200]}")
             has_finger = self.enrols()
-            self.note("- the emulator has a PIN" + (" and a finger" if has_finger else ", and would take no finger: what needs one is not judged"))
+            # Red without it: a yes by the PIN alone is half of what was asked.
+            self.held(has_finger, "the emulator has a PIN and a finger" if has_finger else
+                      "the emulator took no finger (enrol.txt says how far it came), so of the finger nothing is judged: what follows is by the PIN")
             phone.begins()
             phone.shell(f"pm grant {phone.pkg} {NOTICES}")
             self.pairs()
