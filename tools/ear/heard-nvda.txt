@@ -1,0 +1,314 @@
+What NVDA 2026.1 says of the walk in tools/ear/walk.py on Windows 11, 31 December, on the joined tree at 2d7d7731d6 or a little before it; everything made up.
+
+# A made-up home
+
+(as it opens) Neue (Rust preview) | (the runner's console) | Default | terminal | (the runner's console) | Builder | window
+
+## A deck changed
+Tab            Builder: Open the index | button | The index
+Tab            Deck name | edit | Rename | deck
+Tab            Legal in TCG | button | Legality
+slash          Search 14,000 cards | edit | blank
+=made-up r     Card pool | list | Made-up Abacus, 1 in the deck | 1 of 150 | Made-up Rafter, 2 in the deck
+Down           Made-up Rudder, 1 in the deck | 2 of 150
+Return         That section is full.
+Escape         Legal in TCG | button | Legality
+Right          (nothing)
+Right          (nothing)
+Delete         Removed Made-up Heron. | Undo | 1 issue
+ctrl+z         Added Made-up Heron. 70 cards | Legal in TCG
+ctrl+s         Saved "deck".
+
+## A menu
+to:format      format, TCG | button | Choose the format
+Return         Menu | menu
+Down           TCG | checked
+Down           OCG
+Up             TCG | checked
+Escape         format, TCG | button | Choose the format
+
+## The pages
+ctrl+2         Decks | window
+Tab            Decks: Open the index | button | The index
+Tab            New deck | button
+Tab            Import | button
+Tab            Card art, 0% | button | Settings →
+Tab            Ai, idle | button | Open
+Tab            Full screen | button | Full screen · F11
+ctrl+4         Format | window
+Tab            Format: Open the index | button | The index
+Tab            New web | button
+Tab            Open a .ydkw | button
+Tab            Card art, 0% | button | Settings →
+Tab            Ai, idle | button | Open
+Tab            Full screen | button | Full screen · F11
+
+## Siding
+ctrl+3         Siding | window
+to:New opponent New opponent | button
+Return         New opponent | dialog | New opponent
+A name, and three cards to know the deck by: the name suggests them. Link its decklist later, if you get one.
+Its cards, 0 of 3 | Name | edit | blank
+=Marsh         (nothing)
+Tab            Or search the pool | edit | blank
+Tab            Cancel | button
+Tab            Add the opponent | button
+Return         New opponent | button
+Tab            Name and cards | button
+Tab            Link a decklist | button
+Tab            Remove | button
+to:Made-up     Made-up Lantern | button | Side out
+Return         Made-up Lantern Out
+Tab            Made-up Heron | button | Side out
+Return         Made-up Heron Out
+ctrl+z         (nothing)
+
+## A game logged
+ctrl+5         Prep | window
+to:New event   New event | button
+Return         (nothing)
+Tab            Card art, 0% | button | Settings →
+to:Practice    Practice | radio button | not checked
+Return         checked
+Tab            Drills | radio button | not checked
+Tab            Decklist | radio button | not checked
+Tab            The day | radio button | not checked
+Tab            Marsh | toggle button | not pressed | Against
+Tab            Or another deck, by name | edit | blank
+Tab            Going first | radio button | checked
+to:Marsh       Marsh | toggle button | not pressed | Against
+Return         pressed
+to:Going second Going second | radio button | not checked
+Return         checked
+to:Won         Won | button
+Return         Undo | Logged: won against Marsh, going second
+Tab            Lost | button
+
+## A turn played
+ctrl+7         Duel | window
+to:Test hand   Test hand | button
+Return         Turn 1 | Duel | window
+d              Player 1 draws Made-up Easel
+n              Standby Phase
+ctrl+z         Taken back: Standby Phase
+Down           Made-up Quill, in hand, 1 of 6 | not selected
+Right          Made-up Heron, in hand, 2 of 6 | not selected
+Return         Summon | button
+Down           Special Summon | button
+Return         Player 1 Special Summons Made-up Heron from the hand to M3 | Made-up Heron, Monster Zone 3, 300 ATK, 700 DEF
+slash          Type a move, or ask | edit | blank
+=life          (nothing)
+Return         Player 1: 8000 LP.
+Escape         Made-up Heron, Monster Zone 3, 300 ATK, 700 DEF
+Escape         not selected
+shift+n        Turn 2 · Player 1. Player 1 draws Made-up Bellows
+
+## Ai asked
+ctrl+1         Builder
+ctrl+i         Ask Ai | edit | blank
+=What do I cut? space | space | space | question
+Return         Ai is working. | Ask Ai | Ai: Play two more copies of Made-up Rafter. It is what the deck opens with. Cut one Made-up Abacus. Keep the Side Deck as it is.
+.4             (nothing)
+Tab            Picture | button | Attach a picture
+Tab            Speak | button | Speak to Ai · Ctrl Shift Space
+Tab            Talk | button | Talk mode: a conversation out loud — speak, hear the answer, speak again
+ctrl+i         Builder | window | Ai closed. | Ask Ai | edit | blank
+
+## A card read
+Right          Main deck, 40 cards | list | Made-up Lantern | 1 of 40
+Return         Card pool | list | Made-up Rudder, 1 in the deck | 2 of 150
+.1             (nothing)
+Tab            Filters | toggle button | not pressed | Every filter, under the search
+Tab            Advanced | button | Advanced search
+Tab            Hide | button | Hide the pool
+Escape         Main deck, 40 cards | list | Made-up Lantern | 1 of 40
+space          Made-up Lantern | dialog | Made-up Lantern
+Effect Monster
+Unlimited · TCG
+Level
+1
+ATK
+0
+DEF
+0
+A made-up card for the builder's scene, number 1. It does nothing.
+Artwork
+1
+Copies in the deck
+3 of 3
+Main deck
+3
+Side deck
+0
+Opening hand in 40 cards · 34% going first · 39% going second
+Group
+Effect as code
+Effect · no effect written
+Escape         Main deck, 40 cards | list | Made-up Lantern | 1 of 40
+
+## The settings
+ctrl+comma     Settings
+Tab            Settings: Open the index | button | The index
+Tab            Card art, 0% | button | Settings →
+Tab            Ai, idle | button | Close
+Tab            Full screen | button | Full screen · F11
+Tab            Find a setting | edit | blank
+Tab            Topics | button
+Down           (nothing)
+Tab            Look | grouping | Light | radio button | checked
+Escape         (nothing)
+
+## The palette and the help
+ctrl+k         Commands | dialog | Esc | list | Builder, Go | Run | 1 of 99
+=side          Decks, Go | Siding, Go | Hide the side deck, Deck
+Down           (nothing)
+Down           (nothing)
+Escape         Look | grouping | Light | radio button | checked
+F1             (nothing)
+Tab            Keyboard and mouse | dialog | Keyboard and mouse
+Every shortcut in Neue Master Tool, and what the mouse does to a card. The palette, Ctrl K, reaches every shortcut by name.
+Anywhere
+Close whatever is on top
+Esc
+Command palette
+Ctrl K
+Suggest on the player's guide (Editor Suggestions)
+Ctrl Shift E
+Pages and files
+Builder
+Ctrl 1
+Decks
+Ctrl 2
+Siding
+Ctrl 3
+Format: webs of decks
+Ctrl 4
+Prep: an event and its practice
+Ctrl 5
+Present: deck profiles as slides
+Ctrl 6
+Duel: the duel simulator
+Ctrl 7
+Ai World: Ai's own computer, watched
+Ctrl 8
+Shootout: hands judged, cards rated
+Ctrl 9
+Gameplay Mapper: the end boards a deck can make
+Ctrl Shift M
+Settings
+Ctrl ,
+Keyboard shortcuts
+Alt S
+Watching a replay
+A step back
+←
+A step on
+→
+A phase back
+Shift ←
+A phase on
+Shift →
+A turn back
+Ctrl ←
+A turn on
+Ctrl →
+The start
+Home
+The end
+End
+Play or pause
+Space
+Take out the step just played
+Del
+What if: play on from here
+Enter
+Solve from here: the best turn for the seat whose turn it is at this step
+Alt S
+A step back
+Ctrl Z
+A step on
+Ctrl Shift Z
+Choosing for a Shortcut
+Confirm: the cards picked, the zone focused, the row chosen, or Yes
+Escape         Look | grouping | Light | radio button | checked
+
+## The guide
+ctrl+1         Builder | window
+to:Guide       Guide | button | Open the player’s guide for deck
+Return         Player's guide | dialog | Player's guide
+deck
+Player's guide
+No guide yet
+On this device. Connect both devices in Settings › Data & offline › Device sync.
+Ai writes a book about this deck for you to read: what to remember, every line with the board after each play, where it breaks, each matchup and hands to solve — a chapter at a time, from what it knows of the deck.
+.2             (nothing)
+Tab            Close | button
+Tab            More | button
+Tab            Write the player's guide | button
+Tab            Close | button
+Tab            More | button
+Tab            Write the player's guide | button
+Escape         Guide | button | Open the player’s guide for deck
+
+# The first start of somebody new
+
+(as it opens) (the runner's console) | Default | terminal | (the runner's console) | pane | Default | terminal | (the runner's console) | blank | Neue (Rust preview) | Setup | window
+
+## The first start
+.2             (nothing)
+Tab            Builder | window | Setup | dialog | Welcome to Neue Master Tool
+Setting up
+01
+Light or dark
+02
+What you play
+03
+Your decks
+04
+Every device
+05
+Ai
+06
+Offline art
+07
+Keys and voice
+08
+Ai World
+09
+Camera
+10
+The Lounge
+11
+Seminars
+1 of 11
+Welcome.
+A few choices before you start. Each one can be changed later in Settings.
+Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of updates from GitHub. These requests don't include your name or your deck lists, but YGOPRODeck can tell which cards you looked at.
+Light or dark
+Neue is drawn in two colours, black on white. Dark turns it over for a dark room.
+Theme
+Foil
+The foil is the light on a card's face; it follows the pointer, or the tilt of a phone. | Later | button
+Tab            Privacy | button
+to:Next        Next | button
+Return         What do you play? The deck is checked against it as you build: which cards are out, and how many of each you may play. Play. The TCG's Forbidden & Limited List, and the cards released in the TCG. Any day's list since 2002 is in Legality: “Legal in …” beside the deck's name, or I. It opens when you finish here.
+Tab            Later | button
+to:Next        Next | button
+Return         Bring your decks. Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck. Coming from another device? Set up sync next, and your decks arrive by themselves.
+Tab            Later | button
+to:Next        Next | button
+Return         Your decks on every device. Sync. Decks, webs, Prep, settings, Ai's notes and your own pictures on every device, through a place you already have.
+Tab            Later | button
+to:Later       Later | button
+Return         Builder | window
+.2             (nothing)
+Tab            Builder: Open the index | button | The index
+Tab            Deck name | edit | Rename | Untitled Deck
+Tab            1 issue | button | Legality
+
+## An empty builder
+Right          (nothing)
+slash          Search cards | edit | blank
+=dragon        No matches.
+Return         (nothing)
+Escape         1 issue | button | Legality
