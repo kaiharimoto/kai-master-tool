@@ -29,6 +29,8 @@ const SHOT_EVERY: i64 = 4_000;
 const STALL: i64 = 60_000;
 /// The most a recording may weigh, in bytes: two hours of the best sound a browser records are half of it. A page may hand over anything.
 const SOUND: usize = 256 * 1024 * 1024;
+/// What is said of a video whose sound the browser may not record.
+const KEPT_BACK: &str = "The video's player keeps its sound to itself, so it could not be listened to.";
 /// How long a line of the transcript is, about (`Transcript.of`'s own).
 const LINE: usize = 240;
 /// How different two scenes are (`KeyFrames.pick`'s own).
@@ -86,6 +88,23 @@ fn site(url: &str) -> String {
     let secure = url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"));
     let host = if secure { browse_guard::host(url) } else { String::new() };
     host.strip_prefix("www.").unwrap_or(&host).to_string()
+}
+
+/// What could not be had of a video, each in a sentence of its own: how far it was played, why it was not heard, and that nobody spoke.
+fn missing(video: &Video, played: &Played, unheard: Option<&str>, silent: bool) -> Vec<String> {
+    let mut notes = Vec::new();
+    let reached = clock(ms(played.reached));
+    if video.duration > 0.0 {
+        if !played.ended && played.reached < video.duration * 0.95 {
+            notes.push(format!("(Only the first {reached} of {} could be played.)", clock(ms(video.duration))));
+        }
+    }
+    if let Some(why) = unheard {
+        notes.push(format!("({why})"));
+    } else if silent {
+        notes.push("(No speech was heard in the video: its pictures are what it shows.)".into());
+    }
+    notes
 }
 
 /// `read`, with where the browser is asked before and after it.
@@ -211,7 +230,12 @@ impl Engine {
         let shots = format!("{}/.shots", course::frames_path(&course.id, n));
         self.emptied(&shots);
         let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false, left: false };
-        if started == "ok" {
+        // `silent`: it has no sound at all; `unheard`: its site keeps its sound to itself. Either has its pictures.
+        let kept_back = started.starts_with("unheard: ");
+        if kept_back {
+            self.event(&format!("chapter {n}'s sound was not recorded: {started}"));
+        }
+        if kept_back || matches!(started.as_str(), "ok" | "silent") {
             self.play((&video, &stands), &shots, listen, &mut played)?;
             if !played.left && (!listen || partial) {
                 let again = self.captions();
@@ -223,7 +247,7 @@ impl Engine {
                 }
             }
         }
-        let mut unheard = None;
+        let mut unheard = (kept_back && listen).then(|| KEPT_BACK.to_string());
         if listen && !played.sound.is_empty() {
             let (heard, why) = self.written_out(chapter, &spot, &played)?;
             // Sound that does not read is no reason to play it again: it is said, and the study goes on. A voice model gone is the person's.
@@ -246,24 +270,15 @@ impl Engine {
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {
             return Ok(Watched::Failed(unheard.unwrap_or_else(|| match started.as_str() {
-                "ok" => "Nothing could be heard or seen in the video.".into(),
+                "ok" | "silent" => "Nothing could be heard or seen in the video.".into(),
                 _ => format!("The video would not play: {started}"),
             })));
         }
-        let short = video.duration > 0.0 && !played.ended && played.reached < video.duration * 0.95;
         let mut out = said.render(&chapter.title);
         self.reads(&format!("Chapter {n}'s video, heard: {}", chapter.title), &out, &spot);
         // What could not be had is said, never passed off as the whole.
-        let mut notes = Vec::new();
-        if short {
-            let (reached, whole) = (clock(ms(played.reached)), clock(ms(video.duration)));
-            notes.push(format!("(Only the first {reached} of {whole} could be played.)"));
-        }
-        if let Some(why) = &unheard {
-            notes.push(format!("({why})"));
-        } else if listen && said.words() == 0 {
-            notes.push("(No speech was heard in the video: its pictures are what it shows.)".into());
-        }
+        let silent = listen && said.words() == 0;
+        let notes = missing(&video, &played, unheard.as_deref(), silent);
         if !notes.is_empty() {
             out += &format!("\n{}\n", notes.join("\n"));
         }

@@ -94,6 +94,12 @@ const r = new MediaRecorder(s, {mimeType: 'video/webm'}), all = []; r.ondataavai
 r.onstop = () => { clearInterval(draws); const v = document.createElement('video'); v.width = 320; v.height = 200;
 v.src = URL.createObjectURL(new Blob(all, {type: 'video/webm'})); document.body.append(v); document.body.append('Ready.') };
 r.start(); setTimeout(() => r.stop(), 7000) })()</script></body></html>";
+/// Six seconds of a drawn picture and no sound, and pages that show it: as their own, and as another site's.
+const SILENT: &[u8] = include_bytes!("silent.webm");
+const SHOWN: [(&str, &str); 2] = [
+    ("/silent", "<video src=/silent.webm width=320 height=200></video>"),
+    ("/apart", "<video src=OTHER/silent.webm width=320 height=200></video>"),
+];
 const PICTURE: &str =
     r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200"/></svg>"#;
 
@@ -170,15 +176,16 @@ fn serve(mut guest: TcpStream, pages: &HashMap<&str, (&str, &str)>) {
     }
     // The same place under its other name is another site.
     let port = guest.local_addr().expect("its place").port();
-    let login = LOGINS.iter().find(|(at, ..)| *at == path);
-    let login = login.map(|(_, page, _)| page.replace("OTHER", &format!("http://localhost:{port}")));
+    let shown = LOGINS.map(|(at, page, _)| (at, page)).into_iter().chain(SHOWN).find(|(at, _)| *at == path);
+    let shown = shown.map(|(_, page)| page.replace("OTHER", &format!("http://localhost:{port}")));
     let (kind, page) = pages.get(path.as_str()).copied().unwrap_or(("text/html", "<html><body>Nothing</body></html>"));
-    let page = login.as_deref().unwrap_or(page);
+    let page = shown.as_deref().unwrap_or(page).as_bytes();
+    let (kind, page) = if path == "/silent.webm" { ("video/webm", SILENT) } else { (kind, page) };
     let head = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: {kind}; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         page.len()
     );
-    let _ = guest.write_all(head.as_bytes()).and_then(|()| guest.write_all(page.as_bytes()));
+    let _ = guest.write_all(head.as_bytes()).and_then(|()| guest.write_all(page));
 }
 
 fn chrome() -> Option<PathBuf> {
@@ -437,6 +444,27 @@ fn a_videos_sound_is_recorded_as_it_plays() {
     b.stop_listening().expect("stopped");
     let frame = b.video_frame(1.0).expect("asked").expect("a picture of it");
     assert!(frame.starts_with(b"\xff\xd8\xff"));
+}
+
+/// A film with no sound is played for its pictures, and so is one whose sound the browser may not have.
+#[test]
+fn a_film_whose_sound_cannot_be_had_is_played_all_the_same() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    for (path, says) in [("/silent", "silent"), ("/apart", "unheard: SecurityError")] {
+        b.open(&format!("{}{path}", pages.base), None).expect("a page");
+        let said = b.listen(1.5).expect("asked");
+        assert!(said.starts_with(says), "{path}: {said}");
+        let until = Instant::now() + Duration::from_secs(30);
+        while b.video().expect("asked").expect("a film").time < 1.0 {
+            assert!(Instant::now() < until, "{path} does not play");
+            thread::sleep(Duration::from_millis(200));
+        }
+        assert!(b.video_frame(1.0).expect("asked").is_some(), "{path}");
+        b.stop_listening().expect("stopped");
+        assert_eq!(b.take_sound(), Ok(Vec::new()));
+    }
 }
 
 #[test]
