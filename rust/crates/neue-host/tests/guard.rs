@@ -392,6 +392,15 @@ fn a_deck_auto_save_still_owes_is_saved_before_the_app_starts_again() {
     assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0]);
 }
 
+/// Auto save has its moment still while somebody is there: the deck is no reason, and the log does not name it as one.
+#[test]
+fn a_deck_auto_save_is_about_to_write_is_no_reason_while_somebody_is_there() {
+    let mut desk = desk();
+    owed(&mut desk, true);
+    assert!(!desk.minute(9_000));
+    assert!(desk.log().contains("not restarted: in use"), "{}", desk.log());
+}
+
 #[test]
 fn a_table_that_was_left_holds_nothing_up() {
     let mut desk = desk();

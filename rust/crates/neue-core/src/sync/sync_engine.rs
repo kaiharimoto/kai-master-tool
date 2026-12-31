@@ -415,7 +415,6 @@ fn runs(others: &[&Manifest]) -> Vec<Runs> {
     others.iter().filter(newest).map(named).collect()
 }
 
-/// Each other device's name by its id, the last of two that say they are one.
 /// The names of the devices but `me` whose newest list says nothing of lines. An older copy of one may lie beside it, left there by a
 /// folder's own program.
 fn without_lines(manifests: &[Manifest], me: &str) -> Vec<String> {
@@ -430,6 +429,7 @@ fn without_lines(manifests: &[Manifest], me: &str) -> Vec<String> {
     newest.iter().filter(|m| m.lines != Some(true)).map(|m| m.called().to_string()).collect()
 }
 
+/// Each other device's name by its id, the last of two that say they are one.
 fn peer_names(others: &[&Manifest]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for m in others {
