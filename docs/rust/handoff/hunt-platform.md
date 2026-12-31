@@ -47,14 +47,15 @@
   | `DeskFollow` | the service stays, or is not there while Ai works; no notification | walk, `walk-life.sh`, `versions.py` |
   | `Hearing`, listening | a refused microphone is not told | `walk-life.sh`; what is heard: **nobody** |
   | `Hearing`, reading | the second answer waits for a voice that never started | **nobody: found so, B1637**; held now, and asked in `talks.py` from now on |
-  | `PhoneKeys` | a yes at the prompt signs nothing, or a no signs | **nobody**: only its numbers are held. A person with a phone paired is the only one who has seen it |
+  | `PhoneKeys` | a yes at the prompt signs nothing, or a no signs | **nobody** until now: only its numbers are held. `approves.py` asks it from now on, with a made-up desk (`examples/desk.rs`) |
   | `Keys` | a key kept by the old app is not read, or is said to be lost | `switch-android-keeps.sh` for the first; the second **nobody** |
   | `Places` | a shorter file keeps the end of a longer one; a folder read half | held, and `day_six.py`; the second **nobody** |
-  | `DataFolderProvider` | a file's size, time or name in another's place | **nobody**: what may be read is held (`lent.rs`), what the system's Files shows is not |
+  | `DataFolderProvider` | a file's size, time or name in another's place | **nobody** until now: what may be read is held (`lent.rs`). `versions.py` asks for the rest from now on, as the system's Files does |
   | `GuideActivity` | the page may reach the network; its file stays behind | held; the second **nobody** |
 
-  Worth a walk of their own, in this order: the approval's prompt (an emulator takes a lock and a fingerprint from `adb`: `locksettings set-pin`, `emu finger touch`),
-  the data folder (`content query --uri content://<id>.data/…`), and a split deck before the emulator's camera.
+  Written for these and **not run on an emulator yet**: `approves.py`, the last step of `talks.py`, and the data folder's step in `versions.py`. Each was tried on a made-up
+  screen here, with a mistake planted. `approves.py` has no job yet: the desk is built by `cargo build --locked -p neue-android --example desk`, and its finger is enrolled
+  through Android's own pages, which is where it will need a second look. Still nobody's: a split deck before the camera, what the camera's picture shows, half a folder.
 - **29 December**: the wait of B1413 was tried by a plant on Linux, never committed: a path a file was put at in the last 20 ms refused up to twice.
   Without the wait 447 tests fell in the part that was run (`neue-ai`, `neue-app`, `neue-host`, `neue-operator`, half of `neue-pages`); with it none in
   those crates, `neue-store` and `neue-pages`' own. The rest of `neue-pages`' tests were not run with it. Then every place that reads was refused once a file,
