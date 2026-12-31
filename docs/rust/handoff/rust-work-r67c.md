@@ -13,7 +13,11 @@
     steps aside only for B1452's reasons; `guides/` refused by mistake is caught now and was not before. Reviewer A's yes, on one reason narrowed as asked. Beside it, in
     `neue_core::backup::paths`' tests, every file Ai's folder has by the function that names it, and a source that names one with no row there falls. Reviewer A's yes to that half too, at 4c43f6bfaf.
 11. **Ai's room to ask beside a night's writes** (hunt/ai): 0bc77630ed with 21fad9e7e2, never one alone. Reviewer B's yes to both.
-12. Next: mend what falls on the joined tree; nothing longer than an hour.
+12. **On the joined tree (3903b9609f), from docs/harness/NEXT.md**: the tray with a hundred questions over four decks (`tests/tray_hundred.rs`). By the keys a question took twelve presses, for the mark was
+    lost after each answer: four at most now (a dialog says where they go on, `Dialog::leads`: *Next*, then *Later*, which decides nothing). No key scrolled a dialog, so that a long question could
+    not be read to its end: the arrows, Page Up and Down, Home and End do, in every dialog. Answers older than the newest sixty are within reach. The phone says how many wait at the desk.
+    **For kai before it joins**: where the keys go on, and the row "60 older, of 340". Waits for reviewer B.
+13. Next: the tray on a phone's own screen, then LATER 43 and 63.
 
 # R6.7c, every tool Ai has, answered
 
