@@ -73,6 +73,8 @@ const SEES: &str = "guest:sight:";
 const CONCEDE: &str = "guest:concede";
 const LOG: &str = "guest:log";
 
+/// What the host says to the older of two tabs.
+const ELSEWHERE: &str = "You joined again elsewhere";
 /// What the door says where the host has set none.
 const NO_PASSCODE: &str = "The Lounge has no passcode set";
 
@@ -145,6 +147,8 @@ pub enum Answer {
     NotLetIn,
     /// A file was chosen: its name and its text.
     File(String, String),
+    /// Another tab of this browser came in, as the same friend.
+    Elsewhere,
     /// The time asked for went by.
     Time,
 }
@@ -513,6 +517,13 @@ impl Guest {
                 let name = name.rsplit_once('.').map_or(name.as_str(), |(name, _)| name).to_string();
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
             }
+            // Tabs of one browser are one friend, and the host keeps the last that came. One that still tried when the line was back
+            // took the Lounge from the one that is looked at.
+            Answer::Elsewhere => {
+                if !self.open && (self.tries.is_some() || self.knocks.is_some()) {
+                    self.turned_away(app, ELSEWHERE.into());
+                }
+            }
             Answer::Time => {
                 let knocks = self.knocks.is_some() && matches!(self.stage, Stage::Away(_));
                 if knocks && app.builder.cards.size() == 0 {
@@ -583,11 +594,7 @@ impl Guest {
             LoungeWire::Rejected(w) => {
                 // The one mark there is of it, in both apps' words.
                 self.outdated = w.reason.contains("another version of the Lounge");
-                self.stage = Stage::Away(w.reason.clone());
-                (self.tries, self.knocks) = (None, None);
-                self.asks.push(Asks::Shut);
-                self.open = false;
-                app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
+                self.turned_away(app, w.reason.clone());
             }
             // A name refused, taken or none: asked for again.
             LoungeWire::Refused(w) if self.stage != Stage::In || self.tries.is_some() => {
@@ -617,6 +624,15 @@ impl Guest {
             _ => {}
         }
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.hear(app, duels, wire)));
+    }
+
+    /// It says why it is no longer in, with the way back beside it, and tries no more by itself.
+    fn turned_away(&mut self, app: &mut App, why: String) {
+        (self.tries, self.knocks) = (None, None);
+        self.stage = Stage::Away(why);
+        self.asks.push(Asks::Shut);
+        (self.open, self.opening) = (false, Opening::No);
+        app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
     }
 
     /// It says why it stopped, with the way back beside it, and knocks on by itself for as long as it may.

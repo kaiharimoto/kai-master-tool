@@ -100,11 +100,14 @@
     mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
     mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
+  // The other tabs of this browser, which are the same friend: told when this one is in. (Safari has it since 15.4.)
+  const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lounge') : null;
+  if (tabs) tabs.onmessage = () => tell({ is: 'elsewhere' });
   const does = {
     me: () => within(20000, signal => fetch('/api/me', { signal }).then(r => [r.status, r.headers.get('X-Lounge-Known') === '1'])).catch(() => [0, false])
       .then(([status, known]) => tell({ is: 'me', status, known })),
-    // Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
-    remember: a => { within(20000, signal => fetch('/api/keep', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })).catch(() => {}); },
+    // It is in: the host said so. Safari takes away what a script kept after a week without a visit, and leaves the door's own cookies.
+    remember: a => { if (tabs) tabs.postMessage('in'); within(20000, signal => fetch('/api/keep', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })).catch(() => {}); },
     // A line that hangs gives the button back too.
     enter: a => within(20000, signal => fetch('/api/enter', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: a.body })
       .then(async r => [r.status, await r.text()])).catch(() => [0, '']).then(([status, words]) => tell({ is: 'entered', status, words })),

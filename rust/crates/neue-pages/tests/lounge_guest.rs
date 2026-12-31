@@ -866,6 +866,30 @@ fn a_page_that_was_never_told_who_it_is_goes_on_asking() {
     assert!(b.hands.app.builder.cards.size() > 0);
 }
 
+/// A tab left behind that still tried took the Lounge from the one a friend had opened meanwhile, once the line was back: the host
+/// keeps whichever came last.
+#[test]
+fn a_tab_that_still_tries_stops_once_another_of_the_same_browser_is_in() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    // One that is in hears it from the host, and not from here.
+    b.told(Answer::Elsewhere);
+    assert_eq!(b.screen(), Screen::Table);
+    assert!(!b.says("You joined again elsewhere"), "{:?}", b.said());
+    b.cut(true);
+    assert!(b.says("Reconnecting"), "{:?}", b.said());
+    let opened = |b: &Browser| b.asked.iter().filter(|a| **a == Asks::Open).count();
+    let was = opened(&b);
+    b.told(Answer::Elsewhere);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!(opened(&b), was, "it tries no more");
+    assert!(b.says("You joined again elsewhere") && b.says("Join again"), "{:?}", b.said());
+    b.click("guest:again");
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Join again"), "{:?}", b.said());
+}
+
 /// Whoever joins over a line that dies in that very moment is told so in half a minute, and the page goes on by itself.
 #[test]
 fn joining_over_a_line_that_died_is_no_wait_without_an_end() {
