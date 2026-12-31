@@ -952,5 +952,7 @@ device the devices can end holding different decks. The probes are in `critic-a-
 - B1584, mine, by 20:20 UTC: done as a patch, `critic-a-b1584/laws.patch`, and waits for a reader.
 - Yes: r68a's `a89befdf0f`, `cf61a4e7ec`, `03a254ab9f`. Back once: `df1f0a32ac`.
 
-Expected: r68a's `df1f0a32ac` mended; usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
+- Yes: r68a's `df1f0a32ac` with `4560e231d9`.
+
+Expected: usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
 B477 is right as built and waits for kai's own yes.
