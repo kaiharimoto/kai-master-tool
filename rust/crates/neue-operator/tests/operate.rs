@@ -100,6 +100,8 @@ const SPAWNED: &str = concat!(
 struct Crew {
     at_work: Mutex<Vec<String>>,
     asked: Mutex<Vec<String>>,
+    /// What was read from its log and is open.
+    restored: Mutex<Vec<String>>,
     /// What the person does while a draft's decision waits its turn.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     campaigns: Arc<Campaigns>,
@@ -129,7 +131,7 @@ impl CrewRuns for Crew {
         false
     }
     fn has(&self, conversation: &str) -> bool {
-        conversation == "open"
+        conversation == "open" || self.restored.lock().expect("held").iter().any(|of| of == conversation)
     }
     fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
         match (conversation, task) {
@@ -152,6 +154,10 @@ impl CrewRuns for Crew {
     }
     fn restore(&self, conversation: &str) {
         self.did(format!("restore {conversation}"));
+        // One whose run is over is read, and opens nothing.
+        if conversation != "over" {
+            self.restored.lock().expect("held").push(conversation.to_string());
+        }
     }
     fn resume(&self, conversation: &str, task: &str) -> Result<(), String> {
         if task == "t9" {
@@ -1604,6 +1610,8 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     // What is open is not read again, and what is not is.
     assert_eq!(h.ok(names::CREW, r#"{"op":"open","conversation":"open"}"#), "Crew open is already open in the app.");
     assert!(h.ok(names::CREW, r#"{"op":"open","conversation":"c8"}"#).starts_with("Crew c8 taken up again: "));
+    let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
+    assert!(over.starts_with("Crew over is over: nothing of it goes on"), "{over}");
     assert_eq!(h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#), "Stopping crew open.");
     assert_eq!(h.ok(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t1"}"#), "Resumed t1 in c8.");
     assert_eq!(
@@ -1612,7 +1620,7 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     );
     let answered = h.ok(names::CREW, r#"{"op":"answer","row":"row","yes":false}"#);
     assert_eq!(answered, "Answered no to The scout: Read it? false");
-    assert_eq!(h.crew.told(), ["restore c8", "stop open", "c8 t1"]);
+    assert_eq!(h.crew.told(), ["restore c8", "restore over", "stop open", "c8 t1"]);
     // Nothing runs on a connection whose app has a shell of its own.
     h.ai(&["codex"]);
     for input in [study, r#"{"op":"open","conversation":"c8"}"#, r#"{"op":"resume","conversation":"c8","task":"t1"}"#] {
