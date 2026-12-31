@@ -853,4 +853,8 @@ and `9829d3ae60`: yes, so 132 is whole; IMPROVEMENTS 29 `75259d35d5`: yes. r68a'
 the law of 29 wants four lines (`again` twice, `of` and `crashes` of the digest). LATER 77 (r67b-apps): its form answered, two musts; to be read
 when built. Of 127, `ee0f45a0d4` on r710a-sync still wants hunt/ai's mend.
 
+**Read by 06:45 UTC on 31 December.** Yes: hunt/ai's `ab0955eff9` (127's chapters are whole) and `2ce3438fe1` (the scripted night; orders 8, 11, 17 and
+21 run here); r67b-apps' LATER 77 `e4822a9849`; improve/a's `5f9d463f11`. To come: hunt/ai's mend of an entry that stands with no Keep and no Undo
+where the app is ended by force as it is written. No real night is trusted before that one.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
