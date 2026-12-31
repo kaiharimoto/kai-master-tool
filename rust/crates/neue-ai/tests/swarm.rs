@@ -2243,6 +2243,23 @@ impl Bed {
         self.swarms.log(&c.id).iter().filter(|e| e.kind == kind).count()
     }
 
+    /// [`until`], that says what stands in the campaign's log and in the app's notes where it never comes.
+    fn until(&self, c: &Campaign, what: &str, is: impl Fn() -> bool) {
+        let began = Instant::now();
+        while !is() {
+            assert!(
+                began.elapsed() < Duration::from_mins(2),
+                "never: {what}\nits loop is over: {}\nits card says: {:?}\nheld: {}\nthe notes: {:#?}\nthe log: {:#?}",
+                self.swarms.is_over(),
+                self.review(c),
+                self.swarms.drafts(&c.id).iter().filter(|d| d.state == HELD).count(),
+                held(&self.desk.notes),
+                self.swarms.log(&c.id).iter().rev().take(40).collect::<Vec<_>>(),
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     fn review(&self, c: &Campaign) -> String {
         self.swarms.feed().campaigns.into_iter().find(|card| card.id == c.id).expect("its card").review
     }
@@ -2277,7 +2294,7 @@ fn a_campaign_tells_of_twenty_drafts_held_for_the_person_and_goes_on() {
     }
     bed.again();
     bed.swarms.restore();
-    until("the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.review(&c).is_empty());
+    bed.until(&c, "the spell is over", || bed.said(&c, kinds::REVIEW_OVER) == 1 && bed.review(&c).is_empty());
     bed.swarms.stop(&c.id).expect("written");
 }
 
