@@ -68,7 +68,8 @@ below.
   - *What Claude will notice*: a tool that works on a list of cards, or shows the pool, is told no once the person changed that after Claude.
 - **A host's name with a mark in it** (reviewer B): a host who typed an apostrophe or a sign of wonder was not let into their own Lounge.
   What no name there may have is left out of it now, as the field is left and as they come in (`hosts_name::fitting`).
-- **Next.** A reader's word on LATER 80 and on the host's name with a mark in it. LATER 77 has critic A's yes. Nothing else is in hand.
+- **Next.** Critic A's word on LATER 80, the one piece not read yet. LATER 77 has critic A's yes, and the host's name with a mark in it
+  reviewer B's (`c3c0b0996f`). Left for later: a host who comes in under a name a guest already has is refused, and types another.
 
 # R6.7b, the command-line apps and the app's own MCP server
 
