@@ -1820,4 +1820,18 @@ fn a_report_waits_for_a_conversation_that_does_not_read() {
     let note = room.until("a note", |room| room.host.app.notes.said().map(|n| n.words().to_string()));
     assert!(note.contains("The report is in ai/crews/sched-9a-7, in the app's folder."), "{note}");
     assert_eq!(kept(&room).as_deref(), Some("{"));
+    // Turned off before the last try, nothing of Ai speaks.
+    let (mut room, _) = Room::new(|_| Says::Words("done"));
+    room.root.create_dir("ai/sessions").expect("a folder");
+    room.root.write(FILE, b"{").expect("written");
+    reports(&room);
+    room.ticks(20);
+    room.host.app.update_settings(|s| s.ai.enabled = false);
+    let over = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < over {
+        room.ticks(1);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let said = room.host.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
+    assert!(!said.contains("scheduled run"), "{said}");
 }

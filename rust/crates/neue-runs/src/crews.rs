@@ -645,9 +645,12 @@ fn puts_in(wishes: &Wishes, talks: Talks, (conversation, words, now): (String, S
         // Its id has the schedule's in it, and its crew goes by the same.
         let place = format!("ai/{}/{}", crew_log::FOLDER, ai_memory::safe_id(&conversation));
         event(&format!("schedules: the report of {conversation} was not put in, for its conversation does not read; it is in {place}"));
-        app.note(format!(
-            "A scheduled run ended, and its report could not be put into its conversation, whose file does not read. The report is in {place}, in the app's folder."
-        ));
+        // With Ai turned off meanwhile nothing speaks of it: the log has it.
+        if app.settings().ai.enabled {
+            app.note(format!(
+                "A scheduled run ended, and its report could not be put into its conversation, whose file does not read. The report is in {place}, in the app's folder."
+            ));
+        }
     })));
 }
 
