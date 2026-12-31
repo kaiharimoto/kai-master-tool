@@ -380,4 +380,8 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    older ask, a yes that comes twice). Two change nothing that can be seen, since another line does the same work: `asks.again`, and the guest's lines past
    the table's end.
 8. **The match of three**: reviewer C's mend of a choice that stayed pressed is here, 6b1c0f484c.
-9. **Next**: what kai's week needs.
+9. **How long a guest whose first welcome was lost is told that a duel is in play**: until the host's computer knows that the old link ended. A goodbye, or a
+   guest's app that closed, says so at once. Where the network died without a word, by the code (`neue-net/src/alive.rs`, not measured): 25 seconds at the
+   most with a host on Linux or Android; about half a minute on Windows, whose own rule that is; on a Mac some minutes, for macOS lets no app set it. It is
+   sooner where the guest comes back at the same address: its device answers the host's next try that no such link is there.
+10. **Next**: what kai's week needs.
