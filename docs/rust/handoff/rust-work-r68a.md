@@ -649,3 +649,12 @@ model, and keeps nothing new in settings, webs, Prep or a deck.
    words in it is kept, whatever the setting. *you* or *thank you* said by itself is left out too, as at the duel's microphone.
 6. **LATER 55**: not built. 123 (hunt/ai, 46aa7f39bf) has it for a night's run. For any other the same second and a half is still open, and its
    mend is one condition on 123's own lines (`restore`, `night`): after 123 joined.
+7. **Mends**: of 108 and B477 after critic A (bb91e984c5): the other computer's name is quoted on the card, which says a paused one is; a
+   scheduled run's conversation is never read back by itself, on any device; one carried on from it has its writes wait too. Known: where the
+   run's conversation was deleted before it was gone on with on another device, nothing there says what it held.
+8. **Entry 130 again**, after rel-security: ef52dd3ad8 and b84534efec, laid on 63726c16d6 and in this branch's history by a merge that takes none
+   of its tree. Whoever joins 130 takes both. The log's half stands on this tree as well, for that file is older than 130.
+
+Checked: clippy on the crates touched; stale, coverage and rest_law; neue-runs whole at 79f8315978's code with 5's; the pages' tests named in the
+messages to critic A. Not run: the whole parity, neue-pages whole, the mutants, a picture of the new words on a phone's width.
+Next: whatever critic A and rel-security say of these; then LATER 55 once 123 has joined.
