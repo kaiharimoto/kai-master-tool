@@ -896,7 +896,12 @@ impl Host {
 
     /// The whole page as it stands, for a reader that has just begun; empty while nothing is laid out.
     pub fn tell(&self) -> accesskit::TreeUpdate {
-        let page = self.said();
+        let mut page = self.said();
+        if let Some(words) = self.app.aloud.reads_step(&page) {
+            let had = self.app.aloud.said().len();
+            self.app.says(&words);
+            page.inside.extend(self.app.aloud.said().into_iter().skip(had));
+        }
         if let Some(open) = &self.companion {
             let on = open.field.and_then(|field| reader::handled(&page, field.name()));
             return reader::tree(&page, on, "Duel Companion", None);

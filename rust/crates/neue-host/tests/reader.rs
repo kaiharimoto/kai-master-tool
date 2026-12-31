@@ -281,3 +281,22 @@ fn what_comes_by_itself_is_told_as_live_words_and_only_while_somebody_listens() 
     let both = live(&host.telling().expect("it is told"));
     assert!(both.len() == 2 && both[0] == first[0] && both[0].0 != both[1].0, "{both:?}");
 }
+
+/// The setup on the first opening keeps its title from step to step, so each step's own words are said as it is turned to.
+#[test]
+fn a_step_of_the_setup_is_said_as_it_is_turned_to() {
+    let mut host = scene();
+    host.listens(true);
+    neue_pages::start::offer(&mut host.app, true);
+    host.dispatch(Input::Tick);
+    let live = |page: &TreeUpdate| -> Vec<String> {
+        let said = page.nodes.iter().filter(|(_, node)| node.live() == Some(Live::Polite));
+        said.map(|(_, node)| node.label().unwrap_or_default().to_string()).collect()
+    };
+    let page = host.telling().expect("the setup");
+    assert!(live(&page).is_empty(), "the dialog itself is said as it opens");
+    let (next, _) = found(&page, Role::Button, "Next");
+    ask(&mut host, next, Action::Click, None);
+    let said = live(&host.telling().expect("the next step"));
+    assert!(matches!(&said[..], [one] if one.starts_with("What do you play? ")), "{said:?}");
+}
