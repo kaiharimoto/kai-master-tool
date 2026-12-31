@@ -244,6 +244,54 @@ fn a_night_that_brought_nothing_is_one_sentence_on_a_phone() {
     assert!(wide > 0.0 && wide <= 945.0, "{wide}");
 }
 
+/// After a long night the page is still one page: what changed is a press for each kind, and nothing of it is listed before it is asked for.
+#[test]
+fn many_things_are_shown_a_kind_at_a_time() {
+    let (mut w, acts) = desk();
+    let mut all: Vec<CrewWrite> = (1..=9).map(|n| write(n, &format!("Lantern {n}"))).collect();
+    // The first was written again at the end.
+    all.push(CrewWrite { n: 10, ..write(1, "Lantern 1") });
+    let mut now = read(vec![("c1", 1_000, all, HERE)]);
+    there(&mut w, &acts, now.clone());
+    w.click("ai:nights");
+    settles(&mut w);
+    assert!(w.mentions("Changed: 9 lines of play.") && undoes(&w).is_empty(), "{:?}", w.said());
+    w.click("nights:show:changed:line");
+    let were = undoes(&w);
+    assert!(were.len() == 9 && w.says("Hide 9 lines of play"), "{:?}", w.said());
+    // Two clicks take back one thing, and it stays where it stood.
+    let mut takes = |w: &mut Window, press: &str, n: i32| {
+        acts.done();
+        w.click(press);
+        // The second comes at once, before anything can be another.
+        w.hands.clock -= 900;
+        w.click(press);
+        settles(w);
+        assert_eq!(acts.done().iter().filter(|did| **did == format!("undo c1 {n}")).count(), 1);
+        // The report is as it was written; the review says what stands of it.
+        let writes = now.records.crews[0].writes.as_mut().expect("its writes");
+        writes.iter_mut().filter(|one| one.n == n).for_each(|one| one.state = crew_review::UNDONE.into());
+        let after = now.clone();
+        acts.changes(|kept| kept.nights = Some(after));
+        settles(w);
+    };
+    let stood: Vec<_> = were.iter().map(|name| w.hands.page.press_at(name)).collect();
+    let second = were.iter().position(|name| name.contains(":2:c1:")).expect("the second");
+    takes(&mut w, &were[second], 2);
+    assert!(undoes(&w).len() == 8 && w.says("Taken back"), "{:?}", w.said());
+    // Of the one written twice the earlier writing stands again, in the same place.
+    let twice = were.iter().position(|name| name.contains(":10:c1:")).expect("the one written twice");
+    takes(&mut w, &were[twice], 10);
+    let now = undoes(&w).into_iter().find(|name| name.contains(":1:c1:")).expect("the first writing");
+    assert_eq!(w.hands.page.press_at(&now), stood[twice]);
+    for (name, was) in were.iter().zip(&stood).enumerate().filter(|(i, _)| ![second, twice].contains(i)).map(|(_, o)| o)
+    {
+        assert_eq!(w.hands.page.press_at(name), *was, "nothing moved");
+    }
+    w.click("nights:show:changed:line");
+    assert!(undoes(&w).is_empty());
+}
+
 /// The newest is first with all that was not seen; an earlier one is gone back to.
 #[test]
 fn an_earlier_night_is_gone_back_to() {
@@ -436,6 +484,9 @@ fn what_was_answered_waits_no_more_as_the_person_comes_back() {
     w.click("ai:nights");
     settles(&mut w);
     assert!(w.mentions("Waits for you: 1 question."), "{:?}", w.said());
+    let said = w.said();
+    let at = |words: &str| said.iter().position(|s| s.starts_with(words)).expect("said");
+    assert!(at("Waits for you") < at("Nothing was changed"), "what the person is needed for comes first");
     let presses = w.hands.page.presses();
     let see = presses.iter().map(|(p, _)| p.name.clone()).find(|name| name.starts_with("nights:see:")).expect("See");
     w.click(&see);
