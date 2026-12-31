@@ -90,6 +90,7 @@ fn desk() -> (Scratch, DataRoot, Desktop) {
             runs: None,
             talk: None,
             served: None,
+            of_a_run: false,
             checks: None,
         },
     )

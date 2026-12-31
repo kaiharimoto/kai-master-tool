@@ -1,7 +1,7 @@
 //! What a call that was cut off costs its crew (LATER 39, [`crate::counted`]): what the app ended under is worked out from the log and
 //! the transcript as the crew is read again, and what a person reads of it.
 //!
-//! What a tool asked of a model of its own (a second opinion, a helper) is in its trace, and not here.
+//! What a tool asked of a model of its own is counted as it goes ([`super::beside`]), and says nothing of a task's own calls.
 
 use neue_core::ai::chat::{ChatTurn, Role, Usage};
 use neue_core::ai::compaction;
@@ -15,6 +15,14 @@ use neue_core::stored::generated::AiConnection;
 use super::running::{API, CLI, Crews, runs_as_cli};
 pub use crate::counted::{AT_LEAST, RECKONED};
 use crate::counted::{Before, Cut, read};
+
+/// What the log says of a call that was asked beside a task's own conversation, or the root's.
+pub const BESIDE: &str = "asked beside its conversation";
+
+/// Whether `e` is a call of `from`'s own conversation, cut off or not.
+fn is_own(e: &CrewEntry, from: &str) -> bool {
+    e.kind == crew_log::SPENT && e.from == from && e.text != BESIDE
+}
 
 fn usage_of(e: &CrewEntry) -> Usage {
     Usage {
@@ -34,7 +42,7 @@ pub fn is_cut(e: &CrewEntry) -> bool {
 
 /// The last call of `from` that was answered. Its request's size is taken for what the provider read of it.
 pub(super) fn last(log: &[CrewEntry], from: &str) -> Option<Before> {
-    let e = log.iter().rev().find(|e| e.kind == crew_log::SPENT && e.from == from && !is_cut(e))?;
+    let e = log.iter().rev().find(|e| is_own(e, from) && !is_cut(e))?;
     let usage = usage_of(e);
     Some(Before { asked: read(&usage), usage, at: e.at, turns: None })
 }
@@ -56,7 +64,7 @@ pub(super) fn owed(
     system: &str,
     (tools, on): (&[ToolSpec], &AiConnection),
 ) -> Option<(Usage, &'static str)> {
-    let spent = log.iter().rposition(|e| e.kind == crew_log::SPENT && e.from == from);
+    let spent = log.iter().rposition(|e| is_own(e, from));
     let begins = [crew_log::STARTED, crew_log::RESUMED, crew_log::ROOT_BUSY];
     let start = log.iter().rposition(|e| e.from == from && begins.contains(&e.kind.as_str()));
     let since = |at: usize| start.is_some_and(|start| at > start);
