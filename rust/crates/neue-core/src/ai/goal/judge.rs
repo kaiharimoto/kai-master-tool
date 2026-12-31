@@ -410,14 +410,24 @@ pub fn next(book: &GoalBook, offered: &[Offered], asked: &BTreeMap<String, Strin
         (None, None) if offered.is_empty() => Next::Ask,
         (None, None) => {
             let of = |state: &str| book.goals.values().filter(|g| g.state == state).count();
-            let met = Some(of(MET)).filter(|n| *n > 0);
-            let met = met.map(|n| format!("{n} for the person to call done, ")).unwrap_or_default();
-            Next::Over(format!(
-                "Nothing worthwhile is left on this version of the deck: {} done, {met}{} dropped.",
-                of(DONE),
-                of(DROPPED)
-            ))
+            Next::Over(over(of(DONE), of(MET), of(DROPPED)))
         }
+    }
+}
+
+/// Why a run is over that has nothing worthwhile left.
+fn over(done: usize, met: usize, dropped: usize) -> String {
+    let met = if met > 0 { format!("{met} for the person to call done, ") } else { String::new() };
+    format!("Nothing worthwhile is left on this version of the deck: {done} done, {met}{dropped} dropped.")
+}
+
+/// Whether `why` is that, letter for letter: a log's words may be anybody's.
+pub(crate) fn is_over(why: &str) -> bool {
+    let counted: Vec<usize> = why.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect();
+    match counted[..] {
+        [done, dropped] => why == over(done, 0, dropped),
+        [done, met, dropped] => why == over(done, met, dropped),
+        _ => false,
     }
 }
 

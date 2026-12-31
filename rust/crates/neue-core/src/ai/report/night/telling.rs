@@ -357,14 +357,18 @@ impl Row {
     #[must_use]
     pub fn words(&self, assistant: &str) -> (String, Vec<String>) {
         let name = Some(self.name()).filter(|n| !n.is_empty());
+        // One written after reading outside has the name it had before, whoever gave it that.
+        let outside = self.line.outside && name.is_some();
         let whose = match self.line.whose.as_str() {
+            _ if outside => Some("the name it had before".to_string()),
             AI if name.is_some() => Some(format!("{assistant}\u{2019}s name for it")),
             PERSON if name.is_some() => Some("your words".to_string()),
             _ => None,
         };
         let kind = name.is_some().then(|| noun(&self.line.what).0.to_string());
         let proven = self.item.as_ref().filter(|i| i.proven && i.how != GONE).map(|_| "proven by a run".to_string());
-        let quiet = kind.into_iter().chain(self.became().map(str::to_string)).chain(proven).chain(whose);
+        let read = outside.then(|| "written after reading outside the app".to_string());
+        let quiet = kind.into_iter().chain(self.became().map(str::to_string)).chain(read).chain(proven).chain(whose);
         (name.unwrap_or_else(|| self.nameless()), quiet.collect())
     }
 

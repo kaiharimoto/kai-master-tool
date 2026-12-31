@@ -3,6 +3,7 @@
 use crate::ai::crew::crew_carry_on;
 use crate::ai::crew::crew_log;
 use crate::ai::distinct;
+use crate::ai::goal::judge;
 use crate::ai::goal::record as goal;
 use crate::ai::memory::ai_memory;
 use crate::ai::proposals::proposals;
@@ -322,7 +323,7 @@ pub fn is_reason(why: &str) -> bool {
         crew_carry_on::SILENT,
         crew_carry_on::UNREACHED,
     ];
-    own.contains(&why) || crew_carry_on::is_short(why)
+    own.contains(&why) || crew_carry_on::is_short(why) || judge::is_over(why)
 }
 
 /// The report at `path` (under `<data>/ai/`), or none: it says nothing this version reads, is too long to be one, or is not the one whose

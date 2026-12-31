@@ -10,12 +10,16 @@ use neue_ai::nights::{self, About, Nights};
 use neue_ai::remote::Files;
 use neue_ai::remote::ai_files::AiFiles;
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::ai::crew::crew_review::{self, CrewWrite, EntryChange};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook, line_print};
 use neue_core::ai::report::night::own::{self, KEPT_MS, Own};
 use neue_core::ai::report::night::report::{self as night, Report};
 use neue_core::ai::report::night::telling;
 use neue_core::ai::swarm::campaign_log::kinds;
+use neue_core::ai::swarm::keep::draft;
 use neue_core::ai::swarm::{campaign, swarm_paths};
+use neue_core::kotlinx;
 
 const NOW: i64 = 10_000_000_000;
 
@@ -243,6 +247,28 @@ fn what_stands_in_the_folder_and_is_no_report_is_counted_and_not_shown() {
     desk.put("nights/d-1/notes.txt", "mine");
     let (all, unread) = nights::reports(&desk.files, &["d-1".to_string()]);
     assert_eq!((all.len(), all[0].0.as_str(), unread), (1, path.as_str(), 2));
+}
+
+/// The run that proved a line is on no record of the crew's: the playbook as it stands has it.
+#[test]
+fn a_line_proven_after_it_was_written_is_proven_on_the_report() {
+    let desk = Desk::new();
+    desk.look();
+    desk.crew("c1", "d-1", NOW + 10, true);
+    let line = Play::new("e-1", Kind::Line, "The lantern first");
+    let bare = r#"{"n":1,"at":1,"task":"root","role":"root","tool":"playbook_write","resource":"deck:d-1","words":"","path":"playbooks/d-1.json","kind":"playbook"}"#;
+    let entries = vec![EntryChange { id: "e-1".into(), before: None, after: draft::encode(&line).ok() }];
+    let write = CrewWrite { at: NOW + 11, entries, ..kotlinx::constant(bare) };
+    desk.put(&crew_review::path("c1"), &crew_review::write(&[write]).expect("written"));
+    let check =
+        Check { entry: line_print(&line), ..kotlinx::constant(r#"{"tool":"engine","at":9,"deck":"print-of-d-1"}"#) };
+    let book = Playbook { entries: vec![Play { check: Some(check), ..line }], ..Playbook::new("d-1") };
+    desk.put(&playbook::path("d-1"), &playbook::write(&book).expect("written"));
+    desk.at(NOW + 1_000);
+    desk.look();
+    let (.., report) = desk.there().pop().expect("there");
+    let item = report.lines.iter().find(|l| l.part == night::CHANGED).map(|l| l.items[0].clone()).expect("it is told");
+    assert_eq!((item.id.as_str(), item.proven), ("e-1", true));
 }
 
 /// By itself: as the app opens, and as a run ends.
