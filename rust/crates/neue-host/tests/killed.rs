@@ -4,11 +4,12 @@
 use std::path::PathBuf;
 
 use neue_core::duel::log::DuelHeader;
+use neue_core::stored::generated::{PrepEvent, TestGame};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::{face::hold_still, hands};
 use neue_pages::pages::duel::Duels;
-use neue_pages::prep::Prep;
+use neue_pages::prep::{Prep, Tab};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
 use neue_profile::DataRoot;
@@ -102,6 +103,34 @@ fn is_there_again_after(leaves: fn(&mut Host), auto_save: bool) {
     });
     let unsent = root.read("ai/run/unsent.json").expect("what was half written to Ai");
     assert!(String::from_utf8_lossy(&unsent).contains("Half a question"));
+}
+
+/// An event's day on a phone that ends the app between two rounds: the rounds written are there, and it opens on the day.
+#[test]
+fn a_round_written_is_there_when_the_app_was_killed_in_the_middle_of_an_event() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let mut host = open(&root);
+    host.app.with(|prep: &mut Prep, app| {
+        prep.new_event(app);
+        let event = prep.active().expect("an event").clone();
+        prep.put_event(app, PrepEvent { date: prep.today(), ..event }, true, false);
+        let event = prep.active().map(|event| event.id.clone());
+        let round =
+            r#"{"id":"r-1","at":1,"deckId":null,"opponent":"","opponentName":"Paper Comet","turn":"","result":"W"}"#;
+        let round: TestGame = neue_core::kotlinx::constant(round);
+        prep.log(app, TestGame { event_id: event, round: Some(1), ..round });
+    });
+    host.out_of_sight();
+    std::mem::forget(host);
+
+    let mut host = open(&root);
+    host.app.with(|prep: &mut Prep, _| {
+        assert_eq!(prep.doc().games.first().and_then(|game| game.round), Some(1), "the round");
+        assert_eq!(prep.tab, Tab::Day);
+        prep.set_against("Paper Comet");
+        assert_eq!(prep.against(), "Paper Comet");
+    });
 }
 
 /// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.

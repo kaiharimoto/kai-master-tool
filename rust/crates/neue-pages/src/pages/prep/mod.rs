@@ -56,8 +56,6 @@ pub(super) struct Prep {
     on: Option<(Tab, Option<String>, Option<String>)>,
     log: practice::Log,
     drill: drills::Drills,
-    /// Who the next round is against, as it is typed.
-    against: String,
 }
 
 impl Page for Prep {
@@ -181,7 +179,7 @@ impl Page for Prep {
                 || self.log.chose(app, name)
                 || self.drill.chose(app, name)
                 || decklist::chose(app, name)
-                || day::chose(&mut self.against, app, name);
+                || day::chose(app, name);
             if !done {
                 return Outcome::default();
             }
@@ -229,7 +227,6 @@ impl Prep {
         if tab {
             self.log = practice::Log::default();
             self.drill = drills::Drills::default();
-            self.against = String::new();
         }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
@@ -242,13 +239,13 @@ impl Prep {
     /// What the field called `name` says when nothing is being typed in it.
     fn kept(&self, app: &App, name: &str) -> Option<String> {
         let prep = app.held::<Kept>()?;
-        let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| self.against.clone()));
+        let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| prep.against().to_string()));
         log.or_else(|| decklist::kept(prep.doc(), name)).or_else(|| plan::kept(prep.active()?, name))
     }
 
     fn wrote(&mut self, app: &mut App, name: &str, said: &str) {
         if name == day::AGAINST {
-            self.against = said.to_string();
+            app.with(|prep: &mut Kept, _| prep.set_against(said));
         } else if !self.log.wrote(name, said) && !decklist::wrote(app, name, said) {
             plan::wrote(app, name, said);
         }
@@ -529,10 +526,10 @@ impl<'a> Sheet<'a> {
     }
 }
 
-/// Goes to the Siding page on the event's deck.
-fn side(app: &mut App) {
+/// Goes to the Siding page on the event's deck, `against` a deck of its field where one is given.
+fn side(app: &mut App, against: Option<&str>) {
     let Some(id) = app.held::<Kept>().and_then(|prep| prep.active()?.deck_id.clone()) else { return };
-    app.with(|webs: &mut Webs, app| webs.side(app, &id, None));
+    app.with(|webs: &mut Webs, app| webs.side(app, &id, against));
 }
 
 /// A game kept, and the deck's print as it was played.

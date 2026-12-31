@@ -356,7 +356,9 @@ impl Steps {
         let Some(note) = app.notes.said().cloned() else { return Value::Null };
         app.notes = Notes::default();
         let said = json!([note.words(), note.acts()]);
-        if note.acts() {
+        // The scripts count the Undos Kotlin's page had: a round's, and one taken out's, are the Rust app's own.
+        let ours = note.words().starts_with("Round ") || note.words().ends_with(" is taken out");
+        if note.acts() && !ours {
             self.notes.push(note);
         }
         said

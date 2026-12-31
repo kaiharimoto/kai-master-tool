@@ -11,16 +11,20 @@ use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
-use super::{PLAIN, Sheet, foes, game, played, practice, stands};
+use super::{Foe, GOES, OPENS, PLAIN, Sheet, foes, game, played, practice, side, stands};
 use crate::library::fixed;
+use crate::menus::Ask;
 use crate::prep::Prep as Kept;
-use crate::shell::App;
+use crate::shell::{App, Note};
 use crate::webs::Webs;
 
 pub(super) const AGAINST: &str = "prep:in:round";
 /// A deck of the field the round is against, and how it ended, by their places.
 const FOE: &str = "prep:round-foe:";
 const ENDED: &str = "prep:round:";
+/// On a phone: the plan against that deck, and the round's clock, which the Duel Companion keeps.
+const SIDING: &str = "prep:round-siding";
+const CLOCK: &str = "prep:round-clock";
 /// A thing to bring done (`on:`) or not (`off:`), by its id.
 const DONE: &str = "prep:tick:";
 
@@ -43,11 +47,20 @@ fn rounds<'g>(games: &'g [TestGame], event: &str) -> Vec<&'g TestGame> {
     rounds
 }
 
+/// The next round to write down: the first there is none of, so one taken out is written again in its place.
 fn next(rounds: &[&TestGame]) -> i32 {
-    rounds.iter().filter_map(|g| g.round).max().unwrap_or(0) + 1
+    let last = rounds.iter().filter_map(|g| g.round).max().unwrap_or(0).saturating_add(1);
+    (1..last).find(|n| rounds.iter().all(|g| g.round != Some(*n))).unwrap_or(last)
 }
 
-pub(super) fn chose(against: &mut String, app: &mut App, name: &str) -> bool {
+/// The deck of the field the next round is against, where it is one.
+fn foe(app: &App) -> Option<Foe> {
+    let (prep, webs) = (app.held::<Kept>()?, app.held::<Webs>()?);
+    let (_, web, mine) = stands(prep, webs)?;
+    foes(webs, web, mine.map(|d| d.entry.id.as_str())).into_iter().find(|foe| foe.name == prep.against())
+}
+
+pub(super) fn chose(app: &mut App, name: &str) -> bool {
     if let Some(item) = name.strip_prefix(DONE) {
         let (on, item) = match item.split_once(':') {
             Some(("on", item)) => (true, item),
@@ -62,11 +75,19 @@ pub(super) fn chose(against: &mut String, app: &mut App, name: &str) -> bool {
         let (Some(prep), Some(webs)) = (app.held::<Kept>(), app.held::<Webs>()) else { return true };
         let Some((_, web, mine)) = stands(prep, webs) else { return true };
         let Some(foe) = foes(webs, web, mine.map(|d| d.entry.id.as_str())).into_iter().nth(at) else { return true };
-        *against = if *against == foe.name { String::new() } else { foe.name };
+        app.with(|prep: &mut Kept, _| {
+            let who = if prep.against() == foe.name { "" } else { &foe.name };
+            prep.set_against(who);
+        });
     } else if let Some((label, result)) =
         name.strip_prefix(ENDED).and_then(|at| at.parse::<usize>().ok()).and_then(|at| RESULTS.get(at))
     {
-        record(against, app, label, result);
+        record(app, label, result);
+    } else if name == SIDING {
+        let against = foe(app).map(|foe| foe.key);
+        side(app, against.as_deref());
+    } else if name == CLOCK {
+        app.asked.push(Ask::Companion);
     } else {
         return false;
     }
@@ -74,18 +95,19 @@ pub(super) fn chose(against: &mut String, app: &mut App, name: &str) -> bool {
 }
 
 /// The round kept as it ended, and what is to be done before the next.
-fn record(against: &mut String, app: &mut App, label: &str, result: &str) {
-    let round = app.with(|prep: &mut Kept, app| {
+fn record(app: &mut App, label: &str, result: &str) {
+    let kept = app.with(|prep: &mut Kept, app| {
         let webs = app.held::<Webs>()?;
         let (event, web, mine) = stands(prep, webs)?;
         let round = next(&rounds(&prep.doc().games, &event.id));
-        let who = kotlin::trim(against);
+        let against = prep.against().to_string();
+        let who = kotlin::trim(&against);
         let field = foes(webs, web, mine.map(|d| d.entry.id.as_str()));
         let game = TestGame {
             id: prep.new_id("r"),
             at: (prep.clock)(),
             deck_id: event.deck_id.clone(),
-            opponent: field.into_iter().find(|f| f.name == *against).map_or_else(|| who.to_string(), |f| f.key),
+            opponent: field.into_iter().find(|f| f.name == against).map_or_else(|| who.to_string(), |f| f.key),
             opponent_name: if who.is_empty() { "Unknown" } else { who }.to_string(),
             result: result.to_string(),
             reason: (label == "Time").then(|| REASON_TIME.to_string()),
@@ -96,17 +118,29 @@ fn record(against: &mut String, app: &mut App, label: &str, result: &str) {
             source: Some(SOURCE_PERSON.to_string()),
             ..game()
         };
+        let id = game.id.clone();
         prep.log(app, game);
-        Some(round)
+        prep.set_against("");
+        Some((round, id, against))
     });
-    let Some(round) = round else { return };
-    *against = String::new();
-    app.note(format!("Round {round}: {label}. Restore the deck to its registered list before the next."));
+    let Some((round, id, against)) = kept else { return };
+    let note = Note::new(format!("Round {round}: {label}. Restore the deck to its registered list before the next."));
+    app.notes.say(note.with("Undo", move |app| {
+        app.with(|prep: &mut Kept, app| {
+            prep.remove_game(app, &id);
+            prep.set_against(&against);
+        });
+    }));
 }
 
 // ---- how it is drawn -------------------------------------------------------------------------------------------------
 
 pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
+    // Once the day has come a phone has the rounds first: they stood two screens under what to bring.
+    let begun = sheet.today >= sheet.event.date && !sheet.event.date.is_empty();
+    if sheet.phone && (begun || !rounds(&sheet.prep.doc().games, &sheet.event.id).is_empty()) {
+        return sheet.two(width, log(sheet), list(sheet));
+    }
     sheet.two(width, list(sheet), log(sheet))
 }
 
@@ -143,7 +177,8 @@ fn log(sheet: &Sheet<'_>) -> Node {
     let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance));
     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
     let mut lines = vec![kit.section("Rounds"), Node::row(sheet.px(32.0), Bias::START, figures)];
-    lines.extend(swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance)))));
+    let cut = swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance))));
+    let mut written: Vec<Node> = cut.into_iter().collect();
     for r in &rounds {
         let round = r.round.unwrap_or(0);
         let who: Vec<&str> =
@@ -162,19 +197,30 @@ fn log(sheet: &Sheet<'_>) -> Node {
             );
             kit.label(&format!("said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
         }));
-        lines.push(practice::row(sheet, cells, &r.id, &format!("round {round}")));
+        written.push(practice::row(sheet, cells, &r.id, &format!("round {round}")));
+    }
+    // On a phone the next round stands where it did an hour ago, however many are written.
+    if !sheet.phone {
+        lines.append(&mut written);
     }
     let hint = format!("report it within {} minutes", policy::REPORT_MINUTES);
     lines.push(sheet.head(&format!("Round {}", next(&rounds)), Some(&hint)));
     let field = foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
-    let against = &sheet.page.against;
+    let against = sheet.prep.against();
     let picks = field.iter().enumerate().map(|(i, f)| {
-        sheet.pick((&f.name, None), *against == f.name, Press::new(format!("{FOE}{i}")).caption("Against"))
+        sheet.pick((&f.name, None), against == f.name, Press::new(format!("{FOE}{i}")).caption("Against"))
     });
     lines.push(sheet.flow((0.0, 0.0), picks.collect()));
     lines.push(sheet.named_deck(AGAINST, "Their deck"));
     let results = RESULTS.iter().enumerate().map(|(i, (words, _))| sheet.act(words, PLAIN, &format!("{ENDED}{i}")));
     lines.push(sheet.flow((0.0, 0.0), results.collect()));
+    if sheet.phone {
+        let mut ways = Vec::new();
+        ways.extend(sheet.mine.map(|_| sheet.act("Siding plan", GOES, SIDING)));
+        ways.push(sheet.act("Round clock", OPENS, CLOCK));
+        lines.push(sheet.flow((0.0, 0.0), ways));
+        lines.append(&mut written);
+    }
     let words = "After each round, take the side cards back out: the deck must match its registered list at the start of \
                  every match.";
     lines.push(sheet.quiet(words));
