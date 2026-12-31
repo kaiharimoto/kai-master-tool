@@ -43,7 +43,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   In Rust, one a commit: the data folder closed to other users, and a new Linux home accepted (`neue-profile`); the
   person's folders out of the issue a crash begins; a backup far larger inside than its file refused; SQLite and `zip`
   raised past their advisories; `cargo xtask notices` and `packaging/THIRD-PARTY.txt`.
-- **With the lead**, not written here: an old browser key in history, and other work this branch carries.
+- **With the lead**, not written here: what is told to kai alone, and other work this branch carries.
 - **For the bug list.** Kotlin on Android: a keys file that cannot be read is taken as empty, so the next key saved writes
   over the others (`AiPlatform.android.kt`, `all()` and `write()`; the desktop was mended). Kotlin: a new person's 2 GB of
   pictures begin before the setup asks. Kotlin: a crash's issue names the person's folders. Kotlin: Android's own backup

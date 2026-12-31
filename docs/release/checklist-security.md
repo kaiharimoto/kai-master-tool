@@ -85,7 +85,7 @@ registered name; several keys for one name are.
 | ☑ | The Lounge in the Rust app, as a friend with the passcode and a page of their own | Read whole, and tried against the host with made-up friends | Nobody reads a hand, a Deck, a file or a key that is not theirs, and nobody comes in without the passcode. What one friend can take up of an evening is bounded. Not run over the internet |
 | ☑ | Deck, web and guide files, codes, room messages, card data, in Rust | Run: 6.2 million damaged ones, and very deep and very long ones | No crash. A 6 MB guide of brackets takes 2 seconds |
 | ☐ | Backups | Read and run | With the lead. In Rust, contents out of proportion are refused |
-| ☐ | Pages Ai reads | Read | Kept to public addresses and marked as other people's words. A public name that points at a private address still gets through: the Rust port should check the address it connects to |
+| ☑ | Pages Ai reads | Read | Kept to public addresses and marked as other people's words. The new app also checks the address it has connected to, so a public name cannot lead it to a private one |
 | ☑ | A World's scripts | Read | JavaScript has no files or network. Python has the person's rights, and is off |
 | ☐ | Updates | Read | Trust rests on GitHub and HTTPS alone: whoever gets kai's GitHub account reaches everyone. Two-step sign-in there, and for R8 a signature by a key kept off GitHub: **K6** |
 | ☑ | Libraries in Rust, and the Java inside the Rust app's APK | Run on 31 December: every lock file against OSV, and what is built in from C by hand | [Nothing that a stranger could use](known-faults.md). `zbus` raised for Linux. `tools/release/known-faults.py` asks again; add it to CI. Skia is to be raised in the first months after 2.0.0 |
