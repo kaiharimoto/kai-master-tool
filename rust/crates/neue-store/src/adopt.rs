@@ -156,6 +156,8 @@ impl Stops {
             Self::Io(why) => Self::Midway(why),
             Self::Nothing => Self::Midway("the copy it is put back from is gone".to_string()),
             Self::Damaged(_) => Self::Midway("the copy it is put back from does not read".to_string()),
+            Self::Newer(_) => Self::Midway("the copy it is put back from was made by a newer Neue".to_string()),
+            // The person's own stop, and what is said of the folder before a way back begins.
             why => why,
         }
     }
@@ -993,7 +995,9 @@ pub(crate) fn put_back_held(
         }
     }
     settled(folder, &paths(&puts)).map_err(|error| Stops::Midway(error.to_string()))?;
-    let since = files_in(folder)?.iter().filter(|file| files.binary_search(file).is_err()).count();
+    // Everything is in its place: what cannot be counted now is no reason to say that nothing is.
+    let since = files_in(folder).unwrap_or_default();
+    let since = since.iter().filter(|file| files.binary_search(file).is_err()).count();
     Ok(Back { place: place.to_string(), put: puts.len(), aside, since })
 }
 
