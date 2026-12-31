@@ -78,11 +78,13 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 
 ## Every page on every Android, and what it cut (31 December, the evening)
 
-1. **The walk:** `versions.py` looks at all eleven pages, upright and lying, at 100 and 200 % (4be3440ee8). Run 52994907657 fell in the walk alone, not in the app:
-   its fingers in the recent apps, the tablets' own windows, the Kotlin app's Home. Mended at 6def8816b2; run 53005370780 goes on it.
-2. **Built, a commit a thing:** B1539 and B1542 (a replay and a watched match beside their table), B1540 (Ai's conversation lying down), B1541 (*Only* and *Up*),
+1. **The walk:** `versions.py` looks at all eleven pages, upright and lying, at 100 and 200 %. Run 53005370780 (6def8816b2): six of eight green, Android 8 but for
+   the Kotlin app's network, and Android 16's tablet at a fault of the app, B1581. Both mended at df28ea43d8, not walked yet. 10, 12 and 14 would show nothing new.
+2. **B1581, for kai's week:** with the caret in a field and no soft keyboard, a page sprang back to it as it was read on. `r78a/B1581.patch`, for the line's
+   a44bde71bb; in the joined tree 53477ad18d. hunt/pages has it to read; the lead lands it.
+3. **Built, a commit a thing:** B1539 and B1542 (a replay and a watched match beside their table), B1540 (Ai's conversation lying down), B1541 (*Only* and *Up*),
    B1543 (figures and presses side by side), B1544 (Prep's lines), B1545 (the World's tables), B1567 (a tablet at 200 %). Rows in `BUGS.md`.
-3. **Not in kai's week**, by the lead's word, though the week's commit has all of them. What kai would see anew is in `r78a/lying-down.png` and `upright.png`.
-4. **Held by** `neue-pages/tests/phone_words.rs` and `lying_room.rs`; `Placed::cut_words` of the kit says which words end before they are said.
-5. **Whose yes:** nobody's yet; hunt/pages reads.
-6. **Next:** the whole checks, then the kept pictures these move, alone in one commit, each looked at first.
+4. **None of the eight in kai's week**, by the lead's word. What kai would see anew: `r78a/lying-down.png` and `upright.png`. The kept pictures: d5421f02e2, alone.
+5. **Held by** `neue-pages/tests/phone_words.rs`, `lying_room.rs` and `follows.rs`; `Placed::cut_words` of the kit says which words end before they are said.
+6. **Whose yes:** nobody's yet; hunt/pages reads.
+7. **Next:** what the reviewer and the next walk say.
