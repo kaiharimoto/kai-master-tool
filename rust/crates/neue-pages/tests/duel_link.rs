@@ -511,6 +511,17 @@ fn a_guest_whose_welcome_never_came_has_its_seat() {
     say(&mut t, &Wire::Look(Look { open: false }));
     ends(&mut t);
     assert_eq!(comes(&mut t, &came), full);
+    // So has one that came back by it, whatever it said since.
+    let (mut t, token) = seated(duel_wire::OFF);
+    let came = hello(&t);
+    ends(&mut t);
+    arrives(&mut t);
+    say(&mut t, &Wire::Hello(Hello { token: Some(token.clone()), ..came.clone() }));
+    assert_eq!(welcomed(&said()).token, token);
+    ends(&mut t);
+    arrives(&mut t);
+    say(&mut t, &Wire::Hello(came));
+    assert_eq!(words(), rejected("A duel is in play at this table."));
 }
 
 /// What holds the table for the guest is the guest's own to say, when it sits down and after.

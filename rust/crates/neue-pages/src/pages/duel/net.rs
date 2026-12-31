@@ -707,12 +707,16 @@ impl Duels {
         // Never a new deal over a duel a guest is in.
         let duel = self.game.as_ref().map(|g| g.header.id.clone());
         let seated = self.net.guest_token.is_some() && duel.is_some() && duel == self.net.guest_duel;
-        let back = self.is_the_guest(hello) || seated && self.never_had_its_token(hello);
+        let by_token = self.is_the_guest(hello);
+        let back = by_token || seated && self.never_had_its_token(hello);
         if seated && !back {
             return self.net.hang_up(Some(&rejected(TAKEN)));
         }
         self.net.greeted = true;
         self.net.guest_windows.clone_from(&hello.windows);
+        if by_token {
+            self.net.unheard = None;
+        }
         let guest = duel_host::guest_seat(&Hello {
             name: net_match::plain(&hello.name),
             deck_name: net_match::plain(&hello.deck_name),
