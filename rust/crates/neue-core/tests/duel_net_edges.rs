@@ -2,6 +2,8 @@
 //! is for, moves only an engine may make, a table too large to be one, and what was asked over a line that went.
 #![allow(clippy::expect_used, clippy::unwrap_used)] // A test says what is missing by failing.
 
+use std::rc::Rc;
+
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
 use neue_core::duel::effects::card_script::FxTag;
@@ -11,9 +13,10 @@ use neue_core::duel::net::asked::{Asked, LOST};
 use neue_core::duel::net::duel_host::{self, How};
 use neue_core::duel::net::duel_mirror;
 use neue_core::duel::net::duel_wire::{self, ACTIVATIONS, ALWAYS, FULL, OFF, SUMMONS, Update, Wire};
-use neue_core::duel::state::ZoneKind;
+use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{DuelCardInfo, DuelCatalog};
 use neue_core::duel::view::DuelView;
+use neue_core::kotlinx::{Map, Set};
 
 /// Nobody here knows a card by its number.
 struct Unknown;
@@ -226,4 +229,46 @@ fn a_decks_card_is_known_by_its_reference() {
     for other in [0, 1, -1, i32::MAX, i32::MIN, duel_mirror::deck_ref(2, 0), duel_mirror::deck_ref(0, 0) + 1] {
         assert_eq!(duel_mirror::deck_of(other), None, "{other}");
     }
+}
+
+/// A Deck that lies open is one's own: the other's of the same size stays backs, with none of the names.
+#[test]
+fn an_open_deck_is_ones_own_alone() {
+    let table = RoomTable::new(table());
+    let view = table.update(Viewer::Seat(1), 0, &Unknown).unwrap().view;
+    assert_eq!(view.seats[0].deck, view.seats[1].deck);
+    let told = vec![CARD; usize::try_from(view.seats[1].deck).unwrap()];
+    let drawn = duel_mirror::opened(&view, &DuelHeader::default(), Some(&told)).unwrap();
+    let codes = |seat: usize| {
+        let deck = &drawn.state.seats[seat].deck;
+        deck.iter()
+            .map(|uid| (duel_mirror::name_of(*uid).is_some(), drawn.state.card(*uid).unwrap().code))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(codes(1), vec![(true, CARD); told.len()]);
+    assert_eq!(codes(0), vec![(false, 0); told.len()]);
+}
+
+/// A card taken by name out of a Deck has it shuffled first only where its place would be told by what is known round it: never where
+/// the place of every card is known, or of none, which a shuffle would take from whoever knows.
+#[test]
+fn a_deck_is_shuffled_only_where_a_place_would_be_told() {
+    let g = table();
+    let told = duel_host::deck(&g.state, 0, &Unknown);
+    let take = DuelAction::Move(Move {
+        uid: duel_mirror::name_ref(0, 0),
+        to: Place::pile(0, PileKind::Hand, None),
+        pos: None,
+        how: None,
+        over: false,
+    });
+    let shuffles = |known: &dyn Fn(usize) -> bool| {
+        let mut s = (*g.state).clone();
+        let known = s.seats[0].deck.iter().enumerate().filter(|(i, _)| known(*i));
+        s.seen = Rc::new(Map(known.map(|(_, uid)| (*uid, Rc::new(Set(vec![0])))).collect()));
+        let moves = duel_host::resolve(&s, 0, 9, std::slice::from_ref(&take), Some(&told)).expect("taken");
+        moves.iter().any(|a| matches!(a, DuelAction::Shuffle(_)))
+    };
+    assert!(shuffles(&|i| i == 5), "one in the middle");
+    assert!(!shuffles(&|_| true) && !shuffles(&|_| false) && !shuffles(&|i| i == 0), "all, none, and the top alone");
 }
