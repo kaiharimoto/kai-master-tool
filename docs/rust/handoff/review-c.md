@@ -389,6 +389,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
    a Mac. That B608 and LATER 13 are mended already is its builder's word; not looked up here.
    Yes also to `8e5dbb16d`, which is of the app itself: in the `switched` build Claude's update at the desk asked for the preview's releases and was
    refused. Run in both builds. And to `e95cc1ce6` (`switch-windows.ps1 -Next`) by reading alone; it has never run.
+   For the base before kai's week, yes to: the person's own Update that closes, installs and opens again (`274b3f011`, `421beda5e`), with one claim
+   for every script that is begun (`2dfe7b4c5`), its tests (`76434cb3f`), its wait for *Install* again where something goes on (`3c469cef4`); and
+   `release-prep/security` `6af695077`, a conversation from another device marked before it is here. Not seen by this reader: Windows, a Mac.
+   For later, both apps: a backup made on another device and put back marks no conversation as come from elsewhere.
 9. Next, as they come: the mends of 6 and 7 and the pages of B176 (its promises 1 to 16, the eighth first), IMPROVEMENTS 105, B1341; `r712`'s
    LATER 65, 38, 44, IMPROVEMENTS 120 and 121.
 10. In hand: nothing half done, nothing that is not pushed.
