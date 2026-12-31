@@ -170,8 +170,8 @@ fn only_what_was_brought_is_sided() {
         ready(0, 2, 0),
     ];
     for next in &wrong {
-        assert!(m.next(1, next, &extra).is_err(), "{} cards", next.main.len());
-        assert!(!m.ready(1));
+        let why = m.next(1, next, &extra).expect_err("refused");
+        assert!(!m.ready(1) && !why.contains("as before"), "{} cards: {why}", next.main.len());
     }
     let huge = m.next(1, &wrong[5], &extra).expect_err("refused");
     assert!(huge.contains("too large for the table"), "it is measured before it is counted: {huge}");
@@ -255,6 +255,7 @@ fn with_an_app_of_before_the_host_goes_on_alone() {
     let deal = m.deals(true, 1).expect("dealt");
     assert_eq!((deal.game, deal.first), (2, Some(1)));
     assert_eq!(sorted(deal.decks[0].0.clone()), sorted(ready(0, 2, 0).main), "nor does the host");
+    assert_eq!(m.score().map(|s| s.sided), Some(vec![false, false]), "while a game is on nobody is ready for the next");
 }
 
 /// The host's whole record holds the other's deck: it waits until they have no more of this match to play with it.
