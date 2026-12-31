@@ -12,6 +12,7 @@
 //! stands for ten seconds before it is written down, so a slip of the life points can be taken back (B211).
 
 mod ai;
+pub mod guests;
 pub mod kept;
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -112,6 +113,8 @@ struct Known {
     id: String,
     nick: String,
     token: String,
+    /// When they were last there; none for one kept by a version that did not write it.
+    at: Option<i64>,
 }
 
 /// A kept deck as its member's list says it, for as long as neither its file nor the rules are others.
@@ -539,7 +542,7 @@ impl LoungeHost {
         self.seen.remove(&id);
         let nick = self.lounge.member(&id).map(|m| m.nick.clone()).unwrap_or_default();
         self.known.retain(|k| k.id != id);
-        self.known.push(Known { id: id.clone(), nick, token: hex_text(&token) });
+        self.known.push(Known { id: id.clone(), nick, token: hex_text(&token), at: Some(around.now) });
         // Someone new is written down before they are told their token. That someone is back is not worth the disk each time
         // they say hi, as often as they like.
         if back.is_some() {
@@ -600,6 +603,10 @@ impl LoungeHost {
         self.seen.remove(id);
         self.sent_to.remove(id);
         self.away.insert(id.to_string(), around.now);
+        if let Some(known) = self.known.iter_mut().find(|k| k.id == id) {
+            known.at = Some(around.now);
+            self.stale = self.stale.or(Some(around.now));
+        }
         self.change(&LoungeAsk::Drop { id: id.into(), now: around.now });
     }
 
@@ -627,9 +634,13 @@ impl LoungeHost {
         if !self.act(session, &LoungeAsk::Kick { by: me.into(), who: who.into() }) {
             return;
         }
+        self.forgets(who, &format!("{} asked you to leave", beginning(self.lounge.host())));
+    }
+
+    /// Nothing kept of somebody any more but their decks: whoever is here is told `why` and sent away.
+    fn forgets(&mut self, who: &str, why: &str) {
         if let Some(theirs) = self.session_of(who) {
-            let why = format!("{} asked you to leave", beginning(self.lounge.host()));
-            self.send(theirs, rejected(&why));
+            self.send(theirs, rejected(why));
             self.shut(theirs);
         }
         self.sessions.retain(|(_, m)| m != who);
@@ -1341,17 +1352,30 @@ impl LoungeHost {
         if self.unread {
             return;
         }
-        let known = self.known.iter().map(|k| json!({ "id": k.id, "nick": k.nick, "token": k.token }));
-        let text = Value::Array(known.collect()).to_string();
+        let text = known_text(&self.known);
         if let Err(why) = self.files.write(MEMBERS, &text) {
             self.unsaid.push(format!("The Lounge's list of guests could not be kept: {why}"));
         }
     }
 }
 
+/// The list as it is kept: bare, as every version reads it, and what is newer only beside what was there.
+fn known_text(known: &[Known]) -> String {
+    let one = |k: &Known| {
+        let mut one = json!({ "id": k.id, "nick": k.nick, "token": k.token });
+        if let Some(at) = k.at {
+            one["at"] = at.into();
+        }
+        one
+    };
+    Value::Array(known.iter().map(one).collect()).to_string()
+}
+
 fn read_known(text: &str) -> Option<Vec<Known>> {
     let all: Value = serde_json::from_str(text).ok()?;
     let word = |v: &Value, key: &str| v.get(key)?.as_str().map(str::to_string);
-    let one = |v: &Value| Some(Known { id: word(v, "id")?, nick: word(v, "nick")?, token: word(v, "token")? });
+    let at = |v: &Value| v.get("at").and_then(Value::as_i64);
+    let one =
+        |v: &Value| Some(Known { id: word(v, "id")?, nick: word(v, "nick")?, token: word(v, "token")?, at: at(v) });
     all.as_array()?.iter().map(one).collect()
 }
