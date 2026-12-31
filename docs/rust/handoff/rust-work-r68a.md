@@ -661,3 +661,5 @@ Next: whatever critic A and rel-security say of these; then LATER 55 once 123 ha
 
 **Whose yes, 31 December 03:40 UTC**: critic A's to 36, 67, and 4 with 21, read at 08948bc362. Waiting: critic A on 7 and on 5ecd12d4a3 (the log
 of decisions); rel-security on 8.
+**03:45 UTC**: rel-security's yes to 8 (ef52dd3ad8, b84534efec), by reading. Its COULD, a record's place said as the other names are, is the commit
+after 5ecd12d4a3 on this tree alone; critic A reads it with that one.
