@@ -436,3 +436,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     hand at the Quarry and a deck dealt while the pages are looked into, are closed at `3abbe8773`: yes to that too, by reading.
 21. Yes to `hunt/platform` `3cce4867b` (tests for `neue-host`; one doc comment moved in what ships): 22 mistakes planted, at least one for each test,
     and all fell; none failed under load, on Linux. One remark of what a crash report leaves out went by message.
+22. B1505 to B1515 (`r713` up to `2511af5d5`, laid on the joined tree): yes with `tests/b1505.patch` on it, no without. Four slips, each with a test
+    that falls on `r713`'s own source: Alt and an arrow (the web's next deck) took the keys from the button Tab was at; a card let go of with Escape
+    was told as that button while the space opened a card; in a search done away from the frame, the first card of the *whole* pool was said before
+    the answer; and a list once walked was followed again from the field's old words, so that letter was not said. B1507 is not in it yet. Run with
+    the patch: 21 test programs of `neue-pages` in all, `every_press`, `every_action`, `table_by_ear` and `panes` among them (six of them again on
+    `2511af5d5`), clippy and formatting. NVDA and Orca themselves were not heard here.
+23. `hunt/duel` `998a2132a` and `r712` `d856f8e1a`, both begun again on the joined tree: what was read before, and a test of the duel's that also draws
+    Prep. Nothing new in what ships. Yes, by the difference; not run again.
