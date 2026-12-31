@@ -195,8 +195,8 @@ fn state_of(p: &Play, id: &str, known: &Known<'_>) -> (BrainState, String) {
         let measured = is(BrainState::Measured).map(|r| format!("; {}", here(&r.why))).unwrap_or_default();
         return through_ais(&check.cards).unwrap_or_else(|| {
             (BrainState::Checked, {
-                let of = if p.kind == Kind::Line { "its steps and end board " } else { "" };
-                format!("{of}{}, checked{measured}", check.tool)
+                let what = if p.kind == Kind::Line { ": its steps and end board checked" } else { ", checked" };
+                format!("{}{what}{measured}", check.tool)
             })
         });
     }
