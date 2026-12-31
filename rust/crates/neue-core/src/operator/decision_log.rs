@@ -270,7 +270,11 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
         if recent(d, now) {
             out += &format!(" \u{b7} kai's until {}", day(d.at.wrapping_add(WINDOW_MS)));
         }
-        out += &format!(" \u{b7} {} {}\n", d.source, one_line::called(&d.id, one_line::MAX));
+        out += &format!(
+            " \u{b7} {} {}\n",
+            one_line::called(&d.source, one_line::MAX),
+            one_line::called(&d.id, one_line::MAX)
+        );
     }
     out
 }
@@ -307,7 +311,7 @@ fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
             one_line::called(&d.outcome, one_line::MAX)
         },
         days_since(d.at, now),
-        d.source,
+        one_line::called(&d.source, one_line::MAX),
         one_line::called(&d.id, one_line::MAX),
         WINDOW_MS / DAY_MS
     );
