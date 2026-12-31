@@ -495,14 +495,21 @@ class Evening:
     def makes_the_rooms(self):
         """The Harbour, where watchers see only what is face-up, and the Quarry, where Ai may play: kai says both, at the window."""
         for who, name, switch in (("Mira", "Harbour", 1), ("Tam", "Quarry", 0)):
+            key = ("ai", "publicOnly")[switch]
+            rooms = self.tells(who)["lounge"].get("rooms", [])
+            if any(room["name"] == name and room.get(key) for room in rooms):
+                # It stood through the app's end, as it was set.
+                continue
             self.goes_in(who, name)
-            self.presses("Go in", [room["name"] for room in self.tells(who)["lounge"]["rooms"]].index(name))
+            # Only a room with a seat free is gone into; the others are watched.
+            free = [room["name"] for room in self.tells(who)["lounge"]["rooms"]
+                    if not room.get("playing") and any(not seat.get("member") and not seat.get("ai") for seat in seats(room))]
+            self.presses("Go in", free.index(name))
             # A room's switches: Ai in it, and watchers who see only what is face-up.
             if self.given.kotlin:
                 self.presses(("Ai in this room", "Watchers see only what is face-up")[switch], box=True)
             else:
                 self.presses("On", switch)
-            key = ("ai", "publicOnly")[switch]
             self.until(lambda who=who, key=key: self.room(who).get(key), f"let kai set {name}'s ways", 20)
             self.presses("Back to the lobby")
 
@@ -1012,7 +1019,7 @@ def goes_on(of, name, tables):
     for who, was in tables.items():
         def back(who=who):
             room = of.room(who)
-            return room and room["name"] == name and any(seat.get("member") == of.tells(who)["me"] for seat in room["seats"])
+            return room and room["name"] == name and any(seat.get("member") == of.tells(who)["me"] for seat in seats(room))
         if not of.tries(f"{name} after the app was ended by force", lambda: of.until(back, f"had {who} back at the seat", 30) or True):
             return
         now = of.table(who)
