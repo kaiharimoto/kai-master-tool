@@ -178,6 +178,10 @@ impl Crews for Policy {
         self.0.crews().reviews().begins(writer(by), tool, before, now())
     }
 
+    fn writes_now(&mut self, by: Wrote<'_>, tool: &str, before: &Before) -> Result<(), String> {
+        self.0.crews().reviews().stands_now(writer(by), tool, before, now())
+    }
+
     fn cut_off(&mut self, by: Wrote<'_>) {
         self.unanswered(self.0.crews().reviews().cut_off(writer(by)));
     }

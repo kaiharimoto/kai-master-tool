@@ -60,6 +60,15 @@ impl Reviews {
     /// It could not be written down, or the one before it still cannot: the tool must not run.
     pub fn begins(&self, by: Writer<'_>, tool: &str, before: &Before, now: i64) -> Result<(), String> {
         self.unanswered(by, LATE)?;
+        self.stands_now(by, tool, before, now)
+    }
+
+    /// The same call of `by`'s is about to write only now, and `before` is what stands by now: what changed since it began is no write of its.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: the tool must not write.
+    pub fn stands_now(&self, by: Writer<'_>, tool: &str, before: &Before, now: i64) -> Result<(), String> {
         let _turn = self.turn();
         let one = UnderWay {
             crew: by.crew.to_string(),

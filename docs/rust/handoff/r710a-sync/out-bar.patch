@@ -1,8 +1,13 @@
 diff --git a/rust/crates/neue-pages/src/shell/bar.rs b/rust/crates/neue-pages/src/shell/bar.rs
-index 6c26ce20e4..6db5602b89 100644
+index 457924d3d8..6db5602b89 100644
 --- a/rust/crates/neue-pages/src/shell/bar.rs
 +++ b/rust/crates/neue-pages/src/shell/bar.rs
-@@ -17,7 +17,6 @@ use crate::ai::{face, hands};
+@@ -13,11 +13,10 @@ use super::app::App;
+ use super::page::{Bar, Claim, Page, PageId, Room};
+ use super::palette::keys;
+ use super::{FULL, MORE, PLACE, UPDATE, WORK};
+-use crate::ai::{apart, face, hands};
++use crate::ai::{face, hands};
  use crate::art_library;
  use crate::operator;
  use crate::pages::world;
@@ -18,7 +23,7 @@ index 6c26ce20e4..6db5602b89 100644
      if hands::enabled(app) && !matches!(page.id(), PageId::Duel | PageId::World) {
          after.push(badge(kit, app, BADGE));
      }
-@@ -140,26 +138,6 @@ fn badge(kit: &Kit, app: &App, size: f32) -> Node {
+@@ -140,27 +138,6 @@ fn badge(kit: &Kit, app: &App, size: f32) -> Node {
      face::badge(kit, app, face::At::Bar, size, hands::BADGE)
  }
  
@@ -28,8 +33,9 @@ index 6c26ce20e4..6db5602b89 100644
 -    if !hands::enabled(app) || hands::open(app) || matches!(page, PageId::Duel | PageId::World) {
 -        return None;
 -    }
--    let asked = tray::waiting(app);
--    let (words, press) = if nights::waits(app) {
+-    let asked = tray::dialog::count(app);
+-    // What a swarm asks as it works is gone on without after a while: it stands before a report, which does not go.
+-    let (words, press) = if nights::waits(app) && apart::asks(app).is_empty() {
 -        (if phone { "Report" } else { nights::dialog::TITLE }.to_string(), nights::dialog::OPEN)
 -    } else if asked > 0 {
 -        let words = if phone { format!("{asked} asked") } else { tray::dialog::line(app)? };
@@ -45,7 +51,7 @@ index 6c26ce20e4..6db5602b89 100644
  /// The most of a phone's bar where you are asks what stands after it for, at the letters' own size, in dp.
  const PLACE_WANTS: f32 = 84.0;
  
-@@ -200,7 +178,6 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
+@@ -201,7 +178,6 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
              let press = Press::new(UPDATE).tip(tip, None).caption("Update");
              after.push(kit.action("Update", UPDATES).pressing(press));
          }

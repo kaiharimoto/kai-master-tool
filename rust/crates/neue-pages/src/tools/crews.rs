@@ -140,6 +140,14 @@ pub trait Crews {
     fn begins_write(&mut self, _by: Wrote<'_>, _tool: &str, _before: &Before) -> Result<(), String> {
         Ok(())
     }
+    /// The same call writes only now, after a wait, and `before` is what stands by now: whatever changed since it began is no write of its.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::begins_write`]'s.
+    fn writes_now(&mut self, _by: Wrote<'_>, _tool: &str, _before: &Before) -> Result<(), String> {
+        Ok(())
+    }
     /// It was let go of before it ended: what it had written is put in the review now.
     fn cut_off(&mut self, _by: Wrote<'_>) {}
     /// It answered with an error: what it had written all the same is put in the review.

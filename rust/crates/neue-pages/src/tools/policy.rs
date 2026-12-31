@@ -271,9 +271,15 @@ impl Host {
     /// review when it opens again.
     pub(super) fn pictured(&mut self, app: &App, j: &mut Judged) -> Result<(), String> {
         if let Some(needs) = &j.needs {
+            let again = !j.before.is_empty();
             j.before = self.crews.snapshot(app, &j.call.name, needs)?;
             if let Some(by) = j.writes() {
-                self.crews.begins_write(by, &j.call.name, &j.before)?;
+                let (name, before) = (&j.call.name, &j.before);
+                if again {
+                    self.crews.writes_now(by, name, before)
+                } else {
+                    self.crews.begins_write(by, name, before)
+                }?;
             }
         }
         Ok(())
