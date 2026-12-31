@@ -64,6 +64,7 @@ work counts: where a row turns out to be done, not worth it or wrong, say so in 
 | usability/practice | The tray, the report, the goal and the rules as a stranger meets them, at a desk and on a phone, on their branches | On the joined tree: its pictures made anew and looked at; then the two guides that waited, writing a guide and using Ai | Reviewer A, the redesigns |
 | hunt/pages | 7ad73a146 taken back, the departure said in the lane's own test | Reads for three sessions; then its random runs over the joined tree | Reviewer A |
 
+- **Reviewer C, between readings**: a test that a new verb of the duel cannot be left out of the four lists it has to be in (01:16; reviewer A reads). Its patch to the areas' pages goes under r72a-decks'.
 - **Two jobs in one file**: the one named first in the table decides, the other waits for its commits.
 - **A reader with three pieces waiting says so**, and the lead gives one to somebody who builds.
 - **By 1 January, 18:00 UTC**: whatever only kai can settle, to the lead, with your recommendation.
