@@ -17,7 +17,8 @@ use neue_profile::DataRoot;
 
 use super::memory::on_disk;
 use super::state::AiState;
-use super::{directory, review};
+use super::{directory, marks, review};
+use crate::library::now;
 use crate::shell::{App, Note};
 use crate::tools::helpers::Ends;
 use crate::tools::{self, Caller, Host, ReadBack, Runner, Stood};
@@ -113,6 +114,10 @@ pub(super) fn hear(ai: &mut AiState, app: &mut App) -> bool {
         match work.next() {
             Some(Came::Found(Taught { changes, spent })) => {
                 any |= !changes.is_empty();
+                // Without its mark it is what it was: said now, and not findable later.
+                if let Err(why) = marks::keep(app, &changes, &spent.of, now()) {
+                    app.note(format!("What {} remembered of that chat could not be marked: {why}", tools::name(app)));
+                }
                 remembered(app, changes);
                 ai.reflections.spent.push(spent);
             }

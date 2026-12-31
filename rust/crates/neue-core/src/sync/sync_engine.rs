@@ -22,7 +22,7 @@ use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
 use super::taken::Was;
 use crate::ai::lint;
-use crate::ai::memory::ai_memory;
+use crate::ai::memory::{ai_memory, remembered};
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -1071,6 +1071,7 @@ pub fn joined(
         ConflictRule::BrainArchive => sync_merges::brain_archive(b, &m, &t),
         ConflictRule::Shootout => sync_merges::shootout(b, &m, &t),
         ConflictRule::Questions => sync_merges::questions(&m, &t),
+        ConflictRule::Remembered => remembered::joined(&m, &t),
         ConflictRule::Feedback => Some(sync_merges::feedback(&m, &t)),
         _ => settings(b, &m, &t, mine_newer)?,
     };

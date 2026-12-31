@@ -90,7 +90,7 @@ pub fn refusal(tool: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::chat::Context;
+    use crate::ai::chat::{Context, Image};
 
     fn talk(messages: usize) -> AiSession {
         let mut session = AiSession::new("a");
@@ -119,6 +119,11 @@ mod tests {
             ChatTurn { parts: vec![context("What was wrong in the answer.")], ..talk(1).turns.remove(0) };
         assert_eq!(unread(&session), 3, "one of the app's");
         assert!(!ask(&session, "Ai").contains("Person: \n"));
+        let image = Image { file: "one.png".into(), mime: "image/png".into(), width: 1, height: 1, data: None };
+        session.turns[1].parts = vec![Part::Image(image)];
+        assert_eq!(unread(&session), 4, "a picture of theirs");
+        session.turns[1].by = "claude".into();
+        assert_eq!(unread(&session), 3, "one of Claude's");
         session.turns.push(ChatTurn::user("Message 4.", None, 0, Vec::new()));
         assert!(due(&session));
     }

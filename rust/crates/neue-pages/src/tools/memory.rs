@@ -347,7 +347,9 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
         None => None,
     };
     if guide.is_some() && action != "rewrite" {
-        let room = desk.caller.study.as_ref().map_or_else(|| desk.talk.room(), |study| study.room.clone());
+        // A chat read back is no run of the one on the panel, whose room is its own.
+        let run = || desk.talk.room().filter(|_| desk.caller.read_back.is_none());
+        let room = desk.caller.study.as_ref().map_or_else(run, |study| study.room.clone());
         if let Some((start, budget, label)) = room
             && let Some(why) = guide_work::refusal(start, next.used(), budget, &label)
         {

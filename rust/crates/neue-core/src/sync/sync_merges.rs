@@ -17,6 +17,7 @@ use crate::ai::evidence::ledger::{self, Proven};
 use crate::ai::feedback;
 use crate::ai::lint;
 use crate::ai::memory::ai_memory::{self, MemoryDoc};
+use crate::ai::memory::remembered;
 use crate::ai::playbook::playbook::{self, Play, Playbook, Source};
 use crate::ai::playbook::playbook_ids;
 use crate::ai::predict::predictions::{self, Prediction};
@@ -157,6 +158,7 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
         ConflictRule::Suggestions => suggestions(None, bytes, bytes).is_ok_and(|out| out.is_some()),
         ConflictRule::GuideBook | ConflictRule::GuideNotes => guide_merge::read(rule, bytes).is_some(),
         ConflictRule::Questions => tray::read(text).is_some(),
+        ConflictRule::Remembered => remembered::read(Some(text)).is_some(),
         ConflictRule::Merge => matches!(json::parse_strict(text), Ok(Element::Object(_))),
         ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),
         ConflictRule::Newer => json::parse_strict(text).is_ok(),

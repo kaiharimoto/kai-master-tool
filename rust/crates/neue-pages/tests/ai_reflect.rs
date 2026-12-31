@@ -239,6 +239,21 @@ fn what_a_conversation_taught_is_kept_with_the_deck_it_was_about() {
     assert!(!holds(&w, "decks/reeds.md", "") && !holds(&w, "guides/reeds.md", ""));
 }
 
+/// Long after its note has gone, the brain says which entry it was and of what day, and takes it back there.
+#[test]
+fn what_it_kept_is_marked_and_taken_back_later() {
+    let (mut w, _) = desk();
+    talks(&mut w, "one", 4);
+    hands::new_chat(&mut w.hands.app);
+    until(&mut w, "it was marked", |w| root(w).read("ai/remembered/USER.json").is_ok());
+    hands::open_brain(&mut w.hands.app, "USER.md");
+    until(&mut w, "its entry", |w| w.says("Plays the lamp deck on Fridays."));
+    assert!(w.mentions("From a chat on 20"), "{:?}", w.said());
+    w.click("ai:memory:unmark:0");
+    until(&mut w, "it gone", |w| !w.says("Plays the lamp deck on Fridays."));
+    assert!(user(&w).is_empty() || !user(&w).contains("Fridays"), "{}", user(&w));
+}
+
 /// It is judged as the chat it is, whatever the panel is on by then: a number of the chat's own is proved by the chat, one of the
 /// panel's is not, no mode of the panel's bars it, and the panel shows nothing of it.
 #[test]

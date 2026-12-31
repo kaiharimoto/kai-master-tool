@@ -460,6 +460,8 @@ pub enum ConflictRule {
     GuideNotes,
     /// A deck's questions, and what became of each.
     Questions,
+    /// What Ai wrote into a memory file by itself: every mark of either side.
+    Remembered,
 }
 
 impl ConflictRule {
@@ -494,6 +496,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::Rules
     } else if within("ai/questions/", ".json") {
         ConflictRule::Questions
+    } else if within("ai/remembered/", ".json") {
+        ConflictRule::Remembered
     } else if ai == Some(schedules::PATH) {
         ConflictRule::Schedules
     } else if ai == Some(feedback::FILE) {
