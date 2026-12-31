@@ -217,7 +217,7 @@ hunt/duel: a thousand tables between two devices over a bad line, held to each o
 
 **22:34 UTC.** Reviewer B: yes to r67c's words over a swarm's question, `b499f4caad` with `48de9d7a5f` and `20460ba750`, only the three together. `b1bbbde79c` waits for a small mend of r67c's.
 
-**22:36 UTC.** hunt/platform at `6536096297`: B1637 `2e9265f66c` and B1638 `125d7079eb` (critic A reads); B1586's words `a64008bb24`, with the sync's merge; the talks' walk has a last step with the phone's voice turned off, run nowhere yet. `WholeCheck` runs in no workflow: the lead adds a step beside *TombstoneCheck* in rust-android.yml once 1.90.3 is out. Next there: a walk for the phone's approval, which nobody has seen on a device, then the data folder in the system's Files.
+**22:36 UTC.** hunt/platform at `6536096297`: B1637 `2e9265f66c` and B1638 `125d7079eb` (critic A reads); B1586's words `a64008bb24`, right after `49badce110` with the sync's merge (reviewer A yes); the talks' walk has a last step with the phone's voice turned off, run nowhere yet. `WholeCheck` runs in no workflow: the lead adds a step beside *TombstoneCheck* in rust-android.yml once 1.90.3 is out. Next there: a walk for the phone's approval, which nobody has seen on a device, then the data folder in the system's Files.
 
 **22:41 UTC.** The scheduled run that seemed to lose its report was the test's own fault: caught again on about the thirtieth play under load with its state and threads, the report stood in the conversation, and the test waited for a run later than one that had begun four milliseconds before it noted the time. With 300 ms put between the two the old order falls every time. Mended on r67c's branch, a test alone; **the week's build loses no report by this**.
 
