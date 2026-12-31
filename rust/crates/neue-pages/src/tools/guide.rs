@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use neue_core::ai::check::disputed;
 use neue_core::ai::evidence::evidence::{self, Source};
 use neue_core::ai::lint::claim::Claim;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
@@ -115,6 +116,11 @@ fn write(desk: &mut Desk<'_>, i: &Object, unit: Option<&Arc<dyn crews::Unit>>) -
         return no(
             "Heavy Swarm is studying this deck on your desk, which writes its guide book while it runs: write the book there, or pause the campaign.",
         );
+    }
+    if WRITES.contains(&action)
+        && let Some(why) = disputed::refusal(&disputed::texts(i), desk.ran())
+    {
+        return no(&why);
     }
     let builder = &app.builder;
     let list = if builder.deck_id.as_ref() == Some(&id) {

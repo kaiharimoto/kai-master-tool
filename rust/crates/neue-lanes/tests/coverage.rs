@@ -3810,6 +3810,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("siding/deck_siding.rs", "beside", "Webs::in_use asks it, which neue-pages' siding_second asks"),
     ("siding/side_coverage.rs", "second_words", "words says it, which neue-pages' siding_second asks"),
+    (
+        "ai/check/fact_check.rs",
+        "deck_words",
+        "neue-ai's helper hands the checker its deck by it, which its own tests ask",
+    ),
     ("sync/sync_merges.rs", "goals", "sync_engine::joined, by its rule; neue-core's tests/goal.rs asks it"),
     (
         "operator/operator_tools.rs",
@@ -4033,6 +4038,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
     ("remote/real_lists.rs", "real_lists", "../neue-core/tests/real_lists.rs"),
     ("ai/playbook/play_numbers.rs", "play_numbers", "../neue-core/tests/play_numbers.rs"),
+    ("ai/check/disputed.rs", "disputed", "../neue-core/tests/disputed.rs"),
     ("ai/questions/siding.rs", "siding", "../neue-core/tests/questions.rs"),
     ("ai/questions/siding.rs", "Planned", "../neue-core/tests/questions.rs"),
     ("ai/questions/siding.rs", "Copies", "../neue-core/tests/questions.rs"),
