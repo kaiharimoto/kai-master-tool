@@ -123,4 +123,23 @@ mod tests {
         p.slides[0].notes = String::new();
         assert_eq!(told(&p), ["No speaker notes yet."]);
     }
+
+    #[test]
+    fn of_two_names_the_longer_is_the_one_meant() {
+        let off = |id: &str, name: &str, x: f32| Element {
+            x,
+            w: 400.0,
+            h: 200.0,
+            name: name.into(),
+            ..Element::new(id, Element::SHAPE)
+        };
+        let p = talk(vec![off("a", "Boss", 10.0), off("b", "Boss two", 1900.0)]);
+        let finding = Finding { slide: Some(0), message: "Boss two runs off the slide.".into() };
+        let slide = &p.slides[0];
+        assert_eq!(
+            about(slide, &finding.message).map(|(e, rest)| (e.id.as_str(), rest)),
+            Some(("b", " runs off the slide."))
+        );
+        assert_eq!(told(&p), ["Boss two runs off the slide."]);
+    }
 }
