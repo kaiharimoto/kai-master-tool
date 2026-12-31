@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 91.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 102.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -116,6 +116,17 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1497** (Rust alone) The note that says Neue closed by itself, with *Copy report*, is put away at once by the next note of a swarm that goes on or has ended
 - **B1501** (Rust alone) At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed…
 - **B1502** (Rust alone) Where a swarm asks the person whether to go on past its budget, or to run a thing on a schedule, and the window closes over the question, the thread that asked waits for…
+- **B1505** (Rust alone) In the builder, Tab to a button and then an arrow picks a card and leaves the keys on the button
+- **B1506** (Rust alone) The help on the keys (F1) cannot be scrolled by the keyboard
+- **B1507** (Rust alone) NVDA says "Setup, window" as the first start opens and nothing of what is asked, until the first Tab
+- **B1508** (Rust alone) NVDA says nothing as *New event* is pressed in Prep
+- **B1509** (Rust alone) In the card search NVDA says no typed letter from the second on
+- **B1510** (Rust alone) Ai's box, and every field that is called by its example, has no name for a screen reader once something is written in it; after a message is sent *Ask Ai* is said a…
+- **B1511** (Rust alone) The help on the keys (F1) is silent in NVDA for more than a second, then read in part
+- **B1512** (Rust alone) In a duel NVDA says "not selected" of every card in the hand
+- **B1513** (Rust alone) A note with something to press is read with its button before its words in Prep ("Undo, Logged
+- **B1514** (Rust alone) The first start is read with its list of eleven steps first and its question after
+- **B1515** (Rust alone) NVDA says the title of every dialog twice, so of the card read large, the help and the guide too
 
 *In tests, CI and tools*
 
@@ -1098,6 +1109,17 @@ These need odd input, or are only words.
 | B1501 | At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed before the person is back. In Kotlin they begin with the row's first drawing, so it waits for them | `pages/duel/net.rs`, `pass_by_itself` | Open in Rust alone: found by reviewer A beside B1500, whose way (`Notes::seen`) mends it; for after the switch, since it is off unless chosen |
 | B1502 | Where a swarm asks the person whether to go on past its budget, or to run a thing on a schedule, and the window closes over the question, the thread that asked waits for ever; it was written to take that for a no | the runs (`neue-runs`) | Open in Rust alone, met by nobody: the app ends with its window. Mended for after the switch with a test (hunt/platform `c3a99d4fd4`, whose words call it B1497; reviewer B) |
 | B1504 | A crash report of the Java runtime's own stands in the crash journal with the date 1 January 1970: its time is asked after the file has been taken away | `CrashJournalWriter.adoptReports` | Open in Kotlin alone. The Rust app has no Java runtime to read reports of (hunt/platform) |
+| B1505 | In the builder, Tab to a button and then an arrow picks a card and leaves the keys on the button: the space presses the button (*Legality*) and not the card that is picked. A person with NVDA hears no card at all from there on. | `neue-pages/src/shell/focus.rs` and the builder's keys: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1506 | The help on the keys (F1) cannot be scrolled by the keyboard: neither the arrows, Page Down, End nor the space move it, so what is under its foot is for the wheel alone. | `neue-pages`, the help's dialog: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1507 | NVDA says "Setup, window" as the first start opens and nothing of what is asked, until the first Tab. Orca says it at once. | the first start's tree for a screen reader: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1508 | NVDA says nothing as *New event* is pressed in Prep. | Prep's *New event*: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1509 | In the card search NVDA says no typed letter from the second on: it follows the first result instead. In a dialog's field each letter is said. | the search's field and its list: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1510 | Ai's box, and every field that is called by its example, has no name for a screen reader once something is written in it; after a message is sent *Ask Ai* is said a second time. | `neue-kit`, a field's name: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1511 | The help on the keys (F1) is silent in NVDA for more than a second, then read in part. | the help's tree for a screen reader: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1512 | In a duel NVDA says "not selected" of every card in the hand. | the hand's cards for a screen reader: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1513 | A note with something to press is read with its button before its words in Prep ("Undo, Logged: …"); in the builder the words come first. | the notes' order for a screen reader: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1514 | The first start is read with its list of eleven steps first and its question after. | the first start's order for a screen reader: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
+| B1515 | NVDA says the title of every dialog twice, so of the card read large, the help and the guide too. Orca says it once. | `neue-kit`, a dialog's name: [what NVDA was heard to say](handoff/r713.md) | Open in Rust alone, for after the switch: r713; whether the Kotlin app does it too is not looked at yet |
 
 ## In tests, CI and tools
 
