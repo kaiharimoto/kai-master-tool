@@ -421,7 +421,8 @@ fn what_is_slowest_on_each_page() {
                     }
                 }
             } else {
-                for i in 0..40 {
+                // `WHEEL`: the wheel alone, for a profile of it.
+                for i in (0..40).filter(|_| std::env::var("WHEEL").is_err()) {
                     let (x, y) = at(0.05 + 0.0225 * i as f32, 0.25 + 0.012 * i as f32);
                     moves.extend(tried.does(Input::Moved(x, y)));
                 }

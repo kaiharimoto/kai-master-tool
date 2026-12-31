@@ -103,6 +103,9 @@ So a page that lies still gains nearly all of it, and a deck under a hand nothin
 - Several cards at once: Skia's pictures may not go to another thread without `unsafe`, which is forbidden here. Not tried.
 - With four cores and not two, such a frame is 34 ms, since the foil is already shaded by several.
 
+**The wheel over the deck** (50 to 70 ms) is the same thing: another size for all 71 cards, about half a millisecond each lying flat, and 18 of them leaning. A flat
+card's foil is already shaded once for all of a size; the rest is Skia making each picture smaller. Looked at in a profile (`WHEEL=1`), nothing done twice was found.
+
 What is left is a graphics card, or fewer cards leaning, which is the look and so kai's.
 
 ## Point 6 in full: a page laid out again
