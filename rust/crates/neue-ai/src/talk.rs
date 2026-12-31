@@ -10,7 +10,7 @@
 //! - **What the person queued** is taken between two steps, under the same lock a stop takes, so that nothing is taken after it.
 //! - The model, the tools and what stands beside a summary are handed in, so each is tested against a made-up other.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -155,7 +155,14 @@ pub struct Talker {
     talks: Talks,
     traces: Traces,
     crews: Option<Crews>,
+    unsummed: Unsummed,
 }
+
+/// The conversations whose start a model would not sum up, each with that model and how many turns it had then: for as long as the app runs.
+type Unsummed = Arc<Mutex<BTreeMap<String, (String, usize)>>>;
+
+/// So many turns are said before such a model is asked for a summary again: each try is paid for.
+const ASKED_AGAIN: usize = 6;
 
 /// A run under way. Let go of, it is stopped.
 pub struct Talk {
@@ -179,6 +186,7 @@ struct Shared {
     heard: Mutex<Heard>,
     /// Its calls to the model. Locked after what was heard, never before it.
     calls: Calls,
+    unsummed: Unsummed,
 }
 
 /// What was heard of a run so far: enough to settle it at any moment.
@@ -207,7 +215,7 @@ impl Talker {
     /// Conversations kept in `talks`, traced in `traces`.
     #[must_use]
     pub fn new(talks: Talks, traces: Traces) -> Self {
-        Self { talks, traces, crews: None }
+        Self { talks, traces, crews: None, unsummed: Unsummed::default() }
     }
 
     /// The same on a desk, where a conversation may have a crew: under a profile it is offered what that lets it reach and no
@@ -252,6 +260,7 @@ impl Talker {
             inbox: begin.inbox.clone(),
             heard: Mutex::new(Heard { root: root.is_some(), ..Heard::new(begin.session.clone()) }),
             calls: Calls::default(),
+            unsummed: self.unsummed.clone(),
         });
         // As it was begun it is kept, so that the person's words are on the disk before anybody is asked.
         self.talks.save(&begin.session);
@@ -969,6 +978,13 @@ impl Running {
         let most = (f64::from(budget) * 0.3) as i32;
         let keep = if forced.is_some() { most.min(used / 4) } else { most };
         let from = usize::try_from(session.summarized).unwrap_or(0);
+        let asked = self.shared.unsummed.lock().unwrap_or_else(PoisonError::into_inner).get(&session.id).cloned();
+        let lately = |(model, turns): (String, usize)| {
+            model == connection.model && session.turns.len() < turns.saturating_add(ASKED_AGAIN)
+        };
+        if forced.is_none() && asked.is_some_and(lately) {
+            return ControlFlow::Continue(false);
+        }
         let Some(cut) = compaction::cut_at(&session.turns, keep, from).filter(|cut| *cut > from) else {
             return ControlFlow::Continue(false);
         };
@@ -1021,7 +1037,7 @@ impl Running {
             request.effort = "low".to_string();
             // A run of its own in the traces: a summary costs time and tokens too.
             self.traced("compact", &session.id, connection)?;
-            let (mut said, mut whole, mut spent) = (String::new(), false, None::<Usage>);
+            let (mut said, mut ended, mut spent) = (String::new(), None, None::<Usage>);
             let mut over = model.turn(&request, None, &mut |event| {
                 // Told of before its answer, it is this one's to count, stopped in the same moment or not.
                 if let BackendEvent::Spent(usage) | BackendEvent::Lost { usage: Some(usage), .. } = &event {
@@ -1034,7 +1050,7 @@ impl Running {
                     // One that was lost is paid for too.
                     let usage = match event {
                         BackendEvent::Finished { stop, turn, usage, text, .. } => {
-                            whole = stop == StopReason::End;
+                            ended = Some(stop);
                             said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
                             if let Some(usage) = &usage {
                                 spent = Some(spent.take().unwrap_or_default().plus(usage));
@@ -1071,7 +1087,12 @@ impl Running {
             {
                 return ControlFlow::Break(());
             }
-            if !whole || kotlin::is_blank(&said) {
+            if ended != Some(StopReason::End) || kotlin::is_blank(&said) {
+                // The model's own doing, where it answered at all: a line that broke down is asked again with the next message.
+                if root && ended.is_some() {
+                    let of = (connection.model.clone(), session.turns.len());
+                    self.shared.unsummed.lock().unwrap_or_else(PoisonError::into_inner).insert(session.id.clone(), of);
+                }
                 status(String::new())?;
                 return ControlFlow::Continue(None);
             }
