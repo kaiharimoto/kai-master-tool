@@ -963,5 +963,9 @@ enough for two computers: it holds at opening only, and Offline Files gives each
 every point met; its Windows lines have never run, and it says nothing of two computers); usability `02ed336058`, `753208ebcf`, `73520bc281`
 (read, not run), `027c8590b5`, `2c3d0bc9fa`. NOT YET: usability `7f5b406c8d`, by one sentence on the part of the room nobody has said.
 
-Expected: usability's sentence in Prep's odds; what comes back on B1584's patch.
+**22:25 UTC.** YES: usability `7f5b406c8d` with `98cb1b4486`, `12549395c0`; r62-book `ba06b58abb`, `26e18531ee`, `fc7f08736f`, `45d544d279`,
+`4910d91226`, `0ab84eaba5`. With B1620's line of style taken out, 6 of 71,714 kept cases differ, all of guides with a link or a heading over
+chapters.
+
+Expected: what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
