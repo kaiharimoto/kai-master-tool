@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 68.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 66.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -47,8 +47,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1455** (Rust alone) On Windows and a Mac the Rust app's own *Download* fetches the new version, opens its installer and says "Close Neue, then go on in it"
 - **B1456** (Rust alone) A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place
 - **B1457** (Rust alone) In the app itself, not the preview, an update by Claude at the desk (`desk_update`) looks for the preview's releases, is refused, and so never installs one
-- **B1458** (Rust alone) When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on…
-- **B1459** (Rust alone) Present goes on showing a card's old picture after the person has chosen another for it, until the app is opened again
 - **B1463** After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*
 
 *Small*
@@ -588,8 +586,8 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B1455 | On Windows and a Mac the Rust app's own *Download* fetches the new version, opens its installer and says "Close Neue, then go on in it". Kotlin's closes Neue, installs and opens it again by itself. The scripts for it are ported and held to Kotlin's; nothing in the app calls them. | `neue-pages/src/updates.rs`, `neue-host/src/system.rs`, `neue-app/src/launch.rs` | Open in Rust alone. Being mended before kai's week (release-prep/installs) |
 | B1456 | A conversation that comes to this device by sync is not written down as come from another, as Kotlin writes it before the file is in its place. | `neue-ai/src/crews/outside.rs`, `neue-pages/src/sync/` | Open in Rust alone. Being mended before kai's week (release-prep/security) |
 | B1457 | In the app itself, not the preview, an update by Claude at the desk (`desk_update`) looks for the preview's releases, is refused, and so never installs one. The person's own button is right. | `neue-net/src/releases.rs`, `neue-app/src/versions.rs` | Open in Rust alone. Mended on release-prep/installs (8e5dbb16dd), being read, for before kai's week |
-| B1458 | When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
-| B1459 | Present goes on showing a card's old picture after the person has chosen another for it, until the app is opened again. | `neue-pages/src/present/stand.rs`, `Stands::forget`, which nothing calls | Open in Rust alone. Being mended by r72a-decks, for before kai's week |
+| B1458 | When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing called | Rust alone. Mended. Test: `a_question_is_told_on_the_page_once_and_again_to_whoever_comes_back_to_it` |
+| B1459 | Present goes on showing a card's old picture after the person has chosen another for it, until the app is opened again. | `neue-pages/src/present/stand.rs`, `Stands::forget`, which nothing called | Rust alone. Mended: a kept slide is painted anew where a card on it would look another way, and not otherwise. Test: `a_slide_shows_the_picture_its_cards_have_now` |
 | B1463 | After the app is opened again, a conversation whose swarm is over does not show what that swarm changed with *Keep* and *Undo*: a new, empty swarm is begun in its place. The changes stand, and Heavy Swarm's report reaches its own. By reading alone for Kotlin. | `neue-pages/src/ai/crews/`, Kotlin's `Crews.kt` | Open in both. For after the switch, by hunt/ai |
 
 
@@ -1071,6 +1069,7 @@ These need odd input, or are only words.
 | --- | --- | --- |
 | On Android, Neue offered itself for every file another app opens, not only for decks and webs (B608): the same as B547, and mended with it. | `AndroidManifest.xml` of both | In both, with B547: one filter by the name and one by the kinds a deck comes as, held by `neue-android/tests/wiring.rs` (release-prep/installs' reading, 31 December) |
 | When Ai asked something on its own page, World, while it worked there, its figure stayed where it was and nothing on the desktop said that it waited; Kotlin sends it to Thoughts and tells it (B1458). `Worlds::waiting` was written and tested, and nothing called it: [the list](handoff/uncalled.md). | `neue-pages/src/ai/in_world.rs` (`hear`); `ai_in_world.rs`, `a_question_is_told_on_the_page_once_and_again_to_whoever_comes_back_to_it` | 31 December, Rust alone |
+| Present kept each slide's picture for as long as its presentation was the same. A card's picture that came, was sharpened or was changed for another artwork since then did not show on it until the presentation was edited, or the app opened again (B1459). `Stands::forget` was to do it, and nothing called it. Kotlin draws the cards anew by itself. | `neue-pages/src/present/stand.rs` (`Worn`), `faces.rs` (`print`); `present_page.rs`, `a_slide_shows_the_picture_its_cards_have_now` | 31 December, Rust alone |
 | A test of a campaign with twenty drafts waited for its card to say nothing at all. Once the made-up models had brought nothing new often enough, the card says for good that a part rests, and the test never ended: seen on a Mac, where more of them had answered by then. A test's own fault (B1461). | `neue-ai/tests/swarm.rs`, `a_campaign_tells_of_twenty_drafts_held_for_the_person_and_goes_on` | 31 December |
 | A conversation deleted at the very moment its swarm was worked out for the panel stood in the list of those at work until the app was closed: whatever waits for a quiet moment (a restart, an update) would have waited for nobody (B1464). Found by a test that fell once on Windows. | `neue-ai/src/crews/running.rs`, `Hosting::tell`; `crews.rs`, `a_crew_deleted_as_it_is_worked_out_is_not_shown_again` | 31 December, Rust alone |
 | A name that comes from outside was held to the app's own spelling alone; it is now held to every spelling a disk may take for the same, and a folder of Ai's is taken in plain small letters only. A file that travelled by a name that no longer does stays where it is on every device, and is told as deleted by none (B1452). | `neue-core/src/backup/paths.rs`, `neue-pages/src/sync/items.rs` | 31 December, Rust. Kotlin's is left as it is, on purpose |
