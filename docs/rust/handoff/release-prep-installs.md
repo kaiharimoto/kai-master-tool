@@ -311,3 +311,34 @@ the permanent upgrade code, the two `.dmg`s are arm64 and x86_64, the APK has th
 In 1.3.7's update window the notes begin with what to do before updating and scroll to their last line. On GitHub's machines (run 52616805121) 1.3.7 to
   1.3.8 is green on Windows and the Intel Mac by both roads and on Apple silicon by `desk_update`; Apple silicon by the buttons got no machine (green for 1.3.6 to 1.3.7). On Windows, after an installer
   run over the open app, Neue opens with no restart, and the installer run again with Neue closed ends with 0. Linux was red by the walk's own aim beside a title bar, mended since.
+
+**30 December: the Rust app updating itself on Android** (`tools/release/update-on-android.py`; its two jobs are in `rust-update-walk.yml` since the same day, with reviewer C's four points and a sixth mistake).
+
+- Three things of the road did not hold in the app itself. Mended, each with its test:
+  - a02227a5cc: what to do once Android's page for the leave was opened stood in a note for six seconds, under that page. It stands in the update's dialog now, for as long as the dialog does.
+  - 9210f0785e: a download that ended while the person was in another app was handed over then, which Android 10 and later drop without a word. It waits until the app is seen again. Java, so only
+    CI and the walk have tried it.
+  - ab5640700b: a download cut off half way said that api.github.com "closed the connection before it had answered".
+- Tried on this computer (the stand-in, as a phone and as a tablet, with a made-up GitHub over TLS): numbers 1 to 4 and 6 hold, and each of the mistakes 1 to 4 is found, and no other number falls. Number 5 is Android's
+  to say. **On an emulator it was never run**: what is Android's (its certificates, its page for the leave, its installer) is written after `rehearse-update.sh` and `day_six.py`, which were.
+- The key is typed in Ai's setup, as a person does; after the update a made-up model has to be asked with it. So it is read out of the Keystore, and not only there.
+- Decided: a download is not taken up again by itself once leave is given; the person presses *Download* once more, and nothing is fetched.
+- Left as it is: `files/updates/` and `cache/updates/` each keep the last APK, about 35 MB, until the next update.
+- **The first run on emulators** (52721160627) lost the first letter of the second field: the app's fault, B1431, 9df47c0c6c. Three things of the text input beside the page (GameTextInput, android-activity 0.6.1):
+  it takes no key until it is shown, and a letter that came before went to the app, which wrote none; the glue tells of a moment's keys before its fingers, so on a slow frame a letter came before the tap
+  that chose its field; and what the input method was told comes back late. A keyboard's keys go past it now, are heard in their turn by their time, and are written as the desk writes them; `AltGr` and
+  accents too. What the soft keyboard sends as a key is its own as before. The Rust that only Android compiles, and the Java, were not compiled here.
+- The walk types the moment it has tapped, reads each field back and stops where a letter is missing. It never types again.
+- **B1431 again, 30 December, after run 52732730145** ("P Lamp" and "Pper Lamp" for "Paper Lamp"). 9df47c0c6c told an old state from the person's by half a second, and a slow phone takes longer.
+  - What the library does, read in its C++ and in the `.aar`: a state that comes back has no word of which telling it was made from; both ways share one place that keeps the last state alone, so tellings and
+    states are run together, and its text is copied out with no lock while the other side may write it; a telling by itself gives no state back; each telling begins the input method anew, which mostly says the
+    state again, later. So neither order nor count can be had from it.
+  - So `NeueActivity.tells` and `stateChanged` are a road of the app's own (`src/typing.rs`): a number for each telling, everything on the activity's thread, nothing run together, and one word at once after each
+    telling of what the input then holds. No time in it. The person's change is what differs from the word before of the same telling, and is put into what stands here now.
+  - `typing/tests.rs` plays both sides by seeds: 20,000 evenings with one field and as many with two, letters and Backspace on both keyboards, tellings and words as late as chance has it. The rule by the clock is
+    kept there and leaves "P Lamp" and "Pper Lamp"; this one lost none, in 400,000 either.
+  - Not held whole, on purpose: letters of the two keyboards in one moment may stand in either order; a word the soft keyboard corrects as the person goes to another field stays as it was. Not in the model: an
+    input method that sends an old word after it was begun anew. Newer Androids are said to drop those by
+    the number of the session; that was not looked up.
+  - The walk on Android 16 was green before the first mend because the letters then went through the library's input alone, where one side holds the text, and the walk waited 1.5 s after each tap. Where that was
+    too short the first letter was lost, and none in the middle.

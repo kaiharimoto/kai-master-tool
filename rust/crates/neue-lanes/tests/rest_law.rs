@@ -109,6 +109,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-android/src/stops.rs", 1, "the app's thread has kept what it keeps out of sight, or five seconds went by"),
     (
         "neue-app/src/last_resort.rs",
         2,
@@ -341,7 +342,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         8,
         "the system handed something over; a network only while somebody waits for one",
     ),
-    ("wake(", "neue-android/src/platform.rs", 9, "the system handed something over"),
+    (
+        "wake(",
+        "neue-android/src/platform.rs",
+        10,
+        "the system handed something over, or the input method said what it holds: after a telling, or by the person's hand",
+    ),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),

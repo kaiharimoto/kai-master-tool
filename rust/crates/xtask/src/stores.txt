@@ -72,7 +72,6 @@ ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/mem
   core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md skills//SKILL.md
   neue/ai/AiFiles.kt : SKILL.md
   neue/ai/MemoryDialog.kt : SKILL.md
-ai/better/skills/*/*.json | Every text a skill of Ai's has had | opened | neue-pages/src/ai/skill_files.rs :: versions::path
 ai/reports/*.json | Fine Tuning's reports | opened | neue-pages/src/tools/memory.rs :: session_report::path
   core/ai/report/SessionReport.kt : reports/*.json
 ai/evidence/*.json | The proof behind each number in a guide | opened | neue-pages/src/tools/memory.rs :: ledger::

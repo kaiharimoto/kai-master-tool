@@ -372,6 +372,27 @@ fn the_root_spends_from_its_crews_budget() {
     assert!(room.crews.of("s").entries().iter().any(|e| e.kind == crew_log::SPENT && e.from == ROOT));
 }
 
+/// One that was refused a tool for its budget is not cued again, though that is not known to be spent: it could only not be read.
+#[test]
+fn a_root_refused_for_its_budget_is_not_cued() {
+    for refused in [true, false] {
+        let room = Room::new();
+        room.crews.begin("s", &free(&["Part one"])).expect("begun");
+        let crews = room.crews.clone();
+        let mind = move |_: &TurnRequest| {
+            if refused {
+                crews.root_refused("s");
+            }
+            words("What I have.")
+        };
+        let _ = to_the_end(&room, run(&room, &asking("s", "Go"), &Asked::default(), mind));
+        until("over, or cued", || room.crews.budgeted("s").is_none() || !held(&room.desk.cues).is_empty());
+        assert_eq!(held(&room.desk.cues).is_empty(), refused);
+        assert_eq!(why(&room, "s").as_deref(), refused.then_some(crew_carry_on::SPENT));
+        room.crews.stop("s");
+    }
+}
+
 /// A crew's root is offered what its profile lets it reach, and no more; without one, as before.
 #[test]
 fn the_root_is_offered_what_its_profile_lets_it_reach() {

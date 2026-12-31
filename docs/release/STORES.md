@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 78 |
+| The Rust app opens these | 77 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -47,7 +47,6 @@ another thing's own id.
 | `ai/sessions/*.json` | Conversations with Ai | `neue-ai/src/talks.rs` |
 | `ai/images/` | Pictures shown to Ai in a conversation | `neue-ai/src/talks.rs` |
 | `ai/skills/*/SKILL.md` | Skills written for Ai | `neue-pages/src/tools/memory.rs` |
-| `ai/better/skills/*/*.json` | Every text a skill of Ai's has had | `neue-pages/src/ai/skill_files.rs` |
 | `ai/reports/*.json` | Fine Tuning's reports | `neue-pages/src/tools/memory.rs` |
 | `ai/evidence/*.json` | The proof behind each number in a guide | `neue-pages/src/tools/memory.rs` |
 | `ai/evals/*.json` | Test scores | `neue-pages/src/ai/exams.rs` |

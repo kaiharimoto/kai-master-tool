@@ -44,7 +44,6 @@ pub mod run;
 mod scores;
 pub mod seminar;
 pub mod setup;
-pub(crate) mod skill_files;
 pub mod slides;
 mod state;
 pub(crate) mod stored;
@@ -56,7 +55,6 @@ mod unsent;
 pub(crate) mod usage;
 pub mod video_key;
 pub(crate) mod voice;
-pub(crate) mod weak;
 
 pub use state::{AiState, Standing};
 pub(crate) use state::{Cued, Guide};

@@ -221,7 +221,6 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
                 "The harness lab",
                 "Allow trials",
                 "Its budget",
-                "What is weak",
             ],
         ),
         (SettingsTopic::Sync, &["Sync"]),
@@ -1134,7 +1133,7 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     turn(&mut window, SettingsTopic::Memory);
     assert!(!rows(&window).iter().any(|row| row == "Heavy Swarm" || row == "Studies as swarms"));
     turn(&mut window, SettingsTopic::Runs);
-    assert_eq!(rows(&window), ["Test scores", "Usage", "Remote", "Ai World follows", "Typing", "What is weak"]);
+    assert_eq!(rows(&window), ["Test scores", "Usage", "Remote", "Ai World follows", "Typing"]);
     window.hands.app.update_settings(|s| s.ai.enabled = false);
     window.settled();
     assert_eq!(rows(&window), ["Remote"]);

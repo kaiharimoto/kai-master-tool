@@ -48,8 +48,6 @@ pub fn ai_private(rel: &str) -> bool {
         || rel.starts_with("remote/")
         || rel.starts_with("swarm/")
         || rel.starts_with("sessions/seat-")
-        // Whether the person has turned *What is weak* on here (improvement 133), which Kotlin has no word for.
-        || rel == "better/device.json"
 }
 
 /// `InboundPath.brainSynced`: a deck brain's items and archive, which travel.

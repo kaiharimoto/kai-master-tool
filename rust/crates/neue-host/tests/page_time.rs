@@ -1,6 +1,9 @@
 //! A page's own time, as a window keeps it: asleep while nothing is asked, ticked when the page said and not before, at rest
 //! when nobody is there, and woken by a page's thread. The page is a toy.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,6 +18,7 @@ use neue_kit::layout::Node;
 use neue_pages::ai::face::hold_still;
 use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::shell::{App, Drawn, Held, Page, PageId, Room, Shell};
+use quick::quick;
 
 /// The made-up scene in a desk's window, on the builder.
 fn scene() -> Host {
@@ -185,30 +189,38 @@ fn a_thread_that_finishes_wakes_the_window_once_and_its_page_sees_what_it_found(
 
 #[test]
 fn a_press_held_still_is_a_hold_at_its_time_and_the_window_sleeps_after_it() {
-    let mut host = scene();
-    assert_eq!(host.tick(), None);
-    let (x, y) = {
-        let placed = &host.lay_out().expect("a page").placed;
-        let cards = placed.targets("card:pool:");
-        let r = cards.first().expect("a card in the pool").1;
-        (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))
-    };
-    host.dispatch(Input::Moved(x, y));
-    let pressed = Instant::now();
-    host.dispatch(Input::Pressed(x, y, Button::Primary, false));
-    let hold = Duration::from_millis(desk_mouse::HOLD_MS.unsigned_abs());
-    // The card rises as its hold runs, painted again each time and never laid out: the window looks a frame at a time.
-    while host.app.desk.viewing.is_none() {
-        assert!(host.tick().is_some(), "still rising, or held");
-        assert!(host.take_redraw() && host.laid().is_some());
-        assert!(pressed.elapsed() < hold + Duration::from_secs(5), "it never opened");
-        std::thread::sleep(Duration::from_millis(8));
-    }
-    // The hands' clock counts whole milliseconds, so the press is on it up to one before it was made.
-    assert!(pressed.elapsed() + Duration::from_millis(1) >= hold, "not before its time");
-    let opened = Instant::now();
-    while host.tick().is_some() {
-        assert!(opened.elapsed() < Duration::from_secs(5), "it never came to rest");
-        std::thread::sleep(Duration::from_millis(8));
-    }
+    quick(Duration::from_secs(5), || {
+        let mut host = scene();
+        assert_eq!(host.tick(), None);
+        let (x, y) = {
+            let placed = &host.lay_out().expect("a page").placed;
+            let cards = placed.targets("card:pool:");
+            let r = cards.first().expect("a card in the pool").1;
+            (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))
+        };
+        host.dispatch(Input::Moved(x, y));
+        let pressed = Instant::now();
+        host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        let hold = Duration::from_millis(desk_mouse::HOLD_MS.unsigned_abs());
+        // The card rises as its hold runs, painted again each time and never laid out: the window looks a frame at a time.
+        while host.app.desk.viewing.is_none() {
+            assert!(host.tick().is_some(), "still rising, or held");
+            assert!(host.take_redraw() && host.laid().is_some());
+            if pressed.elapsed() >= hold + Duration::from_secs(5) {
+                return pressed.elapsed();
+            }
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        // The hands' clock counts whole milliseconds, so the press is on it up to one before it was made.
+        assert!(pressed.elapsed() + Duration::from_millis(1) >= hold, "not before its time");
+        let late = pressed.elapsed().saturating_sub(hold);
+        let opened = Instant::now();
+        while host.tick().is_some() {
+            if opened.elapsed() >= Duration::from_secs(5) {
+                return opened.elapsed();
+            }
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        late.max(opened.elapsed())
+    });
 }

@@ -104,8 +104,6 @@ fn run_once(
         Err(why) => return (Err(why), Changed::new(), 0, Art::default(), Vec::new()),
     };
     let copies = Copies::of(place, who.root, (who.clock)());
-    // A skill another device wrote takes the place of this one's whole: what this one said is kept first.
-    crate::ai::skill_files::settle(who.root, (who.clock)());
     let done = run(&copies, at, who, window, known, &items);
     (done, items.changed.take(), items.waiting.get(), items.art.get(), copies.first_passed())
 }

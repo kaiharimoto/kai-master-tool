@@ -18,13 +18,13 @@ use std::thread;
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::{
-    self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, ToolRunner, TurnRequest,
+    self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, Spent, ToolRunner, TurnRequest,
 };
 use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
 use neue_core::ai::cli::{self, CliWeb};
 use neue_core::ai::course::study_chunks::{self, RetryKind};
 use neue_core::ai::crew::crew_log::ROOT;
-use neue_core::ai::crew::{study_claims, taint};
+use neue_core::ai::crew::{crew_carry_on, study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
@@ -586,6 +586,13 @@ impl Drop for Running {
             heard.problem = Some(Problem { message, auth: false });
         }
         self.shared.settled(&mut heard, false);
+        // Said where it stays: at night nobody sees a word that passes.
+        let ended = |crews: &Crews| crews.ended_for_budget(&heard.session.id);
+        if heard.root && self.shared.crews.as_ref().is_some_and(ended) {
+            let words = ChatTurn::user(&crew_carry_on::ended_there(), None, self.shared.now(), Vec::new());
+            heard.session.turns.push(ChatTurn { by: crew_carry_on::BY.to_string(), ..words });
+            self.shared.commit(&mut heard);
+        }
         let (session, root) = (heard.session.clone(), heard.ended(false));
         let over = Told::Over { problem: heard.problem.take(), out_of_steps: heard.out_of_steps };
         drop(heard);
@@ -764,7 +771,9 @@ impl Running {
         self.traced(mode, &session.id, &connection)?;
         let clock = self.shared.traces.clock();
         let (inbox, waits) = (self.shared.clone(), self.stop.clone());
+        let spent = crews.as_ref().and_then(|crews| crews.holds_to_budget(&session.id));
         let mut agent = AgentLoop {
+            spent: spent.inspect(|spent| model.held_to(spent)),
             max_steps: steps,
             now: Box::new(move || clock.now()),
             sleep: Box::new(move |ms| {
@@ -1000,6 +1009,10 @@ impl ModelBackend for Unstopped<'_> {
 
     fn takes_queue_mid_run(&self) -> bool {
         self.model.takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        self.model.held_to(spent);
     }
 
     fn turn(

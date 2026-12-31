@@ -23,7 +23,6 @@ mod seminar;
 mod site;
 mod swarm;
 mod sync;
-mod weak;
 
 use forms::{Forms, Line, PLAIN};
 pub(crate) use lounge::LoungeStep;

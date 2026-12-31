@@ -250,13 +250,6 @@ impl Follows for Window {
         if write.kind == BOOK {
             self.wishes.make(Wish::Does(Box::new(shelf::changed)));
         }
-        if write.resource.starts_with("skill:") {
-            let of = write.clone();
-            let does = move |app: &mut _| {
-                helpers::skill_undone(app, &of.path, of.after.as_deref(), of.before.as_deref());
-            };
-            self.wishes.make(Wish::Does(Box::new(does)));
-        }
         if let Some(deck) = write.resource.strip_prefix("brain:").map(str::to_string) {
             self.wishes.make(Wish::Does(Box::new(move |app| helpers::package_undone(app, &deck))));
         }

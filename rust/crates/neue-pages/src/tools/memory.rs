@@ -2,9 +2,8 @@
 //! `AiMemoryRoom`). A course study keeps to its own deck's guide; an agent writes where its claim was judged.
 
 use neue_core::ai::asked::{Asked, Said};
-use neue_core::ai::better::skill_versions::{self, Change};
 use neue_core::ai::brain::brain_checks;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, MODE_AGENT, Role, SESSION_JSON};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Role, SESSION_JSON};
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::context_windows;
 use neue_core::ai::crew::claim_scope;
@@ -28,7 +27,6 @@ use neue_core::stored::generated::AiConnection;
 
 use super::decks::{DECK_IS_GONE, is_gone, print, stored};
 use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
-use crate::ai::skill_files;
 use crate::library::{day, fixed, now};
 use crate::prep;
 use crate::shell::App;
@@ -542,41 +540,20 @@ fn skill_manage(desk: &mut Desk<'_>, i: &Object) -> Reply {
         let input = i.clone();
         let then = move |desk: &mut Desk<'_>, said: Said| {
             if said == Said::Confirmed(true) {
-                return manage(desk, &name, &input).into();
+                return manage(desk.app, &name, &input).into();
             }
             Answer::fail(format!("The person said no: {name} stays the app's. Don't change it unless they ask.")).into()
         };
         return Reply::Asks(asked, Box::new(then));
     }
-    manage(desk, &name, i).into()
+    manage(desk.app, &name, i).into()
 }
 
-/// In whose name a skill is changed, the kind of conversation it is in and which one.
-fn whose(desk: &Desk<'_>) -> (&'static str, String, String) {
-    if desk.caller.operator.is_some() {
-        return (skill_versions::CLAUDE, String::new(), String::new());
-    }
-    if let Some(agent) = &desk.caller.agent {
-        return (skill_versions::CREW, MODE_AGENT.to_string(), agent.crew.clone());
-    }
-    let session = desk.talk.session.as_ref().map(|s| (s.mode.clone(), s.id.clone()));
-    let (mode, id) = session.unwrap_or_default();
-    (skill_versions::AI, mode, id)
-}
-
-fn manage(desk: &Desk<'_>, name: &str, i: &Object) -> Told {
-    let app = &*desk.app;
-    let (by, mode, session) = whose(desk);
+fn manage(app: &App, name: &str, i: &Object) -> Told {
     let no = |why: &str| Ok(Answer::fail(why));
     let string = |key: &str| tool_spec::string(i, key);
     let own = own_skills(app).into_iter().find(|s| s.name == name);
-    let why = string("why").unwrap_or_default();
-    let change = |how: &str, text: Option<&str>| {
-        let root = app.folder.as_ref().ok_or("there is no folder to keep it in")?;
-        let of = Change { at: now(), by, how, why, mode: &mode, session: &session, text };
-        skill_files::change(root, name, &of)
-    };
-    let save = |skill: &Skill| change(skill_versions::WROTE, Some(&skill.render()));
+    let save = |skill: &Skill| files::write(app, &skills::path(&skill.name), &skill.render());
     match string("action") {
         Some("create") => {
             let Some(body) = string("body") else { return no("create needs body.") };
@@ -602,7 +579,6 @@ fn manage(desk: &Desk<'_>, name: &str, i: &Object) -> Told {
             if own.is_none() {
                 return no(&format!("Only your own skills can be deleted; {name} is the app's."));
             }
-            change(skill_versions::DELETED, None)?;
             for file in files::names(app, &format!("skills/{name}")) {
                 files::delete(app, &format!("skills/{name}/{file}"));
             }

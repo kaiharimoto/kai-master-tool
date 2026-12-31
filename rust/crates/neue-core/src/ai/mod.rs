@@ -29,7 +29,6 @@ pub mod ai_settings;
 pub mod ai_tools;
 pub mod asked;
 pub mod avatar;
-pub mod better;
 pub mod blind_work;
 pub mod brain;
 pub mod brain_tools;

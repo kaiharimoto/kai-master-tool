@@ -291,8 +291,6 @@ const ROWS: &[(SettingsTopic, &str, &str, Option<&str>)] = &[
     (SettingsTopic::Runs, "The harness lab", "experiments trial results pairs", None),
     (SettingsTopic::Runs, "Allow trials", "permit harness lab trials", None),
     (SettingsTopic::Runs, "Its budget", "lab trials tokens spending limit", None),
-    (SettingsTopic::Runs, "What is weak", "losses mistakes weakest improve", None),
-    (SettingsTopic::Runs, "Its list", "weak losses", None),
     (SettingsTopic::Sync, "Sync", "cloud service account google drive sign in folder webdav", None),
     (SettingsTopic::Sync, "Folder", "shared folder icloud dropbox onedrive syncthing", None),
     (SettingsTopic::Sync, "WebDAV", "nextcloud owncloud pcloud koofr synology server credentials", None),

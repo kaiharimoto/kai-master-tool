@@ -70,6 +70,7 @@ fn answered(time: Duration, asks: impl FnOnce() -> Option<String> + Send + 'stat
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::quick::quick;
 
     const EVENT: &str = "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System/></Event>";
 
@@ -107,13 +108,15 @@ mod tests {
 
     #[test]
     fn a_log_that_does_not_answer_holds_nobody() {
-        let begun = std::time::Instant::now();
-        let never = || {
-            thread::sleep(Duration::from_secs(20));
-            Some(EVENT.to_string())
-        };
-        assert_eq!(answered(Duration::from_millis(50), never), None);
-        assert!(begun.elapsed() < Duration::from_secs(5));
+        quick(Duration::from_secs(5), || {
+            let begun = std::time::Instant::now();
+            let never = || {
+                thread::sleep(Duration::from_secs(20));
+                Some(EVENT.to_string())
+            };
+            assert_eq!(answered(Duration::from_millis(50), never), None);
+            begun.elapsed()
+        });
         assert_eq!(answered(ANSWERS, || Some("said".into())).as_deref(), Some("said"));
     }
 

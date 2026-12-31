@@ -682,11 +682,6 @@ fn skill_manage() -> ToolSpec {
             b.string("body", "The skill, in markdown", false);
             b.string("old_text", "For patch: the text to replace", false);
             b.string("new_text", "For patch: the new text", false);
-            b.string(
-                "why",
-                "One line: what went wrong or was missing, and why this betters it. It is kept beside the old text",
-                false,
-            );
         }),
         ToolGroup::Memory,
     );

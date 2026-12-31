@@ -66,7 +66,7 @@ Keep these three files until you are told that you may delete them. GitHub throw
 **10.** The copy:
 
 ```powershell
-robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run /R:1 /W:1
+robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run /XF neue.open /R:1 /W:1
 ```
 
 You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED each must be 0.** If one is not, or a line says that a file is being used by another process, Neue may still be open: close it and paste the line again.
