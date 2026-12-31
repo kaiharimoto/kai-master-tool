@@ -894,10 +894,11 @@ fn what_is_pressed_in_the_lounge_says_what_it_is_of() {
     assert_eq!(news(&b), ["Reconnecting to the host's computer"]);
     b.told(Answer::Time);
     b.runs(&mut t);
-    assert_eq!(news(&b).last().map(String::as_str), Some("You are in the Lounge"));
+    // What is said in one go is one thing (B1513).
+    assert!(news(&b).last().is_some_and(|said| said.ends_with("You are in the Lounge")), "{:?}", news(&b));
     b.told(Answer::Time);
     b.told(Answer::Time);
-    let times = |words: &str| news(&b).iter().filter(|said| *said == words).count();
+    let times = |words: &str| news(&b).join(" ").matches(words).count();
     assert_eq!(times("You are in the Lounge"), 1, "{:?}", news(&b));
 }
 
@@ -2640,12 +2641,12 @@ fn the_table_is_walked_and_written_to_by_ear() {
     let (mut t, _door, mut b, ash) = seated(DESK, 1);
     b.hands.app.listened = true;
     for _ in 0..40 {
-        if on(&b).as_deref() == Some("Use") {
+        if on(&b).is_some_and(|on| on.starts_with("Use, ")) {
             break;
         }
         key(&mut b, "tab");
     }
-    assert_eq!(on(&b).as_deref(), Some("Use"));
+    assert!(on(&b).is_some_and(|on| on.starts_with("Use, ")), "{:?}", on(&b));
     key(&mut b, "enter");
     b.runs(&mut t);
     assert_eq!(b.screen(), Screen::Table);
@@ -2753,7 +2754,7 @@ fn a_field_passed_on_the_way_does_not_keep_the_tables_keys() {
     goes(&mut b, "Paste");
     goes(&mut b, "Lobby");
     key(&mut b, "enter");
-    goes(&mut b, "Use");
+    goes(&mut b, "Use, ");
     key(&mut b, "enter");
     b.runs(&mut t);
     assert_eq!(b.screen(), Screen::Table);
