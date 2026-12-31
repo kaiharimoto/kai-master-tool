@@ -722,3 +722,8 @@ and actions that change a setting (`TOGGLE_THEME`, for one) pass by the 30-day l
 - **71** held. The commit before this one: a cost names its unit (`unit`, a field the log has), and a part whose unit was paid for and then given up counts as a
   try, three in all. One nobody took still counts for none.
 Seen red without the change: 55 and 71; 70's words are new.
+
+**06:50 UTC**: critic A's yes to 9685c49fe9 and b87afafbc3. Checked for the three: neue-ai's swarm (86), crews and crew_rest, neue-runs whole: 213 pass and one falls,
+`whole_crews_run_as_kotlin_ran_them`, in the same seven places as on 30ddab1497 itself: it leaves 126's files out by name, and 126 is not under it. With critic
+A since then. **For the joining**: improve/a's `journal_law.rs` (75259d35d5) wants a line for `again` in `crash_again.rs` and in neue-host's `crash.rs`, and for `of` and
+`crashes` in `operator_digest.rs`: crashes alone, never the guard's word.
