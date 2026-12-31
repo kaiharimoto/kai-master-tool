@@ -339,7 +339,7 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     };
     desk.write("ai/swarm/c-1/log.jsonl", (1..).zip(&log).map(line).collect::<String>());
     let campaigns = of(r#"{"kind":"campaign"}"#);
-    assert!(campaigns.contains("started") && campaigns.contains("by kai"), "{campaigns}");
+    assert!(campaigns.contains("started") && campaigns.contains("by the owner"), "{campaigns}");
     assert!(campaigns.contains("paused") && campaigns.contains("by Claude, for the owner at the desk"), "{campaigns}");
     // What kai answered to a question held for them, read off its tray.
     let empty = Tray::of("d1");
@@ -357,7 +357,7 @@ fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
     desk.write("ai/questions/d2.json", "not one");
     let answers = of(r#"{"kind":"question","deck":"d1"}"#);
     assert!(answers.contains("question \u{b7} no \u{b7} \u{201c}The bell line goes first\u{201d}"), "{answers}");
-    assert!(answers.contains("by kai") && answers.contains("ai/questions/d1.json q-"), "{answers}");
+    assert!(answers.contains("by the owner") && answers.contains("ai/questions/d1.json q-"), "{answers}");
 }
 
 fn nothing_asked() -> Ask {

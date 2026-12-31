@@ -6,6 +6,8 @@
 #[cfg(target_os = "linux")]
 pub(crate) mod plans;
 mod talking;
+#[cfg(target_os = "linux")]
+mod whole_night_tests;
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -381,6 +383,11 @@ impl App {
 
     /// Opened over `root`, new or left by another, its connections at `at`.
     fn opens(root: &DataRoot, at: &str) -> Self {
+        Self::opens_on(root, at, &|_| {})
+    }
+
+    /// The same, each connection changed by `change` before anything goes on where the app was ended.
+    fn opens_on(root: &DataRoot, at: &str, change: &dyn Fn(&mut AiConnection)) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
         host.set_window(1400, 2400, 1.0);
         // Nothing is judged while the app has no cards.
@@ -390,7 +397,8 @@ impl App {
             kotlinx::constant(&words.to_string())
         };
         // Anthropic's address is its server's, and its version is the wire's to say.
-        let connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        let mut connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        connections.iter_mut().for_each(change);
         host.app.update_settings(|s| {
             s.ai.enabled = true;
             s.ai.panel_open = true;

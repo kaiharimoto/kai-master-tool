@@ -18,7 +18,7 @@ use neue_core::motion::desk_lean::{self, LeanField};
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_core::motion::zen::{self as motion, Homes, ZenArrangement, ZenHome, ZenMembership, ZenPhase, ZenStage};
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Fade, Layer, Modifier, Node, Painter, Rect, Seen, Through, kotlin_round};
+use neue_kit::layout::{Along, Bias, Fade, Layer, Modifier, Node, Painter, Rect, Same, Seen, Through, kotlin_round};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::{Canvas, M44, Picture};
@@ -486,10 +486,9 @@ impl ZenLayer {
     /// The cut at the top and the bottom of a deck that scrolls, `past` pixels of which are out of its box: it goes as the deck
     /// comes to the middle, and comes back with it.
     pub(crate) fn uncut(self: &Rc<Self>, past: i32) -> Modifier {
-        let zen = self.clone();
-        let says = move || zen.deep.get();
-        let retells = move |canvas: &Canvas, bounds: Rect, own: &Picture, deep: &f32| {
-            let deep = *deep;
+        let says = |(zen, _): &(Same<Self>, i32)| zen.deep.get();
+        let retells = |canvas: &Canvas, bounds: Rect, own: &Picture, (made, deep): (&(Same<Self>, i32), &f32)| {
+            let (past, deep) = (made.1, *deep);
             let saved = canvas.save();
             if deep < 1.0 {
                 let (x, y) = (bounds.x as f32, bounds.y as f32);
@@ -501,7 +500,7 @@ impl ZenLayer {
             canvas.draw_picture(own, None, None);
             canvas.restore_to_count(saved);
         };
-        Modifier::Through(Through::tells(says, retells))
+        Modifier::Through(Through::made_telling((Same(self.clone()), past), says, retells))
     }
 
     /// The layer the whole deck comes to the middle in, a transform and never another fit, so nothing jumps on the way.

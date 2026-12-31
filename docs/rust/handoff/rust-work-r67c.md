@@ -4,12 +4,16 @@
 2. fd6c4a1647 and 92f53ad327 are one mend: the first does not build by itself.
 3. 126's kept answers are 8464c33c72, with reviewer B's yes: made anew where it is joined.
 4. **LATER 68**, a siding plan's wordings and sources nobody read: reviewer B's yes to 3669c102b3.
-5. **LATER 69**, what the person taught: 488bd58839, aa99d912c1 and the commit after ad611c3b91. **Waits for reviewer B's word on the last.**
-6. **One question for all that a swarm wrote**, a chapter read as words: ad611c3b91 and the last commits. **Waits for reviewer B.** Then the kept answers of `swarm-keep`, alone.
+5. **LATER 69**, what the person taught, and **one question for all that a swarm wrote**, a chapter read as words: reviewer B's yes to e9277b66d5, all before it included.
+6. The kept answers of `swarm-keep` (three cases), the last commit, alone. **Waits for reviewer B's word.** Core, pages, ai and runs whole at 68f716e2cc: 5,381 passed, one fell, mended in e9277b66d5.
 7. *Taint means Keep* stands everywhere until 126 is joined whole.
 8. Known and left: a line is always a question; a taking back is forgotten once its review is cleared; the app's own form is not told to Ai as it writes.
 9. For kai, before it joins: the tray's look, and the new question whether an entry is what they told Ai. Nothing here can only be settled by them.
-10. Next: mend what reviewer B finds, then nothing longer than an hour.
+10. **The lead's job on B1452**: `docs/rust/handoff/backup-paths.patch`, one commit on 8a531d49b4 (`git am`), a patch because this session pushes to this branch alone. The lane `backup-paths`
+    steps aside only for B1452's reasons; `guides/` refused by mistake is caught now and was not before. Reviewer A's yes, on one reason narrowed as asked. Beside it, in
+    `neue_core::backup::paths`' tests, every file Ai's folder has by the function that names it, and a source that names one with no row there falls. Reviewer A's yes to that half too, at 4c43f6bfaf.
+11. **Ai's room to ask beside a night's writes** (hunt/ai): the last commit. **Waits for reviewer B.**
+12. Next: mend what falls on the joined tree; nothing longer than an hour.
 
 # R6.7c, every tool Ai has, answered
 
@@ -585,7 +589,9 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **A chapter is read as words** (`ai/questions/chapters.rs`): title, place, paragraphs, a table's cells; what changed by what went and what came. Ids and stamps are left out.
 - **No** takes all of it out, the newest first. **A yes can be taken back** now, for one question too: what it let in is taken out as long as it stands as written (`Reviews::takes_out`), and
   what cannot be is named. What a no took out stays out.
-- **Left**: thirty questions a deck wait at most, so of a swarm that wrote more the rest waits in its review; what is too long for a phone is left out of its list and counted beside it;
+- **A swarm's writes take no room from Ai's questions** (hunt/ai's scripted night): Ai's thirty are counted apart from the app's own (`tray::WROTE`), of which a hundred wait a deck; what
+  finds no room is asked once there is some. Ai reads how many of them wait and not a line for each. A letter from the phone names thirty at most, and says how many come after.
+- **Left**: a hundred answered at once took 5 seconds in a debug build, on the window's thread; not measured in release. What is too long for a phone is left out of its list and counted beside it;
   "Your answers" lists each by itself.
 
 # LATER 68 (from 31 December): a siding plan's other wordings, and sources nobody read

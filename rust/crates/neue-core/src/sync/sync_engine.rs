@@ -995,7 +995,11 @@ impl Pass<'_> {
     /// An older content, where the store still has it whole. A store that went away is no word that it is gone: with nothing to begin from, of
     /// two edits the whole of one would be taken for newer.
     fn older(&self, hash: &str) -> Result<Option<Vec<u8>>, SyncError> {
-        let bytes = self.engine.store.read(&format!("{BLOBS}/{hash}"))?;
+        let bytes = match self.engine.store.read(&format!("{BLOBS}/{hash}")) {
+            // Kotlin's takes it for gone (B1475), and the lanes hold one of no app's to that.
+            Err(_) if self.engine.local.app().is_none() => None,
+            read => read?,
+        };
         Ok(bytes.filter(|bytes| sha256::hex(bytes) == hash))
     }
 

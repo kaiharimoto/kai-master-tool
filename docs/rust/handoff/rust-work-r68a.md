@@ -778,5 +778,3 @@ prompt, and its notice (`remote_notices.rs`). Shown and not answerable would be 
 
 **08:44 UTC**: critic A's yes to 5e3d25e4eb, B1498, B1499 and 126 with itself; one MUST on B1497, done in the commit of this note. What passes stands beside a note that is to stay for its own time, the newest
 alone, and the staying one keeps its words, its press and its time. Three tests in `shell/notes.rs`, seen red with the words joined for good. Waits to be read again.
-
-**08:53 UTC**: critic A's yes to fb4f0b1b60, and with it to 6fe52b097d and 79f0a7d087. B1497, B1498, B1499 and 126 with itself are done; to be joined: 5e3d25e4eb, 6fe52b097d, 79f0a7d087, fb4f0b1b60. In hand: nothing.

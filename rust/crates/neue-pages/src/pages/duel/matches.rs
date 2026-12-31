@@ -291,8 +291,8 @@ struct Input {
     root: Option<DataRoot>,
     /// What the field plays, for a search's guess at the other hand.
     field: Vec<(i32, f64)>,
-    /// Whoever runs the crews, for a model's cues to be tasks of the match's own; none in a scene.
-    crews: Option<Arc<dyn crews::Engine>>,
+    /// What makes a model's cues tasks of the match's own crew; none in a scene.
+    crews: Option<crews::Seats>,
     clock: fn() -> i64,
 }
 
@@ -630,7 +630,7 @@ impl MatchPlayer for Tasked {
 fn tasked(
     seated: Seated,
     clock: &Arc<Clock>,
-    crews: Option<&Arc<dyn crews::Engine>>,
+    crews: Option<&crews::Seats>,
     (of, seat): (&str, usize),
 ) -> Box<dyn MatchPlayer> {
     let Some(crews) = crews else { return Box::new(seated) };
@@ -639,7 +639,7 @@ fn tasked(
         over.task_over.store(true, Ordering::Relaxed);
         over.looks();
     });
-    Box::new(Tasked { seat: crews.seat(Box::new(seated), of, seat, ends), clock: clock.clone() })
+    Box::new(Tasked { seat: crews(Box::new(seated), of, seat, ends), clock: clock.clone() })
 }
 
 fn played(
@@ -647,7 +647,7 @@ fn played(
     clock: &Arc<Clock>,
     field: &[(i32, f64)],
     now: fn() -> i64,
-    crews: Option<&Arc<dyn crews::Engine>>,
+    crews: Option<&crews::Seats>,
     at: (&str, usize),
 ) -> (Player, Learned) {
     match sits {
@@ -947,7 +947,7 @@ impl Duels {
             cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
-            crews: crews::engine(app),
+            crews: crews::seats(app),
             clock: self.clock,
         };
         let begun = Work::begin("Ai vs Ai", app.waker.clone(), move |asked, tell| play(input, asked, tell));

@@ -242,10 +242,14 @@ fn a_swarm_that_is_over_is_shown_again_after_a_restart() {
     assert!(!room.crews.has("s-over"), "and nothing was begun");
     assert!(room.crews.resume("s-over", "t1").is_some());
     assert_eq!(room.read("s-over/log-1000.jsonl").as_ref(), Some(&whole));
-    // Deleted, it is not brought back.
+    // Deleted, it is not brought back by what is written late; and it is there again where its conversation is.
     room.crews.delete("s-over").expect("deleted");
+    room.put("s-over/log-1000.jsonl", &whole);
     room.crews.restore("s-over");
     assert!(room.crews.shown("s-over").is_none());
+    room.put("../sessions/s-over.json", "{}");
+    room.crews.restore("s-over");
+    assert!(room.crews.shown("s-over").is_some_and(|crew| crew.over));
 
     killed(&room, "s-next", "");
     room.put("s-next/log-1000.jsonl", &whole);
@@ -1135,6 +1139,43 @@ fn a_crew_deleted_as_it_is_worked_out_is_not_shown_again() {
         room.crews.delete(&of).expect("deleted");
         room.crews.settle();
         assert_eq!(room.crews.all_shown().into_iter().map(|(id, _)| id).collect::<Vec<_>>(), [""; 0], "after {ms} ms");
+    }
+}
+
+/// One that is not to go on by itself is not said to: the person is told in one note that it waits for them, however many there are.
+#[test]
+fn a_crew_that_waits_for_the_person_after_a_restart_says_so() {
+    let line = |seq: i32, e: CrewEntry| crew_log::line(&CrewEntry { seq, ..e }).expect("a line") + "\n";
+    for (names, said) in
+        [(&["s-one"][..], "The swarm waits for you: "), (&["s-one", "s-two"], "2 swarms wait for you: ")]
+    {
+        let mut room = Room::new();
+        *held(&room.time.0) = Some(5_000);
+        let words = run_profile::encode(&preset(run_profile::LOOK_ONLY)).expect("written");
+        let spawned = CrewEntry {
+            text: "read three".into(),
+            role: Some("scout".into()),
+            parent: Some(ROOT.into()),
+            lane: Some("api:c-made".into()),
+            ..CrewEntry::new(2_000, "t1", crew_log::SPAWNED)
+        };
+        let log = line(1, CrewEntry { text: words, ..CrewEntry::new(1_000, "person", crew_log::PROFILE) })
+            + &line(2, spawned)
+            + &line(3, CrewEntry::new(3_000, "t1", crew_log::STARTED));
+        for name in names {
+            room.put(&format!("{name}/log-1000.jsonl"), &log);
+            room.put(&format!("{name}/t1/session.json"), &write(&[ChatTurn::user("read three", None, 0, Vec::new())]));
+        }
+        room.again();
+        room.crews.reopen();
+        let notes = held(&room.desk.notes).clone();
+        assert!(notes.len() == 1 && notes[0].starts_with(said), "{notes:?}");
+        let told = held(&room.desk.told).clone();
+        assert!(
+            told.len() == names.len() && told.iter().all(|(_, words, _)| words.contains("waits for the person")),
+            "{told:?}"
+        );
+        assert!(!held(&room.desk.events).iter().any(|e| e.contains("taken up again")));
     }
 }
 

@@ -62,6 +62,8 @@ pub(crate) struct Trays {
     pub waiting: usize,
     /// What the answers given on this device do.
     pub doing: Doing,
+    /// Several are being answered: they are read again after the last.
+    still: bool,
     /// What waits, as a paired phone is shown it.
     pub asks: Arc<Vec<Shown>>,
 }
@@ -239,7 +241,7 @@ pub(crate) fn ready(app: &mut App) -> bool {
 
 /// Read again: a sync or a backup put others there, or a deck went or has another name.
 pub(crate) fn read_again(app: &mut App) {
-    if app.held::<Trays>().is_some() {
+    if app.held::<Trays>().is_some_and(|trays| !trays.still) {
         app.with(|trays: &mut Trays, app| *trays = read_all(app));
     }
     // A no to a change is one on its card too.
@@ -432,28 +434,48 @@ pub(crate) fn answer_all(
     let others = all.len() - those.len();
     // The newest first, so that nothing is taken out from under what was written on top of it.
     those.sort_by_key(|q| std::cmp::Reverse(writes::order(q)));
+    let those: Vec<(&Question, String)> = those
+        .into_iter()
+        .map(|q| (q, writes::called(app, q).unwrap_or_else(|| reading::quote(&q.claim, 160))))
+        .collect();
     let mut did = Did { yes, others, ..Did::default() };
-    for q in those {
-        let name = writes::called(app, q).unwrap_or_else(|| reading::quote(&q.claim, 160));
-        let answered = answer(app, (deck, &q.id, &q.print()), yes, why, hand);
-        let stands = self::of(app, deck)?.get(&q.id).and_then(Question::answer).is_some();
-        if stands {
-            did.ids.push(q.id.clone());
+    at_once(app, |app| {
+        for (q, name) in those {
+            let answered = answer(app, (deck, &q.id, &q.print()), yes, why, hand);
+            let tray = self::of(app, deck).ok();
+            if tray.is_some_and(|tray| tray.get(&q.id).and_then(Question::answer).is_some()) {
+                did.ids.push(q.id.clone());
+            }
+            did.failed.extend(answered.err().map(|why| format!("{name}. {why}")));
         }
-        did.failed.extend(answered.err().map(|why| format!("{name}. {why}")));
-    }
+    });
     Ok(did)
+}
+
+/// `does` with the trays read again once it is through, and not after each thing it does.
+fn at_once(app: &mut App, does: impl FnOnce(&mut App)) {
+    let still = |app: &mut App, is: bool| {
+        if app.held::<Trays>().is_some() {
+            app.with(|trays: &mut Trays, _| trays.still = is);
+        }
+    };
+    still(app, true);
+    does(app);
+    still(app, false);
+    read_again(app);
 }
 
 /// **The person takes one answer to several back**, and with it what it did, the newest first. What could not be undone, by its name, and why.
 pub(crate) fn take_all_back(app: &mut App, deck: &str, ids: &[String], hand: &Hand) -> Vec<String> {
     let mut failed = Vec::new();
-    for id in ids {
-        let name = of(app, deck).ok().and_then(|tray| tray.get(id).map(|q| reading::quote(&q.claim, 160)));
-        if let Err(why) = take_back(app, deck, id, hand) {
-            failed.push(format!("{}. {why}", name.unwrap_or_default()));
+    at_once(app, |app| {
+        for id in ids {
+            let name = of(app, deck).ok().and_then(|tray| tray.get(id).map(|q| reading::quote(&q.claim, 160)));
+            if let Err(why) = take_back(app, deck, id, hand) {
+                failed.push(format!("{}. {why}", name.unwrap_or_default()));
+            }
         }
-    }
+    });
     failed
 }
 

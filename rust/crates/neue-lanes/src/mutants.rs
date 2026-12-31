@@ -2716,6 +2716,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a deck left in two webs",
     },
     Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "        || rel.starts_with(\"remote/\")\n",
+        to: "        || rel.starts_with(\"remote/\")\n        || rel.starts_with(\"guides/\")\n",
+        what: "one of the app's own folders of Ai's kept at home",
+    },
+    Mutant {
         lane: "stored-docs",
         file: BAN_STORE,
         from: "    coerce_input_values: true,\n    ..crate::kotlinx::Config::DEFAULT\n};",

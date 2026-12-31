@@ -502,6 +502,102 @@ mod tests {
         assert!(!lost.iter().chain(compare(&before, &renamed).iter()).any(|l| l.contains("One") || l.contains("Two")));
     }
 
+    /// A pool that did not come back whole is a loss, and so is a row the app does not read as its own; neither by its words.
+    #[test]
+    fn a_pool_or_a_row_that_differs_is_a_loss() {
+        let (_dir, mut before) = snapshot_with_two_decks();
+        let card = |id: i32, name: &str| Card { id: CardId(id), name: format!("Made-up {name}"), ..Card::default() };
+        before.cards = vec![card(1, "A"), card(2, "B")];
+        before.saved = Some(9);
+        before.prefs.push(("made.up".to_string(), r#"{"a":1,"b":2}"#.to_string()));
+        let mut after = before.clone();
+        after.cards[1] = card(2, "C");
+        assert_eq!(compare(&before, &after), ["cards: 2 read, 2 back, 1 not as they were"]);
+        let mut after = before.clone();
+        after.saved = None;
+        assert_eq!(compare(&before, &after), ["cards: the time the pool was saved differs"]);
+        let mut after = before.clone();
+        after.prefs.last_mut().expect("the row").1 = r#"{"a":1,"b":3}"#.to_string();
+        assert_eq!(compare(&before, &after), ["settings made.up: 1 not as they were: b"]);
+        after.prefs.last_mut().expect("the row").1 = r#"{"b":2, "a":1}"#.to_string();
+        assert!(compare(&before, &after).is_empty(), "the same said in another order");
+        after.prefs.pop();
+        assert_eq!(compare(&before, &after), ["settings made.up: not back"]);
+        // And the pool written into a store is read back as it was, with its time or without.
+        for saved in [Some(9), None] {
+            before.saved = saved;
+            let scratch = DataRoot::scratch().expect("a folder");
+            let mut store = crate::open(scratch.root()).expect("a store");
+            write_back(&mut store, &before).expect("written");
+            let back = Snapshot::of(&store).expect("read");
+            assert_eq!((back.cards.len(), back.saved), (2, saved));
+            assert_eq!(back.cards, before.cards);
+        }
+    }
+
+    /// The whole check on a made-up copy: well, it says nothing was lost; and what is wrong with a backup or a file in it is said.
+    #[test]
+    fn a_whole_copy_is_well_or_what_it_lost_is_said() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let copy = dir.path().join("copy");
+        let root = DataRoot::open_at(&copy).expect("a data folder");
+        let store = crate::open(&root).expect("a store");
+        let deck = Deck { main: vec![CardId(1)], extra: vec![], side: vec![CardId(2)] };
+        decks::save(&store, "d1", "One", &deck, None, "", 5).expect("a deck");
+        let rows = [
+            ("neue.webs", r#"{"webs":[{"id":"w1","name":"Lake","entries":[{"deckId":"d1"}]}]}"#),
+            ("neue.prep", r#"{"active":"e1"}"#),
+        ];
+        for (key, text) in rows {
+            // As the app itself writes it: a list is held against another whole, with the defaults of what is in it.
+            prefs::upsert(&store, key, &as_read(key, text).expect("read")).expect("a row");
+        }
+        let made = backup::Made { version: "1.0.0", reason: "By hand", device: "made-up", at: 5 };
+        let good = backup::write(&store, &root, &made).expect("a backup");
+        drop(store);
+        std::fs::rename(root.file_path(crate::file(&root)).expect("inside"), copy.join(DATABASE))
+            .expect("Kotlin's name");
+        std::fs::create_dir_all(copy.join("backups")).expect("made");
+        std::fs::write(copy.join("backups/a.nmtbackup"), &good).expect("written");
+        std::fs::write(copy.join("backups/notes.txt"), b"no backup").expect("written");
+        let whole = check_copy(&copy).expect("it ran");
+        assert_eq!(whole.lost, Vec::<String>::new());
+        let said = verdict(&copy);
+        let words = said.clone().unwrap_or_else(|said| said).join("\n");
+        assert_eq!(said.is_ok(), whole.passed(), "{words}");
+        assert!(words.contains("backup a.nmtbackup: by 1.0.0 (By hand), 1 decks and 0 files back"), "{words}");
+        assert!(words.contains("1 decks, 0 cards, settings rows neue.prep, neue.webs"), "{words}");
+        assert!(said.is_ok(), "{words}");
+
+        // A backup cut off, one short of a deck it says it has, and one with a deck that does not read.
+        let short = backup::read(&good).expect("read");
+        let again = |entries: &[(&str, &[u8])]| {
+            use std::io::Write as _;
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            for (name, data) in entries {
+                zip.start_file(*name, zip::write::SimpleFileOptions::default()).expect("an entry");
+                zip.write_all(data).expect("its bytes");
+            }
+            zip.finish().expect("a zip").into_inner()
+        };
+        let without: Vec<(&str, &[u8])> = short.entries().filter(|(name, _)| !name.starts_with("decks/")).collect();
+        std::fs::write(copy.join("backups/b.nmtbackup"), again(&without)).expect("written");
+        let mut bad = without.clone();
+        bad.push(("decks/d1.json", b"not a deck"));
+        std::fs::write(copy.join("backups/c.nmtbackup"), again(&bad)).expect("written");
+        std::fs::write(copy.join("backups/d.nmtbackup"), &good[..40]).expect("written");
+        let words = verdict(&copy).expect_err("it is said").join("\n");
+        for lost in [
+            "backup b.nmtbackup: 1 decks said, 0 back",
+            "backup c.nmtbackup: 1 decks said, 0 back",
+            "backup c.nmtbackup: decks/d1.json left: not a deck",
+            "backup d.nmtbackup: does not read",
+        ] {
+            assert!(words.contains(lost), "{lost}\n{words}");
+        }
+        assert!(words.contains("copy-check: lost"), "{words}");
+    }
+
     /// A row an older release wrote holds fewer fields than this build writes back: the defaults it adds are said, and
     /// nothing is lost; a value the app reads differently is. A pool never saved stays unsaved.
     #[test]

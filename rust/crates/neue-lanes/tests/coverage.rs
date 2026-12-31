@@ -1552,6 +1552,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
     ),
     (
+        "ai/report/book/reader_guide_tool.rs",
+        "RESTORE",
+        "it is one of ACTIONS and of WRITES, which guide-writer asks, and `guide_rewrite` asks run for it",
+    ),
+    (
         "world/goals.rs",
         "listed",
         "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",
@@ -1634,6 +1639,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
     ("duel/ai/secrets.rs", "seen", "`secrets::names` and `secrets::redactor` read it, which duel-secrets asks"),
+    ("backup/paths.rs", "of_a_table", "route turns the seats at a table away by it, which backup-paths asks"),
+    ("duel/net/net_replay.rs", "named", "networked reads a duel's name by it, which duel-host asks"),
     ("duel/net/duel_host.rs", "MAX_ACTIONS", "resolve refuses more moves by it, which duel-host asks"),
     // The Lounge's seats.
     ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
@@ -4154,6 +4161,9 @@ const OWN: &[(&str, &str, &str)] = &[
     ("duel/net/net_match.rs", "net_match", "../neue-core/tests/net_match.rs"),
     ("duel/net/net_match.rs", "NetMatch", "../neue-core/tests/net_match.rs"),
     ("duel/net/net_match.rs", "Ended", "../neue-core/tests/net_match.rs"),
+    ("ai/report/book/chapter_past.rs", "chapter_past", "../neue-core/tests/guide_rewrite.rs"),
+    ("ai/report/book/chapter_past.rs", "ChapterPast", "../neue-core/tests/guide_rewrite.rs"),
+    ("hand/further.rs", "further", "../neue-core/tests/hand_further.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

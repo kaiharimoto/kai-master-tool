@@ -250,3 +250,62 @@ fn groups_sorted_anew_keep_the_order_the_person_gave_the_fitted_deck() {
     let groups = &w.hands.app.builder.groups.groups;
     assert_eq!((groups.groups.len(), groups.fitted.as_slice()), (1, &[first][..]));
 }
+
+/// A chapter Ai wrote over is had again, from a file of its own beside the book; and a file of a later version is left as it is, and said.
+#[test]
+fn a_chapter_written_over_can_be_put_back() {
+    let mut w = Window::desk(PageId::Builder);
+    let id = w.kept()[0].entry.id.clone();
+    assert!(!asked(&mut w, "open_deck", &format!(r#"{{"deck_id":"{id}"}}"#)).0);
+    let text = |w: &Window, path: &str| fs::read_to_string(data(w, path)).unwrap_or_default();
+    let (book, past) = (format!("ai/guides/{id}.book.json"), format!("ai/chapters/{id}.json"));
+    let words =
+        |first: &str| format!(r#"{{"type":"text","text":"{first}, then lead with whatever they have not seen yet."}}"#);
+    let chapter =
+        format!(r#"{{"title":"High water","sections":[{{"title":"How","blocks":[{}]}}]}}"#, words("Hold the lantern"));
+    let (refused, said) =
+        asked(&mut w, "reader_guide", &format!(r#"{{"action":"write_chapter","chapter":{chapter}}}"#));
+    assert!(!refused, "{said}");
+    assert!(!data(&w, &past).exists(), "a first writing replaces nothing");
+    let mend = |with: &str| {
+        format!(r#"{{"action":"replace_block","id":"high-water","block":"high-water/how/1","with":{}}}"#, words(with))
+    };
+    let (refused, said) = asked(&mut w, "reader_guide", &mend("Throw the lantern away"));
+    assert!(!refused, "{said}");
+    assert!(text(&w, &book).contains("Throw the lantern away") && text(&w, &past).contains("Hold the lantern"));
+    let (_, read) = asked(&mut w, "reader_guide", r#"{"action":"read_chapter","id":"high-water"}"#);
+    let base = read.split(r#""base":""#).nth(1).and_then(|rest| rest.split('"').next()).expect("its base").to_string();
+    let back = format!(r#"{{"action":"restore_chapter","id":"high-water","version":1,"base":"{base}"}}"#);
+    let (refused, said) = asked(&mut w, "reader_guide", &back);
+    assert!(!refused && said.contains("Put back"), "{said}");
+    assert!(text(&w, &book).contains("Hold the lantern") && text(&w, &past).contains("Throw the lantern away"));
+    let later = r#"{"version":9,"kept":{}}"#;
+    put(&w, &past, later);
+    let (refused, said) = asked(&mut w, "reader_guide", &mend("Keep the lantern"));
+    assert!(!refused && said.contains("could not be kept beside it"), "{said}");
+    assert_eq!(text(&w, &past), later);
+}
+
+/// What comes after the hand is asked of in the same count, and said: how many cards are drawn and looked at.
+#[test]
+fn a_hand_is_asked_with_what_is_drawn_and_looked_at_after_it() {
+    let mut w = Window::desk(PageId::Builder);
+    let first = w.hands.app.builder.deck.main[0];
+    let name = w.hands.app.builder.cards.by_id(first).expect("a card").name.clone();
+    let odds = |w: &mut Window, more: &str, condition: &str| {
+        asked(w, "hand_odds", &format!(r#"{{"condition":"{condition}","turn":"first"{more}}}"#))
+    };
+    let (refused, said) = odds(&mut w, r#","draws":1,"look":3"#, &format!("seen({name})>=1 | look({name})>=1"));
+    assert!(!refused && said.contains("1 drawn after it, 3 looked at next:"), "{said}");
+    // Any of nine cards, however they came to be seen, is the chance of nine cards.
+    let share = |said: &str| {
+        let words = said.split("(5 cards): ").nth(1).expect("the odds").split('%').next().expect("a share");
+        words.parse::<f64>().expect("a number")
+    };
+    let deck = w.hands.app.builder.deck.main.clone();
+    let mine = deck.iter().filter(|id| w.hands.app.builder.cards.by_id(**id).is_some_and(|c| c.name == name)).count();
+    let none: f64 = (0..9).map(|n| ((deck.len() - mine - n) as f64) / ((deck.len() - n) as f64)).product();
+    assert!((share(&said) - (1.0 - none) * 100.0).abs() < 0.01, "{said}");
+    let (refused, said) = odds(&mut w, "", &format!("look({name})>=1"));
+    assert!(refused && said.contains("look does not say how many cards"), "{said}");
+}

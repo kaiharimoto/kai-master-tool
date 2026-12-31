@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_log;
@@ -18,7 +19,7 @@ use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::own_line::{self, Judged};
 use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
-use neue_core::ai::questions::asking::{self, Ask};
+use neue_core::ai::questions::asking::{self, Ask, Held as Asked};
 use neue_core::ai::questions::chapters;
 use neue_core::ai::questions::reading::{self, Reading};
 use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
@@ -89,6 +90,9 @@ fn key(w: &CrewWrite) -> String {
     sha256::hex_text(&kotlinx::encode(w, &JSON).unwrap_or_default())
 }
 
+/// The crews' writes, by their conversations.
+type Known = HashMap<String, Rc<Vec<CrewWrite>>>;
+
 /// A change read out, and what it is called.
 type Read = (Reading, String);
 
@@ -99,11 +103,16 @@ pub(crate) struct Writes {
     seen: Option<u64>,
     /// The writes judged already, each as it was then.
     judged: HashSet<String>,
+    /// The writes judged that found no room in their deck's tray, each as `judged` knows it, with what the app found of it: nothing is judged twice, nor
+    /// followed twice by the engine.
+    crowded: HashMap<String, Vec<String>>,
     /// The lines the engine follows now, for the write whose question waits for it.
     follows: Option<(String, CrewWrite, Work<Vec<String>>)>,
     /// The changes read out, and what each is called, by their questions, for one number of the reviews: they are asked for each time the window is
     /// laid out, and a review may hold a guide's chapters.
     read: RefCell<(u64, HashMap<String, Read>)>,
+    /// The crews' writes for the same number, by their conversations.
+    all: RefCell<(u64, Known)>,
 }
 
 impl Held for Writes {
@@ -125,8 +134,16 @@ pub(crate) fn settle(app: &mut App) -> bool {
     }
     drops(app);
     let waits = engine.outside_waits();
+    if app.held::<Writes>().is_some_and(|had| !had.crowded.is_empty()) {
+        // What was decided meanwhile is asked of nobody.
+        let still: HashSet<String> = waits.iter().flat_map(|(_, all)| all.iter().map(key)).collect();
+        app.with(|writes: &mut Writes, _| writes.crowded.retain(|key, _| still.contains(key)));
+    }
     for (of, w) in waits.iter().flat_map(|(of, all)| all.iter().map(move |w| (of, w))) {
         let known = app.held::<Writes>().is_some_and(|had| had.judged.contains(&key(w)));
+        if known {
+            finds_room(app, of, w);
+        }
         if known || of.starts_with(crate::tools::SWARM) {
             continue;
         }
@@ -401,8 +418,27 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
         outside: w.outside.clone(),
         unlike: String::new(),
     };
-    // One that is not held, there being thirty already or its deck gone, waits in the crew's review as it does today.
-    let _ = super::hold(app, &deck, &ask);
+    // One that is not held waits in the crew's review as it does today. Where that is for want of room it is asked about once there is some, and for
+    // nothing else that stands in its way: that would be there the next time too.
+    if let Ok((was, Asked::Refused(_))) = super::hold(app, &deck, &ask)
+        && !asking::room(&was, true)
+    {
+        app.with(|writes: &mut Writes, _| writes.crowded.insert(key(w), found.to_vec()));
+    }
+}
+
+/// `w`, which found no room, asked about with what was found of it then, once its deck's tray has some.
+fn finds_room(app: &mut App, of: &str, w: &CrewWrite) {
+    let none = app.held::<Writes>().is_none_or(|had| had.crowded.is_empty());
+    let key = key(w);
+    if none || app.held::<Writes>().is_none_or(|had| !had.crowded.contains_key(&key)) {
+        return;
+    }
+    if !super::of(app, deck_of(&w.resource)).is_ok_and(|tray| asking::room(&tray, true)) {
+        return;
+    }
+    let found = app.with(|writes: &mut Writes, _| writes.crowded.remove(&key));
+    asks(app, of, w, &found.unwrap_or_default());
 }
 
 /// The lines of `w` given to the engine, off the window's thread. Whether there are any it can be asked of.
@@ -503,7 +539,7 @@ pub(super) fn called(app: &App, q: &Question) -> Option<String> {
 }
 
 fn read(app: &App, q: &Question) -> Read {
-    let read = || match of(app, q) {
+    let read = || match of_all(app, q, &known(app)) {
         Ok((_, _, w)) => (reads(&w), format!("In {}: {}", place(&w), first(&w))),
         Err(why) => (Reading::says(why), why.to_string()),
     };
@@ -554,12 +590,34 @@ pub(super) fn there(desk: &str) -> Reading {
 
 type Engine = std::sync::Arc<dyn crews::Engine>;
 
+/// A crew's writes, read once for as long as the reviews are the same: a question for each would read all of them each time.
+fn known(app: &App) -> impl Fn(&Engine, &str) -> Rc<Vec<CrewWrite>> {
+    move |engine, of| {
+        let read = || Rc::new(engine.writes(of));
+        let Some(held) = app.held::<Writes>() else { return read() };
+        let now = engine.reviewed();
+        let mut all = held.all.borrow_mut();
+        if all.0 != now {
+            *all = (now, HashMap::new());
+        }
+        all.1.entry(of.to_string()).or_insert_with(read).clone()
+    }
+}
+
 /// The review it waits in, what the question says of it, and the write as it stands there; or why it cannot be answered.
 fn of(app: &App, q: &Question) -> Result<(Engine, Data, CrewWrite), &'static str> {
+    of_all(app, q, &|engine, of| Rc::new(engine.writes(of)))
+}
+
+fn of_all(
+    app: &App,
+    q: &Question,
+    all: &dyn Fn(&Engine, &str) -> Rc<Vec<CrewWrite>>,
+) -> Result<(Engine, Data, CrewWrite), &'static str> {
     let engine = crews::engine(app).ok_or(AT_THE_DESK)?;
     let d = data(q).ok_or(UNREAD)?;
     let asked = q.does.as_ref().map(|deed| deed.key.as_str()).unwrap_or_default();
-    let w = engine.writes(&d.of).into_iter().find(|w| w.n == d.n);
+    let w = all(&engine, &d.of).iter().find(|w| w.n == d.n).cloned();
     let w = w.ok_or(NOT_THERE)?;
     if !w.pending() {
         return Err("It was decided in the swarm's review already.");

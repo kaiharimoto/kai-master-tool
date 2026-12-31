@@ -135,6 +135,16 @@ fn tests_interpret() -> bool {
     tests::INTERPRETED.get()
 }
 
+/// Whether a test asked for all of a foil where only what there is of it is worked out, to hold the one to the other.
+#[cfg(not(test))]
+fn tests_shade_all() -> bool {
+    false
+}
+#[cfg(test)]
+fn tests_shade_all() -> bool {
+    tests::ALL.get()
+}
+
 thread_local! {
     static AT_REST: RefCell<AtRest> = RefCell::default();
 }
@@ -191,20 +201,30 @@ fn worked_out(canvas: &Canvas, shape: &Path, of: &Uniforms, mut paint: Paint) ->
     let reach: IRect = there.map_rect(shape.bounds()).0.round_out();
     let within = IRect::intersect(&reach, &canvas.device_clip_bounds()?)?;
     let long = |side: i32| usize::try_from(side).ok();
-    let size = (long(within.width())?, long(within.height())?);
     let mut back9 = [0.0; 9];
     back.get_9(&mut back9);
-    let shaded = || {
-        let pixels = neue_foil::shade(of, &back9, Place { at: (within.left, within.top), size });
-        let info = ImageInfo::new(within.size(), ColorType::RGBA8888, AlphaType::Premul, None);
-        images::raster_from_data(&info, Data::new_copy(&pixels), size.0 * 4)
+    let place = Place { at: (within.left, within.top), size: (long(within.width())?, long(within.height())?) };
+    let image = |pixels: &[u8], (wide, tall): (usize, usize)| {
+        let size = (i32::try_from(wide).ok()?, i32::try_from(tall).ok()?);
+        let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
+        images::raster_from_data(&info, Data::new_copy(pixels), wide * 4)
     };
-    let image = match on_the_grid(&there).filter(|_| of.feel.iter().all(|feel| feel.to_bits() == 0)) {
-        Some((x, y)) => AT_REST.with_borrow_mut(|kept| kept.of(of, within.with_offset((-x, -y)), shaded)),
-        None => shaded(),
-    }?;
+    let at_rest = on_the_grid(&there).filter(|_| of.feel.iter().all(|feel| feel.to_bits() == 0));
+    let (corner, image) = match at_rest {
+        Some((x, y)) => {
+            let shaded = || image(&neue_foil::shade(of, &back9, place), place.size);
+            let kept = AT_REST.with_borrow_mut(|kept| kept.of(of, within.with_offset((-x, -y)), shaded));
+            (place.at, kept?)
+        }
+        // Laid over what is there, nothing changes nothing; and a side that was cut is clear, so what is past it is drawn clear.
+        None if paint.as_blend_mode() == Some(BlendMode::SrcOver) && !tests_shade_all() => {
+            let (part, pixels) = neue_foil::shade_what_there_is(of, &back9, place)?;
+            (part.at, image(&pixels, part.size)?)
+        }
+        None => (place.at, image(&neue_foil::shade(of, &back9, place), place.size)?),
+    };
     // Under the canvas' own matrix, so the edges are the shape's: a pixel's middle comes out at its own middle.
-    let here = Matrix::concat(&back, &Matrix::translate((within.left as f32, within.top as f32)));
+    let here = Matrix::concat(&back, &Matrix::translate((corner.0 as f32, corner.1 as f32)));
     paint.set_shader(image.to_shader((TileMode::Clamp, TileMode::Clamp), SamplingOptions::default(), &here));
     laid(canvas, shape, &paint);
     Some(())
@@ -549,6 +569,7 @@ mod tests {
 
     thread_local! {
         pub(super) static INTERPRETED: Cell<bool> = const { Cell::new(false) };
+        pub(super) static ALL: Cell<bool> = const { Cell::new(false) };
     }
 
     /// A busy made-up picture, one hue nowhere, so a pixel laid wrong is seen.
@@ -591,6 +612,38 @@ mod tests {
         stamp(canvas, (w, h), Some(light), ArtFrame::of(frame).as_ref(), (shine, Some(&letters())));
         INTERPRETED.set(false);
         surface.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
+    }
+
+    /// A card larger than its window, as one shown alone is, comes out as if all of its foil had been worked out.
+    #[test]
+    fn the_foil_of_a_card_larger_than_its_window_is_cut_to_what_there_is_of_it() {
+        neue_kit::fonts::draws_its_fastest();
+        let picture = busy((300, 435));
+        let mut state = 11u32;
+        let mut of = |from: f32, to: f32| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            from + (to - from) * ((state >> 8) as f32 / 16_777_216.0)
+        };
+        for n in 0..240 {
+            let (w, h) = (300.0, 435.0);
+            let pose = LeanPose { rotation_x: of(-16.0, 16.0), rotation_y: of(-16.0, 16.0), ..LeanPose::REST };
+            let (at, by) = ((of(-220.0, 40.0), of(-330.0, 40.0)), of(0.6, 1.8));
+            let light = (of(-1.0, 1.0), of(-1.0, 1.0));
+            let kind = ["effect", "link", "effect_pendulum", "spell"][n % 4];
+            let painted = |all: bool| {
+                ALL.set(all);
+                let mut surface = surfaces::raster_n32_premul((170, 130)).expect("a window");
+                let canvas = surface.canvas();
+                canvas.clear(Color::from_rgb(0xf4, 0xf1, 0xea));
+                canvas.translate(at).scale((by, by)).concat_44(&lean(&pose, (w, h)));
+                canvas.draw_image(&picture, (0.0, 0.0), None);
+                holo(canvas, (w, h), light, ArtFrame::of(kind).as_ref());
+                ALL.set(false);
+                surface.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec()
+            };
+            let (one, other) = (painted(false), painted(true));
+            assert!(one == other, "{n}: {kind} {pose:?} at {at:?} by {by}");
+        }
     }
 
     /// How far one processor may put a point of the card from where another does, in pixels: four of the least steps between two
@@ -786,6 +839,24 @@ mod tests {
         ];
         let names: Vec<&str> = effect.uniforms().iter().map(skia_safe::runtime_effect::Uniform::name).collect();
         assert_eq!(names, known, "every uniform is given its value");
+    }
+
+    /// Where there is no foil such a one takes away what is there, so all of it is laid.
+    #[test]
+    fn a_foil_that_is_not_laid_over_what_is_there_is_never_cut() {
+        let (w, h) = (300.0, 435.0);
+        let art = ArtFrame::of("effect");
+        let painted = |all: bool| {
+            ALL.set(all);
+            // The middle of the artwork, which has none.
+            let mut surface = surfaces::raster_n32_premul((60, 60)).expect("a window");
+            surface.canvas().clear(Color::RED).translate((-120.0, -150.0));
+            let shape = Path::rect(skia_safe::Rect::from_wh(w, h), None);
+            fill(surface.canvas(), &shape, &uniforms((w, h), (0.3, 0.2), art.as_ref(), false), BlendMode::SrcIn);
+            ALL.set(false);
+            surface.peek_pixels().expect("pixels").get_color((30, 30))
+        };
+        assert_eq!((painted(false), painted(true)), (Color::TRANSPARENT, Color::TRANSPARENT));
     }
 
     #[test]

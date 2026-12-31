@@ -603,6 +603,16 @@ pub(crate) fn arrivals(app: &App) -> Option<Arrivals> {
     Some(Arc::new(move |conversations| engine.arrived(conversations)))
 }
 
+/// What makes a player at a match's seat one whose cues are tasks ([`Engine::seat`]): the player, the match, the seat, and what ends a cue.
+pub(crate) type Seats =
+    Arc<dyn Fn(Box<dyn MatchPlayer>, &str, usize, Arc<dyn Fn() + Send + Sync>) -> Box<dyn MatchPlayer> + Send + Sync>;
+
+/// All that a match of Ai against Ai has of the crews: its seats, and nothing it could decide or start with. None where no crews are.
+pub(crate) fn seats(app: &App) -> Option<Seats> {
+    let engine = engine(app)?;
+    Some(Arc::new(move |player, of, seat, ends| engine.seat(player, of, seat, ends)))
+}
+
 /// Sleep, where it runs.
 pub fn sleeps(app: &App) -> Option<Arc<dyn Sleeps>> {
     app.held::<Crews>()?.sleep.clone()

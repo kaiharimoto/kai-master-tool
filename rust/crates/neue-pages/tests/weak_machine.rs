@@ -266,6 +266,7 @@ struct Tried {
     placed: Placed,
     ground: WindowGround,
     above: Option<Above>,
+    was: Option<(Placed, Above)>,
     surface: Surface,
     /// Where what changed is painted, before it is put in `surface`.
     sheet: Surface,
@@ -275,29 +276,39 @@ struct Tried {
 }
 
 impl Tried {
-    /// How long `input` took, and whether anything was drawn for it.
+    /// How long a frame took in which `input` came, the clock's turn after it as a window has it (the cards near a hand lean by that, and
+    /// a light goes on), and whether anything was drawn for it.
     fn does(&mut self, input: Input<'_>) -> Option<f64> {
-        let size = self.framed.size;
         self.time += 17;
+        self.framed.app.ambient.input(self.time);
         let begun = Instant::now();
+        let heard = self.hears(input);
+        let turned = self.hears(Input::Tick);
+        let shone = self.framed.app.faces.lights().take_repaint();
+        (heard || turned || shone).then(|| {
+            self.paints();
+            ms(begun.elapsed())
+        })
+    }
+
+    /// `input` heard and the page laid out for it: whether it is to be drawn.
+    fn hears(&mut self, input: Input<'_>) -> bool {
+        let size = self.framed.size;
         let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
         let outcome = self.framed.shell.input(&mut self.framed.app, &drawn, input, self.time);
         for _ in 0..SETTLES {
             if !outcome.redraw {
                 break;
             }
-            self.placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
+            let placed = self.framed.shell.lay_out(&self.kit, &self.framed.app, size.0, size.1);
+            let before = std::mem::replace(&mut self.placed, placed);
+            self.was = self.above.take().map(|above| (before, above)).or(self.was.take());
             let drawn = Drawn { placed: &self.placed, size, density: self.kit.density };
-            self.above = None;
             if !self.framed.shell.settle(&mut self.framed.app, &drawn) {
                 break;
             }
         }
-        let shone = self.framed.app.faces.lights().take_repaint();
-        (outcome.redraw || outcome.repaint || shone).then(|| {
-            self.paints();
-            ms(begun.elapsed())
-        })
+        outcome.redraw || outcome.repaint
     }
 
     fn paints(&mut self) {
@@ -306,25 +317,39 @@ impl Tried {
         let material = (app.look().0 == Look::Material).then(|| &app.settings().material);
         let of = (&self.framed.shell, app);
         self.parted.1 += 1;
+        let (begun, shaded) = (Instant::now(), lights.shaded_anew());
         // `WHOLE`: as it was before a part of a page could be painted.
-        let boxes = above::changed(&mut self.ground, &mut self.above, (kit, material), of, &self.placed, size)
+        let mut was = self.was.take();
+        let was = was.as_mut().map(|(page, above)| (&*page, std::mem::take(above)));
+        let boxes = above::changed(&mut self.ground, &mut self.above, (kit, material), of, (&self.placed, was), size)
             .filter(|_| std::env::var("WHOLE").is_err());
+        let asked = ms(begun.elapsed());
+        let drew = boxes.clone();
         if let Some(boxes) = boxes {
             self.parted.0 += 1;
             lights.paints_in(&boxes);
             self.ground.paint_in(self.sheet.canvas(), kit, &mut self.placed, &boxes);
             lights.painted_in();
             above::draw(self.sheet.canvas(), kit, of, &self.placed, size);
+            // Row by row, as the window's own buffer is given them.
+            let wide = size.0 as usize * 4;
+            let from = self.sheet.peek_pixels().expect("pixels");
+            let mut to = self.surface.peek_pixels().expect("pixels");
+            let (from, to) = (from.bytes().expect("bytes"), to.bytes_mut().expect("bytes"));
             for one in boxes {
-                let info = self.sheet.image_info().with_dimensions(one.size());
-                let mut pixels = vec![0; info.compute_min_byte_size()];
-                self.sheet.read_pixels(&info, &mut pixels, info.min_row_bytes(), (one.left, one.top));
-                let _ = self.surface.canvas().write_pixels(&info, &pixels, info.min_row_bytes(), (one.left, one.top));
+                for y in one.top as usize..one.bottom as usize {
+                    let row = y * wide + one.left as usize * 4..y * wide + one.right as usize * 4;
+                    to[row.clone()].copy_from_slice(&from[row]);
+                }
             }
         } else {
             lights.paints(self.surface.canvas());
             self.ground.paint_again(self.surface.canvas(), kit, &mut self.placed);
             above::draw(self.surface.canvas(), kit, of, &self.placed, size);
+        }
+        if std::env::var("SAY").is_ok() {
+            let anew = lights.shaded_anew() - shaded;
+            println!("  frame {:.1} asked {asked:.1} shaded {anew} {drew:?}", ms(begun.elapsed()));
         }
         lights.settle();
     }
@@ -366,8 +391,8 @@ fn what_is_slowest_on_each_page() {
             let laid = ms(begun.elapsed());
             let sheet = surfaces::raster_n32_premul(size).expect("a sheet");
             let ground = WindowGround::default();
-            let (above, parted) = (None, (0, 0));
-            let mut tried = Tried { framed, kit, placed, ground, above, surface, sheet, time: 1_000_000, parted };
+            let (above, was, parted) = (None, None, (0, 0));
+            let mut tried = Tried { framed, kit, placed, ground, above, was, surface, sheet, time: 1_000_000, parted };
             tried.paints();
             let first = ms(begun.elapsed());
             let begun = Instant::now();

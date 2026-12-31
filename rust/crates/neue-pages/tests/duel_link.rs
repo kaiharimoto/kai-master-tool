@@ -64,7 +64,7 @@ impl Drop for Door {
 }
 
 #[allow(clippy::unnecessary_wraps)] // As the app has them.
-fn open(guests: Guests) -> Result<Option<Open>, String> {
+fn open(guests: Guests, _: Option<u16>) -> Result<Option<Open>, String> {
     FAR.with_borrow_mut(|far| {
         far.door = Some(guests);
         far.shut = Rc::default();
@@ -456,6 +456,19 @@ fn guessing_waits_by_address() {
     let right = hello(&t);
     say(&mut t, &Wire::Hello(right));
     assert_eq!(updates(&said()).len(), 1, "another device waits for nobody's guesses");
+}
+
+/// The guest's setting said again changes nothing, and nothing is written for it; another is kept with the table.
+#[test]
+fn a_setting_said_again_writes_nothing() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    let kept = t.window.dir.path().join("data/duel/net/current.json");
+    std::fs::remove_file(&kept).expect("kept as the guest sat down");
+    let set = |windows: &str| Wire::SetWindows(SetWindows { windows: windows.into() });
+    say(&mut t, &set(duel_wire::OFF));
+    assert!(!kept.exists());
+    say(&mut t, &set(duel_wire::ALWAYS));
+    assert!(std::fs::read_to_string(&kept).expect("kept again").contains(duel_wire::ALWAYS));
 }
 
 /// What holds the table for the guest is the guest's own to say, when it sits down and after.

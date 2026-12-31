@@ -612,3 +612,123 @@ fn only_what_a_yes_let_in_is_taken_out() {
     assert_eq!(states(&room), [UNDONE]);
     assert!(!read(&room, GUIDE).contains(WORDS));
 }
+
+/// A whole night's writes are one question, answered at one press, and Ai's own is asked beside them.
+#[test]
+fn a_nights_writes_are_one_question_beside_ais_own() {
+    use neue_core::ai::questions::asking::{self, Ask, Held};
+    use neue_core::ai::questions::tray::Asker;
+    const MANY: usize = 40;
+    let mut room = room();
+    for n in 0..MANY {
+        writes(&room, "s", &[&format!("Always side Harbour number {n} out.")]);
+    }
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == MANY).then_some(())
+    });
+    let own = Ask {
+        claim: "The Moth comes first".into(),
+        why: "It won.".into(),
+        pro: Vec::new(),
+        con: Vec::new(),
+        changes: "The first line.".into(),
+        does: None,
+        by: Asker { who: "ai".into(), run: "s".into(), task: String::new() },
+        outside: Vec::new(),
+        unlike: String::new(),
+    };
+    assert!(matches!(asking::hold(&trays(&room), &own, 9), Held::New(..)));
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:@");
+    assert!(states(&room).iter().all(|s| s == KEPT));
+    press(&mut room, "tray:back-all");
+    assert!(states(&room).iter().all(|s| s == UNDONE));
+}
+
+/// What found no room is asked once there is some.
+#[test]
+fn what_found_no_room_is_asked_when_there_is_some() {
+    use neue_core::ai::questions::asking::MOST_WROTE;
+    let mut room = room();
+    for n in 0..=MOST_WROTE {
+        writes(&room, "s", &[&format!("Always side Harbour number {n} out.")]);
+    }
+    room.until("asked", |room| {
+        on_show(room);
+        (trays(room).open().len() == MOST_WROTE).then_some(())
+    });
+    press(&mut room, "ai:tray");
+    press(&mut room, "tray:yes:@");
+    room.until("the last", |room| {
+        on_show(room);
+        (trays(room).open().len() == 1).then_some(())
+    });
+    assert_eq!(states(&room).iter().filter(|s| *s == PENDING).count(), 1);
+}
+
+/// A line that finds no room is followed by the engine once: the window comes to rest, what was written after it is asked about, and the line is asked
+/// with what was found of it once there is room.
+#[test]
+fn a_line_with_no_room_is_followed_once() {
+    use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook, Step};
+    use neue_core::ai::questions::asking::{self, Ask, Held, MOST_WROTE};
+    use neue_core::ai::questions::tray::{Asker, Deed};
+    let full = |most: usize| {
+        (0..most).fold(Tray::of(DECK), |tray, n| {
+            let (of, key) = (format!("another/{n}"), format!("k{n}"));
+            let (kind, data) = (tray::WROTE.to_string(), "[]".to_string());
+            let ask = Ask {
+                claim: format!("Thing {n} is right"),
+                why: "It says so.".into(),
+                pro: Vec::new(),
+                con: Vec::new(),
+                changes: "It stays.".into(),
+                does: Some(Deed { kind, of, data, key, was: String::new(), deck: String::new() }),
+                by: Asker { who: "crew".into(), run: "another".into(), task: String::new() },
+                outside: Vec::new(),
+                unlike: String::new(),
+            };
+            let Held::New(tray, _) = asking::hold(&tray, &ask, 5) else { panic!("held") };
+            tray
+        })
+    };
+    let mut room = room();
+    put(&room, &tray_file(), &tray::encode(&full(MOST_WROTE)).expect("written"));
+    let line = Play {
+        cards: vec!["Made-up Harbour".into()],
+        needs: vec!["Made-up Harbour".into()],
+        steps: vec![Step { card: "Made-up Harbour".into(), action: "activate".into(), result: "draws a card".into() }],
+        end_board: "Made-up Harbour".into(),
+        ..Play::new("line-1", Kind::Line, "The Harbour opens")
+    };
+    let book = Playbook { entries: vec![line], ..Playbook::new(DECK) };
+    let reviews = room.runs.crews().reviews();
+    let before = reviews.snapshot("playbook_write", &[format!("playbook:{DECK}")]).expect("read");
+    put(&room, &format!("ai/{}", playbook::path(DECK)), &playbook::write(&book).expect("written"));
+    reviews.wrote(WORKER, ("playbook_write", "Wrote a line"), &before, None, 7).expect("put down");
+    let web = |room: &Room, n: usize| {
+        let reviews = room.runs.crews().reviews();
+        let before = reviews.snapshot("memory", &["web:w-1".to_string()]).expect("read");
+        let text: Vec<String> = (1..=n).map(|n| format!("- The field is slow, {n}.\n")).collect();
+        put(room, "ai/webs/w-1.md", &text.concat());
+        reviews.wrote(WORKER, ("memory", "Wrote of the field"), &before, None, 7).expect("put down");
+    };
+    web(&room, 1);
+    let general = |room: &Room| {
+        let file = read(room, &format!("ai/{}", tray::path("")));
+        tray::read(&file).map_or(0, |tray| tray.open().len())
+    };
+    room.until("what came after the line", |room| {
+        on_show(room);
+        (general(room) == 1).then_some(())
+    });
+    assert_eq!(trays(&room).open().len(), MOST_WROTE, "the line found no room");
+    put(&room, &tray_file(), &tray::encode(&full(MOST_WROTE - 1)).expect("written"));
+    web(&room, 2);
+    let line = room.until("the line", |room| {
+        on_show(room);
+        trays(room).open().iter().find(|q| q.claim.contains("The Harbour opens")).map(|q| (*q).clone())
+    });
+    assert!(line.con.iter().any(|p| p.text.contains("line-1")), "what the engine found is with it: {line:?}");
+}

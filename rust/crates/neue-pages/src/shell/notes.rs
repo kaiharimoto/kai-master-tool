@@ -86,9 +86,17 @@ pub struct Notes {
     /// What is drawn of the two: the one that stays, with the words of both.
     shown: Option<Note>,
     toast_until: Option<(Toast, i64)>,
+    /// The app is out of sight on a phone: what is said now is given its time once somebody can read it.
+    unseen: bool,
 }
 
 impl Notes {
+    /// Whether the app is `in_sight`. Kotlin's note begins its time as it is first composed, which a stopped activity does not do; one
+    /// that stood already goes on counting, there as here.
+    pub fn seen(&mut self, in_sight: bool) {
+        self.unseen = !in_sight;
+    }
+
     /// Says `note` in place of the window's own last one.
     pub fn say(&mut self, note: Note) {
         (self.own, self.own_until, self.passing) = (Some(note), None, None);
@@ -162,40 +170,47 @@ impl Notes {
         self.own.is_some() || toast.is_some()
     }
 
-    /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet.
+    /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet, and never for one
+    /// said where nobody sees it.
     pub(super) fn next(&self, toast: Option<&Toast>) -> Option<i64> {
-        const NOW: i64 = i64::MIN;
-        let own = self.own.as_ref().map(|_| self.own_until.unwrap_or(NOW));
-        let passing = self.passing.as_ref().map(|(_, until)| until.unwrap_or(NOW));
-        let toast = toast.map(|said| match &self.toast_until {
-            Some((toast, until)) if toast == said => *until,
-            _ => NOW,
+        let now = (!self.unseen).then_some(i64::MIN);
+        let own = self.own.as_ref().and_then(|_| self.own_until.or(now));
+        let passing = self.passing.as_ref().and_then(|(_, until)| until.or(now));
+        let toast = toast.and_then(|said| match &self.toast_until {
+            Some((toast, until)) if toast == said => Some(*until),
+            _ => now,
         });
         own.into_iter().chain(passing).chain(toast).min()
     }
 
     /// Time passed for the window's own. Whether one went.
     fn passes(&mut self, time: i64) -> bool {
+        let unseen = self.unseen;
+        let given = |lasts: i64| (!unseen).then_some(time + lasts);
+        let up = |until: &Option<i64>| until.is_some_and(|until| time >= until);
         let mut went = false;
-        if let Some((note, until)) = &mut self.passing
-            && time >= *until.get_or_insert(time + note.lasts)
-        {
-            self.passing = None;
-            self.shows();
-            went = true;
+        if let Some((note, until)) = &mut self.passing {
+            *until = until.or(given(note.lasts));
+            if up(until) {
+                self.passing = None;
+                self.shows();
+                went = true;
+            }
         }
-        if let Some(note) = &self.own
-            && time >= *self.own_until.get_or_insert(time + note.lasts)
-        {
-            self.goes();
-            went = true;
+        if let Some(note) = &self.own {
+            self.own_until = self.own_until.or(given(note.lasts));
+            if up(&self.own_until) {
+                self.goes();
+                went = true;
+            }
         }
         went
     }
 }
 
-/// Time passed: a note whose time is up goes, and one just said is given its time. Whether one went.
+/// Time passed: a note whose time is up goes, and one just said is given its time where it can be seen. Whether one went.
 pub(super) fn tick(app: &mut App, time: i64) -> bool {
+    let unseen = app.notes.unseen;
     let mut went = app.notes.passes(time);
     match (&app.builder.toast, &app.notes.toast_until) {
         (None, _) => app.notes.toast_until = None,
@@ -206,6 +221,7 @@ pub(super) fn tick(app: &mut App, time: i64) -> bool {
                 went = true;
             }
         }
+        (Some(_), _) if unseen => app.notes.toast_until = None,
         (Some(said), _) => app.notes.toast_until = Some((said.clone(), time + TOAST_MS)),
     }
     went
@@ -298,5 +314,22 @@ mod tests {
         assert_eq!(words(&notes), "The app closed.");
         notes.beside(Note::new("Copied."));
         assert!(notes.answer().is_some() && notes.said().is_none() && !notes.passes(1));
+    }
+
+    /// What passes beside a note that stays is given its time once somebody can read it, as any other is (B1500).
+    #[test]
+    fn what_is_said_out_of_sight_passes_only_once_it_is_seen() {
+        let mut notes = crash();
+        notes.seen(false);
+        notes.beside(Note::new("Synced."));
+        assert_eq!(notes.next(None), Some(20_000), "the one that stood goes on counting");
+        assert!(!notes.passes(15_000) && notes.said().is_some_and(|note| note.words().contains("Synced.")));
+        notes.seen(true);
+        assert_eq!(notes.next(None), Some(i64::MIN));
+        assert!(!notes.passes(16_000));
+        assert!(
+            notes.passes(20_000) && notes.said().is_some_and(|note| note.words() == "Synced."),
+            "that one goes first"
+        );
     }
 }

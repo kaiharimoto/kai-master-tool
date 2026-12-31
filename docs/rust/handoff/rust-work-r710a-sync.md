@@ -1,7 +1,8 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Second version, 31 December, 05:40 UTC.** Every piece that had its reader's yes by 04:50 lies on this branch, in EARLY's order, on the lead's line of 30
-December (`b3b2d4d0e8`). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*, from the top.
+**Fifth version, 31 December, 14:50 UTC. The tree is closed.** Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
+(`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
+from the top.
 
 ## What lies on it
 
@@ -27,13 +28,54 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 16 | improve-a's last (LATER 40 whole, a rule found where it was made), usability's six, B950, B1454, LATER 37 and 68, a phone with large letters | ca0066d708 |
 | 17 | 122, an amount a day; the Lounge's pieces up to `655e3c6ae5` | 2a5307563d |
 | 18 | What only the build and the laws showed | f6ab07d837 |
+| 19 | r67c whole, usability's `73db8f366c`, B1448 and what the first whole run showed | e2f034f426 |
+| 20 | The lead's line, at `aff1202fd5` (`1da2bb31f6`), with rel-security's tests of B1452 and B1456 | 3b7377e9cc |
+| 21 | r68a: IMPROVEMENTS 14, 24, 27, 28, 89 to 92 and 94; r67b-apps: 107 and what a backup says of a conversation | 0a09e4b955 |
+| 22 | improve-a's laws of the journals (29); r72a-decks: a slide's picture, a seat of Ai's as a task of its match's crew; hunt/platform's `2137ec4a98` | a8a39e719e |
+| 23 | r62-book: IMPROVEMENTS 17 (without a chapter's versions, which came in row 29), 23, 8, 19 | 9ec2793c89 |
+| 24 | hunt/pages, hunt/duel's B176, r712 to `061a8df9b8`, r76b's LATER 24, r78a | da6018dcfc |
+| 25 | critic A's four (LATER 40, 108), hunt/ai's `ab0955eff9` and `2ce3438fe1`, LATER 77 | 7f909e2f65 |
+| 26 | r713 whole (`b1ca007c98`) | 8aa01f45b0 |
+| 27 | The line again, at `8a531d49b4` (`55745de2dd`); r68a's LATER 55 and 70, r712's B1470 and the cookie, hunt/ai's B1463, IMPROVEMENTS 105 | da03e73142 |
+| 28 | r68a's `060bc0a1fe`, r78a's day on a phone, r67b-apps' LATER 80 and `c3c0b0996f`, what rel-security asked for | cf4d9e1838 |
+| 29 | r62-book: a chapter's versions, a draw and a look after the hand, and their two mends (`35d8c651f0`, `16d518f0d6`) | 9184243bb2 |
+| 30 | hunt/duel whole (B1341, B1453, a room's deck); hunt/platform's B1475 for Rust and B1476; hunt/ai's B1494 | 3cd23de54d |
+| 31 | usability's words of the setup (`055025a56b`, `097e10c7e4`) | 76cddc8186 |
+| 32 | r62-book's `332a98f831` and `b0bd7f3a06`; hunt/platform's tests of the storage | 141eed5b90 |
+| 33 | hunt/duel's `0228a768f6`; r68a's four on its own LATER 55 and 56; hunt/ai's `561cb6c484`, with which B1494 is whole | 1a62c607db |
+| 34 | hunt/duel's `876619ba39` and `7f97334a91`; the lead's line at `fc173d07f9` (`fe96de9932`); r76b's painting in part, points 1 to 6 | f31261c231 |
+| 35 | A report of the night that said *cut off* of a run just ended | the commit after it |
+| 36 | What reviewer A asked for: the person's words written while a crew's tool waits, and the three of a night's report | 612e1b7689, 21df98f364 |
+| 37 | hunt/ai's scripted night, played on this tree, and the list of Ai's files that travel | a4ed779dcd, 46f304bef3 |
+| 38 | r76b's painting, `5d6eb068c7` `fdf066181e` `6c39c7e784` | a5000d0099 |
+| 39 | r67c whole (`0bc77630ed` with `21fad9e7e2`), and one word for a swarm's question | 591370494a |
+| 40 | hunt/platform's four, by themselves: `8ac5e68b70` `b092dac73d` `c3a99d4fd4` `b31126b7a5` | 9c5398b45e |
+| 41 | r76b's `b2e1879298`, `af2f90cf9e` and `9085e2ad61` | cf991f7cd1 |
+| 42 | hunt/ai's scripted night as it is now (`b46cc7f579`), and reviewer A's two small ones | 857cd71432, 7492a29702 |
+| 43 | r62-book's three tests of midnight (`6f2169cad4` `98c569873b` `612670db45`), and mends of tests found by the whole pass | b466f2b82d, 4a7d1e7f6f |
+| 44 | **The kept answers, alone** | 0d213d2ea3 |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
-**kai is asked first** before these are joined, though they lie here: `d5389b0fa9` (the bar says that something of Ai's waits), 122 (the amount a day), and the new line
-in Prep (`2f7335e744`). Each is its own commits and can be taken out alone.
+**Waits for kai**: B477 (above). **Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
+**Waits for its reader**: hunt/ai's `ad285024f6`. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
+Of the referee's steps, 5 (Kotlin's players go, in `.github/` too; the lead's) and 6 (the ladder's book) wait until kai's week has ended well.
+
+**kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
+a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
+
+| Name | What goes | Its commits |
+| --- | --- | --- |
+| `bar` | The word beside Ai's face in the bar that a report or a question waits | `106f6c8ef4` |
+| `prep` | The line at the top of an event's plan on a phone that leads to its odds. LATER 52, in the same commit, stays | `62413159ef` |
+| `amount` | 122, the amount a day at which a campaign stops, and what Claude is told of it | `12b6a9e9db` to `ac494e35dc` |
+| `crash` | The note that a crash keeps coming back (IMPROVEMENTS 24). What Claude reads of it stays, for others use it | of `8e3a480d43`, `626fbf5332` |
+| `judge` | The round's time on The day, and *Show the list alone* | `1ead73c422` and `cf4d9e1838` |
+| `day` | All of r78a's day on a phone, its order and Undo too, with what `judge` takes | those and the pick of `38db567d80` |
+
+Kept answers and pictures move with each: after the patch they are written again. `judge` and `day` are not both applied.
 
 ## How the clashes were settled
 
@@ -50,38 +92,76 @@ in Prep (`2f7335e744`). Each is its own commits and can be taken out alone.
 - **127 with 130**: a run holds a goal as this device left it, so what Claude sets anew at the desk is told to every run that holds that goal.
 - **LATER 40 with the seat beside the panel**: a chat read back is judged as itself, before anything is asked of the panel's place.
 - **122 with 130**: one function starts a campaign; Claude's has no amount a day, and the answer says that kai sets one.
+- **122 with 107**: that answer says *the owner* now, and the way in Settings.
+- **107 with r712**: how a host who gave no name is called is r712's. Of 107 only the law is left that no guest goes by a name that reads as the host's.
+- **107 with every other piece**: each sentence to Claude or Ai that a piece brought says *the owner* too; `owner_words.rs` holds it.
+- **127 with LATER 74**: a run on goals counts a conversation this desk does not know as one that read outside.
+- **IMPROVEMENTS 8 with 127**: a run on goals is asked about by its judge, so its guide is read back once after that, before its end.
+- **B1462 with the plan's programs**: a match's task that is stopped ends the program that plays the seat too.
+- **LATER 77 with IMPROVEMENTS 28**: a command of the palette run by Claude goes under the 30-day law as an action does.
+- **IMPROVEMENTS 24, 122, 131 with 29**: the journals' law has a line for each of their readers.
+- **LATER 80 with 127 and 131**: a call is answered for its own swarm and by its own hand, and each piece of one of Claude's is held to the 30-day law.
+- **B1494 with 126**: what stood is taken in one place, as a write begins and again where the person was asked first, and is put down there both times.
+- **LATER 71 twice**: the same mend came by two ways; the first is kept, with both tests' file as it was.
+- **B1494 with B1446**: what stands is read again as the tool writes, so that what the person wrote while it waited is theirs and no write of the tool's.
+- **r67c with 126**: a swarm's question goes by one word, `proven_alone::KIND`, and the tray reads that one. None of Ai's questions is refused for want of room.
+- **A list of every file of Ai's (r67c) with eleven pieces**: each new file has its row. A chapter's versions stay on the device that made them (r62-book's answer): another
+  device's list would bring back what a review took back here. So no backup holds them either, for one gate asks both.
 - **B1448 with 126**: undoing an entry takes its check along, one the app kept by itself too.
 
 ## Which tests have run
 
-- Clippy of the whole workspace is clean at the end of every piece and at the tip.
-- **Pass**: neue-core, neue-ai, neue-runs, neue-store; every law of neue-lanes, `hurt`, `coverage`, `stale`; `crews_law`, `person_law`, `names_law`; the pages' files of the
-  pieces that clashed. r64b ran neue-core and neue-ai whole as well.
-- **Under way**: neue-pages from *answers* to *r* (here), from *settings* to *z* (r64b), the *ai* files, neue-app and neue-operator (reviewer A).
-- **Falls and is meant**, until the kept answers are written: 36 of 407 lanes of `parity` (r64b read each and names the piece that moved it, in the list below), the
-  builder's keys (`builder_asked`, r713), `shootout_asked` (the redesigns), every `*_shots` and `frame` (usability/practice writes the pictures under `fixtures/ui`, once).
+- **At `0d213d2ea3`**: clippy of the whole workspace is clean. Every lane answers as kept, and every planted change is noticed. The referee's evening and hands, twice each, as kept.
+- **The rest at that commit runs in 25 parts**; what is whole stands at the end of this page's *Still to do*.
+- **Falls and is meant** until usability/practice's one commit of pictures: every `*_shots` and `frame`.
 - **Never run here**: Windows, the Mac, Android.
+- rel-security's yes is at `2d7d7731d6`; it covers neither `4a7d1e7f6f` nor the kept answers. Reviewer A read every clash up to `e4f7477cfc`.
 
-**The lanes that move, and why.** New tools and rows: ai-catalogue, ai-tiers, crew-claims, crew-review, operator-tools, operator-inbox, operator-decisions, swarm-campaign,
-settings-catalogue, ai-words. A check's new words: ai-brain, ai-line-check, ai-playbook, ai-sleep. A title on one line: swarm-measure, ai-playbook. The same line twice
-is refused: swarm-keep. IMPROVEMENTS 5: ai-evidence. 13: crew-words. LATER 37: ai-session. The feedback line: ai-predict, operator-digest. Three exchanges that
-moved nothing: operator-channel, operator-lock. 128: swarm-rate. The referee: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-series,
-match-table, search-ladder, search-ratings, search-versions, search-worlds.
+**The lanes that move, and why**: 52 of 407, 2,626 cases of 71,714. Each kind of change was read.
+
+- **New tools and rows** (126 to 133, 27): ai-catalogue, ai-tiers in part, ai-words, crew-claims, crew-review, operator-inbox, operator-tools, swarm-campaign, settings-catalogue,
+  desk-shortcuts and desk-menu-bar (Present's mute, a chord more in each table), guide-writer and lab-book (`restore_chapter`).
+- **What a run proves is a line's steps and its board, never its words**: ai-brain, ai-line-check, ai-playbook, ai-sleep. So a line whose prose alone was changed keeps its check there, and its
+  prose stands under *Told, and not run*.
+- **A chapter that would lose something is written only where that is meant** (IMPROVEMENTS 17): six cases of guide-writer.
+- **The same line twice is refused**: swarm-keep. **A title is one line**: swarm-measure, ai-playbook.
+- **The words of a refused number** (IMPROVEMENTS 5): ai-evidence, guide-writer, lab-book, swarm-keep. **What a question hands on** (13): crew-words. **An answer that broke off** (LATER 37): ai-session.
+- ***The owner* or *the host* for a name, and the places in Settings as they are called now** (107, B950): ai-predict, ai-tiers, crew-schedules, duel-host, harness-lab, lounge-gate,
+  lounge-rules, match-prompt, operator-decisions, operator-digest, operator-door, operator-keep, operator-lock, operator-reach, operator-scripts, site-publish, sync-cloud.
+- **Fewer or other words to Ai**: ai-prompt, ai-skills. **Exchanges that moved nothing are what is counted, not all of them**: operator-channel, operator-lock.
+- **What Heavy Swarm works on** (128): swarm-rate.
+- **The referee**: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-table, search-ladder, search-versions, search-worlds, by the very counts its author
+  wrote down; in match-series and search-ratings the pairing of the games asked with alone.
+
+**The scripts of the pages that move, and why.** What the Rust app answers now is written by it and says so in its first line; it is never the reference's.
+
+- `builder_asked`, 8 scripts of 26: r713's `effd92fe94` alone. With nothing picked out Right and Left did nothing in Kotlin; here they go to the deck's first card, so
+  that the keyboard comes to it. In each of the eight the first difference is `chosen` after `SELECT_RIGHT` or `SELECT_LEFT`: null there, the first card of the Main Deck here.
+- `prep_asked`: r78a's day (an Undo beside what is taken out, *Restore…* said beside the round, the order of the page) and `62413159ef`'s line on a phone.
+- `present_page_asked`: r713's `ede59dcf7d`, what Check found in words a person sees on the slide.
+- `shootout_asked`, `siding_asked`, `world_asked`: the redesigns (row 1 of the table above).
+- `lab`: B950's names of places in Settings.
 
 ## Still to do, in this order
 
-1. Take in the lead's line once, when the lead says that `aff1202fd5` holds. The merge is made and builds (three files clashed: `focus.rs`, `crews.rs`,
-   `read_back_tests.rs`), with rel-security's tests of B1452 and B1456; it is not on this branch before the lead's word.
-2. Every test again, in parts.
-3. The kept answers in one commit alone: the referee's steps (`docs/rust/handoff/referee/README.md` on `rust-work/r62-book`), the lanes above, the tools' and the pages'
-   answers. Then the pictures, by usability/practice.
-4. rel-security reads the commit with the line in it. The scripted night of hunt/ai, hunt/pages' random runs and usability's walk play on it.
+1. The pictures, in one commit, by usability/practice, and the picture tests after it.
+2. The lead starts `rust.yml` on this branch. hunt/pages' random runs and usability's walk play on it.
+3. Where a piece kai is asked about goes: its patch, then the kept answers and the pictures it moves, by *how they are written* below.
+
+**How the kept answers are written**, in the root, with nothing else changed: `touch fixtures/SWITCHED`; `cargo xtask parity`, then `--lane` with each lane it names and `--write`; then
+`NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages` with `--lib builder_asked` and with the tests `lab tools siding_asked shootout_asked world_asked decks_asked format_asked prep_asked present_asked
+present_page_asked`; take `SWITCHED` away, and play all of it again without the word. `fixtures/world/desk.json` is written by nothing: its two lines of Settings were changed by hand. The evening is
+`cargo run --release -p xtask -- duel-gate --write`, 22 minutes on four threads, and only a change to how a player plays asks for it. All else took an hour.
 
 ## What order would have been better
 
 - **126 whole before 132 and the siding plan.** Both were built on its first half, so the tray was settled three times.
 - **Each piece's form with its build in the table.** The forms' commits of 129 and 133 (`162a32f618`, `86dfe2fd13`, `1d24070423`, `3ed904cf75`) were missing from it.
 - **A mend shared by three branches goes on the lead's line first.** The one of `answers.rs` was made three times.
+- **The law that wants a line for every reader (29) goes first.** Laid late, it met eleven readers at once that nobody had told it of.
+- **A piece that renames what everybody says (107) goes last.** Laid in the middle, it touched every piece after it.
+- **The line is taken in before the last pieces, not after them.** r713, r72a-decks and r712 had each mended a thing the line mended as well, and settled it easily once
+  both lay side by side.
 - **Nobody writes kept answers or STORES.md on a piece's branch.** They clash every time and are written anew anyhow.
 
 # Two parts of improvement 133

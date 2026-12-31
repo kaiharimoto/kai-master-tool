@@ -1,10 +1,16 @@
 //! A page painted again only where it changed (`neue_kit::part`) is the page painted whole, to the last point: every state the
 //! studio's lists have, painted in boxes of all sizes over a colour no page has; and two of the same page played by one hand at random,
 //! the one painted as a window paints it and the other whole.
+//!
+//! What runs by itself is a little of each page: a state or so in a few boxes, and a short play whose seed caught something. The long
+//! plays, every state in boxes and six states of each page under sixty turns, are the module `long`'s, some four minutes of four cores:
+//! `cargo test --release -p neue-pages --test partly -- --ignored long`, and with `NEUE_ALL=1` every state is played.
 
 use neue_pages_common as common;
 
-use common::decks::shots_of;
+use std::ops::Range;
+
+use common::decks::{Shot, shots_of};
 use common::frame::Framed;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
@@ -15,10 +21,22 @@ use neue_pages::ground::WindowGround;
 use neue_pages::shell::{Drawn, SETTLES};
 use skia_safe::{Color, IRect, Image, Surface, surfaces};
 
-/// What is on `surface`, a word a pixel.
-fn pixels(surface: &mut Surface) -> Vec<u32> {
-    let there = surface.peek_pixels().expect("its pixels");
-    there.bytes().expect("bytes").chunks_exact(4).map(|p| u32::from_ne_bytes([p[0], p[1], p[2], p[3]])).collect()
+/// What is on a surface, four bytes a pixel and a row after another: kept as bytes, since a debug build takes its time over each number.
+type Pixels = Vec<u8>;
+
+fn pixels(surface: &mut Surface) -> Pixels {
+    surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+}
+
+/// Where the row `y` of `one` lies in the pixels of a window `wide` across.
+fn row(one: &IRect, y: i32, wide: i32) -> Range<usize> {
+    (y * wide + one.left) as usize * 4..(y * wide + one.right) as usize * 4
+}
+
+/// The first pixel two of them part in, and what each has there.
+fn parts(one: &[u8], other: &[u8]) -> Option<(usize, String)> {
+    let at = one.iter().zip(other).position(|(one, other)| one != other)? / 4;
+    Some((at, format!("{:02x?} for {:02x?}", &one[at * 4..at * 4 + 4], &other[at * 4..at * 4 + 4])))
 }
 
 struct Page {
@@ -42,10 +60,11 @@ impl Page {
     fn changed(&mut self) -> Option<Vec<IRect>> {
         let app = &self.framed.app;
         let material = (app.look().0 == Look::Material).then(|| &app.settings().material);
-        self.ground.changed(&self.kit, material, self.framed.size, (&self.placed, true))
+        self.framed.app.faces.lights().asks();
+        self.ground.changed(&self.kit, material, self.framed.size, (&self.placed, Some(&self.placed)))
     }
 
-    fn whole(&mut self) -> Vec<u32> {
+    fn whole(&mut self) -> Pixels {
         let mut surface = surfaces::raster_n32_premul(self.framed.size).expect("a surface");
         self.framed.app.faces.lights().paints(surface.canvas());
         self.ground.paint_again(surface.canvas(), &self.kit, &mut self.placed);
@@ -53,7 +72,7 @@ impl Page {
         pixels(&mut surface)
     }
 
-    fn partly(&mut self, boxes: &[IRect]) -> Vec<u32> {
+    fn partly(&mut self, boxes: &[IRect]) -> Pixels {
         let mut surface = surfaces::raster_n32_premul(self.framed.size).expect("a surface");
         surface.canvas().clear(Color::MAGENTA);
         let lights = self.framed.app.faces.lights();
@@ -65,8 +84,14 @@ impl Page {
     }
 }
 
-/// `tries` boxes of each state of `page`, of its own size, and with foil on its cards too.
-fn painted_in_boxes(page: &str, tries: i32) {
+/// Which of `all` states are looked at, `most` of them and spread over the list; all of them where there is no most.
+fn some_of(all: usize, most: Option<usize>) -> impl Fn(usize) -> bool {
+    let every = most.map_or(1, |most| all.div_ceil(most).max(1));
+    move |at| at % every == 0
+}
+
+/// `tries` boxes of `states` states of `page`, or of each, of its own size, and with foil on its cards too.
+fn painted_in_boxes(page: &str, states: Option<usize>, tries: i32) {
     let only = std::env::var("NEUE_ONLY").unwrap_or_default();
     let mut seed = 0x2545_f491_u32;
     let mut roll = |to: i32| {
@@ -76,7 +101,9 @@ fn painted_in_boxes(page: &str, tries: i32) {
         (seed % to.max(1).unsigned_abs()) as i32
     };
     let (mut told, mut silent, mut floats) = (0, Vec::new(), Vec::new());
-    for shot in shots_of(page) {
+    let all = shots_of(page);
+    let looked = some_of(all.len(), states);
+    for (_, shot) in all.iter().enumerate().filter(|(at, _)| looked(*at)) {
         let name = format!("{page}/{}", shot.name);
         if !name.contains(&only) {
             continue;
@@ -111,14 +138,10 @@ fn painted_in_boxes(page: &str, tries: i32) {
                 let partly = own.partly(&boxes);
                 for one in &boxes {
                     for y in one.top..one.bottom {
-                        let row = (y * size.0 + one.left) as usize..(y * size.0 + one.right) as usize;
+                        let row = row(one, y, size.0);
                         if partly[row.clone()] != whole[row.clone()] {
-                            let x = row.clone().find(|at| partly[*at] != whole[*at]).unwrap_or_default();
-                            let (now, was) = (partly[x], whole[x]);
-                            panic!(
-                                "{name}, foil {foiled}: {now:08x} for {was:08x} at {}, {y} of {one:?}",
-                                x as i32 % size.0
-                            );
+                            let (at, what) = parts(&partly[row.clone()], &whole[row]).expect("they part");
+                            panic!("{name}, foil {foiled}: {what} at {}, {y} of {one:?}", at as i32 + one.left);
                         }
                     }
                 }
@@ -134,7 +157,9 @@ fn painted_in_boxes(page: &str, tries: i32) {
 struct Window {
     page: Page,
     above: Option<Above>,
-    shows: Vec<u32>,
+    /// The page that was painted before this one was laid out, and what stood over it.
+    was: Option<(Placed, Above)>,
+    shows: Pixels,
     /// Whether it is painted whole every time.
     whole: bool,
     /// How many frames were painted whole and how many in part, and how much of the window those were.
@@ -144,7 +169,7 @@ struct Window {
 impl Window {
     fn of(framed: Framed, whole: bool) -> Self {
         let (page, shows) = (Page::of(framed, true), Vec::new());
-        Window { page, above: None, shows, whole, frames: (0, 0, 0.0) }
+        Window { page, above: None, was: None, shows, whole, frames: (0, 0, 0.0) }
     }
 
     /// Laid out again, until nothing more is asked.
@@ -152,14 +177,14 @@ impl Window {
         let Page { framed, kit, placed, .. } = &mut self.page;
         let size = framed.size;
         for _ in 0..SETTLES {
-            *placed = framed.shell.lay_out(kit, &framed.app, size.0, size.1);
+            let before = std::mem::replace(placed, framed.shell.lay_out(kit, &framed.app, size.0, size.1));
+            self.was = self.above.take().map(|above| (before, above)).or(self.was.take());
             framed.app.faces.settle();
             let drawn = Drawn { placed, size, density: kit.density };
             if !framed.shell.settle(&mut framed.app, &drawn) {
                 break;
             }
         }
-        self.above = None;
     }
 
     /// One input, and the frame it leads to.
@@ -191,7 +216,9 @@ impl Window {
             self.above = Some(Above::of(kit, of, placed, size));
             None
         } else {
-            let boxes = above::changed(ground, &mut self.above, (kit, material), of, placed, size);
+            let mut was = self.was.take();
+            let was = was.as_mut().map(|(page, above)| (&*page, std::mem::take(above)));
+            let boxes = above::changed(ground, &mut self.above, (kit, material), of, (placed, was), size);
             if let Some(boxes) = &boxes {
                 surface.canvas().clear(Color::MAGENTA);
                 lights.paints_in(boxes);
@@ -215,15 +242,16 @@ impl Window {
         for one in &boxes {
             self.frames.2 += f64::from(one.width()) * f64::from(one.height()) / f64::from(size.0) / f64::from(size.1);
             for y in one.top..one.bottom {
-                let row = (y * size.0 + one.left) as usize..(y * size.0 + one.right) as usize;
+                let row = row(one, y, size.0);
                 self.shows[row.clone()].copy_from_slice(&sheet[row]);
             }
         }
     }
 
     /// It painted whole from what it is now, and nothing remembered.
-    fn afresh(&mut self) -> Vec<u32> {
-        (self.whole, self.above) = (true, None);
+    fn afresh(&mut self) -> Pixels {
+        (self.whole, self.above, self.was) = (true, None, None);
+        self.page.framed.app.faces.lights().is_not_told();
         self.paints();
         self.whole = false;
         self.shows.clone()
@@ -245,27 +273,25 @@ enum Next {
     Forgets,
 }
 
-/// Falls where a point the window shows is not what the page would draw there now.
-fn stale((name, turn): (&str, i32), wide: usize, shown: &[u32], own: &[u32]) {
-    if let Some(at) = shown.iter().zip(own).position(|(one, other)| one != other) {
-        let (x, y) = (at % wide, at / wide);
-        panic!("{name}, turn {turn}: a stale point at {x}, {y}: {:08x} for {:08x}", shown[at], own[at]);
+/// [`play`] of six states of `page`, or with `NEUE_ALL` of each, sixty turns.
+fn twins(page: &str) {
+    let only = std::env::var("NEUE_ONLY").unwrap_or_default();
+    let all = shots_of(page);
+    let looked = some_of(all.len(), std::env::var("NEUE_ALL").is_err().then_some(6));
+    for (at, shot) in all.iter().enumerate().filter(|(at, _)| looked(*at)) {
+        if format!("{page}/{}", shot.name).contains(&only) {
+            play(page, shot, (0x9e37_79b9_u32.wrapping_mul(at as u32 + 1) | 1, 60));
+        }
     }
 }
 
-/// Two of the same page, `turns` of a hand at random over them: held to each other after every one.
-fn twins(page: &str, states: usize, turns: i32) {
-    let only = std::env::var("NEUE_ONLY").unwrap_or_default();
-    let all = shots_of(page);
-    let every = if std::env::var("NEUE_ALL").is_ok() { 1 } else { all.len().div_ceil(states).max(1) };
+/// Two of the same page, `turns` of a hand at random over them, `seed` its own: held to each other after every one.
+#[allow(clippy::too_many_lines)] // One hand's doings, and what is held after each.
+fn play(page: &str, shot: &Shot, (mut seed, turns): (u32, i32)) {
     let (mut whole, mut partly, mut parted) = (0, 0, Vec::new());
     let mut painted = 0.0;
-    for (at, shot) in all.iter().enumerate().filter(|(at, _)| at % every == 0) {
+    {
         let name = format!("{page}/{}", shot.name);
-        if !name.contains(&only) {
-            continue;
-        }
-        let mut seed = 0x9e37_79b9_u32.wrapping_mul(at as u32 + 1) | 1;
         let mut roll = |to: i32| {
             seed ^= seed << 13;
             seed ^= seed >> 17;
@@ -334,10 +360,22 @@ fn twins(page: &str, states: usize, turns: i32) {
             if pair[0].shows == pair[1].shows {
                 continue;
             }
+            // A light still on its way would be drawn a moment further on.
+            for _ in 0..200 {
+                time += 17;
+                let before = pair[0].frames;
+                pair[0].does(Input::Tick, time);
+                if pair[0].frames == before {
+                    break;
+                }
+            }
             // Whether it is the page that is another, by a clock or a chance of its own, or what the window shows of it.
             let shown = pair[0].shows.clone();
             let own = pair[0].afresh();
-            stale((&name, turn), size.0 as usize, &shown, &own);
+            if shown != own {
+                let ((at, what), wide) = (parts(&shown, &own).expect("they part"), size.0 as usize);
+                panic!("{name}, turn {turn}: a stale point at {}, {}: {what}", at % wide, at / wide);
+            }
             // From here on it is held to itself alone.
             if parted.last().is_none_or(|last: &String| !last.starts_with(&format!("{} ", shot.name))) {
                 parted.push(format!("{} at {turn}", shot.name));
@@ -391,6 +429,31 @@ fn no_face_is_kept_out_of_what_was_not_painted() {
     }
 }
 
+/// A press takes the mark of what has the keys away and lays nothing out: what stands over the page is another by that alone.
+#[test]
+fn a_press_that_takes_the_keys_mark_away_is_seen() {
+    let shots = shots_of("settings");
+    let mut own = Window::of(shots.first().expect("a state").scene().framed, false);
+    own.lays_out();
+    own.does(Input::Key("tab", false, false, false), 1_000_000);
+    let mark = |own: &Window| own.page.framed.shell.focus_mark(&own.page.placed);
+    let stands = |own: &Window| {
+        let Page { framed, placed, .. } = &own.page;
+        own.above.as_ref().expect("it was painted").is_as((&framed.shell, &framed.app), placed)
+    };
+    assert!(mark(&own).is_some() && stands(&own));
+    let Page { framed, kit, placed, .. } = &mut own.page;
+    let drawn = Drawn { placed, size: framed.size, density: kit.density };
+    let nowhere = (framed.size.0 as f32 - 2.0, framed.size.1 as f32 - 2.0);
+    framed.shell.input(
+        &mut framed.app,
+        &drawn,
+        Input::Pressed(nowhere.0, nowhere.1, Button::Primary, false),
+        1_000_020,
+    );
+    assert!(mark(&own).is_none() && !stands(&own));
+}
+
 /// A step of Material's ground is all of the window, though the page on it stands still.
 #[test]
 fn another_picture_of_materials_ground_paints_all_of_the_window() {
@@ -412,18 +475,92 @@ macro_rules! pages {
     ($($name:ident)*) => {
         $(#[test]
         fn $name() {
-            painted_in_boxes(stringify!($name), 6);
+            painted_in_boxes(stringify!($name), Some(1), 4);
         })*
 
-        mod played {
+        /// The long ones, at length: see the head of this file.
+        mod long {
             $(#[test]
+            #[ignore = "long: --release -- --ignored long"]
             fn $name() {
-                super::twins(stringify!($name), 6, 60);
+                super::painted_in_boxes(stringify!($name), None, 6);
+                super::twins(stringify!($name));
             })*
+
+            #[test]
+            #[ignore = "long: its scenes are games judged one after another"]
+            fn shootout() {
+                super::painted_in_boxes("shootout", None, 6);
+                super::twins("shootout");
+            }
         }
     };
 }
 
 pages! {
-    ai building decks duel effects foil format frame mapper prep present reader rules settings setup shootout siding takes ways world zen
+    ai building decks duel effects foil format frame mapper prep present reader rules settings setup siding takes ways world zen
+}
+
+macro_rules! plays {
+    ($($name:ident $page:literal $state:literal $seed:literal $turns:literal)*) => {
+        /// Short plays, each by the state and the seed it is of.
+        mod played {
+            $(#[test]
+            fn $name() {
+                super::played($page, $state, ($seed, $turns));
+            })*
+        }
+    };
+}
+
+fn played(page: &str, state: &str, hand: (u32, i32)) {
+    let own = |name: &str| std::env::var(name).ok().and_then(|own| own.parse().ok());
+    let shots = shots_of(page);
+    let shot = shots.iter().find(|shot| shot.name == state).expect("a state");
+    play(page, shot, (own("SEED").unwrap_or(hand.0), own("TURNS").map_or(hand.1, |turns| turns as i32)));
+}
+
+plays! {
+    ai "ai" "words" 1 60
+    building "building" "panes-away" 1 60
+    decks "decks" "decks" 1 60
+    duel "duel" "field" 1 60
+    format "format" "switch" 1 60
+    reader "reader" "at-text" 1 60
+    siding "siding" "siding" 1 60
+    takes "takes" "takes-dark" 1 60
+    effects "effects" "pane" 1 60
+    foil "foil" "deck" 1 60
+    frame "frame" "pinned" 1 60
+    mapper "mapper" "library" 1 60
+    prep "prep" "plan" 1 60
+    present "present" "editor" 1 60
+    rules "rules" "legality" 1 60
+    settings "settings" "display" 1 60
+    setup "setup" "name" 1 60
+    ways "ways" "narrow" 1 60
+    world "world" "fresh" 1 60
+    zen "zen" "quiet" 1 60
+}
+
+/// What it costs to ask a page how it stands, where it was just laid out and once more.
+#[test]
+#[ignore = "a measurement"]
+fn what_asking_costs() {
+    let only = std::env::var("NEUE_ONLY").unwrap_or_default();
+    for page in ["ai", "building", "decks", "duel", "frame", "reader", "settings", "shootout", "siding", "world"] {
+        for shot in shots_of(page).into_iter().filter(|shot| format!("{page}/{}", shot.name).contains(&only)).take(3) {
+            let own = Page::of(shot.scene().framed, true);
+            let (app, size) = (&own.framed.app, own.framed.size);
+            let ask = |placed: &Placed| {
+                let begun = std::time::Instant::now();
+                assert!(placed.stands_drawn(size, None).is_some());
+                begun.elapsed().as_secs_f64() * 1e3
+            };
+            let first = ask(&own.placed);
+            let again = ask(&own.placed);
+            let placed = own.framed.shell.lay_out(&own.kit, app, size.0, size.1);
+            println!("ASKED {page}/{} first {first:.2} again {again:.2} laid out again {:.2}", shot.name, ask(&placed));
+        }
+    }
 }

@@ -27,7 +27,7 @@ use neue_core::ai::playbook::playbook;
 use neue_core::ai::predict::predictions;
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::remote::remote_devices;
-use neue_core::ai::report::book::{book_notes, book_suggestions, guide_book};
+use neue_core::ai::report::book::{book_notes, book_suggestions, chapter_past, guide_book};
 use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::keep::{draft, keep_journal};
@@ -45,6 +45,7 @@ use neue_core::duel::house_rulings::HouseRulingBook;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::mapper::mapper_files;
 use neue_core::duel::matches::series::{nights, playbook_series_record, series_compare};
+use neue_core::duel::net::net_match;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::search_version;
 use neue_core::json::{self, Element};
@@ -94,6 +95,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/guides/*.book.json", Whole, |t| guide_book::write(&guide_book::read(Some(t))?).ok()),
     ("ai/guides/*.notes.json", Whole, |t| book_notes::write(&book_notes::read(Some(t))).ok()),
     ("ai/guides/*.suggestions.json", Whole, |t| book_suggestions::write(&book_suggestions::read(Some(t))).ok()),
+    ("ai/chapters/*.json", Whole, |t| chapter_past::write(&chapter_past::read(Some(t))?).ok()),
     ("ai/reports/*.json", Whole, |t| session_report::write(&session_report::read(Some(t))).ok()),
     ("ai/evidence/*.json", Whole, |t| ledger::write(&ledger::read(Some(t))).ok()),
     ("ai/playbooks/*.json", Whole, |t| playbook::write(&playbook::read(Some(t), "")?).ok()),
@@ -153,6 +155,7 @@ const KINDS: &[(&str, Shape, Again)] = &[
     }),
     ("ai/remote/devices.json", Whole, |t| remote_devices::write(&remote_devices::read(Some(t))).ok()),
     ("duel/current.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
+    ("duel/net/current.json", Whole, |t| Some(net_match::write_table(&net_match::read_table(t)?))),
     ("duel/replays/*.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
     ("duel/rulings.json", Whole, |t| Some(HouseRulingBook::read(t)?.encode())),
     ("duel/records/*.json", Whole, |t| Some(duel_results::encode(&duel_results::decode(t)?))),

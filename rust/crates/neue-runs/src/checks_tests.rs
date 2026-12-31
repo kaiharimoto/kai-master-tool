@@ -165,6 +165,11 @@ fn only_a_wrong_claim_is_put_right_and_only_where_the_person_wants_checks() {
     room.says("Can it attack?");
     let talk = settled(&mut room);
     assert_eq!((talk.checks.len(), talk.turns.len(), asked.lock().expect("held").len()), (1, 2, 2));
+    // Kept with its conversation, though nothing is said after it.
+    room.until("the check on the disk", |room| {
+        let kept = room.root.read(&format!("ai/sessions/{}.json", talk.id)).ok()?;
+        String::from_utf8_lossy(&kept).contains("The lantern is made of paper").then_some(())
+    });
     room.host.app.update_settings(|s| s.ai.fact_check = false);
     room.says("And now?");
     let talk = settled(&mut room);

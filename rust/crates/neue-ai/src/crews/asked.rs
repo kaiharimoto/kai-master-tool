@@ -1,6 +1,7 @@
 //! What is asked of the crews (`Crews.kt`): an agent started, waited for, taken up again or stopped; the app's own work run as
 //! a task; a question that needs the person; and all of them let go of.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -261,6 +262,15 @@ impl Crews {
 
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
+        // Until it is over it goes on ([`Self::goes_on`]), for whoever asks between the two; and no longer, should something here break down.
+        struct Over<'a>(&'a Mutex<BTreeSet<String>>, &'a str);
+        impl Drop for Over<'_> {
+            fn drop(&mut self) {
+                held(self.0).remove(self.1);
+            }
+        }
+        held(&self.0.ending).insert(conversation.to_string());
+        let _over = Over(&self.0.ending, conversation);
         held(&self.0.looks).remove(conversation);
         held(&self.0.waits).remove(conversation);
         held(&self.0.waits_in_row).remove(conversation);
@@ -504,7 +514,7 @@ impl Crews {
         {
             let mut shown = held(&self.0.shown);
             // Forgotten or deleted meanwhile, it is not brought back. One begun anew says itself what is shown.
-            let gone = held(&self.0.gone).contains_key(&folder(conversation));
+            let gone = self.0.is_gone(&folder(conversation));
             if era != self.0.era.load(Ordering::SeqCst) || gone {
                 return true;
             }
@@ -522,6 +532,7 @@ impl Crews {
             return;
         }
         let now = self.now();
+        let mut waiting = Vec::new();
         for conversation in self.0.files.list(crew_log::FOLDER) {
             let Some((began, log)) = self.latest_log(&format!("{}/{conversation}", crew_log::FOLDER)) else { continue };
             if now.saturating_sub(began) > REOPEN_WINDOW_MS {
@@ -539,11 +550,32 @@ impl Crews {
             if was.over || was.profile.is_none() || !(unfinished || night || !looked) || self.has(&conversation) {
                 continue;
             }
-            self.0.app.event(&format!("crew {conversation} taken up again at launch"));
             self.restore(&conversation);
-            let words =
-                format!("swarm {conversation} was taken up again at launch (it was working when the app closed)");
+            // One that does not go on by itself has only been read again.
+            let waits = was.profile.as_ref().is_some_and(|p| !p.resume) && self.budgeted(&conversation).is_some();
+            let (log, words) = if waits {
+                waiting.push(conversation.clone());
+                ("waits for the person since the app closed", "waits for the person: the app closed while it worked")
+            } else {
+                ("taken up again at launch", "was taken up again at launch (it was working when the app closed)")
+            };
+            self.0.app.event(&format!("crew {conversation} {log}"));
+            let words = format!("swarm {conversation} {words}");
             self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
+        }
+        let named = |id: &String| self.0.app.session(id).map(|s| s.title).filter(|title| !kotlin::is_blank(title));
+        match waiting.as_slice() {
+            [] => {}
+            [one] => {
+                let of = named(one).map(|title| format!(" in \u{201c}{title}\u{201d}")).unwrap_or_default();
+                self.0.app.note(&format!(
+                    "The swarm{of} waits for you: the app closed while it worked. Open its conversation to go on with it."
+                ));
+            }
+            many => self.0.app.note(&format!(
+                "{} swarms wait for you: the app closed while they worked. Open their conversations to go on with them.",
+                many.len()
+            )),
         }
     }
 
@@ -982,6 +1014,7 @@ impl Crews {
             || answers()
             || held(&self.0.looks).contains_key(conversation)
             || held(&self.0.waits).contains_key(conversation)
+            || held(&self.0.ending).contains(conversation)
     }
 
     /// Each run under a profile that is here and does not go on ([`Self::goes_on`]), by its conversation and how far its log has come.

@@ -26,6 +26,7 @@ use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::memory::reflection;
 use neue_core::ai::question_tools;
 use neue_core::ai::questions::cards;
+use neue_core::ai::report::book::reader_guide_tool;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF, ToolTier};
 use neue_core::ai::web::one_line;
@@ -138,6 +139,16 @@ impl Judged {
     fn agent(&self) -> Option<&Agent> {
         self.caller.agent.as_ref().filter(|_| self.caller.study.is_none())
     }
+
+    /// Whose write is under way, where it is one that a crew's review holds.
+    pub(super) fn writes(&self) -> Option<Wrote<'_>> {
+        self.writer().filter(|_| !self.before.is_empty())
+    }
+
+    /// Whose write it is in a crew's review: an agent's, or its root's.
+    fn writer(&self) -> Option<Wrote<'_>> {
+        self.agent().map(Wrote::Agent).or_else(|| self.root.as_deref().map(Wrote::Root))
+    }
 }
 
 /// Across the table from the person, what is kept of a deck is read of its own seat's alone (`OF_A_DECK`): why `j` is refused, or
@@ -241,22 +252,35 @@ impl Host {
                     j.caller.outside = self.told_by(app, j);
                 }
                 if name == GOAL {
-                    j.caller.within.read_outside = self.outside_of(app, j).is_some_and(|read| !read.is_empty());
+                    // What this desk does not know the whole of may have read anything.
+                    let of = j.writer().map(|by| match by {
+                        Wrote::Agent(agent) => agent.crew.clone(),
+                        Wrote::Root(crew) => crew.to_string(),
+                    });
+                    j.caller.within.read_outside = self.outside_of(app, j).is_some_and(|read| !read.is_empty())
+                        || of.is_some_and(|of| !self.crews.records(&of));
                 }
                 j.caller.for_the_person = self.for_the_person(j);
-                if name == "playbook_write" {
-                    j.caller.outside = self.outside_of(app, j).unwrap_or_default();
-                }
                 j.runs = true;
                 Next::Step(self.dispatched(app, j))
             }
         }
     }
 
-    /// What a reviewed call may change, as it stands now.
-    pub(super) fn pictured(&self, app: &App, j: &mut Judged) -> Result<(), String> {
+    /// What a reviewed call may change, as it stands now, put down before it is changed: a write the app is ended in the middle of is in the
+    /// review when it opens again.
+    pub(super) fn pictured(&mut self, app: &App, j: &mut Judged) -> Result<(), String> {
         if let Some(needs) = &j.needs {
+            let again = !j.before.is_empty();
             j.before = self.crews.snapshot(app, &j.call.name, needs)?;
+            if let Some(by) = j.writes() {
+                let (name, before) = (&j.call.name, &j.before);
+                if again {
+                    self.crews.writes_now(by, name, before)
+                } else {
+                    self.crews.begins_write(by, name, before)
+                }?;
+            }
         }
         Ok(())
     }
@@ -789,6 +813,9 @@ impl Host {
         if name == "world_new" && !answer.is_error && j.caller.within.read_outside {
             world::made(app, &j.input);
         }
+        if let Some(by) = j.writes().filter(|_| answer.is_error) {
+            self.crews.failed(by);
+        }
         if answer.is_error && !outside {
             return Ok(String::new());
         }
@@ -804,6 +831,9 @@ impl Host {
         // taints what is written after it.
         let read = if outside || taint::reads_outside(name) {
             Some(Read::Outside(taint::source(name, &j.input)))
+        } else if name == "reader_guide" && given(&j.input, "action") == Some(reader_guide_tool::RESTORE) {
+            // Nobody knows any more who wrote what a chapter was, nor what they had read.
+            Some(Read::Outside("an earlier version of a chapter, whoever wrote it".to_string()))
         } else if REPORTS.contains(&name) {
             Some(Read::Reports)
         } else {

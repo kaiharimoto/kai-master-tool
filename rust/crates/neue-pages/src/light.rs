@@ -175,6 +175,8 @@ pub struct Lights {
     partly: RefCell<Option<Vec<skia_safe::IRect>>>,
     /// The page was laid out since: what was painted before it may be gone.
     stale: Cell<bool>,
+    /// The page says where its cards stand ([`Lights::asks`]): painting them tells nothing.
+    told: Cell<bool>,
     pointer: Cell<Option<At>>,
     /// It moved before the page was painted again.
     moved: Cell<bool>,
@@ -216,6 +218,7 @@ impl Lights {
     /// The page laid out anew. The faces kept stay: it is laid out several times between two paintings.
     pub(crate) fn laid_out(&self) {
         self.stale.set(true);
+        self.told.set(false);
         self.follows.set(false);
         self.leans.replace(Vec::new());
     }
@@ -229,6 +232,25 @@ impl Lights {
         if now.is_multiple_of(FACE_PAINTS / 10) {
             self.faces.borrow_mut().retain(|_, used| used + FACE_PAINTS >= now);
         }
+    }
+
+    /// The page is asked how it stands, and says of every card on it where that is: what was known of them is forgotten.
+    pub fn asks(&self) {
+        self.told.set(true);
+        self.stale.set(false);
+        self.drawn.replace(Vec::new());
+    }
+
+    /// It could not say, or is painted without being asked: painting a card tells where it stands.
+    pub fn is_not_told(&self) {
+        self.told.set(false);
+    }
+
+    /// The card in `slot` stands at `bounds` on the page, `seen` of it within what clips it, over those that said so before.
+    pub(crate) fn stands(&self, slot: Slot, bounds: skia_safe::Rect, seen: skia_safe::Rect) {
+        let mut drawn = self.drawn.borrow_mut();
+        drawn.retain(|(other, ..)| *other != slot);
+        drawn.push((slot, bounds, seen));
     }
 
     /// Only `boxes` of the page are painted from here on, as it was laid out and painted before: every card on it is where it was.
@@ -257,19 +279,15 @@ impl Lights {
 
     /// A foiled card painted at `bounds`, `seen` of it within what clips it, in the layer `at` on what the page is painted on.
     pub(crate) fn painted(&self, slot: Slot, bounds: skia_safe::Rect, seen: skia_safe::Rect, at: &skia_safe::Matrix) {
+        if self.told.get() {
+            return;
+        }
         let within = self.page.borrow().invert().map(|back| skia_safe::Matrix::concat(&back, at)).unwrap_or_default();
         let on = |r: skia_safe::Rect| if within.is_identity() { r } else { within.map_rect(r).0 };
         let (bounds, seen) = (on(bounds), if seen.is_empty() { seen } else { on(seen) });
         let mut drawn = self.drawn.borrow_mut();
         if self.stale.replace(false) {
             *drawn = Vec::new();
-        }
-        if self.partly.borrow().is_some()
-            && let Some(there) = drawn.iter_mut().find(|(other, ..)| *other == slot)
-        {
-            // It is over the ones it was over, though they are not all painted before it.
-            (there.1, there.2) = (bounds, seen);
-            return;
         }
         drawn.retain(|(other, ..)| *other != slot);
         drawn.push((slot, bounds, seen));
@@ -647,17 +665,37 @@ mod tests {
         let mut surface = skia_safe::surfaces::raster_n32_premul((300, 300)).expect("a surface");
         lights.paints(surface.canvas());
         let at = |left: f32| skia_safe::Rect::new(left, 0.0, left + 100.0, 200.0);
-        let flat = skia_safe::Matrix::default();
-        lights.painted(ONE, at(0.0), at(0.0), &flat);
-        lights.painted(TWO, at(50.0), at(50.0), &flat);
+        lights.asks();
+        lights.stands(ONE, at(0.0), at(0.0));
+        lights.stands(TWO, at(50.0), at(50.0));
         lights.point(Some((75.0, 50.0)));
         assert_eq!(lights.hit().map(|(slot, _)| slot), Some(TWO));
         lights.paints_in(&[skia_safe::IRect::new(0, 0, 60, 60)]);
-        lights.painted(ONE, at(0.0), at(0.0), &flat);
+        lights.painted(ONE, at(0.0), at(0.0), &skia_safe::Matrix::default());
         assert_eq!(lights.hit().map(|(slot, _)| slot), Some(TWO));
         assert!(lights.is_whole((0, 0, 60, 60)) && !lights.is_whole((0, 0, 61, 60)), "past the box is rubbish");
         lights.painted_in();
         assert!(lights.is_whole((0, 0, 61, 60)));
+        // Laid out again and painted without being asked, painting tells once more.
+        lights.laid_out();
+        lights.painted(ONE, at(0.0), at(0.0), &skia_safe::Matrix::default());
+        assert_eq!(lights.hit().map(|(slot, _)| slot), Some(ONE));
+    }
+
+    #[test]
+    fn a_card_that_is_gone_from_a_page_that_says_where_its_cards_stand_is_not_found_there() {
+        let lights = Lights::default();
+        let at = |left: f32| skia_safe::Rect::new(left, 0.0, left + 100.0, 200.0);
+        lights.asks();
+        lights.stands(ONE, at(0.0), at(0.0));
+        lights.stands(TWO, at(100.0), at(100.0));
+        lights.point(Some((150.0, 50.0)));
+        assert_eq!(lights.hit().map(|(slot, _)| slot), Some(TWO));
+        // Laid out again without it, and asked again.
+        lights.laid_out();
+        lights.asks();
+        lights.stands(ONE, at(0.0), at(0.0));
+        assert!(lights.hit().is_none());
     }
 
     #[test]

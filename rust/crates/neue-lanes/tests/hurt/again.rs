@@ -633,6 +633,18 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/report/book/chapter_past.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"version":1,"kept":{"c1@5":{"chapter":"c1","at":5,"by":"write_chapter","text":{"id":"c1","title":"High water","summary":"a lantern","sections":[{"id":"s1","title":"The tide","blocks":[{"type":"text","text":"It comes in twice.","id":"b1"},{"type":"later","id":"b2","words":"of a later app"}]}]}},"c1@90":{"chapter":"c1","at":90,"by":"remove_chapter","text":{"id":"c1","title":"Low water"}}},"left":{"c1":"00c0ffee"}}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            let v = ai::report::book::chapter_past::read(Some(t))?;
+            Some(ai::report::book::chapter_past::write(&v).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/report/book/guide_book.rs read",
         lanes: &["guide-writer"],
         samples: &[],
@@ -1153,6 +1165,15 @@ const READERS: &[Reader] = &[
             let v = duel::net::duel_wire::decode(t)?;
             Some(duel::net::duel_wire::encode(&v).map_err(|e| e.to_string()))
         },
+    },
+    Reader {
+        name: "duel/net/net_match.rs read_table",
+        lanes: &[],
+        samples: &[
+            r#"{"duel":"d1","port":4000,"secret":7,"token":"made-up","windows":"all","game":2,"host":{"main":[900000001,900000001],"extra":[],"side":[900000002]},"guest":{"main":[900000003]},"plays":true,"before":{"bestOf":3,"wins":[1,0],"games":1}}"#,
+        ],
+        keeps: &[],
+        again: |t| Some(Ok(duel::net::net_match::write_table(&duel::net::net_match::read_table(t)?))),
     },
     Reader {
         name: "duel/net/pair_code.rs decode",
@@ -1775,6 +1796,7 @@ const EMPTY_TEXTS: &[(&str, &str)] = &[
     ("neue-core/src/ai/report/book/guide_card_links.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_entry.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/crash/crash_status.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/duel/net/net_match.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/duel/record/duel_results.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/duel/search/ladder/ladder.rs", "whole numbers, words and switches: it cannot fail"),
     ("neue-core/src/operator/operator_digest.rs", "whole numbers, words and switches: it cannot fail"),

@@ -15,7 +15,7 @@ use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::{CrewHistory, Task};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, MEMORY, PENDING};
-use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::tool_tiers::ASK;
 use neue_core::json::Object;
 use neue_core::kotlinx::{self, Config};
@@ -234,6 +234,14 @@ fn what_waits_is_there_when_the_swarm_is_over() {
     });
     let words = format!("'{}' \u{b7} Budget {}. It has ended.", profile.name, profile.budget.words());
     until(&mut w, "that it has ended", |w| w.says(&words));
+    acts.changes(|kept| {
+        let profile = RunProfile { budget: RunBudget::default(), ..profile.clone() };
+        let mut of = crew(vec![task("t1", TaskState::Done, "", "")], Some(profile));
+        of.over = true;
+        kept.shown = vec![("long".into(), of)];
+    });
+    let none = format!("'{}' \u{b7} No budget set. It has ended.", profile.name);
+    until(&mut w, "that it had none", |w| w.says(&none));
     acts.changes(|kept| {
         kept.shown = Vec::new();
         kept.writes = vec![write(1, "root", &["web_search: lanterns"], PENDING), write(2, "t1", &[], KEPT)];

@@ -6,12 +6,19 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
 
 **31 December, where it stands** (LATER 24, only what changed is painted; [the form](painted-in-part.md)):
 
-- **Done, pushed**: a page that stands as it was laid out is painted only where it changed: the words by the pointer, a card's light, Ai's face, a lean. The
-  same picture to the last point: every state of 21 pages in random boxes, and twins under one random hand (`neue-pages/tests/partly.rs`).
-- **Measured** at 3840 by 2160, the middle move of the pointer, before and now: builder 19.3 to 0.5 ms, in Material 29.1 to 0.6, siding 12 to 0.8, reader 14.4 to 1.9.
-- **Whose yes**: `hunt/pages` to the form of points 1 to 5, with eight changes, all made. The code is with them to read.
-- **In hand**: whether the tests notice the six planted mistakes the twins did not.
-- **Next**: a page laid out again held to the one before it (point 6 of the form), which waits for the reader's word. Then what the table names.
+- **Done, pushed**: points 1 to 5, a page that stands as it was laid out, painted only where it changed (the words by the pointer, a card's light, Ai's face,
+  a lean); and point 6, a page laid out again, held to the one painted before it, so only what is another is painted (`97e7f45ae0`, `45325fb61b`).
+- **Held to a whole picture** by `neue-pages/tests/partly.rs` (random boxes in every state of 21 pages, twins under one random hand) and `neue-kit`'s 27 cases.
+  No stale point. The kit's, host's and app's tests and the picture tests are green with it; the whole workspace has not been run.
+- **Measured** at 3840 by 2160, the middle move, before and now: siding 17 and 0.9 ms, the reader 15 and 2.6, a card opened large 23 and 0.7. **A hand over the
+  builder's deck gains nothing** (46 and 44): its cards lean. The 0.6 ms I gave for it was wrong, its table never let the clock turn ([the table](painted-in-part.md)).
+- **Whose yes**: `hunt/pages` to points 1 to 6, `Painter::made` (`0f84dacfb8`) among them. And to the foil (`5d6eb068c7`, `fdf066181e`), with a test more that it asked for.
+- **A real window** (X11, under Xvfb, `tools/perf/window_parts.py`) with point 6 in it: 100 turns, none another; only Ai's face is not judged there.
+- **The cards that lean**, 2 ms each: a little less foil, and no more to be had without another picture ([what was tried](painted-in-part.md)).
+- **The wheel over the deck** (50 to 70 ms): looked at, and nothing in it is done twice. **A card shown full screen** by its art alone: 142 ms and 64, with `hunt/pages`' yes, as all of the branch has but the
+  last tests, which are the four it asked for.
+- **`partly.rs` took an hour in a debug build**, the lead's word: now ten seconds, the long plays behind `--ignored long`, and all 17 planted mistakes fall in the short part.
+- **Next**: what the lead has.
 - **Not tried**: a real window on Windows, a Mac or Wayland. A Mac, Android and the Lounge's page are painted whole, as before.
 - `81cccee7f2` does not build one test file by itself (`present_looks`); the commit after it does. They join together.
 

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::net::asked::Asked;
 use neue_core::duel::net::duel_wire::{self, Next, Played, Update, Wire};
-use neue_core::duel::net::net_match::{self, Ended, NetMatch};
+use neue_core::duel::net::net_match::{self, Ended, NetMatch, OpenTable};
 use neue_core::duel::state::DuelState;
 use neue_core::duel::view::DuelView;
 use neue_core::kotlinx::constant;
@@ -379,4 +379,47 @@ fn a_move_of_the_next_game_may_be_asked_back() {
     assert!(!asks.takes_back());
     asks.hears(&table(5, 2));
     assert!(asks.takes_back());
+}
+
+/// A table kept for an app that ends in the middle of a duel, and gone on with: the same decks brought, the same score, and nobody ready.
+/// What no table is kept as is none.
+#[test]
+fn a_table_is_kept_and_gone_on_with() {
+    let mut m = table();
+    m.ends(WON);
+    for seat in [0, 1] {
+        says(&mut m, seat, &ready(seat, 2, 1));
+    }
+    m.deals(true, 3).expect("dealt");
+    let ([host, guest], before) = m.kept();
+    let (port, secret, windows) = (40_000, 70, String::new());
+    let kept = OpenTable {
+        duel: "n1".into(),
+        port,
+        secret,
+        token: "t".into(),
+        windows,
+        game: 2,
+        host,
+        guest,
+        plays: true,
+        before,
+    };
+    let read = net_match::read_table(&net_match::write_table(&kept)).expect("read");
+    assert_eq!(read, kept);
+    let mut again = NetMatch::again(&read);
+    assert!(
+        again.score().is_some_and(|s| s.wins == [1, 0] && s.games == 1) && again.plays() && again.waits_for().is_none()
+    );
+    again.ends(LOST);
+    assert_eq!((again.waits_for(), again.ready(0), again.ready(1)), (Some(3), false, false));
+    says(&mut again, 1, &ready(1, 3, 3));
+    for spoil in [
+        OpenTable { token: String::new(), ..kept.clone() },
+        OpenTable { game: 0, ..kept.clone() },
+        OpenTable { before: MatchScore { wins: vec![2, 2], games: 4, ..kept.before.clone() }, ..kept.clone() },
+    ] {
+        assert!(net_match::read_table(&net_match::write_table(&spoil)).is_none(), "{spoil:?}");
+    }
+    assert!(net_match::read_table("{").is_none() && net_match::read_table("{}").is_none());
 }

@@ -71,6 +71,9 @@ kotlinx_class! {
     }
 }
 
+/// The kind of a question the app asks by itself: whether what a crew wrote after reading outside the app stays.
+pub const WROTE: &str = "crew-write";
+
 kotlinx_class! {
     /// Who asks. Code writes it, and never reads it out of what a model said.
     #[derive(Debug, Clone, PartialEq, Eq)]

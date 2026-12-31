@@ -137,7 +137,9 @@ impl Law for NoLaw {
     fn settings(&self, _: &App, _: &[(String, Option<String>, String)]) -> Option<String> {
         None
     }
-    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// A page by its Kotlin name.

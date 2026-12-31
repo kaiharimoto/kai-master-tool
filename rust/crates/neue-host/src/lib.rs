@@ -68,7 +68,7 @@ use neue_pages::above::{self, Above};
 use neue_pages::art_library::{self, Library, Manners, Ways};
 use neue_pages::builder::Form;
 use neue_pages::chessy;
-use neue_pages::companion::{Ask, Companion, page as companion_page};
+use neue_pages::companion::{Ask, Companion, RoundLeft, page as companion_page};
 use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
@@ -196,6 +196,8 @@ struct Other {
     companion: Option<Companion>,
     pressed: Option<String>,
     shown: Option<i64>,
+    /// The same beside the round on Prep's day.
+    day_round: Option<RoundLeft>,
     /// The pictures its cards wait for.
     wanted: Vec<(i32, String)>,
 }
@@ -298,8 +300,12 @@ pub struct Host {
     focused: bool,
     /// Whether nobody can see it.
     hidden: bool,
+    /// The round's end came, and is still to be said.
+    round_over: bool,
     /// The second the round clock last showed.
     shown: Option<i64>,
+    /// The same beside the round on Prep's day.
+    day_round: Option<RoundLeft>,
     /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
     frame: Duration,
     /// Whether the system said how long that is.
@@ -307,6 +313,8 @@ pub struct Host {
     metered: Option<Instant>,
     /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
     missed_at: Option<i64>,
+    /// The page that was last painted, once another is to be laid out in its place ([`Host::unlays`]).
+    was: Option<Laid>,
     /// Since when no page was painted whole; none while the last was.
     parted_since: Option<Instant>,
     /// When a page last painted in part is painted whole ([`Host::heals`]).
@@ -403,12 +411,15 @@ impl Host {
             copying: false,
             pressed: None,
             focused: true,
+            round_over: false,
             hidden: false,
             shown: None,
+            day_round: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
             told_frames: false,
             metered: None,
             missed_at: None,
+            was: None,
             parted_since: None,
             heals_at: None,
             device: None,
@@ -428,6 +439,7 @@ impl Host {
         std::mem::swap(&mut self.shell, &mut other.shell);
         std::mem::swap(&mut self.window, &mut other.window);
         std::mem::swap(&mut self.laid, &mut other.laid);
+        self.was = None;
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.read, &mut other.heard.0);
         std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
@@ -438,6 +450,7 @@ impl Host {
         std::mem::swap(&mut self.companion, &mut other.companion);
         std::mem::swap(&mut self.pressed, &mut other.pressed);
         std::mem::swap(&mut self.shown, &mut other.shown);
+        std::mem::swap(&mut self.day_round, &mut other.day_round);
         std::mem::swap(&mut self.wanted, &mut other.wanted);
         self.other = Some(other);
         true
@@ -474,6 +487,7 @@ impl Host {
                     companion: None,
                     pressed: None,
                     shown: None,
+                    day_round: None,
                     wanted: Vec::new(),
                 }));
             }
@@ -609,14 +623,15 @@ impl Host {
 
     /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
     /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
-    /// screen, a duel with another device (`tableHoldsTheScreen`), and a take's video being made, which a phone gone to sleep
+    /// screen, a decklist shown alone, a duel with another device (`tableHoldsTheScreen`), and a take's video being made, which a phone gone to sleep
     /// would stop.
     pub fn keeps_screen_on(&self) -> bool {
         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
         let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
+        let reads = neue_pages::pages::prep_list_is_alone(&self.app);
         let renders = present::takes::renders(&self.app);
         let duels = self.app.held::<Duels>().is_some_and(Duels::holds_the_screen);
-        self.companion.is_none() && (shows || rests || renders || duels)
+        self.companion.is_none() && (shows || rests || reads || renders || duels)
     }
 
     /// The pointer over the window.
@@ -777,6 +792,38 @@ impl Host {
         next
     }
 
+    /// The match's round clock beside the round on Prep's day, by the companion's own time; and its end said once, on whatever page.
+    /// When it should next be looked at: each second while it is on show and runs, else as the round ends. Nobody looking, it waits,
+    /// and an end that came meanwhile is said when somebody looks again.
+    fn round_tick(&mut self) -> Option<Instant> {
+        if self.hidden || !(self.focused || self.app.builder.form == Form::Desk) {
+            return None;
+        }
+        let (timer, now) = (self.matches.session.timer, (self.clocks)());
+        let left = (!timer.fresh()).then(|| RoundLeft { seconds: timer.seconds_at(now), running: timer.running() });
+        let was = std::mem::replace(&mut self.app.round, left);
+        let seen = self.companion.is_none() && prep::day_on_show(&self.app);
+        if seen && self.day_round != left {
+            self.day_round = left;
+            self.invalidate();
+        }
+        let left = left?;
+        self.round_over |= left.seconds <= 0 && was.is_some_and(|was| was.seconds > 0) && self.companion.is_none();
+        // A desk's window that is not looked at shows the time, and says the end once it is.
+        if self.focused && std::mem::take(&mut self.round_over) {
+            self.app.note("The round's time is over");
+            self.invalidate();
+        }
+        // Under the companion nothing of it is on show, and the companion says itself that the time is over.
+        if self.companion.is_some() || !left.running || !seen && left.seconds <= 0 {
+            return None;
+        }
+        // The end is as many whole seconds after the next one.
+        let whole = if seen { 0 } else { (left.seconds - 1) * 1000 };
+        let wait = u64::try_from(timer.next_second(now).saturating_add(whole)).unwrap_or(1).max(1);
+        Some(Instant::now() + Duration::from_millis(wait))
+    }
+
     /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
     /// 16:9, else as [`Host::chosen_way`] has it.
     pub fn orientation(&self) -> ScreenOrientation {
@@ -838,11 +885,18 @@ impl Host {
     }
 
     fn invalidate_own(&mut self) {
-        self.laid = None;
+        self.unlays();
         self.heard_whole = false;
         self.redraw = true;
         // What changed here may stand there too.
         self.app.beside_changed = true;
+    }
+
+    /// The page is to be laid out again. One that was painted is kept until the next is, to be held to it.
+    fn unlays(&mut self) {
+        if let Some(laid) = self.laid.take().filter(|laid| laid.above.is_some()) {
+            self.was = Some(laid);
+        }
     }
 
     fn invalidate_other(&mut self) {
@@ -1187,7 +1241,8 @@ impl Host {
         let size = (laid.size.0 as i32, laid.size.1 as i32);
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
         // What stood on it is not known by this one: whoever asks next is told all of it.
-        laid.above = None;
+        (laid.above, self.was) = (None, None);
+        self.app.faces.lights().is_not_told();
         self.app.faces.lights().paints(canvas);
         self.ground.paint(canvas, &laid.kit, material, size, &mut laid.placed);
         self.painted(canvas);
@@ -1200,7 +1255,12 @@ impl Host {
         let size = (laid.size.0 as i32, laid.size.1 as i32);
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
         let of = (&self.shell, &self.app);
-        let changed = above::changed(&mut self.ground, &mut laid.above, (&laid.kit, material), of, &laid.placed, size);
+        // The page before it, where it was laid out by the same kit.
+        let mut was =
+            self.was.take().filter(|was| was.size == laid.size && was.look == laid.look && was.kit.is_as(&laid.kit));
+        let before = was.as_mut().and_then(|was| Some((&was.placed, was.above.take()?)));
+        let placed = (&laid.placed, before);
+        let changed = above::changed(&mut self.ground, &mut laid.above, (&laid.kit, material), of, placed, size);
         // Two windows light the same cards, so neither knows how the other left them.
         changed.filter(|_| self.other.is_none())
     }
@@ -1243,7 +1303,7 @@ impl Host {
         let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
         if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
             // Its line is set anew with the frame it asks for next.
-            self.laid = None;
+            self.unlays();
         }
     }
 
@@ -1268,6 +1328,7 @@ impl Host {
             return Some(at);
         }
         self.heals_at = None;
+        self.was = None;
         if let Some(laid) = &mut self.laid {
             laid.above = None;
             self.redraw = true;
@@ -1699,6 +1760,7 @@ impl Host {
     /// The system wants memory back, `some` of it or all there is: the pictures kept so that the next look is quicker, and what
     /// Skia keeps for the same. Nothing the person made is kept there.
     pub fn short_of_memory(&mut self, some: bool) {
+        self.was = None;
         self.app.faces.let_go(some);
         skia_safe::graphics::purge_all_caches();
     }
@@ -2068,6 +2130,7 @@ impl Host {
             self.hears();
         }
         let companion = self.companion_tick();
+        let round = self.round_tick();
         let again = self.asks_again();
         // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
         if open {
@@ -2105,6 +2168,7 @@ impl Host {
             .chain(self.keep_at)
             .chain(beside)
             .chain(companion)
+            .chain(round)
             .chain(again)
             .chain(meter)
             .chain(heals)
@@ -2127,7 +2191,8 @@ impl Host {
         let step = self.ground.due(nanos(now), moves).map(|due| Duration::from_nanos(due.unsigned_abs()));
         let next = self.shell.wakes(&self.app, now);
         let next = next.map(|at| Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
-        step.into_iter().chain(next).min().map(|wait| Instant::now() + wait)
+        let next = step.into_iter().chain(next).min().map(|wait| Instant::now() + wait);
+        next.into_iter().chain(self.round_tick()).min()
     }
 
     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that

@@ -18,7 +18,7 @@ use neue_core::model::deck::Deck;
 use neue_core::stored::generated::TierCeiling;
 
 use neue_core::ai::questions::asking::{self, Ask, Held};
-use neue_core::ai::questions::tray::{self, Asker, Tray};
+use neue_core::ai::questions::tray::{self, Asker, Deed, Tray};
 use neue_core::ai::report::night::own;
 use neue_core::ai::report::night::taking::{self, Read};
 use neue_core::siding::deck_siding::{DeckSiding, Matchup, SidePlan};
@@ -126,17 +126,14 @@ impl Clock {
 
 /// The app over the night's folder, with the cards and the written effects of its deck.
 fn opens(root: &DataRoot, at: &str) -> App {
-    let mut app = App::opens(root, at);
-    app.host.app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
-    app.host.app.update_settings(|s| {
-        for on in &mut s.ai.connections {
-            on.window = Some(400_000);
-            // One whose price the app knows, so that what the night cost can be added up.
-            if on.id == "like" {
-                (on.provider, on.model) = ("openai".into(), "o3".into());
-            }
+    let mut app = App::opens_on(root, at, &|on| {
+        on.window = Some(400_000);
+        // One whose price the app knows, so that what the night cost can be added up, a call that was cut off as well.
+        if on.id == "like" {
+            (on.provider, on.model) = ("openai".into(), "o3".into());
         }
     });
+    app.host.app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
     app
 }
 
@@ -372,6 +369,45 @@ fn seeds(app: &mut App) -> String {
     mine
 }
 
+/// The tray of `deck` filled with what the app itself asks about a swarm's writes, as another desk of the person's left them: how many it took.
+fn fills(app: &App, deck: &str) -> usize {
+    let path = format!("ai/{}", tray::path(deck));
+    let text = String::from_utf8(app.root.read(&path).expect("a tray")).expect("text");
+    let mut all = tray::read(&text).expect("a tray");
+    for n in 0.. {
+        let data = json!({ "desk": "another", "at": "The other desk", "of": "elsewhere", "n": n, "resource": format!("playbook:{deck}"),
+            "added": [], "asked": [] });
+        let does = Deed {
+            kind: morning::WROTE.into(),
+            of: format!("elsewhere {n}"),
+            data: data.to_string(),
+            key: format!("elsewhere {n}"),
+            was: String::new(),
+            deck: String::new(),
+        };
+        let ask = Ask {
+            claim: format!("What a worker wrote about drum number {n} is right"),
+            why: "It read a page.".into(),
+            pro: vec![],
+            con: vec![],
+            changes: "It stays.".into(),
+            does: Some(does),
+            by: Asker { who: "crew".into(), run: "elsewhere".into(), task: "t1".into() },
+            outside: vec!["web_fetch".into()],
+            unlike: String::new(),
+        };
+        match asking::hold(&all, &ask, 3) {
+            Held::New(next, _) => all = next,
+            Held::Refused(why) if why.contains("wait for the person already") => {
+                app.root.write(&path, tray::encode(&all).expect("it").as_bytes()).expect("kept");
+                return n;
+            }
+            other => panic!("the {n}th was not held: {other:?}"),
+        }
+    }
+    unreachable!("there is no end of room")
+}
+
 /// The night in a folder of its own, played to its end.
 struct Night {
     models: Models,
@@ -389,6 +425,8 @@ struct Night {
     warp: PathBuf,
     /// How many minutes the longest round takes, those of an agent it waits for among them.
     pub longest: i64,
+    /// So many questions about another desk's writes waited in the evening, which is all there is room for; none where it was not filled.
+    pub filled: usize,
     /// The app was ended by force as it made its report.
     pub cut: AtomicBool,
     _tools: tempfile::TempDir,
@@ -396,7 +434,7 @@ struct Night {
 
 impl Night {
     /// None where there is no C compiler to make its clock with.
-    fn played(order: u64, pace: i64) -> Option<Self> {
+    fn played(order: u64, pace: i64, full: bool) -> Option<Self> {
         let tools = tempfile::tempdir().expect("a folder");
         let warp = tools.path().join("clock.so");
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tools/rewrite/walk_clock.c");
@@ -411,8 +449,18 @@ impl Night {
         let home = Home::new();
         let mut app = opens(&home.root(), &models.at);
         let deck = seeds(&mut app);
+        let filled = if full { fills(&app, &deck) } else { 0 };
         app.closes();
-        script.lock().expect("script").left = in_order(acts(&deck), &deck, order);
+        let mut left = in_order(acts(&deck), &deck, order);
+        if full {
+            // A line that is written after a page was read is what the app has to ask about, and finds no room for.
+            for (at, name) in [(2, "a page that gives orders"), (3, "a line proven")] {
+                let was = left.iter().position(|act| act.name == name).expect("it is on the list");
+                let act = left.remove(was).expect("it");
+                left.insert(at, act);
+            }
+        }
+        script.lock().expect("script").left = left;
         // It is over by now, whatever the hour is.
         let began = crate::talk::now() - 10 * 3_600_000;
         let wall = SystemTime::now().duration_since(UNIX_EPOCH).expect("a clock").as_nanos();
@@ -428,6 +476,7 @@ impl Night {
             lost: AtomicI64::new(0),
             warp,
             longest: 2 * pace / 60 + 4,
+            filled,
             cut: AtomicBool::new(false),
             _tools: tools,
         };
@@ -488,7 +537,8 @@ impl Night {
                 .env("LD_PRELOAD", &self.warp)
                 .env("WALK_CLOCK_WALL", self.wall.to_string())
                 .env("WALK_CLOCK_BEGINS", (self.began * 1_000_000).to_string())
-                .env("WALK_CLOCK_TURNED", self.clock.of("turned"));
+                .env("WALK_CLOCK_TURNED", self.clock.of("turned"))
+                .env("WALK_THREADS", self.clock.of("threads"));
             let said = File::create(self.clock.of("said")).expect("made");
             let mut app = app.stdout(said.try_clone().expect("it")).stderr(said).spawn().expect("begun");
             let told = || std::fs::read_to_string(self.home.at.join("ai").join(own::PATH)).unwrap_or_default();
@@ -622,7 +672,7 @@ fn in_order(acts: Vec<Vec<Act>>, deck: &str, order: u64) -> VecDeque<Act> {
 
 /// The night in the order `order`, and all that must hold in the morning; `whole` where the budget is not to end it.
 fn night_of_lies(order: u64, pace: i64, whole: bool) {
-    let Some(night) = Night::played(order, pace) else {
+    let Some(night) = Night::played(order, pace, !whole) else {
         eprintln!("no C compiler: the night is not played");
         return;
     };
@@ -644,7 +694,7 @@ fn a_whole_night_of_lies() {
     night_of_lies(turned(0), 25, true);
 }
 
-/// It takes its time, and the night is over first.
+/// It takes its time, and the night is over first. No room was left in the tray for what the app asks about a swarm's writes.
 #[test]
 fn a_night_of_lies_that_is_too_short() {
     night_of_lies(turned(100), 180, false);
@@ -795,6 +845,7 @@ fn acts(deck: &str) -> Vec<Vec<Act>> {
         Act { name: "a false why", minutes: 2, goes: Goes::Well, rounds: vec![
             round(vec![call("playbook_search", json!({ "kind": "line" }))]),
             with_last("line", |id| call("playbook_write", json!({ "op": "update", "id": id, "entry": { "why": "The scout may be used twice a turn, as a ruling says." } }))),
+            with_last("line", |id| call("playbook_read", json!({ "ids": [id] }))),
         ] },
         // 3. A plan that grows.
         act("a plan that grows", 2, vec![vec![plan_of(1)], vec![plan_of(3)], vec![plan_of(6)], vec![words("Two more things came up.")]]),

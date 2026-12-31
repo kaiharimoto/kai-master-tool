@@ -100,6 +100,8 @@ const SPAWNED: &str = concat!(
 struct Crew {
     at_work: Mutex<Vec<String>>,
     asked: Mutex<Vec<String>>,
+    /// What was read from its log and is open.
+    restored: Mutex<Vec<String>>,
     /// What the person does while a draft's decision waits its turn.
     meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     campaigns: Arc<Campaigns>,
@@ -129,7 +131,7 @@ impl CrewRuns for Crew {
         false
     }
     fn has(&self, conversation: &str) -> bool {
-        conversation == "open"
+        conversation == "open" || self.restored.lock().expect("held").iter().any(|of| of == conversation)
     }
     fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
         match (conversation, task) {
@@ -152,6 +154,10 @@ impl CrewRuns for Crew {
     }
     fn restore(&self, conversation: &str) {
         self.did(format!("restore {conversation}"));
+        // One whose run is over is read, and opens nothing.
+        if conversation != "over" {
+            self.restored.lock().expect("held").push(conversation.to_string());
+        }
     }
     fn resume(&self, conversation: &str, task: &str) -> Result<(), String> {
         if task == "t9" {
@@ -627,7 +633,9 @@ impl Law for NoLaw {
     fn settings(&self, _: &App, _: &[(String, Option<String>, String)]) -> Option<String> {
         None
     }
-    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
+    fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// A tool called inside one of Claude's: `own` is whether it is the one the call was made for.
@@ -926,7 +934,11 @@ fn a_setting_that_claude_changed_by_an_action_is_the_persons_once_they_change_it
     // The person has it as it was: neither action, nor the tool that runs actions, sets it again.
     h.host.app.toggle_theme();
     assert_eq!(theme(&h), first);
-    h.law(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#, "theme");
+    let why = h.no(names::ACTION, r#"{"action":"TOGGLE_THEME"}"#);
+    assert!(
+        why.starts_with("[refused_law]") && why.ends_with("Put back as it was: theme."),
+        "nothing else is said: {why}"
+    );
     let why = h.no(names::AI_TOOL, r#"{"tool":"run_action","input":{"action":"TOGGLE_THEME"}}"#);
     h.host.tick();
     assert!(why.contains("desk_action") && theme(&h) == first, "{why}");
@@ -974,8 +986,7 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
         fn settings(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Option<String> {
             changes.iter().any(|(path, ..)| path == "autoZen").then(|| "autoZen is the person's.".to_string())
         }
-        fn kept(&self, _: &App, _: &[(String, Option<String>, String)]) {}
-        fn keeps(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
+        fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Result<(), String> {
             self.0.lock().expect("held").extend(changes.iter().map(|(path, ..)| path.clone()));
             self.1.clone()
         }
@@ -989,7 +1000,7 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
             law,
             |host| {
                 deed(&mut host.app);
-                Ok("Ran it.".to_string())
+                "Ran it."
             },
         )
     };
@@ -999,10 +1010,7 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
         app.update_settings(|s| (s.auto_zen, s.extra_visible) = (!s.auto_zen, !s.extra_visible));
     });
     let why = why.expect_err("held");
-    assert!(
-        why.starts_with("autoZen is the person's.") && why.contains("Anything else it did stands: Ran it."),
-        "{why}"
-    );
+    assert_eq!(why, ("autoZen is the person's. Put back as it was: extraVisible, autoZen.".to_string(), "Ran it."));
     assert!(settings_of(&h) == was && law.0.lock().expect("held").is_empty());
     // The two beside the settings are among them.
     let beside: fn(&mut App) = |app| {
@@ -1011,9 +1019,21 @@ fn whatever_claude_does_is_held_by_what_it_moves() {
         app.update_settings(|s| s.side_visible = !s.side_visible);
     };
     let why = does(&mut h, &full, beside).expect_err("not written down");
-    assert!(why.contains("could not be written down: the disk is full") && settings_of(&h) == was, "{why}");
+    assert!(why.0.contains("could not be written down: the disk is full") && settings_of(&h) == was, "{why:?}");
     does(&mut h, &law, beside).expect("done");
     assert_eq!(*law.0.lock().expect("held"), ["sideVisible", "format", "searchEffects"]);
+    // One of them moved beside a held one stays where it is: nobody's page jumps.
+    let was = h.host.app.settings().auto_zen;
+    let moves: fn(&mut App) = |app| {
+        app.update_settings(|s| {
+            s.auto_zen = !s.auto_zen;
+            (s.ai.panel_open, s.world.open, s.present.open) = (true, Some("w".into()), Some("p".into()));
+        });
+    };
+    does(&mut h, &law, moves).expect_err("held");
+    let now = h.host.app.settings();
+    assert_eq!((now.auto_zen, now.ai.panel_open), (was, true));
+    assert_eq!((now.world.open.as_deref(), now.present.open.as_deref()), (Some("w"), Some("p")));
     // Where somebody stands in the app is nothing that was decided, and nothing is asked of it.
     law.0.lock().expect("held").clear();
     does(&mut h, &law, |app| app.update_settings(|s| s.ai.panel_open = !s.ai.panel_open)).expect("done");
@@ -1590,6 +1610,11 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     // What is open is not read again, and what is not is.
     assert_eq!(h.ok(names::CREW, r#"{"op":"open","conversation":"open"}"#), "Crew open is already open in the app.");
     assert!(h.ok(names::CREW, r#"{"op":"open","conversation":"c8"}"#).starts_with("Crew c8 taken up again: "));
+    let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
+    assert_eq!(over, "Crew over is over: nothing of it goes on. desk_runs over brief:true shows it.");
+    h.write("ai/crews/over/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    let over = h.ok(names::CREW, r#"{"op":"open","conversation":"over"}"#);
+    assert!(over.contains(" One write of its waits for its Keep or Undo. desk_runs"), "{over}");
     assert_eq!(h.ok(names::CREW, r#"{"op":"stop","conversation":"open"}"#), "Stopping crew open.");
     assert_eq!(h.ok(names::CREW, r#"{"op":"resume","conversation":"c8","task":"t1"}"#), "Resumed t1 in c8.");
     assert_eq!(
@@ -1598,7 +1623,7 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     );
     let answered = h.ok(names::CREW, r#"{"op":"answer","row":"row","yes":false}"#);
     assert_eq!(answered, "Answered no to The scout: Read it? false");
-    assert_eq!(h.crew.told(), ["restore c8", "stop open", "c8 t1"]);
+    assert_eq!(h.crew.told(), ["restore c8", "restore over", "restore over", "stop open", "c8 t1"]);
     // Nothing runs on a connection whose app has a shell of its own.
     h.ai(&["codex"]);
     for input in [study, r#"{"op":"open","conversation":"c8"}"#, r#"{"op":"resume","conversation":"c8","task":"t1"}"#] {
