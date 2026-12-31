@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::chat::MODE_DUEL;
+use neue_core::ai::check::disputed;
 use neue_core::ai::course::course::{self, ChapterState, Course};
 use neue_core::ai::course::course_reading::{self, Doc};
 use neue_core::ai::course::replay_library::{self, Entry};
@@ -408,6 +409,12 @@ fn draft(o: &Object) -> Draft {
     }
 }
 
+/// The lines of an entry that did not stand in the one it takes the place of.
+fn new_words(p: &Play, before: Option<&Play>) -> String {
+    let was = before.map(text).unwrap_or_default();
+    text(p).lines().filter(|line| !was.lines().any(|had| had == *line)).collect::<Vec<_>>().join("\n")
+}
+
 /// How entries of one deck are read as the model wrote them.
 struct Reader<'a> {
     app: &'a App,
@@ -548,6 +555,8 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     let mut refused = Vec::new();
     for p in out.changed.iter().filter_map(|id| out.book.entry(id)).filter(fresh) {
         if let Judged::Refused(why) = play_numbers::judge(p, book.entry(&p.id), &said_by, "", at) {
+            refused.push(format!("{}: {why}", p.id));
+        } else if let Some(why) = disputed::refusal(&new_words(p, book.entry(&p.id)), desk.proof()) {
             refused.push(format!("{}: {why}", p.id));
         }
     }

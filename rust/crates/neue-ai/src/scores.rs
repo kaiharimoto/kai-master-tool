@@ -306,7 +306,7 @@ impl Asker<'_> {
             traces: self.traces,
             stop: self.stop,
         };
-        let checked = helper.check(&item.prompt, self.index, false)?;
+        let checked = helper.check(&item.prompt, self.index, false, None)?;
         let graded = match &item.grader {
             Grader::Planted { has_error, about } => eval::planted(*has_error, about, &checked.claims),
             other => eval::grade(other, ""),

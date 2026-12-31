@@ -351,7 +351,8 @@ impl Run for Desktop {
                 stop: &stop,
             };
             let table = of.session.mode == MODE_DUEL;
-            let _ = to.send(helper.check(&of.session.turns[at].text(), &of.cards, table));
+            let _ =
+                to.send(helper.check(&of.session.turns[at].text(), &of.cards, table, of.session.deck_id.as_deref()));
             of.waker.wake();
         };
         if let Err(why) = thread::Builder::new().name("ai-fact-check".into()).spawn(looks) {

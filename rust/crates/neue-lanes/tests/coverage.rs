@@ -3708,6 +3708,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
     ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
+    (
+        "ai/check/fact_check.rs",
+        "deck_words",
+        "neue-ai's helper hands the checker its deck by it, which its own tests ask",
+    ),
     ("siding/deck_siding.rs", "beside", "Webs::in_use asks it, which neue-pages' siding_second asks"),
     ("siding/side_coverage.rs", "second_words", "words says it, which neue-pages' siding_second asks"),
 ];
@@ -3900,6 +3905,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
+    ("ai/check/disputed.rs", "disputed", "../neue-core/tests/disputed.rs"),
     ("ai/playbook/play_numbers.rs", "play_numbers", "../neue-core/tests/play_numbers.rs"),
 ];
 

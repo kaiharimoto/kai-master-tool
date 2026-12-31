@@ -505,7 +505,7 @@ pub fn judge(
 }
 
 /// The sentences of `text`, a line's end being one's too.
-fn sentences(text: &str) -> Vec<&str> {
+pub(crate) fn sentences(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     for line in text.lines() {
         let mut from = 0;

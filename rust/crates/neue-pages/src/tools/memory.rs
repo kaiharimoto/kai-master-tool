@@ -4,6 +4,7 @@
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::brain::brain_checks;
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Role, SESSION_JSON};
+use neue_core::ai::check::disputed;
 use neue_core::ai::code::{code_package, code_tools};
 use neue_core::ai::context_windows;
 use neue_core::ai::crew::claim_scope;
@@ -253,6 +254,9 @@ fn prove(
     let admitted = |s: &Source| code && admitted_source(app, of, &s.content);
     let mut next = ledger::prune(&was, after);
     for entry in after.iter().filter(|e| !held.contains(e)) {
+        if let Some(why) = disputed::refusal(entry, desk.proof()) {
+            return Err(why);
+        }
         match evidence::judge(entry, &sources, &printed, now(), &records, &admitted) {
             Verdict::Words => {}
             Verdict::Refused(why) => return Err(why),

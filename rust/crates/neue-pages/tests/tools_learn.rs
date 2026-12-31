@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use common::window::Window;
 use neue_core::ai::brain::brain_checks;
-use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, ToolResult, ToolUse};
 use neue_core::ai::course::replay_library;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
@@ -262,6 +262,49 @@ fn an_entry_is_written_read_changed_and_taken_out() {
     assert_eq!(book(&w).entries[0].body, "It opens 40% of hands, so keep it safe.");
     let gone = asked(&mut w, "playbook_write", &format!("{{\"op\":\"remove\",\"id\":\"{id}\"}}"));
     assert!(!gone.is_error && book(&w).entries.is_empty(), "{}", gone.content);
+}
+
+/// What the advisor disputes goes in nowhere on Ai's own word (IMPROVEMENTS 13): not in the playbook, the guide's notes nor its book.
+#[test]
+fn a_disputed_claim_is_written_nowhere_until_a_tool_was_run_on_it() {
+    let mut w = learning("Write it down.");
+    let claim = "The Lantern comes back from the graveyard every turn.";
+    let turns = |tool: &str, input: &str, content: &str| {
+        let Ok(Element::Object(input)) = parse(input) else { panic!("an object") };
+        let call = ToolUse { id: tool.into(), name: tool.into(), input, extra: None, extra_from: String::new() };
+        let result = ToolResult::new(tool, tool, content);
+        [
+            ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 2),
+            ChatTurn::new(Role::User, vec![Part::ToolResult(result)], 2),
+        ]
+    };
+    let says = |w: &mut Window, more: [ChatTurn; 2]| {
+        w.hands.app.with(|host: &mut Host, _| host.talk.session.as_mut().expect("one").turns.extend(more));
+    };
+    says(&mut w, turns("consult", "{}", &format!("It does not.\nDisputed: {claim}")));
+    let writes = [
+        ("playbook_write", format!(r#"{{"op":"add","entry":{{{},"why":"{claim}"}}}}"#, CARD)),
+        ("memory", format!(r#"{{"action":"add","scope":"guide","text":"{claim}"}}"#)),
+        (
+            "reader_guide",
+            format!(
+                r#"{{"action":"write_chapter","id":"plan","chapter":{{"title":"The plan","sections":[{{"title":"One","blocks":[{{"kind":"text","md":"{claim}"}}]}}]}}}}"#
+            ),
+        ),
+    ];
+    for (tool, input) in &writes {
+        let said = asked(&mut w, tool, input);
+        assert!(said.is_error && said.content.contains("the advisor you asked disputes"), "{tool}: {}", said.content);
+    }
+    says(
+        &mut w,
+        turns("card_info", r#"{"cards":["Made-up Lantern"]}"#, "Made-up Lantern: once per turn, from the graveyard."),
+    );
+    for (tool, input) in &writes {
+        let said = asked(&mut w, tool, input);
+        assert!(!said.content.contains("disputes"), "{tool}: {}", said.content);
+        assert!(*tool == "reader_guide" || !said.is_error, "{tool}: {}", said.content);
+    }
 }
 
 /// The rate the app measured of a line counts in the playbook as it does in the guide, on the deck it was measured on (IMPROVEMENTS 5).
