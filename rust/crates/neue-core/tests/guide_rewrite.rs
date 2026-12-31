@@ -138,3 +138,71 @@ fn a_plan_loses_nothing_and_every_block_lost_is_named() {
     assert!(all[1..].iter().all(|(id, _)| wrote.message.contains(&format!("\n- {id}"))), "{}", wrote.message);
     assert_eq!(wrote.message.matches("(text: ").count(), 12);
 }
+
+/// A write judged by what was worked out, read, and the web's shares.
+fn judged(text: &str, (sources, heard): (&[&str], &[&str]), action: &str) -> Written {
+    let own = |of: &[&str]| of.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let (sources, heard) = (own(sources), own(heard));
+    let field = [("Paper Lanterns".to_string(), 22.0), ("Ash".to_string(), 9.0)];
+    let proofs = Proofs { sources: &sources, heard: &heard, field: &field, ..Proofs::default() };
+    let input = if action == "facts" {
+        r#"{"action":"facts"}"#.to_string()
+    } else {
+        format!(r#"{{"action":"write_chapter","chapter":{}}}"#, chapter("", &[block("", text)]))
+    };
+    let Ok(Element::Object(input)) = json::parse(&input) else { panic!("no object: {input}") };
+    let known = |_: &str| None;
+    reader_guide_tool::run(&GuideBook::new("Made"), &input, &context(&known), &proofs).expect("an answer")
+}
+
+/// The same line with the same number was kept in one conversation and refused in the next, and nothing said why.
+#[test]
+fn a_refused_number_is_told_where_it_was_looked_for() {
+    let line = "You open the lantern in 63% of hands, so plan for the turn when it is not there.";
+    let first = judged(line, (&["63.2% of hands", "0.632"], &[]), "write_chapter");
+    assert!(first.ok, "{}", first.message);
+    let next = judged(line, (&[], &[]), "write_chapter");
+    assert!(!next.ok && next.message.starts_with("Not written: the book's numbers"), "{}", next.message);
+    for said in
+        ["which has worked nothing out yet", "the chapter as it stands", "- \u{201c}63%\u{201d}: nothing here has it."]
+    {
+        assert!(next.message.contains(said), "{said}: {}", next.message);
+    }
+    let read = judged(line, (&["41% of hands"], &["They open it in 63% of hands"]), "write_chapter");
+    assert!(read.message.contains("the 1 answers and notes"), "{}", read.message);
+    assert!(
+        read.message.contains("it was read here or stands in the notes, and nothing worked it out"),
+        "{}",
+        read.message
+    );
+    let whose =
+        judged("It is 63% of hands (per a made-up writer), so plan for the rest of them.", (&[], &[]), "write_chapter");
+    assert!(whose.message.contains("the line says whose it is, and nothing read here has it"), "{}", whose.message);
+}
+
+/// The web's shares are the app's own, listed with the facts. One stands behind a line that names its deck, and behind no other.
+#[test]
+fn a_share_of_the_web_stands_behind_a_line_that_names_its_deck() {
+    let facts = judged("", (&[], &[]), "facts").message;
+    assert!(facts.contains("in percent, for a line that names the deck: Paper Lanterns 22; Ash 9."), "{facts}");
+    let kept = judged(
+        "Paper lanterns are 22% of the field, so the second answer stays in for them.",
+        (&[], &[]),
+        "write_chapter",
+    );
+    assert!(kept.ok, "{}", kept.message);
+    for line in [
+        "You open the bell in 22% of hands, and lead with whatever else the hand has then.",
+        "Hold it for the crashing wave, which comes in 9% of hands and ends the turn there.",
+    ] {
+        // Read back with the facts among the answers, as a conversation has them.
+        let wrote = judged(line, (&[&facts], &[]), "write_chapter");
+        assert!(!wrote.ok, "{line}: {}", wrote.message);
+    }
+    let near = judged(
+        "Paper Lanterns are 25% of the field, so the second answer stays in for them.",
+        (&[], &[]),
+        "write_chapter",
+    );
+    assert!(near.message.contains("in your web Paper Lanterns has a share of 22, in percent"), "{}", near.message);
+}

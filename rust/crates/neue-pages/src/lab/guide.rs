@@ -161,7 +161,8 @@ impl Labs {
         let result = bench.context((&lists.0, &lists.1), &plan.deck_print, &hash, now, |ctx| {
             let beside = Beside { transcript: &turns, notes: &entries, app_facts: &[] };
             let p = lab_book::proofs(&written, ctx, beside);
-            let proofs = Proofs { sources: &p.sources, calculated: &p.calculated, heard: &p.heard, review_notes: None };
+            let proofs =
+                Proofs { sources: &p.sources, calculated: &p.calculated, heard: &p.heard, ..Proofs::default() };
             reader_guide_tool::run(&real, &input, ctx, &proofs)
         });
         let result = result.map_err(|why| why.what)?;
