@@ -577,7 +577,7 @@ impl Host {
             duel.filter(|_| on(scope_targets::DUEL)),
             shown.filter(|_| on(scope_targets::PRESENT)),
         ];
-        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.name.clone(), place }
+        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place }
     }
 
     /// Whether that is still what it was when the person was asked. A deck with no id yet that was saved meanwhile is the same.
@@ -610,9 +610,9 @@ impl Host {
         let [only] = &targets[..] else { return None };
         let id = only.strip_prefix("deck:")?;
         if id.is_empty() || app.builder.deck_id.as_deref() == Some(id) {
-            return Some(app.builder.name.clone());
+            return Some(app.builder.named());
         }
-        Some(decks::by_id(app.library.as_deref()?, id).ok()??.entry.name)
+        Some(decks::by_id(app.library.as_deref()?, id).ok()??.entry.named())
     }
 
     /// `outsideRefusal`: why a task of a crew under a profile that read from outside the app may not do this at all.
@@ -851,9 +851,10 @@ pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
     app.with(|webs: &mut Webs, app| {
         let web = field.or_else(|| webs.selected().map(|w| w.id.clone()));
         let builder = &app.builder;
+        let open = builder.named();
         let (deck, name) = match &told {
             Some((deck, name)) => (Some(deck.as_str()), name.as_str()),
-            None => (builder.deck_id.as_deref(), builder.name.as_str()),
+            None => (builder.deck_id.as_deref(), open.as_str()),
         };
         memory_scope::of(page_name(page), deck, name, web.as_deref(), webs.library())
     })
@@ -912,10 +913,10 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
     let deck = |app: &App| -> Result<String, String> {
         let id = string("deck_id").ok_or("NullPointerException")?;
         let stored = app.library.as_deref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
-        Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.name))
+        Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.named()))
     };
     let web = |app: &mut App| {
-        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (w.name.clone(), w.entries.len())))
+        app.with(|webs: &mut Webs, _| webs.library().by_id(string("web_id")).map(|w| (w.named(), w.entries.len())))
     };
     let gone = "This cannot be undone.";
     Ok(match spec.name.as_str() {

@@ -25,6 +25,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::ai::web::one_line;
 use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
@@ -918,8 +919,10 @@ impl AiState {
         self.demo = None;
         (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
         self.todos = Vec::new();
-        let (deck_id, deck_name) = deck.unzip();
-        let (against_id, against_name) = against.unzip();
+        // Kept with the conversation to be told to Ai: on one line, as every name is.
+        let on_a_line = |(id, name): (String, String)| (id, one_line::joined(&name));
+        let (deck_id, deck_name) = deck.map(on_a_line).unzip();
+        let (against_id, against_name) = against.map(on_a_line).unzip();
         let of = AiSession { deck_id, deck_name, against_id, against_name, ..begun(&connection, now()) };
         let session = AiSession { mode: mode.to_string(), ..of };
         let id = session.id.clone();

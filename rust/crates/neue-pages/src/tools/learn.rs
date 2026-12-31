@@ -194,7 +194,7 @@ pub(crate) fn courses(app: &App) -> Vec<Course> {
 pub(crate) fn deck_name(app: &App, deck: &str) -> String {
     let named = |name: String| Some(name).filter(|n| !kotlin::is_blank(n));
     let name = if app.builder.deck_id.as_deref() == Some(deck) {
-        named(app.builder.name.clone())
+        named(app.builder.named())
     } else {
         courses(app).into_iter().find(|c| c.deck_id == deck).and_then(|c| named(c.deck_name))
     };
@@ -204,7 +204,7 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
 /// `deckNames[deck]`: a deck's name in the library; none where it is not there.
 pub(crate) fn known_name(app: &App, deck: &str) -> Option<String> {
     let kept = decks::by_id(app.library.as_deref()?, deck).ok()??;
-    Some(kept.entry.name)
+    Some(kept.entry.named())
 }
 
 /// Whether `reference` names a replay a course holds out for its exam.
@@ -498,7 +498,7 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
     let known = book.entries.iter().flat_map(Play::all_cards).filter(|name| app.builder.cards.by_name(name).is_some());
     near.extend(known);
     let library = app.library.as_deref().and_then(|l| decks::all(l).ok()).unwrap_or_default();
-    let decks: Vec<(String, String)> = library.into_iter().map(|d| (d.entry.id, d.entry.name)).collect();
+    let decks: Vec<(String, String)> = library.into_iter().map(|d| (d.entry.id.clone(), d.entry.named())).collect();
     let run = against.map(|(id, s)| {
         let kept = || decks.iter().find(|(kept, _)| *kept == id).map(|(_, name)| name.clone()).unwrap_or_default();
         let name = s.against_name.clone().unwrap_or_else(kept);

@@ -24,6 +24,7 @@ use neue_core::prep::dates;
 use neue_core::remote::player_pages::{self, PlayerCareer, TournamentPlayer, Unread};
 use neue_core::remote::tournament_decks::{DAY_MS, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::DeckWeb;
 use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_store::decks;
 
@@ -97,11 +98,11 @@ impl Group for Meta {
 /// The deck a call is about, the builder's or a kept one: its name and its cards.
 fn deck_of(app: &App, id: Option<&str>) -> Result<(String, Deck), Reply> {
     if open(app, id) {
-        return Ok((app.builder.name.clone(), app.builder.deck.clone()));
+        return Ok((app.builder.named(), app.builder.deck.clone()));
     }
     let id = id.unwrap_or_default();
     match stored(app, id) {
-        Ok(Some(s)) => Ok((s.entry.name, s.entry.deck)),
+        Ok(Some(s)) => Ok((s.entry.named(), s.entry.deck)),
         Ok(None) => Err(Answer::fail(format!("No deck {id}.")).into()),
         Err(why) => Err(Reply::Threw(why)),
     }
@@ -110,11 +111,11 @@ fn deck_of(app: &App, id: Option<&str>) -> Result<(String, Deck), Reply> {
 fn analyze(app: &App, id: Option<&str>) -> Result<Answer, String> {
     let state = &app.builder;
     let (name, deck, groups) = if open(app, id) {
-        (state.name.clone(), state.deck.clone(), state.groups.groups.clone())
+        (state.named(), state.deck.clone(), state.groups.groups.clone())
     } else {
         let id = id.unwrap_or_default();
         let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
-        (s.entry.name, s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups)
+        (s.entry.named(), s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups)
     };
     // With no pool nothing of it can be told, and each card would be a problem (B1014).
     if let Some(waits) = state.unjudged_of(&deck) {
@@ -473,7 +474,7 @@ fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, Strin
     let said = untrusted::wrap(&format!("{SOURCE} deck #{}", d.number), &format!("\u{201c}{name}\u{201d}\n{notes}"));
     if let Some(web) = tool_spec::string(i, "web_id") {
         let document = YdkDocument { deck: d.deck.clone(), ..YdkDocument::default() };
-        let into = app.with(|webs: &mut Webs, _| webs.library().by_id(Some(web)).map(|w| w.name.clone()));
+        let into = app.with(|webs: &mut Webs, _| webs.library().by_id(Some(web)).map(DeckWeb::named));
         let Some(into) = into else { return Ok(Answer::fail(format!("No web {web}."))) };
         let id = app.with(|webs: &mut Webs, app| -> Result<String, String> {
             let id = webs.add(app, web, &name, &document)?;

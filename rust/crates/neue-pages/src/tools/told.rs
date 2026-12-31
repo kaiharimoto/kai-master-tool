@@ -11,6 +11,7 @@ use neue_core::ai::memory::memory_scope::MemoryScope;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::report::book::{book_style, guide_book};
 use neue_core::ai::skills::deck_skills;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
@@ -48,7 +49,7 @@ fn window(on: Option<&AiConnection>) -> i32 {
 
 /// The names in view, which say which of its notes matter most.
 pub(crate) fn names(app: &mut App) -> Vec<String> {
-    let open = app.builder.deck_id.is_some().then(|| app.builder.name.clone());
+    let open = app.builder.deck_id.is_some().then(|| app.builder.named());
     let mut names: Vec<String> = open.into_iter().collect();
     names.extend(policy::scope(app).map(|s| s.name).filter(|name| !names.contains(name)));
     names
@@ -78,7 +79,8 @@ fn notes(app: &mut App, scope: &MemoryScope, query: &str, on: Option<&AiConnecti
 pub(crate) fn stood(app: &mut App, session: &AiSession) -> Stood {
     let pinned = session.pins_guide();
     let deck = session.deck_id.clone().filter(|_| pinned).or_else(|| app.builder.deck_id.clone());
-    let deck_name = session.deck_name.clone().filter(|_| pinned).unwrap_or_else(|| app.builder.name.clone());
+    let deck_name =
+        session.deck_name.as_deref().map(one_line::joined).filter(|_| pinned).unwrap_or_else(|| app.builder.named());
     Stood { scope: policy::scope(app), deck, deck_name }
 }
 
@@ -107,7 +109,8 @@ pub(crate) fn message(
     // Words typed in the duel's own conversation: what the builder shows is the person's, and Ai sits across from them.
     let secret = session.mode == MODE_DUEL && across(app);
     let deck = session.deck_id.clone().filter(|_| pinned).or_else(|| builder.deck_id.clone()).filter(|_| !secret);
-    let deck_name = session.deck_name.clone().filter(|_| pinned).unwrap_or_else(|| builder.name.clone());
+    let deck_name =
+        session.deck_name.as_deref().map(one_line::joined).filter(|_| pinned).unwrap_or_else(|| builder.named());
     lines.extend(situation(app, session, secret));
     if let Some(deck) = deck.as_deref().filter(|deck| session.guide_shown.as_deref() != Some(*deck))
         && let Some(guide) = guide(app, (deck, &deck_name), words, Some(connection))
@@ -146,7 +149,7 @@ pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<S
     let day = usize::try_from(days.rem_euclid(7)).ok().and_then(|day| week.get(day)).copied().unwrap_or_default();
     let page = app.page();
     let web = app.with(|webs: &mut Webs, app| {
-        webs.library().web_of(app.builder.deck_id.as_deref()).map(|w| (w.name.clone(), w.id.clone()))
+        webs.library().web_of(app.builder.deck_id.as_deref()).map(|w| (w.named(), w.id.clone()))
     });
     let b = &app.builder;
     let rules = b.rules().words();
@@ -166,7 +169,7 @@ pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<S
     if !secret {
         out.push(format!(
             "Open deck: \u{201c}{}\u{201d} ({of}{unsaved}) \u{2014} main {}, extra {}, side {}; {legal}{web}",
-            b.name,
+            b.named(),
             b.deck.main.len(),
             b.deck.extra.len(),
             b.deck.side.len()
@@ -176,7 +179,7 @@ pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<S
         out.push(format!(
             "This run writes the guide and report for \u{201c}{}\u{201d} (id {id}). Use get_deck with deck_id {id} and only that \
              guide's writing style.",
-            session.deck_name.as_deref().unwrap_or("this deck")
+            session.deck_name.as_deref().map_or_else(|| "this deck".to_string(), one_line::joined)
         ));
     }
     let picked = b.selection.as_ref().map(|s| match s {
@@ -193,7 +196,7 @@ fn on_the_page(app: &mut App, page: PageId) -> Option<String> {
     match page {
         PageId::Format | PageId::Siding => app.with(|webs: &mut Webs, _| {
             let web = webs.selected()?;
-            Some(format!("Web on screen: \u{201c}{}\u{201d} (id {}), {} decks", web.name, web.id, web.entries.len()))
+            Some(format!("Web on screen: \u{201c}{}\u{201d} (id {}), {} decks", web.named(), web.id, web.entries.len()))
         }),
         PageId::Prep => app.with(|prep: &mut Prep, _| {
             let (e, tab) = (prep.active()?, prep.tab.title());
@@ -303,7 +306,11 @@ pub(crate) fn standing(
     }
     let builder = &app.builder;
     let deck = session.deck_id.clone().filter(|_| session.pins_guide()).or_else(|| session.guide_shown.clone());
-    let named = session.deck_name.clone().or_else(|| (deck == builder.deck_id).then(|| builder.name.clone()));
+    let named = session
+        .deck_name
+        .as_deref()
+        .map(one_line::joined)
+        .or_else(|| (deck == builder.deck_id).then(|| builder.named()));
     let named = named.unwrap_or_else(|| "the deck".into());
     let last =
         session.turns.iter().rev().find(|t| t.role == chat::Role::User && !kotlin::trim(&t.person_text()).is_empty());

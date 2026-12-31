@@ -5,6 +5,7 @@ use neue_core::ai::calc::calc;
 use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::crew::run_profile;
 use neue_core::ai::tool_spec;
+use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::{deck_groups_codec, legality};
 use neue_core::duel::effects::goldfish::kit::BLANK;
@@ -118,11 +119,11 @@ fn hand_odds(desk: &mut Desk<'_>, i: &Object) -> Reply {
     let app = &mut *desk.app;
     let (name, list, groups) = if open(app, id) {
         let b = &app.builder;
-        (b.name.clone(), b.deck.clone(), b.groups.groups.clone())
+        (b.named(), b.deck.clone(), b.groups.groups.clone())
     } else {
         let id = id.unwrap_or_default();
         match stored(app, id) {
-            Ok(Some(s)) => (s.entry.name, s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups),
+            Ok(Some(s)) => (s.entry.named(), s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups),
             Ok(None) => return Answer::fail(format!("No deck {id}. list_decks shows the ids.")).into(),
             Err(why) => return Reply::Threw(why),
         }
@@ -187,7 +188,7 @@ struct Asked<'a> {
 
 impl Asked<'_> {
     fn group_names(&self) -> String {
-        let names: Vec<&str> = self.groups.groups.iter().map(|g| g.name.as_str()).collect();
+        let names: Vec<String> = self.groups.groups.iter().map(DeckGroup::named).collect();
         let names = names.join(", ");
         if kotlin::is_blank(&names) { "it has none".into() } else { names }
     }
@@ -295,7 +296,7 @@ fn set(cards: &CardIndex, asked: &Asked<'_>, (of, group, which): (&str, &str, &s
             ));
         };
         let ids = asked.groups.assignments.iter().filter(|(_, of)| **of == g.id).map(|(id, _)| *id).collect();
-        return Ok(Some(Set { label: g.name.clone(), ids, missing: Vec::new() }));
+        return Ok(Some(Set { label: g.named(), ids, missing: Vec::new() }));
     }
     let named = trimmed(asked.i, of);
     if named.is_empty() {
