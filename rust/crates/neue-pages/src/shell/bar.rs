@@ -136,6 +136,9 @@ fn badge(kit: &Kit, app: &App, size: f32) -> Node {
     face::badge(kit, app, face::At::Bar, size, hands::BADGE)
 }
 
+/// The most of a phone's bar where you are asks what stands after it for, at the letters' own size, in dp.
+const PLACE_WANTS: f32 = 84.0;
+
 /// How the newer version is offered: the one action in medium, and it asks first.
 const UPDATES: ActionStyle = ActionStyle { primary: true, toggled: None, opens: true, goes: false, disabled: false };
 
@@ -163,33 +166,50 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
     let px = |dp: i32| kit.px(dp as f32);
     let (start, end, between) = (px(grid.phone_margin), px(grid.phone_margin - grid.unit * 2), px(grid.phone_gutter));
     let own = page.id() == PageId::Builder;
-    let mut after = Vec::new();
-    if app.syncing && !own {
-        after.push(kit.label("Sync", true));
-    }
-    if app.update.is_some() {
-        let press =
-            Press::new(UPDATE).tip("A newer build is ready: read what changed and install it", None).caption("Update");
-        after.push(kit.action("Update", UPDATES).pressing(press));
-    }
-    // Down in the World's app on screen, the face is not here too.
-    if hands::enabled(app) && (page.id() != PageId::World || world::face_home(app)) {
-        after.push(badge(kit, app, BADGE_PHONE));
-    }
-    let tip = "Everything else: import, export, save, search, rotate, updates";
-    after.push(
-        kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() })
-            .pressing(Press::new(MORE).tip(tip, None)),
-    );
+    let stands = |kit: &Kit| {
+        let mut after = Vec::new();
+        if app.syncing && !own {
+            after.push(kit.label("Sync", true));
+        }
+        if app.update.is_some() {
+            let tip = "A newer build is ready: read what changed and install it";
+            let press = Press::new(UPDATE).tip(tip, None).caption("Update");
+            after.push(kit.action("Update", UPDATES).pressing(press));
+        }
+        // Down in the World's app on screen, the face is not here too.
+        if hands::enabled(app) && (page.id() != PageId::World || world::face_home(app)) {
+            after.push(badge(kit, app, BADGE_PHONE));
+        }
+        let tip = "Everything else: import, export, save, search, rotate, updates";
+        let more = kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() });
+        after.push(more.pressing(Press::new(MORE).tip(tip, None)));
+        after
+    };
+    let where_you_are = |room: i32, numeral_at: f32| {
+        page.phone_bar(kit, app, room as f32 / kit.density).unwrap_or_else(|| {
+            let mut place = Vec::new();
+            let small = kit.clone().with_text(numeral_at);
+            place.extend(page.id().numeral().map(|numeral| small.label(numeral, true)));
+            place.push(kit.title(page.id().title(), false));
+            Node::row(px(grid.unit * 2), Bias::CENTER, place)
+        })
+    };
     let most = Constraints::up_to(width, INFINITY);
-    let taken: i32 = after.iter().map(|node| measure(node, most).bounds.width).sum();
-    let room = (width - start - end - taken - between * after.len() as i32).max(0);
-    let said = page.phone_bar(kit, app, room as f32 / kit.density).unwrap_or_else(|| {
-        let mut place = Vec::new();
-        place.extend(page.id().numeral().map(|numeral| kit.label(numeral, true)));
-        place.push(kit.title(page.id().title(), false));
-        Node::row(px(grid.unit * 2), Bias::CENTER, place)
-    });
+    let wide = |after: &[Node]| -> i32 { after.iter().map(|node| measure(node, most).bounds.width).sum() };
+    let left = |after: &[Node]| (width - start - end - wide(after) - between * after.len() as i32).max(0);
+    let (mut after, mut set) = (stands(kit), kit.text_scale);
+    if kit.text_scale > 1.0 {
+        // What stands after it is read as well a little smaller; where you are, or which deck it is, was cut to nothing.
+        let wants = measure(&where_you_are(0, set), most).bounds.width.min(kit.px(PLACE_WANTS * kit.text_scale));
+        let small = stands(&kit.clone().with_text(1.0));
+        let (now, least) = (left(&after), left(&small));
+        if now < wants && least > now {
+            let share = ((least - wants) as f32 / (least - now) as f32).clamp(0.0, 1.0);
+            set = 1.0 + (kit.text_scale - 1.0) * share;
+            after = stands(&kit.clone().with_text(set));
+        }
+    }
+    let said = where_you_are(left(&after), set);
     let row = std::iter::once(said.weighted(1.0, true)).chain(after).collect();
     Node::row(between, Bias::CENTER, row).outside(vec![
         Modifier::FillMaxWidth,
