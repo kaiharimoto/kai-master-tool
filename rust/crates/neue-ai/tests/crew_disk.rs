@@ -215,6 +215,34 @@ fn a_write_the_app_is_ended_in_is_in_the_review_when_it_opens_again() {
     }
 }
 
+/// A write whose review could not be written down is put in it before its task writes again, and nothing more is written until it can be. What a call wrote before
+/// it failed is there too.
+#[test]
+fn a_write_the_review_does_not_have_is_never_written_over() {
+    let disk = Arc::new(Disk::default());
+    let reviews = Reviews::new(disk.clone());
+    let notes = vec!["notes:d-1".to_string()];
+    let first = reviews.snapshot("memory", &guide()).expect("read");
+    reviews.begins(WORKER, "memory", &first, 1).expect("begun");
+    disk.put(GUIDE, "- The first.\n");
+    disk.fill(&["wrote.json"]);
+    assert_eq!(reviews.wrote(WORKER, ("memory", "x"), &first, None, 1), Err(FULL.into()));
+    let second = reviews.snapshot("memory", &notes).expect("read");
+    assert_eq!(reviews.begins(WORKER, "memory", &second, 2), Err(FULL.into()), "its tool does not run");
+    disk.fill(&[]);
+    reviews.begins(WORKER, "memory", &second, 2).expect("begun");
+    disk.put("decks/d-1.md", "- The second.\n");
+    reviews.failed(WORKER).expect("written down");
+    let all = reviews.of("s");
+    let paths: Vec<&str> = all.iter().map(|w| w.path.as_str()).collect();
+    assert_eq!((paths, all.iter().all(CrewWrite::pending)), (vec![GUIDE, "decks/d-1.md"], true));
+    assert_eq!(disk.named("crews/writing/"), 0);
+    // What is no note is said once, and is not in the way for good.
+    disk.put("crews/writing/s.t1.json", "{\"crew\":");
+    assert!(reviews.begins(WORKER, "memory", &second, 3).is_err());
+    assert_eq!(reviews.begins(WORKER, "memory", &second, 3), Ok(()));
+}
+
 /// The app does so itself as it opens, before its crews are asked anything.
 #[test]
 fn the_app_finishes_it_as_it_opens() {
@@ -241,7 +269,7 @@ fn each_write_under_way_is_known_by_whose_it_is() {
     for by in [WORKER, other] {
         reviews.begins(by, "memory", &before, 1).expect("begun");
     }
-    reviews.ends(other);
+    reviews.failed(other).expect("nothing was written");
     // One that was stopped in the middle is in the review at once, and has nothing under way.
     let third = Writer { task: "t3", ..WORKER };
     let own = reviews.snapshot("memory", &["notes:d-1".to_string()]).expect("read");

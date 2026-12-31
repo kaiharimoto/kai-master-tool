@@ -734,7 +734,7 @@ impl Host {
             world::made(app, &j.input);
         }
         if let Some(by) = j.writes().filter(|_| answer.is_error) {
-            self.crews.wrote_nothing(by);
+            self.crews.failed(by);
         }
         if answer.is_error && !outside {
             return Ok(String::new());

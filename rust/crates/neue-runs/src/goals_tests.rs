@@ -417,7 +417,7 @@ fn a_write_under_way_is_kept_on_this_device_until_it_ends() {
         policy.begins_write(by, "memory", &before).expect("begun");
         assert!(under_way(&room), "{ends}");
         if ends == "nothing" {
-            policy.wrote_nothing(by);
+            policy.failed(by);
         } else {
             room.root.create_dir("ai/guides").expect("a folder");
             room.root.write(&format!("ai/{path}"), b"- Ai's own.\n").expect("written");

@@ -15,6 +15,8 @@ use crate::remote::kept;
 /// What the review says of one whose tool never answered: the app was ended, or whoever wrote was stopped.
 const CLOSED: &str = "Written as the app closed.";
 const STOPPED: &str = "Written as it was stopped.";
+const FAILED: &str = "Written by a call that failed.";
+const LATE: &str = "Written earlier: it could not be put here then.";
 
 /// Where they are kept, under the crews' own folder: no conversation is called this.
 fn folder() -> String {
@@ -50,12 +52,14 @@ fn path(by: Writer<'_>) -> String {
 }
 
 impl Reviews {
-    /// `by`'s `tool` is about to run, and `before` is what it may change, as it stands.
+    /// `by`'s `tool` is about to run, and `before` is what it may change, as it stands. A note of `by`'s that is there still is of a write that could
+    /// not be put in the review: it is now, first, or it would be lost.
     ///
     /// # Errors
     ///
-    /// It could not be written down: the tool must not run.
+    /// It could not be written down, or the one before it still cannot: the tool must not run.
     pub fn begins(&self, by: Writer<'_>, tool: &str, before: &Before, now: i64) -> Result<(), String> {
+        self.unanswered(by, LATE)?;
         let _turn = self.turn();
         let one = UnderWay {
             crew: by.crew.to_string(),
@@ -71,7 +75,7 @@ impl Reviews {
     }
 
     /// What `by` was about to write is in the review, or was not written.
-    pub fn ends(&self, by: Writer<'_>) {
+    pub(super) fn ends(&self, by: Writer<'_>) {
         let path = path(by);
         if !self.files.is_none(&path) {
             // One that stays is known by its number when it is found again.
@@ -96,14 +100,31 @@ impl Reviews {
     ///
     /// It could not be: it is tried again as the app opens.
     pub fn cut_off(&self, by: Writer<'_>) -> Result<(), String> {
+        self.unanswered(by, STOPPED)
+    }
+
+    /// `by`'s tool answered with an error. It may have written before it failed: that is in the review then, and one that did not is let go of.
+    ///
+    /// # Errors
+    ///
+    /// It could not be: it is tried again before `by` writes next, and as the app opens.
+    pub fn failed(&self, by: Writer<'_>) -> Result<(), String> {
+        self.unanswered(by, FAILED)
+    }
+
+    fn unanswered(&self, by: Writer<'_>, says: &str) -> Result<(), String> {
         let path = path(by);
-        if self.files.is_none(&path) { Ok(()) } else { self.finish_at(&path, STOPPED) }
+        if self.files.is_none(&path) { Ok(()) } else { self.finish_at(&path, says) }
     }
 
     fn finish_at(&self, path: &str, says: &str) -> Result<(), String> {
         let json = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
         let text = kept(&*self.files, path)?.unwrap_or_default();
-        let one: UnderWay = kotlinx::decode(&text, &json).map_err(|why| why.what)?;
+        let one: UnderWay = match kotlinx::decode(&text, &json) {
+            Ok(one) => one,
+            // One that is there and is no note says nothing, now or later: it is said once, and stands in nobody's way.
+            Err(why) => return self.files.write(path, None).and(Err(why.what)),
+        };
         self.finish(&one, says)?;
         self.files.write(path, None)
     }

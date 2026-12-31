@@ -108,8 +108,8 @@ impl Crews for Double {
     fn cut_off(&mut self, by: Wrote<'_>) {
         self.under_way.lock().unwrap().push(format!("{} was cut off", whose(by)));
     }
-    fn wrote_nothing(&mut self, by: Wrote<'_>) {
-        self.under_way.lock().unwrap().push(format!("{} wrote nothing", whose(by)));
+    fn failed(&mut self, by: Wrote<'_>) {
+        self.under_way.lock().unwrap().push(format!("{} failed", whose(by)));
     }
     fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
         if self.whose.is_some_and(|whose| whose != task) {
@@ -428,7 +428,7 @@ fn what_could_not_be_written_down_is_said() {
     }
 }
 
-/// A write is written down as it begins, whoever's it is, and one whose tool failed is let go of; what changes nothing that is reviewed never is.
+/// A write is written down as it begins, whoever's it is, and one whose tool failed is looked at; what changes nothing that is reviewed never is.
 #[test]
 fn a_write_is_known_from_before_its_tool_runs() {
     let under_way = Told::default();
@@ -442,7 +442,7 @@ fn a_write_is_known_from_before_its_tool_runs() {
     let began =
         ["the root of conv", "t1", "the root of conv"].map(|by| format!("{by} begins memory over guide:deck-open"));
     let mut all = began.to_vec();
-    all.push("the root of conv wrote nothing".into());
+    all.push("the root of conv failed".into());
     assert_eq!(std::mem::take(&mut *under_way.lock().unwrap()), all);
     // Stopped in the middle, it is not left as it was.
     let calls = u.host(|h| h.calls());

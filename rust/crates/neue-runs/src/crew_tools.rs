@@ -105,6 +105,14 @@ impl Policy {
     fn waker(&self) -> Waker {
         self.0.window().wishes.waker()
     }
+
+    /// What a write that got no answer of its own came to, once it was looked for.
+    fn unanswered(&self, put: Result<(), String>) {
+        if let Err(why) = put {
+            crate::event(&format!("crews: a write that was not told of could not be put in its review: {why}"));
+        }
+        self.0.window().shows();
+    }
 }
 
 impl Crews for Policy {
@@ -167,14 +175,11 @@ impl Crews for Policy {
     }
 
     fn cut_off(&mut self, by: Wrote<'_>) {
-        if let Err(why) = self.0.crews().reviews().cut_off(writer(by)) {
-            crate::event(&format!("crews: a write that was stopped could not be put in its review: {why}"));
-        }
-        self.0.window().shows();
+        self.unanswered(self.0.crews().reviews().cut_off(writer(by)));
     }
 
-    fn wrote_nothing(&mut self, by: Wrote<'_>) {
-        self.0.crews().reviews().ends(writer(by));
+    fn failed(&mut self, by: Wrote<'_>) {
+        self.unanswered(self.0.crews().reviews().failed(writer(by)));
     }
 
     fn outside_of(&self, _: &App, crew: &str, task: &str) -> Vec<String> {

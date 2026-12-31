@@ -75,8 +75,14 @@ impl Center {
                 // Its log read back as the app left it, without changing the panel's conversation.
                 crews.restore(c);
                 if !crews.has(c) {
+                    let waiting = self.crews().map_or(0, |writes| writes.of(c).iter().filter(|w| w.pending()).count());
+                    let waits = match waiting {
+                        0 => String::new(),
+                        1 => " One write of its waits for its Keep or Undo.".to_string(),
+                        n => format!(" {n} writes of its wait for their Keep or Undo."),
+                    };
                     return Ok(format!(
-                        "Crew {c} is over: nothing of it goes on, and what its agents wrote still waits. desk_runs {c} brief:true shows it."
+                        "Crew {c} is over: nothing of it goes on.{waits} desk_runs {c} brief:true shows it."
                     ));
                 }
                 Ok(format!(
