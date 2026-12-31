@@ -1,5 +1,18 @@
 # usability/practice
 
+## As it stands (31 December, 04:20 UTC)
+
+1. **The redesigns** are done and in the joined tree (`rust-work/r710a-sync`), with reviewer A's yes to every run. Their table is below.
+2. **The new parts of Ai, met as a stranger does:** done, at a desk and a phone's size, by the folder of `hunt/ai`'s scripted night. What was found and what came of it: [the morning after](../../usability/the-morning-after.md).
+3. **Built here on the joined tree f0055e5a1d, with reviewer A, no yes yet:** 411082aa2b (the morning report drawn anew), 12042b57eb (*More* leads to it), 4a87f724fe (it opens the tray). They stand on r64b's 6689d237e4.
+4. **d5389b0fa9 waits for kai**: with Ai's panel closed, a word beside the face says that a report or questions wait. Leave it out if kai says no; nothing needs it.
+5. **The two guides that waited** are written and walked beside a pretend model: `docs/help/using-ai.md`, `docs/help/writing-a-guide.md` (381f167b4c), nine pictures. A key from Google or a plan was not tried. Nobody else has followed them yet.
+6. **Pictures:** written on f0055e5a1d, 153 moved. 134 are to the last point as I looked at them on 2f9c9ab56c, and the other 19 were looked at now: clocks, dates, *Done* at the foot of two sheets, one longer sentence, and one fault, half a digit in `ways/narrower-column` (told to hunt/pages). They pass with the clock three days on.
+7. **None of them is kept:** r710a-sync asks for them once, in one commit alone, when it writes that the tree stands still. `touch fixtures/SWITCHED`, the eleven `*_shots` and `frame` tests of neue-pages with `NEUE_ANSWERS_WRITE=1`, then again without, and take `SWITCHED` out.
+8. **Checks:** neue-pages' nights, ai_directory, ai_more, crews_law and tools_law, and the eleven picture tests. Not yet: clippy of the workspace on the last commit, and neue-pages whole.
+9. **Next:** reviewer A's findings; the pictures, on r710a-sync's word; then meet r67c's one question for all that a swarm wrote after reading outside, by the same night's folder.
+10. **How to open that night in the app:** let `a_whole_night_of_lies` copy its folder before it is judged, put `fx_ref::cards()` in its store (`neue_store::cards::replace_all`) and `start.seen` in its settings, and start the app with that folder as its data.
+
 **The redesigns are at `51d58dfd9`, in this branch's history and no longer at its tip.** From the commit after it the branch is the lead's base
 (`ef8d825da`) with these documents, and R7.8f on top, since this session may push to this branch alone. To take the redesigns, join
 `51d58dfd9` itself: joining the tip does not bring them.
