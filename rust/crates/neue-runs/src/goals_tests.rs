@@ -367,9 +367,16 @@ fn keeps_to_its_deck(preset: &str) {
     assert!(book(&room, &other).is_none());
 }
 
-/// Work that comes before its measure counts for nothing, and words of work that read outside the app are marked so.
+/// Work that comes before its measure counts for nothing, and words of work that read outside the app are marked so; those of a conversation that came
+/// from another device too, for nobody here knows what was read in it.
 #[test]
 fn a_measure_said_after_the_work_measures_none_of_it() {
+    for came in [false, true] {
+        measured_after_the_work(came);
+    }
+}
+
+fn measured_after_the_work(came: bool) {
     let (on, gate) = (Arc::<Mutex<String>>::default(), Gate::default());
     let (its, opens) = (on.clone(), gate.clone());
     let mut room = room(move |_, last| {
@@ -388,7 +395,8 @@ fn a_measure_said_after_the_work_measures_none_of_it() {
     on.lock().expect("held").clone_from(&id);
     let talk = begins(&mut room, overnight(&id));
     let read = ["web_fetch https://lanterns.example.com/".to_string()];
-    room.runs.crews().reviews().outside().taint(&talk, crew_log::ROOT, &read).expect("kept");
+    let outside = room.runs.crews().reviews().outside();
+    if came { outside.arrived(&talk) } else { outside.taint(&talk, crew_log::ROOT, &read) }.expect("kept");
     gate.0.store(true, Ordering::SeqCst);
     let goal = room.until("a piece of work is judged", |room| {
         let goal = book(room, &id)?.goals.get(&format!("night:{talk}"))?.clone();
