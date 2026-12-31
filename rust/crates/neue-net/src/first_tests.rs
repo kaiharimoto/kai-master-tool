@@ -1,5 +1,7 @@
 //! A name with addresses that nobody answers at.
 
+#![allow(clippy::disallowed_types)] // Its own server's.
+
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::time::{Duration, Instant};
 
@@ -15,18 +17,29 @@ fn at(last: u8) -> SocketAddr {
     SocketAddr::from(([192, 0, 2, last], 443))
 }
 
-/// What was tried and for how long, where `answers` says after how long an address does, none for never, and nothing for one that refuses.
-fn tried(answers: &[Option<Option<u64>>], within: Duration) -> (Result<u8, Option<&'static str>>, Vec<(u8, u128)>) {
+/// What an address does.
+#[derive(Clone, Copy)]
+enum Does {
+    /// Answers after so many milliseconds.
+    Answers(u64),
+    SaysNothing,
+    Refuses,
+}
+
+/// What came of it, and each address that was tried with how long it was waited for.
+type Tried = (Result<u8, Option<&'static str>>, Vec<(u8, u128)>);
+
+fn tried(all_do: &[Does], within: Duration) -> Tried {
     let mut all = Vec::new();
-    let to = (0..answers.len()).map(|n| at(u8::try_from(n).expect("few"))).collect();
+    let to = (0..all_do.len()).map(|n| at(u8::try_from(n).expect("few"))).collect();
     let mut one = |to: SocketAddr, wait: Duration| {
         let SocketAddr::V4(four) = to else { panic!("{to}") };
         let n = four.ip().octets()[3];
         all.push((n, wait.as_millis()));
-        match answers[usize::from(n)] {
-            Some(Some(after)) if Duration::from_millis(after) <= wait => Ok(n),
-            Some(_) => Err("late"),
-            None => Err("no"),
+        match all_do[usize::from(n)] {
+            Does::Answers(after) if Duration::from_millis(after) <= wait => Ok(n),
+            Does::Refuses => Err("no"),
+            _ => Err("late"),
         }
     };
     let came = first(to, Instant::now() + within, &mut one, &|why| *why == "late");
@@ -35,17 +48,17 @@ fn tried(answers: &[Option<Option<u64>>], within: Duration) -> (Result<u8, Optio
 
 #[test]
 fn the_next_address_is_tried_after_a_quarter_of_a_second() {
-    const NEVER: Option<Option<u64>> = Some(None);
-    assert_eq!(tried(&[NEVER, Some(Some(20))], MINUTE), (Ok(1), vec![(0, 250), (1, 250)]));
+    const NEVER: Does = Does::SaysNothing;
+    assert_eq!(tried(&[NEVER, Does::Answers(20)], MINUTE), (Ok(1), vec![(0, 250), (1, 250)]));
     // One that is slow is reached the second time round, and what refused is not asked again.
-    let slow = tried(&[NEVER, None, Some(Some(600))], MINUTE);
+    let slow = tried(&[NEVER, Does::Refuses, Does::Answers(600)], MINUTE);
     assert_eq!(slow, (Ok(2), vec![(0, 250), (1, 250), (2, 250), (0, 1000), (2, 1000)]));
     // The only one there is has all the time, and so has the one that is left.
-    let (came, all) = tried(&[Some(Some(9_000))], MINUTE);
+    let (came, all) = tried(&[Does::Answers(9_000)], MINUTE);
     assert!(came == Ok(0) && all.len() == 1 && all[0].1 > 59_000, "{all:?}");
-    let (came, all) = tried(&[None, Some(Some(9_000))], MINUTE);
+    let (came, all) = tried(&[Does::Refuses, Does::Answers(9_000)], MINUTE);
     assert!(came == Ok(1) && all[1..].iter().all(|(n, wait)| *n == 1 && *wait > 59_000), "{all:?}");
-    let (came, all) = tried(&[None, None], MINUTE);
+    let (came, all) = tried(&[Does::Refuses, Does::Refuses], MINUTE);
     assert!(came == Err(Some("no")) && all.len() == 2, "both said no, and that is the end: {all:?}");
     assert_eq!(tried(&[], MINUTE).0, Err(None));
     assert_eq!(tried(&[NEVER], Duration::ZERO), (Err(None), vec![]));

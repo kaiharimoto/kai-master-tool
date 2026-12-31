@@ -1,5 +1,7 @@
 //! Answers that come packed (B1595), from a server of this device's.
 
+#![allow(clippy::disallowed_types)] // Its own server's.
+
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Receiver, channel};
