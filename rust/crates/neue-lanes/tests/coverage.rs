@@ -1031,6 +1031,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/book/guide_review.rs", "guide_review"),
     ("ai/report/book/book_notes.rs", "book_notes"),
     ("ai/report/book/reader_guide_tool.rs", "reader_guide_tool"),
+    ("ai/report/book/book_writer.rs", "book_writer"),
     ("ai/report/book/write_brief.rs", "write_brief"),
     ("ai/report/book/book_upgrade.rs", "book_upgrade"),
     ("ai/report/book/book_freshness.rs", "book_freshness"),
@@ -1546,6 +1547,10 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "taking a lesson's change back asks it, by changes, which book-review asks",
     ),
     (
+        "ai/report/book/book_writer.rs",
+        "lost",
+        "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
+    ),
         "world/goals.rs",
         "listed",
         "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",
