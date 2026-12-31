@@ -231,6 +231,10 @@ pub struct Duels {
     pub drawer: Option<Drawer>,
     /// Where the log is a tab of the card's rail, whether it is the one shown.
     pub log_tab: bool,
+    /// The table was turned to the other person, who has not yet said that they are the one looking: nothing of it is shown.
+    pub covered: bool,
+    /// What the person said of the cover, where they did: that there is to be none.
+    pub(super) uncovered: Option<bool>,
     /// The verbs beside the card read are shown.
     verb_strip: bool,
     /// How many menus beside a card have been opened: each scrolls by itself.
@@ -332,6 +336,7 @@ impl Held for Duels {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
         duels.saves = Saves::new(app.builder.away.clone());
         duels.effects = Effects::new(app.folder.clone());
+        duels.read_cover();
         match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
@@ -482,6 +487,8 @@ impl Duels {
             chat: String::new(),
             drawer: None,
             log_tab: false,
+            covered: false,
+            uncovered: None,
             verb_strip: false,
             menus: 0,
             verb_cursor: None,
@@ -679,6 +686,7 @@ impl Duels {
     /// Nothing of the last table's in hand, chosen or laid open: another stands there.
     fn cleared(&mut self) {
         self.dealt();
+        self.covered = false;
         self.close_spotlight();
         self.close_choice();
         self.choice.resolve_strip = false;
@@ -1276,6 +1284,32 @@ impl Duels {
         self.close_spotlight();
         self.bottom = 1 - self.bottom;
         self.strip = None;
+        self.cover(app);
+    }
+
+    /// Whether one screen shows this table through one seat's eyes at a time, for two people who take turns at it.
+    pub fn takes_turns(&self, app: &App) -> bool {
+        let alone =
+            !self.between_two() && !self.spectating() && self.replay.is_none() && self.ai_engaged(app).is_none();
+        let duel = &app.settings().duel;
+        alone && duel.knowledge == KNOW_SEAT && self.game.as_ref().is_some_and(|g| !g.state.solo)
+    }
+
+    /// The table just turned covered until its next player takes the cover off, and what the last one had open put away.
+    fn cover(&mut self, app: &App) {
+        if !self.covers() || !self.takes_turns(app) {
+            return;
+        }
+        self.covered = true;
+        self.drawer = None;
+        self.hovered = None;
+        self.inspected = None;
+        self.picked = None;
+        self.lp_pad = None;
+        self.chain_menu = None;
+        self.log_pick = Vec::new();
+        self.clear_selection();
+        self.show_verbs(false);
     }
 
     /// `openPile(seat, kind)`: a pile laid open, or shut when it was.

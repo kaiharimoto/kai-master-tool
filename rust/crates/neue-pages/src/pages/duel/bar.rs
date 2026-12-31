@@ -402,6 +402,12 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         rows.push(set("eyes", label, |d| {
             d.knowledge = if d.knowledge == KNOW_ALL { KNOW_SEAT } else { KNOW_ALL }.to_string();
         }));
+        if !all {
+            let label = if duels.covers() { "Turn the table without a cover" } else { "Cover the table as it turns" };
+            rows.push(Row::new("cover", label, |app: &mut App| {
+                app.with(|duels: &mut Duels, app| duels.turn_cover(app));
+            }));
+        }
     }
     if !s.solo {
         let label = if prefs.facing { "Their cards face you" } else { "Their cards face them" };

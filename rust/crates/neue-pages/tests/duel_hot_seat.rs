@@ -336,6 +336,16 @@ fn played(seed: u64, screen: Screen, moves: usize, apart: bool) -> usize {
         done(&mut b, &does);
         assert_eq!(a.bottom(), b.bottom(), "after {does:?}");
         rests(&mut a, &so_far);
+        if a.duel().covered {
+            // Between the two nothing of either seat's shows, whichever of them is about to look.
+            assert!(b.duel().covered);
+            one(&a, &b, &so_far);
+            held += 1;
+            for t in [&mut a, &mut b] {
+                t.key("enter");
+                assert!(!t.duel().covered);
+            }
+        }
         if a.window.hands.shell.page() != neue_pages::shell::PageId::Duel || seen(&a) || seen(&b) {
             break;
         }
@@ -378,6 +388,72 @@ fn the_window_is_one_for_an_hour() {
             seed % 2 == 0,
         );
         seed += 1;
+    }
+}
+
+// ---- the cover between the two ----------------------------------------------------------------------------------------
+
+/// Neither hand, no Set card and no line of the log, whatever is pressed, until the next player says it is them.
+#[test]
+fn a_cover_lies_over_the_table_until_its_next_player_takes_it_off() {
+    for screen in SCREENS {
+        let mut t = dealt(screen, "Trap Card", 0);
+        let (ours, theirs) = (t.hand(0), t.hand(1));
+        t.window.point(t.card(ours[0]));
+        t.key("tab");
+        assert!(t.duel().covered && t.bottom() == 1);
+        assert!(t.window.says("Sam\u{2019}s turn to look."), "{:?}", t.window.said());
+        let bare = |t: &Table| {
+            let said = t.everything();
+            let named = |uid: &i32| said.iter().any(|words| words.contains(&t.name(*uid)));
+            !ours.iter().chain(&theirs).any(|uid| t.has_card(*uid) || named(uid))
+        };
+        assert!(bare(&t));
+        let before = t.entries();
+        for key in KEYS.iter().filter(|key| !["enter", "f1"].contains(key)) {
+            t.key(key);
+            assert!(
+                t.duel().covered && t.bottom() == 1 && bare(&t),
+                "{key} took the cover off, or told of what is under"
+            );
+        }
+        assert_eq!(t.entries(), before, "nothing was played under it");
+        if screen.0.touch() {
+            t.tap("duel:cover")
+        } else {
+            t.window.click("duel:cover")
+        }
+        t.still();
+        let seat = (t.duel().covered, t.bottom(), t.has_card(theirs[0]));
+        assert_eq!(seat, (false, 1, true), "{screen:?}: {:?}", t.window.said());
+        t.key("tab");
+        t.key("enter");
+        assert!(!t.duel().covered && t.bottom() == 0);
+    }
+}
+
+/// With both hands open, or one player's table, there is nobody to hide a card from; and the switch turns it off.
+#[test]
+fn no_cover_where_there_is_nothing_to_hide() {
+    let mut t = dealt(SCREENS[0], "Trap Card", 0);
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "all".into());
+    t.key("tab");
+    assert!(!t.duel().covered && t.bottom() == 1);
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.click("duel:bar:table");
+    t.click("menu:dueltable:cover");
+    t.key("tab");
+    assert!(!t.duel().covered && t.bottom() == 0);
+    // It is kept on this device, for the next time the app is opened; and a file that does not read is no word of the person's.
+    let file = t.window.dir.path().join("data").join("duel").join("cover.json");
+    for (holds, covered) in [(None, false), (Some("{\"cover\":true}"), true), (Some("[1"), true)] {
+        if let Some(holds) = holds {
+            std::fs::write(&file, holds).expect("written");
+        }
+        t.duels(|d, app| d.reload(app));
+        t.window.settled();
+        t.key("tab");
+        assert_eq!(t.duel().covered, covered, "{holds:?}");
     }
 }
 
@@ -629,11 +705,13 @@ fn ais_seat_and_the_persons_for_an_hour() {
 fn the_box_shuts_as_the_table_is_turned() {
     let mut t = dealt(SCREENS[0], "Effect Monster", 0);
     t.duels(|d: &mut Duels, app| d.swap(app));
+    t.key("enter");
     let name = t.name(t.hand(1)[0]);
     t.duels(|d, _| d.open_spotlight("my hand", Mode::Typing));
     t.key("enter");
     assert!(t.everything().iter().any(|w| w.contains("Your hand") && w.contains(&name)));
     t.duels(|d: &mut Duels, app| d.swap(app));
+    t.key("enter");
     assert!(!t.everything().iter().any(|w| w.contains(&name)));
 }
 
