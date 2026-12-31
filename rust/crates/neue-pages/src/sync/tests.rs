@@ -1578,6 +1578,7 @@ fn what_an_older_app_does_not_know_or_cannot_read_is_left_alone_and_never_delete
         ("decks/d.json", r#"{"name":["no","longer","a","word"]}"#),
         ("decks/e.json", "[]"),
         ("webs/w.json", r#"{"id":"w","entries":"another shape"}"#),
+        ("webs/v.json", r#"{"id":"another's","name":"A field"}"#),
         ("prefs/prep.json", "not a Prep"),
         ("prefs/neue.json", r#"{"theme":["no","longer","a","word"]}"#),
         ("prefs/format.json", "not a format"),
@@ -2106,6 +2107,21 @@ fn an_app_brought_up_to_date_reads_what_it_could_not() {
     assert!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string().contains("sync/shelf.json"));
 }
 
+/// One sync of `desk`: how many edits made on it were said to wait.
+fn waiting(desk: &Device, place: &dyn SyncStore) -> usize {
+    let who = Who {
+        switched: false,
+        name: desk.name,
+        root: &desk.root,
+        version: &desk.version,
+        clock: Rc::new(now),
+        books: &BookLock::default(),
+    };
+    let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
+    done.expect("synced");
+    waiting
+}
+
 /// What came from a newer app is put on the desk's shelf by a sync, `edit` is made here, and the desk is brought up to date to
 /// a version that reads it. How many edits were said to wait before that.
 fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Device)) -> usize {
@@ -2122,19 +2138,6 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     pair.desk.write(&format!("sync/shelf/{hash}"), theirs);
     let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
     pair.desk.write("sync/shelf.json", &item);
-    let waiting = |desk: &Device, place: &dyn SyncStore| {
-        let who = Who {
-            switched: false,
-            name: desk.name,
-            root: &desk.root,
-            version: &desk.version,
-            clock: Rc::new(now),
-            books: &BookLock::default(),
-        };
-        let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
-        done.expect("synced");
-        waiting
-    };
     assert_eq!(waiting(&pair.desk, &pair.place()), 0, "nothing was changed here yet");
     NOW.set(NOW.get() + 5_000);
     edit(&pair.desk);
@@ -2206,6 +2209,7 @@ fn what_is_no_deck_is_not_counted_as_come_nor_said_to_be_here() {
     for device in [&pair.desk, &pair.phone] {
         let report = pair.sync(device);
         assert_eq!((report.received, report.unread), (1, vec!["decks/a.json".to_string()]), "{}", device.name);
+        assert!(report.held.is_empty(), "nothing was changed here");
     }
     assert!(pair.desk.decks().is_empty() && pair.phone.decks() == ["Moss"]);
     // The phone was given a name for another edit, and says of the deck what it said.
@@ -2215,7 +2219,9 @@ fn what_is_no_deck_is_not_counted_as_come_nor_said_to_be_here() {
     // Changed here meanwhile it waits, and goes out once the other is right again.
     NOW.set(NOW.get() + 5_000);
     pair.phone.deck("a", "Moss, later", &[1, 2]);
-    assert_eq!(pair.sync(&pair.phone).unread, ["decks/a.json"]);
+    let report = pair.sync(&pair.phone);
+    assert_eq!((&report.unread[..], &report.held[..]), (&["decks/a.json".to_string()][..], &report.unread[..]));
+    assert_eq!((waiting(&pair.phone, &pair.place()), waiting(&pair.desk, &pair.place())), (1, 0), "and that is said");
     pair.place().delete("devices/rs-newer.json").expect("gone");
     pair.settle();
     assert_eq!(
