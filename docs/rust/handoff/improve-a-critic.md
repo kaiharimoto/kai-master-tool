@@ -819,4 +819,15 @@ stays, and says of what the person deletes later that Ai took it out. LATER 56 `
 **r710a-sync, 133 on the joined tree, read at f25aa1637c:** yes to `67a5fc8c32`, `f25aa1637c` and `f0055e5a1d`; the law of what lanes ask wants a
 row for `LONGEST` and `MOST` before it joins. r68a's `05225b46dd`: yes.
 
+**31 December, 04:15 UTC: read, yes, waiting** (this takes the place of the list of 02:40)
+
+- **Yes, whole:** 129 (r64b), 130 (r68a), 132 but for the line below (improve/a), 133 (r710a-sync; `coverage.rs` wants two rows), B1446, B1448,
+  LATER 36, 56 and 67, IMPROVEMENTS 4, 21 and 108 (`0ba24b1118` with `bb91e984c5`), IMPROVEMENTS 122 (up to `dbf2cb7c6d`).
+- **Yes as built, and joins on kai's own yes alone:** B477 (`7b42804d28`, `f02eaf5d8b`, `bb91e984c5`). The one question for kai from me.
+- **One must each, at their builders:** improve/a `1c6f764b01` (names told as stored in five more places) and `9748402719` (a mark put back is
+  not over); hunt/ai `aff51d213e` (a copy with seven words changed counts) and `b4e6511710` (the first night is not whole in order 11).
+- **To come:** r68a's mends of IMPROVEMENTS 89 to 92 and 94; improve/a's kept answers.
+- **For whoever goes on after me:** read each mend alone, by its hash, and run the case in the message that asked for it; nothing here is on the
+  lead's line, `main` or in a release.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
