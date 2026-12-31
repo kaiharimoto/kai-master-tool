@@ -562,7 +562,30 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
   (5ded06744b); one that does not say how long it is (090de14172); what was not heard told on the course's page (0a8bb8a4d8). Reviewer B has them.
 - **Looked at and right as they were**: a page that drips, one that grows by itself, one that loads itself again, one that puts up an alert, redirects in a circle. A page that hangs
   or never stops working is given up after its tries and passed over.
-- **What to know**: the scripts in `neue-net/src/browser/scripts/` were Kotlin's to the letter and are not any more: the login, the links, the pictures and the listening. `whole.js` goes
-  before the links and the pictures and scrolls once a page, as long as it grows, 20 seconds and 60,000 pixels at most: an answer is waited for 30.
+- **What to know**: the scripts in `neue-net/src/browser/scripts/` were Kotlin's to the letter and are not any more: the login, the links, the pictures and the listening. A page is scrolled by the app's clock
+  (`Browser::whole`), 20 seconds and 60,000 pixels at most: a page's own timers are slowed as its window is covered (reviewer B measured 57 seconds for 3), so no
+  script that reads a page waits by them. The browser is told not to slow, and the page is in view to itself behind another tab (3011bc4a74, b589b29bec). The
+  three arguments alone are on the week's line (B1583, 643a9fcb7f).
 - **Not looked at**: a login that opens in a window of its own, a video inside another site's frame that has no sound, Windows, a Mac, any real course.
 - A seminar that hears nothing (kai's yes, 15) and a match of Ai against Ai kept as it goes (LATER 51) were in the joined tree already.
+
+# Every small mistake in `ai/course`, `ai/exam` and `study`, 31 December
+
+- **neue-core**: 4,103 planted; 3,536 noticed by the lanes, 471 not, 24 never reached. `tests/course_small.rs` (034beeab8b) holds 104 more. What is left and was read is nearly all the
+  same answer another way: a check made twice, a word of the log, a bound that no text comes to. It was read by eye and not proved.
+- **neue-pages' study**: 1,000 of 3,850, chosen by seed 64, each asked of six tests at most; about half got through. The 58 that would do harm were asked of every test: 18 were
+  noticed, 40 not, and eleven of those are held now (an exam that outlives its deck or Ai, a chapter on another site or that is a replay, a study that goes on without Ai, a replay
+  from another page). **Not done**: the other 2,850, and the rest of what got through, which was looked over by its line alone.
+- **One fault found by it** (b4b3dc998b): captions that roll were cut by letters, so "So" and then "Some lamps" was kept as "me lamps". In Kotlin too.
+- `MISTAKES_TESTS=study,ai_course` before `pages.py build` builds those tests alone: all of them together do not fit this machine's disk.
+- Known and left: an address like `/add2cart` (a digit between small letters) is not known as one that buys. The study opens only links of the course's own site.
+
+# Where this stands, 31 December, evening
+
+1. B1518 is on the line to d3761c2b24, B1583 at 643a9fcb7f; both read.
+2. On this branch, laid on the joined tree at 7a9864973a: B1518 again, the badly behaved courses (reviewer B: yes to 3011bc4a74), and after that b589b29bec, b4b3dc998b, 034beeab8b,
+   279946781d and the study's tests, which wait for a reading.
+3. Before the join, kai sees the sentences on a video that was not heard (0a8bb8a4d8).
+4. LATER 51 and the seminar that hears nothing were in the joined tree already.
+5. Not run here: the whole of parity, the whole suite on this tree, Windows, a Mac, a real course.
+
