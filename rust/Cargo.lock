@@ -1952,6 +1952,7 @@ dependencies = [
  "chrono",
  "gethostname",
  "log",
+ "memmap2",
  "muda",
  "neue-ai",
  "neue-core",
