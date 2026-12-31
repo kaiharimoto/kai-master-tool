@@ -615,9 +615,9 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "goal-count",
-        file: COUNT,
-        from: ".trim_matches('\"')).filter(|w| !w.is_empty())",
-        to: ").filter(|w| !w.is_empty())",
+        file: "crates/neue-core/src/world/goals.rs",
+        from: "parts.last_mut().expect(\"a part\").1 = true;\n                continue;",
+        to: "parts.last_mut().expect(\"a part\").1 = true;",
         what: "quotes inside any() kept",
     },
     Mutant {

@@ -4,6 +4,7 @@
 //! Parity lane: `seminars`.
 
 use super::seminar::SpeechSegment;
+use crate::ai::voice::command_clip;
 use crate::kotlin;
 
 /// `SeminarListening.RATE`.
@@ -66,6 +67,22 @@ pub fn cut(levels: &[f64], ended: bool) -> usize {
 #[must_use]
 pub fn heard(levels: &[f64]) -> bool {
     levels.iter().any(|l| *l > SILENT)
+}
+
+/// Whether `text` is what the speech model writes over quiet, and no words of the person's: *Thanks for watching!*, once or
+/// over and over, or one letter again and again. Kotlin reads them all.
+#[must_use]
+pub fn invented(text: &str) -> bool {
+    // The list is of English words, and what holds other letters would be read as holding none.
+    if text.chars().any(|c| !c.is_ascii() && c.is_alphabetic()) {
+        return false;
+    }
+    let mut letters = text.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase());
+    let one = letters.next().is_some_and(|first| {
+        let more = letters.try_fold(1_usize, |n, c| (c == first).then_some(n + 1));
+        first.is_ascii_alphabetic() && more.is_some_and(|n| n >= 3)
+    });
+    one || command_clip::is_nothing(&command_clip::unrepeat(text))
 }
 
 /// `SeminarListening.place(start, end, raw)`: a window's segments put on the seminar's clock, never past its end, never

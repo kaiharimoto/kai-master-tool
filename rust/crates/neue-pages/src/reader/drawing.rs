@@ -15,6 +15,7 @@ use neue_kit::fonts::{Fonts, MEDIUM, REGULAR};
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::text::{Raster, in_a_picture};
 use skia_safe::textlayout::{Paragraph, RectHeightStyle, RectWidthStyle, TextAlign};
 use skia_safe::{
@@ -212,6 +213,10 @@ fn word_targets(
     out
 }
 
+/// A place to touch by its row and its tag: its name to a listener, and whether it is ticked where it can be; none for one that
+/// does nothing, of which a listener is not told.
+pub type Called<'a> = dyn Fn(&str, &str) -> Option<(String, Option<bool>)> + 'a;
+
 /// What a picture is drawn with that is the same for every picture of a guide.
 #[derive(Clone, Copy)]
 pub struct Look<'a> {
@@ -227,6 +232,9 @@ pub struct Look<'a> {
     pub names: Option<&'a GuideNames>,
     /// The name of the card or archetype a tag opens, where it opens one.
     pub opens: &'a dyn Fn(&str) -> Option<String>,
+    /// While a screen reader listens, what a place to touch in a row is called and whether it is ticked: the words round it are then
+    /// told apart from the picture ([`super::aloud`]), and the picture says nothing more.
+    pub heard: Option<&'a Called<'a>>,
 }
 
 /// A play's cards on their way: where each was, and how far they have come.
@@ -333,12 +341,15 @@ impl Pictures {
                         let slot = Slot::Guide(ready.key, k * 1_000 + n);
                         let (place, node) = tile(look, mark, id, slot, zoom, moving);
                         at.push(place);
-                        children.push(node);
+                        children.push(if look.heard.is_some() { hushed(node) } else { node });
                     }
                 }
                 (Layer::Marks(_), None) => {}
             }
         }
+        let mut told: Vec<String> = Vec::new();
+        // The smaller lie over the larger; they are heard as they are read, from the top.
+        let order = |tag: &Tag| ready.tags.iter().filter(|t| (t.at[1], t.at[0]) < (tag.at[1], tag.at[0])).count();
         for tag in row.iter().flat_map(|row| ready.tags.iter().map(move |tag| (row, tag))) {
             let (row, tag) = tag;
             let (at_tag, (w, h)) = tile_bounds(kit, tag.at, zoom);
@@ -354,13 +365,38 @@ impl Pictures {
             // What opens says its name to a screen reader; a step or a tick is told by what is drawn.
             let press = topic.map_or_else(|| Press::new(&name), |topic| Press::labelled(&name, topic)).caption(caption);
             at.push(at_tag);
-            children.push(Node::space().outside(vec![Modifier::Press(press), Modifier::Width(w), Modifier::Height(h)]));
+            let mut chain = Vec::new();
+            let (mut press, mut again) = (press, false);
+            if let Some(heard) = look.heard {
+                chain.push(Modifier::Read(i32::try_from(order(tag)).unwrap_or(i32::MAX)));
+                if let Some((called, ticked)) = heard(row, &tag.tag) {
+                    if let Some(on) = ticked {
+                        chain.push(Modifier::Is(Box::new(Is::a(What::Switch).on(on))));
+                    }
+                    // A name on two lines is one thing to hear.
+                    again = ticked.is_none() && told.contains(&called);
+                    told.push(called.clone());
+                    press.called = Some(called);
+                } else {
+                    again = true;
+                }
+            }
+            let read = usize::from(chain.first().is_some_and(|first| matches!(first, Modifier::Read(_))));
+            chain.insert(read, Modifier::Press(press));
+            chain.extend([Modifier::Width(w), Modifier::Height(h)]);
+            let place = Node::space().outside(chain);
+            children.push(if again { hushed(place) } else { place });
         }
         Node::place(at, children).outside(vec![
             Modifier::Width(kit.px(drawing.width * zoom)),
             Modifier::Height(kit.px(drawing.height * zoom)),
         ])
     }
+}
+
+/// `node`, of which a listener is told nothing.
+fn hushed(node: Node) -> Node {
+    Node::stack((Bias::START, Bias::START), vec![node]).with(Modifier::Silent)
 }
 
 /// Neighbouring cards share a rounded edge: rounding their sizes apart leaves a seam between them (`tileBounds`).
@@ -707,7 +743,8 @@ mod tests {
         let kit = Kit::new(Fonts::new().expect("the fonts"), colors, 1.0);
         let faces = Faces::new();
         let (cards, corner, opens) = (|_: &str| None, |_: &Card| None, |_: &str| None);
-        let look = Look { kit: &kit, faces: &faces, cards: &cards, corner: &corner, names: None, opens: &opens };
+        let look =
+            Look { kit: &kit, faces: &faces, cards: &cards, corner: &corner, names: None, opens: &opens, heard: None };
         // At zooms whose points are no whole pixels, too: neighbouring cuts share an edge.
         for zoom in [1.0, 1.3, 2.625] {
             let pixels = |ops: Vec<Op>| {

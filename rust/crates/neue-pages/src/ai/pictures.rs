@@ -248,7 +248,7 @@ fn length(root: &DataRoot, file: &str) -> Option<u64> {
 /// A conversation's picture by its name in a message: a file inside the pictures' own folder, wherever a link leads.
 fn read(root: &DataRoot, file: &str) -> Option<Image> {
     let relative = format!("ai/images/{}", file.strip_prefix("images/")?);
-    let real = |of: &str| root.file_path(of).ok()?.canonicalize().ok();
+    let real = |of: &str| neue_profile::standing(&root.file_path(of).ok()?).ok();
     let inside = real(&relative)?.starts_with(real("ai/images")?);
     inside.then(|| root.read(&relative).ok()).flatten().and_then(|bytes| faces::decode(0, &bytes).ok())
 }

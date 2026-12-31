@@ -18,6 +18,7 @@ use super::holder::Presentations;
 use super::paint::{self, Moment, Shows, View};
 use super::show::Playing;
 use crate::faces::{self, Corner, Shown, Slot};
+use crate::rules::ListWorn;
 use crate::shell::App;
 
 /// How many pictures and compiled shows are kept, the latest asked for.
@@ -61,15 +62,60 @@ pub struct Cards<'a> {
     pub arts: &'a [(i32, i32)],
     /// Whether anything it asked for is still on its way.
     pub waiting: Cell<bool>,
+    /// Whether a card was drawn from less than it will be: a wider decode of its original is on its way.
+    pub sharpens: Cell<bool>,
+    /// The cards drawn since a picture was begun, each with what it was drawn with.
+    drew: RefCell<Vec<Drew>>,
     /// The camera's newest picture, and whether it is mirrored, where it stands live in its zone.
     pub live: Option<(Image, bool)>,
+}
+
+/// A card's print, and what [`faces::Faces::print`] said of it.
+type Drew = (i32, (i32, u64));
+
+/// What the faces in something painted were drawn by: while it is so, they would be drawn alike.
+struct Worn {
+    drew: Vec<Drew>,
+    /// What is in their corners, and the pool their words are read from.
+    list: ListWorn,
+    pool: (usize, usize),
+}
+
+impl Worn {
+    /// Of the picture just painted.
+    fn of(cards: &Cards<'_>) -> Self {
+        let mut drew = cards.drew.take();
+        drew.sort_unstable();
+        drew.dedup();
+        Worn { drew, list: cards.app.builder.list_worn(), pool: pool(cards) }
+    }
+
+    /// Whether every face in it is still what it was, and so on screen again. One whose picture had failed is, for as long
+    /// as the failure is known; forgotten, as it is once the card is off the screen, its picture is asked for again.
+    fn still(&self, cards: &Cards<'_>) -> bool {
+        let faces = &cards.app.faces;
+        let alike = |(print, was): &Drew| faces.print(*print) == *was && (was.1 != 0 || faces.failed(was.0));
+        let same = self.drew.iter().all(alike)
+            && (self.drew.is_empty() || (self.list, self.pool) == (cards.app.builder.list_worn(), pool(cards)));
+        if same {
+            self.drew.iter().for_each(|(_, (worn, _))| faces.stands(*worn));
+        }
+        same
+    }
+}
+
+/// Which pool the cards are of.
+fn pool(cards: &Cards<'_>) -> (usize, usize) {
+    let all = cards.app.builder.cards.cards();
+    (all.as_ptr().addr(), all.len())
 }
 
 impl<'a> Cards<'a> {
     /// For the slides of `p`, nothing asked for yet.
     pub fn new(kit: &'a Kit, app: &'a App, present: &'a Presentations, place: Place, p: &'a Presentation) -> Self {
         let arts = p.deck.as_ref().map_or(&[][..], |deck| &deck.arts.0);
-        Cards { kit, app, present, place, arts, waiting: Cell::new(false), live: None }
+        let (waiting, sharpens) = (Cell::new(false), Cell::new(false));
+        Cards { kit, app, present, place, arts, waiting, sharpens, drew: RefCell::default(), live: None }
     }
 }
 
@@ -110,12 +156,19 @@ impl Shows for Cards<'_> {
 
     fn card(&self, canvas: &Canvas, id: i32, (width, height): (i32, i32)) {
         let Some(card) = self.app.builder.cards.by_id(CardId(id)) else { return };
-        let worn = self.app.faces.worn(printed(self.arts, id));
-        if !self.app.faces.has(worn) && !self.app.faces.failed(worn) {
+        let print = printed(self.arts, id);
+        let worn = self.app.faces.worn(print);
+        self.drew.borrow_mut().push((print, self.app.faces.print(print)));
+        let faces = &self.app.faces;
+        // Its original, or its small picture: with the one here nobody asks for the other (`ArtWaits.kt`).
+        if !faces.has(worn) && !faces.has_sharp(worn) && !faces.failed(worn) {
             self.waiting.set(true);
         }
         let corner = self.app.builder.listed(card);
-        face(canvas, (self.kit, &self.app.faces), (card, corner), (self.arts, self.place), (width, height));
+        face(canvas, (self.kit, faces), (card, corner), (self.arts, self.place), (width, height));
+        if faces.sharpens(worn) {
+            self.sharpens.set(true);
+        }
     }
 }
 
@@ -139,17 +192,19 @@ struct Kept {
     size: (i32, i32),
     place: Place,
     look: Look,
+    worn: Worn,
     picture: Picture,
 }
 
 impl Kept {
     /// Whether it is still what slide `index` of `p` looks like.
-    fn is(&self, p: &Arc<Presentation>, index: usize, size: (i32, i32), place: Place, look: &Look) -> bool {
+    fn is(&self, cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i32), look: &Look) -> bool {
         self.index == index
             && self.size == size
-            && self.place == place
+            && self.place == cards.place
             && self.look == *look
             && (Arc::ptr_eq(&self.of, p) || alike(&self.of, p, index))
+            && self.worn.still(cards)
     }
 }
 
@@ -173,7 +228,9 @@ pub struct Stands {
     kept: RefCell<Vec<Rc<Kept>>>,
     shows: RefCell<Vec<(Arc<Presentation>, Rc<CompiledShow>)>>,
     /// The presenter's own pictures, each by what it is of.
-    held: RefCell<Vec<(Still, Picture)>>,
+    held: RefCell<Vec<(Still, Worn, Picture)>>,
+    /// How many pictures were painted, all told.
+    paints: Cell<u64>,
 }
 
 /// A moment of a show with every build done, by what tells it from another.
@@ -203,14 +260,13 @@ impl Stands {
         show
     }
 
-    /// A show begins: the presenter's pictures are of another.
-    pub fn begin(&self) {
-        self.held.borrow_mut().clear();
+    /// How many pictures were painted so far: a page at rest paints none, however often it is laid out.
+    pub fn paints(&self) -> u64 {
+        self.paints.get()
     }
 
-    /// The faces changed for every card: nothing painted is right any more.
-    pub fn forget(&self) {
-        self.kept.borrow_mut().clear();
+    /// A show begins: the presenter's pictures are of another.
+    pub fn begin(&self) {
         self.held.borrow_mut().clear();
     }
 }
@@ -219,7 +275,7 @@ impl Stands {
 fn painted(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i32), look: &Look) -> Option<Picture> {
     let stands = &cards.present.stands;
     let mut kept = stands.kept.borrow_mut();
-    if let Some(at) = kept.iter().position(|one| one.is(p, index, size, cards.place, look)) {
+    if let Some(at) = kept.iter().position(|one| one.is(cards, p, index, size, look)) {
         let one = kept.remove(at);
         let picture = one.picture.clone();
         kept.push(one);
@@ -247,8 +303,15 @@ fn painted(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, i
         paint::slide(canvas, &view, &moment, (size.0 as f32, size.1 as f32));
     })?;
     if !cards.waiting.get() {
-        let one =
-            Kept { of: Arc::clone(p), index, size, place: cards.place, look: look.clone(), picture: picture.clone() };
+        let one = Kept {
+            of: Arc::clone(p),
+            index,
+            size,
+            place: cards.place,
+            look: look.clone(),
+            worn: Worn::of(cards),
+            picture: picture.clone(),
+        };
         let mut kept = stands.kept.borrow_mut();
         // The one it takes the place of is not asked for again.
         kept.retain(|other| {
@@ -286,6 +349,9 @@ fn recorded(
     };
     let mut recorder = PictureRecorder::new();
     cards.waiting.set(false);
+    cards.sharpens.set(false);
+    cards.drew.borrow_mut().clear();
+    cards.present.stands.paints.set(cards.present.stands.paints.get() + 1);
     paint(recorder.begin_recording(skia_safe::Rect::from_wh(size.0 as f32, size.1 as f32), false), &view);
     recorder.finish_recording_as_picture(None)
 }
@@ -369,7 +435,7 @@ pub fn strokes(playing: &Playing, size: (i32, i32)) -> Node {
 /// A moment of `playing` with its builds done, for the presenter: a slide at a step, or the whole deck.
 pub fn still(cards: &Cards<'_>, playing: &Playing, still: Still) -> Node {
     let held = &cards.present.stands.held;
-    if let Some((_, picture)) = held.borrow().iter().find(|(of, _)| *of == still) {
+    if let Some((.., picture)) = held.borrow().iter().find(|(of, worn, _)| *of == still && worn.still(cards)) {
         return framed(Some(picture.clone()), still.size);
     }
     let (at, show) = (Cursor::new(still.at.0, still.at.1), &playing.show);
@@ -395,10 +461,11 @@ pub fn still(cards: &Cards<'_>, playing: &Playing, still: Still) -> Node {
     });
     if let Some(picture) = picture.as_ref().filter(|_| !cards.waiting.get()) {
         let mut held = held.borrow_mut();
+        held.retain(|(of, ..)| *of != still);
         if held.len() >= STILLS {
             held.remove(0);
         }
-        held.push((still, picture.clone()));
+        held.push((still, Worn::of(cards), picture.clone()));
     }
     framed(picture, still.size)
 }
@@ -411,4 +478,46 @@ pub fn node(cards: &Cards<'_>, p: &Arc<Presentation>, index: usize, size: (i32, 
 /// How high a slide `width` pixels wide is.
 pub fn high(width: i32) -> i32 {
     neue_kit::layout::kotlin_round(width as f32 * 9.0 / 16.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::model::deck::Deck;
+    use neue_core::present::present_model::Element;
+    use neue_kit::fonts::Fonts;
+    use neue_kit::tokens::{Look as Colours, tokens};
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+
+    /// Without a small picture its original stands on a slide as well: the slide is kept once one is here, and painted again
+    /// as a wider one comes.
+    #[test]
+    fn a_slide_sharpens_as_a_cards_original_is_decoded_wider() {
+        let pool = fx_ref::cards();
+        let id = pool[0].id.0;
+        let builder = BuilderState::new(pool, Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let present = <Presentations as crate::shell::Held>::make(&app);
+        let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Colours::Light, false), 1.0);
+        let card = Element { cards: vec![id], w: 300.0, h: 438.0, ..Element::new("e", Element::CARD) };
+        let slide = Slide { elements: vec![card], ..Slide::new("s") };
+        let p = Arc::new(Presentation { slides: vec![slide], ..Presentation::new("p", "") });
+        let sees = |app: &App| {
+            let cards = Cards::new(&kit, app, &present, Place::Canvas, &p);
+            painted(&cards, &p, 0, (640, 360), &Look::default()).expect("a picture");
+            (present.stands.paints(), cards.waiting.get())
+        };
+        assert_eq!((sees(&app), sees(&app)), ((1, true), (2, true)), "nothing of it is here");
+        let decode = |width: i32| {
+            skia_safe::surfaces::raster_n32_premul((width, width * 3 / 2)).map(|mut made| made.image_snapshot())
+        };
+        app.faces.put_sharp(id, 100, decode(100));
+        assert_eq!((sees(&app), sees(&app).0), ((3, false), 3), "kept, though its small picture is not here");
+        app.faces.put_sharp(id, 300, decode(300));
+        assert_eq!((sees(&app).0, sees(&app).0), (4, 4));
+    }
 }

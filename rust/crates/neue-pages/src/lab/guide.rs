@@ -9,8 +9,8 @@ use neue_core::ai::lab::lab_start;
 use neue_core::ai::lab::lab_trial::LabPaths;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
-use neue_core::ai::report::book::guide_pages;
 use neue_core::ai::report::book::reader_guide_tool::{self, Proofs};
+use neue_core::ai::report::book::{book_writer, guide_pages};
 use neue_core::ai::report::reader_guide;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
@@ -49,6 +49,9 @@ fn asked(chapter: &Chapter, had: Option<&Chapter>) -> Result<Object, String> {
     if let Some(had) = had {
         body.put("id", Element::string(had.id.clone()));
         input.put("base", Element::string(guide_pages::stamp(had).map_err(|why| why.what)?));
+        // The person's Keep is of the chapter as they read it: what it has no more is meant to go.
+        let drops = book_writer::lost(had, chapter).into_iter().map(|b| Element::string(b.id())).collect();
+        input.put("drops", Element::Array(drops));
     }
     input.put("chapter", Element::Object(body));
     Ok(input)
@@ -158,7 +161,8 @@ impl Labs {
         let result = bench.context((&lists.0, &lists.1), &plan.deck_print, &hash, now, |ctx| {
             let beside = Beside { transcript: &turns, notes: &entries, app_facts: &[] };
             let p = lab_book::proofs(&written, ctx, beside);
-            let proofs = Proofs { sources: &p.sources, calculated: &p.calculated, heard: &p.heard, review_notes: None };
+            let proofs =
+                Proofs { sources: &p.sources, calculated: &p.calculated, heard: &p.heard, ..Proofs::default() };
             reader_guide_tool::run(&real, &input, ctx, &proofs)
         });
         let result = result.map_err(|why| why.what)?;

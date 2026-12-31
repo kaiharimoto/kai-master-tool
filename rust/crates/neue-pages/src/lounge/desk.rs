@@ -20,6 +20,7 @@ use super::lobby::{Lobby, Went};
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::pages::duel::duels::Duels;
+use crate::pages::duel::online::waits_for;
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, PageId, Row};
 
 const TITLE: &str = "The Lounge";
@@ -252,8 +253,10 @@ impl Dialog for Desk {
             BRING => self.brings(app),
             _ => {
                 let went = app.with(|client: &mut Client, app| self.lobby.chose(app, client, name));
-                if went == Went::Table {
-                    return After::Closes;
+                match went {
+                    Went::Table => return After::Closes,
+                    Went::Waits(at) => drop(waits_for(app, at)),
+                    Went::Done | Went::Decks | Went::Elsewhere => {}
                 }
             }
         }

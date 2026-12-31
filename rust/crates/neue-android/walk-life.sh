@@ -16,6 +16,7 @@ killed_and_back() {
   fresh "before-$1"
   adb shell am start -W -n "$activity" > /dev/null 2>&1
   cexpect 0 NeueFrame 'frame 1 drawn: ' 30 "$1: opened again in a new process"
+  takes_presses
   sleep 3
 }
 
@@ -163,12 +164,14 @@ for one in CAMERA RECORD_AUDIO; do
   adb shell pm revoke "$pkg" "android.permission.$one" > /dev/null 2>&1
   adb shell pm set-permission-flags "$pkg" "android.permission.$one" user-set user-fixed > "$out/fixed.txt" 2>&1
 done
+asks_afresh
 if grep -q -i 'exception\|error' "$out/fixed.txt"; then note "- this Android refuses no permission for good by a command ($(head -1 "$out/fixed.txt" | cut -c1-160))"; fi
 sleep 2
 if alive; then note "- taking the permissions away left the process"; adb shell am force-stop "$pkg"; sleep 1; else pass "taking a permission away ended the process, as Android does"; fi
 fresh before-refused
 adb shell am start -W -n "$activity" > /dev/null 2>&1
 cexpect 0 NeueFrame 'frame 1 drawn: ' 30 "opened again with nothing allowed"
+takes_presses
 sleep 2
 if [ "$(total)" = "$cards" ]; then pass "the deck is as it was: $cards cards"; else fail "the deck holds $(total) cards, $cards before the permissions were taken away"; fi
 open_import
@@ -357,6 +360,7 @@ question() {
   fresh before-question
   adb shell am start -W -n "$activity" > /dev/null 2>&1
   cexpect 0 NeueFrame 'frame 1 drawn: ' 30 "opened with a made-up duel in its folder, and larger letters"
+  takes_presses
   sleep 3
   rotate landscape
   turned "phone lying down" "Landscape lays it down for the question"

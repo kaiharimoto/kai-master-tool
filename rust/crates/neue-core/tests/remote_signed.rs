@@ -29,6 +29,10 @@ const ALL: &[(&str, &[&str])] = &[
     (r#"{"type":"swarm-route","campaign":"c","order":"o","print":"p"}"#, &["order"]),
     (r#"{"type":"swarm-class","campaign":"c","cls":"k","op":"pause","print":"p"}"#, &["cls", "op"]),
     (r#"{"type":"swarm-start","campaign":"c","op":"pause","print":"p"}"#, &["op"]),
+    (
+        r#"{"type":"decide","deck":"d","id":"q1","yes":true,"why":"because","print":"p","parts":["q1/a","q2/b"]}"#,
+        &["yes"],
+    ),
 ];
 
 /// `value`, and something else in its place that its field may hold.
@@ -38,6 +42,7 @@ fn other(key: &str, value: &Element) -> Element {
         ("to", _) => Element::string("undo".to_string()),
         ("kind", _) => Element::string("not_good".to_string()),
         ("mark", _) => Element::string("WRONG".to_string()),
+        ("parts", _) => json::parse_strict(r#"["q1/a","q2/c"]"#).expect("a list"),
         (_, None) => json::parse_strict("[1,2,3]").expect("a list"),
         (_, Some("true")) => Element::literal("false".to_string()),
         (_, Some(was)) if matches!(value, Element::Primitive { is_string: false, .. }) => {

@@ -4,6 +4,7 @@
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 
 use crate::builder::BuilderState;
 use crate::desk::Input;
@@ -27,7 +28,8 @@ pub(crate) fn button(kit: &Kit, state: &BuilderState, width: f32) -> Node {
     let press = Press::new(SETS)
         .caption("Sets")
         .tip("Sets of groups: other ways of grouping this deck, one in use at a time", None);
-    let name = kit.action(&state.groups.sets.current().name, style).pressing(press);
+    // Its words are quiet while the groups are off, and it is no switch for that.
+    let name = kit.action(&state.groups.sets.current().name, style).is(Is::a(What::Opens)).pressing(press);
     Node::stack((Bias::START, Bias::START), vec![name]).with(Modifier::WidthIn(0, kit.px(width + 16.0)))
 }
 

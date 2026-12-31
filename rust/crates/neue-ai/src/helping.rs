@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, StopReason, ToolResult, ToolUse};
+use neue_core::ai::chat::{ChatTurn, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::CodePackage;
@@ -385,8 +385,14 @@ impl Models for Reaching {
         asks: (&str, &str),
         runner: &mut dyn ToolRunner,
         ending: &Ending,
-    ) -> Option<Result<(), String>> {
-        self.helped(by, runner, ending, |helper| helper.reflect(asks))
+    ) -> Option<(Usage, Result<(), String>)> {
+        let mut spent = Usage::default();
+        let came = self.helped(by, runner, ending, |helper| {
+            let (used, came) = helper.reflect(asks)?;
+            spent = used;
+            Some(came)
+        })?;
+        Some((spent, came))
     }
 
     fn writes(&self, by: &Asker, asks: &Plain, ending: &Ending) -> Option<Result<String, String>> {
@@ -411,7 +417,7 @@ impl Models for Reaching {
         (request.effort, request.max_turns) = ("low".to_string(), Some(1));
         let trace = self.traces.begin(asks.traced.0, asks.traced.1, connection);
         let mut came = Err("No draft was returned. Try again.".to_string());
-        let end = model.turn(&request, None, &mut |event| {
+        let end = trace.counted(&mut *model, connection).turn(&request, None, &mut |event| {
             trace.turn_event(&event);
             match event {
                 BackendEvent::Failed { message, .. } => came = Err(message),

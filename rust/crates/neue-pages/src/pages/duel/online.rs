@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use neue_core::duel::net::asked::ON_ITS_WAY;
 use neue_core::duel::net::{duel_wire, pair_code};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Painter, measure};
@@ -24,6 +25,7 @@ const ANYWAY: &str = "duel:net:anyway";
 const ALLOW: &str = "duel:net:allow";
 const REFUSE: &str = "duel:net:refuse";
 const LEAVE: &str = "duel:net:leave";
+const AGAIN: &str = "duel:net:again";
 const GO: &str = "duel:net:go";
 const STAY: &str = "duel:net:stay";
 
@@ -55,8 +57,9 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     if let Some(words) = duels.leaving() {
         return Some(leaving(kit, words, across, over_table));
     }
-    let absent = duels.absent();
-    if over_table && !asked && waiting.is_none() && absent.is_none() {
+    let absent = duels.absent().or_else(|| duels.said_of_again());
+    let slow = duels.on_its_way();
+    if over_table && !asked && waiting.is_none() && absent.is_none() && !slow {
         return None;
     }
     // In a Lounge room the table is named for the room, and whoever asks is the other seat's player.
@@ -64,7 +67,8 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     let them = other.map_or_else(|| duels.net.them(), |seat| seat.name.as_str());
     let plain = ActionStyle::default;
     let primary = || ActionStyle { primary: true, ..ActionStyle::default() };
-    let code = duels.net.code.as_deref().filter(|_| role == Role::Host && duels.net.peer.is_none());
+    let code =
+        duels.net.code.as_deref().filter(|_| role == Role::Host && (duels.net.peer.is_none() || duels.waits_again()));
     let mut said: Vec<Node> =
         code.map(|code| kit.words(code, true, false).outside(vec![key(code)])).into_iter().collect();
     let mut answers = Vec::new();
@@ -76,11 +80,16 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
         said.push(kit.words(&format!("{them} waits: respond, or pass"), true, false));
         answers.push(action(kit, RESPOND, "Respond", plain(), None));
         answers.push(action(kit, PASS, "Pass", plain(), None));
+    } else if slow {
+        said.push(kit.words(ON_ITS_WAY, true, false));
     } else if waiting.is_some() || absent.is_some() {
         // Nobody responds who is not there.
         let words = absent.unwrap_or_else(|| format!("Waiting for {them} to respond"));
         said.push(kit.words(&words, false, false));
         answers.extend(waiting.map(|_| action(kit, ANYWAY, "Go on anyway", plain(), None)));
+        if duels.may_open_again() {
+            answers.push(action(kit, AGAIN, "Open the table again", primary(), None));
+        }
     }
     let mut room = vec![Modifier::Width(across), Modifier::HeightIn(kit.px(ROW), INFINITY)];
     if over_table {
@@ -92,7 +101,10 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     room.push(Modifier::Padding(before, 0, after, 0));
     let label = (!duels.net.gone).then(|| kit.label("Online", waiting != Some(me)));
     let status = duels.net.status.as_deref().unwrap_or_default();
-    let status = line_of(kit, status, false, false, 1);
+    // Of a match under way, how it stands says more than that it is played.
+    let stands = duels.match_words().filter(|_| !duels.net.gone && status.starts_with("Playing "));
+    let stands = stands.map(|words| format!("{them} \u{b7} {words}"));
+    let status = line_of(kit, stands.as_deref().unwrap_or(status), false, false, 1);
     Some(line_or_two(kit, across - before - after, label, status, said, answers).outside(room))
 }
 
@@ -136,6 +148,7 @@ pub(super) fn chose(app: &App, duels: &mut Duels, name: &str) -> bool {
         ALLOW => duels.answer_take_back(app, true),
         REFUSE => duels.answer_take_back(app, false),
         LEAVE => duels.leave_table(),
+        AGAIN => duels.opens_again(app),
         GO => duels.answers_leaving(true),
         STAY => duels.answers_leaving(false),
         _ => return false,
@@ -157,19 +170,39 @@ fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
     Node::column(0, Bias::START, said)
 }
 
+/// Words to choose from; what does not fit a phone's width goes on to another line (B1470).
 fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
-    let words = options
-        .iter()
-        .enumerate()
-        .map(|(i, words)| kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}"))));
-    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
+    let word = |(i, words): (usize, &String)| {
+        kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}")))
+    };
+    let words = options.iter().enumerate().map(word).collect();
+    Node::flow_across(0, Bias::CENTER, 0, words).outside(vec![kit.flush_start()])
+}
+
+/// How much of the other player's moves waits for this one, and the choices there are.
+fn waits(app: &App) -> (usize, [String; 4]) {
+    let now = WAITS.iter().position(|(key, _)| *key == app.settings().duel.windows).unwrap_or(WAITS.len());
+    (now, WAITS.map(|(_, words)| words.to_string()))
+}
+
+/// The same to choose from in a room's page, each called `name` and its place.
+pub(crate) fn waits_in_a_room(kit: &Kit, app: &App, name: &str) -> Node {
+    let (now, options) = waits(app);
+    choices(kit, name, now, &options)
+}
+
+/// The one at a place chosen. Whether there is one there.
+pub(crate) fn waits_for(app: &mut App, at: usize) -> bool {
+    let Some((key, _)) = WAITS.get(at) else { return false };
+    app.update_settings(|s| s.duel.windows = (*key).to_string());
+    true
 }
 
 /// `OnlineSetup`: a table opened, its code to share; or the code of one typed.
 pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     let settings = &app.settings().duel;
     let quiet = |words: &str| kit.words(words, false, true);
-    let waits = WAITS.iter().position(|(key, _)| *key == settings.windows).unwrap_or(WAITS.len());
+    let (now, wait) = waits(app);
     let after = PASSES.iter().position(|s| *s == settings.auto_pass).unwrap_or(PASSES.len());
     let words = PASSES.map(|s| if s == 0 { "Never".to_string() } else { format!("{s} s") });
     let mut parts = vec![
@@ -177,7 +210,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
             kit,
             "Response windows",
             vec![
-                choices(kit, WINDOWS, waits, &WAITS.map(|(_, words)| words.to_string())),
+                choices(kit, WINDOWS, now, &wait),
                 quiet(
                     "When the other player's move opens a window, the table holds for your Respond or Pass. Chat, pings \
                      and Thinking never wait.",
@@ -257,8 +290,7 @@ fn shared(kit: &Kit, code: &str, status: Option<&str>) -> Node {
 /// A choice of the dialog's part made; whether it was one of these.
 pub(super) fn chose_setup(app: &mut App, name: &str) -> bool {
     let at = |from: &str| name.strip_prefix(from).and_then(|i| i.parse::<usize>().ok());
-    if let Some((key, _)) = at(WINDOWS).and_then(|i| WAITS.get(i)) {
-        app.update_settings(|s| s.duel.windows = (*key).to_string());
+    if at(WINDOWS).is_some_and(|i| waits_for(app, i)) {
     } else if let Some(after) = at(AFTER).and_then(|i| PASSES.get(i)) {
         app.update_settings(|s| s.duel.auto_pass = *after);
     } else {

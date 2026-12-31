@@ -17,6 +17,16 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val shown = holds.values.lastOrNull()",
         ],
     ),
+    // Improvement 133: the Kotlin app has no word for `ai/better/skills/`. It takes such a file whole as any of Ai's, reads nothing of it, and
+    // so never says it is gone nor writes one; each is written once, so no newer one ever stands over another.
+    (
+        "neue_pages::ai::skill_files, from an app that knows none",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt",
+        &[
+            "\"ai/\" -> rel.isNotEmpty() && !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + \"/\")",
+            "path.startsWith(\"ai/sessions/\") -> !AiSession.isSeatText(bytes.decodeToString())",
+        ],
+    ),
     (
         "neue_net::sign_in::registration",
         "app/core/build.gradle.kts",

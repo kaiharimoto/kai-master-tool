@@ -8,6 +8,7 @@ use common::hands::Hands;
 use neue_pages::builder::{self, Arrangement, BuilderState, Form, Selection};
 use neue_pages::desk::{Button, Input};
 use neue_pages::inspector;
+use neue_pages::shell::PageId;
 
 /// A window 1,000 wide, where the pool is a layer.
 fn narrow() -> Hands {
@@ -513,4 +514,34 @@ fn a_panes_key_and_its_word_do_what_the_width_makes_of_it() {
     assert_eq!(both(&mut tight, BuilderState::show_column), [(true, false), (true, true)]);
     assert_eq!(both(&mut tight, BuilderState::toggle_column), [(true, false); 2]);
     assert_eq!(both(&mut tight, BuilderState::show_pool), [(true, true), (true, false)]);
+}
+
+/// A pane out over the deck covers the deck's row from its edge on: the counts stand whole beside it, or are left out. Half a digit stood
+/// there, cut (B1406's own fault). Whoever hears the page is told them all the same.
+#[test]
+fn a_pane_out_over_the_deck_cuts_no_count() {
+    let (mut covered, mut beside) = (0, 0);
+    for wide in (620..1_260).step_by(8) {
+        for (pool, column) in [(true, false), (false, true)] {
+            let mut window = common::window::Window::over(Form::Desk, (wide, 800), 1.0, PageId::Builder);
+            let deck = &mut window.hands.app.builder;
+            deck.set_groups(true);
+            (deck.pool_out, deck.column_out) = (pool, column);
+            window.settled();
+            let Some(over) = window.hands.page.whole("layer:") else { continue };
+            let told: Vec<_> =
+                window.hands.page.readings().into_iter().filter(|r| r.value.starts_with("Main 40, ")).collect();
+            assert_eq!(told.len(), 1, "{wide}: {told:?}");
+            let at = told[0].exact;
+            // One of no width is told alone.
+            if at[2] - at[0] < 2.0 {
+                covered += 1;
+                continue;
+            }
+            let crosses = |edge: f32| at[0] < edge && edge < at[2];
+            assert!(!crosses(over[0]) && !crosses(over[2]), "{wide}: {at:?} is cut by {over:?}");
+            beside += 1;
+        }
+    }
+    assert!(covered > 0 && beside > 0, "{covered} left out and {beside} whole");
 }

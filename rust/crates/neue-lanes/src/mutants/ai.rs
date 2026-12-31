@@ -635,8 +635,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-session",
         file: UNANSWERED,
-        from: "matches!(p, Part::ToolResult(r) if ended_there(r))",
-        to: "matches!(p, Part::ToolResult(r) if ended_there(r) && !r.content.starts_with('N'))",
+        from: "!results.is_empty() && results.iter().all(|r| ended_there(r))",
+        to: "false",
         what: "the rest of a refusal offered",
     },
     // ---- kotlinx-typed -------------------------------------------------------------------------------------------------

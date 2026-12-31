@@ -573,3 +573,208 @@ The lead's seam, over `0357a9490`, by reading first. B1314 and B1315 were taken 
   B1368 was the one gap.
 - **`Sleep::write`** saves the playbook first. No change of a sleep's writes it together with the guide or the ledger today, so its
   "nothing was written" was never false; it is a matter of order.
+
+## 30 December: entry 130, Claude's seat (built before the switch, joined after it)
+
+Begun again from 78dc1dadc1. Nothing new is stored; Rust alone.
+
+- **Turns** (`operator/claude_channel.rs`, `stands_still`): no limit on how many. Three steps that left no more kept than the most before
+  them stop a thread; a turn that brought no answer is a step (its `ai_turn_end` carries `changes` now). What counts as moving is the
+  crew's writes kept (`kept_work`): entry 127's own count takes its place in `Center::stamped`, when its form is read. 40 a day, 6 an
+  hour from one conversation, the pauses on spend and the lock are as they were.
+- **The inbox**: kind `campaign`, told by `Swarms::tells` and by a pause's or an end's line.
+- **Held questions** (`operator/held_questions.rs`, over 126's form at a3a8e9ff5e, whose five commits lie before these): kind `question`, as
+  the crews' own. `tray::keep` in neue-pages says what changed in a tray written on this device (held, answered, taken back, a yes that
+  lapsed, dropped) to `AtDesk::questions`. The claim is quoted; that whoever asks had read outside is said. What Claude asked itself (the
+  tray's asker `claude`, `tools/questions.rs`) is told only when it is answered. What came by a sync is told nobody, and is in
+  `desk_decisions` (kind `question`), which reads the trays. Claude reads kai's own words with `held_questions`, and answers nothing.
+  Critic A's yes at 089e8d7948, and its shoulds after it: the lines come in the order of the presses (one queue in `Center`), a yes that could
+  not be carried out or undone is told, and `desk_decisions` and a no's line say that nothing checks Claude's calls against an answer.
+  Later: an answer a sync brings to a question open here, told in one line (most of kai's may come from the phone).
+  Not held by the 30-day law: a deed Claude makes with another tool after kai's no to it. No kind of deed exists yet; the first one's owner
+  can ask the tray by its key. `ai-words` differs by 126's own commits, and is r67c's to write.
+- **The rules** (`operator/campaign_seat.rs`): whose a line of a campaign's log is, by its words; what the 30-day law holds of it. Claude's
+  own are led by `operator_words::LEAD`. `desk_decisions` lists them (kind `campaign`).
+- **`desk_campaign`** (`operate/campaign.rs`, `desk::CampaignRuns`, `neue-runs/src/desk_crews.rs`), and **`desk_crew` say**
+  (`Crews::claude_says`), whose note a root is told of by `Policy::claudes_note`.
+- **Decided on the way, the smaller choice each time**: Claude may always pause; it ends nothing for good that kai started or went on with
+  within thirty days; no start where kai ended one; no Go on for a campaign of another desk or a backup; no WRONG; no order chosen by
+  Claude, so a start is refused where any connection the panel's own orders would ask is Codex.
+- **Known and left**: a root that waits for its agents reads a note as that wait ends (thirty minutes at most), since waking it is the
+  orchestrator's own (127). A note to a task that ends unread is not told; to a root it is.
+- **After critic A's reading**: kai's pause stands against an end and a new start too; a mark or a Go on led as Claude's wakes no part that
+  rests (`rests.rs`, `last`); one Go on in six hours after a pause since nobody could do the work. With its yes at 89c5c90b43, three more:
+  no start on a deck for six hours after Claude's own end; kai's last word is read over all of a deck's campaigns; kai's pause over one of
+  the app's is told in the inbox.
+- **Weighed with critic A, and left**: Codex is looked for as a campaign starts or goes on, and one added later is kai's own click; a note
+  or a brief into a crew kept from outside words may carry what Claude read, as it may into any crew kai starts.
+- **Goals** (`operator/goal_seat.rs`, over 127's record), after hunt/ai's fourteen commits 84eea15e81 to 3331fb28a0, laid here by cherry-pick
+  behind r67c's five, and its three more, 3253ecadc8, feb71ec695 and 05a05e90d4, behind 7d089d63fb. `desk_goal`: read, set, say, drop, again (`operate/goal.rs`, `goals::changed_at_the_desk` on the window's thread). Refused:
+  whatever kai set or ended, in other letters too; the app's own said otherwise; every goal that is reached or met, for only kai calls one
+  done. Eight of Claude's open a deck; one that did not move is taken up again once in six hours. A measure of Ai's stays Ai's. What came from
+  outside the app is not told to Claude, only that it is there. `goal` through `desk_ai_tool` is refused.
+- **After critic A's first reading of the goals** (7b95584c73): a goal that was worked on since it was taken up is taken up again once in six
+  hours, whoever put it aside; by a measure of Claude's, as of Ai's, only what is found after it counts (`judge::from_its_measure`, 127's file); a
+  word put to what kai put aside is the same goal (`asking::within`, 126's, public for it); one of the app's that Claude put aside comes back
+  with another list (`judge::looked_at`); other words for a goal something was proven for need a measure too. A run that has the goal hears its
+  new words (`goals::changed_at_the_desk` writes the swarm's `goal.json`).
+- **Set here** (`ai/goal/asked.rs`, `ai/run/goals.json`: no sync, no backup): the local proof 127 asks of whoever sets a goal with no run begun.
+  129 can write the person's there too.
+- **Told**: kind `goal`, from `goals::judges`, as a goal is dropped, reached or met, and when a run found nothing left. `desk_decisions` lists
+  what somebody set and what is over. **What moves** (`Crews::moved`): writes kept, and what the conversation proved of its deck's goals.
+- **For whoever joins the three**: 126 and 127 both wrote `outside_of`/`outside_here` in `tools/policy.rs` (one is kept here), and
+  `question_of` hands `claim_deck` the call since 127. The commits between build only from 519402f454 on.
+- **Red until 126's kept answers are written, and by no commit yet** (r67c's note: "written with the last commit"; none stood on
+  its branch at f37ea82960): the lanes `ai-words`, `ai-catalogue`, `ai-tiers` and `crew-claims`, three of `neue-pages --test tools`
+  (`memory_and_the_guide`, `courses_seminars_and_usage`, `what_the_others_let_by`), and `crews_played_tests::whole_crews_run_as_kotlin_ran_them`. The last
+  compares with Kotlin's own recordings, so no write makes it green: 126 has to leave its two tools and a role's words out of what is compared.
+- **Seen red once** under load at 38db3dba2c, then green in nine of nine: `goals_tests::a_swarm_keeps_to_its_deck_whatever_the_person_opens` (127's).
+
+## 31 December: the next jobs (EARLY.md), Rust alone, laid on b3b2d4d0e8
+
+Entry 130 above has critic A's yes to its end; its commits stay in this branch's history, its tree is not in this one. What follows is new, asks no
+model, and keeps nothing new in settings, webs, Prep or a deck.
+
+1. **IMPROVEMENTS 108** (0ba24b1118): *Run it here instead* on another computer's schedule: a new one of this desk's from today, the old one
+   deleted, by the person's yes to the whole of it alone. Known: the old computer may run it once more until it syncs, and two desks that
+   both take it over before they sync have two.
+2. **B477** (7b42804d28, answers f02eaf5d8b): what is said under a schedule's report is answered in that conversation, by one that has read the
+   report. It carries what the run read outside, so its writes wait for the person's Keep; a deck edited there goes by the person's own tiers.
+3. **LATER 36** (ca7a951866, answers 5022beb1a8): *Ask again* where no answer came and *Go on* where one broke off. Neither is offered on
+   another connection than the one it was asked on; the words say what to do instead.
+4. **LATER 67** (79f8315978): the press over the agents stops the answer with them and says so (*Stop Ai and the agents*); with no answer under
+   way it is *Stop the agents*. Kotlin's *Stop all* stops the agents alone.
+5. **IMPROVEMENTS 4 and 21** (63b55900f9, answers 5ac4717c04): they held here. After 20 s of nothing the bar says that the microphone hears
+   nothing, with a note where it never heard anything; what the speech model writes over quiet is left out, in English alone; a sound with no
+   words in it is kept, whatever the setting. *you* or *thank you* said by itself is left out too, as at the duel's microphone.
+6. **LATER 55**: not built. 123 (hunt/ai, 46aa7f39bf) has it for a night's run. For any other the same second and a half is still open, and its
+   mend is one condition on 123's own lines (`restore`, `night`): after 123 joined.
+7. **Mends**: of 108 and B477 after critic A (bb91e984c5): the other computer's name is quoted on the card, which says a paused one is; a
+   scheduled run's conversation is never read back by itself, on any device; one carried on from it has its writes wait too. Known: where the
+   run's conversation was deleted before it was gone on with on another device, nothing there says what it held.
+8. **Entry 130 again**, after rel-security: ef52dd3ad8 and b84534efec, laid on 63726c16d6 and in this branch's history by a merge that takes none
+   of its tree. Whoever joins 130 takes both. The log's half stands on this tree as well, for that file is older than 130.
+
+Checked: clippy on the crates touched; stale, coverage and rest_law; neue-runs whole at 79f8315978's code with 5's; the pages' tests named in the
+messages to critic A. Not run: the whole parity, neue-pages whole, the mutants, a picture of the new words on a phone's width.
+Next: whatever critic A and rel-security say of these; then LATER 55 once 123 has joined.
+
+**Whose yes, 31 December 03:40 UTC**: critic A's to 36, 67, and 4 with 21, read at 08948bc362. Waiting: critic A on 7 and on 5ecd12d4a3 (the log
+of decisions); rel-security on 8.
+**03:45 UTC**: rel-security's yes to 8 (ef52dd3ad8, b84534efec), by reading. Its COULD, a record's place said as the other names are, is the commit
+after 5ecd12d4a3 on this tree alone; critic A reads it with that one.
+**03:55 UTC**: critic A's yes to 108 and B477 with bb91e984c5, and to 5ecd12d4a3; B477 joins only on kai's own yes, which is not given. 05225b46dd
+(one line after 5ecd12d4a3) was sent to it and not named in its answer. Left for later, with 123: in a conversation that this device did not begin,
+one carried on from a conversation that is not there could be taken to hold a report. In hand: nothing.
+**04:05 UTC**: critic A's yes to 05225b46dd. Its COULD, the same names in the law's other two refusals, is in the two commits after d420fbf545, which
+it asked not to have sent back: three kept answers change, each only by quotation marks. In hand: nothing.
+
+## 31 December, 04:05 UTC on: what the port copied from Kotlin on purpose (IMPROVEMENTS 89 to 92 and 94), laid on 94c84acba4
+
+Each point, read in the Rust code. fixtures/parity is Kotlin's still: where ours differs, the lane gives ours back as Kotlin's by a function that says why.
+
+- **89** first (B16), third (B18), last (B19): mended before. Second (B17): met by nobody, left. **What it had left (B1466), mended**: a lock ("cannot
+  Special Summon", "cannot be Normal or Special Summoned", "neither player can", "can only") is no Special Summon, 3175e1ae7f; an archetype in the possessive
+  and between two apostrophes, 680b782747. No real pool was counted: none is reachable from here.
+- **90** (B44): mended before. A share that is no number has nobody to give it: the Rust app never makes the cursor busy.
+- **91** marks (B8, B45) and history (B21): mended before; a flag gives half its sign to a mark still, not worth it. **A move within a section of a card
+  that is not in it (B1467), mended**, 206a9a8b37: Ai was told *Nothing changed* with no reason. **A longer name (B1468), mended**, d63f1d828a: whole words
+  (B20) still found "Reed Otter" in a step that names "Old Reed Otter Pup".
+- **92** (B15): mended before; every way a deck changes goes through `follow_selection`. **94** (B4, B14): mended before.
+- **Seen and not touched (for B1469, if it is wanted)**: "If this card is Normal or Special Summoned: …" counts as Special Summoning, in both apps. That is
+  many more cards than the locks, and it changes what the filter finds enough for kai to be asked.
+
+**The second part (IMPROVEMENTS 28, 24, 27 and 14), 05:15 UTC**:
+
+- **28**, 04d84391fb: `desk_action` runs a palette command that is no action by its words, and names the nearest where it has none. One that is an action is
+  sent to its name, where the lock and the law know it; one that may ask a model is refused while Codex is connected.
+- **24**: a note as the app starts, at the third crash of a kind in a day and then once a day, read off the journal with nothing new stored; it stands with
+  the note of the last crash and that one's *Copy report*. `desk_crashes` says "17 in 42 h, about every 2 h 41 m"; the digest leads with the crashes. **Not
+  built: Keep Neue running waiting longer.** Two crashes at the start in a row show the report in place of the app already, and for a slow one,
+  every few hours, a wait only makes a night's work stand still.
+- **27**: `desk_crashes` with a fingerprint sets up to twenty entries side by side (how long it had run, its memory, the page, what ran); `desk_status` says
+  the processor's threads, Windows' commit limit and the screen's rate. No graphics card: the Rust app draws with the processor.
+- **14**: closed already by the carrying on (1.3.0). A run with budget left is cued on while its plan has something open, while it has none, or while nothing was
+  written. The review pass it also asks for is entry 8, r62-book's.
+
+Where Kotlin answers otherwise, the lane says so by a function of its own (`operator-tools`, `operator-digest`).
+**Whole parity**: 0 of 71,714 differ at 3f95212111, the first part; for the second, those two lanes alone.
+
+**05:28 UTC**: critic A's yes to 3175e1ae7f, 680b782747, 206a9a8b37 and d63f1d828a, read at 04d84391fb. Its must on 28 (a palette row that changes a setting passed
+round the 30-day law) is mended in the commit before this one: such a row says so (`Command::kais`) and is refused, and `palette_rows` runs every row that says
+nothing and finds no setting moved. Waiting for critic A: 28 with that commit, 24 (4764adf0db), 27 (17b05e7a85).
+
+**05:58 UTC**: whole parity at 1267e056a3, both parts: 0 of 71,714 differ. The wrong ports of `effect-kinds`, `card-likeness`, `deck-history` and `operator-digest`:
+58 of 59 caught; the one that slipped through came of 3175e1ae7f, whose new rule did an old one's work as well. Mended in the commit before this
+one: 6 of 6 in that lane. In hand: nothing.
+
+**06:00 UTC**: critic A's yes to 28 (04d84391fb with 9fe9dbae21), 24 (4764adf0db) and 27 (17b05e7a85). After its reading came 9685c49fe9, above, and the note's way
+to the diagnostics in Settings' own words. **For the lead**: B1466 to B1468 are used, B1469 is free or kai's question on "If this card is Special Summoned";
+and actions that change a setting (`TOGGLE_THEME`, for one) pass by the 30-day law in both apps, as they did before: a row for LATER.
+
+## 31 December, 06:05 UTC on: LATER 55, 70 and 71, laid on hunt/ai's 30ddab1497 (127 with 123)
+
+- **55** held for every run but Overnight. b646293dfb: the crew's log says already that the app closed on its root (`crew_clock::CLOSED`), so nothing new is
+  stored. A run that goes on after a restart is asked what comes next, as it would have been; one that waits for the person is not over while a
+  part or its plan is open, so what they say there goes on under its budget. Nobody tells the person of the second; the crew's list shows it.
+- **70**, 31907f4d39: that no unit begins without cards was mended before (5080d2d0ce, `a_campaign_waits_for_the_cards`). New: after five minutes with none the person
+  is told, once, what brings them.
+- **71** held. The commit before this one: a cost names its unit (`unit`, a field the log has), and a part whose unit was paid for and then given up counts as a
+  try, three in all. One nobody took still counts for none.
+Seen red without the change: 55 and 71; 70's words are new.
+
+**06:50 UTC**: critic A's yes to 9685c49fe9 and b87afafbc3. Checked for the three: neue-ai's swarm (86), crews and crew_rest, neue-runs whole: 213 pass and one falls,
+`whole_crews_run_as_kotlin_ran_them`, in the same seven places as on 30ddab1497 itself: it leaves 126's files out by name, and 126 is not under it. With critic
+A since then. **For the joining**: improve/a's `journal_law.rs` (75259d35d5) wants a line for `again` in `crash_again.rs` and in neue-host's `crash.rs`, and for `of` and
+`crashes` in `operator_digest.rs`: crashes alone, never the guard's word.
+
+**07:00 UTC**: critic A's yes to 55 (b646293dfb), 70 (31907f4d39) and 71 (5122ea2884). Its two suggestions are done: a run that waits for the person after a restart
+says so, in one quiet note and to Claude, in place of "taken up again" (the commit before this one, read by nobody yet); and 70's test was seen red with its words taken
+out. In hand: nothing.
+**06:57 UTC**: critic A's yes to 060bc0a1fe. Nothing of this branch waits to be read.
+
+## 31 December, 07:29 UTC: an evening on the joined tree (b3ccb0b601), with a model of the test's own
+
+The branch is laid anew on it. Four things that are each right alone and odd together; the lead has them and gives the numbers. Nothing of them is mended.
+- **A crash's note is put away by the night that goes on.** Closed by force under an Overnight run, opened, another chat on show: the crash's note, with its *Copy report*, is
+  replaced within 20 ms by "The swarm in … goes on", and the button is gone. `apart.rs` says it with `app.note`, which puts away one that is to stay;
+  `notes.beside` keeps it. The same for "has ended" there, "asks you something" (`tools/mod.rs`) and `Wish::Note` (`hears.rs`).
+- **Why a swarm stopped is put away by "has ended".** A run of one minute, beside the panel: "The swarm stopped: Its budget of 1 minutes is spent." and, as soon as its
+  last round is over (2.6 s here), "has ended: its answer is in that conversation" in its place.
+- **A swarm that asks beside the panel is said for six seconds and then nowhere.** After that the window says "Ai, idle" and nothing on the panel tells of the question;
+  Overnight goes on without an answer after ten minutes. In the panel the same question says "waiting on you".
+- **One change, on a proposal's card and in the tray.** Proposed in the chat and held as a question, in either order: a No in the tray leaves the card with
+  Apply and not a word of the No, also once its conversation is opened again; *Not now* on the card leaves the question asking. Apply does settle both.
+
+Sound: a question asked as the app closed is on show once after the restart; what the chat's Keep decides goes from an open tray; a yes in the tray cannot be undone twice; a
+deleted conversation's write is still asked about, and a No takes it out; a night and a schedule missed while the app was shut are taken up at one opening, each once.
+The second, the fourth and the fifth are tests now (`proving_tests/one_evening_tests.rs`); the two of the tray were seen red with the tray's own rules taken out, the third when a schedule was
+begun before the launch was over, which the app never does. Run: those and all of `proving_tests` (24), clippy on neue-runs, `stale` and `rest_law`. Not run: the
+rest of neue-runs, parity, Windows, a Mac, a phone. Not played: a campaign's Keep and Undo by its journal, and the phone's answers. Nobody has read the tests.
+
+## 31 December, 08:26 UTC: the evening's four are mended (B1497, B1498, B1499, and 126 with itself), on b3ccb0b601
+
+6fe52b097d and the commit of this note. Each was seen red without the mend; the tests are `proving_tests/one_evening_tests.rs`.
+- **B1497**: `App::note` no longer puts away a note that is to stay: both are said, with the press of the one that stays, and nothing is said twice.
+  *The line has it*: the note about keys that cannot be opened, with *Begin anew*, goes at the next note of any kind.
+- **B1498**: the note of a swarm let go of beside the panel says why it stopped, where it stopped short. *Not in the line*: nothing goes on beside the panel there.
+- **B1499**: what a swarm asks beside the panel is counted in the one line that opens *Your yes or no* and in the word beside the face, and stands in that window beneath
+  the rest, with *Answer it there*. With the panel closed it goes before a night's report, for the night waits ten minutes only. A phone is not told of it. *Not in the line.*
+- **126 with itself**: a No in the tray is on the card ("You said no", "That is this very change"), which offers *Apply all the same* and no *Not now*; the no taken back, the card is as it
+  was. *Not now* on the card leaves no question of that change waiting. It is put down as settled there and **not as a no**: "never asked again" is more than those words say.
+  *Not in the line*: it has no tray.
+
+Checked: `proving_tests` (28), clippy on neue-pages and neue-runs, neue-pages' `tray`, `ai_*`, `seams`, `names_told`, `every_press`, `palette_rows`, `phone` and own tests, neue-host's `window` and `guard`, `stale`,
+`coverage`, `rest_law`. **Red on b3ccb0b601 itself, the same without this work**: `whole_crews_run_as_kotlin_ran_them` (answered by 1f5dc1a48b), Claude hearing of the tray (0e8e4e05c5), `crews_law` (answered later there),
+`builder_asked` (8 of 26 scripts, the arrows' choice), `ai_shots`, `ai_setup_shots` and lint's `what_was_refused_is_read_whole_before_it_is_written`: of these four I do not know whether they are answered. Not run: the rest of neue-pages,
+parity, Windows, a Mac, a phone. No picture was made of the new rows.
+
+**08:27 UTC**, the lead's word: *Not now* settles the question and is no no; B1497 waits for after the switch with the rest. **For LATER: a phone is not told what a swarm asks beside
+the panel** (B1499's other half). It is more than a line. The desk's feed has two lists, `questions` (what the crews wait for) and `asks` (the tray's), and each is answered by a signed yes or
+no over the print of what was shown. A question of `ask_user` has choices or the person's own words for its answer: it needs a kind of its own in the feed (`remote_feed.rs`, which older phones must
+read past), a signed message with the words in it (`remote_messages.rs`), the desk's check that it still asks that (`desk.rs`, `apply`), its row on the phone's page and its
+prompt, and its notice (`remote_notices.rs`). Shown and not answerable would be less: the desk would have to be asked for what it holds in the window
+(`apart::asks`), as the tray's are, and the phone would say *Answer it at your desk*. By reading alone; nothing of it is built.
+
+**08:44 UTC**: critic A's yes to 5e3d25e4eb, B1498, B1499 and 126 with itself; one MUST on B1497, done in the commit of this note. What passes stands beside a note that is to stay for its own time, the newest
+alone, and the staying one keeps its words, its press and its time. Three tests in `shell/notes.rs`, seen red with the words joined for good. Waits to be read again.

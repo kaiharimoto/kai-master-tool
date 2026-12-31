@@ -11,9 +11,11 @@ use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use neue_core::kotlinx::{Config, Map, Typed};
 use neue_core::present::present_model::{Element, Presentation, Slide};
 use neue_core::present::profile_plan::{ProfileSource, picture_cards, picture_names};
+use neue_pages::art_library::{self, FOLDER, Manners, Ways};
 use neue_pages::brought;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::faces::Faces;
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::{self, Presentations};
 use neue_pages::present::service::Made;
@@ -241,12 +243,9 @@ fn an_export_gives_up_on_a_picture_that_does_not_come() {
     says(&window, "Slide 1. Some slide artwork did not load. Check sync or repair the pictures before exporting.");
 }
 
-#[cfg(unix)]
-#[test]
-fn an_export_waits_while_its_window_is_not_seen() {
-    let (mut window, pipe) = waiting();
-    // Woken as it asks, and never drawn.
-    let end = window.hands.clock + 120_000;
+/// `ms` with the window out of sight: woken as it asks, and never drawn.
+fn unseen(window: &mut Window, ms: i64) {
+    let end = window.hands.clock + ms;
     let mut woken = 0;
     while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|at| *at <= end) {
         let hands = &mut window.hands;
@@ -256,14 +255,117 @@ fn an_export_waits_while_its_window_is_not_seen() {
         woken += 1;
         assert!(woken < 100, "it is not asked again and again");
     }
-    // Seen again, it has its time again.
     window.hands.clock = end;
+}
+
+#[cfg(unix)]
+#[test]
+fn an_export_waits_while_its_window_is_not_seen() {
+    let (mut window, pipe) = waiting();
+    unseen(&mut window, 120_000);
+    // Seen again, it has its time again.
     window.settled();
     window.hands.wait(8_000);
     says(&window, "Saving pictures");
     comes(pipe);
     until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
     assert!(matches!(window.asked().pop(), Some(Ask::KeepDocument { .. })) && !window.hands.app.dialog_open());
+}
+
+/// Nobody to ask: what is in the folder is all there is.
+struct Nobody;
+
+impl Ways for Nobody {
+    fn may_ask(&self, _: &str) -> bool {
+        false
+    }
+
+    fn picture(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(None)
+    }
+}
+
+/// A picture of one colour, `size` pixels large.
+fn plain(color: skia_safe::Color, size: (i32, i32)) -> skia_safe::Image {
+    let mut surface = skia_safe::surfaces::raster_n32_premul(size).expect("a surface");
+    surface.canvas().clear(color);
+    surface.image_snapshot()
+}
+
+/// A presentation of a deck whose cards' originals, all blue, are in the library's folder; of the small pictures, all red, there
+/// is each when `small`, and none is ever to come else. Its pictures are written out: how many pixels of them are blue, how many
+/// red. The window goes out of sight for `away` milliseconds as they are asked for.
+fn written_from_originals(small: bool, away: i64) -> (usize, usize) {
+    let mut window = Window::over(Form::Desk, (1920, 1200), 1.0, PageId::Present);
+    window.keep(DECK, "Made-up tide", &[0, 0, 0, 1, 1, 2], None);
+    let ids = [0, 1, 2].map(|i: usize| window.hands.app.builder.cards.cards()[i].id.0);
+    let root = window.hands.app.folder.clone().expect("a folder");
+    root.create_dir(FOLDER).expect("made");
+    let original = plain(skia_safe::Color::BLUE, (813, 1185));
+    let original = original.encode(None, skia_safe::EncodedImageFormat::JPEG, 90).expect("a jpeg");
+    window.hands.app.faces = Faces::default();
+    window.hands.app.faces.fetch(true);
+    for id in ids {
+        root.write(&format!("{FOLDER}/{id}.jpg"), original.as_bytes()).expect("an original");
+        if small {
+            window.hands.app.faces.put(id, plain(skia_safe::Color::RED, (168, 246)));
+        }
+    }
+    let manners = Manners { pace: Duration::ZERO, again: Duration::from_mins(1) };
+    assert!(art_library::opened_by(&mut window.hands.app, Arc::new(Nobody), manners).is_some());
+    waited(&mut window);
+    window.hands.app.go(PageId::Present, Some(DECK.into()));
+    window.settled();
+    window.click("presentnew:make");
+    waited(&mut window);
+    window.asked();
+    window.click("present:bar:export");
+    window.click("menu:export:pictures");
+    unseen(&mut window, away);
+    let end = Instant::now() + Duration::from_mins(1);
+    while window.hands.app.asked.is_empty() {
+        assert!(Instant::now() < end && !window.mentions("did not load"), "never written: {:?}", window.said());
+        // A frame as the window has it: what it drew is what is wanted next.
+        window.hands.clock += 16;
+        window.hands.app.faces.frame();
+        window.settled();
+        window.hands.app.faces.settle();
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    let Some(Ask::KeepDocument { bytes, .. }) = window.asked().pop() else { panic!("a document") };
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
+    let (mut blue, mut red) = (0, 0);
+    for at in 0..zip.len() {
+        let mut png = Vec::new();
+        std::io::Read::read_to_end(&mut zip.by_index(at).expect("one"), &mut png).expect("read");
+        let image = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&png)).expect("a picture");
+        let image = image.make_raster_image(None, None).expect("its pixels");
+        let pixels = image.peek_pixels().expect("its pixels");
+        for y in (0..image.height()).step_by(4) {
+            for x in (0..image.width()).step_by(4) {
+                let c = pixels.get_color((x, y));
+                blue += usize::from(c.b() > 200 && c.r() < 60 && c.g() < 60);
+                red += usize::from(c.r() > 200 && c.b() < 60 && c.g() < 60);
+            }
+        }
+    }
+    (blue, red)
+}
+
+/// B1472: a card whose original is here has its picture, though its small one never came: nobody asks for that one any more.
+#[test]
+fn an_export_waits_for_no_small_picture_where_the_originals_are_here() {
+    let (blue, _) = written_from_originals(false, 0);
+    assert!(blue > 1_000, "{blue}");
+}
+
+/// And what is written out is drawn from the originals, though the small ones are here first.
+#[test]
+fn an_export_is_drawn_from_the_originals() {
+    for away in [0, 30_000] {
+        let (blue, red) = written_from_originals(true, away);
+        assert!(blue > 1_000 && red == 0, "away for {away}: {blue} blue, {red} red");
+    }
 }
 
 #[test]

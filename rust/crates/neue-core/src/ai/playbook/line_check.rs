@@ -438,7 +438,7 @@ pub fn words(play: &Play, v: &Verdict, name: Name<'_>) -> String {
         format!("step {} ({}: {}{verb})", at + 1, s.card, take(&s.action, 80))
     };
     match v {
-        Verdict::Verified(v) => format!("{head}: verified. {}", note(v, name)),
+        Verdict::Verified(v) => format!("{head}: its steps and end board verified. {}", note(v, name)),
         Verdict::Stopped { at, why } if *at < 0 => format!("{head}: not verified — {why}."),
         Verdict::Stopped { at, why } if made(*at) => {
             format!("{head}: not verified — {why}. The end board as read: {}.", take(&play.end_board, 200))

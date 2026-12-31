@@ -39,7 +39,10 @@ pub(crate) fn answering(ai: &str) -> String {
 pub(crate) fn blocked(app: &App, offer: &FxOffer) -> Option<String> {
     let ai = &app.settings().ai;
     if !ai.enabled {
-        Some("Ai is off: turn it on in Settings to have effects written".to_string())
+        Some(
+            "Ai is off: turn it on in Settings \u{203a} Assistant \u{203a} Connections to have effects written"
+                .to_string(),
+        )
     } else if offer.to_write().is_empty() {
         Some("Every card here is already written".to_string())
     } else {
@@ -151,7 +154,7 @@ fn brief(app: &App, r: &FxRequest, offer: &FxOffer) -> String {
     }
     if let Some(id) = &r.deck {
         let open = app.builder.deck_id.as_ref() == Some(id);
-        let deck = if open { format!("{} ({id})", app.builder.name) } else { id.clone() };
+        let deck = if open { format!("{} ({id})", app.builder.named()) } else { id.clone() };
         let _ = write!(said, "\nThe deck: {deck}.");
     }
     let _ = write!(said, "\nEstimated: {}.", cost_words(&offer.estimate()));

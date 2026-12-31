@@ -947,7 +947,7 @@ pub fn menu(table: (f32, f32), card: &Slot, (wide, tall): (f32, f32), in_hand: b
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::duel_layout::{Asked, DuelSpot, solve};
+    use crate::layout::duel_layout::{Asked, DuelSpot, HAND_CUT, solve};
     use crate::layout::form_factor::FormFactor;
 
     /// B616: the sheet lay over the very zones it asked for.
@@ -962,6 +962,7 @@ mod tests {
             bottom: 0,
             want_rails: true,
             column: false,
+            cut: HAND_CUT,
         });
         let table = Table {
             width: l.width,

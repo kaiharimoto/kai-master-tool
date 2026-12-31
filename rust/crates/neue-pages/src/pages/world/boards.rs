@@ -24,6 +24,7 @@ use neue_core::world::world_show::{Heatmap, Scatter, WorldChart, WorldStat, Worl
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, Painter, Rect, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::text::{Words, asked};
 use neue_kit::tokens::{Look, TypeRole, tokens};
 use skia_safe::textlayout::{Paragraph, TextAlign};
@@ -480,12 +481,10 @@ impl Paints<'_> {
         let key = self.key_of(&chart.series.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
         self.with_legend(size, (12.0, 10.0), (key, true), |room| {
             if chart.labels.is_empty() || chart.series.is_empty() {
-                Node::space()
-            } else if chart.kind == Type::Hbar {
-                self.across(chart, room)
-            } else {
-                self.upright(chart, room)
+                return Node::space();
             }
+            let drawn = if chart.kind == Type::Hbar { self.across(chart, room) } else { self.upright(chart, room) };
+            drawn.is(Is::a(What::Picture).called(crate::ai::chart::said(chart)))
         })
     }
 

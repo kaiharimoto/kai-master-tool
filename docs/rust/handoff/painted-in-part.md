@@ -77,7 +77,6 @@ A frame the system itself asks for, nothing having changed, paints nothing and h
 - **Two of the same page, played by one random hand**: moves, wheel, presses, keys, the light, a clock moved by hand. One is painted whole every frame and one as
   the window would, and they are held to each other after every frame, on every page, at a desk and as a phone. A seed that fails is kept as a test.
 - **A buffer that is old**: the same run with two and three buffers in turn, and one that forgets.
-- **What runs by itself is short** (`partly.rs`, ten seconds in a debug build); the long plays are its module `long`, by the line at its head.
 - **Planted mistakes**: a number that says nothing of a face's light, a box a pixel short, an age taken for one less, the paper left out. Each has to be noticed.
 - Time and memory before and after by `weak_machine.rs`, the same table as in [my note](rust-work-r76b.md).
 
@@ -96,21 +95,6 @@ before 31 December, 07:30 were wrong for the builder** (16 to 19 and 0.6): that 
 | A card opened large (`building/view`), in Material | 23, 37 | 0.7, 0.7 |
 
 So a page that lies still gains nearly all of it, and a deck under a hand nothing: ten to twenty cards lean there, each drawn and foiled anew, and that is the cost.
-
-**What was tried on the cards that lean**, 2 ms each on one core, about 0.9 of it foil and the rest Skia's own drawing of the picture and the foil's shape:
-
-- Passing over the stretches of a row with no foil: 12 to 18 % less a foil, to the byte the same. Kept; a whole frame gains little more than the noise.
-- The foil from a sheet for ten frames, as a card afloat in zen has it: 38 to 42 ms for 37 to 45, within the noise, and another picture. Not kept.
-- Several cards at once: Skia's pictures may not go to another thread without `unsafe`, which is forbidden here. Not tried.
-- With four cores and not two, such a frame is 34 ms, since the foil is already shaded by several.
-
-**The wheel over the deck** (50 to 70 ms) is the same thing: another size for all 71 cards, about half a millisecond each lying flat, and 18 of them leaning. A flat
-card's foil is already shaded once for all of a size; the rest is Skia making each picture smaller. Looked at in a profile (`WHEEL=1`), nothing done twice was found.
-
-**A card shown full screen**: by its art alone 142 ms, now 64. Its foil was a sheet as large as the window, cleared and looked through for next to none; now as much of it is
-made as holds any. The whole card is 60 to 80, Skia's own drawing of one large picture.
-
-What is left is a graphics card, or fewer cards leaning, which is the look and so kai's.
 
 ## Point 6 in full: a page laid out again
 
