@@ -64,7 +64,7 @@ impl Drop for Door {
 }
 
 #[allow(clippy::unnecessary_wraps)] // As the app has them.
-fn open(guests: Guests) -> Result<Option<Open>, String> {
+fn open(guests: Guests, _: Option<u16>) -> Result<Option<Open>, String> {
     FAR.with_borrow_mut(|far| {
         far.door = Some(guests);
         far.shut = Rc::default();

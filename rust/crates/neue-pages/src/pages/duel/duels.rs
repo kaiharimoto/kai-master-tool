@@ -355,6 +355,7 @@ impl Held for Duels {
                 duels.ai.answer.put_back = game.can_redo();
                 duels.game = Some(game);
                 duels.read_back();
+                duels.finds_the_table();
             }
             Kept::None => {}
             Kept::Unread => duels.leave(CURRENT, "The duel left in play"),

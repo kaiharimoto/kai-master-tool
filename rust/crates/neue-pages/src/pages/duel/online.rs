@@ -25,6 +25,7 @@ const ANYWAY: &str = "duel:net:anyway";
 const ALLOW: &str = "duel:net:allow";
 const REFUSE: &str = "duel:net:refuse";
 const LEAVE: &str = "duel:net:leave";
+const AGAIN: &str = "duel:net:again";
 const GO: &str = "duel:net:go";
 const STAY: &str = "duel:net:stay";
 
@@ -56,7 +57,7 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     if let Some(words) = duels.leaving() {
         return Some(leaving(kit, words, across, over_table));
     }
-    let absent = duels.absent();
+    let absent = duels.absent().or_else(|| duels.said_of_again());
     let slow = duels.on_its_way();
     if over_table && !asked && waiting.is_none() && absent.is_none() && !slow {
         return None;
@@ -66,7 +67,8 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     let them = other.map_or_else(|| duels.net.them(), |seat| seat.name.as_str());
     let plain = ActionStyle::default;
     let primary = || ActionStyle { primary: true, ..ActionStyle::default() };
-    let code = duels.net.code.as_deref().filter(|_| role == Role::Host && duels.net.peer.is_none());
+    let code =
+        duels.net.code.as_deref().filter(|_| role == Role::Host && (duels.net.peer.is_none() || duels.waits_again()));
     let mut said: Vec<Node> =
         code.map(|code| kit.words(code, true, false).outside(vec![key(code)])).into_iter().collect();
     let mut answers = Vec::new();
@@ -85,6 +87,9 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
         let words = absent.unwrap_or_else(|| format!("Waiting for {them} to respond"));
         said.push(kit.words(&words, false, false));
         answers.extend(waiting.map(|_| action(kit, ANYWAY, "Go on anyway", plain(), None)));
+        if duels.may_open_again() {
+            answers.push(action(kit, AGAIN, "Open the table again", primary(), None));
+        }
     }
     let mut room = vec![Modifier::Width(across), Modifier::HeightIn(kit.px(ROW), INFINITY)];
     if over_table {
@@ -143,6 +148,7 @@ pub(super) fn chose(app: &App, duels: &mut Duels, name: &str) -> bool {
         ALLOW => duels.answer_take_back(app, true),
         REFUSE => duels.answer_take_back(app, false),
         LEAVE => duels.leave_table(),
+        AGAIN => duels.opens_again(app),
         GO => duels.answers_leaving(true),
         STAY => duels.answers_leaving(false),
         _ => return false,

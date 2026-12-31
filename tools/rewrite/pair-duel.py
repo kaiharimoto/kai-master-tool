@@ -534,6 +534,19 @@ def scripted(p):
     said, h, g = p.do("G", "line", text="lp -50")
     must(said["ok"], "the guest that came back may not move")
     clear(p)
+    # The host's app ends with no word to anybody. It opens the table again where it was, and the guest comes back to its seat.
+    if p.host.app != "kotlin":
+        was = p.host.tell("state")["table"]
+        p.host.tell("ends")
+        p.wire.cut()
+        time.sleep(0.3)
+        p.did.append("the host's app ends")
+        must(p.host.tell("again")["ok"], "the table is not opened again")
+        line_back(p)
+        must(p.host.tell("state")["table"] == was, "the duel is not the one it was")
+        said, h, g = p.do("G", "line", text="lp -60")
+        must(said["ok"], "the guest that came back to a host started again may not move")
+        clear(p)
     # Messages neither app knows, both ways, and an old one with a field nobody knows.
     unknown(p)
     p.do("G", "line", text="end")

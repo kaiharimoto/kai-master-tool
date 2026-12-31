@@ -13,12 +13,16 @@
 use crate::ai::web::one_line;
 use crate::duel::lounge::lounge_match::{self, MatchScore};
 use crate::duel::rules::DuelRandom;
+use crate::kotlinx::{self, Config};
+use crate::kotlinx_class;
 use crate::model::card::CardId;
 use crate::model::deck::Deck;
 use crate::stored::generated::TestGame;
 
 use super::duel_host;
 use super::duel_wire::{Next, Played};
+
+const JSON: Config = Config { ignore_unknown_keys: true, coerce_input_values: true, ..Config::DEFAULT };
 
 /// The games a match is the best of.
 const GAMES: i32 = 3;
@@ -76,6 +80,59 @@ fn codes(ids: &[CardId], seed: i64) -> Vec<i32> {
     DuelRandom::riffle(ids, seed).iter().map(|id| id.0).collect()
 }
 
+kotlinx_class! {
+    /// A deck as it was brought to a table, by its codes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Brought {
+        /// Its Main Deck.
+        "main" => pub main: Vec<i32> = Vec::new(),
+        /// Its Extra Deck.
+        "extra" => pub extra: Vec<i32> = Vec::new(),
+        /// Its Side Deck.
+        "side" => pub side: Vec<i32> = Vec::new(),
+    }
+}
+
+kotlinx_class! {
+    /// A host's table while a guest sits at it, as it is kept in a file of its own on this device alone, for an app that ends in the middle of
+    /// a duel (B1341): the same port, secret and token let the same guest back to the same seat. The duel itself is in its own file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct OpenTable {
+        /// The duel's id: of another it says nothing.
+        "duel" => pub duel: String,
+        /// The port it was open on.
+        "port" => pub port: i32,
+        /// The secret of its code.
+        "secret" => pub secret: i32,
+        /// The guest's token.
+        "token" => pub token: String,
+        /// What waits for the guest.
+        "windows" => pub windows: String = String::new(),
+        /// Which of the games dealt at the table it is, from 1.
+        "game" => pub game: i32 = 1,
+        /// Both decks as they were brought.
+        "brought" => pub brought: Vec<Brought> = Vec::new(),
+        /// The guest's app knows of matches.
+        "plays" => pub plays: bool = false,
+        /// How the match stood as this game was dealt.
+        "before" => pub before: MatchScore,
+    }
+}
+
+/// `t` as its file has it.
+#[must_use]
+pub fn write_table(t: &OpenTable) -> String {
+    kotlinx::encode(t, &JSON).unwrap_or_default()
+}
+
+/// The table a file has; none for what is no table.
+#[must_use]
+pub fn read_table(text: &str) -> Option<OpenTable> {
+    let read = kotlinx::decode::<OpenTable>(text, &JSON).ok()?;
+    let sound = !read.token.is_empty() && read.game > 0 && read.brought.len() == 2;
+    sound.then_some(read).filter(|t| believed(&MatchScore { sided: vec![false, false], ..t.before.clone() }).is_some())
+}
+
 /// Why a deck may not be played as it is sided, or none. One as it was brought always may, whatever a table let in with it.
 #[must_use]
 pub fn check(brought: &Deck, sided: &Deck, is_extra: &dyn Fn(CardId) -> Option<bool>) -> Option<String> {
@@ -94,6 +151,24 @@ impl NetMatch {
     #[must_use]
     pub fn new(brought: [Deck; 2], plays: bool) -> Self {
         Self { brought, plays, before: lounge_match::start(GAMES), ended: None, said: Default::default() }
+    }
+
+    /// The match as its table was kept, with the game that lay on it: nobody is ready, and how that game stands is the table's to say.
+    #[must_use]
+    pub fn again(kept: &OpenTable) -> Option<Self> {
+        let ids = |of: &[i32]| of.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+        let deck = |of: &Brought| Deck { main: ids(&of.main), extra: ids(&of.extra), side: ids(&of.side) };
+        let [host, guest] = &kept.brought[..] else { return None };
+        let brought = [deck(host), deck(guest)];
+        Some(Self { brought, plays: kept.plays, before: kept.before.clone(), ended: None, said: Default::default() })
+    }
+
+    /// Both decks as they were brought, and the score as the game on the table was dealt: what a table is kept with.
+    #[must_use]
+    pub fn kept(&self) -> (Vec<Brought>, MatchScore) {
+        let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+        let of = |deck: &Deck| Brought { main: codes(&deck.main), extra: codes(&deck.extra), side: codes(&deck.side) };
+        (self.brought.iter().map(of).collect(), self.before.clone())
     }
 
     /// Whether both apps know of matches: else nobody sides, and the host is ready for both.
