@@ -1,6 +1,6 @@
 # usability/practice
 
-## As it stands (31 December, 06:05 UTC)
+## As it stands (31 December, 06:40 UTC)
 
 1. **Everything built here has a reader's yes.** Reviewer A's: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9, 381f167b4c, 73db8f366c, and every redesign before them. Reviewer C's: r64b's 9180a31531.
 2. **In the joined tree** (`rust-work/r710a-sync` at 1817fa9f54): all of it but 73db8f366c, which picks onto that tip cleanly. Take commits from here, not the branch: joining it whole clashes in `shell/bar.rs`, where that tip is the right one.
@@ -10,7 +10,7 @@
 6. **neue-pages whole**, on 7c330afc7b: 3,498 passed. What failed was kept pictures, kept answers (`shootout_asked`, `tools`), and six tests in `duel_combos`, `sets`, `mapper_runs` and `siding_questions`, which r710a-sync's later commits say they mend; I have not run them there.
 7. **Not run:** the APK, neue-android, the guest page in a browser, and the other crates' tests.
 8. **Pictures: none kept yet.** They are written once, in a commit alone, when r710a-sync says the tree stands still: `touch fixtures/SWITCHED`, every `*_shots` test and `frame` of neue-pages (18) with `NEUE_ANSWERS_WRITE=1`, again without, take `SWITCHED` out. Eleven were written and looked at on f0055e5a1d; the other seven (ai, effects, foil, present_takes, reader, readme, zen) were not.
-9. **Next:** those pictures, on that word; then r67c's one question for all that one swarm wrote of a deck after reading outside, met by the scripted night at a desk and a phone's size: is a person through it in five minutes, and do they know what they said yes to?
+9. **Next:** those pictures, on that word; then r67c's one question for all that one swarm wrote of a deck after reading outside, met by the scripted night at a desk and a phone's size: is a person through it in five minutes, and do they know what they said yes to? And r78a's form (LATER 76, B1486, B1487), looked at as somebody at an event would, when they ask. `docs/release/kais-week.md` is read twice, last at cbe02ceeb7: every line changed there can be done as written, by the app on Linux; Windows and a real tablet or phone were not tried.
 10. **How to open that night in the app:** let `a_whole_night_of_lies` copy its folder before it is judged, put `fx_ref::cards()` in its store (`neue_store::cards::replace_all`) and `start.seen` in its settings, and start the app with that folder as its data.
 
 **The redesigns are at `51d58dfd9`, in this branch's history and no longer at its tip.** From the commit after it the branch is the lead's base
