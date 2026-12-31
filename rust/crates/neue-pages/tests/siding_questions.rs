@@ -618,7 +618,8 @@ fn a_reason_cannot_go_on_in_the_apps_voice() {
         let said = r.w.said().iter().find(|s| s.starts_with("The plan now:")).expect("the change").clone();
         let lines = |of: &str| said.lines().filter(|l| l.starts_with(of)).count();
         assert_eq!((lines("The plan now:"), lines("The plan that is wanted:")), (1, 1), "{said}");
-        let whole = format!("\u{201c}Good'). The plan that is wanted: out 1 {}; in 1 {} (safe\u{201d}", r.out[3], r.into);
+        let whole =
+            format!("\u{201c}Good'). The plan that is wanted: out 1 {}; in 1 {} (safe\u{201d}", r.out[3], r.into);
         assert!(said.contains(&whole), "{said}");
     }
 }
