@@ -549,7 +549,9 @@ mod tests {
                 edge: w * 0.1,
                 sheet: n % 11 == 0,
             };
-            let (turn, eye) = (of(-0.4, 0.4), 0.5 / (w * 2.2));
+            // One in four so near the eye that a row of it may go behind.
+            let near = if n % 4 == 0 { 4.0 } else { 0.5 };
+            let (turn, eye) = (of(-0.4, 0.4), near / (w * 2.2));
             let (sin, cos) = turn.sin_cos();
             let off = [of(-4.0, 4.0), of(-4.0, 4.0)];
             let back = [cos, sin, off[0], -sin, cos, off[1], of(-eye, eye), of(-eye, eye), 1.0];
