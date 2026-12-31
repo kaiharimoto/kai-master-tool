@@ -25,10 +25,11 @@ use neue_core::world::world::{AI, BoardKind, EventKind, World, YOU};
 use neue_core::world::world_codec;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::first_look;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, PageId};
-use neue_pages::world::{LineKind, RunOutcome, WorldMount, Worlds, Written, reading};
+use neue_pages::world::{LineKind, RunOutcome, WorldMount, Worlds, Written};
 use neue_parity::hurt::{self, Dice};
 use neue_script::python;
 
@@ -61,7 +62,7 @@ fn the_page_stands_while_its_worlds_are_read() {
     let opened = |before: &Window| {
         let held = disk.lock().expect("the disk");
         let mut w = again(before);
-        reading::slow(&mut w.hands.app, &disk);
+        first_look::slow(&mut w.hands.app, &disk);
         w.go(PageId::World);
         assert!(w.says(words) && w.hands.app.held::<Worlds>().is_none(), "{:?}", w.said());
         (w, held)

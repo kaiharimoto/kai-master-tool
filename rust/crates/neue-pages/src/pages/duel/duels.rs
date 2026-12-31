@@ -60,7 +60,7 @@ use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
 use super::spotlight::{LINES, Spot, read_lines};
-use super::store::{CURRENT, Kept, Store};
+use super::store::{CURRENT, Kept, Opens, Store};
 use super::voice::Voice;
 use super::with_ai::WithAi;
 use crate::free_id;
@@ -330,12 +330,13 @@ impl Held for Duels {
         let mut duels = Duels::new(Store::new(app.folder.clone()));
         duels.saves = Saves::new(app.builder.away.clone());
         duels.effects = Effects::new(app.folder.clone());
-        match duels.store.read(house_rulings::PATH, HouseRulingBook::read) {
+        let files = Opens::of(app);
+        match files.read(&duels.store, house_rulings::PATH, HouseRulingBook::read) {
             Kept::Read(book) => duels.rulings = book,
             Kept::None => {}
             Kept::Unread => duels.leave(house_rulings::PATH, "The table's house rulings"),
         }
-        match duels.store.read(LINES, |text| Some(read_lines(text))) {
+        match files.read(&duels.store, LINES, |text| Some(read_lines(text))) {
             Kept::Read(lines) => duels.spot = Spot::of(lines),
             Kept::None => {}
             Kept::Unread => duels.leave(LINES, "The lines made before"),
@@ -344,7 +345,7 @@ impl Held for Duels {
             let record = DuelCodec::decode(text)?;
             Some((DuelGame::of(&record).ok()?, record))
         };
-        let (left, aside) = duels.store.read_or_aside(CURRENT, read);
+        let (left, aside) = files.read_or_aside(&duels.store, CURRENT, read);
         if aside {
             duels.unsaid.push(SET_ASIDE.into());
         }
