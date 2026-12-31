@@ -436,6 +436,7 @@ impl Trust {
             faces: &app.faces,
             corner: &|card| app.builder.listed(card),
             phone: app.builder.form.phone(),
+            pictured: false,
         };
         let line = |outcome: &&eval::ItemOutcome| {
             let item = set.items.iter().find(|item| item.id == outcome.id);

@@ -518,7 +518,8 @@ fn a_card_named_in_a_document_opens_by_a_press_and_nothing_else_in_it_does() {
             assert!(!w.does("").iter().any(|one| one.contains("http") || one.contains("Press me")));
             // The badge is the bar's own, on a phone.
             let does: Vec<_> = w.does("ai:").into_iter().filter(|one| !one.starts_with("badge")).collect();
-            assert_eq!(does, ["card:900000001 | Open"], "{form:?}, Ai {on_show}");
+            // Its small picture and its name, and either opens it.
+            assert_eq!(does, ["card:900000001 | Open"; 2], "{form:?}, Ai {on_show}");
             w.click("ai:card:900000001");
             assert_eq!(w.hands.app.desk.viewing, Some(CardId(900_000_001)), "{form:?}, Ai {on_show}");
         }

@@ -431,7 +431,11 @@ fn said(notes: &str) -> (String, Vec<Span>) {
         let from = text.len();
         text.push_str(&line.text);
         if line.heading {
-            headings.push(Span { of: from..text.len(), look: Look { medium: true, ..Look::default() }, press: None });
+            headings.push(Span {
+                of: from..text.len(),
+                look: Look { medium: true, ..Look::default() },
+                ..Span::default()
+            });
         }
     }
     (text, headings)
