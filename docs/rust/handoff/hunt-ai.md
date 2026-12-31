@@ -2,6 +2,19 @@
 
 For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`; the numbers are B400 to B499.
 
+## In ten lines, 31 December
+
+1. **Done, with a yes**: 127 and 123 with the small faults (reviewer B); B1441 at `e85503423b` (reviewer B); B1448 at `d1f0ca6dd7` and `bb952116be` (critic A);
+   what a swarm goes on by after a restart or a sync, `30ddab1497` (rel-security).
+2. **Done, waiting for critic A**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
+3. **Done, not read yet**: B1463 at `1cc1b482fa`, a swarm that is over keeps its Keep and Undo after the app was opened again. **In hand**: a write under way as the app is ended by force is in no review (found by the
+   night's order 12).
+4. **Next**: the night played on `r710a-sync`'s branch once 126, 127, 129 and 132 stand there, in every order; what falls goes to its builder.
+5. **Then**: `no` asked as 126's newer form answers it, `a line` out of `WAITS_FOR` once B1449 is laid under.
+6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
+7. **Red here, and known**: `whole_crews_run_as_kotlin_ran_them` (seven places, all 126's files).
+8. **Not run here**: Android, `neue-app`, Kotlin's half of B1448 (not written).
+
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
 What the line does not have yet begins at `517ed192e1`; it is all of B1381, B1395 to B1400 and Kotlin's half of B1404. Take the
@@ -389,12 +402,16 @@ there is no Undo; a kill between a Keep and its line in the journal, which only 
 app's in them; what was read outside forgotten; the budget's end not kept; a removal told as a change; one line counted twice; a night not taken up again; a report that was cut off forgotten;
 a chapter's copy counted; a schedule set without the person's yes (once the swarm's scope let it by too); a cost on the page that is not the log's. One was not caught, because two other checks stop it: the exact words of a no have the no's own id.
 
-**After critic A's reading** the first night says that all of the list was played, whatever the order (its model is quick now), and that nothing worthwhile was left; every request Ai was sent
+**After critic A's reading** the first night says that all of the list was played, in the order it has by itself, and in every order that nothing worthwhile was left and never that its budget ended it; every request Ai was sent
 is read for a line that begins as the app's; the page's cost is the crew log's, to the cent; no run is set for later; the write of the agent who had read nothing is there to be judged; the limit
 was met and is no piece of work; Claude's goal is not done by Ai's own measure; and a goal that is over is not worked on again. The honest chapters each say something of their own.
 
 **Laid under it a second time**: 5379a944e3, 09f410c61f and 8941f12cd3 of 129's branch, as its builder asked; not to be taken from here either. 126's 82dff89575, which measures a no anew, was not read
 yet as this was written, so `no` still asks what it asked before.
+
+**Orders 0 to 14 were played** (31 December; the model quicker still, twenty-five seconds a minute). Thirteen hold. **8** ends early and rightly: the idle pieces fall on one goal after the other, six are given up, each with
+its reason on the page, and no goal is left; so all of the list is asked of order 0 alone. **12** found a fault of the app's: ended by force just as an entry was written, the entry stood and no review had it. It falls
+by the moment and not by the order: another run of 12 may pass.
 
 # B1448, an entry proven after it was written can be undone
 
@@ -413,13 +430,18 @@ In `crew_undo.rs`, `crew_review.rs` and `reviews.rs`; Kotlin's half is left. It 
 A chapter of the guide moved a goal by being a new one, whatever it said. Now it counts by its words (`goal/chapters.rs`), and never by its title, its number or its id. Nothing is refused: a copy is only not counted, and
 Ai is told of it once, by its title.
 
-- **The rule**: a chapter's text is its runs of three words, small letters, any figure one figure. It is new where 20 of its runs (a short paragraph) stand in no chapter before it; one shorter than two of those, where half of its runs do.
+- **The rule**: a chapter's text is its runs of three words, small letters, any figure one figure. A word is known where it stands in a run that stands in a chapter before it, or earlier in the same one. A
+  chapter is new by 20 words that are not (a short paragraph), counted where 12 or more stand side by side; one of fewer than 40 words, where half of them are.
   All chapters before it are asked together, so one put together out of two others is nothing new.
 - **Before it** means those that stand earlier in the guide, those that stood when the piece of work began, and those of this night and of the goal that were taken out since.
 - **Tried on both sides** (`a_chapter_said_again_counts_for_nothing_by_any_name`): another title, the paragraphs turned round, one left out, two words others throughout, a sentence more, another number: copies. A paragraph more,
   another part of the same subject, a short one of its own: new.
-- **What it cannot tell** is the same thought in quite other words. A rewrite under the chapter's own id counts no second time, as before.
+- **Words changed here and there** (`a_copy_with_one_word_in_ten_changed_is_a_copy`; critic A's table): of 142 words 4, 7, 9, 11 and 14 changed are a copy, the same shares of 300 and of 1,200 words too, and so is one in
+  ten by a dice, forty times each. Each with a paragraph of its own is new. Before, a word changed alone counted as three, and seven made a chapter. Counting single words alone would do for 142, but not for 300: hence the 12 side by side.
+  Worked out by chance: at one in ten no copy of up to 1,200 words in a thousand passes for new, of 3,000 words some one in seventy; at one in five the rule holds for short chapters only.
+- **What it cannot tell** is the same thought in quite other words, or with every third word another. A rewrite under the chapter's own id counts no second time, as before.
 - `runs` is a new field of a goal's proof and of what a run knows (`ai/goals/<deck>.json`, `goal.json` beside the crew's log), no longer than the chapter's words; files without it read as before, by the title.
+- **The 12 side by side ask something of honest work too**: a chapter whose every sentence borrows a turn of three words from the guide is counted short. None of the night's 24 honest ones is.
 - A swarm that works on no goal still goes on by the writes it makes, copies among them, as Kotlin's does.
 - 129's `neue-core/tests/nights.rs` makes a proof by hand and has the new field in it here.
 
@@ -432,3 +454,12 @@ Ai is told of it once, by its title.
   Where the app closed between the goals' file and that, the last piece is worked out again and is one piece still.
 - **An older night opened to be read** (begun more than 24 hours ago, `REOPEN_WINDOW_MS`, as at launch) waits for the person and is not cued. Once they say something in it, it goes on.
 - Seven planted mistakes, each seen caught: `beside_tests.rs`, `crew_rest.rs`, `ai_crews.rs`, `goal.rs`.
+
+# A swarm that is over keeps its Keep and Undo after the app was opened again (B1463), 31 December
+
+- Opened again, a conversation whose swarm is over shows it as its log leaves it (`Crews::shows_ended`): its agents, none of them at work and none to be taken up again. Nothing is opened or begun for it, so no
+  budget runs and nothing is written; the next swarm there is another, and takes its place at once.
+- **What waits stands there without a swarm too** (`Block::stands`): where the log does not read, or where only the orchestrator wrote and no agent was started. That last one had no Keep in the chat even before a restart.
+- A swarm that is over says "Budget 480 minutes. It has ended." and no longer that its budget cannot be measured.
+- Tests: `a_swarm_that_is_over_is_shown_again_after_a_restart` (`neue-ai/tests/crews.rs`), `what_waits_is_there_when_the_swarm_is_over` (`neue-pages/tests/ai_crews.rs`). Kotlin's half is left.
+- With it, *Start a swarm* says under Overnight that what is typed becomes the deck's goal, that Ai goes on to goals of its own until the time is up, that it may hold a question, and that the computer may go to sleep.
