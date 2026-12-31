@@ -1404,7 +1404,7 @@ pub fn presentation_status(app: &App, p: &Presentation) -> String {
     let peers: Vec<&String> = first.filter(|peer| held.iter().all(|who| who.contains(peer))).collect();
     let at = app.clock(report.at);
     if peers.is_empty() {
-        return format!("Synced at {at}. No other device has it yet.");
+        return format!("Synced at {at}. No other device has said that it has it.");
     }
     let called = |id: &&String| report.peer_names.iter().find(|(of, _)| of == *id).map(|(_, name)| name.as_str());
     let names: Vec<&str> = peers.iter().filter_map(called).collect();

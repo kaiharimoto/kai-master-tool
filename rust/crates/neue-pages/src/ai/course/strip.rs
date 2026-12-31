@@ -128,7 +128,7 @@ fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: 
         }
     }
     if sitting {
-        action(if studies.exam.control { "Stop the exam" } else { "Stop the exam" }, END_EXAM, plain, None);
+        action("Stop the exam", END_EXAM, plain, None);
     } else if held(course) > 0 {
         let why = studies.exam_refusal(app).or_else(|| set_up.clone());
         action("Take the exam", EXAM, plain, why.clone());

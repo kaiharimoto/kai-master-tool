@@ -74,8 +74,8 @@ impl Sheet<'_> {
         match label {
             "Heavy Swarm" => {
                 let help = format!(
-                    "{} studies one deck for days. A second model checks what it writes, and keeps or undoes it without \
-                     asking you. You can look at every decision and turn it round. Off, nothing of it runs.",
+                    "{} studies one deck for days. It checks what it wrote, with another model where you have one, and keeps \
+                     or undoes it without asking you. You can look at every decision and undo it. Off, nothing of it runs.",
                     said_name(&self.app.settings().ai)
                 );
                 let toggle = self.toggle(&HEAVY);

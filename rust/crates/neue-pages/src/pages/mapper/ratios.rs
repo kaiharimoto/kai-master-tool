@@ -235,7 +235,7 @@ impl Sheet<'_> {
         };
         let tested = if holds { " and stress tested where an interruption is held" } else { "" };
         let cost = format!(
-            "{} swaps × {} hands, each hand mapped both ways{tested}. This takes long. You can go on using the app, and \
+            "{} swaps × {} hands, each hand mapped both ways{tested}. This takes a while. You can go on using the app, and \
              Stop keeps what was compared.",
             chosen.len(),
             count(x.hands)
