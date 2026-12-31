@@ -1,6 +1,6 @@
 """The walk of somebody who sees nothing, in the window of tools/ear/ear-linux.sh: what is pressed, and what the reader says of it.
 
-    tools/ear/ear-linux.sh <neue-preview> <data folder> <out> tools/ear/walk.py <seeded|event|new> <heard.txt>
+    tools/ear/ear-linux.sh <neue-preview> <data folder> <out> tools/ear/walk.py <seeded|event|new|look> <heard.txt>
 
 On Windows tools/ear/ear-windows.ps1 plays it, and it is NVDA that is heard.
 
@@ -44,6 +44,8 @@ EVENT = [
     ("The settings, a row at a time", ["ctrl+comma", "to:Light", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Return", "to:Data", "Return",
                                        "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "to:Find", "=foil", "Down", "Tab", "Return", "Tab"]),
 ]
+# What NVDA itself makes of the first start as it opens, before any key (B1507): its own word for a developer, written in its log.
+LOOK = [("What stands there", [".5", "Insert+F1", ".5"])]
 NEW = [
     ("The first start", [".2", "Tab", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return", "Tab", "to:Next", "Return",
                          "Tab", "to:Later", "Return", ".2", "Tab", "Tab", "Tab"]),
@@ -64,7 +66,7 @@ def main():
     which, kept = sys.argv[1], pathlib.Path(sys.argv[2])
     ear = Ear(kept.parent if os.name == "nt" else pathlib.Path(os.environ["EAR_SAYS"]).parent)
     model = None
-    if which != "new":
+    if which in ("seeded", "event"):
         model = subprocess.Popen([sys.executable, str(pathlib.Path(__file__).parent / "answers.py"), "18765"])
     # No key before the window is there: a window manager gives none to one that opens while something is typed.
     opens = []
@@ -74,7 +76,7 @@ def main():
             break
     lines = ["(as it opens) " + " | ".join(opens)]
     try:
-        for title, steps in {"seeded": SEEDED, "event": EVENT, "new": NEW}[which]:
+        for title, steps in {"seeded": SEEDED, "event": EVENT, "new": NEW, "look": LOOK}[which]:
             lines += ["", f"## {title}"]
             # Out of whatever the last one left open; the first is what the app itself opened.
             for _ in range(2 if len(lines) > 3 else 0):

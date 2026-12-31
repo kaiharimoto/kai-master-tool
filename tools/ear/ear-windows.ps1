@@ -46,7 +46,9 @@ New-Item -ItemType Directory -Force "$reader\userConfig" | Out-Null
 $rule = "neue-ear-$PID"
 $walks = @(
     @{ name = 'seeded'; seeds = $true },
-    @{ name = 'new'; seeds = $false }
+    @{ name = 'new'; seeds = $false },
+    # What NVDA makes of the setup before a key is pressed, with all it writes for whoever mends it (B1507).
+    @{ name = 'look'; seeds = $false }
 )
 try {
     New-NetFirewallRule -DisplayName $rule -Direction Outbound -Program $Program -Action Block | Out-Null
@@ -63,8 +65,9 @@ try {
             if ($LASTEXITCODE) { throw 'the made-up home was not made' }
         }
         $log = Join-Path $kept 'nvda.log'
-        # 12 is its level for input and output, at which it writes whatever it says.
-        Start-Process "$reader\nvda.exe" -ArgumentList "--log-file=`"$log`"", '--log-level=12', '--disable-addons'
+        # 12 is its level for input and output, at which it writes whatever it says; 10 is all it has to say.
+        $level = if ($walk.name -eq 'look') { 10 } else { 12 }
+        Start-Process "$reader\nvda.exe" -ArgumentList "--log-file=`"$log`"", "--log-level=$level", '--disable-addons'
         $end = (Get-Date).AddMinutes(1)
         while (-not (Test-Path $log) -or -not (Select-String -Path $log -Pattern 'NVDA initialized' -Quiet)) {
             if ((Get-Date) -gt $end) { throw 'NVDA did not start' }
