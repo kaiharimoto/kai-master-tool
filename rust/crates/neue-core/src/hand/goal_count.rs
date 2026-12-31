@@ -180,14 +180,14 @@ fn members(word: &Word, over: Over, absent: &mut Vec<String>) -> Result<Vec<Card
 }
 
 /// What is between the brackets of `word (…)`, a pattern Kotlin reads with `^word\s*\((.*)\)$`, case ignored.
-fn inside<'a>(text: &'a str, word: &str) -> Option<&'a str> {
+pub(super) fn inside<'a>(text: &'a str, word: &str) -> Option<&'a str> {
     let head = text.get(..word.len()).filter(|h| h.eq_ignore_ascii_case(word))?;
     let rest = text[head.len()..].trim_start_matches([' ', '\t', '\n', '\u{b}', '\u{c}', '\r']).strip_prefix('(')?;
     let rest = rest.strip_suffix('\u{85}').unwrap_or(rest).strip_suffix(')')?;
     (!rest.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'])).then_some(rest)
 }
 
-fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
+pub(super) fn named(text: &str, over: Over, absent: &mut Vec<String>) -> Result<Vec<CardId>, String> {
     let Over { main, groups, name, .. } = over;
     let t = kotlin::trim(text);
     if let Some(list) = inside(t, "any") {

@@ -886,7 +886,7 @@ fn calculate() -> ToolSpec {
 fn hand_odds() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "hand_odds",
-        &["The exact chance of an opening hand, from a deck's own counts: at least `at_least` of `cards` ", "(and, if given, at least `and_at_least` of `and_cards`). Cards by name; each counts every copy in the Main Deck, ", "any artwork; a card in both sets counts for each. ", "Or name one of the deck's groups instead of listing cards. Or ask any `condition` in the instruments' grammar — ", "groups and cards by name, & and |, at most (<=), none (=0), any(a, b)>=1, reach(X)>=1 (X or a card whose text ", "searches it), Ungrouped<=1. `with` and `without` add or cut one copy per name and `deck_size` pads with blanks, ", "so a change is asked about without saving it. Going first draws 5, second 6."].concat(),
+        &["The exact chance of an opening hand, from a deck's own counts: at least `at_least` of `cards` ", "(and, if given, at least `and_at_least` of `and_cards`). Cards by name; each counts every copy in the Main Deck, ", "any artwork; a card in both sets counts for each. ", "Or name one of the deck's groups instead of listing cards. Or ask any `condition` in the instruments' grammar — ", "groups and cards by name, & and |, at most (<=), none (=0), any(a, b)>=1, reach(X)>=1 (X or a card whose text ", "searches it), Ungrouped<=1. Beyond the hand in the same count, never multiplied by hand: with `draws` N more cards, draw(X)>=1 is of those and seen(X)>=1 of the hand with them; with `look` N cards of the deck after that (an excavation, a look at the top), look(X)>=1. `with` and `without` add or cut one copy per name and `deck_size` pads with blanks, ", "so a change is asked about without saving it. Going first draws 5, second 6."].concat(),
         schema(|b| {
             b.string("deck_id", "Omit for the open deck", false);
             b.strings("cards", "The cards that count (their Main Deck copies all count)", false, None);
@@ -899,6 +899,8 @@ fn hand_odds() -> ToolSpec {
             b.string("as_of", "A day, yyyy-MM-dd: the odds of the deck as that day's banlist allowed it (copies over its limits taken out first)", false);
             b.enumeration("format", "Which region's banlist for as_of; default the builder's", &["tcg", "ocg"], false);
             b.string("condition", "Instead of the sets: a condition, e.g. \"Starters>=1 & Hand traps>=1 | Extenders>=2\"", false);
+            b.integer("draws", "Cards drawn after the opening hand, for draw(X) and seen(X) in the condition", false, Some(1), Some(20));
+            b.integer("look", "Cards of the deck looked at after those, for look(X) in the condition", false, Some(1), Some(30));
             b.strings("with", "Cards added for this question, one copy per name (repeat a name for more)", false, None);
             b.strings("without", "Cards cut for this question, one copy per name", false, None);
             b.integer("deck_size", "Pad the Main Deck with blanks to this size", false, Some(1), Some(60));
