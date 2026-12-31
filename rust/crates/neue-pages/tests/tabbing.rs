@@ -7,10 +7,14 @@ use common::ai;
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::stored::generated::NeuePreferences;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Modifier, Node};
+use neue_kit::press::Press;
 use neue_kit::reader::Does;
+use neue_kit::text::Caret;
 use neue_pages::builder::{self, Form, SEARCH};
 use neue_pages::desk::Input;
-use neue_pages::shell::Confirm;
+use neue_pages::shell::{After, App, Confirm, Dialog};
 
 fn desk() -> Window {
     Window::bare(Form::Desk, (1920, 1080), 1.0)
@@ -198,6 +202,7 @@ fn a_field_that_took_the_keys_has_enter_and_the_space() {
     let (groups, had) = (w.hands.app.builder.groups_on, w.hands.total());
     w.key("slash");
     assert!(w.hands.app.builder.search_focused);
+    assert_eq!(w.hands.shell.reads_on(&w.hands.app, &w.hands.page).as_deref(), Some(SEARCH), "and a reader is told");
     w.typed("made-up");
     w.key("space");
     w.key("enter");
@@ -224,6 +229,13 @@ fn a_field_that_took_the_keys_has_enter_and_the_space() {
     }
     assert_eq!(w.hands.app.builder.groups_on, groups, "a space in a message is a space");
     assert_eq!(ai::draft(&w), "how many ");
+    // Its panel closed, they are back on the button, and marked there.
+    w.hands.dispatch(Input::Chosen(DeskAction::AiPanel));
+    w.settled();
+    assert!(w.hands.page.caret_name().is_none());
+    assert_eq!(w.hands.shell.focus_mark(&w.hands.page), w.hands.page.press_at(builder::GROUPS));
+    w.key("space");
+    assert_ne!(w.hands.app.builder.groups_on, groups);
 }
 
 /// A dialog's field has the caret as it opens, and Tab goes on from it to every one of its actions and round, whatever the field
@@ -245,4 +257,131 @@ fn the_keys_go_on_from_a_dialogs_field_to_its_actions() {
     reach(&mut w, &cancel);
     w.key("enter");
     assert!(!w.hands.app.dialog_open(), "Enter presses what the keys are at");
+}
+
+/// What Tab was at before something with a field opened over it has the keys and its mark again once that is closed: Enter
+/// presses it, and is not the page's own, which would add a card.
+#[test]
+fn the_keys_are_back_on_the_button_once_a_field_over_it_has_closed() {
+    let mut w = desk();
+    for walked in [false, true] {
+        reach(&mut w, builder::GROUPS);
+        let (groups, had) = (w.hands.app.builder.groups_on, w.hands.total());
+        w.hands.dispatch(Input::Chosen(DeskAction::Palette));
+        w.settled();
+        assert_eq!(w.hands.shell.focus_mark(&w.hands.page), None, "the palette's field has them");
+        if walked {
+            tab(&mut w, false);
+        }
+        w.key("escape");
+        w.hands.lay_out();
+        assert!(w.hands.shell.focus_mark(&w.hands.page).is_some(), "walked {walked}");
+        w.key("enter");
+        w.settled();
+        assert_eq!((w.hands.app.builder.groups_on, w.hands.total()), (!groups, had), "walked {walked}");
+    }
+
+    // A field the keys are given as it closes has them all the same.
+    reach(&mut w, builder::GROUPS);
+    let groups = w.hands.app.builder.groups_on;
+    w.hands.dispatch(Input::Chosen(DeskAction::Palette));
+    w.settled();
+    w.key("escape");
+    w.hands.app.builder.search_focused = true;
+    w.hands.lay_out();
+    w.key("space");
+    assert_eq!((w.hands.app.builder.groups_on, on(&w).as_deref()), (groups, Some(SEARCH)));
+}
+
+/// The same of a dialog over a dialog, each with a field that shows its caret.
+#[test]
+fn the_keys_are_back_in_the_dialog_under_one_that_has_closed() {
+    let mut w = desk();
+    w.hands.app.open_dialog(Asks("first"));
+    w.settled();
+    reach(&mut w, "first:more");
+    w.key("enter");
+    w.settled();
+    assert_eq!(w.hands.page.caret_name().as_deref(), Some("second:field"));
+    w.key("escape");
+    w.hands.lay_out();
+    assert_eq!(w.hands.shell.reads_on(&w.hands.app, &w.hands.page).as_deref(), Some("first:more"));
+    assert!(w.hands.shell.focus_mark(&w.hands.page).is_some());
+    w.key("enter");
+    w.settled();
+    assert_eq!(w.hands.page.caret_name().as_deref(), Some("second:field"), "Enter presses it again");
+}
+
+/// A dialog of one field, and of one action that opens another such.
+struct Asks(&'static str);
+
+impl Dialog for Asks {
+    fn title(&self, _: &App) -> String {
+        self.0.into()
+    }
+
+    fn body(&self, kit: &Kit, _: &App, _: i32) -> Option<Node> {
+        let field = kit.field_typed("", Some("Name"), "", Some(Caret::at(0)), None);
+        let press = Press::field(format!("{}:field", self.0));
+        Some(field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)]))
+    }
+
+    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+        vec![kit.action("More", ActionStyle::default()).pressing(Press::new(format!("{}:more", self.0)))]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        if name == "first:more" {
+            app.open_dialog(Asks("second"));
+        }
+        After::Stays
+    }
+
+    fn key(&mut self, _: &mut App, key: &str) -> bool {
+        key == "enter"
+    }
+
+    fn field(&self) -> Option<&str> {
+        Some("")
+    }
+}
+
+/// Ai's box took the keys beside what they were on, and a dialog opened over both: as it closes they are the box's again, and
+/// once its panel is closed too, back on what Tab was at.
+#[test]
+fn what_opened_over_a_field_gives_the_keys_back_to_the_field_first() {
+    for (field, walked) in [(false, true), (false, false), (true, false), (true, true)] {
+        let (mut w, _made) = ai::window((Form::Desk, (1920, 1080), 1.0));
+        reach(&mut w, builder::GROUPS);
+        let groups = w.hands.app.builder.groups_on;
+        w.hands.dispatch(Input::Key("i", true, false, false));
+        w.settled();
+        w.typed("how");
+        if field {
+            w.hands.app.open_dialog(Asks("first"));
+        } else {
+            w.hands.app.open_dialog(Confirm {
+                title: "Made up?".into(),
+                words: "Only this.".into(),
+                does: "Go on".into(),
+                width: 384.0,
+                deed: std::rc::Rc::new(|_| {}),
+            });
+        }
+        w.settled();
+        if walked {
+            tab(&mut w, false);
+        }
+        w.key("escape");
+        w.settled();
+        let what = format!("a field {field}, walked {walked}");
+        assert!(!w.hands.app.dialog_open(), "{what}");
+        let reads = w.hands.shell.reads_on(&w.hands.app, &w.hands.page);
+        assert_eq!(reads, w.hands.page.caret_name(), "{what}");
+        w.key("space");
+        assert_eq!(w.hands.app.builder.groups_on, groups, "{what}: a space in a message is a space");
+        w.hands.dispatch(Input::Chosen(DeskAction::AiPanel));
+        w.settled();
+        assert_eq!(w.hands.shell.focus_mark(&w.hands.page), w.hands.page.press_at(builder::GROUPS), "{what}");
+    }
 }
