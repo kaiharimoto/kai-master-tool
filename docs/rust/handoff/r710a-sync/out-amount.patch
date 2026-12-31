@@ -1,5 +1,5 @@
 diff --git a/docs/release/STORES.md b/docs/release/STORES.md
-index af549117c0..b1f7acb6d7 100644
+index 04f569b554..65b6b1b19f 100644
 --- a/docs/release/STORES.md
 +++ b/docs/release/STORES.md
 @@ -74,7 +74,7 @@ another thing's own id.
@@ -12,7 +12,7 @@ index af549117c0..b1f7acb6d7 100644
  | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | `neue-ai/src/crews/start.rs` |
  | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 diff --git a/rust/crates/neue-ai/src/crews/asked.rs b/rust/crates/neue-ai/src/crews/asked.rs
-index 618a450311..061383cd0b 100644
+index 75ee360387..cd167bc08d 100644
 --- a/rust/crates/neue-ai/src/crews/asked.rs
 +++ b/rust/crates/neue-ai/src/crews/asked.rs
 @@ -902,14 +902,6 @@ impl Crews {
@@ -893,10 +893,10 @@ index e2263f51d2..bc8d1a50b0 100644
      }
      fn pause(&self, _: &str) -> Result<(), String> {
 diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index 5744f77477..230558f43d 100644
+index 7bf1eaed82..71b3c2d3be 100644
 --- a/rust/crates/neue-lanes/tests/coverage.rs
 +++ b/rust/crates/neue-lanes/tests/coverage.rs
-@@ -3989,8 +3989,6 @@ const OWN: &[(&str, &str, &str)] = &[
+@@ -3994,8 +3994,6 @@ const OWN: &[(&str, &str, &str)] = &[
      ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
      ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
      ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
@@ -906,10 +906,10 @@ index 5744f77477..230558f43d 100644
      ("model/unknown_card.rs", "unknown_card", "../neue-core/tests/unknown_card.rs"),
      ("ai/crew/crew_clearing.rs", "Looks", "../neue-core/tests/crew_clearing.rs"),
 diff --git a/rust/crates/neue-lanes/tests/hurt/again.rs b/rust/crates/neue-lanes/tests/hurt/again.rs
-index 76f5c294d4..8187d27fc6 100644
+index 67553e9503..d8b4cb7ae8 100644
 --- a/rust/crates/neue-lanes/tests/hurt/again.rs
 +++ b/rust/crates/neue-lanes/tests/hurt/again.rs
-@@ -740,15 +740,6 @@ const READERS: &[Reader] = &[
+@@ -752,15 +752,6 @@ const READERS: &[Reader] = &[
              Some(lines(v.iter().map(|one| ai::swarm::campaign_log::line(one).map_err(|e| e.to_string()))))
          },
      },
@@ -949,10 +949,10 @@ index 51b1132e1d..8b5ee4814b 100644
  fn asks_no_shell(runs: &dyn CampaignRuns, c: Option<&Campaign>, what: &str) -> Result<(), String> {
      let all = runs.providers(c);
 diff --git a/rust/crates/neue-operator/tests/operate.rs b/rust/crates/neue-operator/tests/operate.rs
-index 94f8d8e448..021a7ed32c 100644
+index 7b623bf8dc..bac9a2492e 100644
 --- a/rust/crates/neue-operator/tests/operate.rs
 +++ b/rust/crates/neue-operator/tests/operate.rs
-@@ -1695,7 +1695,6 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
+@@ -1703,7 +1703,6 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
      h.campaigns(&["anthropic"], true);
      let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
      assert!(started.contains("Started campaign c-new"), "{started}");
@@ -1629,7 +1629,7 @@ index db48f28b4f..f910be90f3 100644
              thread::sleep(Duration::from_millis(5));
          }
 diff --git a/rust/crates/neue-store/src/files.rs b/rust/crates/neue-store/src/files.rs
-index e0662f63f9..f353a37c7b 100644
+index cbac728da0..9b9403e91b 100644
 --- a/rust/crates/neue-store/src/files.rs
 +++ b/rust/crates/neue-store/src/files.rs
 @@ -32,7 +32,7 @@ use neue_core::ai::report::session_report;
@@ -1641,7 +1641,7 @@ index e0662f63f9..f353a37c7b 100644
  use neue_core::ai::trace::run_trace;
  use neue_core::companion::session::CompanionSession;
  use neue_core::crash::crash_entry::crash_journal;
-@@ -137,7 +137,6 @@ const KINDS: &[(&str, Shape, Again)] = &[
+@@ -139,7 +139,6 @@ const KINDS: &[(&str, Shape, Again)] = &[
      ("ai/run/goals.json", Whole, |t| Some(asked::write(&asked::read(t)?))),
      ("ai/run/routes-seen.json", Whole, |t| routes::write_seen(&routes::read_seen(Some(t))).ok()),
      ("ai/swarm/*/campaign.json", Whole, |t| campaign::write(&campaign::read(Some(t))?).ok()),
@@ -1650,10 +1650,10 @@ index e0662f63f9..f353a37c7b 100644
          Some(lines(t, |one| campaign_log::line(campaign_log::read(Some(one)).first()?).ok()))
      }),
 diff --git a/rust/crates/xtask/src/older_kinds.rs b/rust/crates/xtask/src/older_kinds.rs
-index 308e22bcbd..e838bee4ec 100644
+index be6435dd8f..85f3df0535 100644
 --- a/rust/crates/xtask/src/older_kinds.rs
 +++ b/rust/crates/xtask/src/older_kinds.rs
-@@ -43,7 +43,6 @@ use neue_core::ai::report::session_report::SessionReport;
+@@ -44,7 +44,6 @@ use neue_core::ai::report::session_report::SessionReport;
  use neue_core::ai::seminar::seminar::Seminar;
  use neue_core::ai::swarm::campaign::Campaign;
  use neue_core::ai::swarm::campaign_log::CampaignEntry;
@@ -1661,7 +1661,7 @@ index 308e22bcbd..e838bee4ec 100644
  use neue_core::ai::swarm::keep::draft::Draft;
  use neue_core::ai::swarm::keep::keep_journal::JournalEntry;
  use neue_core::ai::swarm::measure::gate_ledger::GateEntry;
-@@ -172,7 +171,6 @@ pub const FILES: &[(&str, Make)] = &[
+@@ -175,7 +174,6 @@ pub const FILES: &[(&str, Make)] = &[
      ("ai/run/goals.json", of::<AskedHere>),
      ("ai/run/routes-seen.json", of::<Seen>),
      ("ai/swarm/*/campaign.json", of::<Campaign>),
@@ -1670,10 +1670,10 @@ index 308e22bcbd..e838bee4ec 100644
      ("ai/swarm/*/journal.jsonl", of::<JournalEntry>),
      ("ai/swarm/*/gates.jsonl", of::<GateEntry>),
 diff --git a/rust/crates/xtask/src/stores.txt b/rust/crates/xtask/src/stores.txt
-index 5deed2fc27..01ad6eab8a 100644
+index 2f665375e6..7fe44372c3 100644
 --- a/rust/crates/xtask/src/stores.txt
 +++ b/rust/crates/xtask/src/stores.txt
-@@ -136,7 +136,7 @@ ai/crewhistory/*/*.json | Crews that ended, for the other devices, and (Rust alo
+@@ -137,7 +137,7 @@ ai/crewhistory/*/*.json | Crews that ended, for the other devices, and (Rust alo
    core/ai/crew/CrewHistory.kt : */*.json
  ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
    core/ai/crew/Schedules.kt : schedules.json
