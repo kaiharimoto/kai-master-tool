@@ -21,6 +21,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 **In the Rust app: 65.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 78.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 87.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 90.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -119,6 +120,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1494** The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing…
 - **B1495** (Rust alone) Ai World's words draw no small picture of a card before its name, where the old app does
 - **B1496** For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a…
+- **B1497** (Rust alone) The note that says Neue closed by itself, with *Copy report*, is put away at once by the next note of a swarm that goes on or has ended
+- **B1501** (Rust alone) At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed…
+- **B1502** (Rust alone) Where a swarm asks the person whether to go on past its budget, or to run a thing on a schedule, and the window closes over the question, the thread that asked waits for…
 
 *In tests, CI and tools*
 
@@ -1096,9 +1100,14 @@ These need odd input, or are only words.
 | B1491 | At the first start *Next* says nothing to somebody who hears the app, at any of its steps: what is asked now is not told. | `StartSteps`; `neue-pages/src/start` | Open in both. After the switch (r713) |
 | B1492 | In a dialog with a field, Tab on to its buttons is silent: *Cancel* and *Add* go unheard. | `neue-pages/src/shell` | Open in Rust; Kotlin not looked at. After the switch (r713) |
 | B1493 | A search that finds nothing says nothing to somebody who hears the app, and the settings' search does not say how many it finds, which Kotlin's does. | `neue-pages/src/pages/settings` | Open in Rust; the first half in Kotlin not looked at. After the switch (r713) |
-| B1494 | The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing says so | what a swarm writes, and the list of what waits | Open in both. Being mended for after the switch |
+| B1494 | The app ended by force in the very moment an entry of a swarm is written to a playbook can leave that entry standing with no *Keep* and no *Undo* beside it, and nothing says so | what a swarm writes, and the list of what waits | Open in both. Mended for after the switch in Rust (hunt/ai, 913b8d42cf with 561cb6c484, critic A's yes) |
 | B1495 | Ai World's words draw no small picture of a card before its name, where the old app does | Ai World | Open in Rust alone. After the switch |
 | B1496 | For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a new web opens without a word | Format, the settings | Open in both. Mended for after the switch |
+| B1497 | The note that says Neue closed by itself, with *Copy report*, is put away at once by the next note of a swarm that goes on or has ended | the notes (`neue-runs`, `app.note` where `notes.beside` would keep it) | Open in Rust alone, in small: on the line it is the note on keys that cannot be opened, with *Begin anew*, that goes at the next note. Mended for after the switch (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
+| B1498 | Why a swarm beside the panel stopped is on the screen for under three seconds: the note that it has ended takes its place | the same | Not in what is released nor on the line, where nothing goes on beside the panel: seen on the joined tree of early builds and mended there (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
+| B1499 | A swarm that is not the one on show asks the person something: one note for six seconds, and then nothing on the panel or its face says that a question waits | the same, `tools/mod.rs` | Not in what is released nor on the line, where nothing goes on beside the panel: seen on the joined tree of early builds and mended there (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
+| B1501 | At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed before the person is back. In Kotlin they begin with the row's first drawing, so it waits for them | `pages/duel/net.rs`, `pass_by_itself` | Open in Rust alone: found by reviewer A beside B1500, whose way (`Notes::seen`) mends it; for after the switch, since it is off unless chosen |
+| B1502 | Where a swarm asks the person whether to go on past its budget, or to run a thing on a schedule, and the window closes over the question, the thread that asked waits for ever; it was written to take that for a no | the runs (`neue-runs`) | Open in Rust alone, met by nobody: the app ends with its window. Mended for after the switch with a test (hunt/platform, whose commit calls it B1497) |
 
 ## In tests, CI and tools
 
@@ -1120,6 +1129,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| On a phone or tablet, what the app said while it was out of sight had used up its six seconds before anybody was back: a take ended by leaving the app said so to nobody, and so did an answer, a sync or a video that was done meanwhile (B1500). A note is given its time once the app is in sight again, as Kotlin's is when it is first composed; one that stood already goes on counting. The walk of a take found it on the emulated tablet, where the note was gone before the first frame; on the phone it had stood for 160 ms of it | `neue-pages/src/shell/notes.rs` (`seen`, `tick`), `neue-android/src/shell.rs`; `window.rs`, `a_note_said_out_of_sight_has_its_time_once_somebody_is_back` | 31 December, Rust alone |
 | On a phone or tablet *Play* on a take's finished video did nothing and said nothing, and so did *Play* in the note as a render ends (B1488). Android was never asked: the request was dropped as a desk's alone. It opens in the player the person chooses, that one file lent to be read, and where nothing plays it the app says so in Kotlin's words. Found by r72a-decks, who read every function the desk reaches and the phone does not | `neue-android/src/asks.rs` (`plays`), `NeueActivity.java` (`play`), `file_paths.xml`; `wiring.rs`, `a_takes_video_is_opened_in_a_player`; `takes.py` presses it on an emulator | 31 December, Rust alone |
 | After Tab had led to a button, a field that took the keys by a key of its own (the search by `/`, Ai's box by Ctrl I) left Enter and the space with that button: the first space of a message to Ai pressed it (B1477). A field has them now from when the caret comes to it; a dialog's field, which goes on showing its caret, lets Tab go on from it as before. What the keys were on has them again, marked, once that field is gone, also through a dialog that opened over it. | `neue-pages/src/shell/focus.rs` (`follows`); `tabbing.rs`, `a_field_that_took_the_keys_has_enter_and_the_space`, `the_keys_go_on_from_a_dialogs_field_to_its_actions`, `the_keys_are_back_on_the_button_once_a_field_over_it_has_closed`, `the_keys_are_back_in_the_dialog_under_one_that_has_closed`, `what_opened_over_a_field_gives_the_keys_back_to_the_field_first` | 31 December, Rust alone |
 | The wheel over the deck gave its cards their new size in one jump, where Kotlin's close on it in about a fifth of a second (B1460). `deck_zoom::approach` was held to Kotlin's by a lane, and nothing called it. | `neue-pages/src/sizing.rs`; `sizing.rs`, three tests | 31 December, Rust alone |
