@@ -556,3 +556,20 @@ The lead's seam, over `0357a9490`, by reading first. B1314 and B1315 were taken 
   Whose step it was is written down nowhere: an author on each entry of the history, set where Ai's tools and Claude's change the deck. To stop before a step of
   the person's, the tool needs a word for "the person asked for that", which moves the catalogue's fixtures and the prompt.
 - **Not read**: Heavy Swarm's drafts under two hands. The duel's table and the Lounge are r712's and hunt/duel's.
+
+## 28 December, evening: Heavy Swarm under two hands, and a night that goes on by itself
+
+- **Read whole, both apps**: Heavy Swarm's drafts where the person, Claude, the phone, the advisor and a unit act on one draft or one
+  playbook at once. Found and mended: B1366 (an edit made while a Keep is checked), B1367 (Rust), B1368 (the 30-day law asked again at a
+  decision's turn), B1369 (a deleted deck's playbook begun again).
+- **The pause at twenty drafts is gone, and `Rests` came with it** (X.md §5.4, §7.5; DECISIONS). What decides is pure
+  (`core/ai/swarm/Rests.kt`, `ai/swarm/rests.rs`, lane `swarm-rate`); what acts on it is `SwarmScheduler.restTurn` and `tick.rs`.
+- **B1378**: a connection that refuses a unit is passed over; one that refused the same unit since the last *Go on* is no other to go to.
+- **Left as it is, on purpose**: two lines with the same cards count as one though they begin from other hands (`needs`), and an entry
+  without cards is compared by its title alone. By title and body together, a unit that words its body anew each time would never rest,
+  and that costs money; what rests wrongly is told and wakes on a mark. Looking at `needs` for a line is right, and moves the fixture.
+- **The operator's side of what was joined since the 24th**: no new tool, action or setting goes past the target lock, the 30-day law or
+  `Reach`. `PRESENT_RECORD` is the person's alone, `lounge.address` is refused, a crew's undo by Claude takes only writes that wait.
+  B1368 was the one gap.
+- **`Sleep::write`** saves the playbook first. No change of a sleep's writes it together with the guide or the ledger today, so its
+  "nothing was written" was never false; it is a matter of order.

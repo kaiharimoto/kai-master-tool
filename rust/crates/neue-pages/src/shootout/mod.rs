@@ -507,7 +507,7 @@ fn to_change(app: &App, path: &str) -> Result<Option<String>, ()> {
     let Some(root) = &app.folder else { return Ok(None) };
     match text(app, path) {
         // A folder in its place holds no words to lose.
-        None if !root.file_path(path).is_ok_and(|f| f.is_dir() || matches!(f.try_exists(), Ok(false))) => Err(()),
+        None if !root.is_none(path) && !root.file_path(path).is_ok_and(|f| f.is_dir()) => Err(()),
         said => Ok(said),
     }
 }
@@ -618,7 +618,7 @@ const UNREAD: &str = "The hands kept for this deck are in a file this version ca
 fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
     let Some(root) = &app.folder else { return Ok(None) };
     // Only a file that is not there is none: one the system will not hand over now is there, and is not written over.
-    if root.file_path(path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
+    if root.is_none(path) {
         return Ok(None);
     }
     let text = root.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok());
@@ -1418,7 +1418,7 @@ impl Shootouts {
         self.stand.as_ref()?.opponent.as_deref()
     }
 
-    /// A rule put in the rubric, or taken out of it.
+    /// A rule put in the rubric, or taken out of it (`changeRubric`).
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target() else { return };
         let path = shootout_paths::rubric(&deck, opponent.as_deref());
@@ -1780,7 +1780,7 @@ pub fn read_again(app: &mut App) {
 /// A deck deleted: everything kept of its hands goes.
 pub(crate) fn forget(app: &mut App, id: &str) {
     if let Some(root) = &app.folder {
-        for file in root.files(&shootout_paths::folder(id)).unwrap_or_default() {
+        for file in root.files_and_halves(&shootout_paths::folder(id)).unwrap_or_default() {
             let _ = root.remove_file(&file);
         }
     }

@@ -70,6 +70,7 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -214,10 +215,11 @@ class CrewsTest {
         val h = TestHolders.make(scope)
         val conn = AiConnection("c-off", "anthropic", model = "scripted")
         h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) }
+        val answering = AtomicInteger()
         h.ai.agentBackends = {
             object : ModelBackend {
                 override val runsOwnLoop = false
-                override fun turn(request: TurnRequest) = flow<BackendEvent> { awaitCancellation() }
+                override fun turn(request: TurnRequest) = flow<BackendEvent> { answering.incrementAndGet(); awaitCancellation() }
             }
         }
         val ids = listOf("s-off-a-", "s-off-b-").map { it + UUID.randomUUID() }
@@ -225,6 +227,8 @@ class CrewsTest {
             h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("Read the lists")))
             assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "read").isError)
         }
+        // Both at work: one that had not asked its model yet is refused by it, with Ai's being off as the why, and stopped by nobody.
+        withTimeout(30_000) { while (answering.get() < ids.size) delay(5) }
         val scores = scope.launch { awaitCancellation() }
         withContext(Dispatchers.Main) {
             h.ai.evalJob = scores

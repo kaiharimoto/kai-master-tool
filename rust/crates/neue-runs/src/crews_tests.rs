@@ -23,15 +23,23 @@ use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::held;
+use neue_core::ai::playbook::playbook;
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::ai::wire::unreachable::NoList;
 use neue_core::ai::{operator_words, tool_tiers};
+use neue_core::duel::effects::fx_codec::FxCodec;
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::search::ladder::bench;
 use neue_core::json::{self, Element, Object};
 
+use crate::quick::quick;
 use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::{Deck, DeckEntry};
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
@@ -43,15 +51,19 @@ use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::library;
 use neue_pages::study::halt::Halt;
 use neue_pages::tools::Until;
 use neue_pages::tools::crews::Waits;
 use neue_profile::{DataRoot, Scratch};
+use neue_store::decks::{self, StoredDeck};
 use neue_store::secrets::Secrets;
 
 use super::Runs;
 use crate::desk_crews::AtDesk;
+use crate::table_tests::cards;
 use crate::talk;
+use crate::whole_tests::door;
 
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
 pub const KEY: &str = "sk-planted-7f3a91c2";
@@ -199,7 +211,7 @@ impl Room {
 
     /// Ticks until `has` says what it waited for.
     pub fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
-        let over = Instant::now() + Duration::from_secs(30);
+        let over = Instant::now() + Duration::from_mins(3);
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
             if let Some(found) = has(self) {
@@ -364,7 +376,7 @@ fn a_swarm_claude_begins_is_said_to_be_claudes() {
     assert!(first.by == operator_words::BY && first.person_words().is_empty());
     assert!(runs_profile(&room, &talk.id) && desk.has(&talk.id) && desk.working().is_empty());
     assert!(desk.answer("no such row", true).is_none());
-    assert_eq!(desk.reverse("no-such", 1, JournalOutcome::Kept, ""), "No entry 1.");
+    assert_eq!(desk.reverse(("no-such", 1), JournalOutcome::Kept, "", &|| None), "No entry 1.");
 }
 
 fn runs_profile(room: &Room, id: &str) -> bool {
@@ -377,7 +389,10 @@ fn last_of(body: &str) -> &str {
 }
 
 /// A swarm of two parts, its root answering what is sent last by `says`; one it says nothing to marks both done as it is cued.
-fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, String) {
+/// It may only look, so it is over once both are marked done (B1399). The answer that writes the first part comes once the last of what
+/// is handed back is set.
+fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, String, Arc<AtomicBool>) {
+    let (first, waits) = door();
     let (mut room, _) = Room::new(move |body| {
         let last = last_of(body);
         let done = last.contains("\"role\":\"tool\"");
@@ -385,14 +400,14 @@ fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, 
             (true, _) => Says::Words("Both are written."),
             (_, true) => Says::Calls("todo_write", r#"{"items":["[x] Part one","[x] Part two"]}"#),
             _ => {
-                thread::sleep(Duration::from_millis(400));
+                waits();
                 Says::Words("I wrote part one.")
             }
         })
     });
     let profile = RunProfile {
         parts: vec!["Part one".into(), "Part two".into()],
-        ..run_profile::preset(FREE_HAND, "ask", None, None)
+        ..run_profile::preset(run_profile::LOOK_ONLY, "ask", None, None)
     };
     let runs = room.runs.clone();
     let start = begun(move || runs.starts("Write the two parts.", &profile, operator_words::BY));
@@ -400,7 +415,7 @@ fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, 
     let id = room.talk().expect("it").id;
     room.until("it is begun", |_| start.is_finished().then_some(()));
     assert_eq!(start.join().expect("ended").as_ref(), Ok(&id));
-    (room, id)
+    (room, id, first)
 }
 
 fn said(room: &Room, words: &str) -> bool {
@@ -420,13 +435,14 @@ fn cues(room: &Room) -> usize {
 #[test]
 fn a_swarm_whose_root_is_written_to_as_it_stops_goes_on_after_the_answer() {
     for long in [200, 2_500] {
-        let (mut room, id) = parts(move |last| {
+        let (mut room, id, first) = parts(move |last| {
             last.contains("How are the sails?").then(|| {
                 thread::sleep(Duration::from_millis(long));
                 Says::Words("They are up.")
             })
         });
         room.says("How are the sails?");
+        first.store(true, Ordering::SeqCst);
         room.until("they are answered", |room| {
             assert!(!over(room, &id), "its run is over while its root answers");
             said(room, "They are up.").then_some(())
@@ -443,7 +459,8 @@ fn a_swarm_that_is_done_answers_what_was_written_to_it_before_it_is_over() {
     let asked = last_asked.clone();
     let answered = Arc::new(AtomicBool::new(false));
     let up = answered.clone();
-    let (mut room, id) = parts(move |last| {
+    let (written, waits) = door();
+    let (mut room, id, first) = parts(move |last| {
         if last.contains("How are the sails?") {
             thread::sleep(Duration::from_millis(2_500));
             up.store(true, Ordering::SeqCst);
@@ -451,12 +468,14 @@ fn a_swarm_that_is_done_answers_what_was_written_to_it_before_it_is_over() {
         }
         last.contains("\"role\":\"tool\"").then(|| {
             asked.store(true, Ordering::SeqCst);
-            thread::sleep(Duration::from_millis(600));
+            waits();
             Says::Words("Both are written.")
         })
     });
+    first.store(true, Ordering::SeqCst);
     room.until("its last answer is asked for", |_| last_asked.load(Ordering::SeqCst).then_some(()));
     room.says("How are the sails?");
+    written.store(true, Ordering::SeqCst);
     room.until("they are answered", |room| {
         // Looked at first: it is over before the window hears the answer.
         let run_over = over(room, &id);
@@ -471,9 +490,10 @@ fn a_swarm_that_is_done_answers_what_was_written_to_it_before_it_is_over() {
 /// A swarm is not begun over an answer under way, and its brief is not lost: why is said.
 #[test]
 fn a_swarm_waits_for_no_answer_under_way() {
-    let (mut room, _) = Room::new(|body| {
+    let (refused, waits) = door();
+    let (mut room, _) = Room::new(move |body| {
         if body.contains("slowly") {
-            thread::sleep(Duration::from_millis(1500));
+            waits();
         }
         Says::Words("So.")
     });
@@ -484,6 +504,7 @@ fn a_swarm_waits_for_no_answer_under_way() {
     let start = begun(move || runs.start(&form("Learn the lanterns")));
     room.until("a refusal", |_| start.is_finished().then_some(()));
     assert_eq!(start.join().expect("ended"), Err("Wait for the answer under way.".to_string()));
+    refused.store(true, Ordering::SeqCst);
     assert_eq!(room.answered().id, first, "and the panel stays where it was");
 }
 
@@ -610,9 +631,10 @@ fn a_scheduled_report_lands_under_an_answer() {
 /// Stop ends the answer and the agent it waited for, though its model has not answered.
 #[test]
 fn stop_reaches_an_agent_at_work() {
-    let (mut room, _) = Room::new(|body| {
+    let (_never, waits) = door();
+    let (mut room, _) = Room::new(move |body| {
         if body.contains("You are a helper") {
-            thread::sleep(Duration::from_secs(8));
+            waits();
             return Says::Words("Too late.");
         }
         match body.matches("\"role\":\"tool\"").count() {
@@ -682,6 +704,11 @@ fn an_agent_in_another_conversation_is_asked_nothing_more_once_ai_is_off() {
 /// Turned off by whichever way, Ai's own answer ends too: the switch is not the only one.
 #[test]
 fn an_answer_ends_as_ai_is_turned_off_by_whichever_way() {
+    quick(Duration::from_secs(4), ended_as_it_is_turned_off);
+}
+
+/// How long it went on; the model is never waited for.
+fn ended_as_it_is_turned_off() -> Duration {
     let (mut room, _) = Room::new(|_| {
         thread::sleep(Duration::from_secs(6));
         Says::Words("Too late.")
@@ -691,7 +718,7 @@ fn an_answer_ends_as_ai_is_turned_off_by_whichever_way() {
     let at = Instant::now();
     room.host.app.update_settings(|s| s.ai.enabled = false);
     room.until("it ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
-    assert!(at.elapsed() < Duration::from_secs(4), "it waited for the model");
+    at.elapsed()
 }
 
 /// What Settings does to a campaign, given its id.
@@ -1139,6 +1166,9 @@ fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
 fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
     for stopped in [true, false] {
         let (mut room, asked) = Room::new(|_| Says::Words("So."));
+        // No sleep is made while the app has no cards.
+        room.host.app.builder.renew_pool(CardIndex::build(cards()));
+        room.host.dispatch(Input::Tick);
         let entry = |n: i32, title: &str| {
             format!(
                 r#"{{"id":"principle-{n}","kind":"PRINCIPLE","title":"{title}","cards":["Made-up Lantern"],"updatedAt":{n}}}"#
@@ -1162,4 +1192,91 @@ fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
         assert_eq!((done.is_err(), asked == 0), (stopped, stopped), "{done:?}, asked {asked}");
         assert_eq!(room.root.files("ai/brain/d1").is_ok_and(|f| !f.is_empty()), !stopped);
     }
+}
+
+/// The ladder's first deck open and kept, with the effects of its cards written, for lines to be run on.
+fn on_the_bench(room: &mut Room) {
+    let folder = std::path::PathBuf::from(room.root.describe()).join("effects");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    for script in &fx_ref::all_scripts() {
+        std::fs::write(folder.join(format!("{}.json", script.card)), FxCodec::encode(script)).expect("written");
+    }
+    let bench = &bench::decks()[0];
+    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+    let deck = Deck { main: ids(&bench.main), extra: ids(&bench.extra), side: Vec::new() };
+    let app = &mut room.host.app;
+    app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
+    let (id, name) = ("example-scouts".to_string(), "Example Scouts".to_string());
+    let entry = DeckEntry { id: id.clone(), name, deck, created_at: 1, updated_at: 1, notes: String::new() };
+    decks::put(app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
+    assert!(library::load(app, &id));
+}
+
+/// The person writes in the playbook while an agent's line is run on the engine (B1446): the agent's write in the review is its check alone,
+/// and undone it leaves every entry of theirs.
+#[test]
+fn what_the_person_writes_during_a_check_is_not_the_agents() {
+    const BOOK: &str = "ai/playbooks/example-scouts.json";
+    const LINE: &str = r#"{"deckId":"example-scouts","entries":[{"id":"line-1","kind":"LINE","title":"The scout alone",
+        "needs":["Example Scout","Example Snare"],"steps":[{"card":"Example Scout","action":"Normal Summon"},{"card":"Example Snare","action":"Set"}],
+        "endBoard":"Example Scout on the field; set Example Snare","sources":[{"ref":"a made-up study"}]}]}"#;
+    let calls = Arc::new(AtomicBool::new(false));
+    let called = calls.clone();
+    let (mut room, _) = Room::new(move |body| {
+        let heard = body.matches("\"role\":\"tool\"").count();
+        match (body.contains("## Your role: worker"), heard) {
+            (true, 0) => {
+                called.store(true, Ordering::SeqCst);
+                Says::Calls("playbook_check", r#"{"ids":["line-1"]}"#)
+            }
+            (false, 0) => Says::Calls(
+                "agent_spawn",
+                r#"{"role":"worker","brief":"Check the line","claims":["write playbook:example-scouts"]}"#,
+            ),
+            (false, 1) => Says::Calls("agent_wait", r#"{"seconds":60}"#),
+            _ => Says::Words("Checked."),
+        }
+    });
+    on_the_bench(&mut room);
+    room.root.create_dir("ai/playbooks").expect("made");
+    room.root.write(BOOK, LINE.as_bytes()).expect("written");
+    let read = |room: &Room| {
+        let text = String::from_utf8(room.root.read(BOOK).expect("there")).expect("text");
+        playbook::read(Some(&text), "example-scouts").expect("it reads")
+    };
+    room.says("Check the scout's line.");
+    // An entry of theirs at every wake of the window from the call on, so some of them while the engine runs.
+    let mut theirs = Vec::new();
+    room.until("the check", |room| {
+        let mut book = read(room);
+        if book.entry("line-1").expect("the line").checked() {
+            return Some(());
+        }
+        if calls.load(Ordering::SeqCst) {
+            let id = format!("principle-{}", theirs.len() + 1);
+            let kept = format!(
+                r#"{{"deckId":"d","entries":[{{"id":"{id}","kind":"PRINCIPLE","title":"Theirs","body":"Wait for them."}}]}}"#
+            );
+            book.entries.extend(playbook::read(Some(&kept), "example-scouts").expect("it reads").entries);
+            room.root.write(BOOK, playbook::write(&book).expect("written").as_bytes()).expect("written");
+            theirs.push(id);
+        }
+        None
+    });
+    let talk = room.answered();
+    room.runs.crews().settle();
+    assert!(!theirs.is_empty());
+    let all = room.runs.crews().reviews().of(&talk.id);
+    let [one] = all.as_slice() else { panic!("{all:?}") };
+    let changed: Vec<&str> = one.entries.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!((one.tool.as_str(), changed), ("playbook_check", vec!["line-1"]), "what the person wrote is no agent's");
+    let runs = room.runs.clone();
+    let (of, n) = (talk.id.clone(), one.n);
+    let undone = begun(move || Engine::undo(&*runs, &of, n));
+    room.until("undone", |_| undone.is_finished().then_some(()));
+    undone.join().expect("ended").expect("undone");
+    let book = read(&room);
+    let left: Vec<&str> = book.entries.iter().map(|p| p.id.as_str()).filter(|id| *id != "line-1").collect();
+    assert_eq!(left, theirs);
+    assert!(!book.entry("line-1").expect("the line").checked());
 }

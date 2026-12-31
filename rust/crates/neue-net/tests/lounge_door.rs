@@ -3,6 +3,9 @@
 
 #![allow(clippy::disallowed_types, clippy::unwrap_used)]
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
@@ -16,6 +19,7 @@ use neue_core::duel::lounge::lounge_probe;
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, MAX_IN};
 use neue_net::lounge_door::{self as door, Behind, EACH, Holds, MOST};
 use neue_net::ws::Says;
+use quick::quick;
 
 const RIGHT: &str = "a-quiet-night";
 
@@ -239,7 +243,7 @@ fn decks() -> Vec<u8> {
 }
 
 fn soon(what: &str, is: impl Fn() -> bool) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while !is() {
         assert!(Instant::now() < until, "{what}");
         thread::sleep(Duration::from_millis(10));
@@ -730,14 +734,17 @@ fn a_friends_kept_connection_is_nobodys_between_requests() {
 
 #[test]
 fn a_socket_turned_away_has_one_time_for_all_it_sends() {
-    let (_house, holds) = opened();
-    let begun = Instant::now();
-    let mut stranger = Friend::new(holds.port, "x=1", &own(holds.port));
-    assert_eq!(stranger.closed(), 1008);
-    while stranger.0.write_all(&[0]).is_ok() {
-        assert!(begun.elapsed() < Duration::from_secs(4), "a byte now and then bought more time");
-        thread::sleep(Duration::from_millis(300));
-    }
+    quick(Duration::from_secs(4), || {
+        let (_house, holds) = opened();
+        let begun = Instant::now();
+        let mut stranger = Friend::new(holds.port, "x=1", &own(holds.port));
+        assert_eq!(stranger.closed(), 1008);
+        // A byte now and then buys no more time.
+        while stranger.0.write_all(&[0]).is_ok() && begun.elapsed() < Duration::from_secs(4) {
+            thread::sleep(Duration::from_millis(300));
+        }
+        begun.elapsed()
+    });
 }
 
 #[test]

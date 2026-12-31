@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use super::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use super::queued::Queued;
 use super::tool_tiers;
 use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
@@ -48,7 +48,7 @@ pub struct Standing(Arc<Mutex<Told>>);
 #[derive(Debug, Default)]
 struct Told {
     now: Option<Arc<AiPrefs>>,
-    /// Every connection that was ever among the person's.
+    /// Every connection that was ever among the person's (`everKept`).
     ever: BTreeSet<String>,
 }
 
@@ -144,6 +144,10 @@ impl<B: ModelBackend> ModelBackend for HeldBackend<B> {
 
     fn takes_queue_mid_run(&self) -> bool {
         self.inner.takes_queue_mid_run()
+    }
+
+    fn held_to(&mut self, spent: &Spent) {
+        self.inner.held_to(spent);
     }
 
     fn turn(

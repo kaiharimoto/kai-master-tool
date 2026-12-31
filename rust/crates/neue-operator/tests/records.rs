@@ -445,9 +445,33 @@ fn a_campaign_that_waits_for_review_is_said_so() {
     assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
     draft(20, "held");
     assert!(said().iter().all(|text| text.contains(told)), "{:?}", said());
-    let line = format!("Paused for review: Overnight (camp1) {told}. [ai/swarm/]");
+    let line = format!("Waiting for review: Overnight (camp1) {told}. [ai/swarm/]");
     assert!(said()[2].contains(&line), "{}", said()[2]);
     // One the person paused waits for their Go on, not for a review.
     desk.write("ai/swarm/camp1/log.jsonl", "{\"n\":1,\"at\":1,\"kind\":\"paused\"}\n");
     assert!(said().iter().all(|text| !text.contains("tells kai")), "{:?}", said());
+}
+
+/// A campaign's file says how it was made; whether it runs, is paused or was stopped is in its log alone, and Claude was told that a
+/// paused one ran (B1399).
+#[test]
+fn a_campaign_is_told_as_its_log_leaves_it() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let made = r#"{"id":"camp1","name":"Overnight","deck":"d1","state":"running"}"#;
+    desk.write("ai/swarm/camp1/campaign.json", made);
+    let mut log = String::new();
+    for (n, kind, state) in
+        [(1, "cycle-began", "running"), (2, "paused", "paused"), (3, "resumed", "running"), (4, "stopped", "stopped")]
+    {
+        log += &format!("{{\"n\":{n},\"at\":{n},\"kind\":\"{kind}\"}}\n");
+        desk.write("ai/swarm/camp1/log.jsonl", &log);
+        let all = ask(&tools, names::RUNS, r#"{"kind":"campaign"}"#).content;
+        assert!(all.contains(&format!("deck d1 \u{b7} {state} \u{b7} touched")), "{all}");
+        let one = ask(&tools, names::RUNS, r#"{"id":"camp1"}"#).content;
+        assert!(one.contains(&format!("deck d1 \u{b7} {state} \u{b7} made")), "{one}");
+        let status = ask(&tools, names::STATUS, "{}").content;
+        let marked = if state == "running" { "camp1 (Overnight)" } else { "none" };
+        assert!(status.contains(&format!("Campaigns marked running: {marked}\n")), "{status}");
+    }
 }

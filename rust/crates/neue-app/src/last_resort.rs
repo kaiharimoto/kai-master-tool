@@ -8,6 +8,7 @@ use std::sync::Weak;
 use std::sync::{Arc, LazyLock};
 #[cfg(target_os = "linux")]
 use std::sync::{Mutex, PoisonError};
+#[cfg(not(target_os = "macos"))]
 use std::time::Duration;
 
 use neue_host::last::Last;

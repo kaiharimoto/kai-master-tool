@@ -35,6 +35,7 @@ import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.neue.world.desk.WorldDeskState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -220,26 +221,79 @@ class Worlds(val dir: File) {
     // ---- Loading, making and opening worlds --------------------------------------------------------------------
 
     fun load() {
-        scope.launch {
-            val before = list.map { it.id }
-            val read = withContext(Dispatchers.IO) {
+        scope.launch { readAgain() }
+    }
+
+    private suspend fun readAgain() {
+        val before = list.map { it.id }
+        // Once what is being saved is saved.
+        val read = io.withLock {
+            withContext(Dispatchers.IO) {
                 dir.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { d ->
                     WorldCodec.decode(File(d, "world.json").takeIf { it.isFile }?.readText())
                 }.sortedByDescending { it.updated }
             }
-            // One made while the folder was read stays.
-            list = list.filter { w -> w.id !in before && read.none { it.id == w.id } } + read
-            if (open == null) prefs().open?.let { id -> read.firstOrNull { it.id == id } }?.let { openNow(it) }
         }
+        // One made while the folder was read stays, and one whose last change is not in its file.
+        list = list.filter { w -> w.id !in before && read.none { it.id == w.id } } + read.map { r -> unsaved(r.id) ?: r }
+        if (open == null) prefs().open?.let { id -> read.firstOrNull { it.id == id } }?.let { openNow(it) }
     }
 
-    /** Reloads from disk after a sync or a restore brought other worlds in, and the open world's apps and tabs with it. */
-    fun reload() {
-        load()
-        open?.let { w ->
-            desk.load(root(w))
-            apps.reload()
+    /** The worlds changed here whose file does not hold it: on its way there, or refused by the disk. */
+    private val owed = HashSet<String>()
+
+    /** World [id] as it was changed here, while its file does not hold that; else null. */
+    private fun unsaved(id: String): World? = if (id in owed) open?.takeIf { it.id == id } ?: list.firstOrNull { it.id == id } else null
+
+    /**
+     * Reloads from disk after a sync or a restore brought other worlds in, and the open world's apps and tabs with it. What the disk
+     * refused of a world stays on the screen, unless the person put a backup back ([restored]).
+     */
+    fun reload(restored: Boolean = false) {
+        if (restored) owed.clear()
+        val w = open ?: return load()
+        scope.launch {
+            readAgain()
+            // The next board or file written in it writes the whole of it: never the one from before. One changed here meanwhile stays.
+            if (open === w) list.firstOrNull { it.id == w.id }?.let { open = it }
+            if (open?.id != w.id) return@launch
+            refreshFiles()
+            // The file in the editor as it is now, unless the person's own words or Ai's typing are in it.
+            if (!edited && !typing) showFile(editorPath)
         }
+        desk.load(root(w))
+        apps.reload()
+    }
+
+    /** Where [path] of the open world is kept: a file of its own, an app's code or one of a mounted folder. */
+    private fun fileOf(w: World, path: String): File? {
+        val safe = WorldPaths.safe(path) ?: return null
+        if (WorldApps.slugOfCode(safe) != null) return File(root(w), safe)
+        return mountOf(safe)?.let { (m, rel) -> File(m.dir, rel) } ?: File(filesDir(w), safe)
+    }
+
+    /**
+     * [target] is about to hold [text], from another device: a world, or the file in the editor, is that here from now on, or what is
+     * done here next would be written over it. False where what the person or Ai writes in it is not saved yet.
+     */
+    internal fun cameElsewhere(target: File, text: String): Boolean {
+        val at = target.absoluteFile.normalize()
+        fun File.isIt() = absoluteFile.normalize() == at
+        val known = list.firstOrNull { File(root(it), "world.json").isIt() }
+        if (known != null) {
+            if (unsaved(known.id) != null) return false
+            val fresh = WorldCodec.decode(text)?.takeIf { it.id == known.id } ?: return open?.id != known.id
+            list = list.map { if (it.id == fresh.id) fresh else it }
+            if (open?.id == fresh.id) open = fresh
+            return true
+        }
+        val w = open ?: return true
+        val path = editorPath?.takeIf { fileOf(w, it)?.isIt() == true } ?: return true
+        if (edited || typing) return false
+        editorPath = path
+        editorText = text.take(MAX_FILE)
+        wrote++
+        return true
     }
 
     /** A new world, opened. The file in the editor is saved first ([keepEditor]); it throws where that cannot be. */
@@ -392,7 +446,9 @@ class Worlds(val dir: File) {
             edited = false
         }
         if (by == WorldEvent.AI) aiSaw[safe] = text.hashCode() else yours += safe
-        touch(w.copy(open = if (theirs == null) safe else w.open))
+        // As it is now: another device's may have come while the file was written.
+        val latest = open?.takeIf { it.id == w.id } ?: w
+        touch(latest.copy(open = if (theirs == null) safe else latest.open))
         log(WorldEvent(now(), WorldEvent.Kind.WRITE, by, path = safe, text = "Wrote $safe (${text.lines().size} lines)"))
         val heard = mounted?.let { (m, rel) -> m.changed(rel, by, deleted = false) }
         heard?.let { line(TermLine.Kind.NOTE, it) }
@@ -897,7 +953,12 @@ class Worlds(val dir: File) {
         val next = w.copy(updated = now())
         open = next
         list = listOf(next) + list.filterNot { it.id == next.id }
-        save(next)
+        owed += next.id
+        // To its end, though Ai is stopped meanwhile: what is on the screen is in the file, or known not to be.
+        withContext(NonCancellable) {
+            save(next)
+            if (list.firstOrNull { it.id == next.id } === next) owed -= next.id
+        }
     }
 
     private suspend fun save(w: World) = io.withLock {

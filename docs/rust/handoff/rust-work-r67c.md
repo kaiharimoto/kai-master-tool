@@ -439,3 +439,37 @@ lead's line has r78a's mend of the same.
   both apps: each has a test, which fails when the filters are out. The next sync takes its own app's away. The other app's stay until somebody
   deletes them: Kotlin's `.ahead.tmp` under Rust, Rust's `.writing-` under Kotlin.
 - Not played: the disk itself cut (r62-book's), and a restore cut in the middle.
+
+# B1375: what either app left half written (28 December, Rust alone)
+
+- `neue_profile::halves` says by its name what a file is a half of: this app's `x.writing-<process>-<n>.tmp`; Kotlin's `.x.<eight>.ahead.tmp`,
+  `.x.tmp`, `x.tmp` of long ago, and `.guide-`, `.pack-`, `pending-<n>.tmp`, which do not say of what.
+- **As the app opens** (`Backups::opened`, after the first start has kept its copy, on its own thread, the folder held): those a day old, in the
+  folders the app writes. Not in a kept copy, a browser's profile or a seminar's sound; not `x.tmp`, which a person may have named so; and not
+  `.x.tmp` with no `x` beside it, which may be the last that was written (B1082).
+- **With its file, at once** (`DataRoot::remove_file`), there or not; and a folder deleted whole asks `files_and_halves`.
+- Left: what `recovered/cut-off` holds of a deck deleted since stays there, as the person was told where it lies.
+
+# What stands open while a sync comes in (B1382 to B1384, 28 December)
+
+The table is hunt/ai's (`hunt-ai.md`). Kotlin's half of the three is this branch's, with r76b's mend over it; Rust's is hunt/ai's with
+d954b2f87a over it. Its rule changed: what a screen holds is known to be unsaved by what the save said, never by comparing it with the file,
+or what a sync left half way is taken for the person's own. In Rust it now holds an app's code, a written effect and a world not open too.
+
+Not in that table, read and not mended. Each only between the file's coming and the sync's end, and no written words but the last:
+
+| Open here | What may go | Where |
+|---|---|---|
+| Shootout's leans | The other device's steps, by the next lean changed here | `shootout/ShootoutReading.kt:100`; Rust `shootout/reading.rs` |
+| An effect's review | The other device's *seen*, by one pressed here | `effects/Effects.kt:330` |
+| A puzzle's answer | The other device's answer | `mapper/MapperPuzzles.kt:228` |
+| The World's desktop | Where its windows stood | `world/desk/WorldDeskState.kt:137` |
+| One seminar written out on two desks at once | One of the two transcripts of the same sound | `seminar/Seminars.kt:350` |
+
+Well, by reading: combos, house rulings, the lists of effects asked and played, the goldfish, the Mapper's suite, Shootout's hands and rubric,
+Ai's proposals, the settings. The duel in play does not travel.
+
+`backups::tests::an_edit_that_was_refused_is_not_written_over_what_a_restore_put_back` fell now and then on a busy machine, before this work
+too: the test's own fault, mended on the lead's line (251c92ea76). What is real behind it is B1386.
+
+Done for tonight; r76b reads d954b2f87a. The whole of neue-pages was not run on it, nor Android or the rest of `:neue` on the Kotlin half.

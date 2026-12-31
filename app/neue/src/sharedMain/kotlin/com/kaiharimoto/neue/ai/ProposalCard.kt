@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.whileWanted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,7 +47,7 @@ internal fun ProposalCard(ai: AiState, shown: Proposal) {
     val p by produceState(shown, shown.id, ai.proposalsRevision) { value = withContext(Dispatchers.IO) { ai.proposalNow(shown) } }
     var said by remember(p.id) { mutableStateOf<String?>(null) }
     val outcome by produceState<Proposals.Outcome?>(null, p.state, p.toPrint, h.prep.doc.games) {
-        if (p.state == Proposal.APPLIED) value = runCatching { Proposals.outcome(p, h.ledger(p.deckId, null).all) }.getOrNull()
+        if (p.state == Proposal.APPLIED) value = whileWanted { Proposals.outcome(p, h.ledger(p.deckId, null).all) }.getOrNull()
     }
     val open = p.state == Proposal.OPEN
     // A proposal set apart by space, no box; open, its title in Medium (it asks), answered, in Text.

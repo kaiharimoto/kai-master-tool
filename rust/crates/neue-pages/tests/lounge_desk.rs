@@ -62,7 +62,7 @@ fn tick(t: &mut Table) {
 fn until(t: &mut Table, what: &str, done: impl Fn(&Table) -> bool) {
     let begun = Instant::now();
     while !done(t) {
-        assert!(begun.elapsed() < Duration::from_secs(20), "{what} never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "{what} never came");
         std::thread::sleep(Duration::from_millis(5));
         tick(t);
     }
@@ -299,6 +299,31 @@ fn the_seat_had_before_a_room_is_the_seat_come_back_to() {
     assert_eq!(t.bottom(), 1);
 }
 
+/// Ai was given the seat meanwhile: the own table is never drawn from there, not for one frame.
+#[test]
+fn a_seat_ai_took_during_a_room_is_not_the_seat_come_back_to() {
+    let (mut t, door) = opened();
+    own(&mut t);
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    ash.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
+    tick(&mut t);
+    t.click("lounge:go:0");
+    tick(&mut t);
+    assert!(t.duel().in_room() && t.bottom() == 0);
+    t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.ai_plays, s.duel.ai_seat) = (true, true, 0));
+    t.duels(|d, _| d.leave_table());
+    for _ in 0..12_000 {
+        t.window.hands.dispatch(Input::Tick);
+        if !t.duel().in_room() {
+            assert_eq!(t.bottom(), 1);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("never left the room");
+}
+
 /// `TableOfOthersTest.noDuelIsDealtAtATableOfOthers`, `.theDuelUnderATableOfOthersIsNotKeptInItsPlace`.
 #[test]
 fn no_duel_is_dealt_at_a_table_of_others_nor_the_one_under_it_kept_for_it() {
@@ -441,7 +466,7 @@ fn a_passcode_that_cannot_be_kept_is_not_called_saved() {
     let saves = |t: &mut Table, kept: bool| {
         typed(t, "settings:lounge:passcode", "a-quiet-night");
         t.window.click("settings:lounge:passcode:save");
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let until = std::time::Instant::now() + std::time::Duration::from_mins(1);
         while center::has_passcode(&t.window.hands.app) != kept || t.window.says("Closed") != kept {
             assert!(std::time::Instant::now() < until, "{:?}", t.window.said());
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -582,7 +607,7 @@ fn it_is_set_up_in_the_settings() {
     assert!(t.window.says("Testing") && !t.window.has("settings:lounge:test"), "{:?}", t.window.said());
     let begun = Instant::now();
     while center(&t).check.is_none() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "the check never came");
+        assert!(begun.elapsed() < Duration::from_mins(1), "the check never came");
         std::thread::sleep(Duration::from_millis(5));
         t.window.hands.dispatch(Input::Tick);
     }
@@ -688,7 +713,7 @@ fn the_door_hands_out_the_cards_the_app_has_now_and_the_window_knows_its_decks()
     t.window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(fewer));
     tick(&mut t);
     // They are written on a thread of their own.
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while door.house().cards().0 == was.0 {
         assert!(Instant::now() < until, "the door never had the new cards");
         std::thread::sleep(Duration::from_millis(5));

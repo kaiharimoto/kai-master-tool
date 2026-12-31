@@ -7,6 +7,8 @@
 
 use neue_pages_common as common;
 
+use std::sync::OnceLock;
+
 use common::hands::Hands;
 use common::shootout::{self as made_up, Ask};
 use common::table::Table;
@@ -61,8 +63,25 @@ fn long_duel() -> Table {
     t
 }
 
+/// The wall's clock, stopped where it was first looked at.
+fn stood() -> i64 {
+    static AT: OnceLock<i64> = OnceLock::new();
+    *AT.get_or_init(library::now)
+}
+
 /// A page as it is worked in, and what is pressed, where the wheel is turned and what is written in.
 fn opened(page: &str, what: &str) -> (Window, [&'static str; 3]) {
+    let (mut w, names) = opened_running(page, what);
+    // The World's taskbar says the time, and a minute that turns between two drawings of a page is no layout's doing.
+    if ["World", "Effects"].contains(&page) {
+        w.hands.app.with(|worlds: &mut Worlds, _| (worlds.clock, worlds.desk.clock) = (stood, stood));
+        w.hands.lay_out();
+    }
+    (w, names)
+}
+
+/// The same, the clock of World's going on.
+fn opened_running(page: &str, what: &str) -> (Window, [&'static str; 3]) {
     match page {
         "Prep" => {
             let w = bare(PageId::Prep, |w| {

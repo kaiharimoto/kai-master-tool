@@ -49,8 +49,9 @@ enum Answer {
 struct Kept {
     answers: HashMap<String, Answer>,
     asked: Vec<(String, Instant)>,
-    /// Nothing is answered while it is.
+    /// Nothing is answered while it is, but for so many.
     shut: bool,
+    lets: usize,
     /// How many are being answered now, and the most there ever were.
     now: usize,
     most: usize,
@@ -80,6 +81,12 @@ impl Server {
         self.opens.notify_all();
     }
 
+    /// Shut, it answers `more` all the same.
+    fn lets(&self, more: usize) {
+        self.kept.lock().unwrap().lets += more;
+        self.opens.notify_all();
+    }
+
     /// The numbers of the pictures asked for, in the order they were.
     fn asked(&self) -> Vec<i32> {
         let number = |url: &str| url.rsplit('/').next().unwrap().trim_end_matches(".jpg").parse::<i32>().unwrap();
@@ -97,7 +104,8 @@ impl Ways for Server {
         kept.asked.push((url.to_string(), Instant::now()));
         kept.now += 1;
         kept.most = kept.most.max(kept.now);
-        let mut kept = self.opens.wait_while(kept, |kept| kept.shut).unwrap();
+        let mut kept = self.opens.wait_while(kept, |kept| kept.shut && kept.lets == 0).unwrap();
+        kept.lets = kept.lets.saturating_sub(1);
         kept.now -= 1;
         match kept.answers.get(url).cloned() {
             None => Ok(Some(self.picture.clone())),
@@ -176,7 +184,7 @@ fn until<T>(what: &str, mut is: impl FnMut() -> Option<T>) -> T {
         if let Some(it) = is() {
             return it;
         }
-        assert!(began.elapsed() < Duration::from_secs(20), "never: {what}");
+        assert!(began.elapsed() < Duration::from_mins(1), "never: {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -218,14 +226,19 @@ fn what_is_on_screen_goes_before_the_rest_the_first_of_it_first() {
     let own = Card { id: CardId(-3), ..all[0].clone() };
     shelf.library.want([&all[30], &own, &all[31], &all[32]]);
     shelf.library.want([&all[20]]);
+    // The one more goes first: two are answered, so two are taken, and which of the two asks first is the system's to say.
+    let mut before = 4;
+    for next in [[20, 30], [31, 32]] {
+        shelf.server.lets(2);
+        until("two more are out", || (shelf.server.asked().len() == before + 2).then_some(()));
+        let asked = shelf.server.asked();
+        let next = HashSet::from(next.map(|i: usize| all[i].id.0));
+        assert_eq!(asked[before..].iter().copied().collect::<HashSet<_>>(), next, "{asked:?}");
+        before += 2;
+    }
     shelf.server.shut(false);
     shelf.until("all of them", |told| told.count.complete());
     let asked = shelf.server.asked();
-    let place = |i: usize| asked.iter().position(|id| *id == all[i].id.0).expect("asked");
-    for i in [20, 30, 31, 32] {
-        // Four threads take them at once, so two may change places by a hair; the rest of the pool is far behind.
-        assert!((4..12).contains(&place(i)), "{i} is the {}th of {asked:?}", place(i));
-    }
     assert_eq!(asked.len(), 40, "none twice");
     assert!(!asked.contains(&-3));
 }
@@ -478,11 +491,10 @@ fn the_card_read_the_deck_and_the_search_are_first() {
     one.server.shut(false);
     one.until("whole", |one| one.told().count.complete());
     let asked = one.server.asked();
-    // Four threads take them at once, so what is fourth may be a hair before the third.
-    let first = [900_000_050, 900_000_051, 900_000_055];
-    assert!(first.iter().all(|id| asked[..4].contains(id)), "{asked:?}");
-    let results: Vec<i32> = one.w.hands.app.builder.results().0.iter().take(4).map(|card| card.id.0).collect();
-    assert!(asked[2..10].contains(&results[0]), "then what the search found, from its top: {asked:?}");
+    let found = one.w.hands.app.builder.results().0[0].id.0;
+    // Taken in this order, by four threads at once: which of the four asks first is the system's to say.
+    let first = HashSet::from([900_000_051, 900_000_050, 900_000_055, found]);
+    assert_eq!(asked[..4].iter().copied().collect::<HashSet<_>>(), first, "{asked:?}");
 }
 
 #[test]

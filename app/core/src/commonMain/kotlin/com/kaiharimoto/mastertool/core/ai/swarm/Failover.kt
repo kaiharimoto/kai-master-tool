@@ -21,7 +21,33 @@ object Failover {
         SPENT("its budget reads spent"),
         KEY("its key was refused"),
         PERSON("you moved the order"),
+        REFUSED("it refused what a unit asks of it");
+
+        /** Whether only the person can end it: waiting mends neither a key nor an empty account. */
+        val lasts: Boolean get() = this == KEY || this == SPENT
     }
+
+    /** What a campaign's log says, once a cycle, of units that wait for the connections [out], by their names. */
+    fun waits(out: List<Pair<String, Out>>): String = "units wait for a connection that is out: " + each(out)
+
+    /** Why a unit is given up: [refused] would not do it, and each other one is [out] until the person sees to it. */
+    fun nobody(refused: List<String>, out: List<Pair<String, Out>>): String =
+        "$NOBODY. ${refused.joinToString(" and ")} refused it; " + each(out)
+
+    /** How a unit's end begins that was given up so. */
+    private const val NOBODY = "failed: no connection can do it now"
+
+    /** Whether a unit that ended with [why] was given up for want of a connection: that says nothing of its part, though it may have been paid for. */
+    fun gaveUp(why: String): Boolean = why.startsWith(NOBODY)
+
+    /** Whether waiting alone brings none of [out], every connection a campaign has, back to its work: one of them needs the person. */
+    fun stands(out: List<Out>): Boolean = out.any { it.lasts } && out.all { it.lasts || it == Out.REFUSED }
+
+    /** What the person is told of [campaign] then, once a cycle. */
+    fun standsNote(campaign: String, out: List<Pair<String, Out>>): String =
+        "$campaign stands still, since no connection can do its work now: ${each(out)}. It goes on by itself once one can."
+
+    private fun each(out: List<Pair<String, Out>>) = out.joinToString("; ") { (name, why) -> "$name, ${why.words}" }
 
     /** Whether a connection that has waited [waitedMs] on a limit, or whose budget or key failed, is out — and why. */
     fun out(waitedMs: Long, spent: Boolean, keyRefused: Boolean, person: Boolean = false): Out? = when {
@@ -110,22 +136,18 @@ object Backlog {
 }
 
 /**
- * What a campaign waits for the person with (kai, 25 December 2026; `X.md` §5.4): once [MOST] of its drafts are held for them,
- * whatever held each, nothing that asks a model starts: no unit, planner, advisor or sitting. What is under way ends as ever,
- * and the engine's own checks go on. It is read from the drafts each time and is no pause of the person's: the campaign goes on
- * by itself once fewer wait. **Nothing is ever kept or thrown away to get there.**
+ * The drafts held for the person (`X.md` §5.4). Once [MOST] of them wait, whatever held each, it is told, once a spell, and the
+ * campaign goes on meanwhile (kai, 28 December 2026): nothing is held back by it, and **nothing is ever kept or thrown away for
+ * it**. What keeps a night from writing the same thing again is [Rests].
  */
 object ForReview {
     const val MOST = 20
-
-    /** Why a draft waits while its campaign does. */
-    const val WAITS = "the advisor is asked again once fewer than $MOST drafts wait for you"
 
     fun held(drafts: List<Draft>): Int = drafts.count { it.state == DraftState.HELD }
 
     fun full(held: Int): Boolean = held >= MOST
 
-    /** What a campaign in [state] says beside it; empty while it waits for nobody, or is paused or stopped. */
+    /** What a campaign in [state] says beside it; empty while fewer wait, or it is paused or stopped. */
     fun words(state: String, held: Int): String = if (state == Campaign.RUNNING && full(held)) "Waiting for you: $held drafts to review" else ""
 
     /** The line its log takes now: it begins to wait, or goes on; null when that is said already, so it is told once a spell. */

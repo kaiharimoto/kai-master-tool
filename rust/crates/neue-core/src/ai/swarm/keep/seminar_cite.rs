@@ -94,25 +94,25 @@ pub fn refusal(c: &Cite, s: Option<&Seminar>, min_words: usize) -> Option<String
 #[must_use]
 pub fn judge<'a>(draft: &Draft, seminars: &dyn Fn(&str) -> Option<&'a Seminar>) -> Vec<Refusal> {
     let mut out = Vec::new();
-    let mut refuse = |words: String| out.push(Refusal { gate: G11, words });
+    let mut refuse = |op: &str, words: String| out.push(Refusal::of(G11, op, words));
     for op in &draft.ops {
         let Some(p) = draft::play(Some(&op.after)) else { continue };
         for s in p.sources.iter().filter(|s| kotlin::trim(&s.ref_).starts_with(PREFIX)) {
             if parse(&s.ref_, &s.note).is_none() {
                 let shown = take(&s.ref_, 60);
-                refuse(format!("{}: “{shown}” is not a seminar citation ({PREFIX}<id>@mm:ss)", op.id));
+                refuse(&op.id, format!("{}: “{shown}” is not a seminar citation ({PREFIX}<id>@mm:ss)", op.id));
             }
         }
         let cites: Vec<Cite> = p.sources.iter().filter_map(|s| parse(&s.ref_, &s.note)).collect();
         for why in cites.iter().filter_map(|c| refusal(c, seminars(&c.seminar), MIN_WORDS)) {
-            refuse(format!("{}: {why}", op.id));
+            refuse(&op.id, format!("{}: {why}", op.id));
         }
         if draft.unit_kind == SEMINAR_READ {
             if cites.is_empty() {
-                refuse(format!("{}: a reading of the seminar cites it, with the words it rests on", op.id));
+                refuse(&op.id, format!("{}: a reading of the seminar cites it, with the words it rests on", op.id));
             }
             if source_of(&p) == PERSON {
-                refuse(format!("{}: Ai's reading of the seminar is Ai's, never the person's own words", op.id));
+                refuse(&op.id, format!("{}: Ai's reading of the seminar is Ai's, never the person's own words", op.id));
             }
         }
     }

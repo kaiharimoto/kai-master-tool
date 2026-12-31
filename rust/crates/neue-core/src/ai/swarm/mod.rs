@@ -27,6 +27,7 @@ pub mod plan_admit;
 pub mod progress_chapter;
 pub mod rate;
 pub mod regional_view;
+pub mod rests;
 pub mod start_orders;
 pub mod steer;
 pub mod swarm_book;

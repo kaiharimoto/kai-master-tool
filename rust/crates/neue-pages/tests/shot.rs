@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::quick::quick;
 use neue_core::model::card::{BanStatus, CardId, Format};
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::card_set_release::CardSetRelease;
@@ -377,12 +378,14 @@ fn a_picture_is_taken_without_the_sets_when_they_do_not_come_and_they_are_asked_
     shot::take(&mut app);
     assert_eq!((app.asked.len(), asked.load(Ordering::SeqCst)), (1, 3));
     // One that is slow is not waited for longer than that.
-    let (mut app, _) = asking(&[Ok(OUT)], Duration::from_secs(4));
-    app.with(|sets: &mut shot::Sets, _| sets.waits = Duration::from_millis(30));
-    let begun = Instant::now();
-    shot::take(&mut app);
-    assert_eq!(pictures(&mut app), 1);
-    assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
+    quick(Duration::from_secs(3), || {
+        let (mut app, _) = asking(&[Ok(OUT)], Duration::from_secs(4));
+        app.with(|sets: &mut shot::Sets, _| sets.waits = Duration::from_millis(30));
+        let begun = Instant::now();
+        shot::take(&mut app);
+        assert_eq!(pictures(&mut app), 1);
+        begun.elapsed()
+    });
 }
 
 #[test]

@@ -207,11 +207,10 @@ impl Host {
                 if let Some(why) = self.after_outside(app, j) {
                     return no(why);
                 }
+                if let Err(why) = self.pictured(app, j) {
+                    return Next::Step(Step::Replied(super::Reply::Threw(why)));
+                }
                 if let Some(needs) = &j.needs {
-                    j.before = match self.crews.snapshot(app, &spec.name, needs) {
-                        Ok(before) => before,
-                        Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
-                    };
                     let deck = match &needs[..] {
                         [only] if name == "reader_guide" => only.strip_prefix("deck:"),
                         _ => None,
@@ -225,6 +224,14 @@ impl Host {
                 Next::Step(self.dispatched(app, j))
             }
         }
+    }
+
+    /// What a reviewed call may change, as it stands now.
+    pub(super) fn pictured(&self, app: &App, j: &mut Judged) -> Result<(), String> {
+        if let Some(needs) = &j.needs {
+            j.before = self.crews.snapshot(app, &j.call.name, needs)?;
+        }
+        Ok(())
     }
 
     fn start(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
@@ -296,7 +303,8 @@ impl Host {
     }
 
     /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
-    /// which the log shows only where its thinking is shown.
+    /// which the log shows only where its thinking is shown. The answer's steps say no more than that it was done, then
+    /// (`cameOf`).
     fn keeps_to_itself(&self, app: &mut App) -> bool {
         self.talk.session.as_ref().is_some_and(|s| s.mode == MODE_DUEL)
             && !app.settings().duel.ai_thinking

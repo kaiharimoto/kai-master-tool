@@ -113,10 +113,10 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: strace, which writes down every call
+      - name: strace, which writes down every call, and what the app is built with
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q strace
+          sudo apt-get install -y -q strace libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
 
       # The runner has an Android SDK, and nothing here may use or accept it.
       - name: What is cut, built as the runner's own user
