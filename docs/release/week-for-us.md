@@ -81,3 +81,5 @@ Both good: the lead tells kai so, with the three numbers. That is the yes for da
 | The lead | Reads kai, says go or stop, names who mends, starts the runs, gives the new link |
 | `release-prep/installs` | Says what a line means within the hour it is asked, makes it again here with made-up data, mends installing, the first start, updates and the way back |
 | Reviewer C | Reads each mend before the runs are started, so that four hours are not spent twice |
+
+**The hours in the log.** From the first start of the new app on, `logs/neue.log` and the names in `crashes/` are in UTC, eight hours ahead of kai's clock; the lines the old app wrote before are in kai's own time (B1573, mended after the switch). Whoever reads the log in the week turns the hours first.
