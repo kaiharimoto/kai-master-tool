@@ -2524,17 +2524,13 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     }
     let mut items = before;
     let counts = Counts::of(deck);
-    let mut told = None;
+    let told;
     let foot = width - inset - after.iter().map(whole_width).sum::<i32>() - gap * after.len() as i32;
     let cut = |room: i32| counts.cut(kit, room, foot, &covered(kit, state, frame));
-    if room >= counts.least(kit) && cut(room) {
-        items.push(Node::space().weighted(1.0, true));
-        told = Some(counts.told());
-    } else if room >= counts.least(kit) {
-        items.push(counts.line(kit, room).weighted(1.0, true));
-    } else if phone {
-        items.push(Node::space().weighted(1.0, true));
-        told = Some(counts.told());
+    if phone || room >= counts.least(kit) {
+        let stands = room >= counts.least(kit) && !cut(room);
+        items.push(if stands { counts.line(kit, room) } else { Node::space() }.weighted(1.0, true));
+        told = (!stands).then(|| counts.told());
     } else {
         let counted = switches_run(kit, state, &counts, (gap, room, cut(counts.least(kit))), items.split_off(from));
         told = counted.told;
