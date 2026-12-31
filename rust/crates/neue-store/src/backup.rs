@@ -13,7 +13,9 @@ use std::io::{Cursor, Read as _, Write as _};
 use neue_core::ai::course::course;
 use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_core::ai::tool_tiers::stricter;
+use neue_core::backup::paths::OfTable;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
+use neue_core::duel::net::net_replay;
 use neue_core::kotlinx::{self, Failure};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -958,6 +960,16 @@ fn travels(folder: &str, rel: &str) -> bool {
     }
 }
 
+/// How much of a duel's file its header's id is looked for in: it is the first thing written there.
+const BEGINNING: usize = 512;
+
+/// Whether a duel's file is of a duel between two devices, by the id at its head.
+fn of_two_devices(data: &[u8]) -> bool {
+    let head = String::from_utf8_lossy(&data[..data.len().min(BEGINNING)]).into_owned();
+    let id = head.split_once("\"header\"").and_then(|(_, rest)| rest.split_once("\"id\""));
+    id.and_then(|(_, rest)| rest.split('"').nth(1)).is_some_and(net_replay::named)
+}
+
 /// The folders, in the order a backup writes them.
 const FOLDERS: &[&str] = &["ai", "custom-art", "present", "duel", "world", "shootout", "deckversions", "effects"];
 
@@ -1048,8 +1060,13 @@ pub fn write_with(
     for folder in FOLDERS {
         for name in root.files(folder).map_err(WriteError::Wall)? {
             let rel = name.strip_prefix(&format!("{folder}/")).unwrap_or(&name);
-            if travels(folder, rel) {
-                add(&mut zip, &name, &root.read(&name).map_err(WriteError::Wall)?)?;
+            let of = paths::of_a_table(&name);
+            if travels(folder, rel) && of != Some(OfTable::Seats) {
+                let data = root.read(&name).map_err(WriteError::Wall)?;
+                if of == Some(OfTable::Duel) && of_two_devices(&data) {
+                    continue;
+                }
+                add(&mut zip, &name, &data)?;
                 file_count += 1;
             }
         }
@@ -1331,6 +1348,39 @@ mod tests {
         assert!(done.left.iter().any(|(n, _)| n == "decks/bad.json"));
         assert!(root.read("operator/log.jsonl").is_err(), "what the operator wrote is this device's");
         assert!(root.read("secrets/key.bin").is_err() && root.files("ai").expect("listed").is_empty());
+    }
+
+    /// What a table of two devices has is this device's alone, whichever way a backup goes; a duel on this screen is carried as ever.
+    #[test]
+    fn a_table_of_two_devices_is_in_no_backup() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (from, root) = store(&dir.path().join("a"));
+        root.create_dir("duel/net").expect("a folder");
+        let duel = |id: &str| format!("{{\n  \"header\": {{\n    \"id\": \"{id}\",\n    \"seed\": 7 }} }}");
+        let put = |name: &str, text: &str| root.write(name, text.as_bytes()).expect("written");
+        put("duel/net/current.json", "{\"token\":\"t\"}");
+        put("duel/net/seat-7.txt", "t");
+        put("duel/rulings.json", "{}");
+        let names = || {
+            let backup = read(&write(&from, &root, &made("By hand")).expect("written")).expect("read");
+            backup.entries().map(|(name, _)| name.to_string()).filter(|n| n.starts_with("duel/")).collect::<Vec<_>>()
+        };
+        put("duel/current.json", &duel("n1800000000000"));
+        assert_eq!(names(), ["duel/rulings.json"]);
+        put("duel/current.json", &duel("d1800000000000"));
+        assert_eq!(names(), ["duel/current.json", "duel/rulings.json"]);
+        // Nor does one written elsewhere put a table here, however its name is spelt.
+        let (to, there) = store(&dir.path().join("b"));
+        let bytes = zipped(&[
+            ("duel/net/current.json", b"{}"),
+            ("duel/NET/seat-7.txt", b"t"),
+            ("Duel/net/seat-8.txt", b"t"),
+            ("duel/net./seat-9.txt", b"t"),
+            ("duel/rulings.json", b"{}"),
+            ("manifest.json", br#"{"format":1,"version":"1.0.69"}"#),
+        ]);
+        assert_eq!(restore(&to, &there, &read(&bytes).expect("a backup"), 5).expect("restored").files, 1);
+        assert_eq!(there.files("duel").expect("listed"), ["duel/rulings.json"]);
     }
 
     #[test]

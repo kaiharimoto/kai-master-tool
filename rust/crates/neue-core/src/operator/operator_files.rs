@@ -7,6 +7,7 @@
 
 use super::operator_inbox::{AI_FILE, FILE};
 use super::operator_log::{FOLDER, cut};
+use crate::backup::paths::{self, OfTable};
 use crate::kotlin;
 
 /// `REFUSED_FOLDERS`: refused whole: the keys, a command-line app's working folder, the study browser's logins.
@@ -55,7 +56,7 @@ pub fn normalise(typed: &str) -> Result<String, &'static str> {
 
 /// Whether `rel` is the folder of tables, or anything in it.
 fn of_tables(rel: &str) -> bool {
-    kotlin::lowercase(rel).strip_prefix(TABLES).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    paths::of_a_table(rel) == Some(OfTable::Seats)
 }
 
 /// Whether a path is of the Lounge's rooms.
