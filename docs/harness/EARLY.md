@@ -133,9 +133,13 @@ hunt/pages ran 3,719 times 80 steps over the joined tree at `b9611b335a`: nothin
 
 **Read by 18:26 UTC.** Reviewer B yes, laid together on the joined tree and run there: hunt/duel's `0e992d27a2` (B1548), r67b-apps' `c5f699dca8` (B1537), r67c's `85a6a14ea3` (the list question), usability's `8a83975eea` (the
 morning's count), improve-a's `40dc17ece5` and `93ab7e5325`; **not yet** `709d1130f2` and `52e22d443d` (three things with improve-a). hunt/duel yes to reviewer C's `57c2734717`. Critic A: **not yet** hunt/ai's `e1b0a10f97` (B1576) and usability's `0c8b85eeb4` (three small mends).
+**Critic A yes, 18:48 UTC**: hunt/ai's `ddce01383c`, `e1b0a10f97` with `f312e157f4` and never alone, `a7ef43dfff`, `d07c21df4c`, `17eefe7aaf` (a week of nights); r68a's `459e529fa9`, `a09b33f4ea`, `2a5262fc91`, `84cf62241e`, `0dea1523b1`, `b74a14954f`; usability's `dbcd380df2`, `e45c59a03d`,
+`67af8f3c45`, `5debfb3323`, `a65727376e`. Reviewer B yes to r67c's B1523 (`de37fc98f2`, `ee2572b869`, `add28074b6`), which release-prep/security reads next. **The joined tree's tip is `789b4229e4`** (B477 whole, `docs/release/STORES.md` written from the app).
+**The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
+**The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
 r68a's on the joined tree, from critic A: `2a5262fc91` (B1469), `84cf62241e` (LATER 78), `459e529fa9` (B1236's first half alone), `a09b33f4ea` (who may write that Python runs), and `be96d5b8b9`, which is B1550 with its clashes settled, for whoever merges the line. r67c's pick 7 `f68a5f5850` and `add28074b6` (B1523's five points; both reviewer B). r78a's walk of Android 8 `df28ea43d8`.
-After the week as well: a summary the *person* asked for outlives a Stop, as in Kotlin, and Ai's alone goes with it (B1533's rest, hunt/ai); a drop on Android passes over our own providers, and `takes.rs`' test holds the `content:` line (B1555's rest, hunt/platform).
+After the week as well: a drop on Android passes over our own providers, and `takes.rs`' test holds the `content:` line (B1555's rest, hunt/platform).
 
 ## How to begin
 
