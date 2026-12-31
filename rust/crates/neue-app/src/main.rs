@@ -1111,6 +1111,7 @@ fn sounding(app: &mut neue_pages::shell::App) -> Option<study::Ears> {
             other => Unfetched::Failed(neue_net::speech::said(&other, url)),
         })
     };
+    neue_devices::sound::logged_by(crashes::event);
     let microphones = Box::new(SystemMicrophones);
     let (models, words) = (Models::new(data, fetch), Arc::new(Whisper::default()));
     let voice = DeskVoice::new(models.clone(), microphones, words.clone(), Aloud::here());

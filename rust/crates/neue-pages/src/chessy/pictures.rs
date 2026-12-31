@@ -4,18 +4,15 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::io::Cursor;
 use std::rc::Rc;
 
 use neue_core::ai::chessy::chessy_pack::{ChessyPack, ChessyParts, Pic};
-use skia_safe::{
-    AlphaType, BlendMode, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Rect, SamplingOptions,
-    TileMode, images, surfaces,
-};
+use skia_safe::{BlendMode, FilterMode, Image, MipmapMode, Paint, Rect, SamplingOptions, TileMode, surfaces};
 
 use super::copies::Copies;
 use super::mesh::Mesh;
 use crate::shell::Waker;
+use crate::webp::{self, Points};
 use crate::work::{Came, Work};
 
 macro_rules! kept {
@@ -113,29 +110,6 @@ pub(super) const FILES: &[(&str, &[u8])] = kept![
 const PACK: &str = include_str!("../../../../../app/neue/src/commonMain/composeResources/files/chessy/chessy.json");
 const PARTS: &str = include_str!("../../../../../app/neue/src/commonMain/composeResources/files/chessy/moods.json");
 
-/// A picture's points, red, green, blue and how much there is of it, the first three already of that much.
-type Points = (u32, u32, Vec<u8>);
-
-/// A WebP picture's points; none where it does not read.
-fn points(file: &[u8]) -> Option<Points> {
-    let mut read = image_webp::WebPDecoder::new(Cursor::new(file)).ok()?;
-    let (width, height) = read.dimensions();
-    let mut raw = vec![0; read.output_buffer_size()?];
-    read.read_image(&mut raw).ok()?;
-    let mut out = Vec::with_capacity(width as usize * height as usize * 4);
-    if read.has_alpha() {
-        for p in raw.chunks_exact(4) {
-            let of = |c: u8| ((u32::from(c) * u32::from(p[3]) + 127) / 255) as u8;
-            out.extend([of(p[0]), of(p[1]), of(p[2]), p[3]]);
-        }
-    } else {
-        for p in raw.chunks_exact(3) {
-            out.extend([p[0], p[1], p[2], 255]);
-        }
-    }
-    Some((width, height, out))
-}
-
 /// How many steps a halving of her size has: a window drawn out asks for new copies this often, and no oftener.
 pub(super) const STEPS: f32 = 8.0;
 
@@ -145,16 +119,14 @@ const SHARPER: f32 = 0.5;
 
 /// A picture as she is drawn with it, and smaller copies of it: she is drawn far smaller than her pictures, and plain linear
 /// sampling would shimmer.
-fn image((width, height, points): &Points) -> Option<Image> {
-    let (width, height) = (*width as i32, *height as i32);
-    let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
-    let image: Image = images::raster_from_data(&info, Data::new_copy(points), width as usize * 4)?;
+fn image(points: &Points) -> Option<Image> {
+    let image = webp::image(points)?;
     Some(image.with_default_mipmaps().unwrap_or(image))
 }
 
 /// A file's picture, whole; none where it does not read.
 fn whole(file: &[u8]) -> Option<Image> {
-    image(&points(file)?)
+    image(&webp::points(file, i64::MAX)?)
 }
 
 /// A picture made ready for one size: its paint, and what a point of the picture is times to be one of the paint's.
@@ -477,7 +449,7 @@ mod tests {
         let kept: Vec<&str> = FILES.iter().map(|(name, _)| *name).collect();
         assert_eq!(kept, named);
         for (name, file) in FILES {
-            let (w, h, all) = points(file).unwrap_or_else(|| panic!("{name} does not read"));
+            let (w, h, all) = webp::points(file, i64::MAX).unwrap_or_else(|| panic!("{name} does not read"));
             assert_eq!(all.len(), w as usize * h as usize * 4, "{name}");
         }
     }

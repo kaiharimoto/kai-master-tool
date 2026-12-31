@@ -145,7 +145,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         1,
         "for the engine's workers' next answer, looking between whether the run was stopped, until all of it is mapped",
     ),
-    ("neue-devices/src/sound.rs", 3, "for a device, while it is listened to or played on by whoever opened it"),
+    ("neue-devices/src/sound.rs", 4, "for a device, while it is listened to or played on by whoever opened it"),
     ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),

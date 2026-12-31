@@ -697,6 +697,20 @@ public final class NeueActivity extends GameActivity {
             pictureTarget = null;
             off(() -> picture(uri));
         }
+        String dropped = intent.getStringExtra("neue.dropped");
+        if (dropped != null) {
+            Say.line(ASK, "a picture: let go of by the walk, as another app's: " + dropped);
+            off(() -> {
+                try {
+                    // The name alone: the provider lends what lies in its one folder, and nothing beside it.
+                    File file = new File(shared(), new File(dropped).getName());
+                    Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+                    brought(ClipData.newRawUri("", uri), DROPPED);
+                } catch (IOException | RuntimeException e) {
+                    Say.line(ASK, "the walk's picture was not let go of: " + e.getClass().getSimpleName());
+                }
+            });
+        }
         exportTarget = intent.getStringExtra("neue.export");
         if (exportTarget != null) {
             Rust.provoke(EXPORT);
@@ -954,6 +968,11 @@ public final class NeueActivity extends GameActivity {
         try {
             // A backup is as large as what it holds: it has no limit but the device's.
             bytes = bytes(uri, what == BACKUP ? Integer.MAX_VALUE : Rust.most(what));
+            if (what == PICTURE && bytes != null) {
+                PictureRead read = readable(name, bytes);
+                name = read.name;
+                bytes = read.bytes;
+            }
         } catch (IOException e) {
             Rust.answered(what, FAILED, name, "the file could not be read");
             return;
@@ -1062,7 +1081,8 @@ public final class NeueActivity extends GameActivity {
                     return;
                 }
                 String name = displayName(uri);
-                Rust.picked(what, name != null ? name : what == PASTE ? "pasted.png" : "picture.png", bytes);
+                PictureRead read = readable(name != null ? name : what == PASTE ? "pasted.png" : "picture.png", bytes);
+                Rust.picked(what, read.name, read.bytes);
                 return;
             } catch (IOException e) {
                 Say.line(ASK, "a picture was not read: " + e.getClass().getSimpleName());
@@ -1384,6 +1404,16 @@ public final class NeueActivity extends GameActivity {
             // For the log, by its kind alone: its words may hold the video's name.
             Rust.answered(PLAY, FAILED, video.getName(), e.getClass().getSimpleName());
         }
+    }
+
+    /** A picture that came in, as the app reads it ({@link PictureRead}); one made another kind, said so in the log. */
+    private static PictureRead readable(String name, byte[] bytes) {
+        PictureRead read = PictureRead.of(name, bytes);
+        if (read.bytes != bytes) {
+            String as = read.name.substring(read.name.lastIndexOf('.') + 1);
+            Say.line(ASK, "a picture of another kind, " + bytes.length + " bytes, read by Android: " + as + ", " + read.bytes.length + " bytes");
+        }
+        return read;
     }
 
     /** What {@code uri} holds; null where that is more than {@code most} bytes. One this device cannot hold is thrown. */
