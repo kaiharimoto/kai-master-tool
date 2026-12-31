@@ -9,6 +9,7 @@ use crate::ai::AiState;
 use crate::rules;
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::Asked;
+use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::chat::{Activity, AiSession, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse};
 use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::claim_scope;
@@ -37,7 +38,6 @@ use neue_core::ai::wire::open_ai_chat::BROKEN_ARGS;
 use neue_core::ai::{ai_settings, asked_first};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
@@ -771,9 +771,10 @@ impl Host {
                 })
             }
         };
-        let card = |name: &str| {
-            let id = kotlin::to_int_or_null(name)?;
-            app.builder.cards.by_id(CardId(id)).map(|card| card.name.clone())
+        // As the change itself reads the words.
+        let card = |words: &str| match card_words::resolve(words, &app.builder.cards) {
+            Resolved::Found { card, count, explicit, .. } => Some((card.name.clone(), explicit.then_some(count))),
+            Resolved::Unknown { .. } => None,
         };
         asked_first::lines(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card })
     }

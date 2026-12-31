@@ -6,10 +6,10 @@
 //!
 //! Held by `tests/asked_first.rs`: no Kotlin came before it.
 
-use crate::ai::ai_settings;
 use crate::ai::questions::reading;
 use crate::ai::web::one_line;
 use crate::ai::withheld;
+use crate::ai::{ai_settings, ai_tools, tool_spec};
 use crate::ai::{text_of, units};
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -36,7 +36,11 @@ const CALLED: &[(&str, &str)] = &[
     ("action", "Does"),
 ];
 
-fn called(key: &str) -> String {
+/// What a field of the tool's own is called; anything else the call gave a name of its own, which is quoted and said to be none of the tool's.
+fn called(key: &str, own: bool) -> String {
+    if !own {
+        return format!("{} (not a field of this tool)", reading::quote(key, 60));
+    }
     if let Some((_, words)) = CALLED.iter().find(|(of, _)| *of == key) {
         return (*words).to_string();
     }
@@ -76,17 +80,28 @@ fn host(address: &str) -> usize {
     kotlin::length(&address[..end])
 }
 
-/// A change of a deck's cards: "add 3 Card (side)".
+/// A change of a deck's cards: "add 3 Card (side)". The numbers are the ones the change goes by: one where none is given, and all of them to remove.
+/// What else stands in it is said after it as it was given.
 fn op(o: &Object, here: &Here<'_>) -> Option<String> {
-    let of = |key: &str| o.get(key).and_then(Element::content).filter(|words| !kotlin::is_blank(words));
+    let of = |key: &str| tool_spec::string(o, key).filter(|words| !kotlin::is_blank(words));
     let (does, card) = (of("op")?, of("card")?);
-    let card = (here.card)(card).unwrap_or_else(|| card.to_string());
-    let count = of("count").unwrap_or(if does == "add" { "1" } else { "all" });
+    let (card, written) = (here.card)(card).unwrap_or_else(|| (card.to_string(), None));
+    let given = tool_spec::int(o, "count");
+    let count = given.or(written).map(|n| n.to_string());
+    let count = count.unwrap_or_else(|| if does == "remove" { "all" } else { "1" }.to_string());
     let from = of("section").map(|section| format!(" ({section})")).unwrap_or_default();
     let to = of("to_section").map(|to| format!(" to {to}")).unwrap_or_default();
-    let rest = o.keys().filter(|key| !["op", "card", "count", "section", "to_section"].contains(key));
-    let rest: String = rest.filter_map(|key| Some(format!(", {key} {}", of(key)?))).collect();
-    Some(format!("{does} {count} {card}{from}{to}{rest}"))
+    let said = |key: &str| match key {
+        "op" | "card" => true,
+        "count" => given.is_some(),
+        "section" | "to_section" => of(key).is_some(),
+        _ => false,
+    };
+    let mut out = format!("{does} {count} {card}{from}{to}");
+    for (key, v) in o.entries().filter(|(key, _)| !said(key)) {
+        out.extend([", ", key, ": ", &json::to_text(v)]);
+    }
+    Some(out)
 }
 
 fn value(e: &Element, here: &Here<'_>) -> String {
@@ -98,67 +113,96 @@ fn value(e: &Element, here: &Here<'_>) -> String {
             };
             all.iter().map(one).collect::<Vec<_>>().join("; ")
         }
+        Element::Null => String::new(),
         other => other.content().map_or_else(|| json::to_text(other), ToString::to_string),
     }
 }
+
+/// A card's name, and how many of it where a number was written with it.
+pub type Named = (String, Option<i32>);
 
 /// What is known here of what a call names.
 #[derive(Clone, Copy)]
 pub struct Here<'a> {
     /// What a setting is now, by its key.
     pub now: &'a dyn Fn(&str) -> Option<String>,
-    /// The name of a card that is given by its number.
-    pub card: &'a dyn Fn(&str) -> Option<String>,
+    /// The name of the card that words of a change mean, and how many of it where the words say so.
+    pub card: &'a dyn Fn(&str) -> Option<Named>,
 }
 
-/// What a call of `name` with `input` would do, a line each. `held` are the person's own keys, of which none is shown.
+/// Said of what was given with nothing in it: that is what clears a thing.
+const NOTHING: &str = "nothing (it is given as empty)";
+
+/// What the tool `name` has as its own fields, in its order.
+fn fields_of(name: &str) -> Vec<&'static str> {
+    let spec = ai_tools::all().iter().find(|spec| spec.name == name);
+    match spec.and_then(|spec| spec.schema.get("properties")) {
+        Some(Element::Object(fields)) => fields.keys().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a field of the tool's own holds what is nobody's to read: by a whole word of its name.
+fn secret(key: &str) -> bool {
+    let key = format!("_{key}_");
+    SECRET.iter().any(|secret| key.contains(&format!("_{secret}_")))
+}
+
+/// What a call of `name` with `input` would do, a line each: the tool's own fields in its own order, then whatever else came with it. `held` are the
+/// person's own keys, of which none is shown.
 #[must_use]
 pub fn lines(name: &str, input: &Object, held: &[String], here: &Here<'_>) -> Vec<String> {
     let back = |text: String| withheld::keys(&text, held);
-    let mut out = Vec::new();
-    let mut fields: Vec<(&str, &Element)> = input.entries().filter(|(_, v)| !matches!(v, Element::Null)).collect();
+    let quoted = |text: String, most: usize, least: usize| {
+        if kotlin::is_blank(&text) { NOTHING.to_string() } else { shown(&text, most, least) }
+    };
+    let own = fields_of(name);
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut fields: Vec<(&str, &Element)> = own.iter().filter_map(|key| Some((*key, input.get(key)?))).collect();
+    fields.extend(input.entries().filter(|(key, _)| !own.contains(key)));
     if name == "set_setting"
         && let Some(key) = input.get("key").and_then(Element::content)
     {
         let about = ai_settings::DESCRIBED.iter().find(|(of, _)| *of == key).map(|(_, words)| format!(". {words}"));
-        out.push(format!("Setting: {}{}", shown(&back(key.to_string()), MOST, 0), about.unwrap_or_default()));
-        out.push(format!(
-            "It is now: {}",
-            (here.now)(key).map_or_else(|| "not known here".into(), |is| shown(&back(is), MOST, 0))
-        ));
-        let will = input.get("value").map(|v| value(v, here)).unwrap_or_default();
-        out.push(format!("It would be: {}", shown(&back(will), MOST, 0)));
+        let setting = quoted(back(key.to_string()), MOST, 0);
+        out.push(("Setting".into(), format!("{setting}{}", about.unwrap_or_default())));
+        let now = (here.now)(key).map_or_else(|| "not known here".into(), |is| quoted(back(is), MOST, 0));
+        out.push(("It is now".into(), now));
+        let will = input.get("value").map_or_else(|| "not said".into(), |v| quoted(back(value(v, here)), MOST, 0));
+        out.push(("It would be".into(), will));
         fields.retain(|(k, _)| !["key", "value"].contains(k));
     }
     for (key, v) in fields {
-        let label = called(key);
-        if SECRET.iter().any(|secret| kotlin::lowercase(key).contains(secret)) {
-            out.push(format!("{label}: held back"));
+        let mine = own.contains(&key);
+        let label = called(key, mine);
+        if mine && secret(key) {
+            out.push((label, "held back".into()));
             continue;
         }
         let text = back(value(v, here));
-        if kotlin::is_blank(&text) {
-            continue;
-        }
         let (most, least) = match key {
             "url" => (MOST_LISTED, host(&text) + 1),
             "ops" => (MOST_LISTED, 0),
             _ => (MOST, 0),
         };
-        out.push(format!("{label}: {}", shown(&text, most, least)));
+        out.push((label, quoted(text, most, least)));
     }
     let mut room = ALL;
-    let whole = out.iter().take_while(|line| {
-        let long = kotlin::length(line) + 1;
+    let fits = out.iter().take_while(|(label, said)| {
+        let long = kotlin::length(label) + kotlin::length(said) + 3;
         let fits = long <= room;
         room = room.saturating_sub(long);
         fits
     });
-    let whole = whole.count();
-    if whole < out.len() {
-        let left: Vec<String> =
-            out.drain(whole..).map(|line| line.split(':').next().unwrap_or_default().to_string()).collect();
-        out.push(format!("Not shown for want of room: {}", one_line::flat(&left.join(", "), 200)));
+    let (fits, all) = (fits.count(), out.len());
+    let mut lines: Vec<String> = out[..fits].iter().map(|(label, said)| format!("{label}: {said}")).collect();
+    if fits < all {
+        // The tool's own by name, and however many came beside them by their number: a name of the call's own could fill the line.
+        let theirs = out[fits..].iter().filter(|(label, _)| label.starts_with('\u{201c}')).count();
+        let mut left: Vec<String> =
+            out[fits..].iter().map(|(label, _)| label.clone()).filter(|label| !label.starts_with('\u{201c}')).collect();
+        left.extend((theirs > 0).then(|| format!("{theirs} that are not fields of this tool")));
+        lines.push(format!("Not shown for want of room: {}", left.join(", ")));
     }
-    out
+    lines
 }
