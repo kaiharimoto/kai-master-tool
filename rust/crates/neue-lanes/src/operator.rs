@@ -950,7 +950,23 @@ fn digest(input: &Value) -> Value {
         feedback: maybe(input, "taps").map(|t| feedback::read(Some(t))),
         reviews: reviews.collect(),
     };
-    json!(operator_digest::of(&d, hour))
+    json!(health_as_kotlin(&operator_digest::of(&d, hour)))
+}
+
+/// The one departure (improvement 24): a digest with a crash in it begins with the app's health, which Kotlin says after what was spent.
+fn health_as_kotlin(ours: &str) -> String {
+    let mut lines: Vec<&str> = ours.split_inclusive('\n').collect();
+    let at = |lines: &[&str], of: &str| lines.iter().position(|line| line.starts_with(of));
+    if let Some(from) =
+        at(&lines, "Health: ").filter(|from| lines.get(from + 1).is_some_and(|l| l.starts_with("Ran: ")))
+    {
+        let health = lines.remove(from);
+        // Of what stands before it there, the last that is said: nothing is of a window in which Ai did not run.
+        let said = |line: &&str| ["Spent: ", "Channel: ", "Refused: "].iter().any(|of| line.starts_with(of));
+        let before = lines.iter().rposition(said).expect("one of them");
+        lines.insert(before + 1, health);
+    }
+    lines.concat()
 }
 
 /// `operator-digest`.
