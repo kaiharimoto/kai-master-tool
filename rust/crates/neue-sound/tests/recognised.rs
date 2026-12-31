@@ -259,3 +259,29 @@ fn words_are_read_until_the_system_says_so_or_nobody_wants_them() {
     assert_eq!(phone.asked.all(), expected);
     assert!(!phone.voice.uses_models() && !phone.voice.needs_model(VoiceModel::Base) && phone.voice.can_speak());
 }
+
+/// Let go of while it waited for the one before: the microphone is not opened, nor the person asked for it.
+#[test]
+fn one_let_go_of_as_it_waits_asks_the_system_nothing() {
+    let phone = phone();
+    let (before, held) = phone.mic.take(Owner::Ai).expect("free");
+    let (hold, turn) = phone.mic.take(Owner::Duel).expect("taken");
+    let voice = Arc::clone(&phone.voice);
+    let ask = Ask { model: VoiceModel::BaseEn, hints: String::new(), command: true };
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let to = Arc::clone(&heard);
+    let listens = thread::spawn(move || voice.listen(&ask, turn, &mut |some| to.lock().expect("a list").push(some)));
+    drop(hold);
+    listens.join().expect("over");
+    assert!(phone.asked.all().is_empty() && heard.lock().expect("a list").is_empty());
+    drop((before, held));
+}
+
+#[test]
+fn what_nobody_wants_is_not_read_and_a_stop_is_told_to_the_system() {
+    let phone = phone();
+    phone.voice.speak("one", 1.0, &|| false);
+    assert!(phone.asked.all().is_empty());
+    phone.voice.stop_speaking();
+    assert_eq!(phone.asked.all(), ["hush"]);
+}
