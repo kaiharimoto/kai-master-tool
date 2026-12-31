@@ -2416,6 +2416,26 @@ pub(crate) const ACROSS: &str = "scroll:across:deck";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
 
+/// The words the groups' arrangement is chosen by, over the deck, or the one button of a `tight` row.
+fn arranging(kit: &Kit, state: &BuilderState, tight: bool) -> Vec<Node> {
+    // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
+    if tight {
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        vec![kit.action(state.prefs.arrangement.words(), opens).pressing(Press::new(ARRANGE).caption("Arrange"))]
+    } else {
+        // Off, every one is quiet: none is in force until the groups are.
+        let tip =
+            "As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows";
+        let options = Arrangement::ALL.into_iter().map(|a| {
+            let chosen = state.groups_on && a == state.prefs.arrangement;
+            let press = Press::new(format!("{ARRANGE}:{}", a.key()));
+            kit.chosen_word(a.words(), chosen, chosen)
+                .pressing(press.tip(tip, keys(DeskAction::GroupArrangement).as_deref()))
+        });
+        vec![Node::row(0, Bias::CENTER, options.collect())]
+    }
+}
+
 /// The deck's row (`LensRow`): Groups and its set, Foil, Extra and Side, the counts in the room left, and the
 /// arrangement.
 fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
@@ -2477,22 +2497,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
             toggle(SIDE, turned(DeckSection::Side, side), side_words, &shows(side, "side"), None),
         ]);
     }
-    // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
-    let after = if tight || phone {
-        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-        vec![kit.action(state.prefs.arrangement.words(), opens).pressing(Press::new(ARRANGE).caption("Arrange"))]
-    } else {
-        // Off, every one is quiet: none is in force until the groups are.
-        let tip =
-            "As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows";
-        let options = Arrangement::ALL.into_iter().map(|a| {
-            let chosen = on && a == state.prefs.arrangement;
-            let press = Press::new(format!("{ARRANGE}:{}", a.key()));
-            kit.chosen_word(a.words(), chosen, chosen)
-                .pressing(press.tip(tip, keys(DeskAction::GroupArrangement).as_deref()))
-        });
-        vec![Node::row(0, Bias::CENTER, options.collect())]
-    };
+    let after = arranging(kit, state, tight || phone);
     // The deck's first question, the one number that moves as it is edited.
     let asked = if tight || phone { None } else { questions::headline(state) }.map(|words| {
         let tip = "Your first question: going first \u{b7} going second. Edit it over the groups";

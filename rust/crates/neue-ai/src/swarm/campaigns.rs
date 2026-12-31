@@ -253,7 +253,7 @@ impl Swarms {
         writes: Option<Vec<RouteStep>>,
         stop: Option<DayStop>,
     ) -> Result<Campaign, String> {
-        self.begins(of, decides, writes, stop, campaign::START_WORDS)
+        self.set_up(of, decides, writes, stop, campaign::START_WORDS)
     }
 
     /// [`Self::start`], its first line saying `why`: Claude at the person's desk starts one in its own name.
@@ -268,10 +268,10 @@ impl Swarms {
         writes: Option<Vec<RouteStep>>,
         why: &str,
     ) -> Result<Campaign, String> {
-        self.begins(of, decides, writes, None, why)
+        self.set_up(of, decides, writes, None, why)
     }
 
-    fn begins(
+    fn set_up(
         &self,
         (deck, web, name): (&str, &str, &str),
         decides: Option<Vec<RouteStep>>,

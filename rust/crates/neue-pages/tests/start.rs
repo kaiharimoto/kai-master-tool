@@ -752,7 +752,7 @@ fn a_finger_on_the_row_of_servers_moves_the_row_across_and_the_page_down() {
     window.settled();
     let row = "scroll:dialog:across:sync:servers";
     let stands = window.hands.page.press_at("settings:sync:preset:1").expect("a server");
-    let (x, y) = ((stands[0] + stands[2]) / 2.0, (stands[1] + stands[3]) / 2.0);
+    let (x, y) = (f32::midpoint(stands[0], stands[2]), f32::midpoint(stands[1], stands[3]));
     window.hands.drag((x, y), (x - 80.0, y), 20);
     let moved = |window: &Window, name: &str| window.hands.app.scrolls.get(name).copied().unwrap_or_default();
     assert!(moved(&window, row) > 0.0 && moved(&window, BODY) == 0.0, "{:?}", window.hands.app.scrolls);
