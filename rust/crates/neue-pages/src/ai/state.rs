@@ -1066,6 +1066,11 @@ impl AiState {
         }
     }
 
+    /// Whether an answer is under way in `conversation`.
+    pub(super) fn answers_in(&self, conversation: &str) -> bool {
+        self.running() && self.session().is_some_and(|s| s.id == conversation)
+    }
+
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
         if self.running() {

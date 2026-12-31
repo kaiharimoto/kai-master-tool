@@ -98,6 +98,7 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     let mut ways = called(&w, "ai:crew:");
     ways.sort();
     assert_eq!(ways, ["ai:crew:on:t2", "ai:crew:stop", "ai:crew:stop:t1"]);
+    assert!(w.says("Stop the agents"), "with no answer under way, the agents are all it stops");
     // The conversation's crews are taken up again as it is shown, on a thread of its own.
     until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
