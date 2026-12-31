@@ -418,5 +418,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     The line took that patch with a case of its own beside it (`491c61376`), and that was not yet right: a dialog without a field over Ai's box,
     one Tab in it and Escape, and the space of a message pressed the button again. `tests/b1477.patch` is now what goes on `491c61376`: what is
     under is a short list, the newest there first. Its test falls without it; seventeen programs of `neue-pages` pass with it, `every_press` among them.
-15. IMPROVEMENTS 105 (`hunt/duel` `791890c71`, a match at one table): near its yes. Seven test programs run, all pass. One mend, seen by a test:
-    a plan the app laid out for going second stays when that player is let go first, and so into game 3. Told to its builder.
+15. Yes to IMPROVEMENTS 105 (a match at one table), `hunt/duel` up to `7a063999e`, its mend in: a plan goes with the turn it is for. Yes to B1341
+    (a table opened again after the host's app ended) with two small mends, told to its builder by message. Fourteen test programs run, all pass.
+    Next of that branch: those two mends, then B1453.
