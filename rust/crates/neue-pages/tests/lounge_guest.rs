@@ -2264,3 +2264,26 @@ fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
     b.runs(&mut t);
     assert!(!b.has("duel:battle:apply") && life(&b) == 8_000 - atk, "{:?}", b.said());
 }
+
+/// Over a slow line what was asked is said to be on its way, once it has waited two seconds and until it is answered.
+#[test]
+fn what_waits_for_its_answer_is_said_to_be_on_its_way() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let said = |b: &Browser| b.says("That is on its way");
+    b.hears_nothing = true;
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    pass(1_900);
+    b.runs(&mut t);
+    assert!(!said(&b), "a quick line says nothing of it");
+    pass(200);
+    b.runs(&mut t);
+    assert!(said(&b), "{:?}", b.said());
+    b.hears_nothing = false;
+    b.cut(true);
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(!said(&b) && b.duels().state().unwrap().seats[1].hand.len() == 6, "{:?}", b.said());
+}
