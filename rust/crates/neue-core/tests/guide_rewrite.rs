@@ -207,3 +207,112 @@ fn a_share_of_the_web_stands_behind_a_line_that_names_its_deck() {
     );
     assert!(near.message.contains("in your web Paper Lanterns has a share of 22, in percent"), "{}", near.message);
 }
+
+mod past_tests {
+    use super::{as_read, begun, block, chapter, context, only, words};
+    use neue_core::ai::report::book::book_writer::Written;
+    use neue_core::ai::report::book::chapter_past::{self, ChapterPast, MOST};
+    use neue_core::ai::report::book::guide_book::GuideBook;
+    use neue_core::ai::report::book::guide_pages;
+    use neue_core::ai::report::book::reader_guide_tool::{self, Proofs};
+    use neue_core::json::{self, Element};
+
+    const HOUR: i64 = 3_600_000;
+
+    fn asks(book: &GuideBook, past: Option<&ChapterPast>, input: &str) -> Written {
+        let Ok(Element::Object(input)) = json::parse(input) else { panic!("no object: {input}") };
+        let proofs = Proofs { past, ..Proofs::default() };
+        reader_guide_tool::run(book, &input, &context(&|_| None), &proofs).expect("an answer")
+    }
+
+    /// `book` with its one chapter's first words as `first`.
+    fn mended(book: &GuideBook, first: &str) -> GuideBook {
+        let mut blocks = as_read(book);
+        blocks[0] = block(&blocks[0].0, first);
+        let Ok(Element::Object(_)) = json::parse(&chapter("x", &blocks)) else { panic!("no chapter") };
+        let id = &only(book).id;
+        let with = &blocks[0].1;
+        let input = format!(r#"{{"action":"replace_block","id":"{id}","block":"{}","with":{with}}}"#, blocks[0].0);
+        let wrote = asks(book, None, &input);
+        assert!(wrote.ok, "{}", wrote.message);
+        wrote.book
+    }
+
+    #[test]
+    fn a_chapter_written_over_is_put_back_and_what_it_replaces_is_kept() {
+        let first = begun(3);
+        let bad = mended(&first, "Hold everything until the last turn, whatever they do and whatever you hold.");
+        let past = chapter_past::remember(&ChapterPast::default(), (&first, &bad), "write_chapter", 5 * HOUR);
+        let text = chapter_past::write(&past).expect("written");
+        assert_eq!(chapter_past::read(Some(&text)).as_ref(), Some(&past));
+        let id = only(&first).id.clone();
+        let list = asks(&bad, Some(&past), &format!(r#"{{"action":"restore_chapter","id":"{id}"}}"#));
+        assert!(
+            list.ok && list.book == bad && list.message.starts_with("- 1: \"High water\", 3 blocks"),
+            "{}",
+            list.message
+        );
+        // Over a chapter that is there only by who has read what is there now.
+        let one = |book: &GuideBook, base: &str| {
+            asks(book, Some(&past), &format!(r#"{{"action":"restore_chapter","id":"High water","version":1{base}}}"#))
+        };
+        let blind = one(&bad, "");
+        assert!(!blind.ok && blind.message.contains("give its base"), "{}", blind.message);
+        let base = format!(r#","base":"{}""#, guide_pages::stamp(only(&bad)).expect("a stamp"));
+        let back = one(&bad, &base);
+        assert!(back.ok, "{}", back.message);
+        assert_eq!(only(&back.book), only(&first));
+        let after = chapter_past::remember(&past, (&bad, &back.book), "restore_chapter", 5 * HOUR);
+        let kept = chapter_past::versions(&after, &id);
+        assert_eq!((kept.len(), &kept[0].text), (2, only(&bad)), "the bad one can be had again too");
+        // One taken out has nothing in its place to read.
+        let out = GuideBook { chapters: Vec::new(), ..first.clone() };
+        let back = one(&out, "");
+        assert!(back.ok && only(&back.book) == only(&first), "{}", back.message);
+        for (past, version) in [(Some(&past), 2), (Some(&past), 0), (None, 1)] {
+            let input = format!(r#"{{"action":"restore_chapter","id":"{id}","version":{version}}}"#);
+            assert!(!asks(&bad, past, &input).ok);
+        }
+        assert!(
+            !asks(&bad, Some(&ChapterPast::default()), &format!(r#"{{"action":"restore_chapter","id":"{id}"}}"#)).ok
+        );
+    }
+
+    #[test]
+    fn small_mends_of_an_hour_are_one_version_and_a_few_are_kept() {
+        let mut book = begun(2);
+        let id = only(&book).id.clone();
+        let mut past = ChapterPast::default();
+        let mut change = |past: &ChapterPast, by: &str, n: usize, now: i64| {
+            let next = mended(&book, &words(n));
+            let kept = chapter_past::remember(past, (&book, &next), by, now);
+            book = next;
+            kept
+        };
+        for n in 0..6 {
+            past = change(&past, "replace_block", 20 + n, HOUR + i64::try_from(n).expect("small") * 60_000);
+        }
+        assert_eq!(chapter_past::versions(&past, &id).len(), 1, "six words mended in six minutes");
+        past = change(&past, "write_chapter", 30, HOUR + 400_000);
+        assert_eq!(chapter_past::versions(&past, &id).len(), 2, "a rewrite is one of its own");
+        // The clock set back: still the newest.
+        past = change(&past, "write_chapter", 31, 5);
+        let newest = chapter_past::versions(&past, &id)[0];
+        assert!(newest.text.blocks().next().is_some_and(|b| format!("{b:?}").contains(&words(30))));
+        for n in 0..MOST {
+            past = change(&past, "write_chapter", 40 + n, 9 * HOUR + i64::try_from(n).expect("small"));
+        }
+        assert_eq!(chapter_past::versions(&past, &id).len(), MOST);
+        let same = chapter_past::remember(&past, (&book, &book), "write_chapter", 99 * HOUR);
+        assert_eq!(same, past, "what is as it was is no version");
+    }
+
+    #[test]
+    fn a_list_that_a_later_app_wrote_is_not_read_as_empty() {
+        assert_eq!(chapter_past::read(None), Some(ChapterPast::default()));
+        for text in ["{", r#"{"version":2,"kept":{}}"#] {
+            assert_eq!(chapter_past::read(Some(text)), None, "{text}");
+        }
+        assert_eq!(chapter_past::path("a/b"), "chapters/a_b.json");
+    }
+}

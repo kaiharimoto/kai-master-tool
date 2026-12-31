@@ -1556,6 +1556,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "listed",
         "goal_count::odds and DeckRead::members read any(\u{2026}) by it, which goal-count and world-study ask",
     ),
+    (
+        "ai/report/book/book_writer.rs",
+        "lost",
+        "a chapter written again is refused by it (`left_out`), in guide-writer; and the lab names by it what a Keep takes out",
+    ),
     ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
     ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
     ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
@@ -4154,6 +4159,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("duel/net/net_match.rs", "net_match", "../neue-core/tests/net_match.rs"),
     ("duel/net/net_match.rs", "NetMatch", "../neue-core/tests/net_match.rs"),
     ("duel/net/net_match.rs", "Ended", "../neue-core/tests/net_match.rs"),
+    ("ai/report/book/chapter_past.rs", "chapter_past", "../neue-core/tests/guide_rewrite.rs"),
+    ("ai/report/book/chapter_past.rs", "ChapterPast", "../neue-core/tests/guide_rewrite.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.

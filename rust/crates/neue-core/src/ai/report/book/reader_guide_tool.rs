@@ -7,6 +7,7 @@
 use super::book_checks::number_texts;
 use super::book_notes::BookNotes;
 use super::book_writer::{self, Answer, Context, Written, done, refused};
+use super::chapter_past::{self, ChapterPast};
 use super::guide_book::{self, GuideBook};
 use super::guide_review::{self, Against};
 use super::{book_upgrade, guide_pages};
@@ -20,6 +21,9 @@ use crate::kotlinx::Failure;
 
 /// `ReaderGuideTool.REVIEW_QUEUE`.
 pub(crate) const REVIEW_QUEUE: &str = "review_queue";
+
+/// A chapter as it was before it was written over, listed and put back. Not Kotlin's.
+pub const RESTORE: &str = "restore_chapter";
 
 /// `ReaderGuideTool.ACTIONS`.
 pub const ACTIONS: &[&str] = &[
@@ -36,11 +40,20 @@ pub const ACTIONS: &[&str] = &[
     "plan_upgrade",
     "read_home",
     REVIEW_QUEUE,
+    RESTORE,
 ];
 
 /// `ReaderGuideTool.WRITES`: the actions that change the book.
-pub const WRITES: &[&str] =
-    &["set_outline", "set_front", "write_chapter", "replace_block", "add_section", "remove_chapter", "revise_prose"];
+pub const WRITES: &[&str] = &[
+    "set_outline",
+    "set_front",
+    "write_chapter",
+    "replace_block",
+    "add_section",
+    "remove_chapter",
+    "revise_prose",
+    RESTORE,
+];
 
 /// `ReaderGuideTool.NUMBERS_REFUSAL`: how a refusal of a number nothing computed begins.
 pub(crate) const NUMBERS_REFUSAL: &str = "Not written: the book's numbers";
@@ -121,6 +134,8 @@ pub struct Proofs<'a> {
     pub heard: &'a [String],
     /// The decks of the web the guide's deck is in, each with its share in percent: the app's own, as the person set them.
     pub field: &'a [(String, f64)],
+    /// The chapters as they were, for one to be put back; none where they cannot be read.
+    pub past: Option<&'a ChapterPast>,
     /// The person's marks and decisions, handed in for a queue read alone.
     pub review_notes: Option<&'a BookNotes>,
 }
@@ -276,6 +291,69 @@ fn number_problem(
     Ok(Some(refused(book, numbers_refusal(&written) + &looked_for(&unsourced, proofs))))
 }
 
+/// The versions kept of a chapter, or one of them put back in the chapter's place, over what the caller has read.
+fn restore(
+    book: &GuideBook,
+    id: &str,
+    (base, version): (Option<&str>, Option<i32>),
+    now: i64,
+    past: Option<&ChapterPast>,
+) -> Answer {
+    let Some(past) = past else {
+        return Ok(refused(book, "What the chapters were before cannot be read by this version, so none is put back."));
+    };
+    // One taken out is asked for by the id or the title it had.
+    let there = guide_pages::find(book, id);
+    let gone = || past.kept.values().find(|w| w.chapter == id || w.text.titled(id)).map(|w| w.chapter.clone());
+    let key = there.map(|c| c.id.clone()).or_else(gone).unwrap_or_default();
+    let versions = chapter_past::versions(past, &key);
+    if versions.is_empty() {
+        return Ok(refused(
+            book,
+            format!("No earlier version of {id} is kept: only what the guide's writer wrote over is."),
+        ));
+    }
+    let Some(n) = version else {
+        let each: Vec<String> = versions
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let blocks = w.text.blocks().count();
+                format!("- {}: \"{}\", {blocks} blocks, until {}", i + 1, w.text.title, when(w.at, now))
+            })
+            .collect();
+        let how = "restore_chapter with version puts one back; over a chapter that is there, with its base as well.";
+        return Ok(done(book.clone(), format!("{}\n{how}", each.join("\n"))));
+    };
+    let was = usize::try_from(n).ok().and_then(|n| versions.get(n.checked_sub(1)?));
+    let Some(was) = was else { return Ok(refused(book, format!("Versions 1 to {} are kept.", versions.len()))) };
+    if let Some(c) = there.filter(|c| c.written())
+        && base.map(kotlin::trim) != Some(guide_pages::stamp(c)?.as_str())
+    {
+        let why = format!(
+            "Not put back: \"{}\" is written, and what is there now goes with it. Read it to its end and give its base.",
+            c.title
+        );
+        return Ok(refused(book, why));
+    }
+    let message = format!(
+        "Put back \"{}\" as it was until {}. What it replaces is kept as version 1.",
+        was.text.title,
+        when(was.at, now)
+    );
+    Ok(done(chapter_past::put_back(book, was, now), message))
+}
+
+/// How long ago, for a list no person's clock is known to.
+fn when(at: i64, now: i64) -> String {
+    let minutes = now.saturating_sub(at).max(0) / 60_000;
+    match minutes {
+        0..=59 => format!("{minutes} min ago"),
+        60..=2_879 => format!("{} h ago", minutes / 60),
+        _ => format!("{} days ago", minutes / 1_440),
+    }
+}
+
 /// `ReaderGuideTool.run(book, input, ctx, reviewNotes, sources, calculated)`: `input`'s action on `book`.
 ///
 /// # Errors
@@ -333,6 +411,7 @@ pub fn run(book: &GuideBook, input: &Object, ctx: &Context, proofs: &Proofs) -> 
             let after = tool_spec::string(input, "after");
             book_writer::add_section(book, id, after, tool_spec::element(input, "section"), ctx)
         }
+        RESTORE => restore(book, id, (base, tool_spec::int(input, "version")), ctx.now, proofs.past),
         "remove_chapter" => Ok(book_writer::remove_chapter(book, id)),
         "facts" => say(book_writer::facts(book, ctx) + &field_words(proofs.field)),
         "revise_prose" => book_writer::revise_prose(book, chapter, ctx),
