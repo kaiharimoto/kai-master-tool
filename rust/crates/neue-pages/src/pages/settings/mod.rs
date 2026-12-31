@@ -24,6 +24,7 @@ mod site;
 mod swarm;
 mod sync;
 mod weak;
+mod world;
 
 use forms::{Forms, Line, PLAIN};
 pub(crate) use lounge::LoungeStep;
@@ -403,7 +404,8 @@ impl Page for Settings {
             self.picking = false;
         }
         // What the runs used is read once it is on show, and only then.
-        let used = !self.searching() && self.topic(app) == SettingsTopic::Runs && usage::settle(app);
+        let used =
+            !self.searching() && self.topic(app) == SettingsTopic::Runs && (usage::settle(app) | world::settle(app));
         let runs = !self.searching() && running::settle(app, self.topic(app));
         let answered = sync::settle(app, &mut self.forms) | used | runs;
         let Some(name) = self.bring.take() else { return answered };
@@ -531,6 +533,7 @@ fn lines(app: &App, topic: SettingsTopic, forms: &Forms) -> Vec<&'static Line> {
         SettingsTopic::Site => site::lines(),
         SettingsTopic::Operator => vec![&operator::HOSTNAME],
         SettingsTopic::Teaching => vec![&rows::assistant::NAME],
+        SettingsTopic::Runs => world::lines(app),
         _ => Vec::new(),
     }
 }
