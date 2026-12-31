@@ -1,0 +1,820 @@
+From 45c0c37ee31b817b3c3a700b633ca486b0b19352 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 20:03:17 +0000
+Subject: [PATCH] Read a WebP as the picture it is (B1588) [skip ci]
+
+Today's app reads them and keeps them as they came; the Skia built here does not, and image-webp, which the app carries already, does. One door, faces::pixels, for whatever comes from outside, and faces::size for its size alone; an own artwork, a picture dropped, pasted or chosen, a talk's and a course's go through it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mPdF7uuBXAstxU7iHY
+---
+ rust/crates/neue-operator/src/sight.rs        |   6 +-
+ rust/crates/neue-operator/tests/records.rs    |   9 +
+ rust/crates/neue-pages/src/chessy/pictures.rs |  40 +---
+ rust/crates/neue-pages/src/faces.rs           |  23 ++-
+ rust/crates/neue-pages/src/lib.rs             |   1 +
+ rust/crates/neue-pages/src/present/archive.rs |  36 +++-
+ rust/crates/neue-pages/src/present/holder.rs  |   8 +-
+ rust/crates/neue-pages/src/webp.rs            | 184 ++++++++++++++++++
+ .../tests/answers/webp/lossless-alpha.webp    | Bin 0 -> 56 bytes
+ .../tests/answers/webp/lossless.webp          | Bin 0 -> 54 bytes
+ .../tests/answers/webp/lossy-alpha.webp       | Bin 0 -> 338 bytes
+ .../neue-pages/tests/answers/webp/lossy.webp  | Bin 0 -> 284 bytes
+ .../neue-pages/tests/answers/webp/moves.webp  | Bin 0 -> 848 bytes
+ rust/crates/neue-pages/tests/decks.rs         |  62 ++++++
+ rust/crates/neue-pages/tests/hurt.rs          |  25 ++-
+ rust/crates/neue-pages/tests/webp.rs          | 107 ++++++++++
+ 16 files changed, 445 insertions(+), 56 deletions(-)
+ create mode 100644 rust/crates/neue-pages/src/webp.rs
+ create mode 100644 rust/crates/neue-pages/tests/answers/webp/lossless-alpha.webp
+ create mode 100644 rust/crates/neue-pages/tests/answers/webp/lossless.webp
+ create mode 100644 rust/crates/neue-pages/tests/answers/webp/lossy-alpha.webp
+ create mode 100644 rust/crates/neue-pages/tests/answers/webp/lossy.webp
+ create mode 100644 rust/crates/neue-pages/tests/answers/webp/moves.webp
+ create mode 100644 rust/crates/neue-pages/tests/webp.rs
+
+diff --git a/rust/crates/neue-operator/src/sight.rs b/rust/crates/neue-operator/src/sight.rs
+index 46b00dde57..3550310c7e 100644
+--- a/rust/crates/neue-operator/src/sight.rs
++++ b/rust/crates/neue-operator/src/sight.rs
+@@ -13,7 +13,7 @@ use neue_core::kotlin;
+ use neue_core::operator::desk_sight::{ShotBox, SightNode};
+ use neue_kit::layout::{Placed, Property};
+ use neue_kit::press::Press;
+-use neue_pages::builder;
++use neue_pages::{builder, faces};
+ use skia_safe::{AlphaType, Canvas, Color, ColorType, EncodedImageFormat, Image, ImageInfo, Rect, surfaces};
+ 
+ /// The most points a picture on the disk may have: 200 MB while it is made smaller.
+@@ -90,7 +90,9 @@ pub fn fit(image: &Image, part: Option<ShotBox>, max_width: i32) -> Result<Fitte
+ ///
+ /// It is no picture, or could not be encoded.
+ pub fn fit_file(bytes: &[u8], max_width: i32) -> Result<Vec<u8>, String> {
+-    let image = Image::from_encoded(skia_safe::Data::new_copy(bytes)).ok_or("It is not a picture that reads")?;
++    // A course's picture may be of a kind that Skia does not read here and the app does.
++    let image = Image::from_encoded(skia_safe::Data::new_copy(bytes)).or_else(|| faces::pixels(bytes));
++    let image = image.ok_or("It is not a picture that reads")?;
+     // Its size is read off its head; its points are not made until it is drawn. A small file may hold a great many.
+     let points = i64::from(image.width()) * i64::from(image.height());
+     if points > MAX_POINTS {
+diff --git a/rust/crates/neue-operator/tests/records.rs b/rust/crates/neue-operator/tests/records.rs
+index af7efb6689..a92ea50806 100644
+--- a/rust/crates/neue-operator/tests/records.rs
++++ b/rust/crates/neue-operator/tests/records.rs
+@@ -406,6 +406,15 @@ fn a_picture_with_nothing_behind_it_is_sent_on_paper() {
+     assert!(fitted.pixels.iter().all(|p| *p == 0xffff_ffff), "{:x}", fitted.pixels[0]);
+ }
+ 
++/// A course's picture may be a WebP, which Skia does not read here (B1588).
++#[test]
++fn a_webp_is_sent_as_any_other_picture() {
++    let file = include_bytes!("../../neue-pages/tests/answers/webp/lossless.webp");
++    let jpeg = neue_operator::sight::fit_file(file, 200).expect("a JPEG");
++    let shown = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&jpeg)).expect("it reads");
++    assert_eq!((shown.width(), shown.height()), (200, 100));
++}
++
+ #[test]
+ fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
+     let mut surface = skia_safe::surfaces::raster_n32_premul((4, 4)).expect("a surface");
+diff --git a/rust/crates/neue-pages/src/chessy/pictures.rs b/rust/crates/neue-pages/src/chessy/pictures.rs
+index 0c949e1a9e..638d5b5c69 100644
+--- a/rust/crates/neue-pages/src/chessy/pictures.rs
++++ b/rust/crates/neue-pages/src/chessy/pictures.rs
+@@ -4,18 +4,15 @@
+ 
+ use std::cell::{Cell, RefCell};
+ use std::collections::HashMap;
+-use std::io::Cursor;
+ use std::rc::Rc;
+ 
+ use neue_core::ai::chessy::chessy_pack::{ChessyPack, ChessyParts, Pic};
+-use skia_safe::{
+-    AlphaType, BlendMode, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Rect, SamplingOptions,
+-    TileMode, images, surfaces,
+-};
++use skia_safe::{BlendMode, FilterMode, Image, MipmapMode, Paint, Rect, SamplingOptions, TileMode, surfaces};
+ 
+ use super::copies::Copies;
+ use super::mesh::Mesh;
+ use crate::shell::Waker;
++use crate::webp::{self, Points};
+ use crate::work::{Came, Work};
+ 
+ macro_rules! kept {
+@@ -113,29 +110,6 @@ pub(super) const FILES: &[(&str, &[u8])] = kept![
+ const PACK: &str = include_str!("../../../../../app/neue/src/commonMain/composeResources/files/chessy/chessy.json");
+ const PARTS: &str = include_str!("../../../../../app/neue/src/commonMain/composeResources/files/chessy/moods.json");
+ 
+-/// A picture's points, red, green, blue and how much there is of it, the first three already of that much.
+-type Points = (u32, u32, Vec<u8>);
+-
+-/// A WebP picture's points; none where it does not read.
+-fn points(file: &[u8]) -> Option<Points> {
+-    let mut read = image_webp::WebPDecoder::new(Cursor::new(file)).ok()?;
+-    let (width, height) = read.dimensions();
+-    let mut raw = vec![0; read.output_buffer_size()?];
+-    read.read_image(&mut raw).ok()?;
+-    let mut out = Vec::with_capacity(width as usize * height as usize * 4);
+-    if read.has_alpha() {
+-        for p in raw.chunks_exact(4) {
+-            let of = |c: u8| ((u32::from(c) * u32::from(p[3]) + 127) / 255) as u8;
+-            out.extend([of(p[0]), of(p[1]), of(p[2]), p[3]]);
+-        }
+-    } else {
+-        for p in raw.chunks_exact(3) {
+-            out.extend([p[0], p[1], p[2], 255]);
+-        }
+-    }
+-    Some((width, height, out))
+-}
+-
+ /// How many steps a halving of her size has: a window drawn out asks for new copies this often, and no oftener.
+ pub(super) const STEPS: f32 = 8.0;
+ 
+@@ -145,16 +119,14 @@ const SHARPER: f32 = 0.5;
+ 
+ /// A picture as she is drawn with it, and smaller copies of it: she is drawn far smaller than her pictures, and plain linear
+ /// sampling would shimmer.
+-fn image((width, height, points): &Points) -> Option<Image> {
+-    let (width, height) = (*width as i32, *height as i32);
+-    let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
+-    let image: Image = images::raster_from_data(&info, Data::new_copy(points), width as usize * 4)?;
++fn image(points: &Points) -> Option<Image> {
++    let image = webp::image(points)?;
+     Some(image.with_default_mipmaps().unwrap_or(image))
+ }
+ 
+ /// A file's picture, whole; none where it does not read.
+ fn whole(file: &[u8]) -> Option<Image> {
+-    image(&points(file)?)
++    image(&webp::points(file, i64::MAX)?)
+ }
+ 
+ /// A picture made ready for one size: its paint, and what a point of the picture is times to be one of the paint's.
+@@ -477,7 +449,7 @@ mod tests {
+         let kept: Vec<&str> = FILES.iter().map(|(name, _)| *name).collect();
+         assert_eq!(kept, named);
+         for (name, file) in FILES {
+-            let (w, h, all) = points(file).unwrap_or_else(|| panic!("{name} does not read"));
++            let (w, h, all) = webp::points(file, i64::MAX).unwrap_or_else(|| panic!("{name} does not read"));
+             assert_eq!(all.len(), w as usize * h as usize * 4, "{name}");
+         }
+     }
+diff --git a/rust/crates/neue-pages/src/faces.rs b/rust/crates/neue-pages/src/faces.rs
+index ba8e6e1296..2af1ebd364 100644
+--- a/rust/crates/neue-pages/src/faces.rs
++++ b/rust/crates/neue-pages/src/faces.rs
+@@ -27,6 +27,7 @@ use crate::art_library::Library;
+ use crate::decode;
+ use crate::foil::{self, Mask, Shine, Style};
+ use crate::light::{Foil, Key, Lies, Lights};
++use crate::webp;
+ 
+ /// The width of the full-size original (`ORIGINAL_WIDTH`).
+ const ORIGINAL_WIDTH: i32 = 813;
+@@ -207,7 +208,7 @@ pub fn whole(passcode: i32) -> i32 {
+     -passcode - 1
+ }
+ 
+-/// A picture's file, PNG or JPEG, decoded to pixels: on any thread, so a window decodes off its own.
++/// A picture's file decoded to pixels: on any thread, so a window decodes off its own.
+ pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
+     pixels(encoded).ok_or_else(|| format!("the picture of {passcode} does not decode"))
+ }
+@@ -224,17 +225,27 @@ fn most_pixels(bytes: usize) -> i64 {
+     i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
+ }
+ 
+-/// A picture's file as pixels, now and once, rather than at every draw of a lazy picture. None for what is no picture, and
+-/// for one that says it is far larger than its file could be: its size is read off its first bytes, before any pixel.
++/// A picture's file as pixels, now and once, rather than at every draw of a lazy picture: the one door for a file of the person's, a
++/// course's, a pack's or a site's. None for what is no picture, and for one that says it is far larger than its file could be: its size is
++/// read off its first bytes, before any pixel. What Skia does not read may be a WebP, which today's app reads (B1588); a page of the
++/// Lounge's is sent none.
+ pub fn pixels(encoded: &[u8]) -> Option<Image> {
+-    let image = Image::from_encoded(Data::new_copy(encoded))?;
+-    let size = i64::from(image.width()) * i64::from(image.height());
+-    if size > most_pixels(encoded.len()) {
++    let most = most_pixels(encoded.len());
++    let Some(image) = Image::from_encoded(Data::new_copy(encoded)) else {
++        return if crate::GUESTS_ALONE { None } else { webp::image(&webp::points(encoded, most)?) };
++    };
++    if i64::from(image.width()) * i64::from(image.height()) > most {
+         return None;
+     }
+     image.make_raster_image(None, None)
+ }
+ 
++/// How wide and high the picture in a file is, read off its first bytes: none of it is decoded, however large it says it is.
++pub fn size(encoded: &[u8]) -> Option<(i32, i32)> {
++    let image = Image::from_encoded(Data::new_copy(encoded)).map(|image| (image.width(), image.height()));
++    if crate::GUESTS_ALONE { image } else { image.or_else(|| webp::size(encoded)) }
++}
++
+ /// `picture` drawn whole in the middle of its box, as large as it fits (`ContentScale.Fit`).
+ pub(crate) fn whole_in(picture: &Image) -> Modifier {
+     let picture = picture.clone();
+diff --git a/rust/crates/neue-pages/src/lib.rs b/rust/crates/neue-pages/src/lib.rs
+index 6132ec2617..6face8f12c 100644
+--- a/rust/crates/neue-pages/src/lib.rs
++++ b/rust/crates/neue-pages/src/lib.rs
+@@ -156,6 +156,7 @@ pub mod unsaved;
+ pub mod updates;
+ pub mod versions;
+ pub mod viewer;
++mod webp;
+ pub mod webs;
+ mod work;
+ pub use work::says_itself;
+diff --git a/rust/crates/neue-pages/src/present/archive.rs b/rust/crates/neue-pages/src/present/archive.rs
+index d54e4106c2..7985da3a63 100644
+--- a/rust/crates/neue-pages/src/present/archive.rs
++++ b/rust/crates/neue-pages/src/present/archive.rs
+@@ -11,12 +11,12 @@ use neue_core::present::present_codec::{self, geometry};
+ use neue_core::present::present_model::{Presentation, Slide};
+ use neue_core::present::profile_plan::{ProfilePage, ProfilePlan, Unread, image_key, picture_cards, picture_names};
+ use neue_core::present::stage::slide_camera;
+-use skia_safe::{Codec, Data, Image};
+ use zip::write::SimpleFileOptions;
+ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
+ 
+ use super::files::{media_name, valid_media};
+ use super::holder::drawable;
++use crate::faces;
+ 
+ /// A travel copy's extension.
+ pub const EXT: &str = "neuepresent";
+@@ -110,15 +110,10 @@ fn validate(p: &Presentation) -> Result<(), String> {
+ /// `checkPicture(bytes, name)`: one that can be drawn, and is no larger than one may be.
+ fn check_picture(bytes: &[u8], name: &str) -> Result<(), String> {
+     require((1..=IMAGE_MAX).contains(&bytes.len()), || format!("Use a picture up to 16 MB for {name}."))?;
+-    let data = Data::new_copy(bytes);
+     // Its size first: none too large is ever decoded.
+-    let size = Codec::from_data(data.clone()).map(|codec| codec.dimensions());
+-    let size = size.ok_or_else(|| format!("Could not read {name}."))?;
+-    require(drawable((size.width, size.height)), || {
+-        format!("Resize {name} to at most 8192 pixels per side and 24 megapixels.")
+-    })?;
+-    let decoded = Image::from_encoded(data).and_then(|image| image.make_raster_image(None, None));
+-    require(decoded.is_some(), || format!("Could not decode {name}."))
++    let size = faces::size(bytes).ok_or_else(|| format!("Could not read {name}."))?;
++    require(drawable(size), || format!("Resize {name} to at most 8192 pixels per side and 24 megapixels."))?;
++    require(faces::pixels(bytes).is_some(), || format!("Could not decode {name}."))
+ }
+ 
+ /// The names in the file's own list, in its order, a name that is there twice told twice.
+@@ -347,6 +342,29 @@ mod tests {
+         assert_eq!(assets, kept);
+     }
+ 
++    /// Most sites give a WebP, which Skia does not read here and the app does (B1588).
++    #[test]
++    fn a_picture_that_is_a_webp_travels_too() {
++        const WEBP: &[u8] = include_bytes!("../../tests/answers/webp/lossy-alpha.webp");
++        let (p, [print, _]) = talk();
++        let name = media_name(WEBP, "webp").expect("a name");
++        let p = Presentation {
++            slides: vec![Slide {
++                background: Some(Fill { media: Some(name.clone()), ..Fill::solid("@bg") }),
++                ..p.slides[0].clone()
++            }],
++            ..p
++        };
++        let kept = [print, (name.clone(), WEBP.to_vec())];
++        let input = read(&pack(&p, &load(&kept)).expect("packed")).expect("read");
++        assert!(input.assets.contains(&(name.clone(), WEBP.to_vec())));
++        // Cut short it says so, as any other does.
++        let cut = [kept[0].clone(), (media_name(&WEBP[..120], "webp").expect("a name"), WEBP[..120].to_vec())];
++        let mut half = p.clone();
++        half.slides[0].background = Some(Fill { media: Some(cut[1].0.clone()), ..Fill::solid("@bg") });
++        assert!(pack(&half, &load(&cut)).expect_err("cut short").contains(&cut[1].0));
++    }
++
+     #[test]
+     fn what_is_damaged_or_lacking_or_not_asked_for_is_refused() {
+         let (p, kept) = talk();
+diff --git a/rust/crates/neue-pages/src/present/holder.rs b/rust/crates/neue-pages/src/present/holder.rs
+index a8ba0a7af7..8b509c0f59 100644
+--- a/rust/crates/neue-pages/src/present/holder.rs
++++ b/rust/crates/neue-pages/src/present/holder.rs
+@@ -21,7 +21,7 @@ use neue_core::present::stage::slide_camera;
+ use neue_core::present::stage::webcam_layout::Box;
+ use neue_core::present::themes;
+ use neue_store::backup::Backup;
+-use skia_safe::{Data, Image};
++use skia_safe::Image;
+ 
+ use super::files::{Files, LARGEST, Read, media_name, valid_media};
+ use super::paint::faces::SlideFaces;
+@@ -890,8 +890,8 @@ impl Presentations {
+             return Err("Use a picture up to 16 MB.".to_string());
+         }
+         // Its size is read off its first bytes: nothing is decoded for it.
+-        let size = Image::from_encoded(Data::new_copy(&bytes)).ok_or(UNREADABLE)?.dimensions();
+-        if !drawable((size.width, size.height)) {
++        let size = faces::size(&bytes).ok_or(UNREADABLE)?;
++        if !drawable(size) {
+             return Err("Use a picture of at most 8192 pixels per side and 24 megapixels.".to_string());
+         }
+         let name = media_name(&bytes, extension)?;
+@@ -903,7 +903,7 @@ impl Presentations {
+             let result = picture.as_ref().map_or(Ok(()), |_| files.put_media(&kept, &bytes));
+             Done::Kept(kept, picture, result)
+         });
+-        Ok((name, (size.width, size.height)))
++        Ok((name, size))
+     }
+ 
+     /// `bitmap(name)`: a picture, decoded; none while it is on its way, which it is from now on.
+diff --git a/rust/crates/neue-pages/src/webp.rs b/rust/crates/neue-pages/src/webp.rs
+new file mode 100644
+index 0000000000..bf85370ae3
+--- /dev/null
++++ b/rust/crates/neue-pages/src/webp.rs
+@@ -0,0 +1,184 @@
++//! WebP, which the Skia built here does not read: `image-webp` does, in Rust alone. [`crate::faces::pixels`] is the one door to it for whatever
++//! comes from outside, and [`crate::chessy`] reads her own pictures by it.
++
++use std::io::Cursor;
++
++use image_webp::WebPDecoder;
++use skia_safe::{AlphaType, ColorType, Data, Image, ImageInfo, images};
++
++use crate::tools::held;
++
++/// A picture's points, red, green, blue and how much there is of it, the first three already of that much.
++pub(crate) type Points = (u32, u32, Vec<u8>);
++
++/// How wide and how high.
++type Size = (u32, u32);
++/// A picture's colours, whether they are of the lossless kind, and how much there is of each point where that stands beside them.
++type Colours<'a> = (bool, &'a [u8], Option<&'a [u8]>);
++
++/// The first picture in a file, as the file says it is: nothing of it is made yet.
++struct First<'a> {
++    /// How large the whole is.
++    canvas: Size,
++    /// Where on it this lies, and how large it is: all of it, but in a file that moves.
++    at: Size,
++    size: Size,
++    /// Its colours, and whether they are of the lossless kind, which has in itself how much there is of each point.
++    lossless: bool,
++    colours: &'a [u8],
++    /// How much there is of each point, where that stands beside them.
++    much: Option<&'a [u8]>,
++}
++
++/// The parts of a file, each by its four letters, until the first that is not whole.
++struct Parts<'a>(&'a [u8]);
++
++impl<'a> Iterator for Parts<'a> {
++    type Item = (&'a [u8], &'a [u8]);
++
++    fn next(&mut self) -> Option<Self::Item> {
++        let (name, long) = (self.0.get(..4)?, self.0.get(4..8)?);
++        let long = usize::try_from(u32::from_le_bytes(long.try_into().ok()?)).ok()?;
++        let holds = self.0.get(8..)?.get(..long)?;
++        // An odd one has a byte after it.
++        self.0 = self.0.get(8 + long + long % 2..).unwrap_or_default();
++        Some((name, holds))
++    }
++}
++
++/// Three bytes as a number.
++fn three(at: &[u8], from: usize) -> Option<u32> {
++    let b = at.get(from..from + 3)?;
++    Some(u32::from_le_bytes([b[0], b[1], b[2], 0]))
++}
++
++/// How large a picture's own first bytes say it is.
++fn told(lossless: bool, colours: &[u8]) -> Option<Size> {
++    if lossless {
++        let head = (colours.first() == Some(&0x2f)).then(|| colours.get(1..5)).flatten()?;
++        let bits = u32::from_le_bytes(head.try_into().ok()?);
++        return Some(((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1));
++    }
++    let head = (colours.get(3..6) == Some(&[0x9d, 0x01, 0x2a])).then(|| colours.get(6..10)).flatten()?;
++    let of = |low: u8, high: u8| u32::from(u16::from_le_bytes([low, high]) & 0x3fff);
++    let size = (of(head[0], head[1]), of(head[2], head[3]));
++    (size.0 > 0 && size.1 > 0).then_some(size)
++}
++
++impl<'a> First<'a> {
++    /// The colours among `parts`, and what stands beside them.
++    fn colours(parts: Parts<'a>) -> Option<Colours<'a>> {
++        let mut much = None;
++        for (name, holds) in parts {
++            match name {
++                b"ALPH" => much = much.or(Some(holds)),
++                b"VP8 " => return Some((false, holds, much)),
++                b"VP8L" => return Some((true, holds, None)),
++                _ => {}
++            }
++        }
++        None
++    }
++
++    /// The first picture of a file whose first bytes are a WebP's, whatever it is called. One that says its size in two ways is refused.
++    fn of(file: &'a [u8]) -> Option<Self> {
++        if !file.starts_with(b"RIFF") || file.get(8..12) != Some(b"WEBP") {
++            return None;
++        }
++        let mut parts = Parts(&file[12..]);
++        let rest = parts.0;
++        let (name, holds) = parts.next()?;
++        if name != b"VP8X" {
++            let (lossless, colours, _) = Self::colours(Parts(rest))?;
++            let size = told(lossless, colours)?;
++            return Some(First { canvas: size, at: (0, 0), size, lossless, colours, much: None });
++        }
++        let canvas = (three(holds, 4)? + 1, three(holds, 7)? + 1);
++        let moves = holds.first()? & 2 != 0;
++        let (at, size, inside) = if moves {
++            let (_, frame) = parts.find(|(name, _)| *name == b"ANMF")?;
++            let at = (three(frame, 0)? * 2, three(frame, 3)? * 2);
++            (at, (three(frame, 6)? + 1, three(frame, 9)? + 1), Parts(frame.get(16..)?))
++        } else {
++            ((0, 0), canvas, parts)
++        };
++        let (lossless, colours, much) = Self::colours(inside)?;
++        let fits = at.0 + size.0 <= canvas.0 && at.1 + size.1 <= canvas.1 && told(lossless, colours)? == size;
++        fits.then_some(First { canvas, at, size, lossless, colours, much })
++    }
++
++    /// This picture as a file of its own, with nothing in it but what was looked at here.
++    fn alone(&self) -> Option<Vec<u8>> {
++        let mut out = b"RIFF\0\0\0\0WEBP".to_vec();
++        let mut part = |name: &[u8], holds: &[u8]| {
++            out.extend(name);
++            out.extend(u32::try_from(holds.len()).ok()?.to_le_bytes());
++            out.extend(holds);
++            out.resize(out.len() + holds.len() % 2, 0);
++            Some(())
++        };
++        if let Some(much) = self.much {
++            let [w, h] = [self.size.0 - 1, self.size.1 - 1].map(u32::to_le_bytes);
++            part(b"VP8X", &[0x10, 0, 0, 0, w[0], w[1], w[2], h[0], h[1], h[2]])?;
++            part(b"ALPH", much)?;
++        }
++        part(if self.lossless { b"VP8L" } else { b"VP8 " }, self.colours)?;
++        let long = u32::try_from(out.len() - 8).ok()?.to_le_bytes();
++        out[4..8].copy_from_slice(&long);
++        Some(out)
++    }
++
++    /// Its points as its file has them, four bytes each.
++    fn read(&self) -> Option<Vec<u8>> {
++        let file = self.alone()?;
++        let mut read = WebPDecoder::new(Cursor::new(&file)).ok()?;
++        if read.dimensions() != self.size || read.is_animated() {
++            return None;
++        }
++        let mut raw = vec![0; read.output_buffer_size()?];
++        read.read_image(&mut raw).ok()?;
++        if read.has_alpha() {
++            return Some(raw);
++        }
++        Some(raw.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect())
++    }
++}
++
++/// How wide and high it says it is, read off its head: no point of it is made.
++pub(crate) fn size(file: &[u8]) -> Option<(i32, i32)> {
++    let (width, height) = First::of(file)?.canvas;
++    Some((i32::try_from(width).ok()?, i32::try_from(height).ok()?))
++}
++
++/// Its points, the first picture's of one that moves; none where it does not read, or says that it has more than `most` of them.
++pub(crate) fn points(file: &[u8], most: i64) -> Option<Points> {
++    let first = First::of(file)?;
++    let (width, height) = first.canvas;
++    if i64::from(width) * i64::from(height) > most {
++        return None;
++    }
++    // Whatever its reader meets in somebody else's file, it is no picture then, and nothing of the app's ends.
++    let mut raw = held::held(|| first.read()).ok().flatten()?;
++    for p in raw.chunks_exact_mut(4).filter(|p| p[3] != 255) {
++        let much = u32::from(p[3]);
++        p[..3].iter_mut().for_each(|c| *c = ((u32::from(*c) * much + 127) / 255) as u8);
++    }
++    if first.size == first.canvas {
++        return Some((width, height, raw));
++    }
++    // It is a part of the whole, and round it there is nothing.
++    let row = |points: u32| points as usize * 4;
++    let mut whole = vec![0; row(width) * height as usize];
++    for (y, from) in raw.chunks_exact(row(first.size.0)).enumerate() {
++        let at = (first.at.1 as usize + y) * row(width) + row(first.at.0);
++        whole.get_mut(at..at + from.len())?.copy_from_slice(from);
++    }
++    Some((width, height, whole))
++}
++
++/// Points as a picture.
++pub(crate) fn image((width, height, points): &Points) -> Option<Image> {
++    let (width, height) = (i32::try_from(*width).ok()?, i32::try_from(*height).ok()?);
++    let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
++    images::raster_from_data(&info, Data::new_copy(points), width as usize * 4)
++}
+diff --git a/rust/crates/neue-pages/tests/answers/webp/lossless-alpha.webp b/rust/crates/neue-pages/tests/answers/webp/lossless-alpha.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..62fa0352ef376199a43ccfae4c0d82c59b209b05
+GIT binary patch
+literal 56
+zcmWIYbaOLcU|<M$bqWXzu<%g^vi1898Vc|W{I>tk|EHfT<&xRg{HlE39=9*`Odp;<
+L-~Z=(J_7>)<=Yi|
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/crates/neue-pages/tests/answers/webp/lossless.webp b/rust/crates/neue-pages/tests/answers/webp/lossless.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..631484d04e2d20872fd45b116caa32da5acb7926
+GIT binary patch
+literal 54
+zcmWIYbaT^VU|<M$bqWXzu<%g=vi1898Zz(;eBS^6vpnC4CAqKef4L_m(fi^*%bDZn
+K>wmt#&j0}9NEbE$
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/crates/neue-pages/tests/answers/webp/lossy-alpha.webp b/rust/crates/neue-pages/tests/answers/webp/lossy-alpha.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..a45d430aab5b626178718c41103c2225c42ae0f7
+GIT binary patch
+literal 338
+zcmWIYbaV4!WMBw)bqWXzu!!JdU|<jc;(kVk;|vUrJ^>ywKprFihXemRIvmt;ga0r4
+ze(gYp%YSu-`nrFo>;JO>bt!NFO$ZQYn9Ha&f$;=`U9Q<o&n3!A3l%dM8hAT1^B$J1
+zKEQu~*Fe5Oe$@hInUj;%yia~kJ3HGf=jP_Lvpr7^C^$4Sv2X||IC$$yLj-|x(n>{Q
+zIuRR_j&_S_uIW4hVd+FH+oY}t5(7!iIx(je!aCZOO{wx33=IGN7uf#IOurbAd;7I%
+tt#!!$$B$;t3JLzR{QtiVQ-8Cqh_k&cJ?qM1gBAXr3mmVTx?@5H1^^9Ohjah{
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/crates/neue-pages/tests/answers/webp/lossy.webp b/rust/crates/neue-pages/tests/answers/webp/lossy.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..5bb8f1a8aeec6fec3bd8ebb9beb3cfb3667d4358
+GIT binary patch
+literal 284
+zcmWIYbaNA7WMBw)bqWXzuu$LtvIE2!<}zwcU_8NKmuoiDbBVIjLd6V*2HwuhyoY70
+z5AYx0HIQ$RU$uZ)=Hz5G?~|X?&dxT=xw$#*Y|oPe3J#4-EF1y~4&J)b5J8}vv{I3n
+zPQ=EfqupYfYdTLrSUM5QHmNIu#6VKBPRwbAu#R?RQ>uIh1H-@n1-5@P(=P_(-hORb
+tYaO!x@uQiuLW2J+|Nn2p)Zc6?;%qNV&$_bMV1<9@0>|s7?wF8)0RU*obQ1so
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/crates/neue-pages/tests/answers/webp/moves.webp b/rust/crates/neue-pages/tests/answers/webp/moves.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..31bbbb2ddab9cf90d1cfe2b51ec8fdd292a73ed4
+GIT binary patch
+literal 848
+zcmWIYbaV4yW?%?+bqWXzu!!JdU|?VZ;(kVk;|vUrexAN;Kpq4*`uVzTV1)4?DpG*T
+zf%+6?0L2T`80Io+O<+91V3%t)({qWk(n7@yh6diw%)I*_^d0sv{$f;q`-b@gvk&_N
+z_E#$m&Z_Y(P{_{s_^teDKgS36RnF1&aVG+2e)+QG!R*WTZu8!84*TZRbAI_!b>8TP
+zyhoCT^Gzcd?jAACPtiE@t177A>JGMd(rz_Z6PU{duI`<%*!bm3&%<F4q<7>>ehzIw
+z)BbQv`q?lB^FrR}n_R|r^QO!(&12l%c5#pxslf2>!y<j<8L9zQs=v<0`(4%l@h8gr
+zg6;Q!?iH?AlwJvDe~z2|n{7p$?Pck$3+&qNAIcT}yt*KL4*O3H#>_tx{ye^K@%^0b
+z=l&XWMk6Q|ece(p<Bb6nZ$3crD~gDCGnwq!1dRV1)26-s&-8`+fP8~c++~M4hB^jj
+z&PtZWmtNh~X9|3LN#)*M_j=1;M;WK;sUItzdFEO1*DhwQ82_H<#xu`6e=WimvSYsF
+zxpd>1=dWq-tSq!Mo&)5}UlSl1^r$A?63DTSSYWjD$d7ZyKu+C8hg9#*k8_>@Ie(KH
+zPE8knYzZ`RK#iaGhJoSV(<}A=w=S?Sjel1E|9|a=Mb@SN8egT~XZuibG)PNP{NnPG
+VK5Luj{t~NPU6e|MqPu`u0|1!RdPV>M
+
+literal 0
+HcmV?d00001
+
+diff --git a/rust/crates/neue-pages/tests/decks.rs b/rust/crates/neue-pages/tests/decks.rs
+index f8f0c7f49a..7d78b0094a 100644
+--- a/rust/crates/neue-pages/tests/decks.rs
++++ b/rust/crates/neue-pages/tests/decks.rs
+@@ -1510,6 +1510,68 @@ fn kept_art(shelf: &Shelf) -> Vec<String> {
+     shelf.hands.app.folder.as_ref().expect("a folder").files("custom-art").unwrap_or_default()
+ }
+ 
++/// Red and blue as [`two_colours`] draws them, in the kind of file most sites give.
++const WEBP: &[u8] = include_bytes!("answers/webp/lossy.webp");
++
++/// What a card's own picture is drawn as at a height of its art, left and right.
++fn sides(shelf: &Shelf, card: CardId) -> Option<[skia_safe::Color; 2]> {
++    let faces = &shelf.hands.app.faces;
++    let image = faces.best(faces.worn(card.0))?;
++    let pixels = image.peek_pixels()?;
++    let (x, y) = (image.width() / 4, image.height() / 2);
++    Some([pixels.get_color((x, y)), pixels.get_color((3 * x, y))])
++}
++
++fn red_and_blue(of: Option<[skia_safe::Color; 2]>) -> bool {
++    of.is_some_and(|[a, b]| a.r() > 245 && a.g() < 10 && a.b() < 10 && b.b() > 245 && b.g() < 10 && b.r() < 10)
++}
++
++/// Today's app keeps a person's picture as it came, and shows it: a WebP too, which stands in the folder with its choice beside it when
++/// this app is opened over it (B1588).
++#[test]
++fn an_own_artwork_that_todays_app_kept_as_a_webp_is_shown() {
++    let (mut shelf, card) = reading();
++    let folder = shelf.hands.app.folder.clone().expect("a folder");
++    folder.create_dir(&format!("custom-art/{}", card.id.0)).expect("made");
++    folder.write(&format!("custom-art/{}/1765000000000.webp", card.id.0), WEBP).expect("written");
++    neue_pages::own_art::choose(&mut shelf.hands.app, &card, -1);
++    shelf.hands.dispatch(Input::Tick);
++    shelf.hands.lay_out();
++    assert_eq!(art_of(&shelf, card.id), Some(-1));
++    assert!(red_and_blue(sides(&shelf, card.id)), "{:?}", sides(&shelf, card.id));
++}
++
++/// One dropped, and one chosen in the system's dialog or pasted, opens to be cropped as any other does, and is kept.
++#[test]
++fn a_webp_dropped_or_chosen_becomes_a_cards_own_art() {
++    use neue_pages::brought;
++    let ways: [fn(&mut neue_pages::shell::App); 3] = [
++        |app| app.given("Saved from a site.png", WEBP),
++        |app| {
++            app.given("first.png", &two_colours(80, 40));
++            brought::picture(app, false, "chosen.webp", WEBP);
++        },
++        |app| {
++            app.given("first.png", &two_colours(80, 40));
++            brought::picture(app, true, "pasted.png", WEBP);
++        },
++    ];
++    for (n, brings) in ways.into_iter().enumerate() {
++        let (mut shelf, card) = reading();
++        shelf.hands.app.faces.put_whole(card.id.0, decoded(&two_colours(813, 1185)));
++        brings(&mut shelf.hands.app);
++        shelf.hands.lay_out();
++        assert!(shelf.says("Your own art") && !shelf.says("That is not a picture Neue can read."), "{n}");
++        shelf.click("crop:replace");
++        assert_eq!(kept_art(&shelf).len(), 1, "{n}");
++        assert!(red_and_blue(sides(&shelf, card.id)), "{n}: {:?}", sides(&shelf, card.id));
++    }
++}
++
++fn decoded(file: &[u8]) -> skia_safe::Image {
++    neue_pages::faces::pixels(file).expect("a picture")
++}
++
+ /// A picture another app lets go of over a phone's page goes where a desk's drop does; a deck's file, which a desk takes, does not
+ /// come this way (B1555).
+ #[test]
+diff --git a/rust/crates/neue-pages/tests/hurt.rs b/rust/crates/neue-pages/tests/hurt.rs
+index d372a22d79..fad4f16bd6 100644
+--- a/rust/crates/neue-pages/tests/hurt.rs
++++ b/rust/crates/neue-pages/tests/hurt.rs
+@@ -89,7 +89,16 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
+     let said = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&vast)).expect("its head reads");
+     assert_eq!((said.width(), said.height()), (30_000, 30_000));
+     assert!(faces::pixels(&vast).is_none());
+-    for n in 0..hurt::cases(400) {
++    // WebP is read by another reader, in each of its ways: lossy and not, with something behind it and without, and one that moves.
++    let webp: [&[u8]; 5] = [
++        include_bytes!("answers/webp/lossy.webp"),
++        include_bytes!("answers/webp/lossless.webp"),
++        include_bytes!("answers/webp/lossy-alpha.webp"),
++        include_bytes!("answers/webp/lossless-alpha.webp"),
++        include_bytes!("answers/webp/moves.webp"),
++    ];
++    let good: Vec<Vec<u8>> = good.into_iter().chain(webp.map(<[u8]>::to_vec)).chain([detailed()]).collect();
++    for n in 0..hurt::cases(1_200) {
+         let file = hurt::bytes(&mut dice, &good[n % good.len()]);
+         if let Some(image) = soon("a picture", || faces::pixels(&file)) {
+             assert!(i64::from(image.width()) * i64::from(image.height()) <= 24_000_000, "{n}");
+@@ -97,6 +106,20 @@ fn a_picture_is_never_larger_than_its_file_could_be() {
+     }
+ }
+ 
++/// A WebP with something on it all over, so that each part of its reader has work.
++fn detailed() -> Vec<u8> {
++    let points: Vec<u8> = (0..64_u32 * 48)
++        .flat_map(|n| {
++            let (x, y) = (n % 64, n / 64);
++            [x * 4, y * 5, (x * y) % 251, 255 - x * 3].map(|c| u8::try_from(c).unwrap_or(u8::MAX))
++        })
++        .collect();
++    let mut out = Vec::new();
++    let writes = image_webp::WebPEncoder::new(&mut out);
++    writes.encode(&points, 64, 48, image_webp::ColorType::Rgba8).expect("a picture");
++    out
++}
++
+ /// PNG's own check.
+ fn crc(of: &[u8]) -> u32 {
+     !of.iter().fold(!0_u32, |crc, byte| {
+diff --git a/rust/crates/neue-pages/tests/webp.rs b/rust/crates/neue-pages/tests/webp.rs
+new file mode 100644
+index 0000000000..d598ac45d9
+--- /dev/null
++++ b/rust/crates/neue-pages/tests/webp.rs
+@@ -0,0 +1,107 @@
++//! WebP, the kind of picture most sites give and today's app keeps as it came: the Skia built here reads none, and the app does (B1588).
++//! The files are made up, red on the left and blue on the right.
++
++use neue_pages::faces;
++use skia_safe::{Color, Data, Image};
++
++const SIZE: (i32, i32) = (400, 200);
++
++/// Each by its name, its file, and how much there is of its right half.
++const KINDS: [(&str, &[u8], u8); 5] = [
++    ("lossy", include_bytes!("answers/webp/lossy.webp"), 255),
++    ("lossless", include_bytes!("answers/webp/lossless.webp"), 255),
++    ("lossy, half seen through", include_bytes!("answers/webp/lossy-alpha.webp"), 128),
++    ("lossless, half seen through", include_bytes!("answers/webp/lossless-alpha.webp"), 128),
++    // Green comes after it, and is not what is shown.
++    ("one that moves", include_bytes!("answers/webp/moves.webp"), 255),
++];
++
++fn near(is: Color, was: Color) -> bool {
++    let apart = |a: u8, b: u8| a.abs_diff(b) <= 6;
++    apart(is.r(), was.r()) && apart(is.g(), was.g()) && apart(is.b(), was.b()) && apart(is.a(), was.a())
++}
++
++#[test]
++fn every_kind_of_it_is_read_whole_and_its_size_off_its_head() {
++    for (name, file, much) in KINDS {
++        assert!(
++            Image::from_encoded(Data::new_copy(file)).is_none(),
++            "{name}: Skia reads it here, and nothing else need"
++        );
++        assert_eq!(faces::size(file), Some(SIZE), "{name}");
++        let image = faces::pixels(file).unwrap_or_else(|| panic!("{name} does not read"));
++        assert_eq!((image.width(), image.height()), SIZE, "{name}");
++        let pixels = image.peek_pixels().expect("its pixels");
++        let (left, right) = (pixels.get_color((40, 100)), pixels.get_color((360, 100)));
++        assert!(near(left, Color::RED), "{name}: {left:?}");
++        assert!(near(right, Color::from_argb(much, 0, 0, 255)), "{name}: {right:?}");
++        // Drawn over white, what is half seen through is half as blue.
++        let mut paper = skia_safe::surfaces::raster_n32_premul(SIZE).expect("a surface");
++        paper.canvas().clear(Color::WHITE);
++        paper.canvas().draw_image(&image, (0, 0), None);
++        let shown = paper.peek_pixels().expect("its pixels").get_color((360, 100));
++        assert!(near(shown, Color::from_rgb(255 - much, 255 - much, 255)), "{name}: {shown:?}");
++    }
++}
++
++/// A file is known by its first bytes, and one that says it is far larger than it could be is refused before any of it is made.
++#[test]
++fn it_is_known_by_its_head_and_never_larger_than_its_file_could_be() {
++    let good = KINDS[1].1;
++    assert!(faces::pixels(&good[..20]).is_none() && faces::pixels(b"RIFF\0\0\0\0WAVEfmt ").is_none());
++    assert!(faces::size(b"RIFF").is_none() && faces::pixels(&[]).is_none());
++    // Its fourteen bits of each side, all set: 16,384 by 16,384 in 54 bytes.
++    let mut vast = good.to_vec();
++    vast[21..24].copy_from_slice(&[0xff; 3]);
++    vast[24] |= 0x0f;
++    assert_eq!(faces::size(&vast), Some((16_384, 16_384)));
++    assert!(faces::pixels(&vast).is_none());
++}
++
++/// One that says its size in two ways is no picture, whether it moves or not and whatever stands beside its colours.
++#[test]
++fn one_that_says_its_size_in_two_ways_is_refused() {
++    let part = |name: &[u8], holds: &[u8]| {
++        let long = u32::try_from(holds.len()).expect("short").to_le_bytes();
++        let mut out = [name, &long, holds].concat();
++        out.resize(out.len() + holds.len() % 2, 0);
++        out
++    };
++    let three = |n: u32| n.to_le_bytes()[..3].to_vec();
++    let file = |parts: &[Vec<u8>]| {
++        let all = parts.concat();
++        let long = u32::try_from(all.len() + 4).expect("short").to_le_bytes();
++        [b"RIFF".as_slice(), &long, b"WEBP", &all].concat()
++    };
++    let head =
++        |flags: u8, (w, h): (u32, u32)| part(b"VP8X", &[vec![flags, 0, 0, 0], three(w - 1), three(h - 1)].concat());
++    // The colours alone of the two still ones, each 400 by 200.
++    let (lossy, lossless) = (KINDS[0].1[20..].to_vec(), KINDS[1].1[20..].to_vec());
++    let much = part(b"ALPH", &vec![0x80; 80_001]);
++    let moves = part(b"ANIM", &[0; 6]);
++    for (name, colours) in [(b"VP8 ", &lossy), (b"VP8L", &lossless)] {
++        for beside in [Vec::new(), much.clone()] {
++            let still = |size| file(&[head(0x10, size), beside.clone(), part(name, colours)]);
++            let one = |canvas, (w, h): (u32, u32), x: u32| {
++                let place = [three(x), three(0), three(w - 1), three(h - 1), vec![0; 4]].concat();
++                let inside = [place, beside.clone(), part(name, colours)].concat();
++                file(&[head(0x12, canvas), moves.clone(), part(b"ANMF", &inside)])
++            };
++            let shown = |file: &[u8]| faces::pixels(file).map(|image| (image.width(), image.height()));
++            assert_eq!(shown(&still((400, 200))), Some((400, 200)));
++            assert_eq!(shown(&one((400, 200), (400, 200), 0)), Some((400, 200)));
++            for other in [(1, 1), (399, 200), (400, 201), (4_000, 2_000)] {
++                assert_eq!(shown(&still(other)), None, "{other:?}");
++                assert_eq!(faces::size(&still(other)), None, "{other:?}");
++                assert_eq!(shown(&one((4_000, 2_000), other, 0)), None, "{other:?}");
++            }
++            // One smaller than the whole lies where it says, with nothing round it; one that would lie past its edge does not.
++            let part_of = one((500, 200), (400, 200), 50);
++            let image = faces::pixels(&part_of).expect("a part of it");
++            let pixels = image.peek_pixels().expect("its pixels");
++            assert_eq!((image.width(), pixels.get_color((40, 100)).a()), (500, 0));
++            assert!(pixels.get_color((140, 100)).r() > 100 && pixels.get_color((460, 100)).b() > 100);
++            assert_eq!(shown(&one((500, 200), (400, 200), 51)), None);
++        }
++    }
++}
+-- 
+2.43.0
+
