@@ -1187,6 +1187,78 @@ mod tests {
         assert_eq!(to_root.read("ai/MEMORY.md").expect("the notes"), b"- kept\n");
     }
 
+    /// Every kind a backup holds, there and back: what stays behind is what its folder's own rule says stays.
+    #[test]
+    fn every_kind_a_backup_holds_is_in_it_and_comes_back() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (from, from_root) = store(&dir.path().join("a"));
+        let ids = |ids: &[i32]| ids.iter().copied().map(CardId).collect::<Vec<_>>();
+        let deck = Deck { main: ids(&[1, 1]), extra: ids(&[2]), side: ids(&[3, 4]) };
+        decks::save(&from, "d1", "Made-up", &deck, None, "", 50).expect("a deck");
+        decks::save(&from, "d1", "Made-up", &deck, None, "", 70).expect("saved again");
+        let stored = [
+            (documents::CLASSIC_UI, r#"{"format":"OCG","searchEffects":false}"#),
+            (documents::WEBS, r#"{"webs":[{"id":"w1","name":"Lake","entries":[]}]}"#),
+            (documents::PREP, r#"{"events":[],"active":"e1"}"#),
+        ];
+        for (key, text) in stored {
+            prefs::upsert(&from, key, text).expect("stored");
+        }
+        let travel = ["present/p1.json", "world/w1/files/a.js", "effects/asked.json", "effects/goldfish/d1.json"];
+        let stay = ["present/p1/takes/t1/take.json", "world/w1/.py/a.py", "effects/mapper/d1/train/loop.json"];
+        for name in travel.iter().chain(&stay) {
+            written(&from_root, name, b"{}").expect("written");
+        }
+        let backup = read(&write(&from, &from_root, &made("Before it")).expect("written")).expect("read");
+        let is = &backup.manifest;
+        assert_eq!((is.format, is.app.as_str(), is.version.as_str(), is.at), (1, "Neue Master Tool", "0.0.1", 1000));
+        assert_eq!((is.reason.as_str(), is.device.as_str(), is.decks, is.files), ("Before it", "made-up", 1, 4));
+        let kept = backup.get("decks/d1.json").and_then(text).and_then(backup::deck).expect("the deck");
+        assert_eq!((kept.created_at, kept.updated_at), (50, 70), "a person reading it is told when");
+        for name in stay {
+            assert!(backup.get(name).is_none(), "{name} stays");
+        }
+
+        let (to, to_root) = store(&dir.path().join("b"));
+        let done = restore(&to, &to_root, &backup, 900).expect("restored");
+        assert_eq!((done.decks, done.files, done.left.len()), (1, 4, 0));
+        let mut settings = done.settings.clone();
+        settings.sort_unstable();
+        let mut all = [backup::NEUE_UI, backup::CLASSIC_UI, backup::WEBS, backup::PREP];
+        all.sort_unstable();
+        assert_eq!(settings, all);
+        assert_eq!(decks::by_id(&to, "d1").expect("asked").expect("the deck").entry.deck, deck);
+        let classic = prefs::classic_ui(&to).expect("read").value;
+        assert_eq!((classic.format.serial_name(), classic.search_effects), ("OCG", false));
+        assert_eq!(prefs::webs(&to).expect("read").value, prefs::webs(&from).expect("read").value);
+        assert_eq!(prefs::webs(&to).expect("read").value.webs.len(), 1);
+        assert_eq!(prefs::prep(&to).expect("read").value.active.as_deref(), Some("e1"));
+        for name in travel {
+            assert_eq!(to_root.read(name).expect(name), b"{}");
+        }
+    }
+
+    /// B1256: what the window has newer than the library is what a backup holds.
+    #[test]
+    fn what_the_window_has_newer_is_what_is_backed_up() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        prefs::upsert(&connection, documents::WEBS, r#"{"webs":[{"id":"w1","name":"Old","entries":[]}]}"#).expect("ok");
+        prefs::upsert(&connection, documents::PREP, r#"{"active":"old"}"#).expect("stored");
+        let newer = Newer {
+            webs: kotlinx::decode(r#"{"webs":[{"id":"w1","name":"New","entries":[]}]}"#, &backup::CONFIG).ok(),
+            prep: Some(documents::prep(Some(r#"{"active":"new"}"#)).value),
+        };
+        let held = |newer: &Newer| {
+            let backup = read(&write_with(&connection, &root, &made(""), newer).expect("written")).expect("read");
+            [backup::WEBS, backup::PREP].map(|entry| backup.get(entry).and_then(text).expect("words").to_string())
+        };
+        let [webs, prep] = held(&newer);
+        assert!(webs.contains("\"New\"") && !webs.contains("\"Old\"") && prep.contains("\"new\""), "{webs} {prep}");
+        let [webs, prep] = held(&Newer::default());
+        assert!(webs.contains("\"Old\"") && prep.contains("\"old\""), "{webs} {prep}");
+    }
+
     #[test]
     fn a_document_this_build_cannot_read_whole_is_backed_up_as_it_is_stored() {
         let dir = tempfile::tempdir().expect("a temporary folder");
@@ -1294,6 +1366,7 @@ mod tests {
             assert_eq!(text(name), *was, "{name}");
         }
         assert!(text("ai/swarm/c1/log.jsonl").starts_with(&format!("{log}\n")), "nothing of its log is lost");
+        assert_eq!(text("ai/swarm/c2/log.jsonl").lines().count(), 1, "the line that pauses it, and nothing else");
         for (id, lines, n) in [("c1", 2, 8), ("c2", 1, 1)] {
             let all = campaign_log::read(Some(&text(&format!("ai/swarm/{id}/log.jsonl"))));
             let last = all.last().expect("a line");
@@ -1344,6 +1417,8 @@ mod tests {
             assert_eq!(root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             assert_eq!(left, if windows { odd.map(|name| (name, UNNAMED)).to_vec() } else { Vec::new() });
+            assert_eq!(done.unnamed(), if windows { odd.to_vec() } else { Vec::new() });
+            assert_eq!((done.folded().len(), done.unwritten().len(), done.decks_left()), (0, 0, 0));
             assert_eq!(done.files, if windows { 1 } else { 4 });
         }
     }
@@ -1376,6 +1451,8 @@ mod tests {
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
             let second = [("world/w1/files/notes.md", FOLDED), ("world/w1/files/here.md", FOLDED)];
             assert_eq!(left, if folds { second.to_vec() } else { Vec::new() });
+            assert_eq!(done.folded(), if folds { second.map(|(name, _)| name).to_vec() } else { Vec::new() });
+            assert!(done.unnamed().is_empty());
             for (name, text) in &all {
                 let held = root.list(at).expect("listed").contains(&name[at.len() + 1..].to_string());
                 assert_eq!(held, !left.iter().any(|(out, _)| out == name), "{name}");
@@ -1406,12 +1483,45 @@ mod tests {
         let done = restore_work(&connection, &root, &backup, 900);
         assert_eq!((steps() - before, done.decks), (1, 30));
         assert_eq!(done.left, [("decks/odd.json".to_string(), "not a deck".to_string())]);
+        assert_eq!(done.decks_left(), 1);
         // The library refuses one of them.
         let refuses = "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN NEW.id = 'd7' BEGIN SELECT RAISE(ABORT, 'no'); END";
         connection.execute_batch(refuses).expect("a trigger");
         let done = restore_work(&connection, &root, &backup, 901);
         assert_eq!((done.decks, done.unwritten()), (29, vec!["decks/d7.json"]));
+        assert_eq!(done.decks_left(), 1, "one that could not be written is not one that does not read");
         assert_eq!(decks::by_id(&connection, "d8").expect("asked").map(|deck| deck.entry.updated_at), Some(901));
+    }
+
+    /// The library with no room for one deck: nothing after it is tried, the settings among it, and it is said.
+    #[test]
+    fn a_library_with_no_room_stops_a_restore() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let big = format!(r#"{{"id":"d2","name":"Big","notes":"{}"}}"#, "x".repeat(400_000));
+        let begun = campaign_log::line(&campaign_log::entry(1, 5, campaign_log::kinds::RESUMED, "")).expect("a line");
+        let entries: [(&str, &[u8]); 7] = [
+            ("decks/d1.json", br#"{"id":"d1","name":"Before it"}"#),
+            ("decks/d2.json", big.as_bytes()),
+            ("decks/d3.json", br#"{"id":"d3","name":"After it"}"#),
+            ("ai/swarm/c1/log.jsonl", begun.as_bytes()),
+            ("ai/MEMORY.md", b"- kept"),
+            ("prefs/neue.ui.json", br#"{"scale":1.25}"#),
+            ("manifest.json", br#"{"format":1}"#),
+        ];
+        let backup = read(&zipped(&entries)).expect("one");
+        let pages: i64 = connection.query_row("PRAGMA page_count", [], |row| row.get(0)).expect("counted");
+        connection.query_row(&format!("PRAGMA max_page_count = {}", pages + 8), [], |_| Ok(())).expect("said");
+        let done = restore(&connection, &root, &backup, 900).expect("it stops, and says so");
+        assert_eq!((done.full, done.decks, done.files), (true, 1, 0));
+        assert!(done.settings.is_empty() && done.left.is_empty(), "{done:?}");
+        assert!(root.files("ai").expect("listed").is_empty());
+        // The library said it of the settings: the same is said.
+        connection.execute_batch("CREATE TABLE fills (x BLOB)").expect("room for one more");
+        let why = connection.execute("INSERT INTO fills VALUES (zeroblob(400000))", []).expect_err("no room");
+        assert!(RestoreError::from(why).is_full());
+        let other = connection.execute("INSERT INTO nowhere VALUES (1)", []).expect_err("no table");
+        assert!(!RestoreError::from(other).is_full());
     }
 
     /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.
@@ -1598,6 +1708,82 @@ mod tests {
             (said(&rest), rest.courses, rest.cut),
             (names[..3].iter().map(|n| n.0.to_string()).collect(), 1, true)
         );
+    }
+
+    /// An entry by itself, as zip lays one down: `extra` bytes after its name, and what is said of it before it or after.
+    fn entry(name: &str, data: &[u8], extra: &[u8], after: Option<bool>) -> Vec<u8> {
+        let mut sum = flate2::Crc::new();
+        sum.update(data);
+        let mut packed = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        packed.write_all(data).expect("packed");
+        let packed = packed.finish().expect("packed");
+        let is = [sum.sum(), u32::try_from(packed.len()).expect("small"), u32::try_from(data.len()).expect("small")];
+        let said = |is: [u32; 3]| is.map(u32::to_le_bytes).concat();
+        let two = |n: usize| u16::try_from(n).expect("small").to_le_bytes();
+        let mut out = ENTRY.to_le_bytes().to_vec();
+        for one in [20, if after.is_some() { SAID_AFTER } else { 0 }, DEFLATED, 0, 0] {
+            out.extend(two(one));
+        }
+        out.extend(said(if after.is_some() { [0; 3] } else { is }));
+        out.extend([two(name.len()), two(extra.len())].concat());
+        out.extend([name.as_bytes(), extra, &packed].concat());
+        if let Some(marked) = after {
+            out.extend(if marked { AFTER.to_le_bytes().to_vec() } else { Vec::new() });
+            out.extend(said(is));
+        }
+        out
+    }
+
+    /// Walked: bytes after a name are passed by, what is said after an entry has its mark or not, and of a name met twice the
+    /// later is kept in the first one's place, the manifest wherever it is.
+    #[test]
+    fn entries_walked_are_read_however_they_are_laid_down() {
+        for after in [None, Some(true), Some(false)] {
+            let walks = |odd: &[u8]| {
+                let all = [
+                    entry("ai/MEMORY.md", b"the first", odd, after),
+                    entry("manifest.json", br#"{"format":1,"decks":2}"#, b"", after),
+                    entry("ai/USER.md", b"another", b"", after),
+                    entry("ai/MEMORY.md", b"the later", odd, after),
+                ];
+                all.concat()
+            };
+            for odd in [&b""[..], b"\x01\x02\x03", &[7; 300]] {
+                let bytes = walks(odd);
+                let held = read(&bytes).expect("a backup");
+                let held: Vec<(&str, &[u8])> = held.entries().filter(|(name, _)| name.starts_with("ai/")).collect();
+                assert_eq!(held, [("ai/MEMORY.md", &b"the later"[..]), ("ai/USER.md", b"another")], "{after:?}");
+                assert_eq!(manifest_in(Cursor::new(&bytes)).map(|is| is.decks), Some(2));
+            }
+            // Packed in another way, or not packed and with its length said only after it: where it ends is anybody's guess.
+            for (at, way) in [(8, 12), (8, 0)] {
+                let mut bytes = walks(b"");
+                bytes[at] = way;
+                if way == 12 || after.is_some() {
+                    assert!(matches!(read(&bytes), Err(ReadError::Zip(_))), "{way} {after:?}");
+                }
+            }
+        }
+    }
+
+    /// A folder where a file of the backup would be, and a file where a folder of it would: each is left by name, as taken.
+    #[test]
+    fn what_stands_in_the_way_of_a_file_is_left_there() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        root.create_dir("world/w1/files/a.js").expect("a folder");
+        written(&root, "world/w2/files", b"a file").expect("written");
+        let entries: [(&str, &[u8]); 4] = [
+            ("world/w1/files/a.js", b"x"),
+            ("world/w2/files/b.js", b"x"),
+            ("world/w3/files/c.js", b"x"),
+            ("manifest.json", br#"{"format":1}"#),
+        ];
+        let done = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 5).expect("restored");
+        let taken = ["world/w1/files/a.js", "world/w2/files/b.js"];
+        assert_eq!(done.left, taken.map(|name| (name.to_string(), TAKEN.to_string())));
+        assert_eq!((done.files, done.unwritten()), (1, taken.to_vec()));
+        assert_eq!(root.read("world/w2/files").expect("read"), b"a file");
     }
 
     /// As Windows refuses a file another program has open: it stays, and the rest comes back (B1085).
@@ -1796,6 +1982,17 @@ mod tests {
         for field in AI_SYNCED.iter().filter(|field| !guards.contains(field)) {
             assert_eq!(now.get(field), theirs.get(field), "{field}");
         }
+        // The other way round too: what is set here stays over a backup that says nothing of it.
+        let bounds = |mut settings: NeuePreferences, x: f32| {
+            settings.window =
+                kotlinx::decode(&format!(r#"{{"x":{x},"y":1,"width":2,"height":3}}"#), &backup::CONFIG).ok();
+            settings
+        };
+        let turned = kept_on_this_device(bounds(here.clone(), 5.0), &bounds(from.clone(), 7.0));
+        assert_eq!(turned.window.as_ref().map(|at| at.x), Some(7.0), "the window is this screen's");
+        for field in AI_DEVICE {
+            assert_eq!(fields(&turned.ai).get(field), theirs.get(field), "{field}");
+        }
         // Where Ai was never set up it still is not, and the person is told.
         let new = kept_on_this_device(from, &settings("{}"));
         assert!(new.ai.connections.is_empty() && new.ai.active.is_none() && !new.ai.always_allow);
@@ -1841,7 +2038,19 @@ mod tests {
         for name in [path, "ai/MEMORY.md", "duel/replays/r.json"] {
             assert_eq!(&*as_put_back(name, b"not a course"), b"not a course", "{name}");
         }
-        assert_eq!(&*as_put_back("ai/other.json", text("STUDYING").as_bytes()), text("STUDYING").as_bytes());
+        for other in
+            ["ai/other.json", "ai/courses/c/notes.json", "ai/coursesold/course.json", "world/w1/files/course.json"]
+        {
+            assert_eq!(&*as_put_back(other, text("STUDYING").as_bytes()), text("STUDYING").as_bytes(), "{other}");
+        }
+        // And so through a restore itself.
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let studying = text("STUDYING");
+        let bytes = zipped(&[(path, studying.as_bytes()), ("manifest.json", br#"{"format":1}"#)]);
+        restore(&connection, &root, &read(&bytes).expect("one"), 5).expect("restored");
+        let put = String::from_utf8(root.read(path).expect("read")).expect("words");
+        assert_eq!(course::read(Some(&put)).expect("a course").state, course::CourseState::Paused);
     }
 
     #[test]
