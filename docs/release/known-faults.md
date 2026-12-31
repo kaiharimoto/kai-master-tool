@@ -32,7 +32,7 @@ it, or make it use much memory. Nothing from the network gets there, and nothing
 | QuickJS-ng, a World's scripts | 0.18.0 | Three | Mended in 0.16.0 |
 | whisper.cpp, what is spoken | 1.8.3 | Six | A crafted model, or its server. The model is held to its checksum, and the server is not built |
 | aws-lc, for HTTPS | 5.16.0 | Nothing | |
-| FFmpeg, beside the desktop app | 8.1.2 | Many each month, in what reads other people's films | It reads this computer's camera and what the app itself hands it. No film from elsewhere is ever given to it |
+| FFmpeg, beside the desktop app | 8.1.2 | Many each month, in what reads other people's films | It reads this computer's camera, what the app itself hands it, and from 1.90.3 on the sound of a course's video, which a page made. That is let in as WebM with Opus and nothing else, over a pipe, with bounds on time and memory |
 
 **Skia.** Chrome's list does not say what each fault is in, so it cannot be gone through one by one. What can be said:
 
