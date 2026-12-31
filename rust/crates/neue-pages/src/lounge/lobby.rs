@@ -5,19 +5,17 @@
 
 use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{
-    AiSeat, Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Side, Siding, Sit, Swap,
+    AiSeat, Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Siding, Sit, Swap,
 };
 use neue_core::duel::lounge::rooms::{self, EMPTY, Lounge, Member, Room, SEEN, Seat};
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
-use neue_core::model::deck::Deck;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::client::Client;
+use super::sides::{self, AS_IT_CAME, SIDED, Sides};
 use crate::desk::Input;
-use crate::faces::Slot;
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Field};
 
@@ -51,16 +49,10 @@ const CLOSE: &str = "lounge:close";
 const LINE: &str = "lounge:line";
 const SAY: &str = "lounge:say";
 const KICK: &str = "lounge:kick:";
-const PILE: &str = "lounge:pile:";
-const FIRST: &str = "lounge:first:";
-const AS_IT_CAME: &str = "lounge:side:undo";
-const SIDED: &str = "lounge:side:done";
 
 /// How hard Ai may think in a room, as the host chooses it (`LoungeRules.STRENGTHS`).
 const STRENGTHS: [(&str, &str); 3] = [(rooms::FAST, "Fast"), (rooms::STRONG, "Strong"), (rooms::MAX, "Max")];
 
-/// A card to side, in dp.
-const CARD: (f32, f32) = (44.0, 64.0);
 /// How wide a seat's number stands.
 const SEAT: f32 = 56.0;
 /// The longest name of a room, and line to say.
@@ -68,8 +60,6 @@ const NAME_MOST: usize = 30;
 const LINE_MOST: usize = 500;
 /// `CHAT_SHOWN`: how many of the lines said are shown.
 const SHOWN: usize = 12;
-/// A deck's three parts, as their piles are called.
-const PILES: [&str; 3] = ["Main deck", "Extra deck", "Side deck"];
 
 /// What a press in the lobby asks of whoever shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,51 +74,6 @@ pub enum Went {
     Elsewhere,
 }
 
-/// A deck being sided: what it is of, and its three piles as they stand.
-#[derive(Clone)]
-struct Sides {
-    of: Siding,
-    piles: [Vec<CardId>; 3],
-    first: bool,
-}
-
-impl Sides {
-    fn of(siding: &Siding) -> Self {
-        let cards = |codes: &[i32]| codes.iter().map(|code| CardId(*code)).collect();
-        let piles = [cards(&siding.main), cards(&siding.extra), cards(&siding.side)];
-        Sides { of: siding.clone(), piles, first: true }
-    }
-
-    fn deck(&self) -> Deck {
-        let [main, extra, side] = self.piles.clone();
-        Deck { main, extra, side }
-    }
-
-    /// Why it cannot be played so.
-    fn problem(&self, app: &App) -> Option<String> {
-        let extra = |id: CardId| app.builder.cards.by_id(id).map(neue_core::model::card::Card::is_extra_deck);
-        lounge_match::check(&Sides::of(&self.of).deck(), &self.deck(), &extra)
-    }
-
-    /// How many cards went out, for as many that came in.
-    fn out(&self) -> usize {
-        let played = |s: &Sides| [s.piles[0].clone(), s.piles[1].clone()].concat();
-        let (was, mut now) = (played(&Sides::of(&self.of)), played(self));
-        was.iter().filter(|id| now.iter().position(|n| n == *id).map(|at| now.swap_remove(at)).is_none()).count()
-    }
-
-    /// The card at a place of a pile, moved: out of the deck played, or into it.
-    fn moves(&mut self, app: &App, pile: usize, at: usize) {
-        if self.piles.get(pile).is_none_or(|cards| at >= cards.len()) {
-            return;
-        }
-        let id = self.piles[pile].remove(at);
-        let extra = app.builder.cards.by_id(id).is_some_and(neue_core::model::card::Card::is_extra_deck);
-        let to = if pile < 2 { 2 } else { usize::from(extra) };
-        self.piles[to].push(id);
-    }
-}
-
 /// The lobby as somebody uses it: what they are writing, and the deck they are siding.
 #[derive(Default)]
 pub struct Lobby {
@@ -140,20 +85,20 @@ pub struct Lobby {
     ai_at: Option<(String, usize)>,
 }
 
-fn quiet(kit: &Kit, words: &str) -> Node {
+pub(super) fn quiet(kit: &Kit, words: &str) -> Node {
     kit.words(words, false, true)
 }
 
-fn plain() -> ActionStyle {
+pub(super) fn plain() -> ActionStyle {
     ActionStyle::default()
 }
 
-fn primary() -> ActionStyle {
+pub(super) fn primary() -> ActionStyle {
     ActionStyle { primary: true, ..ActionStyle::default() }
 }
 
 /// An action called `name`, which cannot be pressed for a reason, when there is one.
-fn does(kit: &Kit, name: impl Into<String>, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
+pub(super) fn does(kit: &Kit, name: impl Into<String>, words: &str, style: ActionStyle, off: Option<&str>) -> Node {
     let style = ActionStyle { disabled: off.is_some(), ..style };
     kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
 }
@@ -165,7 +110,7 @@ fn row(kit: &Kit, pad: f32, parts: Vec<Node>) -> Node {
 }
 
 /// A line by itself, `gap` dp between its parts.
-fn line(kit: &Kit, gap: f32, parts: Vec<Node>) -> Node {
+pub(super) fn line(kit: &Kit, gap: f32, parts: Vec<Node>) -> Node {
     Node::row(kit.px(gap), Bias::CENTER, parts).with(Modifier::FillMaxWidth)
 }
 
@@ -174,7 +119,7 @@ fn section(parts: Vec<Node>) -> Node {
 }
 
 /// One of several words, each called `prefix` and its place.
-fn choice(kit: &Kit, prefix: &str, words: &[String], chosen: usize) -> Node {
+pub(super) fn choice(kit: &Kit, prefix: &str, words: &[String], chosen: usize) -> Node {
     let one = |(i, word): (usize, &String)| {
         kit.chosen_word(word, i == chosen, i == chosen).pressing(Press::new(format!("{prefix}{i}")))
     };
@@ -340,64 +285,12 @@ impl Lobby {
     }
 
     fn sided(&self, siding: &Siding) -> Sides {
-        self.sides.clone().filter(|sides| sides.of == *siding).unwrap_or_else(|| Sides::of(siding))
+        self.sides.clone().filter(|sides| sides.is_of(siding)).unwrap_or_else(|| Sides::of(siding))
     }
 
-    /// `SidingStrip`: the player's deck as it was registered or last sided, a card pressed going out of it or coming in.
+    /// `SidingStrip`: the player's deck as it was registered or last sided.
     fn siding(&self, kit: &Kit, app: &App, siding: &Siding) -> Node {
-        let sides = self.sided(siding);
-        let (out, problem) = (sides.out(), sides.problem(app));
-        let counted = if out == 0 { "No changes".to_string() } else { format!("{out} out \u{b7} {out} in") };
-        let undo = (sides.deck() == Sides::of(siding).deck()).then_some("Nothing is sided yet");
-        let mut parts = vec![
-            line(
-                kit,
-                12.0,
-                vec![
-                    kit.label(&format!("Side for game {}", siding.game), false),
-                    kit.label(&counted, true),
-                    Node::space().weighted(1.0, true),
-                    does(kit, AS_IT_CAME, "As it came", plain(), undo),
-                ],
-            ),
-            quiet(
-                kit,
-                &format!(
-                    "{} a card in the Main or Extra Deck to side it out, and one in the Side Deck to bring it in.",
-                    if app.builder.form.touch() { "Tap" } else { "Click" }
-                ),
-            ),
-        ];
-        for (i, title) in PILES.iter().enumerate() {
-            let cards = &sides.piles[i];
-            if i == 1 && cards.is_empty() && siding.extra.is_empty() {
-                continue;
-            }
-            let head = vec![kit.label(title, false), kit.label(&cards.len().to_string(), true)];
-            let caption = if i == 2 { "Bring in" } else { "Side out" };
-            let card = |(at, id): (usize, &CardId)| {
-                let face = match app.builder.cards.by_id(*id) {
-                    Some(card) => parts::small(kit, app, Slot::Side(id.0), card, CARD),
-                    None => Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&format!("#{}", id.0), true)]),
-                };
-                let press = Press::new(format!("{PILE}{i}:{at}")).caption(caption);
-                let sized = [Modifier::Width(kit.px(CARD.0)), Modifier::Height(kit.px(CARD.1))];
-                face.outside(sized.into_iter().chain([Modifier::Press(press)]).collect())
-            };
-            let gap = kit.px(4.0);
-            let cards = Node::flow(gap, Along::Start, gap, cards.iter().enumerate().map(card).collect());
-            let title = Node::row(kit.px(8.0), Bias::CENTER, head);
-            parts.push(Node::column(kit.px(8.0), Bias::START, vec![title, cards]));
-        }
-        if siding.choose {
-            let ways = choice(kit, FIRST, &["Go first".into(), "Go second".into()], usize::from(!sides.first));
-            parts.push(line(kit, 12.0, vec![kit.words("You lost the last game: you choose", false, false), ways]));
-        }
-        let words = format!("Ready for game {}", siding.game);
-        let mut last = vec![does(kit, SIDED, &words, primary(), problem.as_deref())];
-        last.extend(problem.as_deref().map(|why| kit.words(why, true, false).weighted(1.0, false)));
-        parts.push(line(kit, 12.0, last));
-        Node::column(kit.px(12.0), Bias::START, parts).with(Modifier::FillMaxWidth)
+        sides::strip(kit, app, &self.sided(siding), "You lost the last game: you choose")
     }
 
     fn chat(&self, kit: &Kit, client: &Client) -> Node {
@@ -736,25 +629,16 @@ impl Lobby {
     }
 
     fn sides_out(&self, siding: &Siding) -> LoungeWire {
-        let sides = self.sided(siding);
-        let [main, extra, side] = sides.piles.map(|pile| pile.iter().map(|id| id.0).collect());
-        LoungeWire::Side(Side { main, extra, side, first: siding.choose.then_some(sides.first) })
+        LoungeWire::Side(self.sided(siding).side())
     }
 
     /// A card of the deck being sided, or who goes first.
     fn sides_a_card(&mut self, app: &App, client: &Client, name: &str) {
         let Some(siding) = &client.siding else { return };
         let mut sides = self.sided(siding);
-        if let Some(way) = name.strip_prefix(FIRST) {
-            sides.first = way == "0";
-        } else if let Some((pile, at)) = name.strip_prefix(PILE).and_then(|rest| rest.split_once(':'))
-            && let (Ok(pile), Ok(at)) = (pile.parse(), at.parse())
-        {
-            sides.moves(app, pile, at);
-        } else {
-            return;
+        if sides.takes(app, name) {
+            self.sides = Some(sides);
         }
-        self.sides = Some(sides);
     }
 
     /// The field being written, for the window's own keys and presses in it. Whether there is one.
