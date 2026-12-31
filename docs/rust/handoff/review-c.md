@@ -447,3 +447,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 24. Yes to `release-prep/installs` `6693f5878`, by the difference from the joined tree: the first start copies eight short files at once and waits for the
     rest while the app is open. 15 mistakes planted in `adopt.rs`, 8 fell. No test holds that the wait for `syncfs` ends, the lock on the list of
     copies not waited for, or that the rest's files are waited for: told to its builder. `takes.py` by reading; no emulator, no power cut.
+25. `docs/rust/start/unnamed.txt`, lines 816 to 1010 at `07508fd90`, each name's Kotlin read for what it does for a person, and that looked for in Rust.
+    Not in Rust, by how much it is missed: a picture dragged in from another app on Android; a saved PDF or guide opened after it is saved, and
+    *Show* on the note of a saved deck picture (Kotlin's `deliverFile`, `DeckShots`; no name of the list says so); a drag in a long list's right edge
+    to move it; Ai's row in the Mac's menu bar; a guide's own cover art that moves with the pointer; the Mac's title bar in the app's own look.
+    Known already: a picture dragged from a web browser (LATER 15). `tests/unnamed_816_1010.patch` puts right the six reasons that hid them,
+    on the line at `471f0e3d5`. The Lounge's and the operator's servers, the study's browser and a take's encoder were read by their
+    declarations and comments alone; other readers have been through them line by line.
