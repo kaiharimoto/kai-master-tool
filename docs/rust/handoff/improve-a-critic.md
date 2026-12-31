@@ -937,5 +937,7 @@ device the devices can end holding different decks. The probes are in `critic-a-
 - No: r68a's `f252ed4727` as a whole; its first half alone comes after the week.
 - Back once: `43cb9dda28`, for Emscripten's own copyright line.
 
-Expected: B1550 (r68a, four rows of Settings), first of all; `43cb9dda28` again, as laid on the line.
+- Yes, 17:35 UTC: B1550 (`69afad00cb`) and the notices as laid on the line (`b639b832e1`). Everything asked for 1.90.3 is read.
+
+Expected: r67b-apps' note of a first start (it covers the groups' warning); r68a's first half of B1236, after the week.
 B477 is right as built and waits for kai's own yes.
