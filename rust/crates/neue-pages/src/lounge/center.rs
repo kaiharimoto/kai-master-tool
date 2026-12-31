@@ -21,6 +21,7 @@ use neue_core::deck::deck_validator::IssueSeverity;
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_probe::{self, Probe, Verdict};
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire};
+use neue_core::duel::lounge::room_kept::KEY;
 use neue_core::duel::lounge::tunnel_token;
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
@@ -44,6 +45,8 @@ const UNKEPT_PASSCODE: &str = "The passcode could not be kept";
 pub const PASSCODE: &str = "lounge:passcode";
 /// `TUNNEL`: and the tunnel's token.
 pub const TUNNEL: &str = "lounge:tunnel";
+/// What the rooms are sealed with where they are kept through a crash.
+pub const ROOMS: &str = "lounge:rooms";
 /// The app's own window, among the connections: the door's own begin after it.
 const HERE: u64 = 0;
 /// What is told and not heard yet: past this the door waits, and reads nothing more.
@@ -485,14 +488,23 @@ impl Center {
         ticking.map_err(|why| format!("The Lounge's clock could not be started: {why}"))?;
         // What a seat of Ai's studied is asked of the tools, so they are there.
         app.with(|_: &mut Host, _| ());
-        let host = LoungeHost::new(app.folder.clone(), ways.chance());
+        let mut host = LoungeHost::new(app.folder.clone(), ways.chance());
+        match rooms_key(secrets, ways.chance()) {
+            Ok(key) => host.keeps_rooms(key, app.builder.away.clone()),
+            Err(why) => host.unsaid.push(format!(
+                "The Lounge's duels are not kept on this computer as they go, so an app that crashed would lose them: {why}"
+            )),
+        }
         let mut open = Open { number, host, house, opened, says: HashMap::new(), pool: None, pools: 0 };
         app.with(|client: &mut Client, _| {
             *client = Client::default();
             // Kotlin's window never asks, and shows its person none of their decks until they bring one.
             client.ask(LoungeWire::Decks);
         });
-        around(app, |around| open.host.host_joins(HERE, &prefs.nick, around));
+        around(app, |around| {
+            open.host.resume(around);
+            open.host.host_joins(HERE, &prefs.nick, around);
+        });
         self.open = Some(open);
         Ok(())
     }
@@ -669,6 +681,20 @@ impl Center {
     }
 }
 
+/// The key the rooms are sealed with, made the first time. One that is only not to be read just now is never made anew.
+fn rooms_key(secrets: &Secrets, chance: fn() -> u64) -> Result<[u8; KEY], String> {
+    let read = |kept: &str| -> Option<[u8; KEY]> {
+        let words = (0..KEY).map(|at| u8::from_str_radix(kept.get(2 * at..2 * at + 2)?, 16).ok());
+        words.collect::<Option<Vec<u8>>>()?.try_into().ok().filter(|_| kept.len() == 2 * KEY)
+    };
+    if let Some(key) = secrets.look(ROOMS)?.as_deref().and_then(read) {
+        return Ok(key);
+    }
+    let made = [(); KEY / 8].map(|()| format!("{:016x}", chance())).concat();
+    secrets.put(ROOMS, &made)?;
+    read(&made).ok_or_else(|| "its key could not be made".to_string())
+}
+
 impl Open {
     /// The door hands out the cards the app has now, written away from the window: there may be thirteen thousand.
     fn follow_the_pool(&mut self, app: &App) {
@@ -729,6 +755,7 @@ fn deliver(app: &mut App, open: &mut Open) -> bool {
             for (name, game) in kept {
                 duels.keep_replay(&name, &game);
             }
+            open.host.keep_rooms(now());
             for words in duels.unsaid.drain(..).chain(open.host.unsaid.drain(..)) {
                 app.note(words);
             }

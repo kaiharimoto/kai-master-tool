@@ -11,7 +11,7 @@ use crate::kotlin;
 /// `HOLD_MS`: how long a dropped player's seat waits for them in a duel.
 const HOLD_MS: i64 = 3 * 60_000;
 /// `MAX_ROOMS`.
-const MAX_ROOMS: usize = 8;
+pub(super) const MAX_ROOMS: usize = 8;
 /// `MAX_MEMBERS`.
 pub const MAX_MEMBERS: usize = 16;
 /// `NICK_MAX`.
