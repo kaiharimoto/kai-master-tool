@@ -314,7 +314,7 @@ fn a_matchs_seats_are_seen_and_stopped_as_its_crews() {
     });
     let app = &mut room.host.app;
     app.builder.renew_pool(CardIndex::build(cards()));
-    crate::seats::sit(app, room.root.clone(), Secrets::new(room.root.clone(), None));
+    crate::seats::sit(app, room.root.clone(), Secrets::new(room.root.clone(), None), true);
     let main: Vec<i32> = cards().iter().take(8).flat_map(|card| [card.id.0; 5]).collect();
     let seat = |name: &str| MatchSeat {
         name: name.into(),
