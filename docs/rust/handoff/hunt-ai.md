@@ -6,12 +6,13 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 
 1. **This branch lies on the joined tree since the evening of 31 December** (`rust-work/r710a-sync` at `3903b9609f`, by one merge that takes that tree whole). All that hunt/ai had made till then is in it, read, by its joiner's hand;
    the two patches of the scripted night named below are laid there too and are no files any more.
-2. **Done: a week of scripted nights by a turned clock, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)). Three faults, each mended with its test seen to fall:
-   half a line at a log's end took the next line with it (`ddce01383c`); a swarm the app closed on before a word was said stood as begun for ever (`e1b0a10f97`); a night whose account ran empty said only that its answer ended in an error (`a7ef43dfff`).
-3. **Not read yet**: those three and the nights themselves. Critic A reads.
-4. **New words for kai to see before they join**: three, in the chapter.
-5. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
-6. **Next**: the rest of the places a night can be ended at, played through; then rest.
+2. **B1533, for kai's week** (`5dacfb77eb`): a summary Ai asked for goes with the answer it was asked in, and never into another conversation. For the line there is [a patch](b1533-on-the-line.patch). Reviewer B's yes is there.
+3. **Reviewer B's five**, on the joined tree alone: B1519 (`a summary cut off or refused is kept nowhere`), B1520, B1521 and B1522 in one commit, and the lines of a summary's transcript. Reviewer B reads.
+4. **The week of scripted nights, and a restart in every state** ([the chapter](#a-week-of-nights-and-a-restart-in-every-state-31-december)): B1575 (`ddce01383c`), B1576 (`e1b0a10f97` and the commit that mends it) and B1577 (`a7ef43dfff`), and the nights themselves. Critic A's yes is
+   there for all but B1576's second commit. B1576 is in Kotlin too.
+5. **New words for kai to see before they join**: in the chapter, and under "Words" at its end.
+6. **LATER 41, 46 and 61 are done already**, on the joined tree: `c1fe6ec561`, `016604e267` with `46b2a6e9d6`, and `0a6074acf3`. Nothing was made of them here.
+7. **Next**: the rest of the places a night can be ended at, played through; then rest.
 
 ## As the branch stands (29 December, for 1.3.9 and 1.5.15)
 
@@ -519,9 +520,9 @@ What is done twice, lost, or never told, on made-up cards and with a scripted mo
 
 | Found | Was | Is |
 |---|---|---|
-| A log's last line cut in half, by a full disk or lost power | the next line stood on it, and both were lost: a Keep, a tap, a cost | the half line is ended first (`DataRoot::append_entry`); every log goes through it |
-| The app closed between Start and the first word of a swarm's conversation | the swarm stood as begun, was never cued and never ended, and nobody was told | it ends as the app opens, and a note says so |
-| The account empty, or the key refused | the page: "its answer ended in an error" | the page says which |
+| B1575. A log's last line cut in half, by a full disk or lost power | the next line stood on it, and both were lost: a Keep, a tap, a cost | the half line is ended first (`DataRoot::append_entry`); every log goes through it |
+| B1576. The app closed between Start and the first word of a swarm's conversation | the swarm stood as begun, was never cued and never ended, and nobody was told | it ends as the app opens, and a note says so |
+| B1577. The account empty, or the key refused | the page: "its answer ended in an error" | the page says which |
 
 **New words a person sees**, for kai: the note "The swarm you started was not begun: the app closed before it was asked for anything. Start it again."; and on the morning's page, after "ended:", "the account of its connection has no credit left" and "its connection refused its key".
 
@@ -530,3 +531,10 @@ What is done twice, lost, or never told, on made-up cards and with a scripted mo
 - A day's trace with a torn line in it is still "not read" where money is counted, so that day's cost is said as unknown. That is the strict side, and right.
 - A call the app was ended in the middle of, before anything was written, is not done again by the app: Ai is told that the call was cut off, and does it again or not. The scripted model does not.
 - Kotlin adds to its logs as Rust did, by reading. Nothing was done there.
+
+**Words** of reviewer B's five: "The start of the conversation could not be summarised whole, so it stays as it was."; under an answer, "The check could not be made: " and why; and in front of a helper's report, for Ai to read, "(The helper's answer was
+cut off; this is what it had.)", "(The helper's model refused to go on; this is what it had.)" and "(The helper ended without a report; this is the last it wrote.)".
+
+- A swarm begun as the app opens is told from one the app closed on by whether it is open: beginning one writes its log and opens it under one lock (critic A's MUST). Of a campaign's unit or a course's study, which the app begins again by itself, nobody
+  is told.
+- An agent that is taken up after a restart, whose last answer had been cut off, still hands it on as its report: its transcript does not say how an answer ended.
