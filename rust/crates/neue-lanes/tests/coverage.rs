@@ -3465,6 +3465,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "MAX_LENGTH", "eval refuses an expression past it, which ai-calc's 501 units ask"),
     ("ai/calc/calc.rs", "MAX_DEPTH", "every level of nesting is held to it, which ai-calc's 32 parentheses ask"),
     ("ai/calc/calc.rs", "bare", "numbers::answer tells a sum from a number by itself by it, which ai-evidence asks"),
+    (
+        "ai/evidence/ledger.rs",
+        "PUT_INTO_A_SUM",
+        "a rule of this app alone: neue-pages' tests/recheck.rs holds what gives it and how mark says it",
+    ),
     ("ai/evidence/numbers.rs", "answer", "judge reads what a calculation says through it, which ai-evidence asks"),
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
