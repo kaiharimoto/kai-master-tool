@@ -869,5 +869,7 @@ That *should* is done and has a yes: `060bc0a1fe` (neue-ai `crews` 38, green).
 that falls while a call still waits (`polled`) is dropped, so the setting goes back and the answer says it was done (tried with a planted
 tool; no real one found that does it). `c3c0b0996f` on that branch was not judged here.
 
-Expected: `hunt/ai`'s mend of an entry left with no Keep and no Undo when the app ends just as it is written. And r67b-apps' small commit on LATER 80.
+That *should* is done and has a yes: `db8fc3738e` (`tools_crews` 56, `tools_law` 12, green). LATER 80 is whole.
+
+Expected: `hunt/ai`'s mend of an entry left with no Keep and no Undo when the app ends just as it is written. Nothing else waits.
 B477 is right as built and waits for kai's own yes.
