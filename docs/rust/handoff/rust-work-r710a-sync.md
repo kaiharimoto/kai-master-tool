@@ -41,13 +41,13 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 29 | r62-book: a chapter's versions, a draw and a look after the hand, and their two mends (`35d8c651f0`, `16d518f0d6`) | 9184243bb2 |
 | 30 | hunt/duel whole (B1341, B1453, a room's deck); hunt/platform's B1475 for Rust and B1476; hunt/ai's B1494 | 3cd23de54d |
 | 31 | usability's words of the setup (`055025a56b`, `097e10c7e4`) | 76cddc8186 |
+| 32 | r62-book's `332a98f831` and `b0bd7f3a06`; hunt/platform's tests of the storage | 141eed5b90 |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
-**Waits for its reader or for kai**, by hash: B477 (above); hunt/platform's `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`; its tests of the storage
-`9777c4fb1d`, `c4e1549d16`, `e3df65cbf6` and `164d8fe18e`, for which no yes was told here (`9e2d35ede1` of the same row is laid, since B1476's tests stand on it);
+**Waits for its reader or for kai**, by hash: B477 (above); hunt/platform's `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`;
 hunt/ai's `ad285024f6`; r76b's point 6 (`97e7f45ae0`, `45325fb61b`).
 
 **kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
@@ -106,6 +106,15 @@ settings-catalogue, ai-words. A check's new words: ai-brain, ai-line-check, ai-p
 is refused: swarm-keep. IMPROVEMENTS 5: ai-evidence. 13: crew-words. LATER 37: ai-session. The feedback line: ai-predict, operator-digest. Three exchanges that
 moved nothing: operator-channel, operator-lock. 128: swarm-rate. The referee: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-series,
 match-table, search-ladder, search-ratings, search-versions, search-worlds.
+
+**The scripts of the pages that move, and why.** What the Rust app answers now is written by it and says so in its first line; it is never the reference's.
+
+- `builder_asked`, 8 scripts of 26: r713's `effd92fe94` alone. With nothing picked out Right and Left did nothing in Kotlin; here they go to the deck's first card, so
+  that the keyboard comes to it. In each of the eight the first difference is `chosen` after `SELECT_RIGHT` or `SELECT_LEFT`: null there, the first card of the Main Deck here.
+- `prep_asked`: r78a's day (an Undo beside what is taken out, *Restore…* said beside the round, the order of the page) and `62413159ef`'s line on a phone.
+- `present_page_asked`: r713's `ede59dcf7d`, what Check found in words a person sees on the slide.
+- `shootout_asked`, `siding_asked`, `world_asked`: the redesigns (row 1 of the table above).
+- `lab`: B950's names of places in Settings.
 
 ## Still to do, in this order
 
