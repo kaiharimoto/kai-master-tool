@@ -203,17 +203,27 @@ fn read(ctx: &Ctx<'_>, budget: &Budget, sources: &Sources<'_>) -> (Option<Fault>
         // With no memory left there is none for an error to say so, and the engine throws `null`. By now what the script held
         // is let go of, so how much is in use says little; but one that never throws did not throw it.
         _ if thrown.is_null() && !sources.iter().any(|(_, code)| code.contains("throw")) => (None, false),
-        // With room for the error alone it is one of the engine's own that says nothing, which no other of them does.
-        Some("") if no_room_for_words(&thrown) && !sources.iter().any(|(_, code)| code.contains("InternalError")) => {
-            (None, false)
+        // With room for the error alone it is one of the engine's own that says nothing, or that its words could not be made, whichever it
+        // was making (LATER 73): with room for them it always has some.
+        Some("" | NO_WORDS) if of_the_engine(&thrown, sources) => {
+            // A script that throws may have thrown one that it came by without its name: how much is held tells.
+            let throws = sources.iter().any(|(_, code)| code.contains("throw"));
+            (throws.then_some(fault), throws)
         }
         _ => (Some(fault), thrown.is_null()),
     }
 }
 
-/// Whether `thrown`, an error without a message, is of the kind the engine says of itself that it can go no further with.
-fn no_room_for_words(thrown: &Value<'_>) -> bool {
-    thrown.as_object().and_then(|error| error.get::<_, String>("name").ok()).is_some_and(|name| name == "InternalError")
+/// What the engine says in an error's place whose own words it had no room for (`JS_MakeError2`).
+const NO_WORDS: &str = "Invalid error message";
+/// The kinds of error the engine makes by itself.
+const KINDS: [&str; 7] =
+    ["InternalError", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "EvalError", "URIError"];
+
+/// Whether `thrown`, an error without words, is of a kind the engine makes and no script of `sources` names.
+fn of_the_engine(thrown: &Value<'_>, sources: &Sources<'_>) -> bool {
+    let kind = thrown.as_object().and_then(|error| error.get::<_, String>("name").ok()).unwrap_or_default();
+    KINDS.contains(&kind.as_str()) && !sources.iter().any(|(_, code)| code.contains(&kind) || code.contains(NO_WORDS))
 }
 
 /// `JsRuntime.describe(e)`: an error in words, with where: "… x is undefined (sim.js, line 12)". Found by the
@@ -334,5 +344,39 @@ mod tests {
         assert_eq!(dropped.check(0).as_deref(), Some("Stopped."));
         // Whoever holds the run holds the same one as the thread it is on.
         assert_eq!(dropped.clone().check(0).as_deref(), Some("Stopped."));
+    }
+
+    /// What a script `said` to be `code` is told of `thrown`, which stands in the place of an error the engine made as its memory ended: when
+    /// that comes hangs on the last few bytes, and nobody has met it by trying.
+    fn told(thrown: &str, code: &str, held: &str) -> String {
+        let limits = Limits { heap_mb: 4, ..Limits::default() };
+        let budget = Budget::new(limits, never());
+        let made = format!("{held}; throw ({thrown})");
+        let sources = [("main.js", code)];
+        let ended = shut_in(&budget, &sources, |ctx| Ok(evaluate::<Value<'_>>(ctx, &made, "main.js").map(drop)?));
+        ended.expect_err("it throws").words
+    }
+
+    #[test]
+    fn an_error_the_engine_had_no_room_to_put_into_words_is_the_end_of_memory() {
+        let memory = "Stopped: past 4 MB of memory. Keep less at once.";
+        for kind in KINDS {
+            for thrown in [format!("new {kind}()"), format!("new {kind}('{NO_WORDS}')")] {
+                assert_eq!(told(&thrown, "a.b.c", ""), memory, "{thrown}");
+                // It threw something, and holds next to nothing: that is its own, however it came by it.
+                let own = told(&thrown, "throw a.b.c", "");
+                assert!(own.starts_with(kind) && !own.contains("memory"), "{own}");
+                assert_eq!(told(&thrown, "throw a.b.c", "var held = new Uint8Array(3000000)"), memory, "{thrown}");
+                // Named by the script it is the script's.
+                let own = told(&thrown, &format!("new {kind}()"), "");
+                assert!(own.starts_with(kind), "{own}");
+            }
+            let said = told(&format!("new {kind}('no such card')"), "a.b.c", "");
+            assert!(said.starts_with(&format!("{kind}: no such card")), "{said}");
+        }
+        // One of a script's own kind, and one of no kind.
+        for thrown in ["new Error()", "Object.assign(new Error(), { name: 'Lantern' })"] {
+            assert!(!told(thrown, "a.b.c", "").contains("memory"), "{thrown}");
+        }
     }
 }
