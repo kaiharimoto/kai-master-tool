@@ -107,6 +107,23 @@ pub fn paragraphs(c: &Chapter) -> Result<Vec<String>, Failure> {
     Ok(out)
 }
 
+/// A block's prose, and the block without it: what else it holds.
+///
+/// # Errors
+///
+/// A block kept as it was that kotlinx cannot write.
+pub(crate) fn apart(b: &Block) -> Result<(Vec<String>, Element), Failure> {
+    let whole = Element::Object(object(b)?);
+    let kind = b.kind();
+    let fields = fields_of(&kind);
+    let mut prose = Vec::new();
+    for f in fields {
+        prose_of(&whole, f, &mut prose);
+    }
+    prose.retain(|p| !kotlin::is_blank(p));
+    Ok((prose, strip(&whole, fields)))
+}
+
 /// `BookProse.kept(before, after)`: `after` as it is kept: every id and stamp the chapter had, the prose rewritten.
 #[must_use]
 pub fn kept(before: &Chapter, after: &Chapter) -> Chapter {

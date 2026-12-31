@@ -164,9 +164,14 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
         };
         parts.push(kit.words(&said, false, false));
     }
-    parts.push(part(kit, &format!("Why {name} thinks so"), vec![kit.words(&q.why, false, false)]));
-    parts.push(part(kit, "For", points(kit, &q.pro, "Nothing was given for it.")));
-    parts.push(part(kit, "Against", points(kit, &q.con, "Nothing was given against it.")));
+    // The app asks of a write by itself, with what the tool did and no reason of Ai's.
+    if q.does.as_ref().is_none_or(|deed| deed.kind != super::writes::KIND) {
+        parts.push(part(kit, &format!("Why {name} thinks so"), vec![kit.words(&q.why, false, false)]));
+    }
+    if !(q.pro.is_empty() && q.con.is_empty()) {
+        parts.push(part(kit, "For", points(kit, &q.pro, "Nothing was given for it.")));
+        parts.push(part(kit, "Against", points(kit, &q.con, "Nothing was given against it.")));
+    }
     // Ai's word for what it would do then, where the app itself does nothing.
     let label = if deeds::does_nothing(q) { format!("What {name} would do then") } else { "A yes changes".into() };
     parts.push(part(kit, &label, vec![kit.words(&q.changes, false, false)]));
@@ -317,6 +322,10 @@ impl Ask {
             self.why = String::new();
         }
         self.said = done.err();
+        // What was said to it, the way back and the next stand under it all.
+        if taken || self.put_off {
+            app.scroll_dialog(true);
+        }
         Some(())
     }
 
@@ -461,6 +470,7 @@ impl Dialog for Ask {
             WHY => self.writing = Some(Writing::new(WHY, &self.why, false)),
             ANSWERED | WAITING | NEXT => {
                 *self = Ask { answered: name == ANSWERED, ..Ask::default() };
+                app.scroll_dialog(false);
             }
             _ => {
                 let _ = self.does(app, name);
