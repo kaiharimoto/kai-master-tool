@@ -551,6 +551,20 @@ mended here (e0f6d06643) and on `hunt/ai` (fbcb3bd25e): take theirs and drop min
 
 **The owner's goal**, 3a80bebb70 and 23e3f2327a, after 127 is in; reviewer A's yes on 30 December. The commit before it, "Take the goal record of another branch", is `hunt/ai`'s work laid here to build on: **leave it out**.
 
+# rust-work/r62-book: where it stands, in ten lines (31 December)
+
+1. **Done, reviewer A's yes**: the referee's patches, 128 (Heavy Swarm's units), the owner's goal in a unit's brief.
+2. **Done, not read yet**: IMPROVEMENTS 17, 23, 8, 19 and 22, laid on the line of 31 December, one commit or two each (the section below says what held already).
+3. **In hand**: the last commit, of kept answers alone (`ai-catalogue`, `ai-skills`, `ai-words`, `guide-writer`, `lab-book`, `lab/played.json`): only words and names moved in them, no result.
+   Until it is there, those five lanes and the `lab` test are red on this branch.
+4. **In hand**: `chapter_past.rs` gets its line in the `hurt` test's READERS; that test asked for it.
+5. **In hand**: the wrong ports of `guide-writer` and `goal-count` are played again; four of `guide-writer`'s had survived before 05f8f63417.
+6. **Next step**: 4, then 3, pushed; then reviewer A is asked to read 17, 23, 8, 19 and 22; the lead hears with their yes.
+7. **After the join**: a night on goals (127) is not read back as 8 asks yet: one line in `Crews`, once both are in.
+8. **Only kai can settle**: nothing found.
+9. **Could hurt the switch**: nothing found in this work. It adds one file a deck, `ai/chapters/<deck>.json`, which the Kotlin app does not know and leaves alone.
+10. **To join**: the commits in their order; the last commit made anew on the joined tree.
+
 # rust-work/r62-book: IMPROVEMENTS 17, 23, 8, 22 and 19 in the Rust app (31 December)
 
 Laid on the line of 31 December (`a8a117d94b`). Each still held in the Rust app, some of them in part.
