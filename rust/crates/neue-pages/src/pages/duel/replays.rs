@@ -661,11 +661,21 @@ impl Duels {
 
     pub(super) fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
         let text = DuelCodec::encode(record).map_err(|_| "its log does not write".to_string());
-        let written = text.and_then(|text| self.store.write(&format!("{FOLDER}/{id}{ENDS}"), &text));
+        let written = text.and_then(|text| self.writes_the_replay(id, &text));
         if let Err(why) = &written {
             self.unsaid.push(format!("The replay could not be kept: {why}"));
         }
         written.is_ok()
+    }
+
+    /// The replay `id` written as it is, and nobody told where it was not.
+    pub(super) fn writes_the_replay(&self, id: &str, text: &str) -> Result<(), String> {
+        self.store.write(&format!("{FOLDER}/{id}{ENDS}"), text)
+    }
+
+    /// The replay `id` as its file has it.
+    pub(super) fn replay_s_text(&self, id: &str) -> Kept<String> {
+        self.store.read(&format!("{FOLDER}/{id}{ENDS}"), |text| Some(text.to_string()))
     }
 }
 

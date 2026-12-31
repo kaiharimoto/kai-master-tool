@@ -3,6 +3,7 @@
 
 use neue_core::ai::seminar::seminar::Seminar;
 use neue_core::ai::seminar::{seminar_search, seminar_timeline};
+use neue_core::ai::web::one_line;
 use neue_core::ai::{seminar_tools, tool_spec};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -31,8 +32,8 @@ impl Group for Seminars {
 }
 
 /// What its deck is called.
-fn deck_of(s: &Seminar) -> &str {
-    if kotlin::is_blank(&s.deck_name) { &s.deck } else { &s.deck_name }
+fn deck_of(s: &Seminar) -> String {
+    if kotlin::is_blank(&s.deck_name) { s.deck.clone() } else { one_line::joined(&s.deck_name) }
 }
 
 fn search(all: &[Seminar], i: &Object, deck: Option<&str>, zone: fn(i64) -> i64) -> Answer {

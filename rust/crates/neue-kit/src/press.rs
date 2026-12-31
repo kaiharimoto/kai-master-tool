@@ -13,6 +13,9 @@ pub struct Press {
     pub caption: Option<String>,
     /// Its name (`label`): the caption of what shows no words of its own, and what a screen reader hears of that.
     pub label: Option<String>,
+    /// Its name to a screen reader alone, where what stands in it or on it is not what it is called: a card's in the middle of a
+    /// sentence, one of several that say the same word.
+    pub called: Option<String>,
     /// Whether it shows its own words, so its name is not said over them again (`showsWords`).
     pub shows_words: bool,
     /// The tip round it (`Tip`), its words and then its keys, said when it has no caption of its own.
@@ -65,6 +68,13 @@ impl Press {
     #[must_use]
     pub fn caption(mut self, words: impl Into<String>) -> Self {
         self.caption = Some(words.into());
+        self
+    }
+
+    /// The same, called `name` by a screen reader ([`Press::called`]).
+    #[must_use]
+    pub fn told(mut self, name: impl Into<String>) -> Self {
+        self.called = Some(name.into());
         self
     }
 

@@ -53,6 +53,7 @@ fn playbook_write() -> ToolSpec {
             b.any("entries", "op add: the entries. A matchup's siding, in its body: \u{201c}Going first, out: 2 Card\u{201d}, and \u{201c}in:\u{201d} alike", false);
             b.any("entry", "op update: the fields to change", false);
             b.string("id", "op update, remove: the entry", false);
+            b.boolean("run", "op add, update, of lines alone: each is run on the written effects first, as playbook_check runs a written one, and written, verified, only where its run passes", false);
             b.string("keep", "op merge: the entry to keep", false);
             b.strings("fold", "op merge: the entries folded into it", false, None);
             b.string("deck_id", "Another deck's playbook (default: the deck in view)", false);

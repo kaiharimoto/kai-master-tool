@@ -213,7 +213,7 @@ impl Duels {
         if ai_sat.is_none() && theirs.deck_id == mine.deck_id {
             return;
         }
-        let foe = theirs.deck_name.as_str();
+        let (ours, foe) = (mine.deck_name.as_str(), theirs.deck_name.as_str());
         let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect();
         let deck = Deck { main: ids(&mine.main), extra: ids(&mine.extra), ..Deck::default() };
         let find = |id: CardId| app.builder.cards.by_id(id);
@@ -245,7 +245,9 @@ impl Duels {
             _ => "draw",
         };
         app.with(|prep: &mut Prep, app| prep.log(app, game));
-        let note = Note::new(format!("Logged to Prep: a {word} against {foe}"));
+        // At one screen both players read it: whose it is, by the deck.
+        let ours = if ours.is_empty() { String::new() } else { format!(" for {ours}") };
+        let note = Note::new(format!("Logged to Prep: a {word}{ours} against {foe}"));
         app.notes.say(note.with("Undo", move |app| {
             app.with(|prep: &mut Prep, app| prep.remove_game(app, &id));
         }));

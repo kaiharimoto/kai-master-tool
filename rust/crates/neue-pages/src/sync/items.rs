@@ -29,6 +29,7 @@ use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::stores::Stores;
 use super::window::{self, Came, DeckCame, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+use crate::ai::crews::talk_of;
 use crate::shell::BookLock;
 
 /// What the sync's thread asks of the window. Each waits for its answer.
@@ -43,6 +44,10 @@ pub(super) trait Window {
     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
     /// Whether what stands open of `path` may be written over with this, and is on screen from now on ([`window::open_here`]).
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError>;
+    /// These conversations are about to come from another device, and are marked so before their files are here ([`Engine::arrived`]).
+    ///
+    /// [`Engine::arrived`]: crate::ai::crews::Engine::arrived
+    fn arrive(&self, talks: &[String]) -> Result<(), SyncError>;
     /// The library's mark (`memory.rs`).
     fn mark(&self) -> Result<String, SyncError>;
     /// The library marked anew: whether it is still the one marked `was`.
@@ -80,11 +85,7 @@ pub(super) fn travels(folder: &str, rel: &str) -> bool {
     match folder {
         "ai" => !paths::ai_private(rel) && !rel.starts_with("courses/"),
         "present" => paths::take_syncs(rel),
-        // What a table between two devices keeps stays on its device.
-        "duel" => {
-            !matches!(rel.rsplit('/').next(), Some("current.json" | "logged.txt"))
-                && paths::of_a_table(&format!("duel/{rel}")) != Some(paths::OfTable::Seats)
-        }
+        "duel" => paths::duel_syncs(rel),
         "world" => paths::world_syncs(rel),
         "deckversions" => rel.ends_with(".json"),
         "effects" => paths::fx_syncs(rel),
@@ -99,6 +100,15 @@ fn place(path: &str, windows: bool) -> Option<String> {
     let (folder, name) = FOLDERS.iter().find(|(_, name)| path.starts_with(name))?;
     let rel = &path[name.len()..];
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
+}
+
+/// Whether `path` is a file by a name that does not travel. One that did, by an earlier version of the app, and stands here still is not
+/// gone: it is no longer spoken of.
+fn stays(path: &str) -> bool {
+    FOLDERS
+        .iter()
+        .find_map(|(folder, name)| Some((folder, path.strip_prefix(name)?)))
+        .is_some_and(|(folder, rel)| paths::safe(path).is_none() || !travels(folder, rel))
 }
 
 /// Whether there is anything at `path` on this device.
@@ -145,6 +155,8 @@ pub(super) struct Items<'a> {
     together: RefCell<Together>,
     /// Decks put in the library as they were on their way, by their paths, each with the hash of what it was made of.
     decks: RefCell<HashMap<String, (String, Put)>>,
+    /// The conversations marked as come from another device, in this sync.
+    marked: RefCell<HashSet<String>>,
     /// What came whole and is in its place: written down as agreed once that is on the disk.
     told: RefCell<Vec<(String, Version)>>,
     /// Each item's hash as the sync found it.
@@ -181,6 +193,7 @@ impl<'a> Items<'a> {
             names: window.names(),
             together: RefCell::new(Together::new(root)),
             decks: RefCell::default(),
+            marked: RefCell::default(),
             told: RefCell::default(),
             found: RefCell::default(),
             clock,
@@ -516,6 +529,11 @@ impl<'a> Items<'a> {
     /// Whether what came may take the place of the file `at`: what may stand open is asked for, but where its file is not the one the
     /// sync found, which [`Self::file`] says.
     fn may_take(&self, path: &str, at: &str, bytes: Option<&[u8]>, was: Option<&str>) -> Result<bool, SyncError> {
+        // Before it is on the screen or in its place.
+        let talk = bytes.and_then(|_| talk_of(path)).filter(|talk| !self.marked.borrow().contains(*talk));
+        if let Some(talk) = talk {
+            self.arrive(&[talk.to_string()])?;
+        }
         // A picture or a sound is nothing anybody writes in.
         let text = bytes.and_then(|bytes| std::str::from_utf8(bytes).ok());
         let Some(text) = text.filter(|_| window::stands_open(path)) else { return Ok(true) };
@@ -530,6 +548,14 @@ impl<'a> Items<'a> {
         let no_place = self.root.no_place(at, clear);
         let other = no_place.and_then(|no_place| Ok(no_place || self.names.other(&self.root, at, clear)?));
         other.map_err(|why| SyncError::Fault(why.to_string()))
+    }
+
+    /// The conversations `talks` marked as come from another device. One that cannot be is not put in its place: it would pass for
+    /// one that this device knows all of.
+    fn arrive(&self, talks: &[String]) -> Result<(), SyncError> {
+        self.window.arrive(talks)?;
+        self.marked.borrow_mut().extend(talks.iter().cloned());
+        Ok(())
     }
 
     /// Whether what came for `path` waits on the shelf, since this app cannot read it.
@@ -805,9 +831,16 @@ impl SyncLocal for Items<'_> {
         let files = files.into_iter().filter_map(|(path, bytes)| {
             let at = place(&path, self.window.windows())?;
             let free = matches!(self.root.no_place(&at, false), Ok(false));
-            (free && matches!(self.names.other(&self.root, &at, false), Ok(false))).then_some((at, bytes))
+            let free = free && matches!(self.names.other(&self.root, &at, false), Ok(false));
+            free.then(|| (talk_of(&path).map(str::to_string), at, bytes))
         });
-        let mut files: Vec<(String, Vec<u8>)> = files.collect();
+        let (talks, mut files): (Vec<_>, Vec<(String, Vec<u8>)>) =
+            files.map(|(talk, at, bytes)| (talk, (at, bytes))).unzip();
+        let talks: Vec<String> = talks.into_iter().flatten().collect();
+        if !talks.is_empty() {
+            // One that could not be marked is asked for again as its turn comes, which says why.
+            let _ = self.arrive(&talks);
+        }
         let files = files.iter_mut().map(|(at, bytes)| (at.as_str(), std::mem::take(bytes)));
         self.together.borrow_mut().ahead(files);
         here
@@ -824,7 +857,10 @@ impl SyncLocal for Items<'_> {
     }
 
     fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
-        taken::stands(items, &self.undone.borrow(), snapshot)
+        let mut stands = taken::stands(items, &self.undone.borrow(), snapshot);
+        // Told as deleted, it would go on every device that takes the name.
+        stands.0.retain(|(path, version)| version.deleted || snapshot.contains_key(path) || !stays(path));
+        stands
     }
 
     fn deletes(&self, path: &str, version: &Version, was: Option<Was>) -> Result<(), SyncError> {

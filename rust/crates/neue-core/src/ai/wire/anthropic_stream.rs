@@ -112,7 +112,9 @@ pub fn failed(why: &Wrong, model: &str, base: Option<&str>) -> BackendEvent {
                 Some(body) => jackson::write(body),
             };
             let said = provider_trouble::said(&body);
-            let worded = |before: String| provider_trouble::worded(&before, i32::from(status), said.as_deref());
+            let empty = provider_trouble::no_credit(i32::from(status), error.and_then(Element::as_object));
+            let worded =
+                |before: String| provider_trouble::worded_when(&before, i32::from(status), said.as_deref(), empty);
             match status {
                 401 => (worded(format!("Anthropic did not accept the key ({status})")), true, false),
                 403 => (worded(format!("The key cannot use {model} ({status})")), true, false),
@@ -344,8 +346,12 @@ impl AnthropicStream {
             self.message.begun()?.put("model", model);
         }
         self.counts(&value);
-        if anthropic_blocks::kind(&value) != "content_block_delta" {
-            return Ok(Vec::new());
+        match anthropic_blocks::kind(&value) {
+            "content_block_delta" => {}
+            "message_start" | "message_delta" => {
+                return Ok(self.so_far.usage.clone().map(BackendEvent::Begun).into_iter().collect());
+            }
+            _ => return Ok(Vec::new()),
         }
         let event = value.as_object();
         let delta = required(event, ("delta", Some))?;

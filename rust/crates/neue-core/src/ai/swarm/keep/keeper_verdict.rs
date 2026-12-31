@@ -65,7 +65,7 @@ pub const TOOL: &str = "swarm_verdict";
 /// `KeeperVerdict.UNREAD`.
 pub const UNREAD: &str = "the advisor's answer could not be read";
 /// `KeeperVerdict.ONE_MAKER`: why a single maker's Keep of an outside-sourced draft waits, and what lets drafts through.
-pub const ONE_MAKER: &str = "It read from outside the app, and every advisor here is of one maker: an outside-sourced draft needs two advisors of different makers to keep it. None is marked so while Reaching outside the app is Off in Settings › Ai";
+pub const ONE_MAKER: &str = "It read from outside the app, and every advisor here is of one maker: an outside-sourced draft needs two advisors of different makers to keep it. None is marked so while Reaching outside the app is Off in Settings › Assistant › Permissions";
 /// `KeeperVerdict.MOST_REASONS`.
 pub const MOST_REASONS: usize = 4;
 /// `KeeperVerdict.REASON_CHARS`.

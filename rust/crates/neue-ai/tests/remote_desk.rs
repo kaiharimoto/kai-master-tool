@@ -19,9 +19,9 @@ use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange, KEPT};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
-use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
+use neue_core::ai::remote::remote_feed::{self, Ask, RemoteFeed};
 use neue_core::ai::remote::remote_mail;
-use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
+use neue_core::ai::remote::remote_messages::{self, Decide, RemoteMessage};
 use neue_core::ai::remote::remote_pairing;
 use neue_core::ai::swarm::keep::keep_journal::{JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, ClassCard, SwarmFeed};
@@ -183,6 +183,25 @@ impl App for Desk {
         kind != "not_now"
     }
 
+    fn asks(&self) -> Vec<Ask> {
+        let q = r#"{"id":"q-1","at":1,"claim":"Three come in"}"#;
+        vec![Ask {
+            deck: "d1".into(),
+            deck_name: "One".into(),
+            question: Some(read(q)),
+            change: String::new(),
+            earlier: Vec::new(),
+            title: String::new(),
+            too_long: false,
+            parts: Vec::new(),
+        }]
+    }
+
+    fn decide(&self, answer: &Decide, device: &str) -> Result<String, String> {
+        self.does(("decide", &answer.id, answer.yes, device));
+        no("That question is not as your phone showed it any more.")
+    }
+
     fn swarm(&self) -> Option<&dyn Swarm> {
         self.swarm.as_ref().map(|s| s as &dyn Swarm)
     }
@@ -315,6 +334,33 @@ fn without_it_the_phones_start_is_as_it_was() {
     assert!(!profile.inside_only && !profile.bars_outside("web_search") && profile.tiers.outward != OFF);
 }
 
+/// The same Start pressed twice on the phone, its first answer lost: the second begins nothing for ten minutes and says what is at work;
+/// one that began nothing, or asks for something else, is no first (LATER 43).
+#[test]
+fn a_start_pressed_twice_begins_one_swarm() {
+    const MINUTE: i64 = 60_000;
+    let (desk, files) = (Desk::default(), Kept::default());
+    let start = |brief: &str, profile: &str, at: i64| {
+        let text = format!(r#"{{"type":"start","profile":"{profile}","brief":"{brief}","minutes":20}}"#);
+        RemoteDesk::new(&desk, &files).at(1_000_000 + at * MINUTE).apply(&phone(), &m(&text))
+    };
+    desk.busy.store(true, Ordering::SeqCst);
+    assert!(start("Find what beats the deck.", "look-only", 0).is_err());
+    desk.busy.store(false, Ordering::SeqCst);
+    let begun = |said: Result<String, String>| said.is_ok_and(|words| words.starts_with("Started under"));
+    assert!(begun(start("Find what beats the deck.", "look-only", 0)));
+    let twice = "Your desk began this swarm 3 minutes ago: \u{201c}Find what beats the deck.\u{201d}, under 'look-only'. To begin another \
+                 like it, change its words or wait ten minutes.";
+    assert_eq!(start(" Find what beats the deck. ", "look-only", 3), no(twice));
+    assert!(begun(start("Find what beats the deck.", "free-hand", 3)));
+    assert!(begun(start("Find what the deck beats.", "look-only", 3)));
+    assert!(
+        start("Find what beats the deck.", "look-only", 9).is_err()
+            && begun(start("Find what beats the deck.", "look-only", 10))
+    );
+    assert_eq!(desk.done().len(), 4);
+}
+
 #[test]
 fn a_start_is_of_the_deck_and_the_budget_the_phone_signed() {
     let desk = Desk::default();
@@ -343,6 +389,17 @@ fn a_start_is_of_the_deck_and_the_budget_the_phone_signed() {
         assert_eq!(said(&desk, &study.replace(from, to)), no(why));
     }
     assert!(held(&desk.started).is_none());
+}
+
+/// The tray's questions stand in the feed, and a signed answer to one goes to the window with the phone's name: what it comes to is the window's to say.
+#[test]
+fn an_answer_to_the_tray_is_the_windows_to_take() {
+    let desk = Desk::default();
+    let asks = feed(&desk).asks;
+    assert_eq!(asks.iter().filter_map(|a| Some(a.question.as_ref()?.id.as_str())).collect::<Vec<_>>(), ["q-1"]);
+    let told = said(&desk, r#"{"type":"decide","deck":"d1","id":"q-1","yes":false,"print":"p"}"#);
+    assert_eq!(told, no("That question is not as your phone showed it any more."));
+    assert_eq!(desk.done(), [r#"("decide", "q-1", false, "A made-up phone")"#]);
 }
 
 #[test]

@@ -23,6 +23,25 @@ use crate::crews::tests::{KEY, Room, Says};
 
 const HEAD: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
 
+/// The days whose answer was cut off with nothing told of its cost, by either wire: Kotlin counts nothing of it, and Rust what it can have
+/// cost at the most (LATER 39).
+const RECKONED: [&str; 8] = [
+    "busy after its first words",
+    "cut while it thinks",
+    "busy while it thinks",
+    "busy in the middle of a call",
+    "silent for ever after its first words",
+    "silent for ever",
+    "silent for ever after its first words",
+    "silent for ever",
+];
+
+/// What Rust says more of one day than Kotlin does, by either wire's words: Anthropic's account is empty, and it says what to do (LATER 46).
+const EMPTY: (&str, &str) = (
+    "nothing left to pay with",
+    ". There is no credit left with the provider: add some there, or choose another model.",
+);
+
 /// What is asked once the bad day is over.
 fn well(anthropic: bool) -> Value {
     let said = if anthropic {
@@ -217,7 +236,7 @@ fn a_providers_bad_days() {
         serde_json::from_str(&std::fs::read_to_string(at).expect("kept")).expect("JSON")
     };
     let (days, then) = (read("bad-days.json"), read("bad-days-told.json"));
-    let mut wrong = Vec::new();
+    let (mut wrong, mut reckoned, mut more) = (Vec::new(), Vec::new(), 0);
     // Eight at a time, for most of it is waiting; each in a window of its own.
     for (days, then) in days.chunks(8).zip(then.chunks(8)) {
         let now: Vec<Value> = thread::scope(|scope| {
@@ -239,11 +258,22 @@ fn a_providers_bad_days() {
             }
             assert!(!now.to_string().contains(KEY), "a key is shown");
             for (key, kotlin) in then.as_object().expect("a day") {
-                if now[key] != *kotlin {
+                // Only where Kotlin counts nothing and there is something to count, and nothing else of that day.
+                if key == "used" && kotlin == "0 0" && now[key].as_str().is_some_and(|used| !used.starts_with("0 ")) {
+                    reckoned.push(then["day"].as_str().expect("its name").to_string());
+                } else if then["day"] == EMPTY.0
+                    && kotlin
+                        .as_str()
+                        .is_some_and(|said| now[key] == format!("{}{}", said.trim_end_matches('.'), EMPTY.1).as_str())
+                {
+                    more += 1;
+                } else if now[key] != *kotlin {
                     wrong.push(format!("{}: {key}\n   Kotlin {kotlin}\n   Rust   {}", then["day"], now[key]));
                 }
             }
         }
     }
+    assert_eq!(reckoned, RECKONED, "whose cost is reckoned");
+    assert_eq!(more, 2, "its problem, and the answer after it");
     assert!(wrong.is_empty(), "{} differ:\n{}", wrong.len(), wrong.join("\n"));
 }
