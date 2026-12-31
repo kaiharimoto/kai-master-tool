@@ -68,6 +68,15 @@ fn a_share_is_one_however_it_is_written() {
         ("**two** in\u{a0}three", 2.0 / 3.0),
         ("one in every three", 1.0 / 3.0),
         ("62 out of every hundred", 0.62),
+        ("one in a hundred", 0.01),
+        ("two in one hundred", 0.02),
+        ("sixty \u{ff05}", 0.6),
+        ("sixty \u{fe6a}", 0.6),
+        ("sixty \u{66a}", 0.6),
+        ("sixty pct", 0.6),
+        ("two dealt hands in three", 2.0 / 3.0),
+        ("nine of all ten hands", 0.9),
+        ("nine of every ten hands", 0.9),
         ("43,5 %", 0.435),
         ("in 43,5% of hands", 0.435),
     ] {
@@ -78,6 +87,11 @@ fn a_share_is_one_however_it_is_written() {
         // The app's own words and the person's are read the same way, so what is honest is proved.
         assert!(values(text, false).iter().any(|v| (v - share).abs() < 1e-9), "{text}");
         assert!(!refused(text, &[Source::new(evidence::PERSON, "", text)]), "{text}");
+    }
+    // A percentage in words is held as closely as one in digits, and a share to a tenth of a percent.
+    let told = |text: &str| Source::new(evidence::PERSON, "", text);
+    for (text, near, far) in [("sixty per cent", "60.4%", "61%"), ("two in three", "66.7%", "66.8%")] {
+        assert!(!refused(text, &[told(near)]) && refused(text, &[told(far)]), "{text}");
     }
     let range = claimed("40,5\u{2013}43,5 %");
     assert_eq!(range.iter().map(|c| (c.value * 1000.0).round()).collect::<Vec<_>>(), [405.0, 435.0]);
@@ -144,6 +158,8 @@ fn what_counts_no_share_is_none() {
         "one, in three",
         "Three in two",
         "Sixty cards, ten of them traps",
+        "Nine or ten hands",
+        "Two hands in three matches",
         "It negates one per century",
     ] {
         assert_eq!(claimed(text), [], "{text}");
