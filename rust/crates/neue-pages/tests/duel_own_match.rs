@@ -242,14 +242,13 @@ fn a_match_is_played_on_a_phone() {
 /// What a person sees of it on both forms, over the made-up cards, written where `NEUE_SHOTS_OUT` says.
 #[test]
 fn a_match_at_one_table_as_it_is_seen() {
-    let desk = (table(), (1920, 1080), "desk");
-    let phone = (1080, 2400);
-    let phone = (Table::bare(neue_pages::builder::Form::Phone { tall: true }, phone, 2.625), phone, "phone");
-    for (t, size, form) in [desk, phone] {
+    fn seen(t: Table, size: (i32, i32), form: &str) {
         let (mut t, ..) = seated(t);
         loses(&mut t, 1);
         for (press, name) in [(None, "between"), (Some("duel:match:side"), "siding")] {
-            press.into_iter().for_each(|press| t.click(press));
+            if let Some(press) = press {
+                t.click(press);
+            }
             t.still();
             let page = &mut t.window.hands.page;
             let pixels = common::window::painted(size, |canvas| page.paint(canvas));
@@ -261,4 +260,7 @@ fn a_match_at_one_table_as_it_is_seen() {
             }
         }
     }
+    let phone = (1080, 2400);
+    seen(table(), (1920, 1080), "desk");
+    seen(Table::bare(neue_pages::builder::Form::Phone { tall: true }, phone, 2.625), phone, "phone");
 }
