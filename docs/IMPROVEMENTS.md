@@ -995,6 +995,7 @@ word on why, never deleted.
 
 - **What happens now** (found while takes on Android were being tested, 26 December): the microphone is chosen before a take, in the devices' dialog.
   Somebody who has to cough, or to answer another person, can only pause, or use the phone's own switch.
+- **Built** on 31 December in the Rust app, to be joined after the switch: *Mute* and *Unmute* in the bar, Shift M. The person's alone, never Ai's.
 - **Change**: one word in the recording bar, *Mute*, and a key. A take already keeps where the microphone went away and came back (a call does
   that), so the video needs nothing new.
 - **Size**: S. **Release**: after the switch, in the Rust app.

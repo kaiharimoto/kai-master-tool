@@ -25,7 +25,8 @@ use crate::shell::{App, PageId};
 const MAX_NAME: usize = 24;
 
 /// The person's own actions that record them.
-const RECORDS: [DeskAction; 3] = [DeskAction::PresentRecord, DeskAction::SeminarRecord, DeskAction::SeminarMark];
+const RECORDS: [DeskAction; 4] =
+    [DeskAction::PresentRecord, DeskAction::PresentMute, DeskAction::SeminarRecord, DeskAction::SeminarMark];
 
 /// The tools for the app itself.
 pub(super) struct Settings;

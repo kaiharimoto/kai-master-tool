@@ -180,6 +180,32 @@ fn one_another_app_has_says_so_until_it_is_let_go_of() {
     assert!(microphone.error().is_none(), "nothing went wrong with it");
 }
 
+/// The person coughs: what they say meanwhile is nowhere in the file, and what comes after is where it was said.
+#[test]
+fn one_that_is_muted_writes_silence_as_long_as_it_is() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("audio.wav");
+    let (hand, ear) = hand();
+    let microphone = Microphone::new(ear, Arc::new(|| {})).expect("begun");
+    hand.send(Heard::Open(1_000)).expect("sent");
+    until("open", || microphone.open());
+    let clock = Arc::new(AtomicI64::new(0));
+    let own = Arc::clone(&clock);
+    microphone.record(&path, Box::new(move || Some(own.load(Ordering::SeqCst)))).expect("begun");
+    for (voice, muted) in [(4_000, false), (7_000, true), (5_000, false)] {
+        microphone.mute(muted);
+        assert_eq!(microphone.muted(), muted);
+        clock.fetch_add(3, Ordering::SeqCst);
+        hand.send(Heard::Samples(vec![voice; 3])).expect("sent");
+        // The level is told after the piece is written.
+        let level = f32::from(voice) / 32_768.0 * 4.0;
+        until("written", || (microphone.level() - level).abs() < 0.001);
+    }
+    drop(microphone);
+    let sound = Reader::open(&path).expect("read").expect("a WAV").take(9).expect("sound");
+    assert_eq!(sound, [4_000, 4_000, 4_000, 0, 0, 0, 5_000, 5_000, 5_000]);
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_disk_ends_the_sound_and_not_the_meter() {
