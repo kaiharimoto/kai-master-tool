@@ -742,6 +742,7 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     host.played("lp -500");
     // Somebody else with the code, and no token, is not let into the seat.
     let mut other = app();
+    other.window.hands.app.builder.name = "Lantern Parade".into();
     joins(&mut other, &code);
     until(&mut [&mut host, &mut other], "the answer", |two| two[1].note().contains("in play"));
     assert_eq!((other.note().as_str(), other.duel().net.role), ("A duel is in play at this table.", None));
