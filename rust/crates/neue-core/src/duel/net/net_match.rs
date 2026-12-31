@@ -110,8 +110,10 @@ kotlinx_class! {
         "windows" => pub windows: String = String::new(),
         /// Which of the games dealt at the table it is, from 1.
         "game" => pub game: i32 = 1,
-        /// Both decks as they were brought.
-        "brought" => pub brought: Vec<Brought> = Vec::new(),
+        /// The host's deck as it was brought.
+        "host" => pub host: Brought,
+        /// The guest's.
+        "guest" => pub guest: Brought,
         /// The guest's app knows of matches.
         "plays" => pub plays: bool = false,
         /// How the match stood as this game was dealt.
@@ -129,7 +131,7 @@ pub fn write_table(t: &OpenTable) -> String {
 #[must_use]
 pub fn read_table(text: &str) -> Option<OpenTable> {
     let read = kotlinx::decode::<OpenTable>(text, &JSON).ok()?;
-    let sound = !read.token.is_empty() && read.game > 0 && read.brought.len() == 2;
+    let sound = !read.token.is_empty() && read.game > 0;
     sound.then_some(read).filter(|t| believed(&MatchScore { sided: vec![false, false], ..t.before.clone() }).is_some())
 }
 
@@ -155,20 +157,19 @@ impl NetMatch {
 
     /// The match as its table was kept, with the game that lay on it: nobody is ready, and how that game stands is the table's to say.
     #[must_use]
-    pub fn again(kept: &OpenTable) -> Option<Self> {
+    pub fn again(kept: &OpenTable) -> Self {
         let ids = |of: &[i32]| of.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
         let deck = |of: &Brought| Deck { main: ids(&of.main), extra: ids(&of.extra), side: ids(&of.side) };
-        let [host, guest] = &kept.brought[..] else { return None };
-        let brought = [deck(host), deck(guest)];
-        Some(Self { brought, plays: kept.plays, before: kept.before.clone(), ended: None, said: Default::default() })
+        let brought = [deck(&kept.host), deck(&kept.guest)];
+        Self { brought, plays: kept.plays, before: kept.before.clone(), ended: None, said: Default::default() }
     }
 
     /// Both decks as they were brought, and the score as the game on the table was dealt: what a table is kept with.
     #[must_use]
-    pub fn kept(&self) -> (Vec<Brought>, MatchScore) {
+    pub fn kept(&self) -> ([Brought; 2], MatchScore) {
         let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
         let of = |deck: &Deck| Brought { main: codes(&deck.main), extra: codes(&deck.extra), side: codes(&deck.side) };
-        (self.brought.iter().map(of).collect(), self.before.clone())
+        (self.brought.each_ref().map(of), self.before.clone())
     }
 
     /// Whether both apps know of matches: else nobody sides, and the host is ready for both.

@@ -31,10 +31,10 @@ impl Duels {
             self.game.as_ref().map(|g| g.header.id.clone()).filter(|id| self.net.guest_duel.as_ref() == Some(id));
         let at = self.net.code.as_deref().and_then(pair_code::decode);
         let (Some(duel), Some(at), Some(token)) = (duel, at, self.net.guest_token.clone()) else { return };
-        let Some((game, (brought, before), plays)) = self.net.games.kept() else { return };
+        let Some((game, ([host, guest], before), plays)) = self.net.games.kept() else { return };
         let windows = self.net.guest_windows.clone();
         let (port, secret) = (at.port, at.secret);
-        let table = OpenTable { duel, port, secret, token, windows, game, brought, plays, before };
+        let table = OpenTable { duel, port, secret, token, windows, game, host, guest, plays, before };
         if let Err(why) = self.store.write(FILE, &net_match::write_table(&table)) {
             self.unsaid.push(format!("The table could not be kept, should the app close: {why}"));
         }
@@ -86,17 +86,15 @@ impl Duels {
             return;
         }
         let Again::Closed(table) = std::mem::take(&mut self.net.again) else { return };
-        let opened = self.net.opens(app, Some((table.port, table.secret)));
-        let seat = self.game.as_ref().and_then(|g| g.header.seats.first().cloned());
-        let (Some(rules), Some(seat), Some(brought)) = (NetMatch::again(&table), seat, table.brought.first()) else {
-            return;
-        };
-        let Some(code) = opened else {
+        // The one it was kept for, whatever was put on the table since.
+        let duel = self.game.as_ref().filter(|g| g.header.id == table.duel);
+        let Some(seat) = duel.and_then(|g| g.header.seats.first().cloned()) else { return };
+        let Some(code) = self.net.opens(app, Some((table.port, table.secret))) else {
             self.problem = Some("No local network to open the table on. Join the same Wi-Fi as before.".into());
             self.net.again = Again::Closed(table);
             return;
         };
-        let mine = super::net::brings(&seat, brought);
+        let (rules, mine) = (NetMatch::again(&table), super::net::brings(&seat, &table.host));
         let over = self.game.as_ref().is_some_and(|g| super::chrome::is_over(&g.state));
         self.net.role = Some(Role::Host);
         self.net.code = Some(code);
@@ -104,7 +102,7 @@ impl Duels {
         self.net.guest_token = Some(table.token.clone());
         self.net.guest_duel = Some(table.duel.clone());
         self.net.guest_windows.clone_from(&table.windows);
-        self.net.games.goes_on(rules, (mine, brought.side.clone()), table.game, over);
+        self.net.games.goes_on(rules, (mine, table.host.side.clone()), table.game, over);
         self.net.status = Some(format!("Waiting for {} to come back", self.net.them()));
         self.net.again = Again::Waits;
         // Kept anew, with the code it has now.

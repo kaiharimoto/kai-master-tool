@@ -200,6 +200,7 @@ duel/ladder.json | The app's own players, rated | opened | neue-pages/src/ai/lad
 duel/puzzles/*.json | Positions saved as puzzles | opened | neue-pages/src/mapper/puzzles.rs :: map_puzzle::decode
   core/duel/mapper/puzzle/MapPuzzle.kt : */*.json
   neue/mapper/MapperPuzzles.kt : *.json @"duel"
+duel/net/current.json | A table open to another device, for an app that ends in the middle of its duel; this device's own, and Rust alone | opened | neue-pages/src/pages/duel/net_again.rs :: FILE
 duel/net/seat-*.txt | The seat held at somebody's table | opened | neue-pages/src/pages/duel/net.rs :: token_path
   neue/duel/DuelNetTable.kt : net/seat-*.txt
 

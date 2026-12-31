@@ -73,6 +73,7 @@ use neue_core::duel::mapper::train::{gate_set, train_ladder, train_loop};
 use neue_core::duel::matches::series::nights::{Nights, Switch};
 use neue_core::duel::matches::series::playbook_series_record::PlaybookSeriesRecord;
 use neue_core::duel::matches::series::series_compare::SeriesRun;
+use neue_core::duel::net::net_match::OpenTable;
 use neue_core::duel::record::duel_results::DuelResult;
 use neue_core::duel::search::ladder::ladder::{self, LadderBook};
 use neue_core::duel::search::search_version::SearchVersion;
@@ -182,6 +183,7 @@ pub const FILES: &[(&str, Make)] = &[
     ("ai/remote/started.json", of::<Map<String, i64>>),
     ("ai/remote/devices.json", of::<Vec<RemoteDevice>>),
     ("duel/current.json", of::<DuelRecord>),
+    ("duel/net/current.json", of::<OpenTable>),
     ("duel/replays/*.json", of::<DuelRecord>),
     ("duel/rulings.json", of::<HouseRulingBook>),
     ("duel/records/*.json", of::<DuelResult>),
@@ -288,6 +290,12 @@ pub const HELD: &[(&str, &[&str], &[&str])] = &[
     ("ai/schedules.json", &["everyMinutes"], &["60"]),
     ("ai/swarm/*/campaign.json", &["state"], &[r#""running""#]),
     ("companion/match.json", &["version"], &["1"]),
+    // A score that a match can come to.
+    (
+        "duel/net/current.json",
+        &["before"],
+        &[r#"{"bestOf":3,"wins":[1,0],"games":1,"siding":true,"sided":[true,false],"chooser":1,"first":1}"#],
+    ),
     ("effects/*.json", &["vocab"], &["1"]),
     ("world/*/apps/*/app.json", &["size", "w"], &["500.0"]),
     ("world/*/apps/*/app.json", &["size", "h"], &["400.0"]),
