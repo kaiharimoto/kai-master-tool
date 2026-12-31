@@ -67,9 +67,10 @@ work counts: where a row turns out to be done, not worth it or wrong, say so in 
 - **Reviewer C, between readings**: a test that a new verb of the duel cannot be left out of the four lists it has to be in (01:16; reviewer A reads). Its patch to the areas' pages goes under r72a-decks'.
 - **Two jobs in one file**: the one named first in the table decides, the other waits for its commits.
 - **A reader with three pieces waiting says so**, and the lead gives one to somebody who builds.
-- **By 1 January, 18:00 UTC**: whatever only kai can settle, to the lead, with your recommendation.
-- **By 2 January, 00:00 UTC**: a note of ten lines in your handoff page, pushed: what is done, with whose yes, what is in hand, the next
-  step. From then on nothing is begun that would take longer than an hour to leave tidy. Work may stop at any moment after it: what is not pushed is lost.
+- **By 31 December, 18:00 UTC** (moved forward on kai's word of 03:41 UTC that day): whatever only kai can settle, to the lead, with your recommendation.
+- **By 31 December, 22:00 UTC**: all work pushed, and a note of ten lines in your handoff page: what is done, with whose yes, what is in hand, the next
+  step. A first version of it now, so that it is there whenever work stops. Nobody slows down and nobody stops at that hour: go on after it, in small steps, and push after each,
+  for work may stop at any moment. What is not pushed is lost. What kai's week needs, and any reading or mend for it, still goes before all else.
 
 **02:30 UTC, before all of these**: the base before kai's week is open again (DECISIONS). release-prep/installs: Claude's update in the app itself, then the person's own; release-prep/security: conversations that come by sync; r72a-decks: what is ported and never called; reviewer C reads the three.
 Yeses since: B1448 `d1f0ca6dd7` (critic A); hunt/pages up to `dc6585132b` without `7ad73a1464` and `cae2e27b07` (reviewer A); r67c up to `0f2346d7ec` (reviewer B; `fd6c4a1647` and `92f53ad327` are one commit); 126's point of rel-security's `e27eeee8c8`; LATER 27 `f9b64c85e2` with `90cd2e621c`, and the forms of B176 and LATER 60 (reviewer C).
