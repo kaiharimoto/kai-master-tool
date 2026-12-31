@@ -14,6 +14,7 @@ use neue_ai::crews::agent::CrewRun;
 use neue_ai::crews::carry_on;
 use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::{App, Crews, Panel};
+use neue_ai::crews::seat::CrewSeat;
 use neue_ai::mcp_desk::McpHandle;
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk;
@@ -36,6 +37,7 @@ use neue_core::ai::crew::schedules::{self, Schedule};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::duel::matches::ai_match::MatchPlayer;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
@@ -613,6 +615,16 @@ impl page::Engine for Runs {
 
     fn confirm(&self, schedule: &str) -> Result<bool, String> {
         self.crews.confirm_schedule(schedule, &Stop::new())
+    }
+
+    fn seat(
+        &self,
+        player: Box<dyn MatchPlayer>,
+        of: &str,
+        seat: usize,
+        ends: Arc<dyn Fn() + Send + Sync>,
+    ) -> Box<dyn MatchPlayer> {
+        Box::new(CrewSeat::new(player, self.crews.clone(), of, seat, ends))
     }
 
     fn forget(&self) {

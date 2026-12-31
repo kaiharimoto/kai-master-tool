@@ -25,6 +25,7 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::schedules::Schedule;
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::duel::matches::ai_match::MatchPlayer;
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::{App, Held, Waker};
@@ -181,6 +182,15 @@ pub trait Engine: Send + Sync {
     ///
     /// It could not be written down.
     fn confirm(&self, schedule: &str) -> Result<bool, String>;
+    /// `CrewSeat(p, crews, crew, seat)`: `player`, at `seat` of the match called `of`, each cue of it a task of its match's own
+    /// crew. `ends` cuts short the cue it is in, as that crew's Stop does.
+    fn seat(
+        &self,
+        player: Box<dyn MatchPlayer>,
+        of: &str,
+        seat: usize,
+        ends: Arc<dyn Fn() + Send + Sync>,
+    ) -> Box<dyn MatchPlayer>;
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
 }

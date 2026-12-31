@@ -20,15 +20,11 @@ systems; it cannot see what is not a seam, which each of these was.
 | `neue-pages/src/world/desk.rs` `Worlds::waiting`, with `world_notices::waiting` | `WorldPage.kt`, `LaunchedEffect(asking)` | Ai asks something on the World page: its figure does not walk to Thoughts, and the notice never comes. `world_pins.rs:105` pins Kotlin's line, which is not a caller | Gap 1, mended (B1458) |
 | `neue-pages/src/present/stand.rs` `Stands::forget` | None: Compose draws again by itself | A card's picture changed, and Present's slides show the old one until something of the presentation is edited. Tried: ten slides of ten | Gap 2, mended (B1459): `forget` is gone, and a kept slide knows by itself whether its faces are still those |
 | `neue-core/src/layout/deck_zoom.rs` `approach` | `DeckColumn.kt`, `ZoomGlide` | The wheel sizes the deck in jumps, where Kotlin's glides | Gap 3, mended (B1460) |
-| `neue-ai/src/crews/seat.rs` `CrewSeat` | `DuelMatches.kt`, `players` | A seat of Ai vs Ai is no task of a crew: not in the crew's log nor `desk_runs`, in no lane. The match plays the same | Gap 4 |
+| `neue-ai/src/crews/seat.rs` `CrewSeat` | `DuelMatches.kt`, `players` | A seat of Ai vs Ai is no task of a crew: not in the crew's log nor `desk_runs`, in no lane. The match plays the same | Gap 4, mended for after the switch (B1462) |
 | `neue-core/src/input/desk_touch.rs` `LABEL_LINGER_MS` | `Overlays.android.kt`, `PlatformTip` | On a phone or a tablet a finger held on a control names it no more: Kotlin shows the control's tip clear of the finger, the lift then clicks nothing, and the words stay a second and a half. `start/unnamed.txt:601` says Rust's half is in `neue-android`; there is none | Gap 5, by reading: no device here |
 
-Gaps 1 to 3 are mended, each in a commit of its own. **Gap 4** is B1462 and **gap 5** B1465, both for after the switch:
+Gaps 1 to 4 are mended, each in a commit of its own; the fourth is for after the switch. **Gap 5** is B1465, left:
 
-- **Gap 4's form.** `matches.rs` `played` makes each model's seat. Wrapped in `CrewSeat::new(seat, crews, match's id, 0 or 1, ends)`, its cue is a `match-seat`
-  task; `ends` is what the match's own Stop does to a cue. The crews come through the seam the tools have (`tools/crews.rs`), so a scene and a phone, which have none,
-  leave the seat bare. A seat the app's search plays stays bare too. Kotlin's `CrewSeatTest` says what holds it; to add: a seat's words reach no
-  log but its own conversation, and the crew's Stop ends the cue and not the match.
 - **Gap 5's form.** Kotlin's `PlatformTip`: a finger or a pen held on what has a tip, for the platform's long press and with nothing moved past the slop, shows
   the tip over the control, 12 dp clear, or under it where there is no room. From then the press is the tip's: the lift clicks nothing, and the words stay
   `LABEL_LINGER_MS`. A pen that hovers shows it after 300 ms. The place for it is `fingers.rs` `tick`, beside the hold, with the caption the cursor

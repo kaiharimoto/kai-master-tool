@@ -32,6 +32,8 @@ use neue_core::ai::wire::unreachable::NoList;
 use neue_core::ai::{operator_words, tool_tiers};
 use neue_core::duel::effects::fx_codec::FxCodec;
 use neue_core::duel::effects::fx_ref;
+use neue_core::duel::matches::match_referee::MatchRules;
+use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::search::ladder::bench;
 use neue_core::json::{self, Element, Object};
 
@@ -52,6 +54,8 @@ use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::library;
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::study::halt::Halt;
 use neue_pages::tools::Until;
 use neue_pages::tools::crews::Waits;
@@ -279,6 +283,61 @@ fn a_conversation_starts_an_agent_and_answers_with_its_report() {
     let bodies = asked.lock().expect("held").clone();
     let agent = bodies.iter().find(|b| b.contains("There are") || b.contains("get_deck")).expect("the agent's");
     assert!(!agent.is_empty());
+}
+
+/// A match between two of Ai's on the desk (B1462): each cue is a task of the match's own crew, which its Stop ends; no agent,
+/// no profile, and nothing of it for another device.
+#[test]
+fn a_matchs_seats_are_seen_and_stopped_as_its_crews() {
+    let (thinks, may) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+    let (began, answers) = (thinks.clone(), may.clone());
+    let (mut room, _) = Room::new(move |_| {
+        began.fetch_add(1, Ordering::SeqCst);
+        let since = Instant::now();
+        while !answers.load(Ordering::SeqCst) && since.elapsed() < Duration::from_mins(1) {
+            thread::sleep(Duration::from_millis(2));
+        }
+        Says::Words("I pass.")
+    });
+    let app = &mut room.host.app;
+    app.builder.renew_pool(CardIndex::build(cards()));
+    crate::seats::sit(app, room.root.clone(), Secrets::new(room.root.clone(), None));
+    let main: Vec<i32> = cards().iter().take(8).flat_map(|card| [card.id.0; 5]).collect();
+    let seat = |name: &str| MatchSeat {
+        name: name.into(),
+        deck_name: name.into(),
+        main: main.clone(),
+        connection: "Paper Lamp".into(),
+        model: "lamp".into(),
+        ..MatchSeat::default()
+    };
+    let connection = app.settings().ai.connections[0].clone();
+    let choice = MatchChoice {
+        seats: [seat("Lamp"), seat("Tin")],
+        connections: [connection.clone(), connection],
+        seed: Some(21),
+        rules: MatchRules { turn_cap: 4, pace_ms: 0, ..MatchRules::default() },
+        series: None,
+    };
+    assert_eq!(matches::start(app, &choice), None);
+    room.until("a seat asked", |_| (thinks.load(Ordering::SeqCst) == 1).then_some(()));
+    let working = Engine::working(&*room.runs);
+    let [(crew, 1)] = working.as_slice() else { panic!("one crew at work: {working:?}") };
+    assert!(crew.starts_with(agent_role::MATCH_CREW), "{crew}");
+    assert!(!runs_profile(&room, crew));
+    Engine::stop(&*room.runs, crew);
+    // The match is still there, and asks again.
+    room.until("a seat asked once more", |_| (thinks.load(Ordering::SeqCst) == 2).then_some(()));
+    may.store(true, Ordering::SeqCst);
+    room.until("its end", |room| (!room.host.app.held::<Duels>()?.matches.running()).then_some(()));
+    let tasks = room.crew(crew).tasks;
+    assert!(tasks.len() > 2 && tasks.iter().all(|t| t.role == agent_role::SEAT), "{tasks:?}");
+    assert_eq!(tasks[0].state, TaskState::Cancelled);
+    assert!(tasks[1..].iter().all(|t| t.state == TaskState::Done), "{tasks:?}");
+    let results = &room.host.app.held::<Duels>().expect("the table").records.results;
+    assert_eq!(results.len(), 1, "a match all the same");
+    let history = room.root.files("ai").expect("read").into_iter().filter(|file| file.contains("history"));
+    assert_eq!(history.count(), 0, "and never history to sync");
 }
 
 /// A tool that asks a model of its own is behind the window: a video with no key to watch it by asks for one, under the answer.
