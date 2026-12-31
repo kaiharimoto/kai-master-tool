@@ -811,6 +811,10 @@ impl page::Engine for Runs {
         self.nights.read()
     }
 
+    fn take_over(&self, schedule: &str, device: &str) -> Result<bool, String> {
+        self.crews.take_schedule_over(schedule, device, &Stop::new())
+    }
+
     fn forget(&self) {
         self.crews.forget();
     }

@@ -246,6 +246,13 @@ pub trait Engine: Send + Sync {
     fn nights(&self) -> Option<NightsRead> {
         None
     }
+
+    /// One of another computer's shown to the person whole, and once they say yes run here instead, on `device`: whether they did.
+    ///
+    /// # Errors
+    ///
+    /// It changed meanwhile, or could not be written down.
+    fn take_over(&self, schedule: &str, device: &str) -> Result<bool, String>;
     /// Every crew stopped and let go of, and what they wrote of themselves gone (`forget()`).
     fn forget(&self);
 }

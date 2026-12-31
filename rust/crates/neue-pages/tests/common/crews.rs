@@ -233,6 +233,10 @@ impl Engine for Acts {
         self.says(format!("confirm {id}")).map(|()| true)
     }
 
+    fn take_over(&self, id: &str, device: &str) -> Result<bool, String> {
+        self.says(format!("take over {id} for {device}")).map(|()| true)
+    }
+
     fn forget(&self) {}
 }
 
