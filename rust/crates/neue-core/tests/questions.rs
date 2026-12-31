@@ -1281,6 +1281,28 @@ mod what_the_person_taught {
         assert_eq!(taught::theirs(&shown).confidence, Confidence::Shown);
     }
 
+    /// What a yes made theirs is Ai's account again once its words are others, unless those stand in what they wrote.
+    #[test]
+    fn a_yes_makes_no_other_words_theirs() {
+        let p = Play { body: "Hold one back.".into(), ..account() };
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let mine = taught::theirs(&p);
+        let new = Play { body: "Never hold one back.".into(), ..mine.clone() };
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &[]), None, "no yes was given");
+        let print = tray.get(&id).expect("held").print();
+        let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &mine, &[]), None, "word for word what they said yes to");
+        assert_eq!(taught::reworded(&tray, &["principle-2"], &new, &[]), None, "another entry");
+        let said = |words: &str| [words.to_string()];
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &said("Never hold one back, please")), None);
+        // That they wrote its title makes none of the new words theirs.
+        let again = taught::reworded(&tray, &["principle-1"], &new, &said("Hold the Lantern, always"))
+            .expect("another's words");
+        assert_eq!((again.sources, again.confidence), (p.sources.clone(), Confidence::Inferred));
+        assert_eq!(again.body, "Never hold one back.");
+    }
+
     #[test]
     fn a_question_goes_where_its_entry_says_another_thing() {
         let p = account();

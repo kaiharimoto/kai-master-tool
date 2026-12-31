@@ -26,8 +26,9 @@ use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_review;
 use neue_core::ai::playbook::playbook_search::{self, Asked};
-use neue_core::ai::swarm::keep::keep_gates::text;
+use neue_core::ai::questions::taught;
 use neue_core::ai::questions::tray::Asker;
+use neue_core::ai::swarm::keep::keep_gates::text;
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -524,6 +525,8 @@ struct Asks {
     disputed: Vec<String>,
     /// What the person said here, with when.
     heard: Vec<(i64, String)>,
+    /// The person's words that an entry of theirs may stand on.
+    theirs: Vec<String>,
     /// Who writes it.
     by: Asker,
 }
@@ -544,6 +547,7 @@ impl Asks {
             said_by,
             disputed: disputed::open(desk.proof()),
             heard: lint::said_in(desk.proof()),
+            theirs: Vec::new(),
             by: super::questions::asker(desk),
         };
         let reader = reader(desk, of, book)?;
@@ -572,6 +576,7 @@ impl Asks {
             Some("merge" | "remove") => {}
             _ => return Ok(Err("op is add, update, merge or remove.")),
         }
+        asks.theirs = reader.theirs;
         Ok(Ok(asks))
     }
 
@@ -633,6 +638,26 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Reply {
     put(desk.app, desk.caller, asks, (&stored, &book), &[], unit).into()
 }
 
+/// What became the person's own word by their yes, and says another thing by this write, is Ai's account of them again, and they are asked anew.
+fn reworded(app: &App, asks: &Asks, out: &mut playbook_edits::Outcome) -> Result<(), String> {
+    let folded = tool_spec::strings(&asks.i, "fold");
+    let was: Vec<&str> = ["id", "keep"]
+        .iter()
+        .filter_map(|k| tool_spec::string(&asks.i, k))
+        .chain(folded.iter().map(String::as_str))
+        .collect();
+    if was.is_empty() {
+        return Ok(());
+    }
+    let tray = crate::tray::of(app, &asks.of)?;
+    for p in out.book.entries.iter_mut().filter(|p| out.changed.contains(&p.id)) {
+        if let Some(account) = taught::reworded(&tray, &was, p, &asks.theirs) {
+            *p = account;
+        }
+    }
+    Ok(())
+}
+
 /// What `asks` asks, let through every check and rule and written. `ran`: the lines among it that a run passed.
 fn put(
     app: &mut App,
@@ -642,7 +667,8 @@ fn put(
     ran: &[Ran],
     unit: Unit<'_>,
 ) -> Said {
-    let out = asks.done(book, &asks.adds, ran);
+    let mut out = asks.done(book, &asks.adds, ran);
+    reworded(app, &asks, &mut out)?;
     let (out, broken) = match held(app, caller, &asks, book, out, (ran, unit.is_some()))? {
         Ok(held) => held,
         Err(why) => return Ok(Answer::fail(why)),

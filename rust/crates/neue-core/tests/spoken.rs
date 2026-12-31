@@ -28,6 +28,12 @@ fn words_without_spaces_are_found_by_their_letters() {
     assert!(!counts("\u{5fc5}\u{305a}\u{706f}\u{7c60}", said));
     assert!(!counts("\u{706f}\u{7c60}\u{3092}\u{5fc5}\u{305a}\u{51fa}\u{3057}\u{3066}", said));
     assert!(!counts("\u{5fc5}\u{305a}\u{706f}\u{7c60}\u{3092}\u{5f15}\u{3057}\u{3066}", said));
+    // A name in katakana is one word, however long: the person having said it makes nothing theirs.
+    let named = "\u{30e1}\u{30a4}\u{30c9}\u{30a2}\u{30c3}\u{30d7}\u{30ed}\u{30fc}\u{30ba}";
+    let said = format!("{named}\u{306f}\u{4f55}\u{3092}\u{3059}\u{308b}\u{306e}");
+    assert!(!counts(named, &said) && !counts(&format!("{named}\u{306f}"), &said));
+    assert!(counts(&format!("{named}\u{306f}\u{4f55}\u{3092}\u{3059}"), &said));
+    assert!(!counts(&format!("{}\u{306f}\u{4f55}\u{3092}\u{3059}", &named[3..]), &said), "the name whole");
     // Beside a name in Latin letters, which counts as words do and stands whole.
     let said = "Made-up Lantern\u{3092}\u{5148}\u{306b}\u{51fa}\u{3059}";
     assert!(counts("Made-up Lantern\u{3092}\u{5148}", said));

@@ -583,4 +583,8 @@ question). *Taint means Keep* stands as it is until this is joined.
   under the app's quotation marks. Yes makes the source "the person" and *inferred* *stated*; no leaves it Ai's account; either is taken back while the entry stands.
 - **Asked only** of a write in a turn of the person's own, by no agent, study or schedule and after nothing read outside; three a write at most. An entry that then says
   another thing, or is gone, takes its question with it. A yes is to the words: what stands is what was read out.
+- **A yes is to the words it was given to** (reviewer B): changed by a write or folded into another entry, they are Ai's account again and asked about anew, unless what is new
+  in them stands in what the person wrote. A run of katakana is one word, so a name said once makes nothing theirs.
+- **For LATER, older than this**: an entry in words the person wrote keeps "the person" when its words are changed (Kotlin too); and a sentence that is only a card's name of
+  three words, said once, makes an entry of that title theirs. Such a sentence should count for nothing.
 - **Left**: an entry that came by a merge or by Sleep is not asked about; Korean has spaces and is found by whole words, so an ending changed is an account.

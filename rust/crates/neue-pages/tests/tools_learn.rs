@@ -1431,6 +1431,48 @@ fn an_account_of_the_person_is_theirs_once_they_say_so() {
     assert_eq!(questions(&w), [State::No]);
 }
 
+/// Their yes was to the words they were shown: others are Ai's account of them again, until they say yes to those.
+#[test]
+fn a_yes_counts_for_no_words_but_those_read_out() {
+    let mut w = learning("You should never let go of both of them at once.");
+    w.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.ai.panel_open = true;
+        s.ai.connections =
+            vec![neue_core::kotlinx::constant(r#"{"id":"c1","provider":"ollama","label":"Lamp","model":"paper"}"#)];
+    });
+    asked(&mut w, "playbook_write", ACCOUNT);
+    w.settled();
+    w.click("ai:tray");
+    press(&mut w, "tray:yes:");
+    let theirs = ("the person, 2026-12-31".to_string(), "stated");
+    assert_eq!(known(&w, "Hold one Lantern"), theirs);
+    let id = book(&w).entries[0].id.clone();
+    let update = |body: &str| format!(r#"{{"op":"update","id":"{id}","entry":{{"body":"{body}"}}}}"#);
+    // The same words again are theirs still, and so are words they wrote themselves.
+    asked(&mut w, "playbook_write", &update("One Lantern stays in the hand."));
+    assert_eq!(known(&w, "Hold one Lantern"), theirs);
+    asked(&mut w, "playbook_write", &update("Never let go of both of them."));
+    assert_eq!(known(&w, "Hold one Lantern"), theirs);
+    let said = asked(&mut w, "playbook_write", &update("Both Lanterns go at once."));
+    assert!(said.content.contains("They are asked"), "{}", said.content);
+    let account = ("Ai's account of the person, 2026-12-31".to_string(), "inferred");
+    assert_eq!((known(&w, "Hold one Lantern"), questions(&w)), (account.clone(), vec![State::Yes, State::Open]));
+    // Folded into another entry, its yes makes nothing theirs either.
+    let mut other = Playbook::clone(&book(&w));
+    other.entries[0] = Play {
+        body: "One Lantern stays in the hand.".into(),
+        confidence: playbook::Confidence::Stated,
+        sources: vec![playbook::Source { ref_: theirs.0.clone(), note: String::new() }],
+        ..other.entries[0].clone()
+    };
+    other.entries.push(Play { body: "Both go at once.".into(), ..Play::new("principle-9", Kind::Principle, "Let go") });
+    put(&w, &format!("ai/{}", playbook::path(&other.deck_id)), &playbook::write(&other).expect("written"));
+    let said = asked(&mut w, "playbook_write", &format!(r#"{{"op":"merge","keep":"principle-9","fold":["{id}"]}}"#));
+    assert!(!said.is_error, "{}", said.content);
+    assert_eq!(known(&w, "Let go").0, account.0, "{:?}", book(&w).entries);
+}
+
 /// Nobody wants a list of their own words read back.
 #[test]
 fn three_are_asked_of_one_write_at_most() {
