@@ -114,8 +114,9 @@ pub struct Shell {
     held: bool,
     /// Whether a field of Ai's had the keys when an input was last answered (`one_field`).
     ai_wrote: bool,
-    /// What the field a list is walked from said as the arrows last walked it: what is typed since is not walked yet.
-    walked: Option<String>,
+    /// Whether it is the palette, and what the field a list is walked from said as the arrows last walked it: what is typed since is
+    /// not walked yet.
+    walked: Option<(bool, String)>,
     /// What the search and the palette had found when a listener was last told: the first of it, and how many.
     found: Option<(String, usize)>,
     /// How tall the bar is, in pixels (`FoldedBars.topOr`).
@@ -547,6 +548,7 @@ impl Shell {
         let took = self.one_field(app);
         let mut outcome = self.answer(app, drawn, input, time);
         outcome.redraw |= took | self.one_field(app);
+        self.stands_still(app);
         self.tells_found(app);
         outcome.redraw |= crate::start::follow(app);
         outcome.with(face::follow(app, drawn, self.hands.pointer(), time));
@@ -672,13 +674,13 @@ impl Shell {
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
             Input::Key("c", true, false, false) if app.menu.is_none() && choosing::copy(app) => Outcome::done(),
-            Input::Key(key, ctrl, ..) | Input::Again(key, ctrl, ..) => {
+            Input::Key(key, ctrl, _, alt) | Input::Again(key, ctrl, _, alt) => {
                 let newer = writes(key, ctrl) && self.field(app).is_some() && choosing::written(app);
                 let mut outcome = self.key(app, drawn, input, time);
                 outcome.redraw |= newer;
-                self.arrowed(app, key, outcome.handled);
+                self.arrowed(app, key, outcome.handled && !(ctrl || alt));
                 if ["up", "down"].contains(&key) && outcome.handled {
-                    self.walked = self.field(app).map(str::to_string);
+                    self.walked = self.field(app).map(|said| (app.palette.is_some(), said.to_string()));
                 }
                 outcome
             }
