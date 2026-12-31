@@ -391,6 +391,24 @@ fn a_page_that_grows_as_it_is_scrolled_is_read_to_its_end() {
     assert!(began.elapsed() < Duration::from_secs(28), "{:?}", began.elapsed());
 }
 
+/// A person may open a tab of their own over the study's page: it is in view to itself all the same, or it would not grow as it is scrolled.
+#[test]
+fn a_page_behind_another_tab_is_read_whole_too() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), &never());
+    b.open(&format!("{}/grows", pages.base), None).expect("a page");
+    let mut said = [0; 15];
+    let port = std::fs::read_to_string(folder.path().join("profile/DevToolsActivePort")).expect("the port");
+    let mut asks = TcpStream::connect(("127.0.0.1", port.lines().next().expect("a port").parse().expect("a number")))
+        .expect("the browser");
+    asks.write_all(b"PUT /json/new?about:blank HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .expect("asked");
+    asks.read_exact(&mut said).expect("answered");
+    assert_eq!(&said, b"HTTP/1.1 200 OK", "a tab over it");
+    assert_eq!(b.links().expect("asked").len(), 5);
+}
+
 #[test]
 fn what_a_page_itself_receives_is_kept_and_a_login_and_a_player_are_seen() {
     let Some(program) = chrome() else { return };

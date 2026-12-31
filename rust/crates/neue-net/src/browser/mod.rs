@@ -433,6 +433,9 @@ impl Browser {
         self.target = page;
         self.send("Page.enable", &json!({}))?;
         self.send("Runtime.enable", &json!({}))?;
+        // In view to itself behind a tab the person opened too: a hidden page hears of no scrolling, and its players may stop. No window is
+        // brought to the front for it. A browser that has not got it reads as it did.
+        let _ = self.send("Emulation.setFocusEmulationEnabled", &json!({ "enabled": true }));
         // Nothing is ever downloaded, whatever a link or a page asks.
         self.ask("Browser.setDownloadBehavior", &json!({ "behavior": "deny" }), None, ANSWER)?;
         self.measure();
