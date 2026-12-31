@@ -143,6 +143,8 @@ struct Listener {
     rows: Vec<String>,
     /// The cards of a row of pictures, where they are said by name.
     cards: Vec<String>,
+    /// Whether the next words are one of those cards.
+    names_a_card: bool,
     /// The whole deck, shown small over the groups that name every card: only how many there are is said.
     overview: usize,
 }
@@ -204,7 +206,7 @@ impl Listener {
             "dt" | "tr" | "th" | "td" => self.flush(),
             // A number after a title stands apart from it, and is no part of its last word.
             "span" if self.heading.is_some() && with.is_empty() => self.words.push_str(", "),
-            "span" if with.contains("cg-no-art") => self.words.push('\n'),
+            "span" if with.contains("cg-no-art") => self.names_a_card = true,
             _ => {}
         }
     }
@@ -300,9 +302,8 @@ fn heard(html: &str) -> Vec<Heard> {
         let next = rest.find('<').unwrap_or(rest.len());
         let words = &rest[..next];
         if hidden == 0 && !words.is_empty() {
-            if to.words.starts_with('\n') {
+            if std::mem::take(&mut to.names_a_card) {
                 to.cards.push(unescaped(words));
-                to.words.clear();
             } else {
                 to.words.push_str(&unescaped(words));
             }
