@@ -827,8 +827,7 @@ table/src/jvmMain/kotlin/com/kaiharimoto/neue/theme/GroundPixels.jvm.kt
 table/src/skikoMain/kotlin/com/kaiharimoto/neue/kit/Keyboard.skiko.kt
   softKeyboardVisible, softKeyboardState: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 table/src/skikoMain/kotlin/com/kaiharimoto/neue/kit/Scrollbars.skiko.kt
-  muScrollbarStyle: folded into what calls it, or under a name that says what Rust's does
-  ScrollbarFor: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  muScrollbarStyle, ScrollbarFor: not in Rust: at a desk a drag in the last 8 dp of a long list, under the caption Scroll, moves it in Kotlin (41 lists); in Rust the wheel and the keys do
 table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/cards/ArtFiles.wasmJs.kt
   fileArt: the Lounge's page in a browser, which stays Kotlin's
 table/src/wasmJsMain/kotlin/com/kaiharimoto/neue/cursor/NeueCursor.wasmJs.kt
@@ -858,7 +857,8 @@ neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/DiagnosticSystem.andro
 neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Download.android.kt
   httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Pictures.android.kt
-  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  mayBePicture, droppedPicture: not in Rust: a picture dragged in from another app beside this one goes nowhere on Android; attached, pasted and photographed it is taken
 neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt
   remoteNotice: a holder's own state, under another name or worked out when asked
   scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
@@ -902,7 +902,8 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt
   LibraryUnopened, LibraryWords, wayOn: the library that cannot be opened is a window of neue-host's crash_screen.rs and neue-app's main.rs (B1087)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/MacChrome.kt
   handleAppMenu: folded into what calls it, or under a name that says what Rust's does
-  MacMenuBar, MacTitleBar: drawn by Compose; the page lays the same part out where it stands
+  MacMenuBar: neue-app's menu.rs, without Ai's one row in View, which Kotlin has under Ai's name while Ai is on
+  MacTitleBar: not in Rust: the Mac's title bar follows the system's light or dark there, and not the app's own look
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt
   MainWindow: drawn by Compose; the page lays the same part out where it stands
   buildDependencies, ReleasePageUpdater, dockIcon: a step inside its own file, folded into what calls it there
@@ -927,8 +928,7 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/chessy/ChessyMesh.jvm.kt
   MeshFlat: a type of the way Kotlin does it; Rust has another shape for the same
   MeshPaints: a step inside its own file, folded into what calls it there
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/ai/reader/GuideArt.jvm.kt
-  HEX_COLOR, relief: a step inside its own file, folded into what calls it there
-  GUIDE_RELIEF: a number or a word that stands in Rust where it is used
+  HEX_COLOR, relief, GUIDE_RELIEF: not in Rust: a guide's own cover art that has a depth map moves with the pointer in Kotlin's reader and stands still in Rust's (`page.rs`, `art`); its HTML page moves in both
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/VideoListening.jvm.kt
   PIECE_SECONDS: a number or a word that stands in Rust where it is used
   VideoAudio: a type of the way Kotlin does it; Rust has another shape for the same
@@ -980,11 +980,11 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Download.jvm.kt
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Files.kt
   NeueFileAccess: a type of the way Kotlin does it; Rust has another shape for the same
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/InstanceLock.kt
-  ASK_MS: Rust's second start says that Neue is open and where to look (`still_open` in neue-app's main.rs); it does not bring the window up, as Kotlin's does (B24)
+  ASK_MS: `ASK` in neue-app's second.rs, which asks the running app for its window as Kotlin's does (B24, B1125)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/LastResort.kt
   PAST_MS, toldFirst: neue-app's last_resort.rs and neue-host's last.rs end a close that hangs (B1181)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Pictures.jvm.kt
-  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+  encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android; a drop is of files alone (LATER 15)
   transferableOf, URI_LIST: a step inside its own file, folded into what calls it there
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Platform.jvm.kt
   scanSources, canTakePhoto, picksDays, groundShader: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android

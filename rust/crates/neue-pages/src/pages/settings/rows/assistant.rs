@@ -24,8 +24,8 @@ use super::super::seminar;
 use super::{Sheet, Switch, at, set, shows};
 use crate::ai::usage::Usage;
 use crate::ai::{face, hands, hearing, voice};
+use crate::art_library;
 use crate::chessy::stage;
-use crate::menus::Ask;
 use crate::shell::{App, Drawn, Menu, Row};
 use crate::sound::Sound;
 
@@ -710,8 +710,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         BRAIN => hands::look_into(app),
         SCORES => hands::open_scores(app),
         VOICE => hands::open_brain(app, persona::FILE),
-        // Its files are a folder of the app's own.
-        FOLDER => app.asked.push(Ask::DataFolder),
+        FOLDER => art_library::shows(app, "ai"),
         FORGET_ALL => hands::ask_to_forget(app),
         ADVISOR => app.menu = advisors_menu(app, drawn.under_choice(name)),
         LIMIT => app.menu = limits_menu(app, drawn.under_choice(name)),

@@ -610,7 +610,7 @@ impl Takes {
                 let progress = Progress { stage: "Getting the art and the camera ready".into(), ..Progress::default() };
                 self.rendering = Some(Rendering { take, progress, wants: Vec::new(), lacks: None, props, work });
             }
-            Err(why) => app.note(format!("{} could not be rendered: {why}", take.name)),
+            Err(why) => app.note_lasting(format!("{} could not be rendered: {why}", take.name), 12_000),
         }
     }
 
