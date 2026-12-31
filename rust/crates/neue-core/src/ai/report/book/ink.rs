@@ -51,10 +51,50 @@ pub struct Face {
     pub fallback: Option<Rc<TrueType>>,
 }
 
-/// `Face.normal(text)`: a character no face has, written as one they do.
+/// The accents a letter may be written with apart, as a Mac's file names have it, each with its letters: the bare one and the whole.
+const ACCENTS: [(char, &str); 13] = [
+    ('\u{300}', "AÀEÈIÌNǸOÒUÙaàeèiìnǹoòuù"),
+    ('\u{301}', "AÁCĆEÉGǴIÍLĹNŃOÓRŔSŚUÚYÝZŹaácćeégǵiílĺnńoórŕsśuúyýzź"),
+    ('\u{302}', "AÂCĈEÊGĜHĤIÎJĴOÔSŜUÛWŴYŶaâcĉeêgĝhĥiîjĵoôsŝuûwŵyŷ"),
+    ('\u{303}', "AÃIĨNÑOÕUŨaãiĩnñoõuũ"),
+    ('\u{304}', "AĀEĒIĪOŌUŪYȲaāeēiīoōuūyȳ"),
+    ('\u{306}', "AĂEĔGĞIĬOŎUŬaăeĕgğiĭoŏuŭ"),
+    ('\u{307}', "AȦCĊEĖGĠIİOȮZŻaȧcċeėgġoȯzż"),
+    ('\u{308}', "AÄEËIÏOÖUÜYŸaäeëiïoöuüyÿ"),
+    ('\u{30a}', "AÅUŮaåuů"),
+    ('\u{30b}', "OŐUŰoőuű"),
+    ('\u{30c}', "AǍCČDĎEĚGǦHȞIǏKǨLĽNŇOǑRŘSŠTŤUǓZŽaǎcčdďeěgǧhȟiǐjǰkǩlľnňoǒrřsštťuǔzž"),
+    ('\u{327}', "CÇEȨGĢKĶLĻNŅRŖSŞTŢcçeȩgģkķlļnņrŗsştţ"),
+    ('\u{328}', "AĄEĘIĮOǪUŲaąeęiįoǫuų"),
+];
+
+/// `Face.normal(text)`: a character no face has, written as one they do. A letter and its accent written apart are one: neither these
+/// faces nor a print set one over the other.
 #[must_use]
 pub fn normal(text: &str) -> String {
-    text.replace('\u{30fb}', "\u{b7}")
+    let text = text.replace('\u{30fb}', "\u{b7}");
+    if !text.contains(|c| matches!(c, '\u{300}'..='\u{36f}')) {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let whole = |letter: char| {
+            let (_, letters) = ACCENTS.iter().find(|(accent, _)| *accent == c)?;
+            letters
+                .chars()
+                .step_by(2)
+                .zip(letters.chars().skip(1).step_by(2))
+                .find(|(bare, _)| *bare == letter)
+                .map(|p| p.1)
+        };
+        if let Some(one) = out.chars().next_back().and_then(whole) {
+            out.pop();
+            out.push(one);
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// A run of one font: its words, and whether the fallback draws them.
