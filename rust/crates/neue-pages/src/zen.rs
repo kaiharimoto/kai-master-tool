@@ -487,8 +487,9 @@ impl ZenLayer {
     /// comes to the middle, and comes back with it.
     pub(crate) fn uncut(self: &Rc<Self>, past: i32) -> Modifier {
         let zen = self.clone();
-        Modifier::Through(Through(Rc::new(move |canvas: &Canvas, bounds: Rect, own: &Picture| {
-            let deep = zen.deep.get();
+        let says = move || zen.deep.get();
+        let retells = move |canvas: &Canvas, bounds: Rect, own: &Picture, deep: &f32| {
+            let deep = *deep;
             let saved = canvas.save();
             if deep < 1.0 {
                 let (x, y) = (bounds.x as f32, bounds.y as f32);
@@ -499,7 +500,8 @@ impl ZenLayer {
             }
             canvas.draw_picture(own, None, None);
             canvas.restore_to_count(saved);
-        })))
+        };
+        Modifier::Through(Through::tells(says, retells))
     }
 
     /// The layer the whole deck comes to the middle in, a transform and never another fit, so nothing jumps on the way.

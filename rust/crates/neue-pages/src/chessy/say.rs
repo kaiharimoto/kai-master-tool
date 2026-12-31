@@ -127,7 +127,7 @@ pub fn say(kit: &Kit, said: Said) -> Node {
         Node::space().outside(vec![
             Modifier::Width(size.0),
             Modifier::Height(size.1),
-            Modifier::Draw(Painter(Rc::new(draws))),
+            Modifier::Draw(Painter::unknown(Rc::new(draws))),
         ])
     });
     boxed.outside(vec![Modifier::Says(heard.join("\n"))])

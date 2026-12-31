@@ -7,7 +7,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use skia_safe::Image;
+use neue_kit::part;
+use skia_safe::{Contains, Image};
 
 use crate::faces::Slot;
 use crate::foil::Mask;
@@ -145,6 +146,23 @@ pub(crate) enum Foil {
     Kept(Image),
 }
 
+/// How a card is lit, as it is painted.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Lit {
+    pub light: Option<At>,
+    /// Whether it stands still.
+    pub still: bool,
+    /// One that leans is shaded a frame in so many ([`Lights::afloat`]), and is drawn otherwise in any: a number for this one.
+    turn: Option<u64>,
+}
+
+impl PartialEq for Lit {
+    fn eq(&self, other: &Self) -> bool {
+        let bits = |light: Option<At>| light.map(|(x, y)| (x.to_bits(), y.to_bits()));
+        (bits(self.light), self.still, self.turn) == (bits(other.light), other.still, other.turn)
+    }
+}
+
 /// Every card's light, and what is kept of the cards drawn.
 #[derive(Default)]
 pub struct Lights {
@@ -153,6 +171,8 @@ pub struct Lights {
     drawn: RefCell<Vec<(Slot, skia_safe::Rect, skia_safe::Rect)>>,
     /// Where the page itself stands on what it is painted on.
     page: RefCell<skia_safe::Matrix>,
+    /// The boxes painted, in pixels of what the page is painted on, while only a part of it is (`neue_kit::part`).
+    partly: RefCell<Option<Vec<skia_safe::IRect>>>,
     /// The page was laid out since: what was painted before it may be gone.
     stale: Cell<bool>,
     pointer: Cell<Option<At>>,
@@ -203,11 +223,36 @@ impl Lights {
     /// The page is painted on `canvas` from here on, as it stands there.
     pub fn paints(&self, canvas: &skia_safe::Canvas) {
         *self.page.borrow_mut() = canvas.local_to_device_as_3x3();
+        self.partly.replace(None);
         let now = self.paintings.get() + 1;
         self.paintings.set(now);
         if now.is_multiple_of(FACE_PAINTS / 10) {
             self.faces.borrow_mut().retain(|_, used| used + FACE_PAINTS >= now);
         }
+    }
+
+    /// Only `boxes` of the page are painted from here on, as it was laid out and painted before: every card on it is where it was.
+    pub fn paints_in(&self, boxes: &[skia_safe::IRect]) {
+        self.partly.replace(Some(boxes.to_vec()));
+    }
+
+    /// The part of the page is painted.
+    pub fn painted_in(&self) {
+        self.partly.replace(None);
+    }
+
+    /// Whether all of the box `left`, `top`, `right`, `bottom` is painted now: what stands under a card is there to be read back. In a
+    /// page painted in part it is only inside its boxes.
+    pub(crate) fn is_whole(&self, (left, top, right, bottom): (i32, i32, i32, i32)) -> bool {
+        let own = skia_safe::IRect::new(left, top, right, bottom);
+        self.partly.borrow().as_ref().is_none_or(|boxes| boxes.iter().any(|one| one.contains(own)))
+    }
+
+    /// How the card in `slot` would be lit now ([`Lights::on`]).
+    pub(crate) fn lit(&self, slot: Slot, eased: bool) -> Lit {
+        let (light, still) = self.on(slot, eased);
+        let leans = self.leans.borrow().iter().any(|(other, _)| *other == slot);
+        Lit { light, still, turn: leans.then(part::another) }
     }
 
     /// A foiled card painted at `bounds`, `seen` of it within what clips it, in the layer `at` on what the page is painted on.
@@ -218,6 +263,13 @@ impl Lights {
         let mut drawn = self.drawn.borrow_mut();
         if self.stale.replace(false) {
             *drawn = Vec::new();
+        }
+        if self.partly.borrow().is_some()
+            && let Some(there) = drawn.iter_mut().find(|(other, ..)| *other == slot)
+        {
+            // It is over the ones it was over, though they are not all painted before it.
+            (there.1, there.2) = (bounds, seen);
+            return;
         }
         drawn.retain(|(other, ..)| *other != slot);
         drawn.push((slot, bounds, seen));
@@ -587,6 +639,38 @@ mod tests {
         lights.leans(ONE, None);
         lights.leans(ONE, Some((0.1, 0.0)));
         assert!(matches!(lights.afloat(ONE, &key(8)), Foil::Here));
+    }
+
+    #[test]
+    fn a_card_painted_again_alone_is_not_put_over_the_one_that_lies_on_it() {
+        let lights = Lights::default();
+        let mut surface = skia_safe::surfaces::raster_n32_premul((300, 300)).expect("a surface");
+        lights.paints(surface.canvas());
+        let at = |left: f32| skia_safe::Rect::new(left, 0.0, left + 100.0, 200.0);
+        let flat = skia_safe::Matrix::default();
+        lights.painted(ONE, at(0.0), at(0.0), &flat);
+        lights.painted(TWO, at(50.0), at(50.0), &flat);
+        lights.point(Some((75.0, 50.0)));
+        assert_eq!(lights.hit().map(|(slot, _)| slot), Some(TWO));
+        lights.paints_in(&[skia_safe::IRect::new(0, 0, 60, 60)]);
+        lights.painted(ONE, at(0.0), at(0.0), &flat);
+        assert_eq!(lights.hit().map(|(slot, _)| slot), Some(TWO));
+        assert!(lights.is_whole((0, 0, 60, 60)) && !lights.is_whole((0, 0, 61, 60)), "past the box is rubbish");
+        lights.painted_in();
+        assert!(lights.is_whole((0, 0, 61, 60)));
+    }
+
+    #[test]
+    fn a_card_is_drawn_otherwise_when_its_light_is_another_and_one_that_leans_every_time() {
+        let lights = lights();
+        lights.point(Some((50.0, 100.0)));
+        let was = lights.lit(ONE, false);
+        assert!(was == lights.lit(ONE, false) && lights.lit(TWO, false) == lights.lit(TWO, false));
+        lights.point(Some((75.0, 50.0)));
+        lights.point(Some((76.0, 50.0)));
+        assert!(was != lights.lit(ONE, false));
+        lights.leans(TWO, Some((0.0, 0.0)));
+        assert!(lights.lit(TWO, false) != lights.lit(TWO, false), "its foil is shaded anew every so many");
     }
 
     #[test]

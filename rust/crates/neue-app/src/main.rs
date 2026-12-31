@@ -304,8 +304,9 @@ impl App {
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
-        // Laid out, and at this size: it begins with a ground over all of it.
-        shown.present_whole(size, |canvas| host.paint(canvas));
+        // Laid out, and at this size. What is painted whole begins with a ground over all of it.
+        let changed = host.changed();
+        shown.present_changed(size, changed, |canvas, boxes| host.paint_changed(canvas, boxes));
         crashes::drew();
         if let Some(times) = &mut self.times {
             times.drawn(began, laid_out, self.host.shell.on().title());

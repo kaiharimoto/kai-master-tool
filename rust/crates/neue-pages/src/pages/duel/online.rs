@@ -268,7 +268,7 @@ fn shared(kit: &Kit, code: &str, status: Option<&str>) -> Node {
             Modifier::Width(kit.px(QR)),
             Modifier::Height(kit.px(QR)),
             key(code),
-            Modifier::Draw(Painter(Rc::new(move |canvas, r| matrix.draw(canvas, faces::skia_rect(r))))),
+            Modifier::Draw(Painter::still(Rc::new(move |canvas, r| matrix.draw(canvas, faces::skia_rect(r))))),
         ]));
     }
     let mut said = vec![
