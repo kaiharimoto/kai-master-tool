@@ -731,3 +731,4 @@ A since then. **For the joining**: improve/a's `journal_law.rs` (75259d35d5) wan
 **07:00 UTC**: critic A's yes to 55 (b646293dfb), 70 (31907f4d39) and 71 (5122ea2884). Its two suggestions are done: a run that waits for the person after a restart
 says so, in one quiet note and to Claude, in place of "taken up again" (the commit before this one, read by nobody yet); and 70's test was seen red with its words taken
 out. In hand: nothing.
+**06:57 UTC**: critic A's yes to 060bc0a1fe. Nothing of this branch waits to be read.
