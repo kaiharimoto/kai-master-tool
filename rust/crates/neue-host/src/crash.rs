@@ -717,7 +717,7 @@ mod tests {
     /// The run before was UTC's and this one is not, or both are, or neither.
     #[test]
     fn two_runs_that_crashed_as_they_started_are_known_whatever_their_stamps_are() {
-        for versions in [["1.4.0", "1.90.2"], ["1.90.2", "1.90.2"], ["2.0.0", "2.0.1"], ["2.0.1", "2.0.1"]] {
+        for versions in [["1.4.0", "1.90.2"], ["1.90.2", "1.90.2"], ["2.0.0", "2.1.0"], ["2.1.0", "2.1.0"]] {
             let (_dir, root) = root();
             let mut session = String::new();
             for (n, version) in (0..).zip(versions) {
@@ -743,7 +743,7 @@ mod tests {
         let (_dir, root) = root();
         let lines = vec!["2026-12-24 17:00:00  started \u{b7} Neue Master Tool 2.0.0 \u{b7} here".to_string()];
         let last = crash_journal::LastRun { session: "2026-12-24 17:00:00".into(), closed: false, lines };
-        at_launch(&root, Some(&last), Here { version: "2.0.1", zone: BEHIND, ..UTC }, &[]);
+        at_launch(&root, Some(&last), Here { version: "2.1.0", zone: BEHIND, ..UTC }, &[]);
         let entry = entries(&root).remove(0);
         assert!(entry.headline.starts_with("The launch of 2026-12-24 12:00:00 ended"), "{}", entry.headline);
         assert_eq!((entry.version.as_str(), entry.session.as_str()), ("2.0.0", "2026-12-24 17:00:00"), "its own");
