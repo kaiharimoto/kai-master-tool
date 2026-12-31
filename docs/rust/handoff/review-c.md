@@ -463,3 +463,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     over a newer version's by `keeping()`, none read back otherwise than saved. Not run: the walks in a browser, the host's faults.
 29. The Lounge's page, its door, its centre, a room's table and game after game at two devices, read as a stranger reads them. One thing: what is typed in
     the room or pressed in the lobby while the page says "Reconnecting" is taken from its field and goes nowhere, and nothing says so.
+30. **Built: B1554**, `4426cd8d2` here, made on the line at `a1c0ea0ac`: a document or a picture saved on a desk says so with *Show* beside it, which
+    opens its folder; nothing is opened by itself, and Android is as it was. Critic A reads it. Not tried on Windows or a Mac.
+31. **For the week, yes**: B1579 (`r713` `ddd85054c`; on the line one of its two tests can stand, and falls without the mend) and B1582
+    (`hunt/platform` `8676888f6`), both run here.
+32. `r712` (`fff305f4b` to `5e31bface`) and `r713` (`b3d278eac` to `57398848a`) have each built the Lounge's page for a screen reader. Read both; the lead
+    says which one stands. No name of a card its seat may not see in either, by reading.
+33. Mistakes planted in the Lounge's host (`lounge/host.rs`, `host/ai.rs`), 8 of 26 so far: 6 fell. Two got through and want a test: a watcher keeps the old
+    table after the room's rule on hands changes, and a guest's or Ai's game counts for a deck of the library.
