@@ -1201,6 +1201,7 @@ fn reader_guide() -> ToolSpec {
             b.integer("from", "Continue a chapter, home, review, names or writing style read at the previous page's next_from.", false, Some(0), None);
             b.string("for", "outline with \"names\" reads card_aliases and archetypes. Use \"writing_style\" for the full private style. Join chunks via next_from. read_chapter with \"prose\" gives style guidance on the last page.", false);
             b.string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave", false);
+            b.strings("drops", "write_chapter over a written chapter: the ids of the blocks meant to go. Any other block it leaves out has it refused", false, None);
             b.string("block", "replace_block: the block's id", false);
             b.any("with", "replace_block: the new block, as an object with its \"type\"", false);
             b.any("section", "add_section: the new section, {title, blocks}, its title a claim of its own", false);
