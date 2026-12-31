@@ -123,7 +123,8 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
         return None;
     }
     let words = [p.title.as_str(), &p.body, &p.situation, &p.choice, &p.why].join("\n");
-    if let Some(line) = kotlin::lines(&words).into_iter().find(|raw| nearly(raw)) {
+    let of = Moves { main: held.main, side: held.side };
+    if let Some(line) = kotlin::lines(&words).into_iter().find(|raw| nearly(raw, of)) {
         let shown = take(kotlin::trim(line), 60);
         return Some(format!(
             "a line of it looks like a plan and cannot be read as one (\u{201c}{shown}\u{201d}). Write it so: {FORM}"
@@ -132,7 +133,6 @@ pub fn missided(p: &Play, held: &Held<'_>) -> Option<String> {
     let plans = plans(&words);
     if plans.is_empty() {
         let names: Vec<String> = held.names.iter().chain(&p.cards).cloned().collect();
-        let of = Moves { main: held.main, side: held.side };
         let other = || {
             let way = |cell: &str| Way::said(cell).is_some();
             siding_words::signed(&words, of, self::words)
@@ -207,14 +207,14 @@ fn parts(text: &str) -> Vec<Written> {
 
 /// `nearly(raw)`: whether a line sets a turn, a way and cards beside each other and is no line [`plans`] reads, or is one whose cards
 /// are not on it (in a list below, where nothing reads them). True words of what they do are left.
-fn nearly(raw: &str) -> bool {
+fn nearly(raw: &str, of: Moves<'_>) -> bool {
     let line = Line::of(raw);
     if line.plan {
         return kotlin::is_blank(&line.rest);
     }
     let has = |word: &str| line.head.iter().enumerate().any(|(i, w)| w == word && !siding_words::idiom(&line.head, i));
     if kotlin::is_blank(&line.rest) && line.turns && !raw.contains(':') && !THEIRS.iter().any(|w| has(w)) {
-        return siding_words::uncoloned(&line.head);
+        return siding_words::uncoloned(&line.head, of, words);
     }
     if kotlin::is_blank(&line.rest) || !line.turns || THEIRS.iter().any(|w| has(w)) {
         return false;
