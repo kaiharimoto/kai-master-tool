@@ -48,6 +48,11 @@ impl Rulebook {
         self.all = by_hand::listed(app, &self.deck);
     }
 
+    /// The list put in the place of what is known.
+    pub fn show(&mut self) {
+        self.shown = true;
+    }
+
     /// Whether the list stands in the place of what is known.
     pub fn shown(&self) -> bool {
         self.shown

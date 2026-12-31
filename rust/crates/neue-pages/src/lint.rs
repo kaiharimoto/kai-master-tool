@@ -7,7 +7,7 @@ pub(crate) mod by_hand;
 pub(crate) mod drafted;
 
 use neue_core::ai::web::one_line;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use neue_core::ai::brain::brain_items;
 use neue_core::ai::brain::sleep::sleep;
@@ -40,7 +40,25 @@ const HERE: usize = 2_000;
 /// How many rules whoever writes for a deck is told of.
 const TOLD: usize = 30;
 
+thread_local! {
+    /// How often a file that rules are, or are held to, was written in this window.
+    static WRITTEN: Cell<u64> = const { Cell::new(0) };
+}
+
+/// A file of Ai's is written at `path`: what was read of the rules before is out of date where it is one of theirs.
+pub(crate) fn wrote(path: &str) {
+    if path.starts_with(rule::FOLDER) || path.starts_with("playbooks/") {
+        WRITTEN.with(|n| n.set(n.get() + 1));
+    }
+}
+
+/// How often one was written: what is read at one count holds until the next.
+pub(crate) fn written() -> u64 {
+    WRITTEN.with(Cell::get)
+}
+
 /// A deck's rules and what they are held to, as they are now.
+#[derive(Debug)]
 pub(crate) struct Deck {
     id: String,
     own: Rules,

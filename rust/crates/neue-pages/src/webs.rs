@@ -8,7 +8,7 @@
 
 use std::cell::RefCell;
 
-use neue_core::ai::lint::claim::Move;
+use neue_core::ai::lint::claim::{Claim, Move};
 use neue_core::ai::lint::rule::{self, Rules};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::remembered;
@@ -31,6 +31,7 @@ use neue_store::shelf::{self, Answer};
 
 use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
+use crate::lint;
 use crate::prep;
 use crate::shell::{App, Held, PageId};
 use crate::tools::files;
@@ -91,6 +92,9 @@ impl Default for Editor {
     }
 }
 
+/// A deck's rules, by its id and when they were read; none where they do not read.
+type RulesOf = (String, (u64, u64), Option<lint::Deck>);
+
 /// The webs, and the saved decks as they were last read.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // Each is a fact of its own, read alone.
@@ -116,6 +120,8 @@ pub struct Webs {
     unread: bool,
     /// The siding plans Ai saved for a deck, as they were last asked for, at which [`Webs::revision`].
     ais: RefCell<Option<(String, u64, Rules)>>,
+    /// The rules asked of what is on show, by their deck and when they were read.
+    rules: RefCell<Option<RulesOf>>,
     /// The last write failed, and the person was told.
     failed: bool,
     /// The last write, until it is heard of.
@@ -180,6 +186,15 @@ impl Webs {
             *held = Some((deck.to_string(), self.revision, rule::read(read.as_deref()).unwrap_or_default()));
         }
         held.as_ref().is_some_and(|(_, _, rules)| rules.is_ais(place, plan))
+    }
+
+    /// Whether a rule of `deck` refuses `claim`: asked of the rules as they were read last, and read again once one was written.
+    pub(crate) fn is_refused(&self, app: &App, deck: &str, claim: &Claim) -> bool {
+        let (mut held, at) = (self.rules.borrow_mut(), (self.revision, lint::written()));
+        if held.as_ref().is_none_or(|(of, was, _)| of != deck || *was != at) {
+            *held = Some((deck.to_string(), at, lint::of(app, deck).ok()));
+        }
+        held.as_ref().and_then(|(.., rules)| rules.as_ref()).is_some_and(|rules| !rules.lets(app, claim))
     }
 
     /// The saved decks read again.

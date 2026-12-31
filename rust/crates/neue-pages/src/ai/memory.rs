@@ -295,6 +295,15 @@ impl Memory {
         memory
     }
 
+    /// The brain opened on the rules of `deck`.
+    pub fn rules(app: &App, deck: &str) -> Self {
+        let mut memory = Memory::new(app, &format!("{KNOWN}{deck}"));
+        if let Some(brain) = &mut memory.brain {
+            brain.ruled.show();
+        }
+        memory
+    }
+
     /// The file at `path` opened.
     fn turn(&mut self, app: &App, path: &str) {
         self.path = path.to_string();

@@ -19,6 +19,7 @@ use super::{EVERY, of};
 use crate::library::now;
 use crate::shell::App;
 use crate::tools::{self, Caller, Desk, Group, Reply, Talk, files, units};
+use crate::tray;
 
 /// What the person may do with a rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +141,7 @@ pub(crate) fn set(app: &mut App, deck: &str, (every, id): (bool, &str), hand: Ha
         rules.put(id, rule);
         Some(waits)
     })?;
+    tray::ruling::settled(app, deck, id);
     if hand == Hand::Yes {
         return Ok(String::new());
     }

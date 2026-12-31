@@ -236,6 +236,11 @@ fn rest(app: &App) -> Vec<Command> {
     if hands::enabled(app) {
         rows.push(Command::new("Ai", tray::dialog::TITLE, tray::dialog::open).also(tray::dialog::WORDS));
         rows.push(Command::new("Ai", nights::dialog::TITLE, nights::dialog::open).also(nights::dialog::WORDS));
+        if let Some(deck) = state.deck_id.clone() {
+            let words = &["rule", "never again", "mistake", "refuse", "reminder"];
+            let opens = move |app: &mut App| hands::open_rules(app, &deck);
+            rows.push(Command::new("Ai", "Rules made of its mistakes on this deck", opens).also(words));
+        }
     }
     rows
 }

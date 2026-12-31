@@ -45,6 +45,7 @@ const KINDS: &[Kind] = &[
         lasting: true,
     },
     super::siding::ROW,
+    super::ruling::ROW,
 ];
 
 /// Their names, for the test that holds every row.
