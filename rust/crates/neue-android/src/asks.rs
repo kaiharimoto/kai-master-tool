@@ -475,7 +475,9 @@ impl Asks {
                 host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));
             }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
-                clipboard(host, (from, std::mem::take(&mut self.for_deck)), ended, (name, text));
+                // A copy's answer, come between, is none for the deck asked for.
+                let deck = from == what::WORDS && std::mem::take(&mut self.for_deck);
+                clipboard(host, (from, deck), ended, (name, text));
             }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
