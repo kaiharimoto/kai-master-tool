@@ -775,3 +775,6 @@ no over the print of what was shown. A question of `ask_user` has choices or the
 read past), a signed message with the words in it (`remote_messages.rs`), the desk's check that it still asks that (`desk.rs`, `apply`), its row on the phone's page and its
 prompt, and its notice (`remote_notices.rs`). Shown and not answerable would be less: the desk would have to be asked for what it holds in the window
 (`apart::asks`), as the tray's are, and the phone would say *Answer it at your desk*. By reading alone; nothing of it is built.
+
+**08:44 UTC**: critic A's yes to 5e3d25e4eb, B1498, B1499 and 126 with itself; one MUST on B1497, done in the commit of this note. What passes stands beside a note that is to stay for its own time, the newest
+alone, and the staying one keeps its words, its press and its time. Three tests in `shell/notes.rs`, seen red with the words joined for good. Waits to be read again.
