@@ -232,7 +232,7 @@ impl Tools {
             }
         };
         // One time throughout, whichever the version that crashed wrote its log in.
-        let stamps = Stamps::of(&e.version, self.desk.zone());
+        let stamps = Stamps::of_entry(e, self.desk.zone());
         say("The launch of ", &stamps.here(&e.session), "\n");
         say("Thread: ", &e.thread, "\n");
         say("", &format!("{}\n", e.headline), "");

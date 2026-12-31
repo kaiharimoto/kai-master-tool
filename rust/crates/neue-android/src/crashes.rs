@@ -80,16 +80,21 @@ pub fn app_thread() {
 }
 
 fn here<'a>(version: &'a str, system: &'a str) -> Here<'a> {
-    Here { version, system, zone }
+    Here { version, system, zone: known }
 }
 
 /// How far the person was ahead of UTC a moment ago, for a crash, where Java is asked nothing: each line of the log asks it.
 static AHEAD: AtomicI64 = AtomicI64::new(0);
 
+/// The same without a word to Java, in the middle of a crash of its own as well.
+fn known(_: i64) -> i64 {
+    AHEAD.load(Ordering::Relaxed)
+}
+
 /// How far the person's clock is ahead of UTC at `at`.
 fn zone(at: i64) -> i64 {
     if std::thread::panicking() {
-        return AHEAD.load(Ordering::Relaxed);
+        return known(at);
     }
     let ahead = crate::platform::zone_ahead(at);
     AHEAD.store(ahead, Ordering::Relaxed);

@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use neue_core::crash::crash_entry::crash_journal::LastRun;
 
-use crate::crash;
 use crate::log::{self, Stamps, Zone};
 
 /// How long after a run's last line its session may have ended: it writes one a minute, and Windows waits some seconds for it.
@@ -39,7 +38,7 @@ fn asks(last: i64) -> Vec<String> {
 
 /// Whether `last`, which never said that it closed, was ended so, as `log` answers what it is asked; no where it does not answer.
 fn ended_by(last: &LastRun, zone: Zone, log: impl FnOnce(&[String]) -> Option<String>) -> bool {
-    let stamps = Stamps::of(&crash::version_of(&last.lines).unwrap_or_default(), zone);
+    let stamps = Stamps::of_run(last.lines.first().map_or("", String::as_str), zone);
     let wrote = last.lines.last().and_then(|line| stamps.moment(line.get(..19)?, log::now()));
     !last.closed && wrote.is_some_and(|at| log(&asks(at)).is_some_and(|said| said.contains("<Event ")))
 }
