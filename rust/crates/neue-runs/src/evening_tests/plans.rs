@@ -7,6 +7,9 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::mpsc::{Receiver, channel};
 
+use neue_core::ai::crew::run_profile::{self, PLAN, RunBudget, RunProfile};
+use neue_core::ai::operator_words;
+
 use super::*;
 use crate::quick::quick;
 
@@ -964,5 +967,57 @@ fn a_campaign_on_a_plan_goes_on_to_a_keep_after_the_app_was_ended() {
         let homes = || Home { plan: Some((plans.base.path().into(), on.into())), ..Home::new() };
         ended_campaigns(&models, 5, &homes);
         plans.nothing_runs();
+    }
+}
+
+/// An orchestrator on a plan has a loop of its own: told that its budget is spent, it has one round more there too, however many calls of
+/// the first were refused, and its program is ended once it asks for tools again. A plan's share that cannot be read is spent.
+#[test]
+fn a_swarm_on_a_plan_whose_budget_is_spent_is_asked_once_more() {
+    for on in BOTH {
+        for asks_on in [true, false] {
+            let round = move |_: &str, tools: usize| {
+                let mut says = words("I look.");
+                if asks_on || tools == 0 {
+                    says.extend(call("get_deck", json!({})));
+                    says.extend(call("app_state", json!({})));
+                    says.extend(call("get_deck", json!({})));
+                }
+                says
+            };
+            let models = Models::serve(Arc::new(round));
+            let plans = Plans::installed(&models);
+            let home = Home::new();
+            let mut app = App::opens(&home.root(), &models.at);
+            plans.used_by(&mut app, on);
+            app.host.dispatch(Input::Tick);
+            let budget = RunBudget { kind: PLAN.into(), plan_percent: 10, ..RunBudget::default() };
+            let profile = RunProfile { budget, ..run_profile::preset(OVERNIGHT, "ask", None, None) };
+            let runs = app.runs.clone();
+            spawned(move || drop(runs.starts("Count the lanterns.", &profile, operator_words::BY).expect("begun")));
+            let id = app.until("its run over", |app| {
+                let logs = app.crew_logs("");
+                let over = logs.iter().any(|crew| crew.over) && !app.ai(AiState::running);
+                over.then(|| app.ai(|ai| ai.session().map(|s| s.id.clone()))).flatten()
+            });
+            let later = Instant::now() + Duration::from_millis(2_500);
+            while Instant::now() < later {
+                app.host.dispatch(Input::Tick);
+                thread::sleep(Duration::from_millis(5));
+            }
+            let (asked, talk) = (models.asked.lock().expect("asked").len(), app.ai(|ai| ai.session().cloned()));
+            let turns = talk.expect("it").turns;
+            // It asks again in the moment it takes to end it, at the most.
+            assert!(asked == 2 || asks_on && asked == 3, "{on}: {asked}");
+            let texts: Vec<_> = turns.iter().map(ChatTurn::text).collect();
+            assert!(texts[1].contains("I look."), "{on}: what it said stays: {texts:?}");
+            let ended = crew_carry_on::ended_there();
+            assert_eq!(texts.iter().filter(|t| **t == ended).count(), usize::from(asks_on), "{on}: {texts:?}");
+            assert_eq!(turns.iter().filter(|t| t.by == crew_carry_on::BY).count(), usize::from(asks_on), "{on}");
+            let why = app.crew_logs(&id).iter().find_map(|crew| crew.over_why.clone());
+            assert_eq!(why.as_deref(), Some(crew_carry_on::SPENT), "{on}");
+            plans.nothing_runs();
+            app.host.closing();
+        }
     }
 }

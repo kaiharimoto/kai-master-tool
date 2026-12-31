@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use neue_core::ai::agent_loop::Spent;
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
@@ -203,6 +204,28 @@ impl Crews {
     /// The conversation was stopped while the person was asked.
     pub fn before_root_tool(&self, conversation: &str, stop: &Stop) -> Result<Option<String>, Stopped> {
         self.budgeted(conversation).map_or(Ok(None), |crew| crew.before_root_tool(stop))
+    }
+
+    /// The answer the root of `conversation` begins now, held to its crew's budget; none where it has none.
+    #[must_use]
+    pub(crate) fn holds_to_budget(&self, conversation: &str) -> Option<Spent> {
+        let mut all = held(&self.0.spent);
+        all.remove(conversation);
+        self.budgeted(conversation)?;
+        Some(all.entry(conversation.to_string()).or_default().clone())
+    }
+
+    /// A tool of `conversation`'s root was refused because its budget is spent, or could not be read ([`Self::before_root_tool`]): said by
+    /// whoever tells the root so.
+    pub fn root_refused(&self, conversation: &str) {
+        if let Some(spent) = held(&self.0.spent).get(conversation) {
+            spent.refuse();
+        }
+    }
+
+    /// Whether the answer of `conversation`'s root was ended because it asked for tools after it was told that its budget is spent.
+    pub(crate) fn ended_for_budget(&self, conversation: &str) -> bool {
+        held(&self.0.spent).get(conversation).is_some_and(Spent::ended)
     }
 
     /// `claimsOf(agent)`: what it and the one that started it claimed.

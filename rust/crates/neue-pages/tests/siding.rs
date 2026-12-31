@@ -4,8 +4,6 @@
 
 use neue_pages_common as common;
 
-use std::time::Duration;
-
 use common::window::Window;
 use neue_core::cards::banlist_store::BanlistDoc;
 use neue_core::cards::banlists::LimitationList;
@@ -1566,15 +1564,22 @@ fn the_board_marks_a_card_by_the_rules_in_force() {
     assert_eq!(worn(&window), None, "Genesys has no list, and the board says no points");
 }
 
+/// The decks asked for again from a drive slower than the page waits for: it goes on with those it read before. The drive answers
+/// once the page has gone on, however late this machine is.
+fn slow(window: &mut Window) {
+    let (answers, held) = std::sync::mpsc::channel::<()>();
+    let library = window.hands.app.library.as_mut().expect("one");
+    // Its end let go of is its answer.
+    library.ask_each(move |_| held.recv().is_ok());
+    window.hands.app.with(Webs::reread);
+    drop(answers);
+    window.settled();
+}
+
 /// B1251. From a drive slower than a page waits for, the page has the decks as they were last read, and an edit made then wrote
 /// that over what another device had put there, or over the edit before it.
 #[test]
 fn an_edit_made_while_the_disk_is_slow_keeps_the_plans_that_came() {
-    let slow = |window: &mut Window| {
-        let library = window.hands.app.library.as_mut().expect("one");
-        library.ask_each(|_| std::thread::sleep(Duration::from_millis(150)));
-        webs(window, Webs::reread);
-    };
     // As sync writes it, and as the page then reads it.
     let comes = |window: &mut Window| {
         let (id, now) = (window.ids()[0].clone(), kept(window));
@@ -1645,9 +1650,9 @@ fn the_card_pressed_is_the_one_sided_though_the_deck_came_anew() {
     deck.main.swap(0, other);
     let library = window.hands.app.library.as_deref().expect("one");
     decks::save(library, &id, &entry.name, &deck, stored.extended.as_ref(), &entry.notes, 2).expect("kept");
-    let library = window.hands.app.library.as_mut().expect("one");
-    library.ask_each(|_| std::thread::sleep(Duration::from_millis(150)));
-    webs(&mut window, Webs::reread);
+    slow(&mut window);
+    let shown = window.hands.app.held::<Webs>().and_then(|webs| webs.deck(&id)).expect("read before");
+    assert_eq!(shown.entry.deck.main[0], pressed, "it is drawn as it was");
     window.click("siding:card:main:0");
     assert_eq!(plan(&window, 3, Turn::First).out, [pressed]);
 }
