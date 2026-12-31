@@ -984,18 +984,26 @@ fn what_is_said_in_the_room_is_heard_once_at_the_table() {
     assert_eq!(said.iter().filter(|said| said.contains("one moment")).count(), 1, "{said:?}");
 }
 
-/// Who watches has no seat to say anything from but the room's: words said while the line is gone are told as lost.
+/// What goes to the room from the table, and is no move, is told as lost while the line is gone: a watcher's words, a question to Ai, and
+/// leaving.
 #[test]
-fn a_watchers_words_that_went_nowhere_are_told() {
-    let (mut t, _door, mut b, _ash) = dealt(DESK);
-    b.cut(true);
-    b.hands
-        .app
-        .with(|client: &mut Client, _| client.ask(LoungeWire::Say(lounge_wire::Say { text: "well played".into() })));
-    b.hands.dispatch(Input::Tick);
-    b.hands.lay_out();
-    assert!(b.says("well played") && b.says("was not said"), "{:?}", b.said());
-    b.runs(&mut t);
+fn what_the_table_sent_nowhere_is_told() {
+    let asks = [
+        (LoungeWire::Say(lounge_wire::Say { text: "well played".into() }), "\u{201c}well played\u{201d} was not said"),
+        (
+            LoungeWire::AskAi(lounge_wire::AskAi { text: "may I".into(), private: false }),
+            "\u{201c}may I\u{201d} was not asked",
+        ),
+        (LoungeWire::Enter(Enter { room: None }), "you are still in the room"),
+    ];
+    for (wire, words) in asks {
+        let (_t, _door, mut b, _ash) = dealt(DESK);
+        b.cut(true);
+        b.hands.app.with(|client: &mut Client, _| client.ask(wire));
+        b.hands.dispatch(Input::Tick);
+        b.hands.lay_out();
+        assert!(b.says(words), "{:?}", b.said());
+    }
 }
 
 /// The line went before the page knew who is there: it was left with a button alone, and nobody told that the line was back.
