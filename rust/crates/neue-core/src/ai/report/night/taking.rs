@@ -15,6 +15,7 @@ use crate::ai::crew::crew_carry_on as carry_on;
 use crate::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use crate::ai::crew::crew_log::{self, CrewEntry};
 use crate::ai::crew::crew_review::{self, CrewWrite, EntryChange};
+use crate::ai::crew::proven_alone;
 use crate::ai::crew::review_targets::{NONE_YET, UNREVIEWED};
 use crate::ai::crew::run_profile::RunProfile;
 use crate::ai::distinct;
@@ -479,7 +480,7 @@ fn crew_told(
     }
     // One that was told as changed and has been taken back since: it has no new number, and is told by the old one.
     let took = |told: &[i32]| -> Vec<i32> {
-        let it = |w: &(&CrewWrite, &bool)| mine(w.0) && w.0.pending() && (*w.1 || told.contains(&w.0.n));
+        let it = |w: &(&CrewWrite, &bool)| mine(w.0) && proven_alone::undoable(w.0) && (*w.1 || told.contains(&w.0.n));
         writes().zip(&new).filter(it).map(|(w, _)| w.n).collect()
     };
     if crew.writes.is_some() {
@@ -489,8 +490,17 @@ fn crew_told(
             report.lines.extend(lines.into_iter().map(|l| Line { at: report.to, undoes: w.n, ..l }));
         }
     }
-    let keeps: Vec<Item> =
-        writes().filter(|w| mine(w) && w.pending() && w.tainted()).map(|w| item(&w.n.to_string())).collect();
+    // One that the tray asks about waits there, and is told by its question.
+    let tray = all.trays.iter().find(|(d, _)| d == deck).and_then(|(_, tray)| tray.as_ref());
+    let open: Vec<_> = tray
+        .map(|t| t.all().filter(|q| t.state(q) == State::Open).filter_map(|q| q.does.as_ref()).collect())
+        .unwrap_or_default();
+    let asked = |w: &CrewWrite| {
+        let of = proven_alone::asked_of(&crew.conversation, w.n);
+        open.iter().any(|deed| deed.kind == proven_alone::KIND && deed.of == of)
+    };
+    let waits = |w: &&CrewWrite| mine(w) && w.pending() && w.tainted() && !asked(w);
+    let keeps: Vec<Item> = writes().filter(waits).map(|w| item(&w.n.to_string())).collect();
     if !keeps.is_empty() {
         report.lines.push(Line { items: keeps, outside: true, ..line(WAITS, "write", place(0), report.to) });
     }

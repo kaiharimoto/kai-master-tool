@@ -476,7 +476,7 @@ impl Reviews {
         let _turn = self.turn();
         let all = self.known(conversation)?;
         // What the app kept by itself nobody has decided: the person takes that back too.
-        let found = all.iter().find(|w| w.n == n && (w.pending() || proven_alone::proved(w)));
+        let found = all.iter().find(|w| w.n == n && proven_alone::undoable(w));
         let w = found.ok_or(DECIDED)?;
         // Later writes to the same file go first: an undo takes back one write, as it was made.
         // Entries that were only added are taken out by themselves, whatever was added after them: a no to one waits for no other.
