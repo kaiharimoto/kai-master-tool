@@ -52,6 +52,7 @@ pub(crate) use app::{UNKEPT, UNREACHED};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
+pub(crate) use keys::nothing_to_step;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
 pub use notes::{LASTS_MS, Note, Notes};

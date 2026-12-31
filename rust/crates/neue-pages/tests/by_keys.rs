@@ -671,3 +671,43 @@ fn a_list_is_walked_only_from_an_arrow_on() {
     w.typed("e");
     assert_eq!(w.among(), None, "the letter is said, not the row");
 }
+
+/// The deck steps back where it is seen to, on the builder: on a page that has no steps of its own Ctrl Z and the palette's Undo take
+/// nothing, and say so (B1564).
+#[test]
+fn ctrl_z_takes_no_step_of_a_deck_that_is_not_on_the_page() {
+    let pages = [
+        PageId::Decks,
+        PageId::Format,
+        PageId::Prep,
+        PageId::World,
+        PageId::Shootout,
+        PageId::Mapper,
+        PageId::Settings,
+    ];
+    for page in pages {
+        let mut w = Walker::over(PageId::Builder, FORMS[0]);
+        w.key("right");
+        w.key("delete");
+        let deck = w.0.hands.app.builder.deck.clone();
+        w.0.hands.app.go(page, None);
+        w.0.settled();
+        w.waited();
+        for (shift, words) in [(false, "Nothing to undo on this page."), (true, "Nothing to redo on this page.")] {
+            w.0.hands.app.notes = neue_pages::shell::Notes::default();
+            w.chord("z", true, shift);
+            assert!(w.names().iter().any(|name| name == words), "{page:?}: {:?}", w.names());
+            assert_eq!(w.0.hands.app.builder.deck, deck, "{page:?}");
+        }
+        w.0.hands.app.notes = neue_pages::shell::Notes::default();
+        w.0.hands.app.run(DeskAction::Undo);
+        w.0.settled();
+        assert!(w.names().iter().any(|name| name == "Nothing to undo on this page."), "{page:?}: {:?}", w.names());
+        assert_eq!(w.0.hands.app.builder.deck, deck, "{page:?}");
+        // On the builder it is as it was.
+        w.0.hands.app.go(PageId::Builder, None);
+        w.0.settled();
+        w.chord("z", true, false);
+        assert_ne!(w.0.hands.app.builder.deck, deck);
+    }
+}

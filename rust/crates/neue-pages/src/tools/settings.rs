@@ -88,6 +88,9 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
             "{name} on the Duel page would take back a move at the table, maybe the person's: ask them for a take-back instead."
         ));
     }
+    if steps && let Some(why) = steps_nothing(desk.app.page()) {
+        return Answer::fail(format!("{name} {why}"));
+    }
     if steps
         && desk.app.page() != PageId::Present
         && let Some(why) = edits::held_back(desk, action == DeskAction::Redo, 1)
@@ -104,6 +107,19 @@ fn run_action(desk: &mut Desk<'_>, name: &str) -> Answer {
     let mut letters = words.chars();
     let first = letters.next().map(|c| kotlin::uppercase(c.encode_utf8(&mut [0; 4]))).unwrap_or_default();
     Answer::ok(format!("Done: {name}."), first + letters.as_str())
+}
+
+/// Why nobody but the person steps back or on again on `page`, after the action's name: on Siding it is what the person did, and on the
+/// others there is nothing of the page's to step. None where the deck, a presentation or a table stands.
+pub fn steps_nothing(page: PageId) -> Option<&'static str> {
+    match page {
+        PageId::Builder | PageId::Present | PageId::Duel => None,
+        PageId::Siding => Some(
+            "on Siding would take back what the person did to their plans: write a plan with set_siding_plan, or go to the \
+             builder to step the deck.",
+        ),
+        _ => Some("does nothing on this page: the deck's steps are taken on the builder. Go there first."),
+    }
 }
 
 /// A setting's path, as it was and as it would be, as JSON.

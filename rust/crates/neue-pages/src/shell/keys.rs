@@ -196,7 +196,24 @@ impl Shell {
         if app.covered() || ai_is_written_in(app) {
             return Outcome::default();
         }
-        self.shown_mut().input(app, drawn, input, time)
+        self.page_key(app, drawn, input, time)
+    }
+
+    /// A key no row of the table has here, handed to the page on show.
+    ///
+    /// Ctrl Z is the builder's by Kotlin's table: elsewhere it did nothing and said nothing (B1564).
+    fn page_key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        let writes = self.field(app).is_some();
+        let outcome = self.shown_mut().input(app, drawn, input, time);
+        let again = match input {
+            Input::Key("z", true, again, false) => Some(again),
+            Input::Key("y", true, false, false) => Some(true),
+            _ => None,
+        };
+        match again.filter(|_| !(outcome.handled || writes || app.guest || self.on == PageId::Builder)) {
+            Some(again) => nothing_to_step(app, again),
+            None => outcome,
+        }
     }
 
     /// A held row's key gone down: what it starts lasts until the key comes up. One no page holds is done as any other.
@@ -408,12 +425,16 @@ impl Shell {
     /// An action that is a page's: the one on show is asked first, then the others in the index's order.
     fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         let shown = self.at(self.on);
-        // A step on the duel's page and Present's is of what stands there: with nothing of theirs to step, the deck's is not
+        // A step on the duel's page, Present's and Siding's (B1564) is of what stands there: with nothing of theirs to step, the deck's is not
         // taken in its place (`NeueKeys.run`).
         let steps = matches!(action, DeskAction::Undo | DeskAction::Redo);
-        if steps && matches!(self.on, PageId::Duel | PageId::Present) {
+        if steps && matches!(self.on, PageId::Duel | PageId::Present | PageId::Siding) {
             let outcome = self.pages[shown].run(app, drawn, action);
             return if outcome.handled { outcome } else { Outcome::done() };
+        }
+        // The deck's own steps are taken where the deck is seen to go, and nowhere else (B1564).
+        if steps && self.on != PageId::Builder {
+            return nothing_to_step(app, action == DeskAction::Redo);
         }
         let others = (0..self.pages.len()).filter(|at| *at != shown);
         for at in std::iter::once(shown).chain(others) {
@@ -485,4 +506,10 @@ pub(super) fn choose_command(app: &mut App, at: usize, alt: bool) {
     app.palette = None;
     let does = row.alt.filter(|_| alt).unwrap_or(row.does);
     does(app);
+}
+
+/// Said where a step is asked for on a page that has none of its own.
+pub(crate) fn nothing_to_step(app: &mut App, again: bool) -> Outcome {
+    app.note(format!("Nothing to {} on this page.", if again { "redo" } else { "undo" }));
+    Outcome::done()
 }

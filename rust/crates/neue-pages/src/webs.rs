@@ -32,6 +32,7 @@ use neue_store::shelf::{self, Answer};
 use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
 use crate::lint;
+use crate::pages::siding::steps::Steps;
 use crate::prep;
 use crate::shell::{App, Held, PageId};
 use crate::tools::files;
@@ -110,6 +111,8 @@ pub struct Webs {
     pub asked: Asked,
     /// What the siding editor is on.
     pub editor: Editor,
+    /// What was done there, to be taken back.
+    pub(crate) steps: Steps,
     /// A copy to side out as the editor opens (Shootout's "Side it out"): the turn it was called in, and the card.
     pub siding_out: Option<(Turn, neue_core::model::card::CardId)>,
     /// What the decks were read from.
