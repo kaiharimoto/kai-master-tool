@@ -425,3 +425,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 16. Yes to `r712` from `4d1c7b84a` to `96d4f7c15`: B1474 as built (its four changes in), B1470 (every choice of what waits has its place in New
     duel). Run: `lounge_door` 30, `lounge_guest` 58, `lounge_host` 60, `lounge_desk` 26, `duel_net` 45, `duel_setup` 10. Its four kept pictures
     looked at (two of them): they are the Rust app's own now, and go with the switch. The walk and Safari itself were not tried here.
+17. The Lounge's evening and the phones' walk (`r712` `1ac3ff415`), asked whether they can be green while the Lounge is wrong. Leaks planted in the
+    real host: whatever is sent by a card's number falls, one card or a hand. A hand in the page's memory alone does not (8 of 8 green), and a
+    table whose thread dies is forgotten (1 of 5 duels, exit 0). Four mends and the walk's told to its builder. The untouched evening of one
+    hour is green here in Chromium; Firefox, WebKit, three hours and the walk were not run.
+18. Yes to `hunt/duel` up to `5296ceb16` (`0228a768f`, no backup takes what a two-device table keeps); its pictures not looked at.
