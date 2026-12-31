@@ -542,7 +542,11 @@ fn shipped() -> Vec<(String, String)> {
             let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
             let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
             let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
-            names.map(|(name, _)| folder.join(format!("{name}.rs"))).collect::<Vec<_>>()
+            // Or by a path, from the folder this file is in.
+            let by_path =
+                text.split("#[cfg(test)]\n#[path = \"").skip(1).filter_map(|rest| rest.split_once("\"]\nmod "));
+            let by_path = by_path.map(|(at, _)| path.parent().expect("a folder").join(at));
+            names.map(|(name, _)| folder.join(format!("{name}.rs"))).chain(by_path).collect::<Vec<_>>()
         })
         .collect();
     files

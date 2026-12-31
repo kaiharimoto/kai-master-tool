@@ -102,6 +102,15 @@ fn place(path: &str, windows: bool) -> Option<String> {
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
 }
 
+/// Whether the file at `file` in the data folder goes to the person's other devices, for the page that says so of each store.
+#[cfg(test)]
+pub(super) fn goes(file: &str) -> bool {
+    FOLDERS.iter().any(|(folder, name)| {
+        let rel = file.strip_prefix(folder).and_then(|rest| rest.strip_prefix('/'));
+        rel.is_some_and(|rel| place(&format!("{name}{rel}"), false).is_some())
+    })
+}
+
 /// Whether `path` is a file by a name that does not travel. One that did, by an earlier version of the app, and stands here still is not
 /// gone: it is no longer spoken of.
 fn stays(path: &str) -> bool {

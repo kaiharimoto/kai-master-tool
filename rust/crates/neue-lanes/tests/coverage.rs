@@ -2485,7 +2485,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/cli/unread.rs", "CROSSING_MS", "CliUnread::line weighs by it"),
     ("ai/crew/schedules.rs", "NO_REPORT", "report says it"),
     ("ai/crew/schedules.rs", "HOUR", "rhythm, rhythm_words, print and card read it"),
-    ("ai/crew/schedules.rs", "is_run", "read_outside answers by it, which neue-runs plays"),
     ("ai/crew/schedules.rs", "DAY", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "WEEK", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "MOST", "rhythm, rhythm_words, print and card read it"),
