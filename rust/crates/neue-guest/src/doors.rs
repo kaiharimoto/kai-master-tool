@@ -68,19 +68,7 @@ pub extern "C" fn asks() -> *const u8 {
     })
 }
 
-/// The page for a screen reader, where it is another than was last told: where it is, for [`long`] bytes, or nothing.
-#[unsafe(no_mangle)]
-pub extern "C" fn said() -> *const u8 {
-    with(|doors| match doors.view.as_mut().and_then(View::said) {
-        Some(said) => {
-            doors.asks = said.into_bytes();
-            doors.asks.as_ptr()
-        }
-        None => std::ptr::null(),
-    })
-}
-
-/// How long that list is, or that page.
+/// How long that list is.
 #[unsafe(no_mangle)]
 pub extern "C" fn long() -> u32 {
     with(|doors| doors.asks.len() as u32)
@@ -101,6 +89,6 @@ pub extern "C" fn wakes(now: f64) -> f64 {
 /// Every door named, so that a linker with no script to ask keeps what they lead to.
 #[cfg(guests_alone)]
 pub fn all() {
-    let doors = [room as *const (), tell as _, gives as _, asks as _, said as _, long as _, frame as _, wakes as _];
+    let doors = [room as *const (), tell as _, gives as _, asks as _, long as _, frame as _, wakes as _];
     std::hint::black_box(doors);
 }

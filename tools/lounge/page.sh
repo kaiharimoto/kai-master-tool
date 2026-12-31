@@ -9,7 +9,7 @@ command -v emcc >/dev/null || { echo "emcc is not here: source emsdk_env.sh firs
 target="${CARGO_TARGET_DIR:-$rust/target}"
 export CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER="$here/link/emcc.sh"
 export CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_RUSTFLAGS="-Cpanic=abort \
--Clink-arg=-sEXPORTED_FUNCTIONS=_main,_room,_tell,_gives,_asks,_said,_long,_frame,_wakes \
+-Clink-arg=-sEXPORTED_FUNCTIONS=_main,_room,_tell,_gives,_asks,_long,_frame,_wakes \
 -Clink-arg=-sEXPORTED_RUNTIME_METHODS=HEAPU8 -Clink-arg=-sALLOW_MEMORY_GROWTH=1 -Clink-arg=-sENVIRONMENT=web \
 -Clink-arg=-sSTACK_SIZE=4194304 -Clink-arg=-sFILESYSTEM=0"
 (cd "$rust" && cargo build --locked --profile page --package neue-guest --target wasm32-unknown-emscripten)
