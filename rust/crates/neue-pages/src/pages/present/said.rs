@@ -116,4 +116,11 @@ mod tests {
         let p = talk(vec![off("a", 10.0), off("ab", 1900.0)]);
         assert_eq!(told(&p), ["The shape (2 of 2) runs off the slide."]);
     }
+
+    #[test]
+    fn words_that_only_begin_as_a_mark_does_are_left_as_they_are() {
+        let mut p = talk(vec![Element { w: 100.0, h: 100.0, ..Element::new("N", Element::SHAPE) }]);
+        p.slides[0].notes = String::new();
+        assert_eq!(told(&p), ["No speaker notes yet."]);
+    }
 }
