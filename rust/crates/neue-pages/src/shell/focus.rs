@@ -227,7 +227,9 @@ impl Shell {
     /// After every input: what the page's own keys stood on let go of, the control Tab was at has the keys again, as a reader is told;
     /// and a list whose field says something else now is walked no more.
     pub(super) fn stands_still(&mut self, app: &App) {
-        if self.focus.aside && !app.overlaid() && self.shown().stands(app).is_none() {
+        // While its words are written in it is there still.
+        let gone = self.shown().stands(app).is_none() && self.shown().raised_for(app).is_none();
+        if self.focus.aside && !app.overlaid() && gone {
             self.focus.aside = false;
         }
         // Under something opened over it, it is as it was.

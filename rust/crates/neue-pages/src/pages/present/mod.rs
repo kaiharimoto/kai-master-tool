@@ -496,7 +496,11 @@ impl Page for Present {
         let down = matches!(input, Input::Pressed(..))
             || matches!(input, Input::Finger(finger) if finger.phase == FingerPhase::Down);
         let let_go = down && self.let_go(app);
-        if self.takes(app, &input) || editing(app) && self.editor.input(app, drawn, input, time) {
+        // In a field a bracket is a letter, which the window types once nobody has taken its key.
+        let steps = |app: &mut App| app.with(|present: &mut Presentations, app| Editor::steps(app, present, &input));
+        if self.takes(app, &input)
+            || editing(app) && (self.writing.is_none() && steps(app) || self.editor.input(app, drawn, input, time))
+        {
             return Outcome::done();
         }
         Outcome { redraw: let_go, ..Outcome::default() }

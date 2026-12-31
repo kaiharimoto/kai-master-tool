@@ -230,9 +230,10 @@ impl Shell {
     /// What the pointer is told now: of the window's chrome, or by the page's own hands.
     pub fn caption<'a>(&'a self, app: &'a App) -> Option<&'a Caption> {
         let named = self.hands.named.as_ref().map(|(caption, _)| caption);
-        // The cards' own is of the pointer's last move over them: what a key has opened over them since, or the page it turned to, is what
-        // the pointer is on now (B1636).
-        let cards = app.desk.caption.as_ref().filter(|_| self.on == PageId::Builder && !app.covered());
+        // The cards' own, of the builder and of the duel's table, is of the pointer's last move over them: what a key has opened over them
+        // since, or the page it turned to, is what the pointer is on now (B1636). Chessy's room, over any page, says its things by it too.
+        let cards = [PageId::Builder, PageId::Duel].contains(&self.on) && !app.covered();
+        let cards = app.desk.caption.as_ref().filter(|_| cards || stage::covers(app));
         named.or(self.hands.caption.as_ref()).or(cards)
     }
 

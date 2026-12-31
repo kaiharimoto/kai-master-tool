@@ -1355,3 +1355,61 @@ fn every_key_of_our_own_does_what_the_help_says() {
         }
     }
 }
+
+/// In a field of the page the keys that step from thing to thing are letters, on a German keyboard an \u{fc} and a plus: nobody takes them, so
+/// the window types them, and nothing on the slide is selected.
+#[test]
+fn the_brackets_are_letters_in_a_field() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.settled();
+    let presses = w.hands.page.presses();
+    let fields: Vec<String> = presses.iter().filter(|(p, _)| p.text).map(|(p, _)| p.name.clone()).collect();
+    assert!(fields.len() > 2, "{fields:?}");
+    for name in fields {
+        w.click(&name);
+        w.settled();
+        let was = w.hands.shell.field(&w.hands.app).expect("it has the keys").to_string();
+        for (key, letter) in [("bracketleft", "\u{fc}"), ("bracketright", "+")] {
+            assert!(!w.hands.dispatch(Input::Key(key, false, false, false)).handled, "{name}: {key}");
+            w.typed(letter);
+        }
+        assert_eq!(w.hands.shell.field(&w.hands.app), Some(&*format!("{was}\u{fc}+")), "{name}");
+        assert!(present(&w).selection.is_empty(), "{name}");
+        w.key("escape");
+        w.settled();
+    }
+}
+
+/// Enter writes in the words a bracket came to though Tab had been on a button, once more after they are let go of too; Tab goes on from
+/// the button, and there Enter is its press.
+#[test]
+fn enter_is_the_words_after_a_bracket_and_the_buttons_after_tab() {
+    let mut w = desk();
+    w.click("present:new");
+    w.click("presentnew:make");
+    waited(&mut w);
+    w.settled();
+    w.key("tab");
+    w.key("tab");
+    let elements = present(&w).slide().expect("a slide").elements.clone();
+    let words = elements.iter().find(|e| e.kind == Element::TEXT).expect("words").id.clone();
+    while present(&w).selection != [words.clone()] {
+        w.key("bracketright");
+        w.settled();
+    }
+    for _ in 0..2 {
+        w.key("enter");
+        w.settled();
+        assert_eq!(present(&w).writing.as_ref(), Some(&words));
+        w.key("escape");
+        w.settled();
+        assert!(present(&w).writing.is_none());
+    }
+    w.key("tab");
+    w.key("enter");
+    w.settled();
+    assert!(present(&w).writing.is_none());
+}
