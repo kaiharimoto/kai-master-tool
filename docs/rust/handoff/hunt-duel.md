@@ -351,4 +351,9 @@ laid out goes with the turn it is for. The mend is to be read.
 3. **Not by itself**: nothing is opened to the network until the person presses *Open the table again*.
 4. **Lost all the same**: who was ready between two games, and the replays of a match's earlier games, which only memory held.
 5. **Tests**: four in `duel_net.rs`, and `pair-duel.py`'s scripted duel ends the host's app, a Kotlin guest coming back among them.
-6. **Next**: B1453, a room's deck that is dealt and never sided.
+
+## B1453: a room's deck that is dealt and never sided
+
+Mended in Rust (31 December 2026), one commit, not read yet: a room judges a siding by `net_match::check`, as a table of two devices does, so what
+was brought always passes. `lounge_match::check` and its lane are as they were. Test: `a_deck_as_it_was_brought_is_played_on_with`
+(`lounge_host.rs`). Its row in `BUGS.md` is on the lead's line and not on this branch: Kotlin's half is open.
