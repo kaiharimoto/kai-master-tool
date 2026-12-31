@@ -680,7 +680,7 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **Found on the way**: a step of the setup was met as far down as the one before it was scrolled.
 - **The evening** (`tools/lounge/evening.py`) asks for both tables back after a forced end, with the same players, to the last move.
 
-# Where this stands (31 December, 04:20 UTC)
+# Where this stands (31 December, 12:30 UTC)
 
 - **Done**: LATER 60, 65, 38 and 44, IMPROVEMENTS 121 and 120, and a step of the setup met from its top. Rust alone; nothing in `app/`.
 - **Whose yes**: reviewer C's to everything from f2649309d2 up to and with a62c6c771a. And to the choices wrapping in the room alone, and to
@@ -707,7 +707,10 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **B1470**: every choice of what waits has its place in New duel now, wrapped where the width ends. Its four pictures are 96d4f7c155, alone.
   *The Lounge* is not in *Where* on them, only because the test's app has no Lounge to open; kai's shows it, as the old pictures did.
 - **Two commits of kept answers**, for the switch and not before: 200d9f2b3f and 96d4f7c155. What lies between moves none.
-- **Next**: reviewer C has said yes to all of it up to 96d4f7c155; the evening and the phones' walk in all three browsers on GitHub's machine. Nothing is half done.
+- **Whose yes, to the end**: reviewer C's, to everything up to and with 3abbe87730.
+- **GitHub's evening** at 3abbe87730, in Chromium, Firefox and WebKit, three hours: green (52953605337). 25 duels, 25 written down, both tables gone on
+  with after the forced end, the next day whole; hidden cards' numbers 2.5 in a thousand looks, those of cards dealt to nobody 3.0.
+- **Next**: `rust.yml`'s Lounge job on this branch, which the lead starts: the phones' walk has parts that WebKit and Firefox have not run. Nothing is half done.
 
 # The page on a phone with Safari 15 (B1473, 31 December)
 
