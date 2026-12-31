@@ -195,7 +195,7 @@ const BEHIND: &[(&str, &[&str], &str)] = &[
     ("library.rs", &["ai::marked"], "the dialog of replays, which `open` shuts"),
     (
         "matches.rs",
-        &["ai::crews::engine", "effects::kit", "tools::learn::table_view"],
+        &["ai::crews::seats", "effects::kit", "tools::learn::table_view"],
         "a match of Ai's, whose dialog is shut",
     ),
     ("reviews.rs", &["ai::ladder::versions"], "a review, which `review` shuts"),
