@@ -160,7 +160,8 @@ impl Library {
         Ok(true)
     }
 
-    /// The original of `id`, which is no longer the card's picture, let go of where nobody wants the originals.
+    /// The original of `id`, which is no longer the card's picture, let go of where nobody wants the originals: only ever once the new small
+    /// one is whole on the disk, which the server gave a moment ago.
     fn lets_go(&self, id: i32) {
         if self.held().enabled || !self.has(id) || self.root.remove_file(&at(id)).is_err() {
             return;
@@ -182,6 +183,8 @@ impl Library {
             match self.looks(&one, true, looked) {
                 Ok(true) => outcome = Outcome::New,
                 Ok(false) => {}
+                // One of the two is here: that is what is said.
+                Err(_) if outcome == Outcome::New => {}
                 Err(why) => return if why == FULL { Outcome::Full } else { Outcome::Away },
             }
         }

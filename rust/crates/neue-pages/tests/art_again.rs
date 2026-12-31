@@ -271,6 +271,7 @@ fn one_that_is_always_refused_holds_up_no_other() {
     for card in &cards {
         shelf.keeps(&kept(card.id.0), 40);
     }
+    shelf.keeps(&original(FIRST), 40);
     *shelf.server.refuses.lock().unwrap() = Some(small(FIRST));
     // What is an hour in the app is a tenth of a second and a bit here.
     let quick = Manners { pace: Duration::ZERO, again: Duration::from_millis(1) };
@@ -279,6 +280,8 @@ fn one_that_is_always_refused_holds_up_no_other() {
     library.catalogue(&Arc::new(CardIndex::build(cards)));
     until("the others are asked about", || shelf.looked().pictures.len() == 2);
     assert_eq!(shelf.server.asked()[..3], [small(FIRST), small(FIRST + 1), small(FIRST + 2)]);
+    // With no new small one here, the large one that is stays.
+    assert_eq!((shelf.read(&kept(FIRST)), shelf.read(&original(FIRST))), (shelf.old.clone(), shelf.old.clone()));
 }
 
 // ---- in the window

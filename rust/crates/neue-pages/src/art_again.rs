@@ -157,6 +157,20 @@ mod tests {
         assert!(!due(settled, None, settled + 9 * WEEK), "kept well after: never");
     }
 
+    /// Not the whole pool: of ten thousand cards, eighteen out each week up to eight weeks from now, whose pictures were all kept on one day.
+    #[test]
+    fn of_a_whole_library_a_few_in_a_hundred_are_asked_about() {
+        let now = day("2026-12-31");
+        let out: Vec<String> = (0..10_000).map(|n| neue_core::prep::dates::iso(now / DAY + 56 - n / 18 * 7)).collect();
+        let count = |saved: i64, looked: Option<i64>, now: i64| {
+            out.iter().filter(|out| due(Some(out), saved, looked, now)).count()
+        };
+        let first = [30, 100, 365].map(|days| count(now - days * DAY, None, now));
+        assert_eq!(first, [306, 486, 1_170], "kept a month, a hundred days and a year ago");
+        // From then on, only those near their release.
+        assert_eq!([365, 30].map(|days| count(now - days * DAY, Some(now - WEEK), now)), [252, 252]);
+    }
+
     #[test]
     fn a_card_with_no_english_day_is_left_alone_and_a_wrong_clock_waits_for_nobody() {
         for none in [None, Some(""), Some("soon"), Some("2026-13-40")] {

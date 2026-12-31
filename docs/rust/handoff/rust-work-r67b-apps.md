@@ -1,4 +1,69 @@
-# The app's words to a stranger, and what it asks the network for (IMPROVEMENTS 107, B950, B1454, LATER 37)
+# The second tree: LATER 54, 73 and 75, then the notices
+
+On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 15:25 UTC). By `docs/harness/NEXT.md`. Reviewer B reads.
+
+- **LATER 54: already built** on the joined tree (`2845119de9`), both halves: the app that is open is asked before its library is waited for, and
+  a waiting window that is closed writes no quit where another app runs. Held by `the_app_that_is_open_is_asked_before_the_library` and main.rs's
+  own test of the order. Its row in LATER can say so. Nothing done here.
+- **LATER 73: done** (`fe61d32ee3`, `3b08a7ce14`). An error of any kind the engine makes, with no words or with "Invalid error message", is the end of
+  memory, unless the script names that kind. Where the script throws anything at all, how much it held decides. Nobody has met it by
+  trying, so the test puts such an error where the engine's would be.
+- **LATER 75: done**. As the person's own Update puts this app aside, the version it goes to is written in `updates/goes-to.txt`; an older app
+  that opens and finds it says once that it was not installed, with *Try again*. On Windows and a Mac, where a script puts it over; an
+  installer opened by hand the person sees for themselves. *Why* is not said: by this button Windows' script writes no reason down.
+- **For kai to see before it joins**: that sentence: "Neue 2.0.1 was not installed, so this is still 2.0.0. Your decks are as they were."
+- **The notices: done.** The joined tree brought no new package: `cargo xtask notices --check` was green as it stood (386). By hand five
+  things were missing, none of them new, and all are in now:
+  - the C that lies inside a crate, whose own licence says nothing of it: whisper.cpp and QuickJS among them. The tool looks in the folders too;
+  - four of Present's fonts: Bebas Neue, Oswald, Playfair Display, Permanent Marker. A test asks for the words of every font that is built in;
+  - Rust's own standard library, as 1.97.0 has it (from the toolchain's own list; to be looked at when the toolchain is raised);
+  - what makes the Lounge's page run in a browser: Emscripten, musl and LLVM's libraries (musl's words are of Debian's 3.1.6, we build by 4.0.23);
+  - Android's Java libraries. And **the APK carried no notices at all**: they are in its assets now (`licences/THIRD-PARTY.txt`). Its assets were
+    merged here for debug and release, without the certificate verifier's library, which this session may not fetch; the whole APK
+    was not built.
+- **For the lead or kai**:
+  - The Kotlin app ships the same four fonts, and `app/neue/licenses` has the words of two others alone. Not mine to touch.
+  - A friend's browser is handed the Lounge's page without the notices. One link on it to the file would do.
+- **For kai's week, each a commit of its own on the line, all with critic A's yes**: B1525 (`fc6e16c5ad`, and `6606b8693b` for a start that has
+  more than one thing to say), B1526 (`9130ac7dfc`), B1538 (`098d84e7ac` the APK's copy, `b639b832e1` the names). The line is merged in here so
+  that they could be pushed: take the commits, never the merges. A note with something to read goes by `App::note_lasting`, and what a start
+  says by `Notes::beside`. A crew schedule's own refusals still go after 6 seconds (Kotlin 10): they share one path with words
+  that are no warnings.
+- **On the joined tree, for after the switch**:
+  - B1537 (`c5f699dca8`): a server that sends sync on to a plain address is said to. `Answer.on` is its Location.
+  - B1560 (`7e248bea84`): Settings' *Licences* names Yugipedia and has a row, *All licences*, that opens the whole file as a guide's page
+    opens (`neue-host/src/notices.rs`), on the desk and on Android. The file is held in the app too, 863 KB more. Held to the linter
+    for Android too. **Kai sees it before it joins**: `r67b-b1560-licences.png`.
+- **LATER 73 and 75 have reviewer B's yes** (at `90df500c94`). The sentence of 75 is on the lead's list for kai.
+- **The third job: done.**
+  - B1103 (`1ada2b10fd`): a World's `desk.json` that is there and gives no word at that moment was taken for an empty desk and written over. It is
+    left now, and said. The settings write nothing over after a read that failed. `operator/hours.json` that does not
+    *parse* is begun again, as in Kotlin, and stays so: only hours go; one that cannot be read just now was held already (B1423).
+  - B1386: built already (`81526655bf`). It does not stand.
+  - Every small mistake in `backup`: 576 tried, 194 not seen by the lane; `neue-core/tests/backup.rs` sees all but 14, and those 14 change
+    nothing (a number of eleven digits is no `Int` anyway, and the like). No fault in the code. `compat` is Kotlin's tests alone: in Rust
+    it is `neue-store/tests/old_shapes.rs`, with no lines of its own to plant a mistake in.
+- **Android's half is held to the linter** (`b627efc2ea`): clean for arm64, but for `Runs::report`, which r710a-sync has mended on its own tip.
+- **B1580, kai's own: built** (`c7a06236d4`, with `50fdf75279` for what hunt/pages found), hunt/pages reads. A card's English picture takes the Japanese one's place under the same address.
+  - Their server says when a picture last changed and answers 304 to a question by that word (three requests by hand, 31 December). Its
+    copies may be 31 days old (`max-age=2678400`).
+  - Which: `art_again::due`, by the card's `tcgDate`, when the file was kept and when it was last asked about. From 28 days before
+    the release, once a week; the first look 60 days after it or later is the last. So a card kept long before is asked about once even now.
+  - How many, by a made-up library of 10,000 cards with 18 out a week, all its pictures kept on one day (a test holds the counts): the first
+    time 306 cards where that was a month ago, 486 after a hundred days, 1,170 after a year; from then on about 252 a week. Two pictures a
+    card where the large ones are wanted, one after another, 90 ms apart at the least: 486 cards are a minute and a half or
+    more, and 252 three quarters of one. A card counts where its file was kept before its release or within 60 days after it, not
+    before it alone, since their server's own copies may be a month old.
+  - How: a thread of the art library's own (`art_library/looks.rs`), at its pace, once nothing is waited for; the pool gone through at the
+    start and once a day. By hand it asks without a condition, so that the answer is sure.
+  - Both sizes, the large ones by itself only where they are wanted. Where they are not and one is here, it is let go of as its small one is replaced.
+  - Remembered in `card-art-hd/looked.json`, on this device alone. The person's own pictures are other files, never touched.
+  - **What could be wrong**: a server that puts a new picture up under an old date would answer 304. The press sees through that; the weekly look does not.
+  - **Kai sees it before it joins**: `r67b-b1580-picture-again.png`. On a phone the button is far down the card opened large.
+- Reviewer B's yes to B1537 and B1560 (31 December, 18:43). Their two small ones are done in `013ea0a861`.
+- **Next.** hunt/pages' word on B1580, reviewer B's on B1103, the backup tests and `013ea0a861`. Then rest.
+
+# Before the joined tree
 
 On `rust-work/r67b-apps`, laid on the lead's line at b3b2d4d0e8, in Rust alone. The slice this page was first written for is
 below.
