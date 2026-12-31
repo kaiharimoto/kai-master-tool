@@ -1,0 +1,63 @@
+"""Keys pressed on a Mac, and what VoiceOver says of each, read off the panel it writes its words in: `hear.Ear` there.
+
+Nobody's leave is asked for or made up: the shell of GitHub's machine may press keys and photograph the screen as GitHub sets it up,
+and VoiceOver is started as a person starts it. Its panel is at the foot of the screen; a picture of each step is kept beside the
+words, since a panel that is not where it is looked for is to be seen and not guessed at.
+"""
+import os
+import pathlib
+import subprocess
+import time
+
+CODES = {
+    "Tab": 48, "Return": 36, "Escape": 53, "space": 49, "Delete": 117, "Left": 123, "Right": 124, "Down": 125, "Up": 126, "F1": 122,
+}
+HELD = {"ctrl": "command down", "shift": "shift down", "alt": "option down"}
+SIGNS = {"slash": "/", "comma": ","}
+
+
+def tell(words):
+    subprocess.run(["osascript", "-e", f'tell application "System Events" to {words}'], check=True, timeout=30)
+
+
+def press(chord):
+    *held, key = chord.split("+")
+    using = f" using {{{', '.join(HELD[name] for name in held)}}}" if held else ""
+    sign = SIGNS.get(key, key)
+    tell((f"key code {CODES[key]}" if key in CODES else f'keystroke "{sign}"') + using)
+
+
+class Ear:
+    def __init__(self, out):
+        self.out, self.step, self.last = pathlib.Path(out) / "pictures", 0, []
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.reads = os.environ["EAR_CAPTIONS"]
+
+    def panel(self):
+        """What the lowest fifth of the screen says now."""
+        whole = self.out / f"{self.step:03}.png"
+        subprocess.run(["screencapture", "-x", str(whole)], check=True, timeout=60)
+        size = subprocess.run(["sips", "-g", "pixelHeight", "-g", "pixelWidth", str(whole)], capture_output=True, text=True).stdout
+        tall, wide = (int(line.split()[-1]) for line in size.splitlines()[-2:])
+        foot = self.out / "foot.png"
+        crop = ["sips", "-c", str(tall // 5), str(wide), "--cropOffset", str(tall - tall // 5), "0", str(whole), "--out", str(foot)]
+        subprocess.run(crop, check=True, capture_output=True)
+        said = subprocess.run([self.reads, str(foot)], capture_output=True, text=True).stdout
+        return [line for line in said.splitlines() if line.strip()]
+
+    def new(self, quiet=1.5, most=8.0):
+        time.sleep(min(quiet, most))
+        self.step += 1
+        now = self.panel()
+        fresh = now if now != self.last else []
+        self.last = now
+        return [("says", words) for words in fresh]
+
+    def does(self, step):
+        if step.startswith("="):
+            tell(f'keystroke "{step[1:]}"')
+        elif step.startswith("."):
+            time.sleep(float(step[1:]))
+        else:
+            press(step)
+        return self.new()
