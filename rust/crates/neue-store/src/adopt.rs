@@ -319,6 +319,8 @@ fn put_over(new: &Path, to: &Path) -> io::Result<()> {
     if to.is_file() {
         writable(to)?;
     }
+    #[cfg(test)]
+    ends::may_be_named()?;
     fs::rename(new, to)?;
     names_settled(to)?;
     moment();
