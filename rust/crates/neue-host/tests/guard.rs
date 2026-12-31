@@ -266,6 +266,55 @@ fn a_match_under_way_is_not_cut_short_and_one_that_is_over_holds_nothing_up() {
     assert!(desk.minute(9_000), "over, it holds nothing up");
 }
 
+/// A made-up newer version, with an installer.
+fn newer() -> Update {
+    let installer = ReleaseAsset {
+        name: "neue-rs-preview-9.0.0.msi".into(),
+        url: "https://example.invalid/9.0.0.msi".into(),
+        size_bytes: 100_000,
+        digest: Some(format!("sha256:{}", "0".repeat(64))),
+    };
+    let release = Release {
+        version_name: "9.0.0".into(),
+        tag_name: "v9.0.0".into(),
+        notes: "One line.".into(),
+        html_url: "https://example.invalid/releases/9.0.0".into(),
+        pre_release: true,
+        assets: Vec::new(),
+    };
+    Update { version_name: "9.0.0".into(), release, installer: Some(installer) }
+}
+
+/// The download ends when it ends. What the person does by then is not cut short: the installer waits for another press, which goes on.
+#[test]
+fn an_update_that_came_in_the_middle_of_something_waits_for_the_person() {
+    let mut desk = desk();
+    desk.host.set_system(Box::new(Stands { by_itself: true }));
+    updates::goes_over(&mut desk.host.app, true);
+    let came = |desk: &mut Desk| {
+        desk.host.app.asked.push(neue_pages::menus::Ask::OpenInstaller("made-up-9.9.9.msi".into()));
+        desk.host.answer_asks();
+        desk.host.leaving()
+    };
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.dirty = true;
+    assert_eq!(came(&mut desk), None, "its window is closed: a note says so");
+    assert!(desk.note().is_some_and(|note| note.contains("The update is downloaded and waits")));
+    updates::offer(&mut desk.host.app, newer());
+    for _ in 0..2 {
+        assert_eq!(came(&mut desk), None);
+        let says = desk.host.app.top_dialog().and_then(|dialog| dialog.describes(&desk.host.app)).expect("its words");
+        assert!(says.contains("ends what goes on: unsaved changes to the deck. Press Install again"), "{says}");
+        // Put away and opened again, it is a new question.
+        desk.press("update:later");
+        updates::open(&mut desk.host.app);
+    }
+    assert_eq!(came(&mut desk), None);
+    assert_eq!(came(&mut desk), Some(neue_host::Leaves::HandedOver), "told once, the next press goes on");
+    desk.host.app.builder.dirty = false;
+    assert_eq!(came(&mut desk), Some(neue_host::Leaves::HandedOver), "nothing goes on: nothing is asked");
+}
+
 /// The person's own Update, which closes the app by a script's leave: a deck nobody saved, with Auto save off, is kept first and the next
 /// start names it, as by any other close.
 #[test]
@@ -294,22 +343,7 @@ fn an_installer_on_its_way_is_not_cut_short() {
         Err("let go".to_string())
     };
     updates::installers_by(&mut desk.host.app, Arc::new(fetch));
-    let installer = ReleaseAsset {
-        name: "neue-rs-preview-9.0.0.msi".into(),
-        url: "https://example.invalid/9.0.0.msi".into(),
-        size_bytes: 100_000,
-        digest: Some(format!("sha256:{}", "0".repeat(64))),
-    };
-    let release = Release {
-        version_name: "9.0.0".into(),
-        tag_name: "v9.0.0".into(),
-        notes: "One line.".into(),
-        html_url: "https://example.invalid/releases/9.0.0".into(),
-        pre_release: true,
-        assets: Vec::new(),
-    };
-    let newer = Update { version_name: "9.0.0".into(), release, installer: Some(installer) };
-    updates::offer(&mut desk.host.app, newer);
+    updates::offer(&mut desk.host.app, newer());
     desk.press("update:install");
     assert_eq!(updates::coming(&desk.host.app), Some(0), "on its way");
     assert_eq!(blockers(&desk.host.app), ["an update downloading"]);

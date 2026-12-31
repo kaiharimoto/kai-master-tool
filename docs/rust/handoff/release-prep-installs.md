@@ -402,3 +402,8 @@ app: it copies first, and says that it is the new Neue. Over a 1.90.n that was o
 
 For later, by reviewer C: the person's own download clears every other installer out of `updates/`, the way back that Claude's update keeps among them, also while that is at work. Kotlin downloads the person's to the system's temporary
 folder, so the two never meet there. It takes both at once, and then an update that has to go back.
+
+**The download ends when it ends, minutes after the press.** Where something goes on by then that a close would cut short (the memory guard's own list, but for a sync), the update does not close Neue: its window names what goes on and
+waits for *Install* again; with the window closed a note says so. Kotlin closes at once.
+
+After the week: a sentence at the start after an update that did not go on ("The update did not go on. This is still 1.90.n.").
