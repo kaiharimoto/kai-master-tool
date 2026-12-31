@@ -317,7 +317,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
-    ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
+    (
+        "neue-takes/src/program.rs",
+        4,
+        "for a camera's next picture and its time, and for FFmpeg to end, while either is wanted",
+    ),
     ("neue-takes/src/video.rs", 3, "for FFmpeg to read or to take a picture, while a video is made"),
 ];
 

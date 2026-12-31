@@ -134,15 +134,16 @@ const ASKS: [&[&str]; 3] = [&["-video_size", "1280x720", "-framerate", "30"], &[
 /// Each picture's own time said beside it, in ms, where the errors go: `frame:7 pts:233`. The stream has none in it.
 const TIMES: &str = r"settb=1/1000,metadata=mode=add:key=at:value=1,metadata=mode=print:file=pipe\\:2:direct=1";
 
-/// The number and the time of a picture [`TIMES`] says, and whether a line is one of its own.
-fn time(line: &str) -> Option<Option<(u64, i64)>> {
-    if line == "at=1" {
-        return Some(None);
-    }
+/// Whether [`TIMES`] says `line`, and not what went wrong.
+fn is_time(line: &str) -> bool {
+    line == "at=1" || line.starts_with("frame:")
+}
+
+/// The number and the time of the picture `line` says; none where the picture has no time.
+fn time(line: &str) -> Option<(u64, i64)> {
     let mut words = line.strip_prefix("frame:")?.split(' ').filter(|word| !word.is_empty());
     let number = words.next()?.parse().ok()?;
-    let at = words.next()?.strip_prefix("pts:")?.parse().ok();
-    Some(at.map(|at| (number, at)))
+    Some((number, words.next()?.strip_prefix("pts:")?.parse().ok()?))
 }
 
 /// What the program is told to open `input` with, asking `asks` of it, and to hand its pictures over one by one.
@@ -231,9 +232,9 @@ impl Running {
                 while matches!((&mut errors).take(4_096).read_until(b'\n', &mut line), Ok(1..)) {
                     let words = String::from_utf8_lossy(&line);
                     let words = kotlin::trim_end(&words);
-                    if let Some(time) = time(words) {
+                    if is_time(words) {
                         // Whoever does not ask for them has let go of the other end.
-                        let _ = time.map(|time| tells.send(time));
+                        let _ = time(words).map(|time| tells.send(time));
                     } else {
                         let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
                         if said.len() == LINES {
