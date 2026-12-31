@@ -11,7 +11,7 @@ use super::page::{Drawn, PageId};
 use super::pointer::{flat, lists_at, scroll};
 use super::{help, palette};
 use crate::builder::POOL_WHEEL;
-use crate::desk::View;
+use crate::desk::{Outcome, View, Wheel};
 use crate::{desk, fingers, panes, viewer};
 
 /// How wide it is, in dp (`muScrollbarStyle`'s `thickness`).
@@ -130,6 +130,16 @@ pub(super) fn told(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<(Stri
 /// The list whose edge is pressed at `at`, held.
 pub(super) fn takes(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<Held> {
     over(app, drawn, at).map(|list| Held { name: list.name, from: (at.1, list.at), asked: list.at })
+}
+
+/// The wheel over the edge of the pool's cards, where the page is told of no pointer: it turns them as it does beside it.
+pub(super) fn turned(app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), wheel: Wheel) -> Option<Outcome> {
+    over(app, drawn, at).filter(|list| list.name == POOL_WHEEL)?;
+    let frame = app.builder.frame()?;
+    let grid = desk::pool_grid(&app.builder, &View { page: drawn.placed, frame: &frame })?;
+    let pixels = wheel.pixels(grid.viewport, drawn.density);
+    let turns = !wheel.across() && pixels.abs() >= 0.5;
+    Some(Outcome { redraw: turns && app.builder.run_pool(&grid, pixels), ..Outcome::taken() })
 }
 
 impl Held {
