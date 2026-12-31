@@ -821,6 +821,60 @@ fn a_brain_that_cannot_be_read_whole_is_not_slept_on() {
     bed.sleep.decide(deck, r.n, op, true).expect("kept");
 }
 
+/// What a run found is kept in the brain's own checks when the person keeps it, and what stood there before comes back with an Undo.
+#[test]
+fn a_check_run_again_is_written_as_it_is_kept_and_taken_back_as_it_is_undone() {
+    let (bed, deck) = (bed(), "sleep-restate");
+    let entry =
+        Play { kind: Kind::Card, cards: vec!["Made Fusion".into()], ..principle("card-1", "Made Fusion", "chapter 3") };
+    bed.book(deck, vec![entry.clone()]);
+    let check = |at: i64, why: &str| brain_checks::BrainCheck {
+        item: "p:card-1".into(),
+        kind: "card".into(),
+        print: "made-up".into(),
+        deck: "made-up".into(),
+        state: "stale".into(),
+        why: why.into(),
+        at,
+        ..plain(r#"{"item":"","kind":"","print":"","state":"","why":"","at":0}"#)
+    };
+    let (was, now) = (check(5, "older"), check(9, "run again"));
+    let write = |path: &str, text: &str| bed.brains.files.write(path, Some(text)).expect("written");
+    write(&brain_checks::path(deck), &brain_checks::write(std::slice::from_ref(&was)));
+    let mut record = sleep::SleepRecord::new(1, deck, 5);
+    record.ops = vec![SleepOp {
+        revs: Map(vec![("p:card-1".into(), sleep::rev(&bed.read(deck).entries[0]))]),
+        before: vec![entry],
+        records: vec![now.clone()],
+        records_before: vec![was.clone()],
+        ..SleepOp::new(1, sleep::RESTATE, vec!["p:card-1".into()])
+    }];
+    write(&sleep::record_path(deck, 1), &sleep::write_record(&record).expect("words"));
+    let said =
+        || brain_checks::read_or_none(bed.brains.files.read(&brain_checks::path(deck)).as_deref()).expect("read");
+    bed.sleep.decide(deck, 1, 1, true).expect("kept");
+    assert_eq!(said(), [now]);
+    bed.sleep.decide(deck, 1, 1, false).expect("undone");
+    assert_eq!(said(), [was]);
+}
+
+/// What Sleep runs on: this device's own choice, else what an older build wrote, else the panel's.
+#[test]
+fn sleep_runs_on_the_connection_chosen_for_it() {
+    let bed = bed();
+    {
+        let mut prefs = held(&bed.room.desk.prefs);
+        prefs.connections = ["c-1", "c-2", "c-3"].map(connection).to_vec();
+        prefs.active = Some("c-1".into());
+    }
+    let on = |here: &str, older: &str| {
+        held(&bed.room.desk.prefs).sleep_connection = here.into();
+        let profile = SleepProfile { connection: older.into(), ..profile() };
+        bed.sleep.connection(&profile).expect("one").id
+    };
+    assert_eq!([on("c-2", "c-3"), on(" ", "c-3"), on("", ""), on("gone", "c-3")], ["c-2", "c-3", "c-1", "c-1"]);
+}
+
 /// B1141: the folder of a deck's sleeps does not list, though they stand in it. None is written over one.
 #[test]
 fn no_sleep_is_written_where_one_stands_that_was_not_listed() {
