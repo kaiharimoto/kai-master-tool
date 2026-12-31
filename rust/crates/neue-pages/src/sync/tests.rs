@@ -364,13 +364,11 @@ fn what_is_this_devices_own_never_leaves_it() {
 #[test]
 fn what_is_this_devices_own_never_comes_to_it() {
     let own = ["ai/run/x", "ai/remote/x", "ai/crews/c/x", "ai/swarm/s/x", "ai/courses/c/x", "duel/current.json"];
-    let spelt = own.map(|path| {
-        let (folder, rest) = path.split_once('/').expect("in a folder");
-        format!("{folder}/{}{}", rest[..1].to_uppercase(), &rest[1..])
-    });
+    let spelt = ["ai/Run/x", "ai/Remote/x", "ai/Crews/c/x", "ai/Swarm/s/x", "ai/Courses/c/x", "duel/Current.json"];
+    // A file in the place of a folder of the device's own, or a folder in a file's.
+    let instead = ["ai/crews", "ai/Remote", "ai/swarm", "ai/run", "ai/courses", "duel/logged.txt/x"];
     let pair = Pair::new();
-    let items: Vec<(&str, &str)> =
-        own.iter().copied().chain(spelt.iter().map(String::as_str)).map(|path| (path, "made up")).collect();
+    let items: Vec<(&str, &str)> = own.iter().chain(&spelt).chain(&instead).map(|path| (*path, "made up")).collect();
     newer(&pair, &[&items[..], &[("ai/MEMORY.md", "- kept")]].concat());
     for _ in 0..3 {
         pair.sync(&pair.desk);
@@ -379,6 +377,36 @@ fn what_is_this_devices_own_never_comes_to_it() {
         assert_eq!(pair.desk.read(path), None, "{path}");
     }
     assert_eq!(pair.desk.read("ai/MEMORY.md").as_deref(), Some("- kept"));
+}
+
+/// A file by a name that travelled once and does not now, which both have, is told as deleted by neither, and stands where it is.
+#[test]
+fn what_no_longer_travels_is_not_told_as_deleted() {
+    let (then, now) = ("ai/notes/a.md", "ai/my_notes/a.md");
+    let pair = Pair::new();
+    pair.desk.write(then, "- mine");
+    pair.settle();
+    // As the version before left it: agreed by a name it took.
+    for device in [&pair.desk, &pair.phone] {
+        let folder = |path: &str| device.root.file_path(path.rsplit_once('/').expect("a folder").0).expect("its place");
+        std::fs::rename(folder(then), folder(now)).expect("named so");
+        let state = device.read("sync/state.json").expect("agreed");
+        assert!(state.contains(then), "{state}");
+        device.root.write("sync/state.json", state.replace(then, now).as_bytes()).expect("written");
+    }
+    let place = pair.place();
+    for name in place.list("devices").expect("listed") {
+        let at = format!("devices/{name}");
+        let list = String::from_utf8(place.read(&at).expect("read").expect("there")).expect("words");
+        place.write(&at, list.replace(then, now).as_bytes()).expect("written");
+    }
+    for device in [&pair.desk, &pair.phone, &pair.desk, &pair.phone] {
+        pair.sync(device);
+        assert!(!said(&pair, now).values().any(Option::is_none), "{:?}", said(&pair, now));
+    }
+    for device in [&pair.desk, &pair.phone] {
+        assert_eq!(device.read(now).as_deref(), Some("- mine"), "{}", device.name);
+    }
 }
 
 /// What one device does before it syncs.

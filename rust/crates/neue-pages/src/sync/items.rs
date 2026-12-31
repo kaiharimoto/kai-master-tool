@@ -97,6 +97,15 @@ fn place(path: &str, windows: bool) -> Option<String> {
     (travels(folder, rel) && !rel.ends_with(".tmp")).then(|| format!("{folder}/{rel}"))
 }
 
+/// Whether `path` is a file by a name that does not travel. One that did, by an earlier version of the app, and stands here still is not
+/// gone: it is no longer spoken of.
+fn stays(path: &str) -> bool {
+    FOLDERS
+        .iter()
+        .find_map(|(folder, name)| Some((folder, path.strip_prefix(name)?)))
+        .is_some_and(|(folder, rel)| paths::safe(path).is_none() || !travels(folder, rel))
+}
+
 /// Whether there is anything at `path` on this device.
 pub(super) fn is_here(root: &DataRoot, library: &neue_store::Database, path: &str) -> bool {
     if let Some(id) = synced_deck::id_of(path) {
@@ -820,7 +829,10 @@ impl SyncLocal for Items<'_> {
     }
 
     fn undone(&self, items: &Map<String, Version>, snapshot: &HashMap<String, LocalItem>) -> Map<String, Version> {
-        taken::stands(items, &self.undone.borrow(), snapshot)
+        let mut stands = taken::stands(items, &self.undone.borrow(), snapshot);
+        // Told as deleted, it would go on every device that takes the name.
+        stands.0.retain(|(path, version)| version.deleted || snapshot.contains_key(path) || !stays(path));
+        stands
     }
 
     fn deletes(&self, path: &str, version: &Version, was: Option<Was>) -> Result<(), SyncError> {

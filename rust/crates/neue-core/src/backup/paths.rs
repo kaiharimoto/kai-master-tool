@@ -48,11 +48,15 @@ fn plain(folder: &str) -> bool {
     folder.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b' ')
 }
 
+/// Ai's folders that are a device's own, or in part: a file by the name of one would stand in its place, and the app could write nothing
+/// there.
+const AI_FOLDERS: [&str; 8] = ["run", "cache", "traces", "crews", "brain", "remote", "swarm", "courses"];
+
 /// `InboundPath.aiPrivate`: what in Ai's folder (`rel` below it) is this device's alone, however it is spelt.
 #[must_use]
 pub fn ai_private(rel: &str) -> bool {
     let (folder, file) = rel.split_once('/').map_or((None, rel), |(folder, file)| (Some(folder), file));
-    if folder.is_some_and(|folder| !plain(folder)) {
+    if folder.is_some_and(|folder| !plain(folder)) || (folder.is_none() && AI_FOLDERS.contains(&&*told(file))) {
         return true;
     }
     let (given, rel) = (rel, folder.map_or_else(|| told(file), |folder| format!("{}/{}", told(folder), told(file))));
@@ -175,10 +179,11 @@ pub fn restorable(path: &str) -> Option<&str> {
     (shaped(path) && swarm_backed_up(rel)).then_some(path)
 }
 
-/// Whether the file `rel`, below the duel's folder, is what this device has on its table and has written down of it.
+/// Whether the file `rel`, below the duel's folder, travels: not what this device has on its table and has written down of it, nor
+/// anything in a folder by the name of one, which would stand in its place.
 #[must_use]
 pub fn duel_syncs(rel: &str) -> bool {
-    !matches!(&*told(rel.rsplit('/').next().unwrap_or(rel)), "current.json" | "logged.txt")
+    !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
 }
 
 /// `TakePaths.syncs`: whether `rel`, below Present's folder, is anything but a take.
@@ -362,6 +367,12 @@ mod tests {
         for folder in spellings("brain") {
             refused(&format!("ai/{folder}/deck/admitted.json"));
         }
+        for own in super::AI_FOLDERS {
+            refused(&format!("ai/{own}"));
+            for name in spellings(own).into_iter().filter(|name| !name.ends_with(' ')) {
+                refused(&format!("ai/{name}"));
+            }
+        }
         for name in spellings("credentials.").into_iter().filter(|name| !name.ends_with(' ')) {
             refused(&format!("ai/{name}json"));
         }
@@ -375,7 +386,7 @@ mod tests {
             refused(&format!("{folder}/x.json"));
         }
         for name in spellings("current.json") {
-            assert!(!duel_syncs(&name), "{name}");
+            assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
         }
         for folder in spellings("takes") {
             refused(&format!("present/show/{folder}/t.json"));
