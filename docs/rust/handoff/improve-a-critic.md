@@ -864,5 +864,10 @@ person after a restart is said to be "taken up again"; it is to say that it wait
 
 That *should* is done and has a yes: `060bc0a1fe` (neue-ai `crews` 38, green).
 
-Expected: `hunt/ai`'s mend of an entry left with no Keep and no Undo when the app ends just as it is written. Nothing else waits.
+**LATER 80 has a yes** (`rust-work/r67b-apps`, `e54e0b0ed2`): neue-pages `tools_crews` 56, neue-operator `operate` 58, green. In
+`tools`, four tests differ from Kotlin's answers in 3, 1, 24 and 21 calls, the same counts on `a614570f25`. *Should*, before it joins: a refusal
+that falls while a call still waits (`polled`) is dropped, so the setting goes back and the answer says it was done (tried with a planted
+tool; no real one found that does it). `c3c0b0996f` on that branch was not judged here.
+
+Expected: `hunt/ai`'s mend of an entry left with no Keep and no Undo when the app ends just as it is written. And r67b-apps' small commit on LATER 80.
 B477 is right as built and waits for kai's own yes.
