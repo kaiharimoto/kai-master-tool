@@ -14,7 +14,8 @@ that were left: the apps Ai makes, the Library, Thoughts, Instruments and the Br
   builder's deck gains nothing** (46 and 44): its cards lean. The 0.6 ms I gave for it was wrong, its table never let the clock turn ([the table](painted-in-part.md)).
 - **Whose yes**: `hunt/pages` to points 1 to 5 and to point 6. It asked that what a painter is made from cannot be left out: `Painter::made`, with it to read.
 - **A real window** (X11, under Xvfb, `tools/perf/window_parts.py`) with point 6 in it: 100 turns, none another; only Ai's face is not judged there.
-- **In hand, and next**: the cards that lean, 2 ms each: first the foil on them. Then the wheel over the deck, which draws all of them anew.
+- **The cards that lean**, 2 ms each: a little less foil, and no more to be had without another picture ([what was tried](painted-in-part.md)).
+- **Next**: the wheel over the deck (60 to 70 ms, every card drawn anew at another size) and a card shown full screen (140).
 - **Not tried**: a real window on Windows, a Mac or Wayland. A Mac, Android and the Lounge's page are painted whole, as before.
 - `81cccee7f2` does not build one test file by itself (`present_looks`); the commit after it does. They join together.
 

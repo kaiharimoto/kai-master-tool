@@ -96,6 +96,15 @@ before 31 December, 07:30 were wrong for the builder** (16 to 19 and 0.6): that 
 
 So a page that lies still gains nearly all of it, and a deck under a hand nothing: ten to twenty cards lean there, each drawn and foiled anew, and that is the cost.
 
+**What was tried on the cards that lean**, 2 ms each on one core, about 0.9 of it foil and the rest Skia's own drawing of the picture and the foil's shape:
+
+- Passing over the stretches of a row with no foil: 12 to 18 % less a foil, to the byte the same. Kept; a whole frame gains little more than the noise.
+- The foil from a sheet for ten frames, as a card afloat in zen has it: 38 to 42 ms for 37 to 45, within the noise, and another picture. Not kept.
+- Several cards at once: Skia's pictures may not go to another thread without `unsafe`, which is forbidden here. Not tried.
+- With four cores and not two, such a frame is 34 ms, since the foil is already shaded by several.
+
+What is left is a graphics card, or fewer cards leaning, which is the look and so kai's.
+
 ## Point 6 in full: a page laid out again
 
 A row under the pointer, a letter typed, a switch: the page is laid out anew and nearly all of it is what it was. Measured at 3840 by 2160, such a move
