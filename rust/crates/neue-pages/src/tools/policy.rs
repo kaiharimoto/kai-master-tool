@@ -53,6 +53,8 @@ use crate::present::holder::Presentations;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
 use crate::world::Worlds;
+use neue_core::world::apps::app_codec;
+use neue_core::world::desk::app_ref::is_slug;
 use neue_core::world::world_codec::{LANG_PY, safe};
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
@@ -805,6 +807,11 @@ impl Host {
                 said.whole.get_or_insert_with(|| said.lines.clone()).push(asked_first::file(&text, &held));
             }
         }
+        // Of an app of Ai's the same, where there is one by now.
+        if let Some(text) = app_of(j).and_then(|path| app.held::<Worlds>()?.peek(&path)) {
+            said.lines.push(format!("The app now: {} characters", kotlin::length(&text)));
+            said.whole.get_or_insert_with(|| said.lines.clone()).push(asked_first::file(&text, &held));
+        }
         let beside = brings_in(app, j);
         if !beside.is_empty() {
             let line = format!("It can bring in: {}", reading::quote(&beside.join(", "), 300));
@@ -1079,6 +1086,12 @@ fn file_of(j: &Judged) -> Option<String> {
     Some(safe(path).unwrap_or_else(|| kotlin::trim(path).to_string()))
 }
 
+/// The code of the app of Ai's that `j` is about, as the tool itself finds it.
+fn app_of(j: &Judged) -> Option<String> {
+    let slug = tool_spec::string(&j.input, "slug").filter(|_| j.call.name == "world_app")?;
+    Some(kotlin::lowercase(kotlin::trim(slug))).filter(|slug| is_slug(slug)).map(|slug| app_codec::code_path(&slug))
+}
+
 /// Whether what `j` would run is a script of Python, as the run itself tells.
 fn is_python(j: &Judged) -> bool {
     match file_of(j) {
@@ -1105,7 +1118,7 @@ fn prints(app: &App, j: &Judged) -> Vec<(String, String)> {
         let print = app.held::<Worlds>().and_then(|w| w.peek(&path)).map(|text| sha256::hex_text(&text));
         (path, print.unwrap_or_default())
     };
-    file_of(j).into_iter().chain(brings_in(app, j)).map(one).collect()
+    file_of(j).or_else(|| app_of(j)).into_iter().chain(brings_in(app, j)).map(one).collect()
 }
 
 /// Why a yes to running something no longer counts: a file of it is not what it was when the person was asked.

@@ -409,3 +409,35 @@ fn a_yes_to_a_file_is_to_what_it_held() {
     assert!(!run(None, snippet, &[]).contains("changed since"));
     assert!(!run(other, r#"{"code":"1"}"#, &[]).contains("changed since"));
 }
+
+/// An app of Ai's that is opened by its name is the one that stood there when the person was asked, and so for whatever else is done with it.
+#[test]
+fn a_yes_to_an_app_is_to_its_code_as_it_was() {
+    const TALLY: &str =
+        "function init() { return 0 }\\nfunction view(s) { return ui.text('n ' + s) }\\nfunction on(s) { return s }";
+    let run = |changes: bool, action: &str, slug: &str| {
+        let mut w = Window::desk(PageId::Builder);
+        assert!(!asked(&mut w, "world_new", r#"{"title":"Lamps"}"#).0);
+        let made = asked(&mut w, "world_app", &format!(r#"{{"action":"make","slug":"tally","code":"{TALLY}"}}"#));
+        assert!(!made.0, "{made:?}");
+        let id = w.hands.app.held::<Worlds>().and_then(|all| Some(all.open.as_ref()?.id.clone())).expect("open");
+        let waiting = asking(&mut w, "world_app", &format!(r#"{{"action":"{action}","slug":"{slug}"}}"#));
+        w.hands.app.update_settings(|s| s.ai.tiers.write = "ask".into());
+        let (at, detail, whole) = card_of(&mut w);
+        assert!(detail.contains("The app now: ") && whole.contains("function on(s)"), "{detail} {whole}");
+        if changes {
+            let root = w.hands.app.folder.clone().expect("a folder");
+            let path = format!("world/{id}/apps/tally/main.js");
+            let was = String::from_utf8(root.read(&path).expect("its code")).expect("text");
+            root.write(&path, was.replace("'n '", "'m '").as_bytes()).expect("written");
+        }
+        w.hands.app.with(|h: &mut Host, app| h.say(app, at, Said::Confirmed(true)));
+        came(&mut w, "world_app", &waiting)
+    };
+    let changed = "\u{201c}apps/tally/main.js\u{201d} changed since this was asked. Ask again.";
+    for (action, slug) in [("open", "tally"), ("open", " Tally "), ("close", "tally")] {
+        assert_eq!(run(true, action, slug), (true, changed.to_string()), "{action} {slug}");
+    }
+    let opened = run(false, "open", "tally");
+    assert!(!opened.0 && opened.1.contains("Opened"), "{opened:?}");
+}
