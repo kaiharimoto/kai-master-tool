@@ -35,10 +35,16 @@ pub fn is_account(p: &Play) -> bool {
     p.sources.iter().any(|s| s.ref_.starts_with(ACCOUNT))
 }
 
-/// What the entry says, by its print: not where it is from, nor how sure it is, nor a run of it.
-fn key(p: &Play) -> String {
+/// What the entry says, by its print: not where it is from, nor how sure it is, nor a run of it. None for one that cannot be
+/// written, which is the same as no other.
+fn key(p: &Play) -> Option<String> {
     let bare = Play { sources: Vec::new(), confidence: Confidence::Inferred, check: None, updated_at: 0, ..p.clone() };
-    take(&sha256::hex_text(&kotlinx::encode(&bare, &JSON).unwrap_or_default()), 32)
+    Some(take(&sha256::hex_text(&kotlinx::encode(&bare, &JSON).ok()?), 32))
+}
+
+/// Whether two entries say the same.
+fn same(a: &Play, b: &Play) -> bool {
+    key(a).is_some_and(|key| self::key(b) == Some(key))
 }
 
 /// The change a yes makes of `p` in the playbook of `deck`, whose list has the print `print`; none of one that is no account of theirs.
@@ -49,7 +55,7 @@ pub fn deed(p: &Play, deck: &str, print: &str) -> Option<Deed> {
         kind: KIND.to_string(),
         of: p.id.clone(),
         data: kotlinx::encode(&Kept { deck: deck.to_string(), entry: p.clone() }, &JSON).ok()?,
-        key: key(p),
+        key: key(p)?,
         was: String::new(),
         deck: print.to_string(),
     })
@@ -64,7 +70,7 @@ pub fn deck(deed: &Deed) -> Option<String> {
 /// Whether `p` still says what the person was asked about.
 #[must_use]
 pub fn is_same(deed: &Deed, p: &Play) -> bool {
-    deed.of == p.id && deed.key == key(p)
+    deed.of == p.id && key(p).is_some_and(|key| deed.key == key)
 }
 
 /// `p` as the person's own word: stated, where nothing else had made it surer or less.
@@ -103,7 +109,7 @@ pub fn reworded(tray: &Tray, was: &[&str], p: &Play, said: &[String]) -> Option<
     let of: Vec<(&Deed, Play)> =
         yes.filter_map(|deed| Some((deed, kotlinx::decode::<Kept>(&deed.data, &JSON).ok()?.entry))).collect();
     // One of the things they said yes to, word for word.
-    if of.is_empty() || of.iter().any(|(_, was)| key(&Play { id: p.id.clone(), ..was.clone() }) == key(p)) {
+    if of.is_empty() || of.iter().any(|(_, was)| same(&Play { id: p.id.clone(), ..was.clone() }, p)) {
         return None;
     }
     let made: Vec<String> = of.iter().flat_map(|(_, was)| theirs(was).sources).map(|s| s.ref_).collect();
