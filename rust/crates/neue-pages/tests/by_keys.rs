@@ -463,3 +463,16 @@ fn an_arrow_takes_the_keys_from_the_button_tab_was_at() {
         assert_eq!(w.stands_on(), on, "Tab goes on from the button");
     }
 }
+
+/// A field keeps its name once something is written in it (B1510): Ai's box, whose words were its name while it was empty.
+#[test]
+fn a_field_that_is_written_in_keeps_its_name() {
+    let (w, _made) = ai::window(FORMS[0]);
+    let mut w = Walker(w);
+    w.0.hands.app.listened = true;
+    w.0.settled();
+    w.chord("i", true, false);
+    assert_eq!(w.stands_on(), "Ask Ai");
+    w.typed("What does the deck want?");
+    assert_eq!(w.stands_on(), "Ask Ai");
+}
