@@ -6,9 +6,9 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 
 1. **Done, with a yes**: 127 and 123 with the small faults (reviewer B); B1441 at `e85503423b` (reviewer B); B1448 at `d1f0ca6dd7` and `bb952116be` (critic A);
    what a swarm goes on by after a restart or a sync, `30ddab1497` (rel-security).
-2. **Done, waiting for critic A**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
-3. **Done, not read yet**: B1463 at `1cc1b482fa`, a swarm that is over keeps its Keep and Undo after the app was opened again. **In hand**: a write under way as the app is ended by force is in no review (found by the
-   night's order 12).
+2. **Done, critic A's yes**: a chapter said again, `aff51d213e` and its new rule `ab0955eff9`; the scripted night in every order, `2ce3438fe1`.
+3. **Done, not read yet**: B1463 at `1cc1b482fa`, a swarm that is over keeps its Keep and Undo after the app was opened again. r72a-decks said yes; critic A reads it, and `3165b9e48a` with it. B1494 at `913b8d42cf`, a write the
+   app was ended in the middle of, and `bbe8940959`, what a run did in a conversation from elsewhere.
 4. **Next**: the night played on `r710a-sync`'s branch once 126, 127, 129 and 132 stand there, in every order; what falls goes to its builder.
 5. **Then**: `no` asked as 126's newer form answers it, `a line` out of `WAITS_FOR` once B1449 is laid under.
 6. **Not to be taken from here**: `4c5b536651` and `7ad6fb5b5d`, pieces of 126 and 129 laid under the night. `37d28d68d8` goes with 127.
@@ -410,8 +410,8 @@ was met and is no piece of work; Claude's goal is not done by Ai's own measure; 
 yet as this was written, so `no` still asks what it asked before.
 
 **Orders 0 to 14 were played** (31 December; the model quicker still, twenty-five seconds a minute). Thirteen hold. **8** ends early and rightly: the idle pieces fall on one goal after the other, six are given up, each with
-its reason on the page, and no goal is left; so all of the list is asked of order 0 alone. **12** found a fault of the app's: ended by force just as an entry was written, the entry stood and no review had it. It falls
-by the moment and not by the order: another run of 12 may pass.
+its reason on the page, and no goal is left; so all of the list is asked of order 0 alone. **12** found a fault of the app's, B1494: ended by force just as an entry was written, the entry stood and no review had it. It falls
+by the moment and not by the order. Mended below.
 
 # B1448, an entry proven after it was written can be undone
 
@@ -463,3 +463,21 @@ Ai is told of it once, by its title.
 - A swarm that is over says "Budget 480 minutes. It has ended." and no longer that its budget cannot be measured.
 - Tests: `a_swarm_that_is_over_is_shown_again_after_a_restart` (`neue-ai/tests/crews.rs`), `what_waits_is_there_when_the_swarm_is_over` (`neue-pages/tests/ai_crews.rs`). Kotlin's half is left.
 - With it, *Start a swarm* says under Overnight that what is typed becomes the deck's goal, that Ai goes on to goals of its own until the time is up, that it may hold a question, and that the computer may go to sleep.
+- r72a-decks' three: a conversation that was deleted and has come back is shown too; one without a limit says "No budget set. It has ended."; and Claude, who opens a swarm that is over, is told that nothing of it goes on.
+
+# A write the app was ended in the middle of is in the review (B1494), 31 December
+
+Found by the scripted night in order 12. A crew's write is the file first (`playbooks/<deck>.json`, a memory file, a guide book), then its row in `crews/<conversation>/wrote.json`. Ended by force between the two, the
+write stood with no Keep, no Undo and no mention, also one that rests on what was read outside.
+
+- **How wide the moment is**: between two plain file writes, some milliseconds; one night in fifteen that ends the app just as it writes. **Kotlin's order is the same** (`CrewReviews.wrote`, after the tool): by reading, not tried.
+- **Now** (`crews/reviews/under_way.rs`): before the tool runs, what stands is noted in `crews/writing/<conversation>.<task>.json`, on this device alone; a tool whose write cannot be noted is not run. The note goes with the row, or
+  with a tool that failed. As the app opens, before anything is shown or written, each note left is compared with its file: what was written is put in the review under that task, resting on what the task had read, "Written as the app
+  closed."; a note without its write is dropped; one whose row is there already is known by the row's number. What cannot be put down is tried again the next time.
+- **A Stop in the middle** does the same at once ("Written as it was stopped.").
+- Tests: three in `neue-ai/tests/crew_disk.rs`, `a_write_is_known_from_before_its_tool_runs` (`tools_crews.rs`), `a_write_under_way_is_kept_on_this_device_until_it_ends` and, with the app ended at that very moment and opened again, `a_write_the_app_is_ended_in_can_be_undone_when_it_opens_again` (`goals_tests.rs`). The night holds in orders 0, 12, 15 and 16 since. Eight planted mistakes, each caught.
+
+# What a run did in a conversation this desk does not know the whole of (127), 31 December
+
+Asked by the lead, found by r67b-apps. A piece of work, and what Ai says of a goal, counted as having read nothing outside when no reading was on record. One that came by a sync or a backup now counts as having read outside
+(`unknown_of`; `carry_on.rs`, `policy.rs`), so its titles and words are not told on. At the join with 126, whose `is_known` asks the same, either may stand. The test plays both, and each of the two was planted and caught.
