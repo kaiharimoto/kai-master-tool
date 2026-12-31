@@ -231,6 +231,9 @@ impl SyncStore for Slow {
     fn delete(&self, name: &str) -> Result<(), SyncError> {
         self.0.delete(name)
     }
+    fn beside(&self) -> Option<&'static str> {
+        self.0.beside()
+    }
 }
 
 impl Ways for Test {
@@ -1714,9 +1717,12 @@ fn another_devices_second_set_takes_nobody_out_of_the_first() {
     desk.folder(folder.path());
     let set = folder.path().join("NeueMasterTool");
     desk.folder(&set);
+    assert!(!desk.status().contains("two"), "{}", desk.status());
     let inner = set.join("NeueMasterTool/devices");
-    std::fs::create_dir_all(&inner).expect("made");
-    std::fs::write(inner.join("dolder00001.json"), "{}").expect("written");
+    // An older app's, made in a folder of its own and put there.
+    let elsewhere = tempfile::tempdir_in(folder.path()).expect("a folder");
+    Device::new("Old", &Made::default()).folder(elsewhere.path());
+    std::fs::rename(elsewhere.path().join("NeueMasterTool"), set.join("NeueMasterTool")).expect("put there");
     let blobs = || std::fs::read_dir(set.join("blobs")).expect("there").count();
     let was = blobs();
     desk.window.keep("d1", "Lantern Parade", &[0], None);
@@ -1725,6 +1731,21 @@ fn another_devices_second_set_takes_nobody_out_of_the_first() {
     assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
     assert!(blobs() > was, "what is saved goes where it went");
     assert_eq!(std::fs::read_dir(&inner).expect("there").count(), 1);
+    // And it is said, whichever of the two a device is in, until there is one.
+    let told = |this: &str, other: &str| {
+        format!(
+            "There are two NeueMasterTool folders there, one inside the other. This device uses the {this} one and doesn't meet devices \
+             that use the {other} one. To bring them together, choose the folder around both on every device."
+        )
+    };
+    assert!(desk.status().contains(&told("outer", "inner")), "{}", desk.status());
+    let mut new = Device::new("New", &Made::default());
+    new.folder(&set);
+    assert!(new.status().contains(&told("inner", "outer")), "{}", new.status());
+    std::fs::remove_dir_all(set.join("NeueMasterTool")).expect("gone");
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(!desk.status().contains("two"), "{}", desk.status());
 }
 
 #[test]

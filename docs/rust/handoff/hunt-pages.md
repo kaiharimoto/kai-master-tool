@@ -259,17 +259,20 @@ Each is a commit with a test that fell without it. What a person sees now, and t
   meanwhile is made once they are. A tool of Ai's that needs a world before that still reads them where it stands. **Left out**: Duel's three files at its first look (half a second where each is
   150 ms late), and the few of the one world that was open last, which are read as before.
 - **47** A friend's page asks by itself for a card's picture that could not be had just then: after 3, 5, 10, 20 and 40 seconds, and no more. The door says 503 for *later* and 404 for *none*.
-  While the pictures' maker does not answer, or says that it is asked too fast (429, and 408), it is left alone for 20 seconds and everybody is told *later* at once, and nobody waits more than 3 seconds behind another's picture.
+  While the pictures' maker does not answer, or says that it is asked too fast (429, and 408), it is left alone for as long as it says, else for 20 seconds,
+  40, 80 and so on until it answers, three minutes at the most; everybody is told *later* at once and in how long, no page asks before that, and nobody waits more than 3 seconds behind another's picture.
 - **58** The Mapper's training, turned off as it runs, pauses as its own *Pause* pauses it, and can be gone on with.
 - **63** Settings says by Ai's switch that Off stops it too. The studio's picture of that page (`fixtures/ui/settings/ai-connections`) is Kotlin's, with the old words: what is under them is
   judged a line lower there.
 - **66**, the first: the app's own `NeueMasterTool`, chosen for sync in place of the folder it lies in, is met as the set it is, on the desk and by Android's picker, and no second one is made in it. A
   device that is of such a second set by now goes on with it. Where an older app or Kotlin's makes one after that, a device whose own list is in the outer set stays there (reviewer A's); the older one is
-  alone in its own until it chooses the folder around it. `Ways::folder` is told the device's name for it. **Left out**: a WebDAV address that ends in it.
+  alone in its own until it chooses the folder around it. Where two sets stand, *Status* says so on each device that sees them, which of the two it uses, and how to bring them together; the app moves nothing. An
+  inner set that nobody uses any more goes on being told of until it is taken away. `Ways::folder` is told the device's name for it. **Left out**: a WebDAV address that ends in it.
 - **66**, the small ones of the nine that need no redesign. An answer changed in Shootout from a loss to anything else lets *Bricked* go, and from a win *They bricked*, with their counts; the other reasons
   may be so of either and stay, and so does one marked against the answer from the first. A situation with no hands shows no number, and "No hands dealt here yet." The end of a duel says whose
   it was: "Logged to Prep: a loss for Tin Harbour against Paper Comet". And the words: "Imported 1 card.", "Ctrl Shift .", and all ten pages' keys. The studio's pictures `navigation` and `ai-teaching`
-  are Kotlin's, with the old words: all round those words is judged. The kept answers of the lane `desk-shortcuts` name the full stop.
+  are Kotlin's, with the old words: all round those words is judged. Kotlin's kept answers of the lane `desk-shortcuts` stand as they are: that Kotlin writes `PERIOD` and we the
+  sign is the lane's one departure, said in `neue-lanes/src/input.rs` (`as_kotlin_names_it`), and anything else for that key falls.
   **Left out, and why**: the other seat's dice and the winner's buttons that wait for Tab, changing a wrong Shootout answer from where it is seen, the estimates that move early and by leaving, and
   the rest of the nine need a design. "kai" as the host's name is a stored setting's default and row 65's own.
 
