@@ -779,4 +779,7 @@ before any of this, on the lead's line too: the lead has it, for a number.
 
 **B1446 for the lead's line (`2b895dc55d`, a patch on `1883c26c35`): yes**, tried with the mend and without it.
 
-Expected: improve-a's kept answers, the scripted night.
+**The scripted night (`011565c62d` on `hunt/ai`): not yet.** Green in two orders here and made as asked, but five cases pass without looking.
+The musts are with its builder, what it shows of the app is with the lead.
+
+Expected: the night's five musts, improve-a's kept answers.
