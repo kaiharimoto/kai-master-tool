@@ -58,7 +58,7 @@ On the lead's line of e79cc72105. The code is 8ab33809b9, 7a1d035e1a, 487675fbff
 7. **B1371 is mended already** (28 December, `keeping.rs`); its open row in BUGS.md is stale. At the largest letters with no installer the whole dialog scrolls.
 8. **B1437 is left, by my judgement:** it wants an Android 16 device with a real keyboard to show no letter is lost. The way would be to tell the input method where the caret stands, not to start it again (`NeueActivity.java`, `typing.rs`).
 9. **Held by** `neue-pages/tests/phone_room.rs`, eleven tests, at 320, 360 and 412 dp. `prep_asked` leaves the new line out of its scripts' count.
-10. **hunt/pages says yes** to the four (31 December, 04:15 UTC); 56266c0c46 answers what it asked, and is with it. "Odds 54% and rounds" is kai's to see.
+10. **hunt/pages says yes** to the four (31 December, 04:15 UTC); 56266c0c46 answers what it asked, and has its yes too. "Odds 54% and rounds" is kai's to see.
 
 ## An event's day on a phone (31 December)
 
@@ -73,4 +73,5 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 4. **Taps, for a round:** two, with no scrolling upright at 360 × 740 (it was two, and two screens of scrolling). The siding plan: one more. The clock begun: two.
 5. **Left:** the opponent chosen is lost where the system ends the app, and there is no bye. Both want something new stored in Prep: for the day the way back is
    closed, by the lead's word.
-6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: none yet; hunt/pages reads. No real phone was tried.
+6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: hunt/pages, for 38db567d80 and
+   4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are the commit after. No real phone was tried.

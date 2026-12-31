@@ -300,6 +300,8 @@ pub struct Host {
     focused: bool,
     /// Whether nobody can see it.
     hidden: bool,
+    /// The round's end came, and is still to be said.
+    round_over: bool,
     /// The second the round clock last showed.
     shown: Option<i64>,
     /// The same beside the round on Prep's day.
@@ -407,6 +409,7 @@ impl Host {
             copying: false,
             pressed: None,
             focused: true,
+            round_over: false,
             hidden: false,
             shown: None,
             day_round: None,
@@ -801,7 +804,9 @@ impl Host {
             self.invalidate();
         }
         let left = left?;
-        if left.seconds <= 0 && was.is_some_and(|was| was.seconds > 0) && self.companion.is_none() {
+        self.round_over |= left.seconds <= 0 && was.is_some_and(|was| was.seconds > 0) && self.companion.is_none();
+        // A desk's window that is not looked at shows the time, and says the end once it is.
+        if self.focused && std::mem::take(&mut self.round_over) {
             self.app.note("The round's time is over");
             self.invalidate();
         }
