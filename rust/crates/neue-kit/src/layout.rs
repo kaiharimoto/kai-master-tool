@@ -2025,7 +2025,7 @@ fn laid(node: &Node, constraints: Constraints) -> Placed {
             }
             Placed { children: placed, ..Placed::leaf(constraints.min_width, constraints.min_height) }
         }
-        Kind::Text(words) => text(words, constraints),
+        Kind::Text(words) => text(words, &node.children, constraints),
         Kind::Stack { align } => stack(&node.children, *align, constraints),
         Kind::Row { space, across, along } => line(&node.children, (*space, *along), *across, constraints, true),
         Kind::Column { space, across, along } => line(&node.children, (*space, *along), *across, constraints, false),
@@ -2138,7 +2138,7 @@ fn set_at(words: &Words, constraints: Constraints) -> Set {
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
 /// width they give; its size the paragraph's, rounded up and held within them, and cut there where there is no room for all
 /// of it. Words that end in an ellipsis end at the last whole line there is room for.
-fn text(words: &Words, constraints: Constraints) -> Placed {
+fn text(words: &Words, held: &[Node], constraints: Constraints) -> Placed {
     let set = match Key::of(words, constraints) {
         Some(key) => words.fonts.sets().of(key, || set(words, constraints)),
         None => set(words, constraints),
@@ -2147,6 +2147,14 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     let line = words.field && words.max_lines == Some(1);
     let size_w = constraints.constrain_width(if line { width } else { paragraph.max_width().ceil() as i32 });
     let size_h = constraints.constrain_height(tall);
+    // What stands in the lines, each in its room (`InlineTextContent`): no larger than that, and on whole pixels.
+    let rooms = if held.is_empty() { Vec::new() } else { paragraph.get_rects_for_placeholders() };
+    let held = held.iter().zip(rooms).map(|(node, room)| {
+        let room = room.rect;
+        let mut placed = measure(node, Constraints::up_to(room.width().floor() as i32, room.height().floor() as i32));
+        placed.moved(kotlin_round(room.left), kotlin_round(room.top));
+        placed
+    });
     let children = words.links(&paragraph).into_iter().map(|(press, [left, top, right, bottom])| {
         let (x, y) = (left.floor() as i32, top.floor() as i32);
         let mut pressed = Placed::leaf(right.ceil() as i32 - x, bottom.ceil() as i32 - y);
@@ -2159,13 +2167,13 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
         .filter(|_| laid > size_w as f32)
         .map_or(0.0, |([left, _, thick, _], _)| (left + thick - size_w as f32).max(0.0));
     Placed {
-        children: children.collect(),
+        children: children.chain(held).collect(),
         caret,
         chosen: crate::text::chosen(words, &paragraph),
         clip: tall > size_h || laid > size_w as f32,
         ink,
         paragraph: Some((paragraph, words.nudge() - past, 0.0)),
-        text: Some(words.text.clone()),
+        text: Some(words.said()),
         first: words.first as usize,
         ..Placed::leaf(size_w, size_h)
     }

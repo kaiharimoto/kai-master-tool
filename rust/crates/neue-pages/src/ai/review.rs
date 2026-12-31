@@ -583,6 +583,7 @@ impl Review {
                 faces: &app.faces,
                 corner: &|card| app.builder.listed(card),
                 phone: app.builder.form.phone(),
+                pictured: false,
             };
             parts.push(sheet.marked(&report.summary, false));
         }

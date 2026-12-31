@@ -291,6 +291,11 @@ impl Kit {
         })
     }
 
+    /// How large words in `role` are set, in pixels.
+    pub fn size_of(&self, role: Role) -> f32 {
+        role.of().size * self.sp(role)
+    }
+
     /// Words with runs of them set another way or pressed (`AnnotatedString`), wrapping.
     pub fn runs(&self, text: &str, spans: Vec<Span>, role: Role, quiet: bool, align: TextAlign) -> Node {
         let colour = if quiet { self.colors.quiet } else { self.colors.ink };

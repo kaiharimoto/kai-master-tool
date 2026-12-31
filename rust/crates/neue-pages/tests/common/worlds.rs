@@ -845,9 +845,6 @@ impl Shot {
             "board-10" => vec![[186, 440, 258, 548]],
             "board-11" => vec![[94, 588, 144, 640]],
             "board-12" => vec![[69, 440, 109, 479]],
-            // Kotlin has a small picture of the card before its name in the World's words, and this app has none yet: the two lines
-            // that name one.
-            "board-14" => vec![[34, 334, 562, 382]],
             _ => Vec::new(),
         });
         // The words on the picture a script saved are Java's own font's: judged with its board alone.

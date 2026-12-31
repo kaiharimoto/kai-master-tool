@@ -652,6 +652,7 @@ impl Memory {
             faces: &app.faces,
             corner: &|card| app.builder.listed(card),
             phone: app.builder.form.phone(),
+            pictured: false,
         };
         sheet.blocks(blocks, width)
     }

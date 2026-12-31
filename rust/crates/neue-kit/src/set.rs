@@ -212,7 +212,7 @@ mod tests {
         let foreign = words(&fonts, "Lantern \u{30fb}\u{30fb}\u{30fb}");
         let widened = Words { fonts: fonts.clone().widened(), ..foreign.clone() };
         let look = Look { medium: true, ..Look::default() };
-        let run = Words { spans: vec![Span { of: 0..20, look, press: None }], ..plain.clone() };
+        let run = Words { spans: vec![Span { of: 0..20, look, ..Span::default() }], ..plain.clone() };
         let line = drawn(&words(&fonts, "What"), Constraints::up_to(400, 200)).1;
         let narrow = |tall: i32| Constraints::up_to(150, tall);
         let pairs = [
