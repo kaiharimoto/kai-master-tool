@@ -501,3 +501,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     mistakes read against the code at `c44e7796b`: 90 change nothing or only what its note says. Six, in four places, do change something no test holds, the code being right in
     each: what a kept room's file is sealed under (`room_kept.rs` 127, 137), whose Deck lies open (`duel_mirror.rs` 150), a name of joining signs and a blank (`lounge_words.rs` 42),
     and a Deck shuffled though every card's place is known (`duel_host.rs` 282). Told to its builder.
+45. `r713` `35345676c` (B1616: a window of the World opened by a key has the keys, and gives them back as it goes): yes. Nothing Ai brings can take the keys: only a change made
+    inside a key's own press counts. Run here: `world_page`, `world_app_window`, `by_keys`, `tabbing`, `every_press`, `every_action`, `panes`.
