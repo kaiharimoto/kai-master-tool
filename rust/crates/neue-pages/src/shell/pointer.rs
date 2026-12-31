@@ -567,7 +567,10 @@ impl Shell {
         let Some(down) = self.hands.down.take_if(|_| button == Button::Primary) else { return Outcome::default() };
         let over = drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.name == down.name);
         if down.name.is_empty() || !over {
-            return Outcome::taken();
+            // The page heard last where the press began: a card under that button was read out once it was let go elsewhere.
+            let mut outcome = Outcome::taken();
+            outcome.with(self.moved(app, drawn, at, time));
+            return outcome;
         }
         app.tapped.up = time;
         self.choose(app, drawn, &down.name)
