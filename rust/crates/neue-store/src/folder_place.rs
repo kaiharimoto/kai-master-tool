@@ -73,8 +73,7 @@ impl FolderPlace {
     fn is_ours(&self) -> bool {
         self.itself.get().unwrap_or_else(|| {
             let has = |name: &str| self.folder.join(name).is_dir();
-            let named = self.folder.file_name().is_some_and(|name| name == ROOT);
-            let ours = is_set(named, &has)
+            let ours = self.chosen_is_set()
                 && (!has(ROOT)
                     || self.list.as_ref().is_some_and(|list| {
                         let listed = |folder: &Path| folder.join(DEVICES).join(list).is_file();
@@ -83,6 +82,12 @@ impl FolderPlace {
             self.itself.set(Some(ours));
             ours
         })
+    }
+
+    /// Whether the folder that was chosen is a set of the app's by what is in it, whatever lies in it besides.
+    fn chosen_is_set(&self) -> bool {
+        let named = self.folder.file_name().is_some_and(|name| name == ROOT);
+        is_set(named, &|name| self.folder.join(name).is_dir())
     }
 
     /// Where `name`'s file is, its parts plain names. Each folder on the way down from the person's own is a real one.
@@ -104,6 +109,11 @@ impl FolderPlace {
         Ok(at)
     }
 }
+
+/// This device is of a set that has another inside it ([`SyncStore::beside`]).
+pub(crate) const OUTER: &str = "outer";
+/// Or of the one inside.
+pub(crate) const INNER: &str = "inner";
 
 /// Whether a folder is the app's own, by its name, or, called otherwise, by what is in it: the devices' lists and what they name. Where another
 /// set lies in it, it is so only to a device whose own list is in this one and not in that: an older app makes such a second one.
@@ -232,6 +242,13 @@ impl SyncStore for FolderPlace {
 
     fn near(&self) -> bool {
         true
+    }
+
+    fn beside(&self) -> Option<&'static str> {
+        let holds_one = |folder: &Path| folder.join(ROOT).join(DEVICES).is_dir();
+        let ours = self.is_ours();
+        let outer = if ours { holds_one(&self.folder) } else { holds_one(&self.folder.join(ROOT)) };
+        if outer { Some(OUTER) } else { (!ours && self.chosen_is_set()).then_some(INNER) }
     }
 
     fn ahead(&self, files: Vec<(String, Vec<u8>)>) {

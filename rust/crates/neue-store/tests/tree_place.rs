@@ -190,6 +190,7 @@ fn a_folder_that_is_a_set_itself_is_used_as_it_is() {
         let ours = TreePlace::new(label.into(), &provider);
         assert_eq!(ours.list("devices").expect("read"), ["rs-1.json"], "{label}");
         ours.write("devices/rs-2.json", b"two").expect("written");
+        assert_eq!(ours.beside(), None);
         assert!(provider.id(&devices, "rs-2.json").is_some() && provider.id("root", "NeueMasterTool").is_none());
         // Another's second set in it takes only the devices with it that are of that one, or of neither.
         let inner = provider.put("root", "NeueMasterTool", None);
@@ -201,6 +202,8 @@ fn a_folder_that_is_a_set_itself_is_used_as_it_is() {
             (of("rs-3"), of("rs-new"), of("")),
             (vec!["rs-3.json".into()], vec!["rs-3.json".into()], vec!["rs-3.json".into()])
         );
+        let beside = |device: &str| TreePlace::new(label.into(), &provider).of(device).beside();
+        assert_eq!((beside("rs-1"), beside("rs-3")), (Some("outer"), Some("inner")), "{label}");
         provider.put(&theirs, "rs-1.json", Some("one"));
         assert_eq!(of("rs-1"), ["rs-1.json", "rs-3.json"], "{label}");
     }

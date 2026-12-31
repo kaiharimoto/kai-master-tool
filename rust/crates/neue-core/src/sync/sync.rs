@@ -241,6 +241,12 @@ pub trait SyncStore {
     /// together. Only a help: each is still [`SyncStore::write`]'s to put in its place, and to say what went wrong.
     fn ahead(&self, _files: Vec<(String, Vec<u8>)>) {}
 
+    /// Whether a second set of the app's files lies in the one that is used here, or around it, whose devices are not met here: which of the
+    /// two this is, `inner` or `outer`. Nothing is moved from one to the other.
+    fn beside(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Everything written has its name on the disk, before a list says it is there: a folder's to wait for.
     fn settle(&self) {}
 
