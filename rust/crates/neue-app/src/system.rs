@@ -202,6 +202,34 @@ pub fn read(path: &Path, most: u64) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|why| why.to_string())
 }
 
+/// JPEGs by other endings than `.jpg`: a browser on Windows saves one as `.jfif`.
+const JPEGS: [&str; 2] = ["jfif", "jpe"];
+
+/// The endings a dialog shows for `kinds` (B1600): a JPEG's others with `.jpg`, and on Linux, whose dialogs tell capitals apart, each
+/// in capitals as well.
+fn shown(kinds: &[&str]) -> Vec<String> {
+    let others = JPEGS.iter().filter(|_| kinds.contains(&"jpg"));
+    let small: Vec<String> = kinds.iter().chain(others).map(ToString::to_string).collect();
+    let capitals: Vec<String> =
+        if cfg!(target_os = "linux") { small.iter().map(|kind| kind.to_uppercase()).collect() } else { Vec::new() };
+    small.into_iter().chain(capitals).collect()
+}
+
+/// What the file at `path` is handed on as: a JPEG by one of its other endings as a `.jpg`, for artwork is told apart by its name.
+fn handed_on(path: &Path) -> String {
+    let name = name_of(path);
+    match name.rsplit_once('.') {
+        Some((bare, kind)) if JPEGS.iter().any(|other| kind.eq_ignore_ascii_case(other)) => format!("{bare}.jpg"),
+        _ => name,
+    }
+}
+
+/// Whether the file at `path` is a picture by its name, copied in a folder to be pasted.
+fn a_picture(path: &Path) -> bool {
+    let kind = path.extension().map(|kind| kind.to_string_lossy().to_lowercase());
+    kind.is_some_and(|kind| shown(Opens::Picture.kinds()).contains(&kind))
+}
+
 /// What is said of a file written beside `chosen` under `name`: where it lies, or why it was not.
 fn saved(what: Saves, name: String, chosen: &Path, wrote: Result<(), String>) -> Answer {
     match (wrote, chosen.parent()) {
@@ -237,8 +265,8 @@ impl System for Desk {
             Opens::Findings => "Findings",
         };
         let most = what.most();
-        let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, what.kinds()).pick_file();
-        self.wait(dialog, move |path| Answer::Opened(what, name_of(&path), read(&path, most)));
+        let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, &shown(what.kinds())).pick_file();
+        self.wait(dialog, move |path| Answer::Opened(what, handed_on(&path), read(&path, most)));
     }
 
     fn folder(&mut self, title: &str) {
@@ -282,11 +310,7 @@ impl System for Desk {
         let clipboard = self.clipboard()?;
         // A picture's file copied in a folder, before a picture itself.
         let files = clipboard.get().file_list().unwrap_or_default();
-        let picture = |path: &&PathBuf| {
-            let kind = path.extension().map(|kind| kind.to_string_lossy().to_lowercase());
-            kind.is_some_and(|kind| Opens::Picture.kinds().contains(&&*kind))
-        };
-        if let Some(file) = files.iter().find(picture) {
+        if let Some(file) = files.iter().find(|file| a_picture(file)) {
             return read(file, Opens::Picture.most()).map(|bytes| Some(Pasted::File(bytes)));
         }
         match clipboard.get_image() {
@@ -355,6 +379,36 @@ mod tests {
         assert!(read(&here.join("Cargo.toml"), most).is_ok_and(|bytes| bytes.starts_with(b"[package]")));
         assert_eq!(read(&here.join("Cargo.toml"), 3), Err("it is too large".into()));
         assert!(Opens::Backup.most() > most, "a backup holds every picture there is");
+    }
+
+    /// B1600: a JPEG is offered by every ending it is saved under, and on Linux whatever its capitals are.
+    #[test]
+    fn a_dialog_shows_a_jpeg_by_any_ending_and_a_file_in_capitals() {
+        let has = |what: &Opens, kind: &str| shown(what.kinds()).iter().any(|one| one == kind);
+        for what in [Opens::Picture, Opens::Art] {
+            assert!(has(&what, "jpg") && has(&what, "jfif") && has(&what, "jpe"), "{what:?}");
+        }
+        assert!(!has(&Opens::Deck, "jfif") && !has(&Opens::Findings, "jpe"));
+        for what in [Opens::Deck, Opens::Picture, Opens::Talk, Opens::Backup, Opens::Art, Opens::Findings] {
+            let all = shown(what.kinds());
+            assert_eq!(
+                all[..what.kinds().len()],
+                *what.kinds(),
+                "its own first: Windows writes the first one to a bare name"
+            );
+            let capitals = all.iter().filter(|kind| **kind == kind.to_uppercase()).count();
+            assert_eq!(capitals, if cfg!(target_os = "linux") { all.len() / 2 } else { 0 }, "{what:?}");
+        }
+        assert!(["a.jfif", "a.JPG", "a.JPE", "a.png"].iter().all(|name| a_picture(Path::new(name))));
+        assert!(!a_picture(Path::new("jfif")) && !a_picture(Path::new("a.ydk")));
+    }
+
+    /// Artwork goes by its name, and `.jfif` is none that it knows.
+    #[test]
+    fn a_jpeg_by_another_ending_is_handed_on_as_a_jpg() {
+        let named = |name: &str| handed_on(&Path::new("/made-up").join(name));
+        assert_eq!(["reed.boat.JFIF", "a.jpe"].map(named), ["reed.boat.jpg", "a.jpg"]);
+        assert_eq!(["a.JPG", "b.ydk", "jfif", "none."].map(named), ["a.JPG", "b.ydk", "jfif", "none."]);
     }
 
     #[cfg(target_os = "linux")]
