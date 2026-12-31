@@ -6,7 +6,8 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 
 - **The branch lies on the joined tree** at `3903b9609f`: all code is that tree's, and what follows is this session's.
 - **Known faults, done**: [the page](../../release/known-faults.md). Nothing a stranger could use, nothing for before 2.0.0. `zbus` and `zvariant` raised for Linux (`12cfcb8a5a`,
-  its lock file and its notices alone). `tools/release/known-faults.py` asks again; the lead may put it in CI. Ends with 0, 1 for something new, 2 for not known.
+  its lock file and its notices alone). Run with it: `neue-app`'s tests, and `tools/rewrite/window-walk.py` on Linux: 22 of 23 steps, the export through the system's own dialog among
+  them, each read as a screen reader reads; the last needs `ibus-hangul`, which was not here. `tools/release/known-faults.py` asks again; the lead may put it in CI. Ends with 0, 1 for something new, 2 for not known.
 - **The public launch, done but for what waits**: [the page for kai](../../release/launch.md), and the checklist put right.
 - **For critic A to read**: both pages, the script, and the raise.
 - **Next**: Skia raised after 2.0.0; keys in the system's keychain; planted keys on Windows, a Mac and Android.
