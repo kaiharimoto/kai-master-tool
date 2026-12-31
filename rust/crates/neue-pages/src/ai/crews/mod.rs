@@ -458,6 +458,15 @@ pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
     app.held::<Crews>()?.engine.clone()
 }
 
+/// Told of the conversations a sync is about to bring ([`Engine::arrived`]).
+pub(crate) type Arrivals = Arc<dyn Fn(&[String]) -> Result<(), String> + Send + Sync>;
+
+/// All that a sync has of the crews: to say what it brings, and nothing it could decide or start with. None where no crews are.
+pub(crate) fn arrivals(app: &App) -> Option<Arrivals> {
+    let engine = engine(app)?;
+    Some(Arc::new(move |conversations| engine.arrived(conversations)))
+}
+
 /// Sleep, where it runs.
 pub fn sleeps(app: &App) -> Option<Arc<dyn Sleeps>> {
     app.held::<Crews>()?.sleep.clone()
