@@ -213,6 +213,10 @@
   the playbook, skills, the panel's state.
 - **`start/unnamed.txt`, lines 1011 to 1420**: every name read in Kotlin (625) and its words looked for in Rust; what a person could notice was looked
   up there. Missing: a named card's small picture in the lines of Ai World. Ten reasons were wrong or said nothing, and are mended in that file here.
+- **`rust-work/r67b-apps`** to `90df500c94` on the joined tree: yes to LATER 73 and 75 (neue-script, neue-host's `system` tests, clippy).
+- **Ai's harness, the second part**: evidence, the playbook's edits, skills and the panel's state read. Three more told the lead and waiting for
+  numbers: a summary put off by a Stop is made later in whatever conversation answers next; `calculate` of a bare number proves that number; a share
+  written in words or with a comma is not seen as one.
 - **Waits for me**: hunt/ai's B1519 to B1522 and the two told by message, as they are built.
   The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
