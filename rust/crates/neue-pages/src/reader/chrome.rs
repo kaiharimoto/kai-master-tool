@@ -443,12 +443,14 @@ impl<'a> View<'a> {
 fn in_sight(page: &Page<'_, '_>, tops: &[i32], (by, tall): (i32, i32), room: i32) -> (Vec<(i32, i32)>, Vec<Node>) {
     let first = first_at(tops, by);
     let shown = (first..page.list.rows.len()).take_while(|i| tops[*i] < by + tall).filter(|i| tops[i + 1] > tops[*i]);
-    shown
-        .map(|i| {
-            let ((x, _), node) = page.row(i, room);
-            ((x, tops[i]), node)
-        })
-        .unzip()
+    let drawn = |i: usize| {
+        let ((x, _), node) = page.row(i, room);
+        ((x, tops[i]), node)
+    };
+    if page.app.listened {
+        return super::aloud::told(page, tops, &shown.collect::<Vec<_>>(), room, &drawn);
+    }
+    shown.map(drawn).unzip()
 }
 
 /// `inside`, `size` pixels whole, in the box called `name`, `by` pixels down.
