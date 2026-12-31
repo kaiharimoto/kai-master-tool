@@ -75,3 +75,14 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
    closed, by the lead's word.
 6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: hunt/pages, for 38db567d80 and
    4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are the commit after. No real phone was tried.
+
+## Every page on every Android, and what it cut (31 December, the evening)
+
+1. **The walk:** `versions.py` looks at all eleven pages, upright and lying, at 100 and 200 % (4be3440ee8). Run 52994907657 fell in the walk alone, not in the app:
+   its fingers in the recent apps, the tablets' own windows, the Kotlin app's Home. Mended at 6def8816b2; run 53005370780 goes on it.
+2. **Built, a commit a thing:** B1539 and B1542 (a replay and a watched match beside their table), B1540 (Ai's conversation lying down), B1541 (*Only* and *Up*),
+   B1543 (figures and presses side by side), B1544 (Prep's lines), B1545 (the World's tables), B1567 (a tablet at 200 %). Rows in `BUGS.md`.
+3. **Not in kai's week**, by the lead's word, though the week's commit has all of them. What kai would see anew is in `r78a/lying-down.png` and `upright.png`.
+4. **Held by** `neue-pages/tests/phone_words.rs` and `lying_room.rs`; `Placed::cut_words` of the kit says which words end before they are said.
+5. **Whose yes:** nobody's yet; hunt/pages reads.
+6. **Next:** the whole checks, then the kept pictures these move, alone in one commit, each looked at first.
