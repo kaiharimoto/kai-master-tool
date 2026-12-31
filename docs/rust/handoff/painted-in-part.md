@@ -1,0 +1,77 @@
+# Only what changed is painted (LATER 24)
+
+The form, for its reader first (`hunt/pages`). Written 31 December by r76b. Nothing of it is on the lead's line yet.
+
+**The rule**: the same picture to the last point. A frame that is painted whole though little changed is fine. One stale point is not.
+
+## What was measured before it was thought out
+
+Every state of every page (862 of them), twelve random boxes each, painted again inside the box alone and held to the whole page. Two ways that
+look right are not:
+
+| How | Boxes that differ | Why |
+| --- | --- | --- |
+| The page painted again with the canvas clipped to the box | about 2 in 100, by up to 56 levels of 255 | Skia works out a curve or a turned edge by whether it lies whole inside the clip |
+| The same, the clip a region whose far corners are the window's | about 2 in 100, most by 1 level | A row that the clip cuts in two is blended in two pieces, and rounded otherwise at their ends |
+
+So **no clip is right that cuts through something drawn**. What is right by its nature is the same call under the same clip.
+
+## The form
+
+1. **What touches a changed box is drawn whole**, as in a whole frame: the same calls, the same order, the same clip. What touches none is left out.
+   It is drawn on a sheet of the window's size, apart from the window, and **only the changed boxes are copied** from there. Outside them the sheet
+   holds rubbish, and nobody sees it. A sheet's memory is taken where it is written, so a small change costs little of it.
+   Two things alone are cut to the boxes: the page's paper or Material's picture, and a ground of one opaque colour on whole pixels. Every point
+   of those is what it is whatever is beside it.
+2. **Nobody says why a frame is asked for.** Each part that may be drawn otherwise with nothing laid out says what it is drawn from now, as a
+   number (`tells`): a foiled face its light, Ai's face its pose. The numbers and the boxes of the last painting are kept. A number that differs
+   makes its old box and its new one changed. So a wrong reason for a frame cannot leave a stale point; only a part that keeps silent can.
+3. **A part that has not been looked at is unknown, and a page with one is painted whole.** A `Painter` is made in one of three ways:
+   - `Painter::still(draw)`: draws from what it was made with and nothing else. The page is laid out again when that changes.
+   - `Painter::tells(draw, says)`: `says` gives the number of what it would be drawn from now.
+   - `Painter::unknown(draw)`: anything else. Whoever writes a new one and does not think about it takes this, and loses nothing but time.
+   A `Fade`, `Layer`, `Layered` or `Over` is asked for its value as it is painted anyway, so that value is its number. A `Through`, which has the
+   whole of its box recorded and draws it as it likes, is unknown.
+4. **How far a part reaches** is what its box is, for a face and a ground, which never leave it. For words and for any other painter it is what Skia
+   says of its recorded calls, asked once and kept with the page. Where it cannot be said (a layer with perspective), it is drawn.
+5. **The words by the pointer and the focus mark** stand over the page. The old place and the new one are changed when they differ from the last.
+6. **A page that was laid out again** is painted whole at first. Then the second step: a tree laid out again is held to the one before it, box by box. The same
+   words (kept by `set.rs`, one `Rc`), the same ground, the same place, and a painter that says it was made from the same are the same; the rest is changed.
+   That covers a row under the pointer, a field typed in, a switch. It is built only once the first step is read.
+
+**The whole window** is painted, as today: the first frame, another size or density, another look, a step of Material's ground, a page with an unknown part, a
+page laid out again (until step 6), more than half of the window changed, and wherever the window's own buffer is not known.
+
+## A face in a frame painted in part
+
+- Its box is whole or not in the changed ones at all: a foiled face that is touched and is not kept makes its whole box changed, so what is
+  read back to be kept (`Foiled::upright`) is never read out of rubbish.
+- `Key::part` stays what an edge of the page leaves of it. The canvas has the window's clip and not the changed boxes', so it needs no change.
+- `Lights::painted` puts a face at the end of its list, by which the topmost under the pointer is found. In a frame painted in part it keeps its place.
+- `Lights::paints` counts the paintings that say which faces left the page. A frame painted in part counts none.
+- A card afloat takes its sheet's turn at every painting (`Lights::afloat`): it says another number each time.
+
+## The window's own buffer
+
+| System | What is known of it | What is done |
+| --- | --- | --- |
+| Windows | `softbuffer` keeps one picture; after a first frame of its size it holds that frame (`age` 1) | In part. Only the boxes are handed over (`present_with_damage`) |
+| Linux, X11 | The same, one picture. A window uncovered by another has lost what it showed | In part, and all of it handed over |
+| Linux, Wayland | Two or more in turn, each with its age | The boxes of as many frames as it is old, together; whole past four |
+| A Mac | A new one, empty, for every frame (`age` 0) | Whole, as today. A picture of our own to copy from is 59 MB on a Retina screen, for a gain nobody could measure here |
+| Android | A graphics chip draws it, and the page's shading costs a processor nothing there | Whole, as today |
+| The Lounge's page | One sheet of its own that nobody else writes to | Whole at first. It could be in part later, by the same call |
+
+`age` 0, another size, or a frame that was not handed over makes the next whole. Nothing here takes the word of a system that says nothing.
+A frame the system itself asks for, nothing having changed, paints nothing and hands over all of it.
+
+## How it is proved
+
+- **Every state of every page**, painted whole, then changed boxes of all sizes and places painted in part over a sheet full of a colour no page has: the
+  same to the last point. Each kind of the unknown is counted, so a page that is never painted in part is seen.
+- **Two of the same page, played by one random hand**: moves, wheel, presses, keys, the light, a clock moved by hand. One is painted whole every frame and one as
+  the window would, and they are held to each other after every frame, on every page, at a desk and as a phone. A seed that fails is kept as a test.
+- **A buffer that is old**: the same run with two and three buffers in turn, and one that forgets.
+- **Planted mistakes**: a number that says nothing of a face's light, a box a pixel short, an age taken for one less, the paper left out. Each has to be noticed.
+- **Every frame is asked twice in a debug build of the tests, never in the app.**
+- Time and memory before and after by `weak_machine.rs`, the same table as in [my note](rust-work-r76b.md).
