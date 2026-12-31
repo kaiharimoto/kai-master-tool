@@ -204,6 +204,7 @@ impl View {
             "later" => self.comes_later(whole(v, "id") as i32, whole(v, "after")),
             // Its bytes are given next.
             "file" => self.chosen = word(v, "name").to_string(),
+            "elsewhere" => self.answered(Answer::Elsewhere),
             "time" => self.answered(Answer::Time),
             "move" => self.does(Input::Moved(at.0, at.1)),
             "down" => self.does(Input::Pressed(at.0, at.1, button, is(v, "shift"))),

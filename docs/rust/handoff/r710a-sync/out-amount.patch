@@ -1431,10 +1431,10 @@ index b3609dc97a..54a87b31a3 100644
              let ways: [(&str, Does); 3] = [
                  (PAUSE, |swarm, id| swarm.pause(id)),
 diff --git a/rust/crates/neue-pages/tests/ai_swarm.rs b/rust/crates/neue-pages/tests/ai_swarm.rs
-index 0606eb70da..e99635da58 100644
+index f6db3ca9ab..884bb76718 100644
 --- a/rust/crates/neue-pages/tests/ai_swarm.rs
 +++ b/rust/crates/neue-pages/tests/ai_swarm.rs
-@@ -668,72 +668,3 @@ fn a_study_is_told_what_the_app_has_counted_and_nothing_of_a_duel_in_play() {
+@@ -682,72 +682,3 @@ fn a_study_is_told_what_the_app_has_counted_and_nothing_of_a_duel_in_play() {
      w.hands.app.with(|d: &mut Duels, _| d.game = Some(game));
      assert!(told(&mut w).1.decisions.is_empty(), "what the person did there is theirs until it ends");
  }
@@ -1671,7 +1671,7 @@ index cbac728da0..9b9403e91b 100644
          Some(lines(t, |one| campaign_log::line(campaign_log::read(Some(one)).first()?).ok()))
      }),
 diff --git a/rust/crates/xtask/src/older_kinds.rs b/rust/crates/xtask/src/older_kinds.rs
-index be6435dd8f..85f3df0535 100644
+index 1651bc2608..134d4bfd65 100644
 --- a/rust/crates/xtask/src/older_kinds.rs
 +++ b/rust/crates/xtask/src/older_kinds.rs
 @@ -44,7 +44,6 @@ use neue_core::ai::report::session_report::SessionReport;

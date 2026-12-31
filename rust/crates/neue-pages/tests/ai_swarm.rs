@@ -544,22 +544,33 @@ fn what_is_measured_as_the_deck_changes_is_not_kept() {
     let book = Playbook { entries: vec![ruling], ..Playbook::new(&deck) };
     write(&w, &format!("ai/{}", playbook::path(&deck)), &playbook::write(&book).expect("written"));
     let path = format!("ai/{}", brain_checks::path(&deck));
-    for moves in [true, false] {
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let mut proves = |moves: bool| {
         let (wishes, of) = (wishes.clone(), deck.clone());
         let proving = std::thread::spawn(move || brain_work::prove(&wishes, &of, &["ruling-1".to_string()]));
         while !proving.is_finished() {
             w.settled();
             if moves {
-                // Another copy at every frame, so that no two readings of the deck are of the same one.
+                // Another copy at every frame.
                 let card = w.hands.app.builder.deck.main[0];
                 w.hands.app.builder.deck.main.push(card);
             }
         }
-        let why = proving.join().expect("it ran");
-        let there = w.hands.app.folder.as_ref().expect("a folder").read(&path).is_ok();
-        let changed = why.as_ref().is_some_and(|why| why.starts_with("The deck changed while they ran"));
-        assert_eq!((changed, there), (moves, !moves), "{why:?}");
+        proving.join().expect("it ran")
+    };
+    // Where both readings of the deck fell in one frame it was the same one: then it is kept, rightly, and asked again.
+    let mut why = proves(true);
+    for _ in 0..20 {
+        if why.is_some() {
+            break;
+        }
+        root.remove_file(&path).expect("kept, and taken away");
+        why = proves(true);
     }
+    assert!(why.as_ref().is_some_and(|why| why.starts_with("The deck changed while they ran")), "{why:?}");
+    assert!(root.read(&path).is_err(), "what was measured of two decks is kept");
+    assert_eq!(proves(false), None);
+    assert!(root.read(&path).is_ok());
 }
 
 /// A unit is told a goal that was asked for on this device, as a swarm's own folder here says, and none from a book that does not read.

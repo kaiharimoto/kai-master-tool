@@ -1,7 +1,7 @@
 // The Lounge's page for a screen reader (docs/rust/LOUNGE-PAGE.md). The page is one picture, so what stands on it is kept here a
 // second time in elements nobody sees, each where its thing is drawn, as the app says them (heard.rs): a press on one goes back to
 // the app, and the keys stay the page's own. A browser tells no page that a reader is there, so it is turned on, by the first
-// button there is or by F2, and this browser remembers it.
+// button there is, which the first Tab comes to, or by F2, and this browser remembers it.
 'use strict';
 window.hears = (tell, canvas, typed, touch, kept) => {
   const NAME = 'lounge.hears', button = document.getElementById('hears'), words = canvas.getAttribute('aria-label');
@@ -18,7 +18,8 @@ window.hears = (tell, canvas, typed, touch, kept) => {
   const attribute = (e, name, value) => { if (value === undefined || value === null) e.removeAttribute(name); else if (e.getAttribute(name) !== String(value)) e.setAttribute(name, value); };
   const made = node => {
     const e = document.createElement(node.is === 'field' ? (/\n/.test(node.value) ? 'textarea' : 'input') : 'div');
-    e.dataset.id = node.id;
+    e.dataset.id = node.of || node.id;
+    if (node.asks) e.dataset.asks = node.asks;
     if (node.is !== 'words') e.tabIndex = -1;
     if (node.is === 'field') { e.autocomplete = 'off'; e.spellcheck = false; }
     return e;
@@ -30,6 +31,11 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     if (node.chosen && (e.selectionStart !== Math.min(...node.chosen) || e.selectionEnd !== Math.max(...node.chosen))) {
       e.setSelectionRange(Math.min(...node.chosen), Math.max(...node.chosen), node.chosen[0] > node.chosen[1] ? 'backward' : 'forward');
     }
+  };
+  // What a node holds, with the way on where it goes further than it is told.
+  const inside = node => {
+    const further = (asks, name) => ({ id: `${node.id}-${asks}`, of: node.id, asks, is: 'button', name, at: node.at });
+    return [...(node.above ? [further('back', 'Further up')] : []), ...(node.in || []), ...(node.below ? [further('on', 'Further down')] : [])];
   };
   const says = (e, node, among) => {
     const [x, y, w, h] = node.at, box = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
@@ -59,7 +65,7 @@ window.hears = (tell, canvas, typed, touch, kept) => {
       all.set(node.id, { e, kind });
       if (e === at) at = at.nextElementSibling; else parent.insertBefore(e, at);
       says(e, node, among);
-      if (kind === 'thing') lays(e, node.in || [], all, among);
+      if (kind === 'thing') lays(e, inside(node), all, among);
     }
     while (at) { const next = at.nextElementSibling; at.remove(); at = next; }
   };
@@ -95,11 +101,11 @@ window.hears = (tell, canvas, typed, touch, kept) => {
     if (touch) attribute(typed, 'aria-label', at && at.kind === 'field' ? at.e.getAttribute('aria-label') : 'What you type');
     goes(at ? at.e : page);
   };
-  const asks = (e, ask, more) => { const own = e.target.closest && e.target.closest('[data-id]'); if (own) tell({ is: 'asked', id: Number(own.dataset.id), ask, ...more }); };
+  const asks = (e, ask, more) => { const own = e.target.closest && e.target.closest('[data-id]'); if (own) tell({ is: 'asked', id: Number(own.dataset.id), ask: own.dataset.asks || ask, ...more }); };
   page.addEventListener('click', e => { e.preventDefault(); asks(e, 'press'); });
   page.addEventListener('contextmenu', e => { e.preventDefault(); asks(e, 'other'); });
   // A reader took the keys to it, and not the app.
-  page.addEventListener('focusin', e => { if (!moves && e.target !== page) asks(e, 'focus'); });
+  page.addEventListener('focusin', e => { if (!moves && e.target !== page && !e.target.dataset.asks) asks(e, 'focus'); });
   // A reader or a keyboard of the system's own wrote in it: the page's keys come by themselves.
   page.addEventListener('input', e => asks(e, 'focus', { says: e.target.value }));
 
@@ -114,5 +120,15 @@ window.hears = (tell, canvas, typed, touch, kept) => {
   };
   button.addEventListener('click', () => turned(true));
   canvas.setAttribute('aria-label', `${words}. Press F2 to have the page read by a screen reader.`);
-  return { is: () => on, told, turns: () => turned(!on), begins: () => { if (kept.get(NAME) === '1') turned(true); } };
+  // The first Tab of all goes to the button, whatever has the keys: whoever needs it hears of it before anything else. The next goes on
+  // in the page, and once anything else was pressed Tab is the page's alone.
+  let first = true;
+  const tabs = e => {
+    const comes = first && !on && e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) first = false;
+    if (comes) { e.preventDefault(); button.focus(); }
+    return comes;
+  };
+  addEventListener('pointerdown', () => { first = false; }, true);
+  return { tabs, is: () => on, told, turns: () => turned(!on), begins: () => { if (kept.get(NAME) === '1') turned(true); } };
 };

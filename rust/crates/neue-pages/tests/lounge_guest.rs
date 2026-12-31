@@ -30,6 +30,7 @@ use neue_core::model::deck::Deck;
 use neue_core::ydk::deck_exports;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
+use neue_kit::reader::What;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -66,6 +67,8 @@ struct Browser {
     /// A line that is dead and not known to be, as a phone's is that slept: what the page says goes nowhere, or what comes for it.
     says_nothing: bool,
     hears_nothing: bool,
+    /// A line where a socket is asked for and nothing ever comes of it, as a browser waits for minutes on one that carries nothing.
+    hangs: bool,
     /// What the door had it keep, which no script reads.
     cookie: Option<String>,
 }
@@ -92,6 +95,7 @@ impl Browser {
             reaches: true,
             says_nothing: false,
             hears_nothing: false,
+            hangs: false,
             cookie: None,
         }
     }
@@ -139,6 +143,7 @@ impl Browser {
                 self.told(Answer::Entered(status, words.into()));
             }
             Asks::Cards => self.told(Answer::Cards(Some(self.door.house().cards().1.to_vec()))),
+            Asks::Open if self.hangs => self.socket = None,
             Asks::Open if self.reaches => {
                 // No two browsers' connections are one.
                 static SOCKETS: AtomicU64 = AtomicU64::new(100);
@@ -784,6 +789,189 @@ fn a_line_that_died_without_a_word_is_found_out_and_another_opened() {
     b.told(Answer::Time);
     b.runs(&mut t);
     assert!(b.duels().my_seat() == 1 && b.screen() == Screen::Table && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
+/// Between two lines nothing answers for a while, and a browser says so only after minutes: what is asked for then is given up in time,
+/// and asked for again. One that is slow is waited for: the silence of the line before it is no silence of its own.
+#[test]
+fn a_socket_that_never_opens_is_given_up_and_a_slow_one_is_waited_for() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let looks = |b: &mut Browser| {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.hands.lay_out();
+    };
+    let asked = |b: &Browser, what: &Asks| b.asked.iter().filter(|a| *a == what).count();
+    for _ in 0..3 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    (b.says_nothing, b.hears_nothing) = (true, true);
+    while !b.says("Reconnecting") {
+        looks(&mut b);
+    }
+    // Nothing comes of the next one, and nobody says so.
+    b.hangs = true;
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    let (opened, shut) = (asked(&b, &Asks::Open), asked(&b, &Asks::Shut));
+    for _ in 0..6 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    assert_eq!(asked(&b, &Asks::Shut), shut + 1, "given up once within half a minute");
+    b.told(Answer::Time);
+    assert!(b.says("Reconnecting"), "{:?}", b.said());
+    // The next one opens, and its first words take ten seconds.
+    (b.hangs, b.says_nothing) = (false, false);
+    b.runs(&mut t);
+    assert_eq!(asked(&b, &Asks::Open), opened + 1);
+    let shut = asked(&b, &Asks::Shut);
+    for _ in 0..2 {
+        looks(&mut b);
+        b.runs(&mut t);
+    }
+    assert_eq!(asked(&b, &Asks::Shut), shut, "a slow one is waited for");
+    // One that took fifteen seconds to open has as long again for its first word.
+    b.hangs = true;
+    b.told(Answer::Closed(0));
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    let shut = asked(&b, &Asks::Shut);
+    for opens in [true, false] {
+        for _ in 0..4 {
+            looks(&mut b);
+        }
+        if opens {
+            b.told(Answer::Opened);
+        }
+    }
+    b.runs(&mut t);
+    assert_eq!(asked(&b, &Asks::Shut), shut, "nor is one given up that opened late");
+    b.hangs = false;
+    b.hears_nothing = false;
+    b.told(Answer::Closed(0));
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
+/// Several rooms, seats and decks each have the same word to press: whoever only hears it is told which it is of, and what each part of
+/// the page is about is a heading to go by.
+#[test]
+fn what_is_pressed_in_the_lounge_says_what_it_is_of() {
+    let (mut t, _door, mut b, _ash) = seated(DESK, 1);
+    let named = |b: &Browser, what: What| -> Vec<String> {
+        let page = b.hands.page.said();
+        page.all().into_iter().filter(|said| said.what == what).map(|said| said.name.clone()).collect()
+    };
+    let (room, deck) = (b.client().room().unwrap().name.clone(), b.client().decks[0].name.clone());
+    assert!(named(&b, What::Button).contains(&format!("Use, {deck}")), "{:?}", named(&b, What::Button));
+    let heads = named(&b, What::Heading);
+    assert!(
+        ["When the other player moves", "Here"].iter().all(|head| heads.iter().any(|said| said == head)),
+        "{heads:?}"
+    );
+    b.click("lounge:stand");
+    b.runs(&mut t);
+    assert!(named(&b, What::Button).contains(&"Sit, seat 2".to_string()), "{:?}", named(&b, What::Button));
+    b.click("lounge:back");
+    b.runs(&mut t);
+    let going = named(&b, What::Button);
+    assert!(going.iter().any(|said| *said == format!("Go in, {room}")), "{going:?}");
+    b.click("guest:screen:1");
+    for of in ["Edit", "Save as file", "Delete"] {
+        assert!(named(&b, What::Button).contains(&format!("{of}, {deck}")), "{:?}", named(&b, What::Button));
+    }
+    // Each step of the way in, and a line that went, is said once.
+    b.hands.app.listened = true;
+    let news = |b: &Browser| b.hands.app.aloud.said().into_iter().map(|said| said.name).collect::<Vec<_>>();
+    b.cut(true);
+    assert_eq!(news(&b), ["Reconnecting to the host's computer"]);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!(news(&b).last().map(String::as_str), Some("You are in the Lounge"));
+    b.told(Answer::Time);
+    b.told(Answer::Time);
+    let times = |words: &str| news(&b).iter().filter(|said| *said == words).count();
+    assert_eq!(times("You are in the Lounge"), 1, "{:?}", news(&b));
+}
+
+/// The line went before the page knew who is there: it was left with a button alone, and nobody told that the line was back.
+#[test]
+fn a_page_that_was_never_told_who_it_is_goes_on_asking() {
+    let (mut t, door) = opened();
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    assert_eq!(guest::asks(&mut b.hands.app), [Asks::Me]);
+    b.told(Answer::Me(0));
+    assert!(b.says("did not answer") && b.says("This page keeps trying"), "{:?}", b.said());
+    let asks = guest::asks(&mut b.hands.app);
+    assert!(matches!(asks[..], [Asks::Wait(_)]), "{asks:?}");
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
+    // It knocks no more, and another tab's coming in takes no field away.
+    b.told(Answer::Elsewhere);
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
+    // And with the passcode given: the cards come before anything is joined.
+    b.types("made-up");
+    b.click("guest:enter");
+    b.told(Answer::Me(502));
+    let _ = guest::asks(&mut b.hands.app);
+    b.let_in = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.says("Your name here"), "{:?}", b.said());
+    assert!(b.hands.app.builder.cards.size() > 0);
+}
+
+/// A tab left behind that still tried took the Lounge from the one a friend had opened meanwhile, once the line was back: the host
+/// keeps whichever came last.
+#[test]
+fn a_tab_that_still_tries_stops_once_another_of_the_same_browser_is_in() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    // One that is in hears it from the host, and not from here.
+    b.told(Answer::Elsewhere);
+    assert_eq!(b.screen(), Screen::Table);
+    assert!(!b.says("You joined again elsewhere"), "{:?}", b.said());
+    b.cut(true);
+    assert!(b.says("Reconnecting"), "{:?}", b.said());
+    let opened = |b: &Browser| b.asked.iter().filter(|a| **a == Asks::Open).count();
+    let was = opened(&b);
+    b.told(Answer::Elsewhere);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!(opened(&b), was, "it tries no more");
+    assert!(b.says("You joined again elsewhere") && b.says("Join again"), "{:?}", b.said());
+    b.click("guest:again");
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Join again"), "{:?}", b.said());
+}
+
+/// Whoever joins over a line that dies in that very moment is told so in half a minute, and the page goes on by itself.
+#[test]
+fn joining_over_a_line_that_died_is_no_wait_without_an_end() {
+    let (mut t, door) = opened();
+    let kept = come_in(&mut t, &door, DESK).kept;
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
+    b.hangs = true;
+    b.runs(&mut t);
+    assert!(b.says("Joining the Lounge"), "{:?}", b.said());
+    for _ in 0..6 {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.runs(&mut t);
+    }
+    assert!(b.says("This page keeps trying"), "{:?}", b.said());
+    b.hangs = false;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!((b.screen(), b.client().member().is_some()), (Screen::Lobby, true), "{:?}", b.said());
 }
 
 /// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.

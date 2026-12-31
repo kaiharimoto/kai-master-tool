@@ -1,0 +1,261 @@
+// A friend at the Rust app's Lounge over a line that does what lines do (tools/lounge/bad-line.sh): it is slow, or it dies without a
+// word to either end, as a phone's does that goes from the Wi-Fi to its own, and comes back as another one.
+//
+//   node bad-line.js <the door's port> <shots dir> <the host's deck, by spaces> [<what to walk>]...
+//
+// The browser speaks to a line of this file's own, which speaks to the door. `playwright`'s own ways cut a socket and say so; nothing here
+// does. Each walk is a visit of its own, by a friend of its own. The clicks are where the page draws things at 1280 by 800.
+'use strict';
+const net = require('net'), http = require('http'), fs = require('fs');
+const engine = process.env.ENGINE || 'chromium', browsers = require('playwright');
+const [door, shots, deck, ...only] = process.argv.slice(2);
+const wait = ms => new Promise(done => setTimeout(done, ms));
+const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${what}`); if (!is) process.exitCode = 1; return is; };
+const code = ids => {
+  const all = Buffer.alloc(ids.length * 4);
+  ids.forEach((id, i) => all.writeUInt32LE(id, i * 4));
+  return `ydke://${all.toString('base64')}!!!`;
+};
+
+/** A line to the door: `late` ms each way, `rate` bytes a second, and what it carries lost for good once it `dies`. */
+class Line {
+  constructor() {
+    [this.late, this.rate, this.dead, this.pairs, this.asked] = [0, Infinity, false, new Set(), []];
+    this.server = net.createServer(friend => this.takes(friend));
+  }
+  opens() { return new Promise(done => this.server.listen(0, '127.0.0.1', () => done(this.server.address().port))); }
+  takes(friend) {
+    // What is opened while it is dead reaches nobody, and is told nothing.
+    const pair = { friend, host: null, lost: this.dead };
+    this.pairs.add(pair);
+    friend.on('error', () => {});
+    friend.on('data', bytes => { const line = /^(?:GET|POST) (\S+)/.exec(bytes.toString('latin1', 0, 300)); if (line) this.asked.push([line[1], Date.now(), pair.lost]); });
+    friend.on('close', () => this.pairs.delete(pair));
+    if (pair.lost) return friend.resume();
+    pair.host = net.connect(Number(door), '127.0.0.1');
+    pair.host.on('error', () => {});
+    this.carries(pair, friend, pair.host);
+    this.carries(pair, pair.host, friend);
+  }
+  carries(pair, from, to) {
+    let free = 0;
+    from.on('data', bytes => {
+      if (pair.lost) return;
+      const starts = Math.max(free, Date.now());
+      free = starts + 1000 * bytes.length / this.rate;
+      // It holds no more than half a second's worth, as a line does.
+      if (free - Date.now() > 500) { from.pause(); setTimeout(() => from.resume(), free - Date.now() - 400); }
+      setTimeout(() => { if (!pair.lost && !to.destroyed) to.write(bytes); }, free - Date.now() + this.late);
+    });
+    // Its end comes behind what it carries.
+    from.on('close', () => setTimeout(() => { if (!pair.lost) to.end(); }, Math.max(0, free - Date.now()) + this.late + 1));
+  }
+  dies() { this.dead = true; for (const pair of this.pairs) pair.lost = true; }
+  /** Another line: what was open on the old one is never heard of again. */
+  lives() { this.dead = false; }
+  /** How often this was asked since `at`. */
+  since(at, what) { return this.asked.filter(([path, when]) => when >= at && path.startsWith(what)).length; }
+}
+
+/** A page of another version, out of its `folder`: only what it asks the door for comes from the door, by the line at `port`. */
+const serves = (folder, port) => {
+  const kinds = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm' };
+  const server = http.createServer((asked, answer) => {
+    const { pathname } = new URL(asked.url, 'http://page'), file = `${folder}${pathname === '/' ? '/index.html' : pathname}`;
+    if (!pathname.includes('..') && fs.existsSync(file)) {
+      answer.writeHead(200, { 'Content-Type': kinds[file.split('.').pop()] || 'application/octet-stream' });
+      return fs.createReadStream(file).pipe(answer);
+    }
+    const on = http.request({ port, host: '127.0.0.1', method: asked.method, path: asked.url, headers: asked.headers }, from => { answer.writeHead(from.statusCode, from.headers); from.pipe(answer); });
+    on.on('error', () => answer.destroy());
+    return asked.pipe(on);
+  });
+  server.on('upgrade', (asked, friend, first) => {
+    const on = net.connect(port, '127.0.0.1');
+    on.write(`GET ${asked.url} HTTP/1.1\r\n${asked.rawHeaders.map((word, i) => word + (i % 2 ? '\r\n' : ': ')).join('')}\r\n`);
+    on.write(first);
+    for (const [from, to] of [[friend, on], [on, friend]]) { from.on('error', () => {}); from.on('close', () => to.destroy()); from.pipe(to); }
+  });
+  server.unref();
+  return new Promise(done => server.listen(0, '127.0.0.1', () => done(server.address().port)));
+};
+
+/** A friend in a browser of their own, over a line of their own. */
+class Friend {
+  static async comes(browser, nick, older) {
+    const one = new Friend();
+    one.nick = nick;
+    one.line = new Line();
+    const port = await one.line.opens();
+    one.url = `http://127.0.0.1:${older ? await serves(older, port) : port}/`;
+    one.context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' });
+    one.page = await one.context.newPage();
+    [one.told, one.said, one.wrong] = [[], [], []];
+    one.page.on('pageerror', e => one.wrong.push(e.message));
+    one.page.on('websocket', ws => {
+      ws.on('framereceived', f => one.told.push([Date.now(), String(f.payload)]));
+      ws.on('framesent', f => one.said.push([Date.now(), String(f.payload)]));
+    });
+    return one;
+  }
+  async opens() {
+    await this.page.goto(this.url);
+    await this.page.waitForFunction(() => { const loading = document.getElementById('loading'); return !loading || loading.hidden || getComputedStyle(loading).display === 'none'; }, null, { timeout: 180000 });
+    await wait(800 + 4 * this.line.late);
+  }
+  async types(words) { await this.page.keyboard.type(words); await this.page.keyboard.press('Enter'); }
+  async clicks(x, y, ms = 800) { await this.page.mouse.click(x, y); await wait(ms + 3 * this.line.late); }
+  shot(name) { return this.page.screenshot({ path: `${shots}/${name}.png` }); }
+  /** The first message with `words` since `at`, waited for; how long it took, or null. */
+  async hears(words, at, most) {
+    for (const until = Date.now() + most; Date.now() < until; await wait(50)) {
+      const one = this.told.find(([when, text]) => when >= at && text.includes(words));
+      if (one) return one[0] - at;
+    }
+    return null;
+  }
+  async comesIn() {
+    await this.opens();
+    await this.types('made-up-night');
+    await wait(3000 + 6 * this.line.late);
+    await this.types(this.nick);
+    return this.hears('"welcome"', 0, 20000);
+  }
+  /** With a deck of their own at the room's other seat, ready: the duel is dealt. */
+  async sits() {
+    await this.clicks(1240, 24);
+    await this.clicks(88, 204);
+    await this.page.keyboard.type(code(deck.split(' ').map(Number)), { delay: this.slow ? 40 : 0 });
+    if (this.slow) await wait(2000);
+    await this.clicks(473, 204);
+    await this.clicks(1178, 24);
+    await this.clicks(1222, 162);
+    await this.clicks(1238, 298);
+    await this.clicks(1235, 380, 3000);
+  }
+  async leaves() { await this.context.close(); this.line.server.close(); }
+}
+
+const walks = {
+  /** Ten thousand bytes a tenth of a second, and a second each way: everything comes, only late. */
+  async slow(browser) {
+    const rin = await Friend.comes(browser, 'Sol');
+    [rin.line.late, rin.line.rate] = [1000, 100_000];
+    const at = Date.now(), came = await rin.comesIn();
+    holds(came !== null, `slow: they are in, after ${Math.round((Date.now() - at) / 1000)} s`);
+    await rin.shot('slow');
+    await rin.leaves();
+  },
+  /** Dead for half a minute in the middle of a duel, then another line. */
+  async lost(browser) {
+    const rin = await Friend.comes(browser, 'Rin');
+    await rin.comesIn();
+    await rin.sits();
+    holds(await rin.hears('"seat":1', 0, 5000) !== null, 'lost: they sit at the table');
+    rin.line.dies();
+    await wait(45000);
+    await rin.shot('lost-1-away');
+    const at = Date.now();
+    rin.line.lives();
+    const back = await rin.hears('"welcome"', at, 180000);
+    holds(back !== null && back <= 20000, `lost: a line that is back is found after ${back} ms`);
+    // And back on a line whose every answer takes five seconds: one socket is enough.
+    await wait(3000);
+    rin.line.dies();
+    await wait(30000);
+    rin.line.late = 2500;
+    const again = Date.now();
+    rin.line.lives();
+    const late = await rin.hears('"welcome"', again, 120000);
+    await wait(20000);
+    const sockets = rin.line.since(again, '/ws');
+    holds(late !== null && sockets <= 1, `lost: over a very slow line they are back after ${late} ms, by ${sockets} sockets`);
+    await rin.shot('lost-2-back');
+    await rin.leaves();
+  },
+  /** The page's own bytes stop half way, and the line is another one a while later. */
+  async loads(browser) {
+    const ida = await Friend.comes(browser, 'Ida');
+    ida.line.rate = 1_000_000;
+    const opens = ida.page.goto(ida.url).then(() => ida.page.waitForFunction(() => document.getElementById('loading').hidden, null, { timeout: 120000 })).catch(e => e);
+    await ida.page.waitForFunction(() => /[2-9]\d %/.test(document.getElementById('loading').textContent), null, { timeout: 60000 });
+    ida.line.dies();
+    await wait(40000);
+    const says = await ida.page.evaluate(() => document.getElementById('loading').textContent);
+    ida.line.lives();
+    const at = Date.now(), failed = await opens;
+    holds(!(failed instanceof Error), `loads: "${says}", and it is open ${Date.now() - at} ms after the line is back`);
+    await ida.leaves();
+  },
+  /** Two tabs of one browser: the older one still tries as the line comes back, and leaves the Lounge to the newer. */
+  async tabs(browser) {
+    const uma = await Friend.comes(browser, 'Uma');
+    await uma.comesIn();
+    // The older one's line alone goes, as a tab put away finds it.
+    const older = uma.page, page = uma.page = await uma.context.newPage(), told = [];
+    page.on('websocket', ws => ws.on('framereceived', f => told.push(String(f.payload))));
+    await older.evaluate(() => { const real = WebSocket; window.WebSocket = class extends real { constructor(to) { super(to.replace('/ws', '/nowhere')); } }; });
+    for (const pair of uma.line.pairs) pair.friend.destroy();
+    await wait(2000);
+    await uma.opens();
+    await wait(3000);
+    // Its own line is back too.
+    await older.evaluate(() => { window.WebSocket = Object.getPrototypeOf(window.WebSocket); });
+    const at = Date.now();
+    await wait(25000);
+    holds(told.some(text => text.includes('"welcome"')), 'tabs: the newer one is in');
+    holds(!told.some(text => text.includes('elsewhere')) && uma.line.since(at, '/ws') === 0, 'tabs: and the older one leaves it so');
+    await older.screenshot({ path: `${shots}/tabs-older.png` });
+    await uma.leaves();
+  },
+  /** A friend whose tab is of an older version: they come in, play, lose the line and are back. `OLDER` names that page's folder. */
+  async older(browser) {
+    if (!process.env.OLDER) return;
+    const eve = await Friend.comes(browser, 'Eve', process.env.OLDER);
+    // Kotlin's page is drawn too slowly here for keys that come all at once.
+    eve.slow = true;
+    holds(await eve.comesIn() !== null, 'older: they are in');
+    await eve.sits();
+    await eve.shot('older-1-table');
+    holds(await eve.hears('"seat":1', 0, 5000) !== null, 'older: they sit at the table');
+    let at = Date.now();
+    await eve.page.keyboard.press('Shift+R');
+    holds(await eve.hears('"table"', at, 8000) !== null, 'older: their dice are thrown');
+    await wait(4000);
+    at = Date.now();
+    for (const pair of eve.line.pairs) pair.friend.destroy();
+    holds(await eve.hears('"seat":1', at, 20000) !== null, 'older: they are back at their seat by themselves');
+    await wait(2000);
+    await eve.shot('older-2-back');
+    holds(eve.wrong.length === 0, `older: the page is whole ${eve.wrong.join('; ')}`);
+    await eve.leaves();
+  },
+  /** The line dies in each of the steps on the way in, and is another one half a minute later. */
+  async dies(browser) {
+    for (const [step, nick] of [['before the passcode is given', 'Kim'], ['as the cards are asked for', 'Lou'], ['as they join', 'Max']]) {
+      const kim = await Friend.comes(browser, nick);
+      await kim.opens();
+      if (step.startsWith('before')) kim.line.dies();
+      if (step.startsWith('as the cards')) await kim.page.route('**/api/enter', async r => { const answer = await r.fetch(); kim.line.dies(); await r.fulfill({ response: answer }); });
+      await kim.types('made-up-night');
+      if (step === 'as they join') { await wait(3000); kim.line.dies(); await kim.types(nick); }
+      await wait(30000);
+      kim.line.lives();
+      const at = Date.now();
+      // The passcode stays in its field, and is given again by its button; everything after it the page does by itself.
+      if (step.startsWith('before')) { await kim.types(''); await wait(3000); await kim.types(nick); }
+      if (step.startsWith('as the cards')) { await wait(17000); await kim.types(nick); }
+      const came = await kim.hears('"welcome"', at, 30000);
+      await kim.shot(`dies-${step.replace(/ /g, '-')}`);
+      holds(came !== null, `dies ${step}: they are in ${came} ms after the line is back`);
+      await kim.leaves();
+    }
+  },
+};
+
+(async () => {
+  const browser = await browsers[engine].launch();
+  fs.mkdirSync(shots, { recursive: true });
+  for (const name of only.length ? only : Object.keys(walks)) await walks[name](browser);
+  await browser.close();
+})();
