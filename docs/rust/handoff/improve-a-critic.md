@@ -830,4 +830,9 @@ row for `LONGEST` and `MOST` before it joins. r68a's `05225b46dd`: yes.
 - **For whoever goes on after me:** read each mend alone, by its hash, and run the case in the message that asked for it; nothing here is on the
   lead's line, `main` or in a release.
 
+**kai's week, read at 94c84acba4** (the lead asked; findings are with the lead). No fault of the app. One promise of `docs/release/kais-week.md`
+is not true: *Restore* puts every deck, note and setting of its day back, over what was changed since, and brings back what was deleted since;
+only what is new since stays. Run on made-up decks. For one wrong deck, *Versions...* in *Decks* leaves the others alone. Run besides, green:
+`stores.sh` whole and `backup.sh`. Not run: anything of Windows, and the page's day 2 as a second round.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
