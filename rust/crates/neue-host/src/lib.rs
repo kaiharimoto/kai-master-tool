@@ -38,6 +38,7 @@ pub mod last;
 #[cfg(unix)]
 pub mod lent;
 pub mod log;
+pub mod notices;
 pub mod panics;
 pub mod pool;
 #[cfg(test)]

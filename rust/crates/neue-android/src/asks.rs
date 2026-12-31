@@ -312,6 +312,7 @@ impl Asks {
                 Ask::ChooseArt => chooses(app, host, what::ART),
                 Ask::ChooseFindings => chooses(app, host, what::FINDINGS),
                 Ask::OpenGuide { html, finish, tuner } => guide(app, host, &html, finish.as_deref(), tuner),
+                Ask::Notices => guide(app, host, &neue_host::notices::page(), None, false),
                 Ask::PickDay { opens_on, ink } => ask(app, what::DAY, &opens_on, if ink { "ink" } else { "paper" }),
                 Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
@@ -604,7 +605,7 @@ fn shown(host: &mut Host, from: i32, ended: i32, name: &str, why: &str) {
     say(ASK, &format!("{}: {ended} {}{why}", source(from), given(name, "")));
     match (from, ended) {
         (what::DAY, outcome::DONE) => neue_pages::legality::day_picked(&mut host.app, name),
-        (what::GUIDE, outcome::FAILED) => host.app.note(format!("The guide could not be opened: {why}")),
+        (what::GUIDE, outcome::FAILED) => host.app.note(format!("The page could not be opened: {why}")),
         _ => {}
     }
 }
