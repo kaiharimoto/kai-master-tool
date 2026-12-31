@@ -1,5 +1,7 @@
 # Built before the switch, joined after it
 
+**What comes after this tree, and who has it: [NEXT.md](NEXT.md).**
+
 kai, 30 December 2026: "I feel like we should be more proactive". So the builds kai has said yes to for the Rust app begin now, on the
 sessions' own branches, while the switch is being tried. **Nothing here joins the lead's line, `main` or a release before kai's week has
 ended well.** The switch comes first: whoever finds a fault that could hurt it tells the lead at once and leaves their own work.
