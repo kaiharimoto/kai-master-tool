@@ -409,6 +409,11 @@ fn place(w: &CrewWrite) -> &'static str {
     }
 }
 
+/// Whether `w` only took something out.
+pub(super) fn only_out(w: &CrewWrite) -> bool {
+    w.added.is_empty() && w.entries.iter().all(|e| e.after.is_none()) && !(w.removed.is_empty() && w.entries.is_empty())
+}
+
 /// What is left of `w` asked of the person, once, with what the app `found` of it.
 fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &Found) {
     app.with(|writes: &mut Writes, _| writes.judged.insert(key(w)));
@@ -448,7 +453,11 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &Found) {
             .iter()
             .map(|f| super::tray::Point { text: f.clone(), from: "the app".into(), outside: false, at: 0 })
             .collect(),
-        changes: format!("It stays in {place}. A no takes it out again."),
+        changes: if only_out(w) {
+            format!("It is out of {place} already. Yes leaves it out. No puts it back.")
+        } else {
+            format!("It is in {place} already. Yes keeps it. No takes it out again.")
+        },
         does: Some(Deed {
             kind: KIND.into(),
             of: proven_alone::asked_of(of, w.n),

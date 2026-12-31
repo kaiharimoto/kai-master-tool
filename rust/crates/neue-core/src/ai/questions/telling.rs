@@ -194,26 +194,35 @@ pub fn several(n: usize) -> String {
     format!("What a swarm wrote after reading outside the app is right: {n} things")
 }
 
-/// Over the question of what a swarm wrote: how much of it the app proved, which is `inside` already, how much was proved and found no room (`over`), and
-/// how many `wait` for the person. None where nothing went in by itself.
+/// Over the question of what a swarm wrote: how much of it the app proved, so that it stays, how many `wait` for the person, which are in as well until they
+/// say, and how much of those was proved too and found no room (`over`). None where nothing was kept by itself.
 #[must_use]
 pub fn went_in(inside: usize, over: usize, wait: usize) -> Option<String> {
-    let mut said = match inside {
-        0 => return None,
-        1 => "1 was proved and is in.".to_string(),
-        n => format!("{n} were proved and are in."),
+    let mut said = match (inside, wait) {
+        (0, _) => return None,
+        (1, 0) => "1 was proved and is in.".to_string(),
+        (n, 0) => format!("{n} were proved and are in."),
+        (1, _) => "1 was proved and stays in.".to_string(),
+        (n, _) => format!("{n} were proved and stay in."),
     };
-    if over > 0 {
-        let (were, wait) = if over == 1 { ("was", "waits") } else { ("were", "wait") };
-        said += &format!(" {over} more {were} proved and {wait}, for a run puts in {} at most.", proven_alone::MOST);
-    }
     match wait {
         0 => {}
         // One question may hold several entries, so it is not counted as one of them.
-        1 => said += " The rest is for you.",
-        n => said += &format!(" {n} are for you."),
+        1 => said += " The rest is in too, until you say.",
+        n => said += &format!(" The other {n} are in too, until you say."),
+    }
+    if over > 0 && wait > 0 {
+        let were = if over == 1 { "was" } else { "were" };
+        said +=
+            &format!(" Of that, {over} {were} proved as well: a run keeps {} at most by itself.", proven_alone::MOST);
     }
     Some(said)
+}
+
+/// What its Undo is called: how many it is of, for those that wait are in as well.
+#[must_use]
+pub fn undoes(inside: usize) -> String {
+    if inside == 1 { "Undo the proved one".to_string() } else { format!("Undo the {inside} proved") }
 }
 
 /// What came of taking out again what went in by itself: how many are `out`, those that are `another` by now, and what could not be done.

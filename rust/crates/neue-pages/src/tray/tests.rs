@@ -599,3 +599,17 @@ fn an_entry_is_read_by_its_own_words_first() {
         assert_eq!(writes::first(&of(before, after)), format!("\u{201c}{called}\u{201d}"));
     }
 }
+
+/// What a no does is said as it is: something that was only taken out is put back by it.
+#[test]
+fn what_was_only_taken_out_is_known_for_it() {
+    let play = || Some("{}".to_string());
+    let of = |before, after| CrewWrite {
+        entries: vec![EntryChange { id: "line-1".into(), before, after }],
+        ..forged(false)
+    };
+    let took = CrewWrite { removed: vec!["Hold one.".into()], ..forged(false) };
+    assert!(writes::only_out(&took) && writes::only_out(&of(play(), None)));
+    let swapped = CrewWrite { added: vec!["Hold two.".into()], ..took };
+    assert!(!writes::only_out(&swapped) && !writes::only_out(&of(play(), play())) && !writes::only_out(&forged(false)));
+}

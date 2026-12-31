@@ -640,7 +640,12 @@ impl YourDesk {
         let waits = self.told.is_none();
         let count = |n: i32| usize::try_from(n).unwrap_or(0);
         let head = telling::went_in(count(a.proved), count(a.over), a.parts.len().max(1));
-        let head = head.map(|said| pen.words(&format!("{said} Undo is on your desk.")));
+        let head = head.map(|said| {
+            pen.words(&format!(
+                "{said} Undo for {} is on your desk.",
+                if a.proved == 1 { "it".into() } else { format!("the {}", a.proved) }
+            ))
+        });
         let shown = if a.parts.is_empty() {
             dialog::question(pen.kit, name, a)
         } else {

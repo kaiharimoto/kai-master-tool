@@ -224,7 +224,13 @@ pub(crate) fn question(kit: &Kit, name: &str, shown: &Shown) -> Vec<Node> {
         parts.push(part(kit, "Against", points(kit, &q.con, "Nothing was given against it.")));
     }
     // Ai's word for what it would do then, where the app itself does nothing.
-    let label = if deeds::does_nothing(q) { format!("What {name} would do then") } else { "A yes changes".into() };
+    let label = if deeds::does_nothing(q) {
+        format!("What {name} would do then")
+    } else if q.does.as_ref().is_some_and(|deed| deed.kind == super::writes::KIND) {
+        "What your answer does".into()
+    } else {
+        "A yes changes".into()
+    };
     parts.push(part(kit, &label, vec![kit.words(&q.changes, false, false)]));
     if !shown.change.is_empty() {
         parts.push(part(kit, "The change itself", vec![kit.words(&shown.change, false, false)]));
@@ -404,7 +410,7 @@ impl Ask {
         let inside = super::writes::inside(app, &run, &of.deck);
         let over = usize::try_from(shown.over).unwrap_or(0);
         let words = telling::went_in(inside, over, shown.parts.len().max(1));
-        head(kit, words, self.came_out(&run, &of.deck), (&run, &of.deck))
+        head(kit, (words, inside), self.came_out(&run, &of.deck), (&run, &of.deck))
     }
 
     /// What went in by itself of the runs whose question is not on show: it is told whether or not anything of them waits.
@@ -415,8 +421,9 @@ impl Ask {
         all.extend(super::writes::went_in(app).into_iter().filter(|of| self.came_out(&of.0, &of.1).is_none()));
         let one = |(run, deck): (String, String)| {
             let name = super::name_of(app, &deck)?;
-            let words = telling::went_in(super::writes::inside(app, &run, &deck), 0, 0);
-            let head = head(kit, words, self.came_out(&run, &deck), (&run, &deck))?;
+            let inside = super::writes::inside(app, &run, &deck);
+            let words = telling::went_in(inside, 0, 0);
+            let head = head(kit, (words, inside), self.came_out(&run, &deck), (&run, &deck))?;
             let of = kit.words(&format!("What a swarm wrote of {name}:"), false, true);
             Some(Node::column(0, Bias::START, vec![of, head]).with(Modifier::FillMaxWidth))
         };
@@ -611,11 +618,16 @@ fn in_talks(kit: &Kit, app: &App) -> Vec<Node> {
 }
 
 /// What a head says of what went in by itself, with its Undo; or what came of that.
-fn head(kit: &Kit, words: Option<String>, came: Option<&str>, (run, deck): (&str, &str)) -> Option<Node> {
+fn head(
+    kit: &Kit,
+    (words, inside): (Option<String>, usize),
+    came: Option<&str>,
+    (run, deck): (&str, &str),
+) -> Option<Node> {
     if let Some(came) = came {
         return Some(kit.words(came, false, false));
     }
-    let undo = Node::row(0, Bias::CENTER, vec![does(kit, "Undo", format!("{OUT}{run}/{deck}"))]);
+    let undo = Node::row(0, Bias::CENTER, vec![does(kit, &telling::undoes(inside), format!("{OUT}{run}/{deck}"))]);
     let lines = vec![kit.words(&words?, false, false), undo.outside(vec![kit.flush_start()])];
     Some(Node::column(0, Bias::START, lines).with(Modifier::FillMaxWidth))
 }

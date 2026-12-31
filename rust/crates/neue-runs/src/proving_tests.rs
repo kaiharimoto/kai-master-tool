@@ -756,9 +756,10 @@ fn told(room: &mut Room) -> Vec<String> {
 fn the_question_says_how_many_are_in_and_undo_takes_those_out() {
     let mut room = room();
     writes(&room, "s", &[OWN, WORDS, QUOTE]);
-    asked(&mut room);
+    let q = asked(&mut room);
+    assert_eq!(q.changes, "It is in the guide already. Yes keeps it. No takes it out again.");
     press(&mut room, "ai:tray");
-    shows(&mut room, "2 were proved and are in. The rest is for you.");
+    shows(&mut room, "2 were proved and stay in. The rest is in too, until you say.");
     // One of the two is changed by the person since: it stays, and is named.
     put(&room, GUIDE, &read(&room, GUIDE).replace(OWN, "At least one Harbour, a third of the time."));
     press(&mut room, "tray:out:");
@@ -810,8 +811,7 @@ fn what_a_run_has_no_room_for_waits_and_the_head_says_why() {
     writes(&room, "s", &lines.iter().map(String::as_str).collect::<Vec<_>>());
     asked(&mut room);
     press(&mut room, "ai:tray");
-    let head =
-        "20 were proved and are in. 6 more were proved and wait, for a run puts in 20 at most. The rest is for you.";
+    let head = "20 were proved and stay in. The rest is in too, until you say. Of that, 6 were proved as well: a run keeps 20 at most by itself.";
     shows(&mut room, head);
     // Taken out, they make no room for the others: not when the app begins again, nor for what the same swarm writes later.
     press(&mut room, "tray:out:");
