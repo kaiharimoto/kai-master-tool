@@ -589,9 +589,13 @@ pub fn word(kind: &str) -> &'static str {
     }
 }
 
-/// How much a run of `conversation` proved for the goals of `book` that was new: the app wrote it down with each piece of work.
+/// How much a run of `conversation` proved for the goals of `book` that was new: the app wrote it down with each piece of work. A chapter or a
+/// siding plan is found as it is written, whether or not it waits for a Keep, so neither is counted here: one kept is a write kept.
 #[must_use]
 pub fn proved_by(book: &GoalBook, conversation: &str) -> usize {
     let pieces = book.goals.values().flat_map(|g| g.tried.values()).filter(|p| p.run == conversation);
-    distinct(pieces.flat_map(|p| p.found.iter().cloned())).len()
+    let written = |key: &&String| {
+        [CHAPTER, parts::SIDING].iter().any(|of| key.strip_prefix(of).is_some_and(|rest| rest.starts_with(':')))
+    };
+    distinct(pieces.flat_map(|p| p.found.iter()).filter(|key| !written(key)).cloned()).len()
 }

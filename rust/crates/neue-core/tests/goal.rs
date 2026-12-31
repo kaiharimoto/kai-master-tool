@@ -1317,7 +1317,9 @@ fn what_a_run_proved_is_counted_by_the_apps_own_record() {
         ..piece(1)
     };
     let mut goal = record::goal(CLAUDE, "Know the bell line", "", "", 1);
-    for (n, p) in [of("c1", &["a", "b"]), of("c1", &["b"]), of("c2", &["d"])].into_iter().enumerate() {
+    for (n, p) in
+        [of("c1", &["a", "b"]), of("c1", &["b", "chapter:x", "siding:~loom"]), of("c2", &["d"])].into_iter().enumerate()
+    {
         goal.tried.insert(n.to_string(), p);
     }
     let mut book = GoalBook::new("deck-1");
