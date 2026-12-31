@@ -86,3 +86,10 @@ fn prep_s_lines_are_said_whole() {
     said_whole("prep", "day-phone", &["Record", "Rounds", "Marsh Choir \u{b7}", "said "]);
     said_whole("prep", "decklist-phone", &["as on your ID", "CARD GAME ID"]);
 }
+
+/// B1545: a table of the World on a phone: how a number stands and since when, and every column's own word.
+#[test]
+fn the_world_s_tables_are_read_on_a_phone() {
+    said_whole("world", "library-evidence-phone", &["Checked", "Stale", "Quoted", "Estimate", " 2026"]);
+    said_whole("world", "app-matchups-phone", &["Against", "Games", "Rate", "range", "Their card", "Made-up"]);
+}
