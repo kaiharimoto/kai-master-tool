@@ -5,6 +5,7 @@
 use neue_core::duel::action::{Draw, DuelAction};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_match;
+use neue_core::duel::lounge::lounge_rules::MAX_MEMBERS;
 use neue_core::duel::lounge::room_kept::{self, Cards, KEY, Player, RoomKept};
 use neue_core::duel::lounge::rooms::{Lounge, Member, Room, Seat};
 use neue_core::model::card::CardId;
@@ -35,7 +36,7 @@ fn kept() -> (RoomKept, DuelGame) {
     room.swap_ask = Some("m1".into());
     room.score = Some(lounge_match::start(3));
     room.watched = vec!["m9".into()];
-    let deck = Deck { main: vec![CardId(1), CardId(2)], extra: vec![CardId(3)], side: vec![] };
+    let deck = Deck { main: vec![CardId(1), CardId(2)], extra: vec![CardId(3)], side: vec![CardId(4)] };
     let kept = RoomKept {
         version: room_kept::VERSION,
         at: 9,
@@ -46,7 +47,7 @@ fn kept() -> (RoomKept, DuelGame) {
         registered: vec![Cards::from(&deck); 2],
         sided: vec![None, Some(Cards::from(&deck))],
     };
-    assert_eq!(Deck::from(&kept.registered[0]), deck);
+    assert_eq!(Deck::from(&kept.registered[0]), deck, "its Side Deck too, which the next game is sided from");
     (kept, game)
 }
 
@@ -104,6 +105,9 @@ fn nothing_of_a_duel_is_read_in_its_file() {
 fn a_rooms_file_is_named_by_nothing_that_leads_elsewhere() {
     assert_eq!(room_kept::file("r1-abc").as_deref(), Some("rooms/r1-abc.room"));
     assert!(room_kept::file("r1-abc").unwrap().ends_with(room_kept::ENDS));
+    for plain in ["r", &"r".repeat(64)] {
+        assert_eq!(room_kept::file(plain), Some(format!("rooms/{plain}.room")));
+    }
     for odd in ["", "../r1", "r1/x", "R1", "r1.x", "r1 ", &"r".repeat(65)] {
         assert_eq!(room_kept::file(odd), None, "{odd}");
     }
@@ -153,6 +157,15 @@ fn what_cannot_be_gone_on_with_does_not_stand_again() {
     // A Lounge has only so many rooms.
     let rooms = (0..8).map(|n| Room::new(&format!("r{n}-x"), "Full", "host")).collect();
     assert_eq!(room_kept::again(&Lounge { rooms, ..Lounge::default() }, &kept, &all, 1), None);
+    // Nor is one with another number of seats a table.
+    let mut three = kept.clone();
+    three.room.seats.push(Seat::default());
+    assert_eq!(room_kept::again(&Lounge::default(), &three, &all, 1), None);
+    // In a full Lounge there is a place for the one, and none for the other.
+    let guest = |n: usize| Member { id: format!("g{n}"), nick: format!("G{n}"), room: None, online: true, host: false };
+    let near = Lounge { members: (1..MAX_MEMBERS).map(guest).collect(), ..Lounge::default() };
+    let l = room_kept::again(&near, &kept, &all, 1).unwrap();
+    assert_eq!((l.members.len(), l.rooms[0].seats[0].empty(), l.rooms[0].seats[1].empty()), (MAX_MEMBERS, false, true));
     // Nobody sits in two rooms.
     let other = RoomKept { room: Room { id: "r2-b".into(), ..kept.room.clone() }, ..kept.clone() };
     let l = room_kept::again(&Lounge::default(), &kept, &all, 1).unwrap();
