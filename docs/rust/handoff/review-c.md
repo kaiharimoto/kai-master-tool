@@ -458,3 +458,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     not read is refused as before, and so is an unknown key in the settings, the webs and Prep. The row is wider than August's: v1.1.0 (`82cb0c662`)
     kept `cardGutter`, `theme` and `lastDeckId`. A restore still refuses such a row, with words that are not so there (B1566). 1.3.9 by reading.
 27. B1507's mend in `r713` (`a7b353f1e`): yes by reading, not run.
+28. `hunt/duel` `73942e70f` (B1553), `r712` `78fff00ec`..`c44e7796b`, reviewer A's `c72553acc` (B1566) and `f5c31e25a` (B1531): yes to each. Run here:
+    `duel_link`, `duel_net`, `duel_bad_line`; `lounge_guest`; `neue-store` whole, `keeping` and sync's own tests; and 200,000 made-up documents saved
+    over a newer version's by `keeping()`, none read back otherwise than saved. Not run: the walks in a browser, the host's faults.
+29. The Lounge's page, its door, its centre, a room's table and game after game at two devices, read as a stranger reads them. One thing: what is typed in
+    the room or pressed in the lobby while the page says "Reconnecting" is taken from its field and goes nowhere, and nothing says so.
