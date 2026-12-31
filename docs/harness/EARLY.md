@@ -200,6 +200,8 @@ hunt/platform: B1586 at `49badce110`, with the sync's merge; tests alone `7e2752
 
 **22:08 UTC.** r713, pushed at `ebe7296c3d`: B1636 (`4bbe4feeac` with `b16b945ae2`), a test that presses every row of `OURS` (`b800f6e7e8`); 630 of neue-pages' own tests, present_page's 54 and thirteen suites more are green there. Reviewer C reads from `6da480a95d` on. Still open and small: no reader is told that Enter in a slide's words gives them the keys (B1614's, r713). The Mac and NVDA are heard on that tip.
 
+**22:11 UTC.** B1637 and B1638 are new and small, both of Android's shell: hunt/platform mends them after its words for B1586. Its four commits of tests in neue-ai have reviewer B's yes, `c61c7665e6` too.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
