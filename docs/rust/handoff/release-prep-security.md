@@ -5,14 +5,16 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
 ## The early builds, 31 December 2026: read this first
 
 - **Done.** The release that refuses itself (`tools/release/passed.py`), read by critic A and taken by the lead at `5affbdc6da`.
-- **Done, with critic A to read.** IMPROVEMENTS 122, an amount a day at which a campaign stops, off as it comes: `450c78d605`
-  (the form), `141ff1a957` (the engine), `cedf4b40bb` (the pages), `17de415622` and `177830bbf5`, on the lead's `293b4e8913`.
-- **Its kept pictures** are `54b4d0abd6` alone, the last commit of code: at the join it is left out and they are written anew.
-- **Whose yes.** Nobody's yet. It is new for the person, so kai sees the card before it joins.
-- **Run.** The whole tests of `neue-runs`, `neue-store` and `xtask`; the campaign tests of `neue-ai` and `neue-pages`; clippy.
-  **Not run**: `cargo xtask parity` whole, Windows and the Mac.
-- **In hand.** Reading the early builds' mends, one point each, with their builders. Yes given: `e27eeee8c8` (126).
-- **Next.** The lead's commit on the names of paths, then the joined tree on `rust-work/r710a-sync` when it stands.
+- **Done, reviewer C's yes, for the base before kai's week.** B1456, a conversation that a sync brings is noted as such before it is
+  here: `6af6950777` and `e6e841c052`, both, without what stands below them.
+- **Done, with critic A to read again.** IMPROVEMENTS 122, an amount a day at which a campaign stops, off as it comes: `450c78d605`,
+  `141ff1a957`, `cedf4b40bb`, `17de415622`, `177830bbf5`, and critic A's must in `dbf2cb7c6d`. kai sees the card before it joins.
+- **Its kept pictures** are `54b4d0abd6` alone: at the join it is left out and they are written anew.
+- **Run at `e6e841c052`**: the whole of `neue-ai` and `neue-runs`. **For 122 since**: its own tests, the pages' and clippy. **Not run**:
+  `cargo xtask parity` whole, Windows and the Mac.
+- **Yes given, one point each, by reading**: 126 `e27eeee8c8`, 129 `6689d237e4`, 130 `ef52dd3ad8` and `b84534efec`, 132 `7ac7d98beb`,
+  133 `67a5fc8c32`; and B1452, `dc9b48d358` with `a7c344a767`. **Not yet**: 127, whose mend has not come.
+- **Next.** 127, critic A's word on 122, then the joined tree on `rust-work/r710a-sync` when it stands.
 - **Waiting for kai**: the checklist's K5, K13 and K14, and the half sentence of the public privacy page.
 
 ## Before that
