@@ -45,6 +45,8 @@ pub(crate) struct Ruled {
     pub stands: Standing,
     /// Whether their yes would have it refuse.
     pub yes: bool,
+    /// Which of what it refused another device tells of: what is said of who wrote it is that device's word.
+    pub elsewhere: Vec<String>,
 }
 
 /// A deck's rules and those of every deck, as the person sees them.
@@ -66,6 +68,11 @@ pub(crate) struct Listed {
 pub(crate) fn listed(app: &App, deck: &str) -> Result<Listed, String> {
     let all = of(app, deck).map_err(|_| unreadable())?;
     let mut out = Listed::default();
+    let here = super::all_here(app, deck);
+    let elsewhere = |rule: &Rule| {
+        let ours = |held: &str| here.contains(&super::print_here(held));
+        rule.to_put_back().iter().filter(|(_, r)| !ours(&r.held)).map(|(key, _)| (*key).to_string()).collect()
+    };
     for (every, rules) in [(false, &all.own), (true, &all.every)] {
         for (id, rule) in &rules.rules {
             let stands = |rule: &Rule| standing::stands(rule, &all.held, &app.builder.cards);
@@ -77,6 +84,7 @@ pub(crate) fn listed(app: &App, deck: &str) -> Result<Listed, String> {
                 id: id.clone(),
                 says: forms::sentence(&rule.says),
                 yes: how != Standing::Counts && stands(&said) == Standing::Counts,
+                elsewhere: elsewhere(rule),
                 rule: rule.clone(),
                 stands: how,
             });
@@ -126,7 +134,8 @@ pub(crate) fn set(app: &mut App, deck: &str, (every, id): (bool, &str), hand: Ha
             Hand::Off => standing::hand(&mut rule, OFF, now()),
             Hand::Undone => standing::hand(&mut rule, UNDONE, now()),
         }
-        let here = |held: &str| by_itself(held).is_some_and(|for_deck| super::was_here(app, &for_deck, held));
+        let ours = |deck: &str, held: &str| super::all_here(app, deck).contains(&super::print_here(held));
+        let here = |held: &str| by_itself(held).is_some_and(|for_deck| ours(&for_deck, held));
         let waits = rule.to_put_back().iter().map(|(key, r)| (key.to_string(), here(&r.held))).collect();
         rules.put(id, rule);
         Some(waits)

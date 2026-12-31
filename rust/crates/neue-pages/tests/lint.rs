@@ -481,7 +481,9 @@ fn what_came_by_a_sync_never_writes_itself() {
     assert!(r.w.mentions("One thing it had refused is written now."), "{:?}", r.w.said());
     let book = r.read(&format!("playbooks/{}.json", r.deck)).expect("a playbook");
     assert!(book.contains("From here") && !book.contains("From elsewhere"), "{book}");
-    assert!(r.w.has("ai:rule:read:0:0"), "it waits to be read");
+    r.press_down_the_list("ai:rule:read:0:0");
+    let says = "It was refused on another device, which says: Ai, in a chat with you wrote it. All of it:";
+    assert!(r.w.mentions(says), "{:?}", r.w.said());
 }
 
 /// No source written beside an entry turns the rule made of it off, nor lets another entry past it; and folding one into another asks the
