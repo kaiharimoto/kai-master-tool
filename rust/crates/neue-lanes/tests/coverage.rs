@@ -4047,6 +4047,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/questions/tray.rs", "Tray", "../neue-core/tests/questions.rs"),
     ("ai/questions/asking.rs", "asking", "../neue-core/tests/questions.rs"),
     ("ai/questions/cards.rs", "cards", "../neue-core/tests/questions.rs"),
+    ("ai/questions/chapters.rs", "chapters", "../neue-core/tests/questions.rs"),
     ("ai/questions/taught.rs", "taught", "../neue-core/tests/questions.rs"),
     ("ai/questions/telling.rs", "telling", "../neue-core/tests/questions.rs"),
     ("ai/report/night/report.rs", "night", "../neue-core/tests/nights.rs"),

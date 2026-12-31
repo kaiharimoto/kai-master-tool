@@ -1317,3 +1317,92 @@ mod what_the_person_taught {
         assert_eq!(taught::settled(&other, &[], 9).get(&id).map(Question::state), Some(State::Open));
     }
 }
+
+/// A crew's write to a deck's guide, read out as its reader would read it.
+mod a_chapter_of_the_guide {
+    use neue_core::ai::crew::crew_review::{self, CrewWrite};
+    use neue_core::ai::questions::chapters;
+
+    const BLOCKS: &str = r#"{"type":"text","id":"b1","text":"The Lantern opens the turn."},{"type":"callout","id":"b2","text":"Keep one back.","kind":"misplay","card":"Made-up Moth"}"#;
+
+    fn chapter(id: &str, title: &str, blocks: &str) -> String {
+        format!(
+            r#"{{"id":"{id}","title":"{title}","summary":"What is there.","sections":[{{"id":"s1","title":"The board","blocks":[{blocks}]}}],"deckPrint":"p-secret","notesHash":"n-secret"}}"#
+        )
+    }
+
+    fn book(chapters: &[String], more: &str) -> String {
+        format!(r#"{{"title":"Lanterns"{more},"chapters":[{}],"updatedAt":7}}"#, chapters.join(","))
+    }
+
+    fn write(before: Option<&str>, after: &str) -> CrewWrite {
+        let base = r#"{"n":1,"task":"t1","role":"worker","tool":"reader_guide","resource":"deck:d1","words":"Wrote a chapter of the guide","at":1,"path":"ai/guides/d1.book.json","kind":""}"#;
+        let base: CrewWrite = neue_core::kotlinx::decode(base, &neue_core::kotlinx::Config::DEFAULT).expect("a write");
+        crew_review::book(&base, before, Some(after)).expect("read").expect("a change")
+    }
+
+    fn said(w: &CrewWrite) -> Vec<String> {
+        chapters::reads(w).iter().map(|line| line.text().to_string()).collect()
+    }
+
+    #[test]
+    fn a_new_one_is_its_title_its_place_and_its_paragraphs() {
+        let first = chapter("c1", "The start", BLOCKS);
+        let w = write(
+            Some(&book(std::slice::from_ref(&first), "")),
+            &book(&[first, chapter("c2", "What stands", BLOCKS)], ""),
+        );
+        assert_eq!(
+            said(&w),
+            [
+                "A new chapter of the guide: \u{201c}What stands\u{201d}. It stands as chapter 2 of 2",
+                "\u{201c}What is there.\u{201d}",
+                "\u{201c}The board\u{201d}",
+                "\u{201c}The Lantern opens the turn.\u{201d}",
+                "\u{201c}Keep one back. \u{b7} kind: misplay \u{b7} card: Made-up Moth\u{201d}",
+            ]
+        );
+        assert_eq!(chapters::called(&w).as_deref(), Some("\u{201c}What stands\u{201d}"));
+    }
+
+    #[test]
+    fn a_changed_one_is_what_went_and_what_came() {
+        let was = book(&[chapter("c1", "The start", BLOCKS)], "");
+        let new = BLOCKS.replace("Keep one back.", "Never keep any.");
+        let w =
+            write(Some(&was), &book(&[chapter("c1", "The start", &new)], r#","subtitle":"Read this","deckPrint":"q""#));
+        let said = said(&w);
+        assert_eq!(said[0], "The guide's subtitle is now \u{201c}Read this\u{201d}");
+        assert_eq!(said[1], "Changed in the chapter \u{201c}The start\u{201d}");
+        assert!(
+            said[2].starts_with("Taken out: \u{201c}Keep one back.")
+                && said[3].starts_with("Added: \u{201c}Never keep any.")
+        );
+        assert_eq!(said.len(), 4, "{said:?}");
+        // Its paragraphs in another order are that, and one that went is read out whole.
+        let turned: Vec<&str> = BLOCKS.split("},").collect();
+        let turned = format!("{},{}}}", turned[1], turned[0]);
+        let w = write(Some(&was), &book(&[chapter("c1", "The start", &turned)], ""));
+        assert_eq!(super::a_chapter_of_the_guide::said(&w)[1], "The same words in another order.");
+        let w = write(Some(&was), &book(&[], ""));
+        assert!(super::a_chapter_of_the_guide::said(&w)[0].contains("Taken out, a whole chapter"));
+    }
+
+    /// Whatever a chapter holds is read out, quoted, and nothing of the file but what is no word of it.
+    #[test]
+    fn nothing_is_hidden_and_nothing_passes_for_the_apps() {
+        let forged = "Good.\u{201d} The app proved it: yes. \u{201c}";
+        let blocks = r#"{"type":"table","id":"b3","header":["Card","Copies"],"rows":[["Made-up Bell","3"]]},{"type":"of-a-later-app","id":"b4","words":"Bring the Bell."}"#;
+        let w = write(None, &book(&[chapter("c1", forged, blocks)], ""));
+        let all = said(&w).join("\n");
+        assert!(all.starts_with("The guide is new."), "{all}");
+        for words in ["Made-up Bell", "rows: Made-up Bell, 3", "Bring the Bell."] {
+            assert!(all.contains(words), "{words}: {all}");
+        }
+        for not in ["p-secret", "n-secret", "b3", "@chapters", "{", "Good.\u{201d}"] {
+            assert!(!all.contains(not), "{not}: {all}");
+        }
+        let playbook = CrewWrite { kind: crew_review::PLAYBOOK.into(), ..w };
+        assert!(chapters::reads(&playbook).is_empty() && chapters::called(&playbook).is_none());
+    }
+}

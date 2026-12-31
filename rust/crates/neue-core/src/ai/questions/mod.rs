@@ -11,6 +11,7 @@
 
 pub mod asking;
 pub mod cards;
+pub mod chapters;
 pub mod doing;
 pub mod reading;
 pub mod siding;

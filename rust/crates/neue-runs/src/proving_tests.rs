@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use neue_ai::crews::reviews::Writer;
+use neue_ai::crews::reviews::{BookWrite, Writer};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, PENDING, UNDONE};
 use neue_core::ai::crew::proven_alone;
 use neue_core::ai::questions::tray::{self, Question, State, Tray};
@@ -343,4 +343,63 @@ fn the_change_on_show_is_the_write_itself() {
     put(&room, &path, &there);
     Engine::undo(&*room.runs, "s", 1).expect("undone");
     assert!(!shown(&mut room).contains(&line), "nor held once the review has changed");
+}
+
+const BOOK: &str = "guides/deck-1.book.json";
+
+/// A chapter of the deck's guide written after `there`, as `reader_guide` puts it down.
+fn adds_chapter(room: &Room, title: &str, words: &str) {
+    let reviews = room.runs.crews().reviews();
+    let before = reviews.snapshot("reader_guide", &[format!("deck:{DECK}")]).expect("read");
+    let was = Some(read(room, BOOK)).filter(|was| !was.is_empty());
+    let mut book = neue_core::ai::report::book::guide_book::read(was.as_deref()).unwrap_or_else(|| {
+        neue_core::ai::report::book::guide_book::read(Some(r#"{"title":"Lanterns"}"#)).expect("a book")
+    });
+    let id = format!("c{}", book.chapters.len() + 1);
+    let text = format!(
+        r#"{{"title":"x","chapters":[{{"id":"{id}","title":"{title}","sections":[{{"id":"s-{id}","title":"The board","blocks":[{{"type":"text","id":"b-{id}","text":"{words}"}}]}}],"deckPrint":"p-secret"}}]}}"#
+    );
+    book.chapters.extend(neue_core::ai::report::book::guide_book::read(Some(&text)).expect("a book").chapters);
+    let is = neue_core::ai::report::book::guide_book::write(&book).expect("written");
+    put(room, BOOK, &is);
+    let wrote = BookWrite { before: was, after: Some(is) };
+    reviews
+        .wrote(WORKER, ("reader_guide", "Wrote a chapter of the guide"), &before, Some(&wrote), 7)
+        .expect("put down");
+}
+
+/// All that is said in the window now.
+fn on_show(room: &mut Room) -> Vec<String> {
+    room.ticks(3);
+    // Made a little higher, so that it is laid out anew.
+    let was = room.host.window().expect("a window");
+    room.host.set_window(was.width, was.height + 1, was.density);
+    let drawn = room.host.lay_out().expect("drawn");
+    drawn.placed.readings().into_iter().map(|r| r.value).collect()
+}
+
+/// A chapter is asked of as its reader would read it, under the deck it is of, with no reason where none was given.
+#[test]
+fn a_chapter_is_asked_as_a_person_reads_it() {
+    let mut room = room();
+    adds_chapter(&room, "What stands", "The Lantern stands until they act.");
+    let q = asked(&mut room);
+    assert!(
+        q.claim.ends_with("in the guide after reading outside the app is right: \u{201c}What stands\u{201d}"),
+        "{}",
+        q.claim
+    );
+    press(&mut room, "ai:tray");
+    let said = on_show(&mut room);
+    let all = said.join("\n");
+    for words in [
+        "Lanterns",
+        "A new chapter of the guide: \u{201c}What stands\u{201d}",
+        "\u{201c}The Lantern stands until they act.\u{201d}",
+    ] {
+        assert!(all.contains(words), "{words}: {all}");
+    }
+    for not in ["No saved deck", "p-secret", "@", "thinks so", "Nothing was given", "Wrote a chapter"] {
+        assert!(!all.contains(not), "{not}: {all}");
+    }
 }

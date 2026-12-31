@@ -19,6 +19,7 @@ use neue_core::ai::playbook::line_check;
 use neue_core::ai::playbook::own_line::{self, Judged};
 use neue_core::ai::playbook::playbook::{Kind as PlayKind, Play};
 use neue_core::ai::questions::asking::{self, Ask};
+use neue_core::ai::questions::chapters;
 use neue_core::ai::questions::reading::{self, Reading};
 use neue_core::ai::questions::tray::{Asker, Deed, Question, State};
 use neue_core::json::{self, Element};
@@ -68,7 +69,8 @@ fn data(q: &Question) -> Option<Data> {
 /// The deck a write is about; empty for what belongs to none.
 fn deck_of(resource: &str) -> &str {
     match resource.split_once(':') {
-        Some(("guide" | "playbook" | "notes" | "book" | "brain", deck)) => deck,
+        // A deck's guide is written under the deck itself.
+        Some(("deck" | "guide" | "playbook" | "notes" | "book" | "brain", deck)) => deck,
         _ => "",
     }
 }
@@ -315,7 +317,8 @@ pub(super) fn reads(w: &CrewWrite) -> Reading {
             (_, None) => Reading::says("Taken out: ").quotes(&e.id),
         });
     }
-    let mut lines = lines.into_iter();
+    let book = chapters::reads(w);
+    let mut lines = if book.is_empty() { lines } else { book }.into_iter();
     let Some(first) = lines.next() else {
         return Reading::says("")
             .quotes(&w.path)
@@ -326,6 +329,9 @@ pub(super) fn reads(w: &CrewWrite) -> Reading {
 
 /// What the question is called by: the first of what was written, or its title.
 fn first(w: &CrewWrite) -> String {
+    if let Some(called) = chapters::called(w) {
+        return called;
+    }
     let title = |text: &String| kotlinx::decode::<Play>(text, &JSON).ok().map(|play| play.title);
     let entry = || w.entries.first().map(|e| e.after.as_ref().and_then(title).unwrap_or_else(|| e.id.clone()));
     let said = w.added.first().or(w.removed.first()).cloned().or_else(entry).unwrap_or_else(|| w.path.clone());
@@ -356,7 +362,8 @@ fn asks(app: &mut App, of: &str, w: &CrewWrite, found: &[String]) {
     };
     let Ok(text) = kotlinx::encode(&change, &JSON) else { return };
     let place = match w.resource.split_once(':') {
-        Some(("guide", _)) => "the guide",
+        Some(("guide" | "book", _)) => "the guide",
+        _ if w.kind == crew_review::BOOK => "the guide",
         Some(("playbook", _)) => "the playbook",
         _ => "what it knows",
     };

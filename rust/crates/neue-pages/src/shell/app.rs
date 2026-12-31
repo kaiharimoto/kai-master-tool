@@ -695,6 +695,18 @@ impl App {
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
     }
 
+    /// The dialog that hears a press now scrolled to its end, or to its top. It is off the list while it hears one, so its place is after the others'.
+    pub(crate) fn scroll_dialog(&mut self, end: bool) {
+        // Drawn at the end it has, wherever that is, and held to it as it is drawn.
+        const PAST_ANY: f32 = 1e8;
+        let name = dialog::scroll(self.dialogs.len());
+        if end {
+            self.scrolls.insert(name, PAST_ANY);
+        } else {
+            self.scrolls.remove(&name);
+        }
+    }
+
     /// Whether a dialog has the whole window, so that nothing of the page under it is seen.
     pub(crate) fn wholly_covered(&self) -> bool {
         self.dialogs.iter().any(|dialog| dialog.stands() == Stands::Whole)
