@@ -133,7 +133,7 @@ pub(crate) fn shown(app: &App, of: &Of, all: &[&Question]) -> Shown {
         deck: of.deck.clone(),
         deck_name: of.name.clone(),
         question: None,
-        change: "All of it stays where it is. A no takes all of it out again.".to_string(),
+        change: format!("These {} stay where they are. A no takes them out again.", all.len()),
         earlier: Vec::new(),
         title: telling::several(all.len()),
         too_long: false,

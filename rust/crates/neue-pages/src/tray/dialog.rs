@@ -475,7 +475,8 @@ impl Ask {
                 parts.extend(question(kit, app.assistant(), shown));
             } else {
                 parts.extend(several(kit, shown, &self.opened, OPENS));
-                parts.extend(waits.then(|| does(kit, "One by one", SINGLY.into())));
+                let singly = || Node::row(0, Bias::CENTER, vec![does(kit, "One by one", SINGLY.into())]);
+                parts.extend(waits.then(|| singly().outside(vec![kit.flush_start()])));
             }
         }
         if let ([q], true) = (&those[..], waits) {
@@ -622,7 +623,13 @@ fn head(kit: &Kit, words: Option<String>, came: Option<&str>, (run, deck): (&str
 /// Said after the last question of the trays.
 fn nothing_else(kit: &Kit, app: &App) -> Node {
     let below = !apart::asks(app).is_empty();
-    kit.words(if below { "What is asked beneath waits still." } else { "Nothing else waits for you." }, false, true)
+    let words = kit.words(
+        if below { "What is asked beneath waits still." } else { "Nothing else waits for you." },
+        false,
+        true,
+    );
+    // It stands among actions, which have room at their sides.
+    words.outside(vec![Modifier::Padding(kit.flush_pad(), 0, 0, 0)])
 }
 
 /// Every answer the person gave, the newest first.

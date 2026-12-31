@@ -1540,10 +1540,12 @@ fn what_went_in_by_itself_is_told_over_the_rest() {
         ((0, 6, 6), None),
         ((12, 0, 5), Some("12 were proved and are in. 5 are for you.")),
         ((12, 0, 0), Some("12 were proved and are in.")),
-        ((1, 0, 1), Some("1 was proved and is in. 1 is for you.")),
+        ((1, 0, 1), Some("1 was proved and is in. The rest is for you.")),
         (
             (20, 6, 1),
-            Some("20 were proved and are in. 6 more were proved and wait, for a run puts in 20 at most. 1 is for you."),
+            Some(
+                "20 were proved and are in. 6 more were proved and wait, for a run puts in 20 at most. The rest is for you.",
+            ),
         ),
         (
             (20, 1, 2),
