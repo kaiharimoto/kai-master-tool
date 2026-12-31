@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 89.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 90.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -115,6 +115,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1496** For a screen reader: Format's buttons against a deck do not say which deck, the budget's five fields have no name, which web, event or turn is chosen is not said, and a…
 - **B1497** (Rust alone) The note that says Neue closed by itself, with *Copy report*, is put away at once by the next note of a swarm that goes on or has ended
 - **B1501** (Rust alone) At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed…
+- **B1502** (Rust alone) Where a swarm asks the person whether to go on past its budget, or to run a thing on a schedule, and the window closes over the question, the thread that asked waits for…
 
 *In tests, CI and tools*
 
@@ -1094,6 +1095,7 @@ These need odd input, or are only words.
 | B1498 | Why a swarm beside the panel stopped is on the screen for under three seconds: the note that it has ended takes its place | the same | Not in what is released nor on the line, where nothing goes on beside the panel: seen on the joined tree of early builds and mended there (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
 | B1499 | A swarm that is not the one on show asks the person something: one note for six seconds, and then nothing on the panel or its face says that a question waits | the same, `tools/mod.rs` | Not in what is released nor on the line, where nothing goes on beside the panel: seen on the joined tree of early builds and mended there (r68a, 6fe52b097d with fb4f0b1b60, critic A's yes) |
 | B1501 | At a table of two on a phone, with *Pass by myself after* chosen, the seconds of a window the other player opened run while the app is out of sight, and it is passed before the person is back. In Kotlin they begin with the row's first drawing, so it waits for them | `pages/duel/net.rs`, `pass_by_itself` | Open in Rust alone: found by reviewer A beside B1500, whose way (`Notes::seen`) mends it; for after the switch, since it is off unless chosen |
+| B1502 | Where a swarm asks the person whether to go on past its budget, or to run a thing on a schedule, and the window closes over the question, the thread that asked waits for ever; it was written to take that for a no | the runs (`neue-runs`) | Open in Rust alone, met by nobody: the app ends with its window. Mended for after the switch with a test (hunt/platform, whose commit calls it B1497) |
 
 ## In tests, CI and tools
 
