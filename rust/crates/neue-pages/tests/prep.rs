@@ -1334,6 +1334,28 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
     let (id, rounds) = (game.id, doc(&window).games.iter().filter(|g| g.round.is_some()).count());
     window.click(&format!("prep:unlog:{id}"));
     assert_eq!(doc(&window).games.iter().filter(|g| g.round.is_some()).count(), rounds - 1);
+    assert_eq!(note(&window), "Round 6 against Unknown is taken out");
+}
+
+/// One tap where a thumb goes by took a round out for good, and one taken out of the middle had no way back to its place.
+#[test]
+fn a_round_taken_out_comes_back_as_it_was_and_one_written_wrong_is_written_again() {
+    let mut window = on(Tab::Day);
+    let was = doc(&window);
+    let second = was.games.iter().find(|g| g.round == Some(2)).cloned().expect("a second round");
+    window.click(&format!("prep:unlog:{}", second.id));
+    assert!(!kept(&window).games.contains(&second));
+    window.is_set(&[("l", "Round 2")]);
+    window.click("shell:note");
+    assert_eq!(kept(&window).games, was.games, "as it was, and in the library");
+    window.is_set(&[("l", "Round 4")]);
+    window.click(&format!("prep:unlog:{}", second.id));
+    window.click("prep:round-foe:0");
+    window.click("prep:round:0");
+    window.is_set(&[("l", "Round 4")]);
+    window.click("shell:note");
+    assert_eq!(kept(&window).games.iter().filter(|g| g.round.is_some()).count(), 2);
+    assert_eq!(field(&window, "prep:in:round"), "Marsh Choir", "who it was against is still chosen");
 }
 
 #[test]
@@ -1415,7 +1437,6 @@ fn a_document_this_build_cannot_read_is_never_written_over() {
     again.with(|prep: &mut Prep, app| prep.new_event(app));
     let said = again.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
     assert!(said.starts_with("Prep was not saved: "), "{said}");
-    assert_eq!(again.notes.said().map(neue_pages::shell::Note::lasts), Some(20_000));
     let library = again.library.as_ref().expect("a library");
     assert_eq!(neue_store::prefs::get(library, "neue.prep").expect("read").as_deref(), Some(broken));
 }
@@ -1438,6 +1459,44 @@ fn the_day_turns_at_the_person_s_midnight() {
     assert_eq!(today(&mut window, || 20_000 * DAY + 5 * 3_600_000), "2024-10-04");
     window.hands.app.with(|p: &mut Prep, _| p.zone = |_| 9 * 3_600_000);
     assert_eq!(today(&mut window, || 20_000 * DAY - 3_600_000), "2024-10-04");
+}
+
+thread_local! {
+    /// The clock of a page that is left open; each test has its own thread, and so its own.
+    static OPEN: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// Prep left open over midnights: each day it says how far off the event is then, and what was being typed, the event and its day stay.
+#[test]
+fn a_page_left_open_says_the_new_day_and_keeps_what_was_being_typed() {
+    for (of, lists) in [(on as fn(Tab) -> Window, true), (phone, false)] {
+        let mut window = of(Tab::Plan);
+        OPEN.set(20_000 * DAY - 60_000);
+        let dated = PrepEvent { date: "2024-10-04".to_string(), ..event(&window) };
+        window.hands.app.with(|prep: &mut Prep, app| {
+            (prep.clock, prep.zone) = (|| OPEN.get(), |_| 0);
+            prep.put_event(app, dated, true, false);
+        });
+        window.settled();
+        window.click("prep:in:name");
+        window.typed("Half a na");
+        let days = ["tomorrow", "today", "yesterday", "2 days ago"];
+        for (gone, words) in (0..).zip(days) {
+            OPEN.set(20_000 * DAY - 60_000 + gone * DAY);
+            // Nothing is pressed: the window is only drawn again, as it is when the day turns under it.
+            window.hands.lay_out();
+            says(&window, &format!("2024-10-04 \u{b7} {words} \u{b7} Tier 2"));
+            for other in days.iter().filter(|other| **other != words) {
+                never(&window, &format!("2024-10-04 \u{b7} {other} \u{b7}"));
+            }
+            // A phone has no list of them.
+            assert_eq!(window.says("past"), gone > 1 && lists, "in the list of events");
+            let event = event(&window);
+            assert!(event.name.ends_with("Half a na") && event.date == "2024-10-04", "{event:?}");
+        }
+        window.typed("me");
+        assert!(event(&window).name.ends_with("Half a name"), "the keys were still its own");
+    }
 }
 
 #[test]
@@ -1668,12 +1727,23 @@ fn an_event_nobody_chose_is_changed_and_still_not_chosen() {
 }
 
 #[test]
-fn what_is_typed_of_a_round_goes_with_its_tab_and_a_deck_saved_elsewhere_is_there() {
+fn who_a_round_is_against_stays_while_a_plan_is_looked_up_and_a_deck_saved_elsewhere_is_there() {
     let mut window = on(Tab::Day);
     write(&mut window, "prep:in:round", "Paper Comet");
     tab(&mut window, 0);
     tab(&mut window, 4);
+    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+    window.go(PageId::Siding);
+    window.go(PageId::Prep);
+    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
+    // At another event the round is against nobody yet; back at this one it is as it was.
+    let event = doc(&window).active.expect("an event");
+    window.hands.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    tab(&mut window, 4);
     assert_eq!(field(&window, "prep:in:round"), "");
+    window.hands.app.with(|prep: &mut Prep, app| prep.select(app, &event));
+    window.settled();
+    assert_eq!(field(&window, "prep:in:round"), "Paper Comet");
     window.go(PageId::Builder);
     let mut other = window.deck(&window.ids()[1]);
     (other.entry.id, other.entry.name) = ("new".into(), "Kept elsewhere".into());

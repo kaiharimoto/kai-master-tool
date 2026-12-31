@@ -17,6 +17,7 @@ mod keys;
 mod last_resort;
 mod launch;
 mod left_tunnel;
+mod load;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -43,7 +44,6 @@ mod zone;
 use std::sync::Arc;
 use std::time::Instant;
 
-use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_devices::sound::{SystemMicrophones, SystemSpeaker};
 use neue_devices::whisper::Whisper;
 use neue_host::builder;
@@ -80,7 +80,7 @@ use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
-use winit::window::{CursorIcon, Fullscreen, Theme, Window, WindowId};
+use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 /// Built with `--workspace` a release takes in what the tests ask of the data folder's rules, and would open nobody's data.
 const _: () = assert!(
@@ -167,8 +167,6 @@ struct App {
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
     /// Whether the window wears Ai's mark; none until it is open.
     marked: Option<bool>,
-    /// What light the Mac's title bar was last given.
-    titled: Option<Theme>,
     /// How long each press takes to be answered, where that is measured.
     times: Option<times::Times>,
     /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
@@ -306,8 +304,9 @@ impl App {
         let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let size = laid.size;
         let host = &mut self.host;
-        // Laid out, and at this size: it begins with a ground over all of it.
-        shown.present_whole(size, |canvas| host.paint(canvas));
+        // Laid out, and at this size. What is painted whole begins with a ground over all of it.
+        let changed = host.changed();
+        shown.present_changed(size, changed, |canvas, boxes| host.paint_changed(canvas, boxes));
         crashes::drew();
         if let Some(times) = &mut self.times {
             times.drawn(began, laid_out, self.host.shell.on().title());
@@ -388,22 +387,6 @@ impl App {
         let ai = self.host.app.settings().ai.enabled;
         if self.marked.replace(ai) != Some(ai) {
             shown.window.set_window_icon(icon::icon(ai));
-        }
-    }
-
-    /// What of the app the Mac's menu bar is drawn from now.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only the Mac has a bar.
-    fn bar_shows(&self) -> menu::Shows {
-        let app = &self.host.app;
-        menu::Shows::of(app.settings(), app.assistant())
-    }
-
-    /// The Mac's title bar dark with the dark looks and light with the others (`MacTitleBar`). The other systems draw theirs as they did.
-    fn wear_light(&mut self) {
-        let Some(shown) = self.shown.as_ref().filter(|_| cfg!(target_os = "macos")) else { return };
-        let theme = titled(self.host.app.settings());
-        if self.titled.replace(theme) != Some(theme) {
-            shown.window.set_theme(Some(theme));
         }
     }
 
@@ -545,7 +528,6 @@ impl App {
         let proxy = self.proxy.clone();
         self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
         self.wear_mark();
-        self.wear_light();
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         last_resort::puts_away(&shown.window);
@@ -793,7 +775,6 @@ impl App {
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.wear_mark();
-        self.wear_light();
         if !waits {
             self.follow_writing();
         }
@@ -830,6 +811,7 @@ impl App {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
                 }
+                self.host.quiet();
                 self.ask_frame();
                 return;
             }
@@ -931,6 +913,7 @@ fn hosted(
     host.app.zone = zone::ahead;
     host.app.device = system::device_name();
     host.app.memory = Some(Arc::new(crashes::health));
+    host.app.load = Some(Arc::new(load::read));
     let waking = std::sync::Mutex::new(proxy.clone());
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.
@@ -985,7 +968,6 @@ fn hosted(
         proxy: proxy.clone(),
         worn: None,
         marked: None,
-        titled: None,
         times: times::Times::asked(),
         writes: None,
         source,
@@ -1039,7 +1021,7 @@ fn reaching_out(
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        neue_runs::seats::sit(app, root, secrets.clone());
+        neue_runs::seats::sit(app, root, secrets.clone(), true);
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
@@ -1132,11 +1114,6 @@ fn ffmpeg() -> Option<Program> {
     })
 }
 
-/// The light a window's title bar is drawn in: dark for ink and light for paper, whatever ground lies over them, as Kotlin's Mac asks.
-fn titled(settings: &NeuePreferences) -> Theme {
-    if settings.theme == NeueTheme::Ink { Theme::Dark } else { Theme::Light }
-}
-
 /// The window's events, heard by the crash report while it stands and by the app from then on.
 struct Preview {
     /// The report, while the app waits for it.
@@ -1189,8 +1166,7 @@ impl Preview {
         #[cfg(target_os = "macos")]
         if self.app.is_some() && self.bar.is_none() {
             let proxy = std::sync::Mutex::new(self.proxy.clone());
-            let shows = self.app.as_ref().map_or(menu::Shows { assistant: None }, App::bar_shows);
-            self.bar = menu::MenuBar::up(TITLE, shows, move |action| {
+            self.bar = menu::MenuBar::up(TITLE, move |action| {
                 let proxy = proxy.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 let _ = proxy.send_event(AppEvent::Chosen(action));
             });
@@ -1234,10 +1210,6 @@ impl ApplicationHandler<AppEvent> for Preview {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(app) = &mut self.app {
             app.about_to_wait(event_loop);
-            #[cfg(target_os = "macos")]
-            if let Some(bar) = &mut self.bar {
-                bar.follow(app.bar_shows());
-            }
         } else {
             event_loop.set_control_flow(ControlFlow::Wait);
         }
@@ -1307,17 +1279,23 @@ fn refused(
 }
 
 /// How a start on `root` ends whose library does not open: told why, or in silence where the person closed the window that waited for
-/// it. They know, and what keeps Neue running does not begin it again.
+/// it. They know, and what keeps Neue running does not begin it again; where the app runs all the same, it is that one's to keep running,
+/// and no quit of its is written.
 fn over_no_library(
     root: &neue_profile::DataRoot,
     early: &mut Option<EventLoop<AppEvent>>,
 ) -> Option<std::process::ExitCode> {
     let refused = refused(neue_core::edition::SWITCHED, root, |why| waiting::library(root, why, early));
-    Some(if let Some(why) = refused.err()? {
-        stopped_over(Some(root), &why)
-    } else {
-        crashes::quit(root);
-        std::process::ExitCode::SUCCESS
+    let (why, runs) = (refused.err()?, second::is_open(root));
+    Some(match why {
+        Some(why) if runs => stopped(&why),
+        Some(why) => stopped_over(Some(root), &why),
+        None => {
+            if !runs {
+                crashes::quit(root);
+            }
+            std::process::ExitCode::SUCCESS
+        }
     })
 }
 
@@ -1409,6 +1387,10 @@ fn run() -> std::process::ExitCode {
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
         return stopped(&why.to_string());
     }
+    // Before the library is waited for: the app that is open may have it in one long write, and its window is what is wanted.
+    if before.as_ref().is_some_and(|root| second::open_already(root, VERSION, OTHER_WAIT)) {
+        return already_open(true, handed.as_deref());
+    }
     let mut early = None;
     if let Some(ended) = before.as_ref().and_then(|root| over_no_library(root, &mut early)) {
         return ended;
@@ -1417,12 +1399,7 @@ fn run() -> std::process::ExitCode {
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| second::take(root, OTHER_WAIT, || second::ask(root, VERSION)));
     if let Some(Ok(Taken::Open { shown })) = held {
-        eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
-        // What it was to open is not opened by that.
-        if !shown || handed.is_some() {
-            system::say(TITLE, &still_open(handed.as_deref()));
-        }
-        return std::process::ExitCode::SUCCESS;
+        return already_open(shown, handed.as_deref());
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
@@ -1515,6 +1492,16 @@ fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::So
     }
 }
 
+/// The end of a start that found the app open, its window `shown` by it or not.
+fn already_open(shown: bool, handed: Option<&std::path::Path>) -> std::process::ExitCode {
+    eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
+    // What it was to open is not opened by that.
+    if !shown || handed.is_some() {
+        system::say(TITLE, &still_open(handed));
+    }
+    std::process::ExitCode::SUCCESS
+}
+
 /// What a start says that finds the app open: where its window is, and what to do with the file it was handed.
 fn still_open(handed: Option<&std::path::Path>) -> String {
     let open = "Neue is already open. Look for its window on the taskbar or in the dock.";
@@ -1598,37 +1585,6 @@ mod tests {
         include_str!("main.rs").split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default()
     }
 
-    /// B1552: the dark look's title bar is dark, and the others' light, a ground of Material's over the dark one or not.
-    #[test]
-    fn a_title_bar_is_as_dark_as_its_look() {
-        use neue_core::stored::generated::{NeuePreferences, NeueTheme};
-        use winit::window::Theme;
-
-        let mut settings: NeuePreferences = neue_core::kotlinx::constant("{}");
-        assert_eq!(super::titled(&settings), Theme::Light);
-        for (theme, light) in [(NeueTheme::Ink, Theme::Dark), (NeueTheme::Paper, Theme::Light)] {
-            settings.theme = theme;
-            for (look, contrast) in [(None, "standard"), (None, "high"), (Some("material"), "standard")] {
-                (settings.look, settings.contrast) = (look.map(str::to_string), contrast.to_string());
-                assert_eq!(super::titled(&settings), light, "{look:?} {contrast}");
-            }
-        }
-        // It is given as the window opens, before it is seen, and whenever something may have changed.
-        let own = own();
-        let opens = own.split("\n    fn open(").nth(1).expect("it opens");
-        assert!(opens.find("self.wear_light();") < opens.find("set_visible(true)"));
-        assert_eq!(own.matches("self.wear_light();").count(), 2);
-    }
-
-    /// B1551: the bar follows Ai as each event is over, on the one system that has it.
-    #[test]
-    fn the_bar_follows_the_app_after_every_event() {
-        let waits = own().split("\nimpl ApplicationHandler<AppEvent> for Preview {").nth(1).expect("its events");
-        let waits =
-            waits.split("fn about_to_wait(").nth(1).and_then(|all| all.split("\n    fn ").next()).expect("its end");
-        assert!(waits.find("app.about_to_wait(event_loop);") < waits.find("bar.follow(app.bar_shows());"));
-    }
-
     /// B574: "Open with" on a deck's file ended the program with words for a terminal that nobody had open.
     #[test]
     fn a_file_it_is_opened_with_is_taken_in_and_said_where_it_is_open_already() {
@@ -1656,7 +1612,8 @@ mod tests {
             "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.host.composes(\"\");\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
-            "self.again |= self.host.guard(guard, &memory);",
+            "self.again |= self.host.guard(guard, &memory);\n                }\n                self.host.quiet();",
+            "host.app.load = Some(Arc::new(load::read));",
             "self.again |= self.host.start_again(guard, memory::read);",
             "if preview.app.is_some_and(|app| app.again) && !launch::a_script_waits() {",
             "operator.follow(&mut self.host);",
@@ -1754,6 +1711,7 @@ mod tests {
         let main = own().split("\nfn run() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("over_no_library(root, &mut early)");
+        assert!(at("second::open_already(root, VERSION") < asked, "whose window is open is asked first");
         for later in [
             "second::take(root, OTHER_WAIT",
             "waiting::begin(root, VERSION, &mut early)",

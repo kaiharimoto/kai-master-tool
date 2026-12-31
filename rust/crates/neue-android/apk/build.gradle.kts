@@ -27,7 +27,6 @@ val workspace = crate.parentFile.parentFile
 val repository = workspace.parentFile
 val rustLibs = layout.buildDirectory.dir("rustJniLibs")
 val sceneAssets = layout.buildDirectory.dir("sceneAssets")
-val noticeAssets = layout.buildDirectory.dir("noticeAssets")
 
 // The app in the Kotlin APK's place (docs/rust/R8.md, docs/release/INSTALLERS.md): `-PneueTakesOver=<version>` gives the APK the
 // Kotlin one's id, its version codes' own rule and its key, and the `takesOver` build type its launcher's name. For the
@@ -106,8 +105,6 @@ android {
     }
 
     sourceSets["main"].jniLibs.srcDir(rustLibs)
-    // Who wrote what the APK is built with, and their licences, which go with it as with every installer.
-    sourceSets["main"].assets.srcDir(noticeAssets)
     // The Kotlin APK's own icon, from its own resources.
     if (takesOver != null) sourceSets["takesOver"].res.srcDir(repository.resolve("app/androidApp/src/main/res"))
     // The made-up studio scene (fixtures/ui/builder/: sixty made-up cards, a deck of them and their pictures), in the
@@ -255,10 +252,4 @@ val copyScene by tasks.registering(Sync::class) {
     into(sceneAssets.map { it.dir("scene") })
 }
 
-val copyNotices by tasks.registering(Sync::class) {
-    description = "Copies the notices of everything the app is built with into the APK's assets."
-    from(workspace.resolve("packaging/THIRD-PARTY.txt"))
-    into(noticeAssets.map { it.dir("licences") })
-}
-
-tasks.named("preBuild") { dependsOn(keepOwnNames, copyScene, copyNotices) }
+tasks.named("preBuild") { dependsOn(keepOwnNames, copyScene) }

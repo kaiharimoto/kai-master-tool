@@ -493,7 +493,6 @@ fn rank(s: Status) -> usize {
 /// `Evidence.judge(entry, sources, deck, now, carried, admitted)`: `entry` judged against `sources`, each claimed number
 /// traced to the newest source that computed it. `admitted` says whether a `code_run` answer may vouch.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn judge(
     entry: &str,
     sources: &[Source],
@@ -502,19 +501,47 @@ pub fn judge(
     carried: &[Proven],
     admitted: &dyn Fn(&Source) -> bool,
 ) -> Verdict {
-    let claims = numbers::claimed(entry);
+    judged(entry, entry, sources, deck, now, carried, admitted)
+}
+
+/// The sentences of `text`, a line's end being one's too.
+pub(crate) fn sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut from = 0;
+        for (at, end) in line.char_indices().filter(|(_, c)| matches!(c, '.' | '!' | '?')) {
+            let after = at + end.len_utf8();
+            if line[after..].starts_with(kotlin::is_whitespace_char) {
+                out.push(kotlin::trim(&line[from..after]));
+                from = after;
+            }
+        }
+        out.push(kotlin::trim(&line[from..]));
+    }
+    out
+}
+
+/// [`judge`], where only the numbers of `new`, some of the entry's own sentences, are asked for.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn judged(
+    entry: &str,
+    new: &str,
+    sources: &[Source],
+    deck: &str,
+    now: i64,
+    carried: &[Proven],
+    admitted: &dyn Fn(&Source) -> bool,
+) -> Verdict {
+    let claims = numbers::claimed(new);
     if claims.is_empty() {
         return Verdict::Words;
     }
     let line = line_claims(entry);
     let opinions = opinions();
-    let heard: Vec<&Source> = sources
-        .iter()
-        .filter(|s| {
-            let unadmitted = s.tool == CODE_RUN && (code_of(&s.content).is_empty() || !admitted(s));
-            !(opinions.contains(&s.tool) || unadmitted)
-        })
-        .collect();
+    let (heard, passed): (Vec<&Source>, Vec<&Source>) = sources.iter().partition(|s| {
+        let unadmitted = s.tool == CODE_RUN && (code_of(&s.content).is_empty() || !admitted(s));
+        !(opinions.contains(&s.tool) || unadmitted)
+    });
     let pool: Vec<&Source> = if line { heard.into_iter().filter(|s| simulated(s)).collect() } else { heard };
     let mut proofs: Vec<Proof> = Vec::new();
     let mut missing: Vec<Claimed> = Vec::new();
@@ -595,15 +622,36 @@ pub fn judge(
         })
     } else if line {
         Verdict::Refused(format!(
-            "Not written: a line's or a hand's percentage \u{2014} that it gets there, goes off or makes the board \u{2014} is held to the goldfish, which plays the deck's written effects through the engine, and nothing in this conversation from it computed {}. Run it (world_tool goldfish, with the deck and a target fx_target names) and write the number it gives; or write the line without the number; or mark it \u{201c}(estimate)\u{201d}. A world_run simulation cannot vouch for a line.",
-            written()
+            "Not written: a line's or a hand's percentage \u{2014} that it gets there, goes off or makes the board \u{2014} is held to the goldfish, which plays the deck's written effects through the engine, and nothing in this conversation from it computed {}. Run it (world_tool goldfish, with the deck and a target fx_target names) and write the number it gives; or write the line without the number; or mark it \u{201c}(estimate)\u{201d}. A world_run simulation cannot vouch for a line.{}",
+            written(),
+            passed_over(&missing, &passed)
         ))
     } else {
         Verdict::Refused(format!(
-            "Not written: the guide keeps only numbers a check computed, and nothing in this conversation computed {}. Compute it first (hand_odds, calculate, or an instrument with world_tool) and write it then; or write the entry without the number; or, if it is your judgment, say so in the entry with \u{201c}(estimate)\u{201d}. A number read in a guide, a page or a video is written as its author's: \u{201c}(per <author>)\u{201d}.",
-            written()
+            "Not written: the guide keeps only numbers a check computed, and nothing in this conversation computed {}. Compute it first (hand_odds, calculate, or an instrument with world_tool) and write it then; or write the entry without the number; or, if it is your judgment, say so in the entry with \u{201c}(estimate)\u{201d}. A number read in a guide, a page or a video is written as its author's: \u{201c}(per <author>)\u{201d}.{}",
+            written(),
+            passed_over(&missing, &passed)
         ))
     }
+}
+
+/// Where a number that is `missing` did stand and why that is no proof, so that whoever saw it there does not leave it out: another agent's
+/// or model's report, or a script of Ai's own. Nothing where it stood nowhere.
+fn passed_over(missing: &[Claimed], passed: &[&Source]) -> String {
+    let gave = |code: bool| {
+        let mut of = passed.iter().filter(|s| (s.tool == CODE_RUN) == code);
+        of.any(|s| missing.iter().any(|c| numbers::found(c, &numbers::values(&s.content, code))))
+    };
+    let mut out = String::new();
+    if gave(false) {
+        out += " An agent, an advisor or a helper said it, and one model's word proves nothing to another: compute it again here, \
+                and it is written.";
+    }
+    if gave(true) {
+        out += " Your own code printed it (code_run), and that is no proof here: compute it again with hand_odds, calculate or an \
+                instrument, and it is written.";
+    }
+    out
 }
 
 /// The tools of `proofs` that `keep` says, each once.

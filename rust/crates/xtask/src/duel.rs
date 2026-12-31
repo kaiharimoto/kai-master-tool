@@ -21,7 +21,6 @@ use std::time::Instant;
 use std::{fs, thread};
 
 use neue_core::sync::sha256;
-use neue_lanes::duel_evening::judge::{BY_HAND, TARGET_STANDS};
 use neue_lanes::duel_evening::{self, Played};
 
 use crate::args::{Args, Takes};
@@ -52,15 +51,6 @@ fn played(numbers: &[i32], jobs: usize, one: &(dyn Fn(i32) -> Played + Sync)) ->
     lines.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// What breaks a rule and is known: the app's Search names a card it Sets by where it was in the hand (B232), and may Set a second
-/// monster in a turn, one that asks for Tributes with none, or one that cannot be Set. Its move is typed; one the engine makes is never let by. This goes when B232 is mended.
-/// And of two monsters of equal ATK a match destroys the attacker alone (B1069), which goes when that is.
-fn known(broken: &str) -> bool {
-    let of_a_set = ["is Normal Summon", "Tributes and not", "cannot be Normal Summoned"];
-    let set = broken.contains(BY_HAND) && of_a_set.iter().any(|said| broken.contains(said));
-    set || broken.contains(TARGET_STANDS)
-}
-
 /// The rules a match played by typing is asked of. That a card is on the chain by hand is no fault of its.
 const RULES: [&str; 6] = [
     "is Normal Summon",
@@ -76,7 +66,7 @@ fn typed(numbers: &[i32]) {
     let mut kinds: BTreeMap<&str, (usize, BTreeSet<i32>, String)> = BTreeMap::new();
     let mut moves = 0;
     for n in numbers {
-        let (made, broken) = duel_evening::typed::judged(*n);
+        let (made, broken, _) = duel_evening::typed::judged(*n);
         moves += made;
         for b in broken {
             let Some(kind) = RULES.into_iter().find(|kind| b.contains(kind)) else { continue };
@@ -151,7 +141,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let seconds = started.elapsed().as_secs_f64();
     let broken: Vec<String> =
         lines.iter().flat_map(|(n, p)| p.broken.iter().map(move |b| format!("  duel {n}, {b}"))).collect();
-    let (known, broken): (Vec<String>, Vec<String>) = broken.into_iter().partition(|b| known(b));
     let lines: BTreeMap<i32, String> = lines.into_iter().map(|(n, p)| (n, p.line)).collect();
     let whole = lines.values().fold(String::new(), |all, line| all + line + "\n");
     println!("neue-core: {} duels, print {} ({seconds:.1} s on {jobs} threads)", lines.len(), print(&whole));
@@ -159,7 +148,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         fs::write(out, &whole).map_err(|e| format!("{out}: {e}"))?;
     }
     if !by_hand {
-        println!("the game's rules: {} broken, and {} more that are known (B232, B1069)", broken.len(), known.len());
+        println!("the game's rules: {} broken", broken.len());
     }
     if !broken.is_empty() {
         let shown = broken.iter().take(20).cloned().collect::<Vec<_>>().join("\n");

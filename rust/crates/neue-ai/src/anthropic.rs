@@ -199,7 +199,7 @@ impl AnthropicBackend {
 
     /// The answer, its last event given back; none when it was stopped, here or by whoever takes the events.
     fn answer(
-        &self,
+        &mut self,
         request: &TurnRequest,
         emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
     ) -> Option<BackendEvent> {

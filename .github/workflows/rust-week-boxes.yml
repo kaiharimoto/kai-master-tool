@@ -35,9 +35,9 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      # The release trial of 31 December, kai's week's own, whose files GitHub keeps for thirty days: the next one's number goes here. No trial of a program
+      # The release trial of 30 December, whose files GitHub keeps for thirty days: the next one's number goes here. No trial of a program
       # from before 87920597f: its check says nothing to a file where it does not pass (box 13).
-      TRIAL: ${{ inputs.trial || '52941355315' }}
+      TRIAL: ${{ inputs.trial || '52692013604' }}
     steps:
       - uses: actions/checkout@v4
       # Before anything is built: the page is here, and the trial's files are.

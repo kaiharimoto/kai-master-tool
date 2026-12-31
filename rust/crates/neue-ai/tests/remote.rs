@@ -860,6 +860,24 @@ fn a_letter_goes_through_sync_and_its_answer_comes_back() {
     assert_eq!(mail.letters().len(), 1);
 }
 
+/// A Start that comes more than a day after it was signed begins nothing, and its phone is told why; whatever else it signed is held to
+/// what stands on the desk by then (LATER 42).
+#[test]
+fn a_start_is_good_for_a_day() {
+    const HOUR: i64 = 3_600_000;
+    let mail = Mail::new();
+    let phone = &mail.one.phone;
+    let mut desk = Mailed::default();
+    for (hours, message) in [(23, start()), (25, start()), (25, stop())] {
+        assert!(phone.send_by_sync(&message, now() - hours * HOUR, ""));
+    }
+    assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    let done: Vec<_> = desk.applied.into_iter().map(|(_, message)| message).collect();
+    assert_eq!(done, [start(), stop()]);
+    let late = "Refused: this Start was signed more than a day ago. Send it again if you still want it";
+    assert_eq!(answers(&mail), [(1, true, "Started.".into()), (2, false, late.into()), (3, true, "Started.".into())]);
+}
+
 fn print(mail: &Mail) -> String {
     identity::fingerprint(mail.one.keys.tls().expect("paired").certificate())
 }

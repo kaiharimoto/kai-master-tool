@@ -20,7 +20,7 @@ pub const SPREAD: [&str; 18] = [
 ];
 
 fn painter(draw: impl Fn(&Canvas, f32, f32) + 'static) -> Painter {
-    Painter(Rc::new(move |canvas: &Canvas, b: Bounds| {
+    Painter::still(Rc::new(move |canvas: &Canvas, b: Bounds| {
         canvas.save();
         canvas.translate((b.x as f32, b.y as f32));
         canvas.clip_rect(Rect::from_iwh(b.width, b.height), None, true);
@@ -158,7 +158,7 @@ pub fn style(kit: &Kit, style: &str) -> Painter {
 
 /// A picture whole in `size` pixels, in the middle of them; nothing while it is on its way.
 pub fn print(picture: Option<skia_safe::Image>, size: (i32, i32)) -> Node {
-    let draw = Painter(Rc::new(move |canvas: &Canvas, b: Bounds| {
+    let draw = Painter::still(Rc::new(move |canvas: &Canvas, b: Bounds| {
         if let Some(picture) = &picture {
             canvas.save();
             canvas.translate((b.x as f32, b.y as f32));

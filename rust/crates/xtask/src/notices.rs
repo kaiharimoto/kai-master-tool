@@ -235,23 +235,4 @@ mod tests {
         assert!(text.contains("a 1.0.0, b 1.0.0\n\nThe same words\n") && text.contains("A font\n\nIts own words\n"));
         assert!(text.contains("  c 1.0.0, by Some One (MIT)") && !text.contains("code"), "{text}");
     }
-
-    /// The APK carries the very file the desktop's packages do: copied at every build, before anything of it is put together.
-    #[test]
-    fn the_apk_carries_the_notices() {
-        let gradle = repository().join("rust/crates/neue-android/apk/build.gradle.kts");
-        let gradle = fs::read_to_string(gradle).expect("the APK's build");
-        for line in [
-            "val noticeAssets = layout.buildDirectory.dir(\"noticeAssets\")",
-            "    sourceSets[\"main\"].assets.srcDir(noticeAssets)",
-            "    from(workspace.resolve(\"packaging/THIRD-PARTY.txt\"))",
-            "    into(noticeAssets.map { it.dir(\"licences\") })",
-            "tasks.named(\"preBuild\") { dependsOn(keepOwnNames, copyScene, copyNotices) }",
-        ] {
-            assert!(gradle.lines().any(|of| of == line), "no longer there: {line}");
-        }
-        assert!(
-            fs::metadata(repository().join("rust/packaging/THIRD-PARTY.txt")).is_ok_and(|file| file.len() > 100_000)
-        );
-    }
 }

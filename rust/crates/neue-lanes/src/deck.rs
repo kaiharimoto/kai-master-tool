@@ -12,7 +12,7 @@ use neue_core::deck::ban_source::{BanSource, Current, NoList};
 use neue_core::deck::card_marks::{CardFailures, CardMarks, CornerMark};
 use neue_core::deck::deck_counts;
 use neue_core::deck::deck_dependents::{self, Combo, Of, Play, StarterRow};
-use neue_core::deck::deck_editor::{self, DeckEdit};
+use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_grouping;
 use neue_core::deck::deck_groups::DeckGroup;
 use neue_core::deck::deck_history;
@@ -368,6 +368,14 @@ fn spots(input: &Value, key: &str, section: DeckSection) -> Vec<i32> {
     ints(field(input, key), section.name())
 }
 
+/// A card moved within its own section, as Kotlin says it: done, though the card is not there (improvement 91). Ours says that it is not.
+fn moved_as_kotlin(d: &Deck, card: &Card, from: DeckSection, to: DeckSection) -> DeckEdit {
+    match deck_editor::move_copy(d, card, from, to) {
+        DeckEdit::Rejected(RejectionReason::NotPresent, None) if from == to => DeckEdit::Applied(d.clone()),
+        ours => ours,
+    }
+}
+
 /// One named edit, answered whole.
 fn one_edit(input: &Value) -> DeckEdit {
     let d = deck(input, "deck");
@@ -390,7 +398,7 @@ fn one_edit(input: &Value) -> DeckEdit {
             None,
         ),
         "remove" => deck_editor::remove(&d, id("id"), section_of(text(input, "section"))),
-        "move" => deck_editor::move_copy(
+        "move" => moved_as_kotlin(
             &d,
             card(int(input, "card")),
             section_of(text(input, "from")),
@@ -464,7 +472,7 @@ fn edit_sweep(op: &str, input: &Value) -> Vec<String> {
             for c in cards_of(input, "cards") {
                 for from in sections(input, "sections") {
                     for to in sections(input, "sections") {
-                        lines.push(edit_line(&deck_editor::move_copy(&d, c, from, to)));
+                        lines.push(edit_line(&moved_as_kotlin(&d, c, from, to)));
                     }
                 }
             }
@@ -624,7 +632,9 @@ fn of_json(d: &Of) -> Value {
 }
 
 fn uses_json(input: &Value, gone: &[Card]) -> Value {
-    let used = deck_dependents::of(gone, &combos_of(input), &plays_of(input), &starters_of(input));
+    // Kotlin looks at no other names, so none are given.
+    let longer = deck_dependents::longer_names(gone, []);
+    let used = deck_dependents::of(gone, &longer, &combos_of(input), &plays_of(input), &starters_of(input));
     json!({
         "used": used.iter().map(of_json).collect::<Vec<_>>(),
         "report": deck_dependents::report(&used),

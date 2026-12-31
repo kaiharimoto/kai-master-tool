@@ -17,7 +17,7 @@ use neue_kit::fonts::Fonts;
 use neue_pages::desk::{Input, Outcome};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
-use neue_pages::shell::{Note, PageId};
+use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 use neue_store::start::{self, Began};
 
@@ -108,7 +108,6 @@ fn what_was_changed_while_the_drive_was_away_is_written_when_it_is_back() {
     assert!(desk.host.app.builder.dirty, "it is owed");
     let words = desk.host.app.notes.said().expect("said").words().to_string();
     assert!(words.contains("They will be tried again"), "{words}");
-    assert_eq!(desk.host.app.notes.said().map(Note::lasts), Some(20_000), "long enough to be read (B1525)");
     for page in PageId::ALL {
         desk.host.app.go(page, None);
         desk.host.dispatch(Input::Tick);

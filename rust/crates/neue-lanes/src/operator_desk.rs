@@ -77,7 +77,13 @@ pub fn operator_tools(input: &Value) -> Value {
             let name = text(input, "name");
             let served = operator_tools::served();
             let mut of = served.iter().filter(|t| t.name == name);
-            let answer = said(of.next().expect("a tool"));
+            // The one departure (improvement 28): what Kotlin's desk_action cannot do, said at its description's end.
+            let mut tool = of.next().expect("a tool").clone();
+            if tool.name == operator_tools::ACTION {
+                tool.description =
+                    tool.description.strip_suffix(operator_tools::PALETTE).expect("it says so").to_string();
+            }
+            let answer = said(&tool);
             assert!(of.next().is_none(), "{name} is served twice");
             answer
         }

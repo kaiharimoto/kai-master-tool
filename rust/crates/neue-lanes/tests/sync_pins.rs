@@ -17,6 +17,16 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val shown = holds.values.lastOrNull()",
         ],
     ),
+    // Improvement 133: the Kotlin app has no word for `ai/better/skills/`. It takes such a file whole as any of Ai's, reads nothing of it, and
+    // so never says it is gone nor writes one; each is written once, so no newer one ever stands over another.
+    (
+        "neue_pages::ai::skill_files, from an app that knows none",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt",
+        &[
+            "\"ai/\" -> rel.isNotEmpty() && !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + \"/\")",
+            "path.startsWith(\"ai/sessions/\") -> !AiSession.isSeatText(bytes.decodeToString())",
+        ],
+    ),
     (
         "neue_net::sign_in::registration",
         "app/core/build.gradle.kts",
@@ -91,16 +101,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
-        "neue_net::places",
-        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/sync/WebDavStore.kt",
-        &[
-            "const val NOT_ENCRYPTED = \"Sync has stopped: this server's address is not encrypted, so others could read your password on its way. \" +",
-            "\"Change it under Settings › Sync to one that starts with https://. A server on your own network can be given by its number, \" +",
-            "\"as in http://192.168.1.20, or by its .local name, as in http://nas.local. \" +",
-            "\"Your decks and what is on the server stay as they are.\"",
-        ],
-    ),
-    (
         "neue_pages::sync::centre",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncCenter.kt",
         &[
@@ -170,7 +170,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "runCatching { h.ai.remoteMailDesk() }",
             "problem = if (e is SyncException) e.message else \"Sync could not finish: ${e.message ?: e::class.simpleName}\"",
             "val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted",
-            "if (!quiet || stopped) h.neue.note = Note(problem ?: \"Sync could not finish\", lastsMs = if (stopped) 30_000 else 6_000)",
             "if (!quiet || stopped) h.neue.note = Note(problem ?: \"Sync could not finish\", lastsMs = if (stopped) 30_000 else 6_000)",
             "if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }",
             "if (!b.dirty || b.deckId == null || !h.neue.prefs.autoSave) return",

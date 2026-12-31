@@ -65,7 +65,7 @@ pub(super) fn timeline(kit: &Kit, t: &Timeline<'_>) -> Painter {
         .collect();
     let marks: Vec<(usize, &'static str)> = t.marks.iter().map(|m| (m.at, m.kind)).collect();
     let (review, stands) = (t.review.clone(), t.at);
-    Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
         let (left, top) = (r.x as f32, r.y as f32);
         let (width, base) = (r.width as f32, r.height as f32);
         let step = width / ticks.len().max(1) as f32;
@@ -115,7 +115,7 @@ pub(super) fn timeline(kit: &Kit, t: &Timeline<'_>) -> Painter {
 pub(super) fn misplays(kit: &Kit, m: &Month, top: f64) -> Painter {
     let (ink, quiet, d) = (kit.colors.ink, kit.colors.quiet, kit.density);
     let (rate, (low, high)) = (m.rate(), m.range());
-    Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+    Painter::still(Rc::new(move |canvas: &Canvas, r: Rect| {
         let (left, above) = (r.x as f32, r.y as f32);
         let (width, tall) = (r.width as f32, r.height as f32);
         let y = |v: f64| (f64::from(tall) - v / top * f64::from(tall)) as f32;

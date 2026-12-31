@@ -33,6 +33,7 @@ use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
+use super::cut_calls;
 use super::hosted::{Stopped, Task};
 use super::running::{Agent, Crews, folder, held, priced, runs_as_cli};
 use crate::helper::Unstopped;
@@ -50,6 +51,17 @@ pub const INTERRUPTED: &str =
     "This call was interrupted when the app closed; whether it took effect is unknown. Check before repeating it.";
 /// `TRANSCRIPT`: a task's transcript in its folder.
 pub const TRANSCRIPT: &str = "session.json";
+/// The waits, in milliseconds, before an agent asks its provider again that is busy or out of reach, each about twice the last: the
+/// first two as everybody's, and a quarter of an hour in all (LATER 41).
+pub(super) const TRIES: [i64; 9] = [1_000, 4_000, 8_000, 16_000, 32_000, 64_000, 128_000, 256_000, 391_000];
+
+/// What is said of an agent whose provider is asked again in so many milliseconds.
+fn busy(ms: i64) -> String {
+    let seconds = ms / 1_000;
+    let time = if seconds < 90 { format!("{seconds} seconds") } else { format!("{} minutes", (seconds + 30) / 60) };
+    format!("The provider is busy or out of reach: asked again in {time}")
+}
+
 const NO_REPORT: &str = "It ended without a report.";
 /// `TRANSCRIPT_CAP`: past this many characters a transcript is no longer kept, and its task no longer resumable.
 pub const TRANSCRIPT_CAP: usize = 2_000_000;
@@ -290,6 +302,11 @@ impl Crews {
     /// `readTranscript(file)`: none when it cannot be read, or holds nothing.
     pub(super) fn transcript(&self, conversation: &str, task: &str) -> Option<Vec<ChatTurn>> {
         self.settle();
+        self.left_at(conversation, task)
+    }
+
+    /// The same as it is on the disk now, for whoever may not wait for what is on its way there.
+    pub(super) fn left_at(&self, conversation: &str, task: &str) -> Option<Vec<ChatTurn>> {
         let text = self.0.files.read(&Self::transcript_file(conversation, task))?;
         kotlinx::decode::<Vec<ChatTurn>>(&text, &JSON).ok().filter(|turns| !turns.is_empty())
     }
@@ -493,7 +510,13 @@ impl Crews {
     ) -> Came {
         let trace = self.0.traces.begin(&format!("agent:{}", task.work.role.name), conversation, on);
         let (clock, waits) = (self.0.traces.clock(), task.stop.clone());
+        let plain = AgentLoop::default();
+        // Heavy Swarm waits an outage out itself, over all its units, and is told of it at once.
+        let goes_on = !conversation.starts_with(crate::swarm::PREFIX);
+        let tries = if goes_on { held(&self.0.tries).clone() } else { plain.retry_delays.clone() };
+        let first = plain.retry_delays.len();
         let mut agent = AgentLoop {
+            retry_delays: tries.clone(),
             max_steps: usize::try_from(task.work.steps).unwrap_or(0),
             now: Box::new(move || clock.now()),
             sleep: Box::new(move |ms| {
@@ -501,9 +524,11 @@ impl Crews {
             }),
             budget: window(on),
             together: Box::new(only_reads),
-            ..AgentLoop::default()
+            ..plain
         };
         let mut came = Came::default();
+        // How often its provider was asked again since it last answered.
+        let mut asked = 0;
         let mut heard = |event: AgentEvent| -> Result<(), Stopped> {
             match event {
                 AgentEvent::Appended(turn) => {
@@ -524,11 +549,22 @@ impl Crews {
                         return Err(Stopped);
                     }
                 }
+                // The person reads why nothing comes, and the stall watch hears of it before it takes the wait for a stall.
+                AgentEvent::Retrying => {
+                    if let Some(ms) = tries.get(asked).filter(|_| asked >= first) {
+                        task.progress(&busy(*ms))?;
+                    }
+                    asked += 1;
+                }
                 AgentEvent::Round { usage, served, .. } => {
+                    let back = std::mem::take(&mut asked) > first;
+                    let told = if back { task.progress("The provider answers again") } else { Ok(()) };
                     if !kotlin::is_blank(&served) {
                         came.served.clone_from(&served);
                     }
+                    // Called off by then, it is paid for all the same.
                     task.spent(&priced(&usage, on), &served)?;
+                    told?;
                 }
                 // The backend's typed reason kept in front of its words: a campaign's failover reads it.
                 AgentEvent::Failed { message, auth, retryable } => {
@@ -544,7 +580,11 @@ impl Crews {
             }
             task.goes_on()
         };
-        let (mut model, mut runner) = (Unstopped(model, &task.stop), Answering(answers.clone()));
+        let mut model =
+            trace.counted(model, on).for_a_crew(|used, words| task.crew().cut_call(&task.work.task, used, words));
+        // Taken up again, it goes on from the last answer it had.
+        model.goes_on_from(cut_calls::last(&task.crew().entries(), &task.work.task));
+        let (mut model, mut runner) = (Unstopped(&mut model, &task.stop), Answering(answers.clone()));
         let end = agent.run(&mut model, &mut runner, request, &mut |event| {
             trace.event(&event);
             if heard(event).is_ok() { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }

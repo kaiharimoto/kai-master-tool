@@ -32,7 +32,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use crate::guide_page::{self, Known, Lists};
-use crate::shell::{After, App, Dialog, Held, LASTS_MS, Waker};
+use crate::shell::{After, App, Dialog, Held, Waker};
 
 /// The mark's files as the app carries them (`siteFile`), in [`site_head::ASSETS`]' order.
 const FILES: [&[u8]; 5] = [
@@ -310,7 +310,7 @@ impl Site {
         if let Some(problem) = self.problem() {
             let words = format!("{still_up} {problem}");
             self.said = Some(words.clone());
-            app.note_lasting(words, 12_000);
+            app.note(words);
             return;
         }
         self.still_up = Some(still_up);
@@ -329,7 +329,7 @@ impl Site {
             self.state.title
         );
         self.said = Some(words.clone());
-        app.note_lasting(words, 12_000);
+        app.note(words);
     }
 
     /// What was under way ended with `words`.
@@ -337,11 +337,11 @@ impl Site {
         self.working = None;
         let failed = self.still_up.take();
         let tried = failed.is_some();
-        let (words, lasts) = match failed.filter(|_| self.gone.contains(&self.state.deck)) {
-            Some(still_up) => (format!("{still_up} {words}"), 12_000),
-            None => (words, LASTS_MS),
+        let words = match failed.filter(|_| self.gone.contains(&self.state.deck)) {
+            Some(still_up) => format!("{still_up} {words}"),
+            None => words,
         };
-        app.note_lasting(words.clone(), lasts);
+        app.note(words.clone());
         self.said = Some(words);
         self.refresh(app);
         // Deleted while its guide went up; one that would not come down is not tried again by itself.
@@ -738,7 +738,7 @@ pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
     let branch = if kotlin::is_blank(branch) { "main" } else { kotlin::trim(branch) }.to_string();
     app.with(|site: &mut Site, app| {
         if !site.known(app) {
-            app.note_lasting(UNREAD, 10_000);
+            app.note(UNREAD);
             return;
         }
         if (&repo, &branch) == (&site.state.repo, &site.state.branch) {
@@ -763,7 +763,7 @@ pub(crate) fn set_token(app: &mut App, token: &str) -> bool {
         let is_kept = kept.is_ok();
         match kept {
             Ok(()) => site.has_token = !token.is_empty(),
-            Err(why) => app.note_lasting(why, 10_000),
+            Err(why) => app.note(why),
         }
         is_kept
     })

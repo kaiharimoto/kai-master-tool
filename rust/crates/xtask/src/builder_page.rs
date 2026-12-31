@@ -60,13 +60,16 @@ const TAB: u32 = 20;
 /// The properties a node is read by.
 const READ: [&str; 3] = ["Text", "ContentDescription", "EditableText"];
 
+/// The first line of the words of a picture the Rust app wrote, which is of no node: Kotlin's have one there (B1432).
+const OURS: &str = "{\"written\":\"by the Rust app\"}";
+
 /// Every element the studio's semantics tree names by words, with its bounds in whole pixels: each box once, however
 /// many of its nodes say something of it, and none that is not on screen; and round each card the four strips its
 /// piece's outline and its group's tab are drawn in, held to the page.
 fn elements(file: &Path, page: (u32, u32)) -> Result<Vec<(String, [u32; 4])>, String> {
     let text = fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let mut out = BTreeSet::new();
-    for line in text.lines() {
+    for line in text.lines().filter(|line| *line != OURS) {
         let node: serde_json::Value = serde_json::from_str(line).map_err(|e| format!("{}: {e}", file.display()))?;
         let bounds: Vec<f64> = node["bounds"]
             .as_array()
@@ -181,5 +184,25 @@ pub fn run(args: &[String]) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!("builder-page: outside the bound: {}", outside.join(", ")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B1432.
+    #[test]
+    fn the_words_of_a_picture_the_rust_app_wrote_are_read_as_kotlin_s_are() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let node = "{\"bounds\":[10.0,20.0,60.0,36.0],\"props\":{\"Text\":\"[Groups]\"}}\n";
+        let read = |text: &str| {
+            let file = dir.path().join("words.semantics.jsonl");
+            fs::write(&file, text).expect("written");
+            elements(&file, (100, 100))
+        };
+        let kotlin = read(node).expect("read");
+        assert_eq!(kotlin, [("[Groups]".to_string(), [10, 20, 60, 36])]);
+        assert_eq!(read(&format!("{OURS}\n{node}")), Ok(kotlin));
     }
 }

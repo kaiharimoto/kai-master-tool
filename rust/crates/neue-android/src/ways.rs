@@ -72,8 +72,8 @@ impl Documents for Granted {
 }
 
 impl Ways for Device {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(TreePlace::new(self.folder_label(folder), Granted(folder.to_string()))))
+    fn folder(&self, folder: &str, device: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(TreePlace::new(self.folder_label(folder), Granted(folder.to_string())).of(device)))
     }
 
     fn folder_label(&self, folder: &str) -> String {

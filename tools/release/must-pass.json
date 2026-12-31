@@ -189,7 +189,6 @@
     "rust-android-sign-rehearsal.yml": "a rehearsal of the release's signing",
     "rust-android-trial.yml": "the toolkit's trial, which is no part of the app",
     "rust-day-six.yml": "started by hand, or by a change of the walk itself: a day of kai's week on emulators",
-    "rust-ear.yml": "started by a change of the walk itself, or by hand: what Orca and NVDA say of the app, for a person to read",
     "rust-lounge-evening.yml": "started by hand: an evening at the Lounge",
     "rust-operator-walk.yml": "started by hand, or by a change of the walk itself: Claude at your desk",
     "rust-phone-duel.yml": "started by hand, or by a change of the walk itself: a whole duel by finger and by mouse",

@@ -29,6 +29,7 @@ use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::stores::Stores;
 use super::window::{self, Came, DeckCame, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+use crate::ai::crews::talk_of;
 use crate::shell::BookLock;
 
 /// What the sync's thread asks of the window. Each waits for its answer.
@@ -108,11 +109,6 @@ fn stays(path: &str) -> bool {
         .iter()
         .find_map(|(folder, name)| Some((folder, path.strip_prefix(name)?)))
         .is_some_and(|(folder, rel)| paths::safe(path).is_none() || !travels(folder, rel))
-}
-
-/// The conversation whose file the item `path` is.
-fn talk_of(path: &str) -> Option<&str> {
-    path.strip_prefix("ai/sessions/")?.strip_suffix(".json").filter(|name| !name.contains('/'))
 }
 
 /// Whether there is anything at `path` on this device.
@@ -410,12 +406,8 @@ impl<'a> Items<'a> {
         Ok(())
     }
 
-    /// The document at `path` as this device writes it. Of anything else the window is not asked: it reads the whole library to
-    /// answer, and a first sync asks here for every deck and file that comes.
+    /// The document at `path` as this device writes it.
     fn ours(&self, path: &str) -> Result<Option<String>, SyncError> {
-        if !self.has_fields(path) {
-            return Ok(None);
-        }
         let here = self.window.here()?;
         Ok(match path {
             SETTINGS => Some(here.settings),
