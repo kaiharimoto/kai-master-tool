@@ -373,9 +373,11 @@ was brought always passes. `lounge_match::check` and its lane are as they were. 
    Kotlin's app under one of our numbers (the way back) is told by its first line's own words (91c7a6aa6d, b312406a26).
 5. **Readers**: reviewer C has said yes to 73942e70f6, cc40ae211a, `duel_bad_line.rs` and `pair-duel.py`'s `--before`; release-prep/installs to B1573,
    once b312406a26 is in, as it is. Not read yet: the word of point 3, and two lines added to `duel_line.rs` and `duel_link.rs`.
-6. **The thousand random duels over a bad line are played, 0 at fault** (349,667 moves, 86,431 messages lost, the line gone 25,428 times). They were played with 73942e70f6
-   and before cc40ae211a, which the kept duel and `duel_link` hold.
-7. **Eleven mistakes planted in the link.** The bad line alone sees three of them: whatever a new link sends again is mended before the end is compared.
-   `duel_link`, `duel_net` and `duel_line` see five more, and one that nothing saw, a yes that comes twice, `duel_link` sees now. Two change nothing that
-   can be seen, since another line does the same work: `asks.again`, and the guest's lines past the table's end.
-8. **Next**: what kai's week needs; then the bad line's tables compared at every quiet moment, not at the end alone.
+6. **The thousand random duels over a bad line are played, 0 at fault** (358,376 moves, 85,517 messages lost, the line gone 25,844 times). The two devices
+   were held to each other 80,533 times on the way, whenever the line had been calm for ten beats, log and table. 992 in one go; eight stopped at a check
+   that was too strict and were played again with it put right: a guest whose welcome was lost has no token, and waits until its old link has ended.
+7. **Eleven mistakes planted in the link.** The bad line sees six of them, `duel_link` and `duel_line` three more (a stranger dealt anew, an answer to an
+   older ask, a yes that comes twice). Two change nothing that can be seen, since another line does the same work: `asks.again`, and the guest's lines past
+   the table's end.
+8. **The match of three**: reviewer C's mend of a choice that stayed pressed is here, 6b1c0f484c.
+9. **Next**: what kai's week needs.
