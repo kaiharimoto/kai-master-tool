@@ -136,6 +136,16 @@ pub trait Engine: Send + Sync {
         let _ = conversation;
         Ok(())
     }
+    /// `reviews.arrived(conversations)`: their files are about to come from another device: what was read there is not known here.
+    /// Where no agent runs nothing is kept of it.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down: their files are not to be put in place.
+    fn arrived(&self, conversations: &[String]) -> Result<(), String> {
+        let _ = conversations;
+        Ok(())
+    }
     /// The person keeps the write `n`.
     ///
     /// # Errors

@@ -50,6 +50,8 @@ fn now() -> i64 {
 }
 
 type Doing = Box<dyn FnOnce(&Device)>;
+/// A conversation, and what its file here said.
+type Talk = (String, Option<String>);
 
 struct Device {
     name: &'static str,
@@ -69,6 +71,10 @@ struct Device {
     unmarkable: std::cell::Cell<bool>,
     /// The app is ended once its library is marked, before what was agreed is written.
     marked_alone: std::cell::Cell<bool>,
+    /// The conversations marked as come from another device, as they were asked for, each with what was in its place then.
+    talks: RefCell<Vec<Vec<Talk>>>,
+    /// The app is ended once they are marked, before any is in its place.
+    marked_talks_alone: std::cell::Cell<bool>,
 }
 
 impl Window for Device {
@@ -99,6 +105,11 @@ impl Window for Device {
     }
     fn open_here(&self, path: &str, text: &str) -> Result<bool, SyncError> {
         Ok(window::open_here(&mut self.app.borrow_mut(), path, text))
+    }
+    fn arrive(&self, talks: &[String]) -> Result<(), SyncError> {
+        let there = |talk: &String| (talk.clone(), self.read(&format!("ai/sessions/{talk}.json")));
+        self.talks.borrow_mut().push(talks.iter().map(there).collect());
+        if self.marked_talks_alone.get() { Err(SyncError::said("ended here")) } else { Ok(()) }
     }
     fn mark(&self) -> Result<String, SyncError> {
         window::mark(&self.app.borrow())
@@ -141,6 +152,8 @@ impl Device {
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
+            talks: RefCell::default(),
+            marked_talks_alone: std::cell::Cell::new(false),
             windows: false,
         }
     }
@@ -379,6 +392,46 @@ fn what_is_this_devices_own_never_comes_to_it() {
         assert_eq!(pair.desk.read(path), None, "{path}");
     }
     assert_eq!(pair.desk.read("ai/MEMORY.md").as_deref(), Some("- kept"));
+}
+
+/// What was read in a conversation on another device is not known here: it is marked before its file is in its place, all of a sync's
+/// at once, and none that did not come.
+#[test]
+fn a_conversation_from_another_device_is_marked_before_it_is_here() {
+    let pair = Pair::new();
+    let talk = |words: &str| format!(r#"{{"id":"x","title":"{words}"}}"#);
+    pair.desk.write("ai/sessions/both.json", &talk("begun"));
+    pair.desk.write("ai/sessions/own.json", &talk("own"));
+    pair.settle();
+    assert!(pair.desk.talks.take().is_empty(), "what is its own did not come");
+    assert_eq!(pair.phone.talks.take().len(), 1);
+    pair.phone.write("ai/sessions/both.json", &talk("gone on with"));
+    pair.phone.write("ai/sessions/new.json", &talk("new"));
+    pair.phone.write("ai/MEMORY.md", "- a word");
+    // The app ends in between: neither is here unmarked, and each comes again.
+    pair.sync(&pair.phone);
+    pair.desk.marked_talks_alone.set(true);
+    assert!(pair.desk.sync(&pair.place()).is_err());
+    assert_eq!(pair.desk.read("ai/sessions/new.json"), None);
+    assert_eq!(pair.desk.read("ai/sessions/both.json"), Some(talk("begun")));
+    pair.desk.marked_talks_alone.set(false);
+    pair.desk.talks.take();
+    pair.desk.restart();
+    pair.sync(&pair.desk);
+    let mut marked = pair.desk.talks.take();
+    for at_once in &mut marked {
+        at_once.sort();
+    }
+    let found = [("both".to_string(), Some(talk("begun"))), ("new".to_string(), None)];
+    assert_eq!(marked, [found.to_vec()], "once, together, and before");
+    assert_eq!(pair.desk.read("ai/sessions/both.json"), Some(talk("gone on with")));
+    assert_eq!(pair.desk.read("ai/sessions/new.json"), Some(talk("new")));
+    // One deleted elsewhere brings nothing.
+    pair.phone.root.remove_file("ai/sessions/new.json").expect("gone");
+    pair.sync(&pair.phone);
+    pair.sync(&pair.desk);
+    assert_eq!(pair.desk.read("ai/sessions/new.json"), None);
+    assert!(pair.desk.talks.take().is_empty());
 }
 
 /// What one device does before it syncs.

@@ -312,6 +312,8 @@ pub struct Runs {
     /// Heavy Swarm, once the person's switch is on and it was started.
     swarms: Arc<OnceLock<Swarms>>,
     standing: Arc<Standing>,
+    /// Whether agents run here (`Crews.here`): on a desk.
+    agents: bool,
 }
 
 /// Made for `app`'s window, whose folder is `root`: nothing of a crew runs until the person or Ai starts one, but what the app
@@ -355,7 +357,7 @@ pub fn runs(
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
         let standing = Arc::new(Standing { root: window.root.clone(), made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone() };
-        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
+        let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone(), agents: desk });
         made = Some(runs.clone());
         page::Made {
             engine: runs,
@@ -483,6 +485,13 @@ impl page::Engine for Runs {
 
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
+    }
+
+    fn arrived(&self, conversations: &[String]) -> Result<(), String> {
+        if !self.agents {
+            return Ok(());
+        }
+        self.crews.reviews().outside().all_arrived(conversations)
     }
 
     fn waits(&self, conversation: &str) -> Option<i64> {
