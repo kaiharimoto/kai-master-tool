@@ -570,6 +570,8 @@ impl Lobby {
                 self.writing = Some(Writing::new(name, kept, false));
                 None
             }
+            // What is written stays in its box.
+            MAKE | SAY if client.waits() => None,
             MAKE => self.make(),
             SAY => self.say(),
             // A duel is left by a second press: it cannot be undone.
@@ -636,7 +638,9 @@ impl Lobby {
                 }
             }
         };
-        if let Some(wire) = asked {
+        if let Some(wire) = asked
+            && !client.waits()
+        {
             client.ask(wire);
         }
         Went::Done
@@ -687,6 +691,7 @@ impl Lobby {
                 *kept = writing.field.text().chars().take(most).collect();
                 writing.kept(kept.clone());
             }
+            Wrote::Done if client.waits() => {}
             Wrote::Done => {
                 let name = writing.name.clone();
                 let asked = if name == NAME { self.make() } else { self.say() };

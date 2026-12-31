@@ -15,7 +15,7 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
-use super::client::Client;
+use super::client::{AWAY, Client};
 use super::guest::Asks;
 use super::lobby::{legal_mark, of};
 use crate::desk::Input;
@@ -126,7 +126,6 @@ pub(super) struct Decks {
 
 /// Said of anything else that is pasted.
 const NO_CODE: &str = "Paste a code that starts ydke://";
-const AWAY: &str = "Not connected to the host's computer just now";
 
 fn is_code(said: &str) -> bool {
     kotlin::trim(said).starts_with("ydke://")
