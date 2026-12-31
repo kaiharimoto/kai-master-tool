@@ -142,6 +142,11 @@ edit(wiring,
      ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");\n    let words =\n', "    let words =\n"),
      ('    assert!(kotlin.contains(&format!("const val UNREAD = \\"{words}\\"")), "{words}");\n',
       '    assert!(words.len() > 20 && words.ends_with(\'.\'), "a sentence: {words}");\n'))
+# How a take's video is played stays as it is: the words, and the one folder that is lent.
+edit(wiring,
+     ('    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt");\n    assert!(\n        asks.contains("Nothing on this device opens {name}")\n            && kotlin.contains("Nothing on this device opens ${file.name}")\n    );\n',
+      '    assert!(asks.contains("Nothing on this device opens {name}"));\n'),
+     ('    let kotlin = lent(include_str!("../../../../app/androidApp/src/main/res/xml/file_paths.xml"));\n    assert_eq!(kotlin, ["present/"]);\n', ""))
 # A take's words were held to Kotlin's own beside the test's: they stay as the test has them.
 edit(wiring,
      ('    // Kotlin\'s own sentences, and nowhere the name of an error\'s class.\n    let kotlin = include_str!(\n        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"\n    );\n',
@@ -238,7 +243,7 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
-         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh", "power-cut-batch.sh", "power_cut_batch.py",
+         "walk_press.py", "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh", "power-cut-batch.sh", "power_cut_batch.py",
          "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
 # What makes a year's library of the one folder that is kept, for a night of the app on it.
 LIBRARY = {"year.py", "two_years.py", "fortnight.py"}
