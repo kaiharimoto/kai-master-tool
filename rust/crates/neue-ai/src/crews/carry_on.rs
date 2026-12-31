@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, Role};
 use neue_core::ai::crew::crew_carry_on::{self as core, Ended, Memo, Next};
+use neue_core::ai::crew::crew_clock;
+use neue_core::ai::crew::crew_log::CrewEntry;
 use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{NONE, RunProfile};
 use neue_core::ai::crew::schedules;
@@ -20,6 +22,7 @@ use neue_core::ai::operator_words;
 use neue_core::ai::tool_tiers::{self, OFF, ToolTier};
 use neue_core::kotlin;
 
+use super::hosted::Crew;
 use super::running::{Crews, Panel, held, kind};
 
 /// `CUE_DELAY_MS`: a moment after the answer lands, so that it is read before the next turn.
@@ -479,6 +482,21 @@ impl Crews {
         self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
     }
 
+    /// Whether the app closed on `conversation`'s root before the end of its answer was looked at, and nothing was heard of it since: where the
+    /// answer is whole, nobody has asked yet what comes after it.
+    pub(super) fn owes_a_look(&self, conversation: &str) -> bool {
+        let of_root = |e: &&CrewEntry| e.kind == crew_log::ROOT_BUSY || e.kind == crew_log::ROOT_IDLE;
+        let closed_on =
+            |crew: &Crew| crew.entries().iter().rfind(of_root).is_some_and(|e| e.text == crew_clock::CLOSED);
+        !self.is_scheduled(conversation) && self.budgeted(conversation).as_ref().is_some_and(closed_on)
+    }
+
+    /// Whether something of its profile's parts or its plan is open still.
+    pub(super) fn has_open(&self, conversation: &str) -> bool {
+        let parts = self.profile_of(conversation).map(|profile| profile.sanitised().parts).unwrap_or_default();
+        !core::open(&parts, &self.0.app.plan(conversation)).is_empty()
+    }
+
     /// Whether a schedule began it: its brief is answered by nobody there, and its agent's report is all that comes.
     pub(super) fn is_scheduled(&self, conversation: &str) -> bool {
         self.0.app.session(conversation).is_some_and(|s| s.turns.first().is_some_and(|t| t.by == schedules::BY))
@@ -505,7 +523,7 @@ impl Crews {
         // One that waits for its provider is cued by its wait, whose own look may be under way already (B1412).
         let cued = self.waits(conversation).is_some() || held(&self.0.looks).contains_key(conversation);
         let cut_off = self.root_cut_off(conversation);
-        let night = cut_off == Some(false) && self.goes_on_by_itself(conversation);
+        let night = cut_off == Some(false) && (self.goes_on_by_itself(conversation) || self.owes_a_look(conversation));
         if cued || !(cut_off == Some(true) || night) {
             return;
         }
