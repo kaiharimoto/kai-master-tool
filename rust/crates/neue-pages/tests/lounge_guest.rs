@@ -503,6 +503,14 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.click("lounge:say");
     b.runs(&mut t);
     assert_eq!(b.sent("into nowhere"), 0);
+    // It is said so, by its button and by Enter, and the words are still there.
+    let not_sent = "Not connected to the host's computer just now: nothing was sent";
+    assert!(b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
+    b.click("lounge:ok");
+    assert!(!b.says(not_sent));
+    b.click("lounge:line");
+    b.enters();
+    assert!(b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
     b.click("guest:screen:2");
     assert!(b.says("your seat is kept for you"), "{:?}", b.said());
     b.reaches = false;
@@ -517,6 +525,16 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.runs(&mut t);
     assert!(!b.says("your seat is kept"), "{:?}", b.said());
     assert!(b.duels().in_room() && b.duels().my_seat() == 1 && b.screen() == Screen::Table);
+    // And said once it is back, by whoever wrote them.
+    b.click("guest:screen:0");
+    assert!(!b.says(not_sent) && b.says("into nowhere"), "{:?}", b.said());
+    b.click("lounge:say");
+    b.runs(&mut t);
+    assert_eq!(
+        (b.sent("into nowhere"), b.client().said.last().map(|said| said.text.as_str())),
+        (1, Some("into nowhere"))
+    );
+    b.click("guest:screen:2");
     // Its moves count again.
     let was = b.duels().state().unwrap().seats[1].hand.len();
     b.hands.dispatch(Input::Key("d", false, false, false));
@@ -887,19 +905,97 @@ fn what_is_pressed_in_the_lounge_says_what_it_is_of() {
     for of in ["Edit", "Save as file", "Delete"] {
         assert!(named(&b, What::Button).contains(&format!("{of}, {deck}")), "{:?}", named(&b, What::Button));
     }
-    // Each step of the way in, and a line that went, is said once.
+}
+
+/// Whoever only hears the page is told what comes by itself: each step of the way in, who sits down, who is ready, what is said, a deck
+/// kept and what was refused. What stood there as they came in is no news, nor is it said twice.
+#[test]
+fn what_comes_by_itself_in_the_lounge_is_said_once() {
+    let (mut t, door, mut b, ash) = seated(DESK, 1);
     b.hands.app.listened = true;
-    let news = |b: &Browser| b.hands.app.aloud.said().into_iter().map(|said| said.name).collect::<Vec<_>>();
+    let news = |b: &mut Browser| -> Vec<String> {
+        let said = b.hands.app.aloud.said().into_iter().map(|said| said.name).collect();
+        // They stand a while, and are gone. What was said in one go is one of them (B1513).
+        b.hands.wait(5_000);
+        b.hands.wait(5_000);
+        said
+    };
+    let _ = news(&mut b);
+    let (room, deck) = (b.client().room().unwrap().name.clone(), b.client().decks[0].name.clone());
     b.cut(true);
-    assert_eq!(news(&b), ["Reconnecting to the host's computer"]);
+    assert_eq!(news(&mut b), ["Reconnecting to the host's computer"]);
+    b.click("lounge:stand");
+    assert_eq!(
+        news(&mut b),
+        ["Not connected to the host's computer just now: nothing was sent. Press it again once it is back."]
+    );
     b.told(Answer::Time);
     b.runs(&mut t);
-    // What is said in one go is one thing (B1513).
-    assert!(news(&b).last().is_some_and(|said| said.ends_with("You are in the Lounge")), "{:?}", news(&b));
-    b.told(Answer::Time);
-    b.told(Answer::Time);
-    let times = |words: &str| news(&b).join(" ").matches(words).count();
-    assert_eq!(times("You are in the Lounge"), 1, "{:?}", news(&b));
+    // Where no duel is on, a seat is free as soon as its line goes.
+    assert_eq!(news(&mut b), ["You are in the Lounge Seat 2 is free"]);
+    ash.says(&LoungeWire::Say(lounge_wire::Say { text: "Good luck".into() }));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Ash: Good luck"]);
+    b.click("lounge:sit:1");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["You have seat 2"]);
+    ash.says(&LoungeWire::Stand);
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Seat 1 is free"]);
+    ash.says(&LoungeWire::Sit(lounge_wire::Sit { seat: 0, room: None }));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Ash has seat 1"]);
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["You are ready"]);
+    // Their own words are not said back to them, nor what was said before they came.
+    b.click("lounge:line");
+    b.types("Thank you");
+    b.click("lounge:say");
+    b.click("lounge:back");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["You are in the lobby"]);
+    b.click("lounge:go:0");
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), [format!("You are in {room}")]);
+    let text = self::deck(&b);
+    b.told(Answer::File("Another.ydk".into(), text));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), ["Another is in your decks"]);
+    b.click("guest:screen:1");
+    let at = b.client().decks.iter().position(|d| d.name == deck).unwrap();
+    b.click(&format!("decks:delete:{at}"));
+    b.click(&format!("decks:delete:{at}"));
+    b.runs(&mut t);
+    assert_eq!(news(&mut b), [format!("{deck} is no longer in your decks")]);
+    drop(door);
+}
+
+/// At the table the log says what is said in the room, and the page does not say it a second time.
+#[test]
+fn what_is_said_in_the_room_is_heard_once_at_the_table() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hands.app.listened = true;
+    b.hands.wait(5_000);
+    ash.says(&LoungeWire::Say(lounge_wire::Say { text: "one moment".into() }));
+    b.runs(&mut t);
+    let said: Vec<String> = b.hands.app.aloud.said().into_iter().map(|said| said.name).collect();
+    assert_eq!(said.iter().filter(|said| said.contains("one moment")).count(), 1, "{said:?}");
+}
+
+/// Who watches has no seat to say anything from but the room's: words said while the line is gone are told as lost.
+#[test]
+fn a_watchers_words_that_went_nowhere_are_told() {
+    let (mut t, _door, mut b, _ash) = dealt(DESK);
+    b.cut(true);
+    b.hands
+        .app
+        .with(|client: &mut Client, _| client.ask(LoungeWire::Say(lounge_wire::Say { text: "well played".into() })));
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    assert!(b.says("well played") && b.says("was not said"), "{:?}", b.said());
+    b.runs(&mut t);
 }
 
 /// The line went before the page knew who is there: it was left with a button alone, and nobody told that the line was back.
@@ -2491,7 +2587,12 @@ fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
     roll(&mut t, &mut b, &ash);
     mine(&mut b, DuelAction::EndTurn);
     b.runs(&mut t);
-    let theirs = ash.update().view.seats[0].hand[0].reference;
+    // One whose attack comes to anything, whatever they drew.
+    let hits = |code: Option<i32>| {
+        code.and_then(|code| b.hands.app.builder.cards.by_id(CardId(code))?.atk).is_some_and(|atk| atk > 0)
+    };
+    let hand = ash.update().view.seats[0].hand.clone();
+    let theirs = hand.iter().find(|card| hits(card.code)).expect("a card with ATK").reference;
     let to = Place::zone(0, ZoneKind::Monster, 3);
     let pos = Some(CardPosition::FaceUpAtk);
     intent(&ash, DuelAction::Move(Move { uid: theirs, to, pos, how: None, over: false }));

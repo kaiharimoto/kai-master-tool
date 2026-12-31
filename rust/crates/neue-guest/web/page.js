@@ -23,12 +23,12 @@
   };
 
   // One whose length is its own matter is given up once nothing of it has come for `ms`: over a line that died a browser waits for
-  // minutes, and says nothing. `counts` is told how long each part is.
-  const flows = (ms, path, counts) => {
+  // minutes, and says nothing. `counts` is told how long each part is, and `lost` that the line went, which is no fault of what came.
+  const flows = (ms, path, counts, lost) => {
     const ends = new AbortController();
     let clock = 0;
     // Only while something is waited for: a phone that is slow to take what came is no line that died.
-    const waits = what => { clock = setTimeout(() => ends.abort(), ms); return what.finally(() => clearTimeout(clock)); };
+    const waits = what => { clock = setTimeout(() => ends.abort(), ms); return what.catch(e => { if (lost) lost(); throw e; }).finally(() => clearTimeout(clock)); };
     return waits(fetch(path, { signal: ends.signal })).then(answer => {
       if (!answer.ok || !answer.body || typeof ReadableStream !== 'function') return answer;
       const reads = answer.body.getReader();
@@ -316,17 +316,20 @@
         ? WebAssembly.instantiateStreaming(answer, imports) : whole(answer);
       // What a phone with too little free says, in every engine's own words.
       const little = e => e instanceof RangeError || /memory/i.test(String(e));
-      // Nor is a browser that cannot read it as it comes, or a line that went meanwhile: it is asked for again, a few times, and read whole.
-      const asked = tries => {
+      // Nor is a browser that cannot read it as it comes: it is asked for once more, at once, and read whole. A line that went meanwhile is
+      // waited for, a few times.
+      const asked = (tries, again) => {
         here = 0;
-        return flows(30000, 'guest.wasm', comes).then(came).then(tries === TRIES ? reads : whole).catch(e => {
-          if (little(e) || tries === 1 || (tries < TRIES && e instanceof WebAssembly.CompileError)) throw e;
+        let lost = false;
+        return flows(30000, 'guest.wasm', comes, () => { lost = true; }).then(came).then(tries === TRIES ? reads : whole).catch(e => {
+          if (little(e) || tries === 1 || (!lost && again)) throw e;
+          if (!lost) return asked(tries - 1, true);
           loading.textContent = 'The line to the host was lost. Asking for the Lounge again';
           shown = -1;
-          return new Promise(done => setTimeout(done, 3000)).then(() => asked(tries - 1));
+          return new Promise(done => setTimeout(done, 3000)).then(() => asked(tries - 1, again));
         });
       };
-      asked(TRIES)
+      asked(TRIES, false)
         .then(made => takes(made.instance, made.module)).catch(e => {
           console.error(e);
           if (little(e)) stop('This device has too little memory free for the Lounge. Close other tabs or apps, then reload the page.');
