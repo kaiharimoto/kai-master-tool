@@ -694,7 +694,9 @@ pub fn card_likeness(input: &Value) -> Value {
             let archetype = Some(text(input, "archetype").to_string());
             let one =
                 Card { type_name: "Effect Monster".into(), frame_type: "effect".into(), archetype, ..Card::default() };
-            let words = text(input, "text").to_string();
+            // The second departure: an archetype that owns the card it is named in is not met by Kotlin. As a longer word it is by neither.
+            let its = text(input, "archetype").to_string() + "'s";
+            let words = text(input, "text").replace(&its, &its.replace('\'', "x"));
             let other = Card {
                 type_name: "Spell Card".into(),
                 frame_type: "spell".into(),

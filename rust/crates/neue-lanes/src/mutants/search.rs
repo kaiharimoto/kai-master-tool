@@ -226,8 +226,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "card-likeness",
         file: LIKENESS,
-        from: "text.split('\"').skip(1).step_by(2)",
-        to: "text.split('\"')",
+        from: ".split('\"').skip(1).step_by(2)",
+        to: ".split('\"')",
         what: "an archetype met in what a text does not say in quotation marks",
     },
     Mutant {
