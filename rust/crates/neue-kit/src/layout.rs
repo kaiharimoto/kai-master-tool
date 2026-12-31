@@ -1195,7 +1195,9 @@ impl Placed {
     fn caret_within(&self, name: Option<&str>) -> Option<((i32, i32), Vec<CaretIn>)> {
         let name = self.name.as_deref().filter(|n| n.starts_with("scroll:")).or(name);
         let own = self.caret.zip(self.paragraph.as_ref()).map(|(([_, top, _, height], _), (_, _, from))| {
-            let top = (from + top) as i32;
+            // Down to a whole pixel, over the window's top as under it: towards nought it was another line up there, and a page read on
+            // past its field sprang back to it.
+            let top = (from + top).floor() as i32;
             ((top, top + height.ceil() as i32), Vec::new())
         });
         // A box's name is for the scroll it is round, not for one further in.
