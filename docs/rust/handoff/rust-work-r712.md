@@ -903,8 +903,8 @@ duel/net/pair_code.rs:61  only right of: digits == DIGITS ||(digits == 0 && valu
 
 - **The sentence of B1578** on a phone's width: [r712-unsent.png](r712-unsent.png), made-up but for the host's name as the harness has it.
 - **Found by looking at it**: "Reconnecting to the host's computer…" cut the top off the row under it on a phone; it stands higher and closer now.
-- **Found on the way to old browsers**: a black box of 300 by 150 stood in the corner for as long as the page was on its way, for everybody, since the first page of 23 December. **It
-  is in the week's build too** (b44bbefac7). The mend is two attributes of `web/index.html`; whether the week wants it is the lead's.
+- **Found on the way to old browsers** (B1635, after the switch; mended in 1b31d32d61): a black box of 300 by 150 stood in the corner for as long as the page was on its way, for everybody, since the first page of 23 December. **It
+  is in the week's build too** (b44bbefac7). The mend is two attributes of `web/index.html`; the lead has decided that the week does without it.
 - **The oldest browsers**, by what the wasm asks for (`wasm-opt` with one feature after another left out): exceptions of the older kind, numbers cut without a trap, signs carried over,
   and memory copied in bulk; nothing newer, and no reference types. The first of them decides: **Chrome and Edge 95** (October 2021), **Firefox 100** (May 2022), **Safari 15.2** (December
   2021, so an iPhone on iOS 15.2). The scripts ask for less than that. The versions are from the browsers' own release notes, as I know them; **no old browser was run**:
