@@ -28,6 +28,7 @@ use neue_core::duel::Thrown as TableThrown;
 use neue_core::duel::ai::strength;
 use neue_core::duel::log::SeatSetup;
 use neue_core::duel::lounge::lounge_talk;
+use neue_core::duel::lounge::rooms;
 use neue_core::duel::matches::ai_match::{Asking, CueResult, Cut, MatchPlayer};
 use neue_core::duel::matches::match_prompt::{self, Playing};
 use neue_core::duel::matches::match_referee::MatchRules;
@@ -264,14 +265,21 @@ impl<'a> Players<'a> {
         prep_plan::iso_of(now.wrapping_add((self.app.zone)(now)).div_euclid(86_400_000))
     }
 
+    /// Whose Lounge it is, as a sentence says it.
+    pub(crate) fn host(&self) -> &str {
+        rooms::spoken_of(&self.app.settings().lounge.nick)
+    }
+
     /// `unavailable()`, but for what the day has spent: why Ai cannot play now.
     pub(crate) fn why_not(&self) -> Option<String> {
-        let Some(c) = self.connection() else { return Some("kai has no Ai connection set up".into()) };
+        let Some(c) = self.connection() else {
+            return Some(format!("{} has no Ai connection set up", rooms::beginning(self.host())));
+        };
         if unusable(c).is_some() {
-            let why = "kai's Ai runs on a plan's command-line app; the Lounge's tables need an API connection";
-            return Some(why.into());
+            let why = "Ai runs on a plan's command-line app; the Lounge's tables need an API connection";
+            return Some(format!("{}'s {why}", rooms::beginning(self.host())));
         }
-        (self.cap() <= 0).then(|| "kai keeps Ai out of the Lounge".into())
+        (self.cap() <= 0).then(|| format!("{} keeps Ai out of the Lounge", rooms::beginning(self.host())))
     }
 
     pub(crate) fn waker(&self) -> Waker {
@@ -324,7 +332,7 @@ impl<'a> Players<'a> {
     /// `talker(roomName, seatName)`: a room's conversation: everyone's, or one player's own.
     pub(crate) fn talker(&self, room: &str, seat_name: Option<&str>, strength: &str) -> Result<Ready, String> {
         let asking = Asking {
-            system: lounge_talk::system(self.name(), seat_name),
+            system: lounge_talk::system(self.name(), self.host(), seat_name),
             specs: specs(&lounge_talk::TOOLS),
             steps: TALK_STEPS,
             ..Asking::default()

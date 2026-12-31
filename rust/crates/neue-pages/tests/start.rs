@@ -554,9 +554,15 @@ fn ai_is_set_up_from_its_step_and_the_next_waits_under_it() {
 #[test]
 fn the_lounges_passcode_is_kept_from_its_step_and_no_other_way() {
     let mut window = desk();
+    window.hands.app.update_settings(|s| s.lounge.nick = String::new());
     start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Seminar], 0);
     window.settled();
-    window.is_set(&[("T", "Duel friends from their browsers"), ("l", "Passcode")]);
+    window.is_set(&[("T", "Duel friends from their browsers"), ("l", "Your name"), ("l", "Passcode")]);
+    // The name is kept as it is left, with no passcode yet; nobody has one they did not say.
+    window.click("start:lounge:nick");
+    window.typed(" Rowan ");
+    window.click(PASS);
+    assert_eq!(window.hands.app.settings().lounge.nick, "Rowan");
     assert!(window.mentions("sit down at your tables") && window.mentions("At least eight characters"));
     let kept = |window: &Window| window.hands.app.held::<Center>().is_some_and(|center| center.has_passcode);
     window.click(KEEPS);

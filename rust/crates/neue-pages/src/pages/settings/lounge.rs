@@ -146,7 +146,7 @@ fn keep(app: &mut App, fields: &mut Fields, name: &str) {
         }
         NICK => {
             let nick = kotlin::trim(&fields.nick).to_string();
-            app.update_settings(|s| s.lounge.nick = if nick.is_empty() { "kai".into() } else { nick });
+            app.update_settings(|s| s.lounge.nick = nick);
         }
         _ => return,
     }
@@ -261,6 +261,23 @@ fn install_line(app: &App) -> Option<&'static str> {
 /// The passcode's field in the setup's step.
 static STEP: Line = Line { name: "start:lounge:passcode", secret: true, most: 128, ..LINE };
 
+/// The person's name, kept as it is left: what friends see them called, and whose Lounge the page says it is.
+static CALLED: Line = Line {
+    name: "start:lounge:nick",
+    most: 20,
+    kept: |app| &app.settings().lounge.nick,
+    done: keep_name,
+    left: keep_name,
+    ..LINE
+};
+
+fn keep_name(app: &mut App, forms: &mut Forms) {
+    let nick = kotlin::trim(forms.says(app, &CALLED)).to_string();
+    if nick != app.settings().lounge.nick {
+        app.update_settings(|s| s.lounge.nick = nick);
+    }
+}
+
 /// The passcode friends come in by, as the setup asks for it (`StartStep.LOUNGE`), with what is written in it: kept nowhere
 /// but here until it is saved.
 #[derive(Default)]
@@ -276,19 +293,25 @@ impl LoungeStep {
         !self.forms.says(app, &STEP).is_empty()
     }
 
-    /// The field under its label, and what is wrong with what it says.
+    /// The fields under their labels, and what is wrong with the passcode.
     pub fn draw(&self, kit: &Kit, app: &App) -> Vec<Node> {
-        let field = self.forms.draw(kit, app, &STEP, "At least eight characters", false);
-        let field = field.outside(vec![Modifier::WidthIn(0, kit.px(280.0))]);
-        let mut parts = vec![Node::column(kit.px(6.0), Bias::START, vec![kit.label("Passcode", false), field])];
+        let field = |label: &str, line: &Line, empty: &str| {
+            let field = self.forms.draw(kit, app, line, empty, false);
+            let field = field.outside(vec![Modifier::WidthIn(0, kit.px(280.0))]);
+            Node::column(kit.px(6.0), Bias::START, vec![kit.label(label, false), field])
+        };
+        let mut parts = vec![
+            field("Your name", &CALLED, "What friends call you"),
+            field("Passcode", &STEP, "At least eight characters"),
+        ];
         parts.extend(self.said.as_ref().map(|why| kit.words(why, true, false)));
         parts
     }
 
     /// What pressing `name` does: the keys put in the field, or taken from it. Whether it was the field.
     pub fn chose(&mut self, app: &mut App, name: &str) -> bool {
-        if name == STEP.name {
-            self.forms.write(app, &STEP);
+        if let Some(line) = [&CALLED, &STEP].into_iter().find(|line| line.name == name) {
+            self.forms.write(app, line);
             return true;
         }
         self.forms.let_go(app);
@@ -305,7 +328,7 @@ impl LoungeStep {
     /// The keys, while the field has them. Whether it took them.
     pub fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
         let was = self.forms.says(app, &STEP).to_string();
-        let took = self.forms.takes(app, input, &[&STEP]).handled;
+        let took = self.forms.takes(app, input, &[&CALLED, &STEP]).handled;
         if self.forms.says(app, &STEP) != was {
             self.said = None;
         }
@@ -503,7 +526,7 @@ impl Sheet<'_> {
 
         let mut parts = vec![
             self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false),
-            self.dense(NICK, &fields.nick, "kai", (120.0, 180.0), false),
+            self.dense(NICK, &fields.nick, "Your name", (120.0, 180.0), false),
         ];
         if open {
             let client = self.app.held::<crate::lounge::client::Client>();
