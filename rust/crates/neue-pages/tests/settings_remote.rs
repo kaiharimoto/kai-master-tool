@@ -797,6 +797,15 @@ fn a_question_of_the_tray_is_answered_from_the_phone() {
     assert!(!window.hands.page.presses().iter().any(|(p, _)| p.name.starts_with("desk:ask-yes")));
 }
 
+/// The phone says how many wait at the desk, and not how many it was sent.
+#[test]
+fn what_did_not_come_to_the_phone_is_counted() {
+    let one = r#"{"deck":"d1","deckName":"Lanterns","question":{"id":"q-1","at":1,"claim":"It comes in","why":"w"}}"#;
+    let (mut window, pocket) = with_feed(&format!(r#"{{"asks":[{one}],"asksMore":71}}"#));
+    opened(&mut window, &pocket);
+    assert!(says(&window, "72 left"), "{:?}", window.said());
+}
+
 /// What one swarm wrote is one question on the phone too, with each thing to read, and one letter for the list; or one by one.
 #[test]
 fn a_list_is_answered_at_once_from_the_phone() {
