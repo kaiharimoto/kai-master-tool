@@ -14,10 +14,16 @@ on:
     paths:
       - '.github/workflows/rust-update-walk.yml'
       - 'tools/rewrite/update-walk*'
+      - 'tools/rewrite/walk_press.py'
       - 'tools/release/update-on-android.py'
       - 'rust/crates/neue-app/src/launch.rs'
       - 'rust/crates/neue-core/src/operator/unattended.rs'
   workflow_dispatch:
+    inputs:
+      button:
+        description: "On the desks, only the person's own Update, by the mouse; nothing on Android"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -100,6 +106,13 @@ jobs:
           done
           ls -l "$RUNNER_TEMP/out"
 
+      - name: What moves the mouse on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install --quiet pyobjc-framework-Quartz
+          echo "$RUNNER_TEMP/py/bin" >> "$GITHUB_PATH"
+
       - name: Walk it
         timeout-minutes: 40
         env:
@@ -114,7 +127,7 @@ jobs:
           esac
           ended=0
           "${walk[@]}" tools/rewrite/update-walk.py --old "$out$OLD${{ matrix.ends }}" --new "$out$NEW${{ matrix.ends }}" \
-            --ends "$out$ENDS${{ matrix.ends }}" --data walked 2>&1 | tee walk.txt || ended=$?
+            --ends "$out$ENDS${{ matrix.ends }}" ${{ inputs.button && '--button' || '' }} --data walked 2>&1 | tee walk.txt || ended=$?
           { echo "## ${{ matrix.name }}"; echo '```'; cat walk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $ended
 
@@ -130,6 +143,7 @@ jobs:
           retention-days: 7
 
   android:
+    if: ${{ !inputs.button }}
     name: Android (emulator)
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -188,6 +202,7 @@ jobs:
           script: bash -o pipefail -c 'python3 -u tools/rewrite/update-walk-android.py --old "$RUNNER_TEMP/out/neue-rs-preview-$OLD.apk" --new "$RUNNER_TEMP/out/neue-rs-preview-$NEW.apk" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"'
 
   android-own-apks:
+    if: ${{ !inputs.button }}
     name: The app itself by two versions, and one of another key
     runs-on: ubuntu-latest
     timeout-minutes: 110

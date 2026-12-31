@@ -620,14 +620,17 @@ fn claude_at_the_desk_judges_blind_and_never_picks_or_allows() {
     let refused = asks(json!({"op": "pick", "trial": "paper"})).expect_err("no such op");
     assert!(refused.starts_with("No op pick"), "{refused}");
     let status = asks(json!({"op": "status"})).expect("said");
-    assert!(status.starts_with("Lab: nothing running") && status.contains("kai has not allowed trials"), "{status}");
+    assert!(
+        status.starts_with("Lab: nothing running") && status.contains("Trials are not allowed on this computer yet"),
+        "{status}"
+    );
     assert!(asks(json!({"op": "variants"})).expect("said").starts_with("baseline"));
     let trials = asks(json!({"op": "trials"})).expect("said");
     assert!(
         trials.contains("paper \u{b7} baseline against short \u{b7} 2 pairs") && trials.contains("4 of 4 runs counted")
     );
     let why = asks(json!({"op": "start", "trial": "paper"})).expect_err("not allowed");
-    assert!(why.contains("kai has not allowed trials"), "{why}");
+    assert!(why.contains("Trials are not allowed on this computer yet"), "{why}");
     assert_eq!(asks(json!({"op": "stop"})).expect("said"), "Nothing of the lab is running.");
     // The measures are not read while a reading is owed, and no arm is named before the verdict.
     let owed = asks(json!({"op": "results", "trial": "paper"})).expect_err("owed");

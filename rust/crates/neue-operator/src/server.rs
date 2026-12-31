@@ -56,7 +56,7 @@ const MOMENT: Duration = Duration::from_millis(20);
 
 /// What the preview says of itself before Kotlin's own instructions, which are written for a server that does all of it.
 pub const PREVIEW: &str = "This is the Rust preview of Neue Master Tool, a separate app with a data folder of its own, not the \
-                           one kai uses every day.\n\n";
+                           one its owner uses every day.\n\n";
 
 struct Counts {
     here: DoorThrottle,

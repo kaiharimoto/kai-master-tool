@@ -17,7 +17,7 @@ use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_gate::{FAILURES, HEADER, WINDOW_MS};
 use neue_core::duel::lounge::lounge_probe;
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, MAX_IN};
-use neue_net::lounge_door::{self as door, Behind, EACH, Holds, MOST};
+use neue_net::lounge_door::{self as door, Art, Behind, EACH, Holds, MOST};
 use neue_net::ws::Says;
 use quick::quick;
 
@@ -67,8 +67,13 @@ impl Behind for Doorman {
         (of, Arc::new(format!("[{of}]").into_bytes()))
     }
 
-    fn art(&self, original: bool, id: i32) -> Option<Vec<u8>> {
-        (id == 1001).then(|| if original { b"large".to_vec() } else { b"small".to_vec() })
+    fn art(&self, original: bool, id: i32) -> Art {
+        match id {
+            1001 if original => Art::Here(b"large".to_vec()),
+            1001 => Art::Here(b"small".to_vec()),
+            1003 => Art::Later(Duration::from_millis(41_200)),
+            _ => Art::None,
+        }
     }
 
     fn knows(&self, token: &str) -> bool {
@@ -277,8 +282,11 @@ fn the_passcode_lets_in_and_guesses_wait() {
         set.starts_with("lounge=") && set.contains("; HttpOnly; SameSite=Strict; ") && !set.contains("Secure"),
         "{set}"
     );
+    assert!(set.contains(&format!("; Max-Age={}", neue_core::duel::lounge::lounge_gate::MAX_AGE_MS / 1000)), "{set}");
     // Through the tunnel the cookie goes back over https alone.
     let body = format!("{{\"passcode\":\"{RIGHT}\"}}");
+    let through = ask(port, "POST", "/api/enter", &[("CF-Visitor", "{\"scheme\":\"https\"}")], &body);
+    assert!(through.header("Set-Cookie").unwrap().ends_with("; Secure"));
     let through = ask(port, "POST", "/api/enter", &[("X-Forwarded-Proto", "https")], &body);
     assert!(through.header("Set-Cookie").unwrap().ends_with("; Secure"));
     // A right one clears the count; then six wrong ones make the address wait, even for the right one.
@@ -290,6 +298,39 @@ fn the_passcode_lets_in_and_guesses_wait() {
     *house.passcode.lock().unwrap() = None;
     house.clock.store(WINDOW_MS * 10, Ordering::SeqCst);
     assert_eq!(enter(port, "", None).status, 503);
+}
+
+/// What a friend is known by is guessed by nobody, and is no other's.
+#[test]
+fn every_visit_has_a_word_of_its_own() {
+    let (_house, holds) = opened();
+    let words = [cookie(holds.port, RIGHT), cookie(holds.port, RIGHT)];
+    let plain = words.each_ref().map(|word| word.trim_start_matches("lounge=").to_string());
+    assert!(plain[0] != plain[1] && plain[0].len() >= 40, "{plain:?}");
+    let kinds = |word: &str| word.chars().collect::<std::collections::BTreeSet<_>>().len();
+    assert!(plain.iter().all(|word| kinds(word) > 6), "{plain:?}");
+}
+
+#[test]
+fn a_right_passcode_lets_go_of_the_wrong_ones_before_it() {
+    let (_house, holds) = opened();
+    for _ in 0..3 {
+        for n in 0..5 {
+            assert_eq!(enter(holds.port, &format!("wrong-{n}"), None).status, 403);
+        }
+        assert_eq!(enter(holds.port, RIGHT, None).status, 204);
+    }
+}
+
+/// Only where it was asked to be is it there for the rest of the network.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_door_for_this_computer_is_at_its_own_address_alone() {
+    for lan in [false, true] {
+        let house = Arc::new(House::default());
+        let holds = door::open(Box::new(Doorman(house)), "door-test", 0, lan).unwrap();
+        assert_eq!(TcpStream::connect(("127.0.0.2", holds.port)).is_ok(), lan);
+    }
 }
 
 #[test]
@@ -339,6 +380,9 @@ fn nothing_is_told_before_the_passcode() {
     assert_eq!(get(port, "/api/me", &mine).status, 204);
     assert_eq!(get(port, "/art/s/1001.jpg", &mine).body, b"small");
     assert_eq!(get(port, "/art/f/1001.jpg", &mine).body, b"large");
+    // Not now is another thing than never: a page asks for that one again (LATER 47).
+    let later = get(port, "/art/s/1003.jpg", &mine);
+    assert_eq!((later.status, later.header("Retry-After")), (503, Some("42")));
     for path in ["/art/s/1002.jpg", "/art/s/-1.jpg", "/art/s/x.jpg", "/art/s/1001.png", "/art/1001.jpg", "/art/"] {
         assert_eq!(get(port, path, &mine).status, 404, "{path}");
     }

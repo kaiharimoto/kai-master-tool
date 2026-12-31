@@ -2,6 +2,7 @@
 //! type, the address they open, Cloudflare's tunnel that carries that address here, the local network, and what Ai may spend a
 //! day at the rooms' tables.
 
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_probe::{self, Verdict};
 use neue_core::kotlin;
@@ -153,7 +154,8 @@ pub(super) fn lets_go(app: &mut App) -> bool {
     true
 }
 
-/// The address, the port or the name kept as it was typed; a port that is none goes back to the one there was.
+/// The address, the port or the name kept as it was typed; a port that is none goes back to the one there was, and a name is kept as the
+/// Lounge can say it.
 fn keep(app: &mut App, fields: &mut Fields, name: &str) {
     match name {
         ADDRESS => {
@@ -167,7 +169,7 @@ fn keep(app: &mut App, fields: &mut Fields, name: &str) {
             }
         }
         NICK => {
-            let nick = kotlin::trim(&fields.nick).to_string();
+            let nick = hosts_name::fitting(&fields.nick);
             app.update_settings(|s| s.lounge.nick = nick);
         }
         _ => return,
@@ -304,7 +306,7 @@ static CALLED: Line = Line {
 };
 
 fn keep_name(app: &mut App, forms: &mut Forms) {
-    let nick = kotlin::trim(forms.says(app, &CALLED)).to_string();
+    let nick = hosts_name::fitting(forms.says(app, &CALLED));
     if nick != app.settings().lounge.nick {
         app.update_settings(|s| s.lounge.nick = nick);
     }
@@ -460,12 +462,12 @@ impl Sheet<'_> {
         self.row("Passcode", &help, None, parts);
 
         let set = !kotlin::is_blank(&prefs.address);
-        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.labrynth.info", (200.0, 320.0), false)];
+        let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.example.com", (200.0, 320.0), false)];
         parts.extend(set.then(|| self.does(COPY, "Copy", None)));
         let parts = self.in_lines(parts);
         self.row(
             "Address",
-            "What friends open, such as https://duel.labrynth.info: a name on your domain that Cloudflare's tunnel carries to \
+            "What friends open, such as https://duel.example.com: a name on your domain that Cloudflare's tunnel carries to \
              this computer. docs/LOUNGE.md walks through setting it up.",
             None,
             parts,
@@ -557,8 +559,11 @@ impl Sheet<'_> {
         );
 
         let mut parts = vec![
-            self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false),
-            self.dense(NICK, &fields.nick, "Your name", (120.0, 180.0), false),
+            parts::called(self.dense(PORT, &fields.port, "47380", (72.0, 96.0), false), "Port"),
+            parts::called(
+                self.dense(NICK, &fields.nick, "Your name", (120.0, 180.0), false),
+                "What friends see you called",
+            ),
         ];
         if open {
             let client = self.app.held::<crate::lounge::client::Client>();

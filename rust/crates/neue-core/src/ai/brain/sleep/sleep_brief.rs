@@ -13,6 +13,7 @@ use crate::ai::playbook::playbook::{Kind, Play};
 use crate::ai::playbook::playbook_search;
 use crate::ai::report::session_report;
 use crate::ai::tool_spec::{self, ToolGroup, ToolSpec, schema};
+use crate::ai::web::one_line;
 use crate::ai::web::untrusted;
 use crate::ai::{count, distinct, distinct_by};
 use crate::json::Object;
@@ -183,7 +184,7 @@ fn entry(view: &BrainView, p: &Play) -> String {
 pub fn read(input: &Object, group: &[&Play], n: i32) -> Option<SleepOp> {
     let said = |key: &str| kotlin::trim(tool_spec::string(input, key).unwrap_or("")).to_string();
     let why = tool_spec::string(input, "why").unwrap_or("(no reason given)").to_string();
-    let (title, body) = (said("title"), said("body"));
+    let (title, body) = (one_line::joined(&said("title")), said("body"));
     if title.is_empty() {
         return None;
     }

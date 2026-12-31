@@ -214,7 +214,7 @@ fn start(app: &mut App, i: &Object) -> Go {
     let ready = |app: &mut App| effects_read(app) && trainer(app, |t, _| t.checking.is_none());
     Ok(once(ready, |app| {
         trainer(app, |t, app| t.start(app, AI))?;
-        let name = &app.builder.name;
+        let name = &app.builder.named();
         let name = if kotlin::is_blank(name) { "the deck" } else { name };
         let round = app.held::<Training>().map_or(0, |t| t.state.round);
         let last = if round > 0 { format!(" (round {round} was last).") } else { ".".into() };

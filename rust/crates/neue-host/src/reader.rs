@@ -45,6 +45,13 @@ pub fn tree(page: &Said, focus: Option<u64>, title: &str, written: Option<&Writt
     TreeUpdate { nodes, tree: Some(info), tree_id: TreeId::ROOT, focus: NodeId(on) }
 }
 
+/// The field `field` told to be at `row` of what it is searching, which is what is heard as the arrows move while it keeps the keys.
+pub fn follows(told: &mut TreeUpdate, field: u64, row: u64) {
+    if let Some((_, node)) = told.nodes.iter_mut().find(|(id, _)| *id == NodeId(field)) {
+        node.set_active_descendant(NodeId(row));
+    }
+}
+
 /// `told` as it stands in a view whose page begins at `x`, `y`: Android's, whose page keeps clear of the system's bars.
 pub fn standing(mut told: TreeUpdate, (x, y): (i32, i32)) -> TreeUpdate {
     if let Some((_, root)) = told.nodes.iter_mut().find(|(id, _)| *id == NodeId(PAGE)) {
@@ -138,6 +145,13 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
         What::Dialog | What::Menu => node.set_modal(),
         What::Note => node.set_live(Live::Polite),
         _ => {}
+    }
+    if let Some(level) = said.level {
+        // AccessKit counts from 0.
+        node.set_level(usize::from(level).saturating_sub(1));
+    }
+    if matches!(said.does, Does::Stands(_)) {
+        node.add_action(Action::ScrollIntoView);
     }
     if said.off {
         node.set_disabled();

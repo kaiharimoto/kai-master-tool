@@ -18,6 +18,7 @@ pub mod kept;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+use neue_core::duel::lounge::hosts_name;
 use neue_core::duel::lounge::lounge_decks::{self, Kept as KeptDeck};
 use neue_core::duel::lounge::lounge_match::{self, MatchScore};
 use neue_core::duel::lounge::lounge_rules::{self, LoungeAsk, SetRoom};
@@ -30,6 +31,7 @@ use neue_core::duel::lounge::room_table::{self, RoomTable, Viewer};
 use neue_core::duel::lounge::rooms::{Lounge, NAMELESS, Room, Seat, beginning};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::net::duel_wire::{self, Wire};
+use neue_core::duel::net::net_match;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::duel::verbs::{CardKind, DuelCatalog};
@@ -589,8 +591,12 @@ impl LoungeHost {
 
     /// `hostJoin(s, nick)`: the app's own window, let in as the host with no token or passcode: it is the person's computer.
     pub fn host_joins(&mut self, session: u64, nick: &str, around: &Around<'_>) {
-        let nick = if kotlin::is_blank(nick) { NAMELESS } else { nick };
-        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick: nick.into(), host: true }) {
+        // One typed before anybody saw to what fits, or on another device, too.
+        let mut nick = hosts_name::fitting(nick);
+        if nick.is_empty() {
+            nick = NAMELESS.into();
+        }
+        if self.act(session, &LoungeAsk::Join { id: HOST.into(), nick, host: true }) {
             self.sessions.retain(|(_, m)| m != HOST);
             self.sessions.push((session, HOST.into()));
             self.seen.remove(HOST);
@@ -935,7 +941,7 @@ impl LoungeHost {
         };
         let proposed = Deck { main: cards(&w.main), extra: cards(&w.extra), side: cards(&w.side) };
         let extra = |id: CardId| around.catalog.info(id.0).map(|info| info.kind == CardKind::ExtraMonster);
-        if let Some(why) = lounge_match::check(kept, &proposed, &extra) {
+        if let Some(why) = net_match::check(kept, &proposed, &extra) {
             return self.send(session, refused(why));
         }
         if !self.act(session, &LoungeAsk::Sided { by: me.into(), first: w.first }) {

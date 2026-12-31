@@ -5,6 +5,7 @@
 use super::author_exam::Point;
 use crate::ai::course::db_replay::or;
 use crate::ai::tool_spec::{ToolGroup, ToolSpec, schema};
+use crate::ai::web::one_line;
 use crate::kotlin;
 
 /// `ExamBrief.answer`.
@@ -45,7 +46,7 @@ pub fn tools_for(control: bool) -> &'static [&'static str] {
 /// `ExamBrief.system(name, soul, deckName, guide, control)`: the control is told nothing learned and given no guide.
 #[must_use]
 pub fn system(name: &str, soul: &str, deck_name: &str, guide: &str, control: bool) -> String {
-    let deck = or(deck_name, "the deck");
+    let deck = one_line::joined(or(deck_name, "the deck"));
     let learned = if control {
         [
             "This sitting is the exam's control: you play it with nothing learned of the deck — no guide, no playbook — ",

@@ -132,7 +132,7 @@
 {"bounds":[1866.0,14.0,1900.0,34.0],"props":{"Text":"[Later]"}}
 {"bounds":[24.0,72.0,83.0,88.0],"props":{"Text":"[Setting up]"}}
 {"bounds":[24.0,104.0,39.0,120.0],"props":{"Text":"[01]"}}
-{"bounds":[51.0,102.0,128.0,122.0],"props":{"Text":"[Paper or ink]"}}
+{"bounds":[51.0,102.0,132.0,122.0],"props":{"Text":"[Light or dark]"}}
 {"bounds":[24.0,134.0,39.0,150.0],"props":{"Text":"[02]"}}
 {"bounds":[51.0,132.0,143.0,152.0],"props":{"Text":"[What you play]"}}
 {"bounds":[24.0,164.0,39.0,180.0],"props":{"Text":"[03]"}}

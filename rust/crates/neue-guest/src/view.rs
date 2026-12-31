@@ -1,7 +1,7 @@
 //! The page's window in the browser: what the script says told to the page, what the page wants said to the script, and its
 //! frame drawn when something changed. What is told is read leniently and never trusted to be there.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use neue_core::duel::lounge::lounge_auth::NOT_LET_IN;
 use neue_core::layout::form_factor::FormFactor;
@@ -27,6 +27,12 @@ use crate::keys;
 /// The largest window drawn, in pixels either way: a size past it is a mistake.
 const MOST: i64 = 8_192;
 
+/// How long after a picture could not be had it is asked for again, the first time and each after it (LATER 47).
+const AGAIN: [i64; 5] = [3_000, 5_000, 10_000, 20_000, 40_000];
+
+/// The most seconds the door is believed.
+const LONGEST: i64 = 600;
+
 /// What a chosen file is given as (`FILE`, page.js): no passcode is less than one.
 const FILE: i32 = -1;
 
@@ -46,6 +52,9 @@ pub struct View {
     pixels: Vec<u8>,
     /// The pictures asked of the browser and not come yet.
     fetching: BTreeSet<i32>,
+    /// Those that could not be had yet, how often each was asked for, and when they are asked for once more.
+    late: BTreeMap<i32, usize>,
+    again: Option<i64>,
     /// The name of the file a friend chose, until its bytes are given.
     chosen: String,
     wants: Vec<Value>,
@@ -105,6 +114,8 @@ impl View {
             surface: None,
             pixels: Vec::new(),
             fetching: BTreeSet::new(),
+            late: BTreeMap::new(),
+            again: None,
             wants: Vec::new(),
             field: None,
             on_field: None,
@@ -172,6 +183,7 @@ impl View {
             "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
             "closed" if whole(v, "code") == i64::from(NOT_LET_IN) => self.answered(Answer::NotLetIn),
             "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),
+            "later" => self.comes_later(whole(v, "id") as i32, whole(v, "after")),
             // Its bytes are given next.
             "file" => self.chosen = word(v, "name").to_string(),
             "time" => self.answered(Answer::Time),
@@ -300,9 +312,26 @@ impl View {
             return;
         }
         self.fetching.remove(&passcode);
+        self.late.remove(&passcode);
         match faces::decode(passcode, &bytes) {
             Ok(image) => self.app.faces.put(passcode, image),
             Err(_) => self.app.faces.fail(passcode),
+        }
+        self.changed();
+    }
+
+    /// A picture could not be had just now: its card is its name, and it is asked for again in a while, a few times:
+    /// not before the `after` seconds the door says.
+    fn comes_later(&mut self, passcode: i32, after: i64) {
+        self.fetching.remove(&passcode);
+        let tries = self.late.entry(passcode).or_default();
+        if let Some(wait) = AGAIN.get(*tries) {
+            *tries += 1;
+            let at = self.now + (*wait).max(after.clamp(0, LONGEST) * 1_000);
+            self.again = self.again.max(Some(at));
+            self.app.faces.miss(passcode);
+        } else {
+            self.app.faces.fail(passcode);
         }
         self.changed();
     }
@@ -315,7 +344,7 @@ impl View {
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), self.density);
         let placed = self.shell.lay_out(&kit, &self.app, self.size.0, self.size.1);
         for passcode in self.app.faces.settle() {
-            let had = self.app.faces.has(passcode) || self.app.faces.failed(passcode);
+            let had = self.app.faces.has(passcode) || self.app.faces.given_up(passcode);
             if !had && self.fetching.insert(passcode) {
                 // Asked of the door by its number alone, whatever a card's own record says.
                 self.wants.push(json!({ "do": "picture", "id": passcode }));
@@ -362,13 +391,17 @@ impl View {
 
     /// When a frame is next wanted though nothing is done.
     pub fn wakes(&self, now: i64) -> Option<i64> {
-        self.shell.wakes(&self.app, now)
+        [self.shell.wakes(&self.app, now), self.again].into_iter().flatten().min()
     }
 
     /// The page at `now`, when it is not what was last drawn: red, green, blue and alpha, a byte each, row by row.
     pub fn frame(&mut self, now: i64) -> Option<&[u8]> {
         self.now = self.now.max(now);
         if self.app.introduce() {
+            self.changed();
+        }
+        if self.again.take_if(|at| *at <= self.now).is_some() {
+            self.app.faces.ask_again();
             self.changed();
         }
         if self.wakes(self.now).is_some_and(|at| at <= self.now) || self.app.waker.take() {
@@ -561,6 +594,60 @@ mod tests {
             let sent = asks.as_array().expect("a list").iter().find(|a| a["do"] == "send").expect("the deck is sent");
             let sent = sent["text"].as_str().expect("words");
             assert!(sent.contains("#main\\n900000001\\n#extra") && sent.contains(name), "{sent}");
+        }
+    }
+
+    /// A card whose picture the door could not have just then is its name, and the page asks for it again by itself, a few times and no more; one
+    /// there is none of is asked for once (LATER 47).
+    #[test]
+    fn a_picture_that_comes_later_is_asked_for_again() {
+        let mut view = opened(&json!({}));
+        let drawn = |view: &mut View, at: i64| {
+            // As a card on the table is, each time the page is laid out.
+            view.app.faces.also(vec![900_000_001, 900_000_002]);
+            view.changed();
+            view.frame(at);
+            let asks: Vec<Value> = serde_json::from_str(&view.asks()).expect("a list");
+            asks.iter()
+                .filter(|ask| ask["do"] == "picture")
+                .map(|ask| ask["id"].as_i64().expect("one"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(drawn(&mut view, 1_000), [900_000_001, 900_000_002]);
+        view.given(900_000_002, Vec::new());
+        let mut at = 1_000;
+        for wait in super::AGAIN {
+            view.told(&json!({ "is": "later", "id": 900_000_001, "at": at }));
+            assert!(drawn(&mut view, at + wait - 1).is_empty(), "not before {wait}");
+            assert!(view.wakes(at).is_some_and(|when| when <= at + wait), "it wakes for it by itself");
+            at += wait;
+            assert_eq!(drawn(&mut view, at), [900_000_001]);
+        }
+        view.told(&json!({ "is": "later", "id": 900_000_001, "at": at }));
+        assert!(drawn(&mut view, at + 600_000).is_empty(), "and then it stands as it is");
+        // All that wait are asked for at once, so none sooner than it was told: that would cost it one of its times.
+        let mut view = opened(&json!({}));
+        let _ = drawn(&mut view, 1_000);
+        view.told(&json!({ "is": "later", "id": 900_000_001, "after": 41, "at": 1_000 }));
+        view.told(&json!({ "is": "later", "id": 900_000_002, "at": 1_000 }));
+        assert!(drawn(&mut view, 41_999).is_empty());
+        assert_eq!(drawn(&mut view, 42_000), [900_000_001, 900_000_002]);
+        // Where the door says for how long, it is not asked before that, nor for ever later whatever it says.
+        for (after, waits) in [(41, 41_000), (1, 3_000 + 2_000), (1_000_000, 600_000)] {
+            let mut view = opened(&json!({}));
+            let _ = drawn(&mut view, 1_000);
+            view.given(900_000_002, Vec::new());
+            let mut at = 1_000;
+            if after == 1 {
+                // The second time its own pause is the longer.
+                view.told(&json!({ "is": "later", "id": 900_000_001, "at": at }));
+                at += 3_000;
+                assert_eq!(drawn(&mut view, at), [900_000_001]);
+            }
+            let waits = if after == 1 { 5_000 } else { waits };
+            view.told(&json!({ "is": "later", "id": 900_000_001, "after": after, "at": at }));
+            assert!(drawn(&mut view, at + waits - 1).is_empty(), "{after}");
+            assert_eq!(drawn(&mut view, at + waits), [900_000_001], "{after}");
         }
     }
 

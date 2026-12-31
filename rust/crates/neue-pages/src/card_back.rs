@@ -5,9 +5,8 @@
 //! off the margin that is part of the card.
 
 use std::cell::OnceCell;
-use std::rc::Rc;
 
-use neue_kit::layout::{Painter, Rect};
+use neue_kit::layout::Painter;
 use skia_safe::{Data, FilterMode, Image, MipmapMode, Paint, SamplingOptions};
 
 use crate::faces::skia_rect;
@@ -32,15 +31,15 @@ pub(crate) fn picture() -> Option<Image> {
 
 /// The back over the whole of a box, `opacity` of it seen: a set card wears it half see-through over its own face.
 pub(crate) fn back(opacity: f32) -> Painter {
-    let art = picture();
-    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
-        let Some(art) = &art else { return };
+    Painter::made(opacity, |canvas, bounds, opacity| {
+        // Decoded once, and never another.
+        let Some(art) = picture() else { return };
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
-        paint.set_alpha_f(opacity);
+        paint.set_alpha_f(*opacity);
         // Kotlin asks for `FilterQuality.Medium`, and is drawn four texels to a point all the same: its picture has no smaller
         // copies to be drawn from.
         let sampling = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
-        canvas.draw_image_rect_with_sampling_options(art, None, skia_rect(bounds), sampling, &paint);
-    }))
+        canvas.draw_image_rect_with_sampling_options(&art, None, skia_rect(bounds), sampling, &paint);
+    })
 }

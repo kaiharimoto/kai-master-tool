@@ -25,6 +25,7 @@ use skia_safe::textlayout::Paragraph;
 use super::at_table::{Cue, Want};
 use super::chrome::{action, key_of};
 use super::combos;
+use super::dice::Dice;
 use super::duels::Duels;
 use super::library::ai_name;
 use super::line::Ran;
@@ -33,6 +34,7 @@ use super::table::{View, line_of};
 use crate::ai::AiState;
 use crate::ai::at_table::{self as ais, Said};
 use crate::ai::{face, hands};
+use crate::builder::Form;
 use crate::parts::{Writing, written};
 use crate::shell::{App, Drawn};
 
@@ -262,8 +264,7 @@ pub(super) enum Line {
 }
 
 /// The lines of throws still in the air, and what each says until it lands: that it was thrown, never what it will read.
-fn in_the_air(v: &View<'_>, game: &DuelGame) -> Vec<(usize, String)> {
-    let dice = v.dice.borrow();
+fn in_the_air(dice: &Dice, game: &DuelGame) -> Vec<(usize, String)> {
     let last = |thrown: &dyn Fn(&DuelAction) -> bool| game.played().iter().rposition(|e| thrown(&e.action));
     let mut out = Vec::new();
     for seat in 0..2 {
@@ -289,11 +290,37 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
     if guests(v.duels) {
         return sent(v.duels);
     }
-    let Some(game) = v.duels.shown() else { return Vec::new() };
-    let reads = v.log.borrow_mut().reads(v.app, v.duels, game, viewer);
+    let mut out = moves(v.app, v.duels, (v.log, v.dice), viewer);
+    let Some(ai) = v.app.held::<AiState>().filter(|_| v.duels.talking(v.app) && !v.duels.spectating()) else {
+        return out.into_iter().map(|(_, line)| line).collect();
+    };
+    let mut log = v.log.borrow_mut();
+    let Some(talk) = talked(v, ai, &mut log.talk) else {
+        return out.into_iter().map(|(_, line)| line).collect();
+    };
+    if !talk.said.is_empty() {
+        out.extend(talk.said.iter().map(|(at, said)| (*at, Line::Ai(said.clone()))));
+        out.sort_by_key(|(at, _)| *at);
+    }
+    let mut out: Vec<Line> = out.into_iter().map(|(_, line)| line).collect();
+    if ai.running() {
+        let thinking = v.app.settings().duel.ai_thinking;
+        out.extend(ais::arriving(ai, thinking, &|words| talk.redactor.arriving(words)).into_iter().map(Line::Ai));
+    }
+    out
+}
+
+/// The same with none of Ai's, each with when it was, which Ai's lines are set among them by.
+fn moves(
+    app: &App,
+    duels: &Duels,
+    (log, dice): (&RefCell<Kept>, &RefCell<Dice>),
+    viewer: Option<i32>,
+) -> Vec<(i64, Line)> {
+    let Some(game) = duels.shown() else { return Vec::new() };
+    let reads = log.borrow_mut().reads(app, duels, game, viewer);
     let opening = format!("Turn {}", game.header.start.as_ref().map_or(1, |s| s.turn));
-    let in_air = in_the_air(v, game);
-    // Each with when it was, which Ai's lines are set among them by.
+    let in_air = in_the_air(&dice.borrow(), game);
     let (mut out, mut at) = (Vec::new(), Vec::new());
     for (i, (e, r)) in game.entries.iter().zip(reads).enumerate().skip(game.floor) {
         if i == game.floor {
@@ -302,7 +329,7 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
         }
         at.push(e.at);
         if let Some((_, words)) = in_air.iter().find(|(at, _)| *at == i) {
-            let mine = e.seat == Some(v.duels.bottom);
+            let mine = e.seat == Some(duels.bottom);
             out.push(Line::Done { text: words.clone(), mine, struck: false, entry: i32::try_from(i).ok() });
             continue;
         }
@@ -315,7 +342,7 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
             }
             _ => Line::Done {
                 text: r.text,
-                mine: e.seat == Some(v.duels.bottom),
+                mine: e.seat == Some(duels.bottom),
                 struck: !r.applied,
                 entry: i32::try_from(i).ok(),
             },
@@ -325,22 +352,69 @@ pub(super) fn lines(v: &View<'_>, viewer: Option<i32>) -> Vec<Line> {
         out.push(Line::Turn(opening));
         at.push(0);
     }
-    let Some(ai) = v.app.held::<AiState>().filter(|_| v.duels.talking(v.app) && !v.duels.spectating()) else {
-        return out;
+    at.into_iter().zip(out).collect()
+}
+
+/// How far a listener was told of the table: whose log, its lines, and what the box to type a move in answered or refused.
+#[derive(Default)]
+pub(super) struct Heard {
+    of: Option<String>,
+    /// Whose eyes read it, and the seat they sit at.
+    eyes: (Option<i32>, i32),
+    lines: Vec<String>,
+    box_said: Option<String>,
+}
+
+/// As many of the lines that came at once as are said, the newest.
+const HEARD: usize = 6;
+
+/// What came to the table since `was`, in the words the log has for the seat that listens: moves as they are made, one taken back,
+/// and what the box answers. Begun as the table stands.
+pub(super) fn heard(
+    app: &App,
+    duels: &Duels,
+    kept: (&RefCell<Kept>, &RefCell<Dice>),
+    viewer: Option<i32>,
+    was: &mut Option<Heard>,
+) {
+    let of = duels.shown().map(|g| g.header.id.clone());
+    let lines = if guests(duels) {
+        sent(duels)
+    } else {
+        moves(app, duels, kept, viewer).into_iter().map(|(_, line)| line).collect()
     };
-    let mut log = v.log.borrow_mut();
-    let Some(talk) = talked(v, ai, &mut log.talk) else { return out };
-    if !talk.said.is_empty() {
-        let mut all: Vec<(i64, Line)> = at.into_iter().zip(out).collect();
-        all.extend(talk.said.iter().map(|(at, said)| (*at, Line::Ai(said.clone()))));
-        all.sort_by_key(|(at, _)| *at);
-        out = all.into_iter().map(|(_, line)| line).collect();
+    let words = |line: Line| match line {
+        Line::Turn(words) | Line::Noted(words) | Line::Said(words) | Line::Answered(words) => words,
+        Line::Done { text, .. } => text,
+        Line::Ai(_) => String::new(),
+    };
+    let lines: Vec<String> = lines.into_iter().map(words).collect();
+    let open = duels.spot.open.as_ref();
+    let box_said = open.and_then(|open| open.problem.clone().or_else(|| open.answer.clone()));
+    let now = Heard { of, eyes: (viewer, duels.bottom), lines, box_said };
+    if let Some(was) = was.as_ref() {
+        if now.box_said != was.box_said {
+            app.says(now.box_said.as_deref().unwrap_or_default());
+        }
+        if now.eyes == was.eyes || now.of != was.of {
+            app.says(&news(was, &now));
+        } else if let Some(game) = duels.shown().filter(|_| now.eyes.1 != was.eyes.1) {
+            // The same moves in another seat's words are no news: only who sits there now.
+            app.says(&format!("{}'s seat", words::seat_name(&game.state, duels.bottom)));
+        }
     }
-    if ai.running() {
-        let thinking = v.app.settings().duel.ai_thinking;
-        out.extend(ais::arriving(ai, thinking, &|words| talk.redactor.arriving(words)).into_iter().map(Line::Ai));
+    *was = Some(now);
+}
+
+/// The lines of `now` that `was` had not, or the first of those taken back.
+fn news(was: &Heard, now: &Heard) -> String {
+    let had: &[String] = if was.of == now.of { &was.lines } else { &[] };
+    let same = had.iter().zip(&now.lines).take_while(|(had, now)| had == now).count();
+    let fresh = &now.lines[same..];
+    if fresh.is_empty() {
+        return had.get(same).map(|gone| format!("Taken back: {gone}")).unwrap_or_default();
     }
-    out
+    fresh[fresh.len().saturating_sub(HEARD)..].join(". ")
 }
 
 /// Ai's lines, read again when its conversation, the table or whose eyes read it is another. What it holds is read off its own
@@ -410,6 +484,15 @@ const LEAST: f32 = 40.0;
 /// The least with room for its head as well.
 pub(super) const HEADED: f32 = 144.0;
 
+/// A log in a tab lower than this on a phone lying down, dp, has its lines before its head and Ai's buttons, which left it none.
+const LOW: f32 = 230.0;
+
+/// Whether Ai has no part in this duel yet: nobody of its sits here, and it is not talking.
+fn alone(v: &View<'_>) -> bool {
+    let duels = v.duels;
+    duels.cue_now(v.app) == AiCue::YourMove && !duels.talking(v.app) && !duels.search_on(v.app, false)
+}
+
 /// `DuelLogRail`: the log `size` pixels big, a soft keyboard over the last `covered` of them (`imePadding`), which the box to
 /// type into stands clear of.
 pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), covered: i32) -> Node {
@@ -437,7 +520,11 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
     let mut inside = Vec::new();
-    if covered == 0 || height - covered >= kit.px(HEADED) {
+    // The tab over it says what it is, and Combos are under Table. Not Kotlin's.
+    let low_tab = v.app.builder.form == (Form::Phone { tall: false })
+        && v.layout().log_in_inspector
+        && height - covered < kit.px(LOW);
+    if (covered == 0 || height - covered >= kit.px(HEADED)) && !low_tab {
         inside.push(head);
         inside.extend(turn_tally(v, viewer));
     }
@@ -470,7 +557,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     }
     // Where a soft keyboard leaves little, the box alone stands over it.
     let roomy = covered == 0 || height - covered >= kit.px(HEADED);
-    if !guests && !watching && v.duels.replay.is_none() && roomy {
+    if !guests && !watching && v.duels.replay.is_none() && roomy && !(low_tab && alone(v)) {
         inside.extend(foot(v, width));
     }
     let (said, caret) = written(v.writing, SAY, &v.duels.chat);

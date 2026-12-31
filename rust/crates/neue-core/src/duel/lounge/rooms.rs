@@ -81,7 +81,7 @@ kotlinx_class! {
         "room" => pub room: Option<String> = None,
         /// `online`.
         "online" => pub online: bool = true,
-        /// `host`: kai, at the computer the Lounge runs on.
+        /// `host`: the person at the computer the Lounge runs on.
         "host" => pub host: bool = false,
     }
 }

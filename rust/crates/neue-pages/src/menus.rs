@@ -340,7 +340,7 @@ pub(crate) fn files(app: &App, at: (f32, f32)) -> Vec<Row> {
 
 /// What a bar without the room for it all says under More, `minimal` below 540 dp (`builderMore`).
 pub(crate) fn builder_more(app: &App, at: (f32, f32), minimal: bool) -> Menu {
-    let mut rows = Vec::new();
+    let mut rows = vec![Row::new("new", "New deck", |app: &mut App| app.run(DeskAction::NewDeck))];
     if minimal {
         rows.extend(undo_redo(app));
     }
@@ -398,10 +398,23 @@ mod tests {
     fn a_narrow_bar_s_more_holds_what_the_bar_gave_up_and_a_second_menu_opens_where_it_stood() {
         let mut app = app(Form::Tablet);
         let at = (12.0, 34.0);
-        assert_eq!(words(&builder_more(&app, at, false)), ["History\u{2026}", "Import", "Export", "Auto save: on"]);
+        assert_eq!(
+            words(&builder_more(&app, at, false)),
+            ["New deck", "History\u{2026}", "Import", "Export", "Auto save: on"]
+        );
         let menu = builder_more(&app, at, true);
-        let all =
-            ["Undo", "Redo", "History\u{2026}", "Play: TCG", "Legality", "Import", "Export", "Saved", "Auto save: on"];
+        let all = [
+            "New deck",
+            "Undo",
+            "Redo",
+            "History\u{2026}",
+            "Play: TCG",
+            "Legality",
+            "Import",
+            "Export",
+            "Saved",
+            "Auto save: on",
+        ];
         assert_eq!(words(&menu), all);
         choose(&mut app, &menu, "import");
         assert_eq!(app.menu.as_ref().map(|m| (m.name.as_str(), m.at)), Some(("import", at)));
@@ -413,6 +426,6 @@ mod tests {
         choose(&mut app, &menu, "auto-save");
         assert!(!app.settings().auto_save_on && !app.builder.prefs.auto_save);
         app.builder.form = Form::Desk;
-        assert_eq!(words(&builder_more(&app, at, false))[1..4], ["Import", "Export", "Picture"]);
+        assert_eq!(words(&builder_more(&app, at, false))[2..5], ["Import", "Export", "Picture"]);
     }
 }

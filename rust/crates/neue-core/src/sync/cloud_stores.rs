@@ -51,16 +51,18 @@ pub fn explain(label: &str, code: i32, body: &str, doing: &str) -> String {
         )
     } else if said(&["insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "insufficientScopes"]) {
         format!(
-            "{label} was not given leave to keep the app's files. Sign in again in Settings › Sync, and on Google's page tick {DRIVE_BOX}."
+            "{label} was not given leave to keep the app's files. Sign in again in Settings › Data & offline › Device sync, and on Google's page tick {DRIVE_BOX}."
         )
     } else if said(&["storageQuotaExceeded"]) || code == 507 {
         format!("Your {label} is full.")
     } else if said(&["rateLimitExceeded", "userRateLimitExceeded"]) || code == 429 {
         format!("{label} asked the app to slow down. Sync will try again in a few minutes.")
     } else if code == 401 {
-        format!("{label} has signed this device out. Sign in again in Settings › Sync.")
+        format!("{label} has signed this device out. Sign in again in Settings › Data & offline › Device sync.")
     } else if code == 403 {
-        format!("{label} would not let the app {doing}{colon} Signing in again in Settings › Sync may help.")
+        format!(
+            "{label} would not let the app {doing}{colon} Signing in again in Settings › Data & offline › Device sync may help."
+        )
     } else {
         format!("{label} could not {doing} ({code}){colon}")
     }

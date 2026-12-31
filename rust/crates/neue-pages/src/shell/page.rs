@@ -91,6 +91,24 @@ impl PageId {
             PageId::Settings => "Settings",
         }
     }
+
+    /// What a person does there, in a few words: beside its name in the index and in a phone's More, and nowhere else
+    /// (`docs/usability/first-deck.md`: strangers wavered between Prep and Duel for a practice hand). Not Kotlin's.
+    pub fn does(self) -> &'static str {
+        match self {
+            PageId::Builder => "Build and change a deck",
+            PageId::Decks => "Every deck you keep",
+            PageId::Siding => "What to swap between games",
+            PageId::Format => "The decks you expect to face",
+            PageId::Prep => "Get ready for a tournament",
+            PageId::Present => "Show a deck as slides",
+            PageId::Duel => "Play, or draw a practice hand",
+            PageId::World => "Charts and small programs of your own",
+            PageId::Shootout => "Which cards make good opening hands",
+            PageId::Mapper => "The boards a deck can make",
+            PageId::Settings => "",
+        }
+    }
 }
 
 /// Where a page is drawn: the window less the bar and what stands beside the page, in the window's pixels.
@@ -372,6 +390,11 @@ pub trait Page {
     /// What its own keys stand on while the window's are on nothing, by the name of its press or what its hands know it by: the
     /// arrows on the duel's table.
     fn stands(&self, _app: &App) -> Option<String> {
+        None
+    }
+
+    /// What Enter in its field would take, by the same name: the result the arrows are at while the field keeps the keys.
+    fn among(&self, _app: &App) -> Option<String> {
         None
     }
 

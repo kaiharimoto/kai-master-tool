@@ -1,5 +1,32 @@
 # improve/a: the builder of improvement pair A
 
+**Where it stands** (31 December, 06:30 UTC; ten lines, kept as it goes on).
+1. **132** (a rule for every mistake) is built and read whole: critic A's yes up to `205bfbabc0`, release-prep/security's to its three points at `7ac7d98beb`. usability/practice's four points are in `205bfbabc0`.
+2. **126**, picked from r67c up to `a257865609`: reviewer B's yes. The picks fall away where r67c is joined.
+3. **B1446** and **B1449** are mended, critic A's yes to both. B1449: `90f0cfaeea`, `6b51290cd0`, `1c6f764b01`, `d393f2c850`, `2b907656f3`.
+4. **LATER 40** (what Ai does by itself after a chat): critic A's yes to `415d0f50d3`, `dd82013695`, `9748402719`, `cd2fc747ad`, `6b11b17040`; `bda660513b` is the small change critic A asked for and did not need to see.
+5. **LATER 56** (the panel says a duel's conversation is Ai's own words): critic A's yes to `674ef3df77`. On an upright phone too since `5f9d463f11`, which critic A has to read.
+6. **IMPROVEMENTS 29** (every reader of a journal says what it does with each kind): `75259d35d5`, one test, critic A's yes. Joined with r68a's 24 and 27 it is red, and rightly: write a line for `again` in `crash_again.rs` and in `neue-host`'s `crash.rs`, for `of` and `crashes` in `operator_digest.rs`, and for `side_by_side`. All leave the guard's word out. 115 was done on 25 December (`345173ea53`). 30 to 35 were only looked through; the lead has a line on each.
+7. **Kai is shown before it joins**: the brain's "From a chat on <day> · Undo" and "Taken out · Put back · Leave it out"; the panel's line of LATER 56; Siding's "A rule stands against this plan · See the rules"; the question a drafted rule asks in the tray. Pictures: [improve-a/](improve-a/).
+8. **The kept answers** are `ba94a8894c` and, for one sentence of the brain's, `2af951d545`. Critic A compared each case. Made anew at the join. After the switch: give the draft of `swarm-keep` a line of its own, for it is now the very line the playbook holds.
+9. **Full check**: on `ba94a8894c` one red, `crew_history_law`, by a field's name (mended in `9829d3ae60`), stopped before the pages. A new one runs on `c8cce209cd`; its outcome is written here.
+10. **Next step**: 9, then what the lead gives. Nothing is half built and nothing is unpushed.
+
+**30 December: 132, a rule for every mistake.** The branch began again from the lead's line at `78dc1dadc1`. What is built and decided is in
+[its page](../../improve/a-rule-for-every-mistake.md). The form (`neue-core/src/ai/lint/`, held by
+`tests/lint.rs`) and the refusal at every door (`neue-pages/src/lint.rs`, gate G14) are built, with critic A's first reading mended,
+and so is the list with Off and Undo (`neue-pages/src/lint/by_hand.rs`, `ai/memory/ruled.rs`). One lane moves on purpose,
+`ai-words` (the files deleted with a deck), and so do nine calls of `set_siding_plan` in `fixtures/tools/` (`neue-pages/tests/tools.rs`,
+`the_webs_and_siding_answer_as_kotlins_do`), by `ai/rules/<deck>.json` alone, where a plan Ai saved is noted. Both are written in the last commit alone: until then they differ. *Never again* makes one (`ai/again.rs`), Ai drafts one with `rule_draft` (`tools/ruled.rs`), and the app notices some by itself (`ai/lint/notice.rs`): those only watch.
+The new tool moves every lane that lists the tools.
+
+**What waits for whom** (31 December, 00:10 UTC). Critic A said yes to 132 whole as built: the form, the doors, the list, drafting, asking before a siding plan is changed, and a line run before it is
+written (up to `78fa2bdd9a`), each on a full check of the last tip with nothing red but what the new tools and files must move. Reviewer B said yes to 126 whole at `a257865609`, and all of
+`rust-work/r67c` up to it is picked here, each commit as it is but for three: `tray/deeds.rs` has siding's row beside the review's, in every commit that changes a row; the last of them carries the fitting of
+[the siding question](../../improve/asking-before-a-siding-plan.md) to its `Reading`; and `only_here.rs` names `rule_draft` too. Joined after r67c, the picks fall away, and `tray/siding.rs` goes in as it
+stands at the tip. **B1446** (open in both apps): the review took its picture of the playbook before `playbook_check` ran the engine, so what the person wrote meanwhile was put down to the agent and went with
+its Undo. Mended for every tool that waits in `78fa2bdd9a` (`Reply::Writes`, `Host::pictured`), with a test over the real review; it is on the lead's line by itself already, with a test for an agent's check, so `78fa2bdd9a`'s part of it falls away at the join.
+
 **Branch.** This session may push to `improve/a` alone, so each improvement is its own run of commits here, named by its
 page in `docs/improve/`, and not a branch of its own. The lead can cut a branch from any of them.
 

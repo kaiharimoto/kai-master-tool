@@ -55,6 +55,7 @@ impl Place {
             root,
             runs: Box::new(runs),
             begins: Box::new(begins),
+            claim: Box::leak(Box::default()),
         }
     }
 
@@ -247,6 +248,43 @@ fn a_path_and_a_moment_are_written_as_the_system_reads_them() {
     assert_eq!(local(at - zone::ahead(at)), "2026-12-24T13:38:43");
 }
 
+/// kai's own Update: Kotlin's scripts, which wait for this program, put the new version in its place and open it, with no way back.
+#[test]
+fn a_persons_update_is_put_over_this_app_by_itself() {
+    let place = Place::new();
+    let of = place.at(Os::Windows, WINDOWS_EXE);
+    let new = of.kept("a 100% new.msi").expect("its place");
+    assert!(of.updates_itself());
+    of.update(Path::new(&new)).expect("begun");
+    assert_eq!(place.asked.ran(), ["begun neue-update.cmd"]);
+    let script = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
+    let (log, quit) = (of.path("update.log").expect("its place"), of.path("quit").expect("its place"));
+    let pid = std::process::id().into();
+    // Whatever the installer ended with, the program that stands there afterwards is started: the old one where it failed.
+    let lines: Vec<&str> = script.lines().collect();
+    let installs = lines.iter().position(|line| line.contains("msiexec /i")).expect("it installs");
+    assert!(lines[installs + 1].starts_with("set \"EXE=") && lines[installs + 2] == "start \"\" \"%EXE%\"", "{script}");
+    assert_eq!(script, unattended::windows_manual(&new, Some(WINDOWS_EXE), pid, &log, &quit).replace('\n', "\r\n"));
+
+    let of = place.at(Os::Mac, &a_bundle(&place));
+    let new = of.kept("new.dmg").expect("its place");
+    assert!(of.updates_itself());
+    of.update(Path::new(&new)).expect("begun");
+    assert_eq!(place.asked.ran(), ["begun neue-update.sh"]);
+    let script = read(Path::new(&of.kept("neue-update.sh").expect("its place")));
+    assert!(script.contains(&new) && script.contains("open ") && !script.contains("ALIVE"), "{script}");
+
+    // Where the system or the person does it, nothing is begun.
+    for of in [
+        place.at(Os::Linux, "/opt/neue/neue-preview"),
+        place.at(Os::Mac, "/Volumes/Neue/Neue.app/Contents/MacOS/neue-preview"),
+        Launches { built: true, ..place.at(Os::Windows, WINDOWS_EXE) },
+    ] {
+        assert!(!of.updates_itself() && of.update(Path::new(&new)).is_err());
+    }
+    assert!(place.asked.ran().is_empty());
+}
+
 /// A Mac's bundle in the place's own folder, where another may be put beside it.
 fn a_bundle(place: &Place) -> String {
     let bundle = place.dir.path().join("Applications/Neue 'Rust'.app");
@@ -284,6 +322,7 @@ fn an_update_is_a_script_begun_beside_the_installers() {
     assert!(script.contains("installing 1.2.4 over 1.2.3") && script.contains("serverAt"), "{script}");
     assert!(script.contains("\"%ENDED%\"==\"3010\""), "installed, and owed a restart: {script}");
     assert!(script.contains(&format!("PID eq {}", std::process::id())), "{script}");
+    of.claim.store(false, Ordering::SeqCst);
     of.put_back(&UPDATE, "it crashed").expect("begun");
     let script = read(Path::new(&of.kept("neue-rollback.cmd").expect("its place")));
     assert!(script.contains("rolled back 1.2.4 to 1.2.3: it crashed"), "{script}");
@@ -291,6 +330,7 @@ fn an_update_is_a_script_begun_beside_the_installers() {
     let of = place.at(Os::Mac, &a_bundle(&place));
     place.asked.ran();
     of.install(&UPDATE).expect("begun");
+    of.claim.store(false, Ordering::SeqCst);
     of.put_back(&UPDATE, "it crashed").expect("begun");
     assert_eq!(place.asked.ran(), ["begun neue-update.sh", "begun neue-rollback.sh"]);
     let read_kept = |name: &str| read(Path::new(&of.kept(name).expect("its place")));
@@ -414,9 +454,28 @@ fn a_program_that_was_replaced_is_known_by_the_path_it_was_started_at() {
 #[test]
 fn one_script_at_a_time_waits_for_this_process() {
     let place = Place::new();
-    let script = place.dir.path().join("nothing.sh");
-    fs::write(&script, "exit 0\n").expect("a script");
+    let of = |exe: &str| Launches { claim: &WAITS, begins: Box::new(begin), ..place.at(Os::Windows, exe) };
     assert!(!a_script_waits());
-    begin(&script).expect("begun");
+    of(WINDOWS_EXE).hand_over("nothing.sh", b"exit 0\n").expect("begun");
     assert!(a_script_waits());
+    // Another's hand, and another script: refused, and the one that runs is not written over.
+    let again = of(WINDOWS_EXE).hand_over("nothing.sh", b"exit 1\n");
+    assert_eq!(again, Err(UNDER_WAY.to_string()));
+    assert_eq!(read(Path::new(&of(WINDOWS_EXE).kept("nothing.sh").expect("its place"))), "exit 0\n");
+}
+
+/// Claude's update and the person's own, on threads of their own: the second is refused, and the first's script stays as it was. One that
+/// could not be begun leaves the way free.
+#[test]
+fn two_updates_at_once_are_one() {
+    let place = Place::new();
+    let of = place.at(Os::Windows, WINDOWS_EXE);
+    let no = Launches { begins: Box::new(|_| Err("no".into())), claim: of.claim, ..place.at(Os::Windows, WINDOWS_EXE) };
+    let (new, script) = (of.kept("new.msi").expect("its place"), of.kept("neue-update.cmd").expect("its place"));
+    assert_eq!(no.update(Path::new(&new)), Err("no".to_string()));
+    of.update(Path::new(&new)).expect("the way is free");
+    let was = read(Path::new(&script));
+    assert_eq!(of.install(&UPDATE), Err(UNDER_WAY.to_string()));
+    assert_eq!(no.update(Path::new(&new)), Err(UNDER_WAY.to_string()));
+    assert_eq!((read(Path::new(&script)), place.asked.ran()), (was, vec!["begun neue-update.cmd".to_string()]));
 }

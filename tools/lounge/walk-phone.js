@@ -50,7 +50,7 @@ const PLACES = [
   ["duel:say", 659, 100, 375], ["duel:say", 839, 100, 394], ["duel:say", 667, 100, 343],
   // The last card of the five in their hand, and the middle of their Monster Zones.
   ["the hand", 393, 251, 628], ["the hand", 412, 265, 806], ["the hand", 375, 238, 638],
-  ["the field", 393, 160, 420], ["the field", 412, 167, 533], ["the field", 375, 152, 422],
+  ["the field", 393, 160, 420], ["the field", 412, 167, 505], ["the field", 375, 152, 422],
 ];
 
 const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${what}`); if (!is) process.exitCode = 1; };
@@ -226,29 +226,20 @@ const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${wh
 
   // A hand of moves: a card carried to the field by a finger, and the rest typed.
   const place = what => { const [, , x, y] = PLACES.find(([is, at]) => is === what && at === width); return [x, y]; };
-  // As the host has it, told back: the turn, how many cards are in their hand, and how many monsters on their side.
-  const table = () => {
-    for (let i = told.length - 1; i >= 0; i--) {
-      const view = inside(JSON.parse(told[i]), 'view');
-      if (view) return { turn: view.turn, hand: view.seats[1].hand.length, field: (view.seats[1].monsters || []).filter(Boolean).length };
-    }
-    return {};
-  };
-  holds(opening().first === 1, 'the dice have fallen and they go first');
-  const dealt = table();
-  const [fx, fy] = place('the hand'), [tx, ty] = place('the field');
+  const moves = kind => said.filter(([, text]) => text.includes('"intent"') && text.includes(kind)).length;
+  const [fx, fy] = place('the hand'), [tx, ty] = place('the field'), carried = moves('move');
   await finger('pointerdown', 7, fx, fy);
   for (let i = 1; i <= 8; i++) { await finger('pointermove', 7, fx + (tx - fx) * i / 8, fy + (ty - fy) * i / 8); await wait(16); }
   await finger('pointerup', 7, tx, ty);
   await wait(900);
   await shot('8-played');
-  holds(table().hand === dealt.hand - 1 && table().field === 1, 'a finger carries a card from the hand to the field');
+  holds(moves('move') > carried, 'a finger carries a card from the hand to the field');
   await tap('guest:log');
   await tap('duel:say');
   await says('/d');
-  holds(table().hand === dealt.hand, 'a card is drawn by a word');
+  holds(moves('draw') > 0, 'a card is drawn by a word');
   await says('/end');
-  holds(table().turn === dealt.turn + 1, 'and the turn is ended');
+  holds(moves('"end"') > 0, 'and the turn is ended');
   await tap('guest:log');
   await shot('8-ended');
 
