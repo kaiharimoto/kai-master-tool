@@ -19,7 +19,7 @@
      the word that it knows the merge, until it has something new to say. 49,680 plays of it lose no more than those put back to the older Rust app.
   8. **Seen, and left**: a Java runtime's own crash report is dated 1970 in the journal, in both apps, since its time is asked once the file is gone
      (`adopt_reports`, `adoptReports`). The Rust app hands in no place to look for one, so nothing of it is met there.
-  9. **In hand**: planted mistakes in `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` ([the next jobs](../../harness/NEXT.md)). The branch is laid on the
+  9. **In hand**: planted mistakes in `neue-script`, `neue-takes`, `neue-sound` and `neue-devices` (the lead's `docs/harness/NEXT.md`). The branch is laid on the
      joined tree (`3903b9609f`) since `1464f9183f`. The report's date in 8 is B1504, open in Kotlin alone.
   10. **Next step for whoever comes after**: those four; then `neue-android`'s Java, a mistake in each file and which walk sees it. Tests that mostly wait are asked
      twenty at a time instead of four: the number in `pages.py`'s thread pool.
