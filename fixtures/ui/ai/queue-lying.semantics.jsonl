@@ -132,25 +132,36 @@
 {"bounds":[1930.0,37.0,2014.0,90.0],"props":{"Text":"[Chat]"}}
 {"bounds":[2056.0,37.0,2182.0,90.0],"props":{"Text":"[Groups]"}}
 {"bounds":[2224.0,37.0,2337.0,90.0],"props":{"Text":"[More...]"}}
-{"bounds":[63.0,163.0,165.0,216.0],"props":{"Text":"[Teach]"}}
-{"bounds":[239.0,163.0,415.0,216.0],"props":{"Text":"[About you]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[Ai]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ai]"}}
-{"bounds":[42.0,252.0,835.0,260.0],"props":{"Text":"[So far two cards stand out: Made-up Heron and]"}}
-{"bounds":[42.0,365.0,147.0,470.0],"props":{"ContentDescription":"[Ai, speaking]"}}
-{"bounds":[173.0,370.0,204.0,412.0],"props":{"Text":"[Ai]"}}
-{"bounds":[173.0,412.0,683.0,465.0],"props":{"Text":"[(・o・)  reading the field's lists]"}}
-{"bounds":[42.0,491.0,540.0,533.0],"props":{"Text":"[Queued · Ai reads it at its next step]"}}
-{"bounds":[42.0,581.0,2029.0,634.0],"props":{"Text":"[And write the plan for going second as well]"}}
-{"bounds":[2070.0,581.0,2137.0,634.0],"props":{"Text":"[Edit]"}}
-{"bounds":[2198.0,581.0,2337.0,634.0],"props":{"Text":"[Remove]"}}
-{"bounds":[42.0,718.0,2029.0,771.0],"props":{"Text":"[Then check the Side Deck stays at fifteen]"}}
-{"bounds":[2070.0,718.0,2137.0,771.0],"props":{"Text":"[Edit]"}}
-{"bounds":[2198.0,718.0,2337.0,771.0],"props":{"Text":"[Remove]"}}
-{"bounds":[42.0,828.0,2358.0,881.0],"props":{"EditableText":"Also"}}
-{"bounds":[63.0,949.0,185.0,1002.0],"props":{"Text":"[Picture]"}}
-{"bounds":[259.0,949.0,364.0,1002.0],"props":{"Text":"[Speak]"}}
-{"bounds":[446.0,949.0,515.0,1002.0],"props":{"Text":"[Talk]"}}
-{"bounds":[1580.0,954.0,2011.0,996.0],"props":{"Text":"[Ai is answering · Queue to add]"}}
-{"bounds":[2064.0,949.0,2179.0,1002.0],"props":{"Text":"[Queue]"}}
-{"bounds":[2255.0,949.0,2335.0,1002.0],"props":{"Text":"[Stop]"}}
+{"bounds":[42.0,168.0,147.0,273.0],"props":{"ContentDescription":"[Ai, speaking]"}}
+{"bounds":[173.0,173.0,204.0,215.0],"props":{"Text":"[Ai]"}}
+{"bounds":[173.0,215.0,683.0,268.0],"props":{"Text":"[(・o・)  reading the field's lists]"}}
+{"bounds":[42.0,294.0,540.0,336.0],"props":{"Text":"[Queued · Ai reads it at its next step]"}}
+{"bounds":[42.0,384.0,589.0,437.0],"props":{"Text":"[And write the plan for going second as well]"}}
+{"bounds":[630.0,384.0,697.0,437.0],"props":{"Text":"[Edit]"}}
+{"bounds":[758.0,384.0,897.0,437.0],"props":{"Text":"[Remove]"}}
+{"bounds":[42.0,521.0,589.0,574.0],"props":{"Text":"[Then check the Side Deck stays at fifteen]"}}
+{"bounds":[630.0,521.0,697.0,574.0],"props":{"Text":"[Edit]"}}
+{"bounds":[758.0,521.0,897.0,574.0],"props":{"Text":"[Remove]"}}
+{"bounds":[42.0,631.0,918.0,684.0],"props":{"EditableText":"Also"}}
+{"bounds":[63.0,752.0,185.0,805.0],"props":{"Text":"[Picture]"}}
+{"bounds":[259.0,752.0,364.0,805.0],"props":{"Text":"[Speak]"}}
+{"bounds":[446.0,752.0,515.0,805.0],"props":{"Text":"[Talk]"}}
+{"bounds":[624.0,889.0,739.0,942.0],"props":{"Text":"[Queue]"}}
+{"bounds":[815.0,889.0,895.0,942.0],"props":{"Text":"[Stop]"}}
+{"bounds":[63.0,1057.0,165.0,1080.0],"props":{"Text":"[Teach]"}}
+{"bounds":[239.0,1057.0,415.0,1080.0],"props":{"Text":"[About you]"}}
+{"bounds":[1002.0,126.0,1058.0,159.0],"props":{"Text":"[You]"}}
+{"bounds":[1002.0,170.0,1445.0,223.0],"props":{"Text":"[Side this deck for the field.]"}}
+{"bounds":[1002.0,258.0,1039.0,295.0],"props":{"ContentDescription":"[Ai]"}}
+{"bounds":[1052.0,255.0,1083.0,297.0],"props":{"Text":"[Ai]"}}
+{"bounds":[1002.0,318.0,1593.0,371.0],"props":{"Text":"[Reading the deck and the field first.]"}}
+{"bounds":[1002.0,403.0,1291.0,445.0],"props":{"Text":"[Read the open deck]"}}
+{"bounds":[1002.0,477.0,1365.0,519.0],"props":{"Text":"[You · read while it worked]"}}
+{"bounds":[1002.0,530.0,1591.0,583.0],"props":{"Text":"[Keep three Heron whatever you do.]"}}
+{"bounds":[1044.0,636.0,1174.0,678.0],"props":{"Text":"[Thinking]"}}
+{"bounds":[1190.0,636.0,1207.0,678.0],"props":{"Text":"[−]"}}
+{"bounds":[1044.0,710.0,1438.0,763.0],"props":{"Text":"[Two copies are enough.]"}}
+{"bounds":[1002.0,827.0,1185.0,869.0],"props":{"Text":"[Read 12 lists]"}}
+{"bounds":[1002.0,904.0,1039.0,941.0],"props":{"ContentDescription":"[Ai]"}}
+{"bounds":[1052.0,901.0,1083.0,943.0],"props":{"Text":"[Ai]"}}
+{"bounds":[1002.0,964.0,1795.0,1017.0],"props":{"Text":"[So far two cards stand out: Made-up Heron and]"}}

@@ -15,53 +15,53 @@
 {"bounds":[580.0,264.0,706.0,380.0],"props":{"ContentDescription":"[A turn on]"}}
 {"bounds":[634.0,296.0,653.0,349.0],"props":{"Text":"[»]"}}
 {"bounds":[930.0,301.0,1048.0,343.0],"props":{"Text":"[15 of 30]"}}
-{"bounds":[54.0,417.0,137.0,470.0],"props":{"Text":"[Note]"}}
-{"bounds":[195.0,417.0,339.0,470.0],"props":{"Text":"[Cut step]"}}
-{"bounds":[397.0,417.0,573.0,470.0],"props":{"Text":"[From here]"}}
-{"bounds":[631.0,417.0,851.0,470.0],"props":{"Text":"[Review again]"}}
-{"bounds":[909.0,417.0,1002.0,470.0],"props":{"Text":"[Solve]"}}
-{"bounds":[32.0,638.0,189.0,680.0],"props":{"Text":"[?? blunder]"}}
-{"bounds":[210.0,606.0,608.0,712.0],"props":{"Text":"[38.6 points of win chance given up · played End the turn · better: Battle Phase]"}}
-{"bounds":[650.0,633.0,988.0,686.0],"props":{"Text":"[Show the better line]"}}
-{"bounds":[32.0,722.0,1048.0,828.0],"props":{"Text":"[The search's line: Battle Phase · Example Knight attacks directly · End Phase]"}}
-{"bounds":[58.0,1324.0,102.0,1366.0],"props":{"Text":"[GY]"}}
-{"bounds":[51.0,1507.0,108.0,1549.0],"props":{"Text":"[Ban]"}}
-{"bounds":[824.0,1507.0,881.0,1549.0],"props":{"Text":"[Ban]"}}
-{"bounds":[528.0,1616.0,645.0,1787.0],"props":{"ContentDescription":"[Made-up Compass]"}}
-{"bounds":[279.0,1624.0,396.0,1795.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
-{"bounds":[287.0,1738.0,388.0,1786.0],"props":{"ContentDescription":"[600 ATK, 1400 DEF]"}}
-{"bounds":[309.0,1741.0,366.0,1783.0],"props":{"Text":"[600]"}}
-{"bounds":[407.0,1624.0,524.0,1795.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
-{"bounds":[415.0,1738.0,516.0,1786.0],"props":{"ContentDescription":"[2100 ATK, 1900 DEF]"}}
-{"bounds":[428.0,1741.0,504.0,1783.0],"props":{"Text":"[2100]"}}
-{"bounds":[536.0,1624.0,653.0,1795.0],"props":{"ContentDescription":"[Made-up Ivory]"}}
-{"bounds":[544.0,1738.0,645.0,1786.0],"props":{"ContentDescription":"[2700 ATK, 1000 DEF]"}}
-{"bounds":[557.0,1741.0,633.0,1783.0],"props":{"Text":"[2700]"}}
-{"bounds":[543.0,1629.0,562.0,1671.0],"props":{"Text":"[1]"}}
-{"bounds":[407.0,1807.0,524.0,1978.0],"props":{"ContentDescription":"[Made-up Valve]"}}
-{"bounds":[794.0,1624.0,911.0,1795.0],"props":{"ContentDescription":"[Made-up Heron]"}}
-{"bounds":[407.0,1077.0,524.0,1248.0],"props":{"ContentDescription":"[Made-up Rafter]"}}
-{"bounds":[862.0,1206.0,900.0,1248.0],"props":{"Text":"[15]"}}
-{"bounds":[89.0,1206.0,127.0,1248.0],"props":{"Text":"[35]"}}
-{"bounds":[881.0,1753.0,900.0,1795.0],"props":{"Text":"[2]"}}
-{"bounds":[89.0,1936.0,127.0,1978.0],"props":{"Text":"[14]"}}
-{"bounds":[862.0,1936.0,900.0,1978.0],"props":{"Text":"[33]"}}
-{"bounds":[418.0,1453.0,505.0,1495.0],"props":{"Text":"[Chain]"}}
-{"bounds":[418.0,1495.0,513.0,1548.0],"props":{"Text":"[1  Made-up Valve · S/T 3]"}}
-{"bounds":[393.0,2040.0,539.0,2253.0],"props":{"ContentDescription":"[Made-up Heron]"}}
-{"bounds":[221.0,844.0,367.0,1014.0],"props":{"ContentDescription":"[Made-up Compass]"}}
-{"bounds":[336.0,844.0,482.0,1014.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
-{"bounds":[450.0,844.0,596.0,1014.0],"props":{"ContentDescription":"[Made-up Thimble]"}}
-{"bounds":[564.0,844.0,710.0,1014.0],"props":{"ContentDescription":"[Made-up Valve]"}}
-{"bounds":[922.0,1861.0,1046.0,1935.0],"props":{"Text":"[8000]"}}
-{"bounds":[922.0,1935.0,1039.0,1977.0],"props":{"Text":"[Player 1]"}}
-{"bounds":[922.0,1077.0,992.0,1119.0],"props":{"Text":"[Rival]"}}
-{"bounds":[922.0,1119.0,1046.0,1193.0],"props":{"Text":"[8000]"}}
-{"bounds":[922.0,1231.0,1015.0,1273.0],"props":{"Text":"[Turn 1]"}}
-{"bounds":[922.0,1273.0,1062.0,1315.0],"props":{"Text":"[Main 1…]"}}
-{"bounds":[922.0,1480.0,992.0,1522.0],"props":{"Text":"[Next]"}}
-{"bounds":[922.0,1522.0,1023.0,1575.0],"props":{"Text":"[Battle]"}}
-{"bounds":[922.0,1756.0,1069.0,1809.0],"props":{"Text":"[End turn]"}}
+{"bounds":[32.0,512.0,189.0,554.0],"props":{"Text":"[?? blunder]"}}
+{"bounds":[629.0,507.0,967.0,560.0],"props":{"Text":"[Show the better line]"}}
+{"bounds":[32.0,596.0,1048.0,702.0],"props":{"Text":"[38.6 points of win chance given up · played End the turn · better: Battle Phase]"}}
+{"bounds":[32.0,702.0,1048.0,808.0],"props":{"Text":"[The search's line: Battle Phase · Example Knight attacks directly · End Phase]"}}
+{"bounds":[54.0,861.0,137.0,914.0],"props":{"Text":"[Note]"}}
+{"bounds":[195.0,861.0,339.0,914.0],"props":{"Text":"[Cut step]"}}
+{"bounds":[397.0,861.0,573.0,914.0],"props":{"Text":"[From here]"}}
+{"bounds":[631.0,861.0,851.0,914.0],"props":{"Text":"[Review again]"}}
+{"bounds":[909.0,861.0,1002.0,914.0],"props":{"Text":"[Solve]"}}
+{"bounds":[58.0,1380.0,102.0,1422.0],"props":{"Text":"[GY]"}}
+{"bounds":[51.0,1562.0,108.0,1604.0],"props":{"Text":"[Ban]"}}
+{"bounds":[824.0,1562.0,881.0,1604.0],"props":{"Text":"[Ban]"}}
+{"bounds":[528.0,1671.0,645.0,1842.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[279.0,1679.0,396.0,1850.0],"props":{"ContentDescription":"[Made-up Kettle]"}}
+{"bounds":[287.0,1793.0,388.0,1841.0],"props":{"ContentDescription":"[600 ATK, 1400 DEF]"}}
+{"bounds":[309.0,1796.0,366.0,1838.0],"props":{"Text":"[600]"}}
+{"bounds":[407.0,1679.0,524.0,1850.0],"props":{"ContentDescription":"[Made-up Anchor]"}}
+{"bounds":[415.0,1793.0,516.0,1841.0],"props":{"ContentDescription":"[2100 ATK, 1900 DEF]"}}
+{"bounds":[428.0,1796.0,504.0,1838.0],"props":{"Text":"[2100]"}}
+{"bounds":[536.0,1679.0,653.0,1850.0],"props":{"ContentDescription":"[Made-up Ivory]"}}
+{"bounds":[544.0,1793.0,645.0,1841.0],"props":{"ContentDescription":"[2700 ATK, 1000 DEF]"}}
+{"bounds":[557.0,1796.0,633.0,1838.0],"props":{"Text":"[2700]"}}
+{"bounds":[543.0,1684.0,562.0,1726.0],"props":{"Text":"[1]"}}
+{"bounds":[407.0,1862.0,524.0,2033.0],"props":{"ContentDescription":"[Made-up Valve]"}}
+{"bounds":[794.0,1679.0,911.0,1850.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[407.0,1132.0,524.0,1303.0],"props":{"ContentDescription":"[Made-up Rafter]"}}
+{"bounds":[862.0,1261.0,900.0,1303.0],"props":{"Text":"[15]"}}
+{"bounds":[89.0,1261.0,127.0,1303.0],"props":{"Text":"[35]"}}
+{"bounds":[881.0,1808.0,900.0,1850.0],"props":{"Text":"[2]"}}
+{"bounds":[89.0,1991.0,127.0,2033.0],"props":{"Text":"[14]"}}
+{"bounds":[862.0,1991.0,900.0,2033.0],"props":{"Text":"[33]"}}
+{"bounds":[418.0,1508.0,505.0,1550.0],"props":{"Text":"[Chain]"}}
+{"bounds":[418.0,1550.0,513.0,1603.0],"props":{"Text":"[1  Made-up Valve · S/T 3]"}}
+{"bounds":[393.0,2044.0,539.0,2253.0],"props":{"ContentDescription":"[Made-up Heron]"}}
+{"bounds":[221.0,950.0,367.0,1120.0],"props":{"ContentDescription":"[Made-up Compass]"}}
+{"bounds":[336.0,950.0,482.0,1120.0],"props":{"ContentDescription":"[Made-up Bellows]"}}
+{"bounds":[450.0,950.0,596.0,1120.0],"props":{"ContentDescription":"[Made-up Thimble]"}}
+{"bounds":[564.0,950.0,710.0,1120.0],"props":{"ContentDescription":"[Made-up Valve]"}}
+{"bounds":[922.0,1917.0,1046.0,1991.0],"props":{"Text":"[8000]"}}
+{"bounds":[922.0,1991.0,1039.0,2033.0],"props":{"Text":"[Player 1]"}}
+{"bounds":[922.0,1132.0,992.0,1174.0],"props":{"Text":"[Rival]"}}
+{"bounds":[922.0,1174.0,1046.0,1248.0],"props":{"Text":"[8000]"}}
+{"bounds":[922.0,1286.0,1015.0,1328.0],"props":{"Text":"[Turn 1]"}}
+{"bounds":[922.0,1328.0,1062.0,1370.0],"props":{"Text":"[Main 1…]"}}
+{"bounds":[922.0,1535.0,992.0,1577.0],"props":{"Text":"[Next]"}}
+{"bounds":[922.0,1577.0,1023.0,1630.0],"props":{"Text":"[Battle]"}}
+{"bounds":[922.0,1811.0,1069.0,1864.0],"props":{"Text":"[End turn]"}}
 {"bounds":[21.0,2253.0,181.0,2400.0],"props":{"ContentDescription":"[Builder]"}}
 {"bounds":[82.0,2285.0,120.0,2327.0],"props":{"Text":"[01]"}}
 {"bounds":[49.0,2327.0,153.0,2369.0],"props":{"Text":"[Builder]"}}

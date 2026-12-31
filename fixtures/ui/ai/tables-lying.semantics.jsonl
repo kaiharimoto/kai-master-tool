@@ -134,35 +134,44 @@
 {"bounds":[2224.0,37.0,2337.0,90.0],"props":{"Text":"[More...]"}}
 {"bounds":[63.0,163.0,165.0,216.0],"props":{"Text":"[Teach]"}}
 {"bounds":[239.0,163.0,415.0,216.0],"props":{"Text":"[About you]"}}
-{"bounds":[42.0,294.0,98.0,336.0],"props":{"Text":"[You]"}}
-{"bounds":[42.0,347.0,627.0,400.0],"props":{"Text":"[Compare them, and the matchups.]"}}
-{"bounds":[42.0,435.0,79.0,472.0],"props":{"ContentDescription":"[Ai]"}}
-{"bounds":[92.0,432.0,123.0,474.0],"props":{"Text":"[Ai]"}}
-{"bounds":[42.0,495.0,485.0,548.0],"props":{"Text":"[Here is how they compare.]"}}
-{"bounds":[63.0,585.0,370.0,627.0],"props":{"Text":"[Card]"}}
-{"bounds":[412.0,585.0,1495.0,627.0],"props":{"Text":"[Why]"}}
-{"bounds":[63.0,659.0,370.0,660.0],"props":{"Text":"[Made-up Lantern]"}}
-{"bounds":[412.0,659.0,1495.0,660.0],"props":{"Text":"[Finds the first play and still works from the hand going second.]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Heron]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Answers one effect without a card set first.]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Matchup]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[First]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Second]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Share]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Paper]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Hold the kettle]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Heron, Compass]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[22%]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Glass]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Lantern early]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Orchard]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[18%]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Card]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Copies]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Role]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Opens]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Dead going second]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Side out against]"}}
+{"bounds":[42.0,702.0,147.0,807.0],"props":{"ContentDescription":"[Ai, idle]"}}
+{"bounds":[173.0,707.0,204.0,749.0],"props":{"Text":"[Ai]"}}
+{"bounds":[173.0,749.0,292.0,802.0],"props":{"Text":"[(・_・)]"}}
+{"bounds":[42.0,828.0,172.0,881.0],"props":{"Text":"[Ask Ai…]"}}
+{"bounds":[42.0,828.0,918.0,881.0],"props":{"EditableText":""}}
+{"bounds":[63.0,949.0,185.0,1002.0],"props":{"Text":"[Picture]"}}
+{"bounds":[259.0,949.0,364.0,1002.0],"props":{"Text":"[Speak]"}}
+{"bounds":[446.0,949.0,515.0,1002.0],"props":{"Text":"[Talk]"}}
+{"bounds":[808.0,949.0,897.0,1002.0],"props":{"Text":"[Send]"}}
+{"bounds":[1002.0,168.0,1058.0,210.0],"props":{"Text":"[You]"}}
+{"bounds":[1002.0,221.0,1587.0,274.0],"props":{"Text":"[Compare them, and the matchups.]"}}
+{"bounds":[1002.0,309.0,1039.0,346.0],"props":{"ContentDescription":"[Ai]"}}
+{"bounds":[1052.0,306.0,1083.0,348.0],"props":{"Text":"[Ai]"}}
+{"bounds":[1002.0,369.0,1445.0,422.0],"props":{"Text":"[Here is how they compare.]"}}
+{"bounds":[1023.0,459.0,1313.0,501.0],"props":{"Text":"[Card]"}}
+{"bounds":[1355.0,459.0,2331.0,501.0],"props":{"Text":"[Why]"}}
+{"bounds":[1023.0,533.0,1313.0,639.0],"props":{"Text":"[Made-up Lantern]"}}
+{"bounds":[1355.0,533.0,2331.0,639.0],"props":{"Text":"[Finds the first play and still works from the hand going second.]"}}
+{"bounds":[1023.0,671.0,1313.0,724.0],"props":{"Text":"[Made-up Heron]"}}
+{"bounds":[1355.0,671.0,2331.0,724.0],"props":{"Text":"[Answers one effect without a card set first.]"}}
+{"bounds":[1023.0,777.0,1159.0,819.0],"props":{"Text":"[Matchup]"}}
+{"bounds":[1201.0,777.0,1459.0,819.0],"props":{"Text":"[First]"}}
+{"bounds":[1501.0,777.0,1792.0,819.0],"props":{"Text":"[Second]"}}
+{"bounds":[1834.0,777.0,1923.0,819.0],"props":{"Text":"[Share]"}}
+{"bounds":[1023.0,851.0,1159.0,904.0],"props":{"Text":"[Paper]"}}
+{"bounds":[1201.0,851.0,1459.0,904.0],"props":{"Text":"[Hold the kettle]"}}
+{"bounds":[1501.0,851.0,1792.0,904.0],"props":{"Text":"[Heron, Compass]"}}
+{"bounds":[1834.0,851.0,1923.0,904.0],"props":{"Text":"[22%]"}}
+{"bounds":[1023.0,936.0,1159.0,989.0],"props":{"Text":"[Glass]"}}
+{"bounds":[1201.0,936.0,1459.0,989.0],"props":{"Text":"[Lantern early]"}}
+{"bounds":[1501.0,936.0,1792.0,989.0],"props":{"Text":"[Orchard]"}}
+{"bounds":[1834.0,936.0,1923.0,989.0],"props":{"Text":"[18%]"}}
+{"bounds":[1023.0,1042.0,1299.0,1080.0],"props":{"Text":"[Card]"}}
+{"bounds":[1341.0,1042.0,1448.0,1080.0],"props":{"Text":"[Copies]"}}
+{"bounds":[1490.0,1042.0,1615.0,1080.0],"props":{"Text":"[Role]"}}
+{"bounds":[1657.0,1042.0,1758.0,1080.0],"props":{"Text":"[Opens]"}}
+{"bounds":[1800.0,1042.0,2071.0,1080.0],"props":{"Text":"[Dead going second]"}}
+{"bounds":[2113.0,1042.0,2332.0,1080.0],"props":{"Text":"[Side out against]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Orchard]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[3]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Starter]"}}
@@ -180,13 +189,3 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Heron]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Orchard]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Made-up Ledger]"}}
-{"bounds":[42.0,702.0,147.0,807.0],"props":{"ContentDescription":"[Ai, idle]"}}
-{"bounds":[173.0,707.0,204.0,749.0],"props":{"Text":"[Ai]"}}
-{"bounds":[173.0,749.0,292.0,802.0],"props":{"Text":"[(・_・)]"}}
-{"bounds":[42.0,828.0,172.0,881.0],"props":{"Text":"[Ask Ai…]"}}
-{"bounds":[42.0,828.0,2358.0,881.0],"props":{"EditableText":""}}
-{"bounds":[63.0,949.0,185.0,1002.0],"props":{"Text":"[Picture]"}}
-{"bounds":[259.0,949.0,364.0,1002.0],"props":{"Text":"[Speak]"}}
-{"bounds":[446.0,949.0,515.0,1002.0],"props":{"Text":"[Talk]"}}
-{"bounds":[1944.0,954.0,2195.0,996.0],"props":{"Text":"[Tap Send to send]"}}
-{"bounds":[2248.0,949.0,2337.0,1002.0],"props":{"Text":"[Send]"}}
