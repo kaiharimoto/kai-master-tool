@@ -50,7 +50,7 @@ const PLACES = [
   ["duel:say", 659, 100, 375], ["duel:say", 839, 100, 394], ["duel:say", 667, 100, 343],
   // The last card of the five in their hand, and the middle of their Monster Zones.
   ["the hand", 393, 251, 628], ["the hand", 412, 265, 806], ["the hand", 375, 238, 638],
-  ["the field", 393, 160, 420], ["the field", 412, 167, 533], ["the field", 375, 152, 422],
+  ["the field", 393, 160, 420], ["the field", 412, 167, 505], ["the field", 375, 152, 422],
 ];
 
 const holds = (is, what) => { console.log(`${is ? 'ok' : 'FAILED'}: ${who}: ${what}`); if (!is) process.exitCode = 1; };
