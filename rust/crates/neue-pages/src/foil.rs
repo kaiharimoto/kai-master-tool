@@ -841,6 +841,24 @@ mod tests {
         assert_eq!(names, known, "every uniform is given its value");
     }
 
+    /// Where there is no foil such a one takes away what is there, so all of it is laid.
+    #[test]
+    fn a_foil_that_is_not_laid_over_what_is_there_is_never_cut() {
+        let (w, h) = (300.0, 435.0);
+        let art = ArtFrame::of("effect");
+        let painted = |all: bool| {
+            ALL.set(all);
+            // The middle of the artwork, which has none.
+            let mut surface = surfaces::raster_n32_premul((60, 60)).expect("a window");
+            surface.canvas().clear(Color::RED).translate((-120.0, -150.0));
+            let shape = Path::rect(skia_safe::Rect::from_wh(w, h), None);
+            fill(surface.canvas(), &shape, &uniforms((w, h), (0.3, 0.2), art.as_ref(), false), BlendMode::SrcIn);
+            ALL.set(false);
+            surface.peek_pixels().expect("pixels").get_color((30, 30))
+        };
+        assert_eq!((painted(false), painted(true)), (Color::TRANSPARENT, Color::TRANSPARENT));
+    }
+
     #[test]
     fn a_sheet_is_put_down_as_the_whole_of_it_would_be() {
         neue_kit::fonts::draws_its_fastest();

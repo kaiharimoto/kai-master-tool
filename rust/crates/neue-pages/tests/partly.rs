@@ -429,6 +429,31 @@ fn no_face_is_kept_out_of_what_was_not_painted() {
     }
 }
 
+/// A press takes the mark of what has the keys away and lays nothing out: what stands over the page is another by that alone.
+#[test]
+fn a_press_that_takes_the_keys_mark_away_is_seen() {
+    let shots = shots_of("settings");
+    let mut own = Window::of(shots.first().expect("a state").scene().framed, false);
+    own.lays_out();
+    own.does(Input::Key("tab", false, false, false), 1_000_000);
+    let mark = |own: &Window| own.page.framed.shell.focus_mark(&own.page.placed);
+    let stands = |own: &Window| {
+        let Page { framed, placed, .. } = &own.page;
+        own.above.as_ref().expect("it was painted").is_as((&framed.shell, &framed.app), placed)
+    };
+    assert!(mark(&own).is_some() && stands(&own));
+    let Page { framed, kit, placed, .. } = &mut own.page;
+    let drawn = Drawn { placed, size: framed.size, density: kit.density };
+    let nowhere = (framed.size.0 as f32 - 2.0, framed.size.1 as f32 - 2.0);
+    framed.shell.input(
+        &mut framed.app,
+        &drawn,
+        Input::Pressed(nowhere.0, nowhere.1, Button::Primary, false),
+        1_000_020,
+    );
+    assert!(mark(&own).is_none() && !stands(&own));
+}
+
 /// A step of Material's ground is all of the window, though the page on it stands still.
 #[test]
 fn another_picture_of_materials_ground_paints_all_of_the_window() {
