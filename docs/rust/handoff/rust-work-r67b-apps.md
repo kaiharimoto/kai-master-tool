@@ -32,10 +32,19 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
 - **On the joined tree, for after the switch**:
   - B1537 (`c5f699dca8`): a server that sends sync on to a plain address is said to. `Answer.on` is its Location.
   - B1560 (`7e248bea84`): Settings' *Licences* names Yugipedia and has a row, *All licences*, that opens the whole file as a guide's page
-    opens (`neue-host/src/notices.rs`), on the desk and on Android. The file is held in the app too, 863 KB more. Not compiled for Android
-    here. **Kai sees it before it joins**: `r67b-b1560-licences.png`.
+    opens (`neue-host/src/notices.rs`), on the desk and on Android. The file is held in the app too, 863 KB more. Held to the linter
+    for Android too. **Kai sees it before it joins**: `r67b-b1560-licences.png`.
 - **LATER 73 and 75 have reviewer B's yes** (at `90df500c94`). The sentence of 75 is on the lead's list for kai.
-- **Next.** Reviewer B's word on B1537 and B1560. Nothing else is given: rest, and mend what a reader finds.
+- **The third job: done.**
+  - B1103 (`1ada2b10fd`): a World's `desk.json` that is there and gives no word at that moment was taken for an empty desk and written over. It is
+    left now, and said. The settings write nothing over after a read that failed. `operator/hours.json` that does not
+    *parse* is begun again, as in Kotlin, and stays so: only hours go; one that cannot be read just now was held already (B1423).
+  - B1386: built already (`81526655bf`). It does not stand.
+  - Every small mistake in `backup`: 576 tried, 194 not seen by the lane; `neue-core/tests/backup.rs` sees all but 14, and those 14 change
+    nothing (a number of eleven digits is no `Int` anyway, and the like). No fault in the code. `compat` is Kotlin's tests alone: in Rust
+    it is `neue-store/tests/old_shapes.rs`, with no lines of its own to plant a mistake in.
+- **Android's half is held to the linter** (`b627efc2ea`): clean for arm64, but for `Runs::report`, which r710a-sync has mended on its own tip.
+- **Next.** Reviewer B's word on B1537, B1560, B1103 and the tests. Then rest.
 
 # Before the joined tree
 
