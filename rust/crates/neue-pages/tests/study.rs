@@ -1421,7 +1421,7 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
 fn a_film_that_cannot_be_heard_or_never_ends_is_watched_and_said_to_be_so() {
     let (cards, scenes) = scenes();
     let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
-    let (none, kept_back) = ("No speech was heard in the video", NOT_HEARD);
+    let (none, kept_back) = ("No speech was heard in the video", PICTURES_ALONE);
     for (more, holds, lacks, noted) in [
         (json!({ "listens": "silent" }), none, "Only the first", ""),
         (json!({ "listens": "unheard: SecurityError" }), kept_back, none, kept_back),
@@ -1456,6 +1456,7 @@ fn a_film_that_cannot_be_heard_or_never_ends_is_watched_and_said_to_be_so() {
 
 const NOT_HEARD: &str =
     "Chapter 2's video was not heard, so its notes come from the page alone. Its sound could not be read.";
+const PICTURES_ALONE: &str = "Chapter 2's video was not heard, so its notes come from the page and the pictures of the video. Its sound could not be read.";
 const PART_HEARD: &str =
     "Part of chapter 2's video was not heard, so its notes may miss something. Its sound could not be read.";
 

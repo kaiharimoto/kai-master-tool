@@ -88,42 +88,47 @@ fn site(url: &str) -> String {
     host.strip_prefix("www.").unwrap_or(&host).to_string()
 }
 
-/// What a person and Ai are told of a video whose sound did not read: of which chapters, and whether `part` of each was heard. What went
-/// wrong exactly is in the log.
-fn not_heard(chapters: &[i32], part: bool) -> String {
-    match (chapters, part) {
-        ([], _) => String::new(),
-        ([n], false) => format!(
-            "Chapter {n}'s video was not heard, so its notes come from the page alone. Its sound could not be read."
-        ),
-        ([n], true) => format!(
-            "Part of chapter {n}'s video was not heard, so its notes may miss something. Its sound could not be read."
-        ),
-        ([many @ .., last], part) => {
+/// What was had of a video whose sound did not read.
+#[derive(Clone, Copy)]
+enum Had {
+    /// Not even a picture of it.
+    Nothing,
+    /// Pictures, and no word.
+    Pictures,
+    /// Some of what is said in it.
+    Words,
+}
+
+/// What a person and Ai are told of a video whose sound did not read: of which chapters, and what was `had` of each. What went wrong exactly
+/// is in the log.
+fn not_heard(chapters: &[i32], had: Had) -> String {
+    let (those, was, its, videos) = match chapters {
+        [] => return String::new(),
+        [n] => (format!("hapter {n}'s video"), "was", "its", "video"),
+        [many @ .., last] => {
             let many: Vec<String> = many.iter().map(i32::to_string).collect();
-            let those = format!("he videos of chapters {} and {last}", many.join(", "));
-            if part {
-                format!(
-                    "Part of t{those} was not heard, so their notes may miss something. Their sound could not be read."
-                )
-            } else {
-                format!(
-                    "T{those} were not heard, so their notes come from the page alone. Their sound could not be read."
-                )
-            }
+            (format!("he videos of chapters {} and {last}", many.join(", ")), "were", "their", "videos")
         }
-    }
+    };
+    let one = chapters.len() == 1;
+    let (small, great, whose) = if one { ("c", "C", "Its") } else { ("t", "T", "Their") };
+    let said = match had {
+        Had::Words => format!("Part of {small}{those} was not heard, so {its} notes may miss something."),
+        Had::Pictures => format!(
+            "{great}{those} {was} not heard, so {its} notes come from the page and the pictures of the {videos}."
+        ),
+        Had::Nothing => format!("{great}{those} {was} not heard, so {its} notes come from the page alone."),
+    };
+    format!("{said} {whose} sound could not be read.")
 }
 
 /// What the course's own strip says of its videos that were not heard, or not whole.
 pub(crate) fn unheard(course: &Course) -> Vec<String> {
-    let mut said = Vec::new();
-    for part in [false, true] {
-        let its = |c: &&Chapter| c.watched && c.video_note == not_heard(&[c.n], part);
-        let chapters: Vec<i32> = course.chapters.iter().filter(its).map(|c| c.n).collect();
-        said.extend((!chapters.is_empty()).then(|| not_heard(&chapters, part)));
-    }
-    said
+    let said = [Had::Nothing, Had::Pictures, Had::Words].map(|had| {
+        let its = |c: &&Chapter| c.watched && c.video_note == not_heard(&[c.n], had);
+        not_heard(&course.chapters.iter().filter(its).map(|c| c.n).collect::<Vec<_>>(), had)
+    });
+    said.into_iter().filter(|said| !said.is_empty()).collect()
 }
 
 /// What could not be had of a video, each in a sentence of its own: how far it was played, why it was not heard, and that nobody spoke.
@@ -308,13 +313,14 @@ impl Engine {
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {
             return Ok(Watched::Failed(match started.as_str() {
-                _ if unheard && chapters::words(page_words) > 0 => not_heard(&[n], false),
+                _ if unheard && chapters::words(page_words) > 0 => not_heard(&[n], Had::Nothing),
                 _ if unheard => "Its video was not heard, and the page has no words.".into(),
                 "ok" | "silent" => "Nothing could be heard or seen in the video.".into(),
                 _ => format!("The video would not play: {started}"),
             }));
         }
-        let unheard = if unheard { not_heard(&[n], said.words() > 0) } else { String::new() };
+        let had = if said.words() > 0 { Had::Words } else { Had::Pictures };
+        let unheard = if unheard { not_heard(&[n], had) } else { String::new() };
         let mut out = said.render(&chapter.title);
         self.reads(&format!("Chapter {n}'s video, heard: {}", chapter.title), &out, &spot);
         // What could not be had is said, never passed off as the whole.
@@ -567,17 +573,19 @@ mod tests {
         let chapter = |n: i32, note: String| Chapter { watched: true, video_note: note, ..Chapter::new(n, "Two", "") };
         let course: Course = neue_core::kotlinx::constant(r#"{"id":"c","start":"https://guides.example/x"}"#);
         let given = |chapters: Vec<Chapter>| unheard(&Course { chapters, ..course.clone() });
-        let (none, part) = (not_heard(&[3], false), not_heard(&[3], true));
-        assert_eq!(given(vec![chapter(3, none.clone())]), [none]);
-        assert_eq!(given(vec![chapter(3, part.clone())]), [part]);
-        let all = [(2, false), (3, false), (5, false), (6, true), (7, true)];
-        let mut all: Vec<_> = all.into_iter().map(|(n, part)| chapter(n, not_heard(&[n], part))).collect();
+        for had in [Had::Nothing, Had::Pictures, Had::Words] {
+            assert_eq!(given(vec![chapter(3, not_heard(&[3], had))]), [not_heard(&[3], had)]);
+        }
+        let all = [(2, Had::Nothing), (3, Had::Nothing), (5, Had::Nothing), (6, Had::Words), (7, Had::Words)];
+        let more = [(10, Had::Pictures), (11, Had::Pictures)];
+        let mut all: Vec<_> = all.into_iter().chain(more).map(|(n, had)| chapter(n, not_heard(&[n], had))).collect();
         all.push(chapter(8, "The video is protected (DRM).".into()));
-        all.push(Chapter { watched: false, ..chapter(9, not_heard(&[9], false)) });
+        all.push(Chapter { watched: false, ..chapter(9, not_heard(&[9], Had::Nothing)) });
         assert_eq!(
             given(all),
             [
                 "The videos of chapters 2, 3 and 5 were not heard, so their notes come from the page alone. Their sound could not be read.",
+                "The videos of chapters 10 and 11 were not heard, so their notes come from the page and the pictures of the videos. Their sound could not be read.",
                 "Part of the videos of chapters 6 and 7 was not heard, so their notes may miss something. Their sound could not be read.",
             ]
         );
