@@ -171,3 +171,16 @@
   `ok` is that, and waiting for the thread's work ends it.
 - **Known and older**: `lab`'s recording was stale at that commit; the line has it anew.
 - **Not run**: other hours and days than that day's, the tests marked `ignore`, Windows, a Mac and Android.
+
+**30 and 31 December: what was built early, read** (Linux alone; every fault went to its builder by message)
+
+- **126, the question tray and what was read on the web going in without a Keep**, on `rust-work/r67c`: yes whole at `82dff89575`. Its first half took three
+  rounds, the way in two more (nine faults, then one: a write proven whole was asked about all the same). Kept answers read at `13ccf2d49e`.
+- **127 and 123, goals and an orchestrator beside the panel**, on `hunt/ai`: yes whole at `24e6bfe348`, after fourteen points and four; and all its commits
+  up to `e85503423b`, B1441 with them, whose patch for the line has its yes there too.
+- **B1439 on the line**: yes at `1cc5097e7c`; its commit before, `b011d5bc5f`, does not build its tests.
+- **Where they meet at their join**: `backup.rs` (`with_answers`, `with_goals`), `KEPT_IN_RUN`, and `outside_of` with `outside_here` in `tools/policy.rs`:
+  both are wanted. Each wrote its kept answers without the other's, so those are made anew and no side of a clash is taken.
+- **In hand**: r67c's next commit (what the person asks for in their own turn goes before their older no) and its kept answer; then r67c's LATER 68 and 69,
+  r64b's IMPROVEMENTS 16, 13, 5, 6 and 14, and r67b-apps' IMPROVEMENTS 107, B950 and LATER 37.
+- **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
