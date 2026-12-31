@@ -1,4 +1,20 @@
-# The app's words to a stranger, and what it asks the network for (IMPROVEMENTS 107, B950, B1454, LATER 37)
+# The second tree: LATER 54, 73 and 75, then the notices
+
+On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 15:25 UTC). By `docs/harness/NEXT.md`. Reviewer B reads.
+
+- **LATER 54: already built** on the joined tree (`2845119de9`), both halves: the app that is open is asked before its library is waited for, and
+  a waiting window that is closed writes no quit where another app runs. Held by `the_app_that_is_open_is_asked_before_the_library` and main.rs's
+  own test of the order. Its row in LATER can say so. Nothing done here.
+- **LATER 73: done** (`fe61d32ee3`, `3b08a7ce14`). An error of any kind the engine makes, with no words or with "Invalid error message", is the end of
+  memory, unless the script names that kind. Where the script throws anything at all, how much it held decides. Nobody has met it by
+  trying, so the test puts such an error where the engine's would be.
+- **LATER 75: done**. As the person's own Update puts this app aside, the version it goes to is written in `updates/goes-to.txt`; an older app
+  that opens and finds it says once that it was not installed, with *Try again*. On Windows and a Mac, where a script puts it over; an
+  installer opened by hand the person sees for themselves. *Why* is not said: by this button Windows' script writes no reason down.
+- **For kai to see before it joins**: that sentence: "Neue 2.0.1 was not installed, so this is still 2.0.0. Your decks are as they were."
+- **Next.** The notices and licences of what the joined tree brought.
+
+# Before the joined tree
 
 On `rust-work/r67b-apps`, laid on the lead's line at b3b2d4d0e8, in Rust alone. The slice this page was first written for is
 below.
