@@ -7,6 +7,8 @@
 //! written. Here is when one is made, the list of them, and what is said. Each is made and put back on a thread of its own,
 //! one at a time, on a connection of its own; what it ended with waits for the window's next tick ([`follow`]).
 
+mod whose;
+
 use std::collections::HashMap;
 use std::fs::File;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -31,6 +33,7 @@ use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
 use neue_store::start::{self, Began};
 
+use crate::ai::crews::{self, Arrivals};
 use crate::builder::Form;
 use crate::kept_pages;
 use crate::library::{self, civil};
@@ -158,6 +161,8 @@ struct Work {
     root: DataRoot,
     version: String,
     device: String,
+    /// Told of the conversations another device's backup brings, where anybody keeps what is known of them.
+    arrivals: Option<Arrivals>,
     zone: fn(i64) -> i64,
     clock: fn() -> i64,
     came_from: Arc<Mutex<Option<String>>>,
@@ -204,6 +209,7 @@ impl Backups {
             root,
             version: app.version.clone(),
             device: app.device.clone(),
+            arrivals: crews::arrivals(app),
             zone: app.zone,
             clock: self.clock,
             came_from: Arc::clone(&self.came_from),
@@ -420,11 +426,22 @@ impl Work {
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
         self.say(Told::PutsBack);
-        let done = store::restore_work(&connection, &self.root, &backup, now);
+        let out = self.arrive(&backup);
+        let done = store::restore_work_but(&connection, &self.root, &backup, now, &out);
         let made = date(backup.manifest.at, self.zone, now);
         let out = without(done.decks_left()) + &left_out(&done.unnamed(), &done.unwritten()) + &same(&done.folded());
         let said = format!("Restored {} decks from {made}{out}", done.decks);
         Ok((backup, done, said))
+    }
+}
+
+impl Work {
+    /// The conversations that come from another device by `backup` marked so, all at once, before any is in its place. Where they
+    /// cannot be, they are not to be put there, for they would pass for ones this device knows all of: their entries' names.
+    fn arrive(&self, backup: &Backup) -> Vec<String> {
+        let Some(told) = &self.arrivals else { return Vec::new() };
+        let (talks, entries): (Vec<_>, Vec<_>) = whose::arriving(backup, &self.root, &self.device).into_iter().unzip();
+        if talks.is_empty() || told(&talks).is_ok() { Vec::new() } else { entries }
     }
 }
 

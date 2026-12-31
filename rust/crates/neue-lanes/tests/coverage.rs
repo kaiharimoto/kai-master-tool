@@ -2176,6 +2176,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/backup.rs", "unwritten", "what a restore says of the files it left; keeping.rs holds its words"),
     ("store/backup.rs", "is_full", "whether the disk had no room; the file's own tests and keeping.rs hold it"),
     ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
+    (
+        "store/backup.rs",
+        "restore_work_but",
+        "restore_work with some files left out; neue-runs's read_back_tests.rs holds which",
+    ),
     ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
     ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
     (
