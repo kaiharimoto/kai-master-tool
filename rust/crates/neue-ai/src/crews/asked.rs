@@ -164,6 +164,18 @@ impl Crews {
         {
             return true;
         }
+        self.has_kept_a_run(conversation)
+    }
+
+    /// Whether the person started a swarm in `conversation` whose run is over: what they gave it is gone with it (B1628).
+    #[must_use]
+    pub fn run_is_over(&self, conversation: &str) -> bool {
+        let open = self.open_or_begun(conversation);
+        if open.profile.is_some() { open.crew.is_over() } else { self.has_kept_a_run(conversation) }
+    }
+
+    /// Whether a crew of `conversation` ran under a profile, by the logs that are kept of it. One that cannot be read says so too.
+    fn has_kept_a_run(&self, conversation: &str) -> bool {
         let (of, files) = (folder(conversation), &*self.0.files);
         // The profile is a log's first entry.
         let profiled = |name: &String| {
