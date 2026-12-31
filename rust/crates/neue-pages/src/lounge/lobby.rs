@@ -12,6 +12,7 @@ use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 
 use super::client::Client;
 use super::sides::{self, AS_IT_CAME, SIDED, Sides};
@@ -107,6 +108,11 @@ pub(super) fn does(kit: &Kit, name: impl Into<String>, words: &str, style: Actio
     kit.action(words, style).pressing(Press::new(name).unless(off.is_some(), off))
 }
 
+/// `press` as whoever hears the page alone is told it: what it says, and `of` which of several beside it.
+pub(super) fn of(press: Node, words: &str, of: &str) -> Node {
+    press.is(Is::a(What::Button).called(format!("{words}, {of}")))
+}
+
 /// A line of a list, `pad` dp over it and under: what it is of, and its presses at its end.
 fn row(kit: &Kit, pad: f32, parts: Vec<Node>) -> Node {
     let pad = kit.px(pad);
@@ -162,7 +168,7 @@ impl Lobby {
         let lounge = &client.lounge;
         let here = lounge.members.iter().filter(|m| m.online).count();
         let mut head = vec![
-            kit.label("The Lounge", false),
+            kit.section("The Lounge"),
             kit.label(&format!("{here} here"), true),
             Node::space().weighted(1.0, true),
         ];
@@ -185,7 +191,7 @@ impl Lobby {
 
     fn rooms(&self, kit: &Kit, client: &Client, me: Option<&Member>) -> Node {
         let lounge = &client.lounge;
-        let mut parts = vec![kit.label("Rooms", false)];
+        let mut parts = vec![kit.section("Rooms")];
         if lounge.rooms.is_empty() {
             parts.push(quiet(kit, "No rooms yet. Make one, and the others can sit down or watch."));
         }
@@ -211,8 +217,11 @@ impl Lobby {
             let words = if r.seats.iter().any(Seat::empty) && !r.playing { "Go in" } else { "Watch" };
             let goes = ActionStyle { goes: true, ..plain() };
             let mut one = vec![Node::column(0, Bias::START, said).weighted(1.0, true)];
-            one.extend(open.then(|| does(kit, format!("{TAKE}{i}"), "Take the seat", plain(), None)));
-            one.push(does(kit, format!("{GO}{i}"), words, goes, None));
+            one.extend(open.then(|| {
+                let take = "Take the seat";
+                of(does(kit, format!("{TAKE}{i}"), take, plain(), None), take, &r.name)
+            }));
+            one.push(of(does(kit, format!("{GO}{i}"), words, goes, None), words, &r.name));
             parts.push(row(kit, 6.0, one));
         }
         if me.is_some() {
@@ -273,7 +282,7 @@ impl Lobby {
         // Theirs alone, and kept for the next duel: nobody else is told how much waits for them.
         if mine.is_some() {
             let waits = online::waits_in_a_room(kit, app, WAITS);
-            parts.push(Node::column(0, Bias::START, vec![kit.label("When the other player moves", false), waits]));
+            parts.push(Node::column(0, Bias::START, vec![kit.section("When the other player moves"), waits]));
         }
         if (room.playing || room.siding()) && (mine.is_some() || me.host) {
             let of_match = room.siding() || room.score.as_ref().is_some_and(|m| m.best_of > 1 && !m.over());
@@ -304,7 +313,7 @@ impl Lobby {
 
     fn chat(&self, kit: &Kit, client: &Client) -> Node {
         let title = client.room().map_or("Said in the lobby".to_string(), |room| format!("Said in {}", room.name));
-        let mut parts = vec![kit.label(&title, false)];
+        let mut parts = vec![kit.section(&title)];
         if client.said.is_empty() {
             parts.push(quiet(kit, "Nothing yet."));
         }
@@ -379,7 +388,8 @@ fn seat_row(
     parts.extend(match mine {
         Some(at) if at == i => (!room.playing && !room.siding()).then(|| does(kit, STAND, "Stand", plain(), None)),
         None if seat.empty() => {
-            Some(does(kit, name, if room.playing { "Take the seat" } else { "Sit" }, primary(), off))
+            let words = if room.playing { "Take the seat" } else { "Sit" };
+            Some(of(does(kit, name, words, primary(), off), words, &format!("seat {}", i + 1)))
         }
         Some(_) if seat.empty() && !room.playing => Some(does(kit, name, "Move here", plain(), None)),
         _ if seat.ai && !room.playing => Some(does(kit, format!("{AI_STANDS}{i}"), "Stand Ai up", plain(), None)),
@@ -395,7 +405,7 @@ fn seat_row(
 
 /// `AiDeckRow`: the deck Ai plays, chosen from the member's own: it sits down with it, ready.
 fn ai_decks(kit: &Kit, client: &Client) -> Node {
-    let mut parts = vec![kit.label("The deck Ai plays", false)];
+    let mut parts = vec![kit.section("The deck Ai plays")];
     if client.decks.is_empty() {
         parts.push(quiet(kit, "No decks here yet: bring one in Your decks, and Ai can play it."));
     }
@@ -466,7 +476,7 @@ fn ready_rows(kit: &Kit, client: &Client, seat: &Seat, legal_only: bool) -> Node
     } else {
         "Choose your deck".to_string()
     };
-    let mut parts = vec![kit.label(&head, false)];
+    let mut parts = vec![kit.section(&head)];
     if client.decks.is_empty() {
         parts.push(quiet(kit, "No decks here yet: bring one in Your decks."));
     }
@@ -483,7 +493,8 @@ fn ready_rows(kit: &Kit, client: &Client, seat: &Seat, legal_only: bool) -> Node
             (!d.legal && legal_only).then_some("This room takes only legal decks")
         };
         let words = if chosen { "Ready" } else { "Use" };
-        one.push(does(kit, format!("{READY}{i}"), words, ActionStyle { primary: chosen, ..plain() }, off));
+        let use_it = does(kit, format!("{READY}{i}"), words, ActionStyle { primary: chosen, ..plain() }, off);
+        one.push(of(use_it, words, &d.name));
         parts.push(row(kit, 4.0, one));
     }
     section(parts)
@@ -497,7 +508,7 @@ fn hosts(kit: &Kit, client: &Client, room: &Room) -> Node {
         let ways = ways.outside(vec![Modifier::Describes(called.into())]);
         line(kit, 12.0, vec![kit.words(words, false, false).weighted(1.0, true), ways])
     };
-    let mut parts = vec![kit.label("Your settings for this room", false)];
+    let mut parts = vec![kit.section("Your settings for this room")];
     if room.ai {
         let words = "How hard Ai thinks here: a stronger Ai is slower, and reads more of your budget";
         let now = STRENGTHS.iter().position(|(kept, _)| *kept == room.ai_strength).unwrap_or(1);
@@ -513,7 +524,7 @@ fn hosts(kit: &Kit, client: &Client, room: &Room) -> Node {
 }
 
 fn people(kit: &Kit, lounge: &Lounge, me: Option<&Member>) -> Node {
-    let mut parts = vec![kit.label("Here", false)];
+    let mut parts = vec![kit.section("Here")];
     for (i, m) in lounge.members.iter().enumerate() {
         let at = match lounge.room(m.room.as_deref()) {
             Some(room) if room.seated(&m.id).is_some() => format!("at {}", room.name),
@@ -523,7 +534,8 @@ fn people(kit: &Kit, lounge: &Lounge, me: Option<&Member>) -> Node {
         let name = format!("{}{}", m.nick, if m.host { " (host)" } else { "" });
         let mut line = vec![kit.words(&name, false, !m.online), quiet(kit, &at).weighted(1.0, true)];
         if me.is_some_and(|me| me.host) && !m.host {
-            line.push(does(kit, format!("{KICK}{i}"), "Send away", plain(), None));
+            let away = "Send away";
+            line.push(of(does(kit, format!("{KICK}{i}"), away, plain(), None), away, &m.nick));
         }
         parts.push(Node::row(kit.px(8.0), Bias::CENTER, line).with(Modifier::FillMaxWidth));
     }
