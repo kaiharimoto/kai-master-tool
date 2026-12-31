@@ -22,13 +22,20 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
     merged here for debug and release, without the certificate verifier's library, which this session may not fetch; the whole APK
     was not built.
 - **For the lead or kai**:
-  - Settings' row *Licences* names three fonts and says nothing of the rest, nor where the file is. To say more there is a thing a person sees.
   - The Kotlin app ships the same four fonts, and `app/neue/licenses` has the words of two others alone. Not mine to touch.
   - A friend's browser is handed the Lounge's page without the notices. One link on it to the file would do.
-- **For kai's week, on the line's tip and not the joined tree: B1525 (`fc6e16c5ad`) and B1526 (`9130ac7dfc`).** The line was merged in here so
-  that they could be pushed: take the two, never the merge. A new note with something to read goes by `App::note_lasting`. A crew
-  schedule's own refusals still go after 6 seconds (Kotlin 10): they share one path with words that are no warnings.
-- **Next.** Critic A's word on B1525 and B1526, reviewer B's on LATER 73 and 75 and on the notices. Then nothing: both jobs are done.
+- **For kai's week, each a commit of its own on the line, all with critic A's yes**: B1525 (`fc6e16c5ad`, and `6606b8693b` for a start that has
+  more than one thing to say), B1526 (`9130ac7dfc`), B1538 (`098d84e7ac` the APK's copy, `b639b832e1` the names). The line is merged in here so
+  that they could be pushed: take the commits, never the merges. A note with something to read goes by `App::note_lasting`, and what a start
+  says by `Notes::beside`. A crew schedule's own refusals still go after 6 seconds (Kotlin 10): they share one path with words
+  that are no warnings.
+- **On the joined tree, for after the switch**:
+  - B1537 (`c5f699dca8`): a server that sends sync on to a plain address is said to. `Answer.on` is its Location.
+  - B1560 (`7e248bea84`): Settings' *Licences* names Yugipedia and has a row, *All licences*, that opens the whole file as a guide's page
+    opens (`neue-host/src/notices.rs`), on the desk and on Android. The file is held in the app too, 863 KB more. Not compiled for Android
+    here. **Kai sees it before it joins**: `r67b-b1560-licences.png`.
+- **LATER 73 and 75 have reviewer B's yes** (at `90df500c94`). The sentence of 75 is on the lead's list for kai.
+- **Next.** Reviewer B's word on B1537 and B1560. Nothing else is given: rest, and mend what a reader finds.
 
 # Before the joined tree
 
