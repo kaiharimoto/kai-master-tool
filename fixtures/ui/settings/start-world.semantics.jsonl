@@ -159,7 +159,7 @@
 {"bounds":[866.0,256.0,1370.0,336.0],"props":{"Text":"[JavaScript always runs there, shut away from your files and the network. Python runs too if you allow it, with numpy and matplotlib if you have them — but Python runs as you, with your permissions, so only allow it if you are happy for Ai's code to run on this computer.]"}}
 {"bounds":[866.0,354.0,952.0,374.0],"props":{"Text":"[Allow Python]"}}
 {"bounds":[976.0,354.0,1108.0,374.0],"props":{"Text":"[JavaScript is enough]"}}
-{"bounds":[866.0,392.0,1158.0,412.0],"props":{"Text":"[Change it any time in Settings › Runs & usage.]"}}
+{"bounds":[866.0,392.0,1359.0,412.0],"props":{"Text":"[Change it any time in Settings › Assistant › Runs & usage › Python in Ai World.]"}}
 {"bounds":[866.0,446.0,898.0,466.0],"props":{"Text":"[Back]"}}
 {"bounds":[1263.0,446.0,1291.0,466.0],"props":{"Text":"[Skip]"}}
 {"bounds":[1315.0,446.0,1347.0,466.0],"props":{"Text":"[Next]"}}

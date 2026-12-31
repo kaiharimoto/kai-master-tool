@@ -137,8 +137,8 @@
 {"bounds":[240.0,58.0,1038.0,111.0],"props":{"Text":"[Undo]"}}
 {"bounds":[240.0,184.0,1038.0,237.0],"props":{"Text":"[Redo]"}}
 {"bounds":[240.0,310.0,1038.0,363.0],"props":{"Text":"[New deck]"}}
-{"bounds":[240.0,436.0,805.0,489.0],"props":{"Text":"[Import]"}}
-{"bounds":[847.0,441.0,1038.0,483.0],"props":{"Text":"[File, QR code]"}}
+{"bounds":[240.0,436.0,720.0,489.0],"props":{"Text":"[Import]"}}
+{"bounds":[762.0,441.0,1038.0,483.0],"props":{"Text":"[Code, file, QR code]"}}
 {"bounds":[240.0,562.0,725.0,615.0],"props":{"Text":"[Export]"}}
 {"bounds":[767.0,567.0,1038.0,609.0],"props":{"Text":"[File, code, text, QR]"}}
 {"bounds":[240.0,720.0,893.0,773.0],"props":{"Text":"[Search cards and commands]"}}
@@ -154,7 +154,7 @@
 {"bounds":[468.0,1355.0,1038.0,1397.0],"props":{"Text":"[Charts and small programs of your own]"}}
 {"bounds":[240.0,1476.0,420.0,1529.0],"props":{"Text":"[Shootout]"}}
 {"bounds":[462.0,1481.0,1038.0,1523.0],"props":{"Text":"[Which cards make good opening hands]"}}
-{"bounds":[240.0,1602.0,583.0,1655.0],"props":{"Text":"[Gameplay Mapper]"}}
+{"bounds":[240.0,1602.0,583.0,1655.0],"props":{"Text":"[Mapper]"}}
 {"bounds":[625.0,1607.0,1038.0,1649.0],"props":{"Text":"[The boards a deck can make]"}}
 {"bounds":[240.0,1728.0,726.0,1781.0],"props":{"Text":"[Groups]"}}
 {"bounds":[768.0,1733.0,1038.0,1775.0],"props":{"Text":"[The deck in pieces]"}}
@@ -171,7 +171,7 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Rotate: Landscape]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Now Portrait]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Full screen]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ink, the dark theme]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Switch to Dark]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Gestures]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Check for updates]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[vstudio]"}}

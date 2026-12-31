@@ -11,47 +11,49 @@
 {"bounds":[365.0,606.0,452.0,659.0],"props":{"Text":"[Drills]"}}
 {"bounds":[494.0,606.0,633.0,659.0],"props":{"Text":"[Decklist]"}}
 {"bounds":[675.0,606.0,811.0,659.0],"props":{"Text":"[The day]"}}
-{"bounds":[42.0,779.0,171.0,821.0],"props":{"Text":"[Counted]"}}
-{"bounds":[203.0,774.0,322.0,827.0],"props":{"Text":"[People]"}}
-{"bounds":[343.0,779.0,381.0,821.0],"props":{"Text":"[14]"}}
-{"bounds":[42.0,926.0,154.0,968.0],"props":{"Text":"[Version]"}}
-{"bounds":[221.0,921.0,267.0,974.0],"props":{"Text":"[All]"}}
-{"bounds":[307.0,926.0,345.0,968.0],"props":{"Text":"[12]"}}
-{"bounds":[382.0,921.0,545.0,974.0],"props":{"Text":"[Unknown]"}}
-{"bounds":[566.0,926.0,604.0,968.0],"props":{"Text":"[11]"}}
-{"bounds":[42.0,1042.0,341.0,1084.0],"props":{"Text":"[Expected match win]"}}
-{"bounds":[42.0,1084.0,317.0,1137.0],"props":{"Text":"[54% (33%–71%)]"}}
-{"bounds":[425.0,1042.0,529.0,1084.0],"props":{"Text":"[Games]"}}
-{"bounds":[425.0,1084.0,470.0,1137.0],"props":{"Text":"[12]"}}
-{"bounds":[613.0,1042.0,718.0,1084.0],"props":{"Text":"[Record]"}}
-{"bounds":[613.0,1084.0,717.0,1137.0],"props":{"Text":"[6-5-1]"}}
-{"bounds":[42.0,1174.0,1038.0,1439.0],"props":{"Text":"[Best of three against the field by its shares: game 1's turn a coin flip at the Game 1 rates, then the loser of each duel going first at the sided ones. Your own deck's share is the mirror, at its games or else even. Few games are pulled toward even.]"}}
-{"bounds":[42.0,1476.0,1038.0,1582.0],"props":{"Text":"[Practise next: 5 Game 1s going first against Lantern Parade (−3 points of width): the games that narrow the range most.]"}}
-{"bounds":[42.0,1630.0,358.0,1672.0],"props":{"Text":"[Against]"}}
-{"bounds":[358.0,1630.0,630.0,1672.0],"props":{"Text":"[First]"}}
-{"bounds":[630.0,1630.0,902.0,1672.0],"props":{"Text":"[Second]"}}
-{"bounds":[902.0,1630.0,1038.0,1672.0],"props":{"Text":"[Min]"}}
-{"bounds":[42.0,1694.0,358.0,1747.0],"props":{"Text":"[Glass Heron]"}}
-{"bounds":[358.0,1694.0,630.0,1747.0],"props":{"Text":"[0% (1)]"}}
-{"bounds":[630.0,1694.0,902.0,1747.0],"props":{"Text":"[0% (2)]"}}
-{"bounds":[902.0,1694.0,1038.0,1747.0],"props":{"Text":"[12]"}}
-{"bounds":[42.0,1769.0,358.0,1822.0],"props":{"Text":"[Marsh Choir]"}}
-{"bounds":[358.0,1769.0,630.0,1822.0],"props":{"Text":"[100% (2)]"}}
-{"bounds":[630.0,1769.0,902.0,1822.0],"props":{"Text":"[100% (1)]"}}
-{"bounds":[902.0,1769.0,1038.0,1822.0],"props":{"Text":"[12]"}}
-{"bounds":[42.0,1844.0,358.0,1897.0],"props":{"Text":"[Quiet Harbour]"}}
-{"bounds":[358.0,1844.0,630.0,1897.0],"props":{"Text":"[100% (1)]"}}
-{"bounds":[630.0,1844.0,902.0,1897.0],"props":{"Text":"[100% (1)]"}}
-{"bounds":[902.0,1844.0,1038.0,1897.0],"props":{"Text":"[12]"}}
-{"bounds":[42.0,1919.0,358.0,2025.0],"props":{"Text":"[Tin Orchard, the list from the winter regional and a name long enough to wrap]"}}
-{"bounds":[358.0,1946.0,630.0,1999.0],"props":{"Text":"[100% (1)]"}}
-{"bounds":[630.0,1946.0,902.0,1999.0],"props":{"Text":"[0% (1)]"}}
-{"bounds":[902.0,1946.0,1038.0,1999.0],"props":{"Text":"[12]"}}
-{"bounds":[42.0,2047.0,358.0,2153.0],"props":{"Text":"[Paper Comet · time]"}}
-{"bounds":[358.0,2074.0,630.0,2127.0],"props":{"Text":"[0% (1)]"}}
-{"bounds":[630.0,2074.0,902.0,2127.0],"props":{"Text":"[--]"}}
-{"bounds":[902.0,2074.0,1038.0,2127.0],"props":{"Text":"[19]"}}
-{"bounds":[42.0,2201.0,1038.0,2253.0],"props":{"Text":"[At risk of time: Paper Comet. Three games of these run past 50 minutes, and an unfinished match is a loss for both.]"}}
+{"bounds":[42.0,774.0,239.0,827.0],"props":{"Text":"[Log a game]"}}
+{"bounds":[42.0,1001.0,171.0,1043.0],"props":{"Text":"[Counted]"}}
+{"bounds":[203.0,996.0,322.0,1049.0],"props":{"Text":"[People]"}}
+{"bounds":[343.0,1001.0,381.0,1043.0],"props":{"Text":"[14]"}}
+{"bounds":[42.0,1148.0,154.0,1190.0],"props":{"Text":"[Version]"}}
+{"bounds":[221.0,1143.0,267.0,1196.0],"props":{"Text":"[All]"}}
+{"bounds":[307.0,1148.0,345.0,1190.0],"props":{"Text":"[12]"}}
+{"bounds":[382.0,1143.0,545.0,1196.0],"props":{"Text":"[Unknown]"}}
+{"bounds":[566.0,1148.0,604.0,1190.0],"props":{"Text":"[11]"}}
+{"bounds":[42.0,1264.0,341.0,1306.0],"props":{"Text":"[Expected match win]"}}
+{"bounds":[42.0,1306.0,317.0,1359.0],"props":{"Text":"[54% (33%–71%)]"}}
+{"bounds":[425.0,1264.0,529.0,1306.0],"props":{"Text":"[Games]"}}
+{"bounds":[425.0,1306.0,470.0,1359.0],"props":{"Text":"[12]"}}
+{"bounds":[613.0,1264.0,718.0,1306.0],"props":{"Text":"[Record]"}}
+{"bounds":[613.0,1306.0,717.0,1359.0],"props":{"Text":"[6-5-1]"}}
+{"bounds":[42.0,1396.0,1038.0,1661.0],"props":{"Text":"[Best of three against the field by its shares: game 1's turn a coin flip at the Game 1 rates, then the loser of each duel going first at the sided ones. Your own deck's share is the mirror, at its games or else even. Few games are pulled toward even.]"}}
+{"bounds":[42.0,1698.0,1038.0,1804.0],"props":{"Text":"[Practise to get better: going second against Glass Heron, where you are 0–2.]"}}
+{"bounds":[42.0,1841.0,1038.0,1947.0],"props":{"Text":"[Practise to know your chances: 5 Game 1s going first against Lantern Parade, which tell the most.]"}}
+{"bounds":[42.0,1995.0,358.0,2037.0],"props":{"Text":"[Against]"}}
+{"bounds":[358.0,1995.0,630.0,2037.0],"props":{"Text":"[First]"}}
+{"bounds":[630.0,1995.0,902.0,2037.0],"props":{"Text":"[Second]"}}
+{"bounds":[902.0,1995.0,1038.0,2037.0],"props":{"Text":"[Min]"}}
+{"bounds":[42.0,2059.0,358.0,2112.0],"props":{"Text":"[Glass Heron]"}}
+{"bounds":[358.0,2059.0,630.0,2112.0],"props":{"Text":"[0% (1)]"}}
+{"bounds":[630.0,2059.0,902.0,2112.0],"props":{"Text":"[0% (2)]"}}
+{"bounds":[902.0,2059.0,1038.0,2112.0],"props":{"Text":"[12]"}}
+{"bounds":[42.0,2134.0,358.0,2187.0],"props":{"Text":"[Marsh Choir]"}}
+{"bounds":[358.0,2134.0,630.0,2187.0],"props":{"Text":"[100% (2)]"}}
+{"bounds":[630.0,2134.0,902.0,2187.0],"props":{"Text":"[100% (1)]"}}
+{"bounds":[902.0,2134.0,1038.0,2187.0],"props":{"Text":"[12]"}}
+{"bounds":[42.0,2209.0,358.0,2253.0],"props":{"Text":"[Quiet Harbour]"}}
+{"bounds":[358.0,2209.0,630.0,2253.0],"props":{"Text":"[100% (1)]"}}
+{"bounds":[630.0,2209.0,902.0,2253.0],"props":{"Text":"[100% (1)]"}}
+{"bounds":[902.0,2209.0,1038.0,2253.0],"props":{"Text":"[12]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tin Orchard, the list from the winter regional and a name long enough to wrap]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[100% (1)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0% (1)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[12]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Paper Comet · time]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0% (1)]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[--]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[19]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[At risk of time: Paper Comet. Three games of these run past 50 minutes, and an unfinished match is a loss for both.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Against]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[First]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Second]"}}
@@ -88,7 +90,6 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[What decided games]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Ask the builder a question first (Opens: a starter in hand) and the bricks logged are read against its odds.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The deck won 55% of 11. Opened: the games a card was in the opening hand (the Duel page's deal); decided: the games it was logged as deciding. Quiet under five games, which say little yet.]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Log a game]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Recent games]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[L]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Glass Heron · second · game 3 · interrupted · 12 min]"}}

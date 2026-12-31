@@ -158,7 +158,7 @@
 {"bounds":[866.0,180.0,1370.0,260.0],"props":{"Text":"[An assistant in the app that can do what you can: build and tune decks, read the latest tournament results, plan your siding, write a guide to your deck. It thinks with a model you connect: your Claude or ChatGPT plan, an API key, or one on your own computer.]"}}
 {"bounds":[866.0,278.0,919.0,298.0],"props":{"Text":"[Set it up]"}}
 {"bounds":[958.0,278.0,1021.0,298.0],"props":{"Text":"[Turn it off]"}}
-{"bounds":[866.0,316.0,1260.0,336.0],"props":{"Text":"[Off hides every trace of it. Settings › Assistant turns it back on.]"}}
+{"bounds":[866.0,316.0,1353.0,336.0],"props":{"Text":"[Off hides every trace of it. Settings › Assistant › Connections turns it back on.]"}}
 {"bounds":[866.0,370.0,898.0,390.0],"props":{"Text":"[Back]"}}
 {"bounds":[1263.0,370.0,1291.0,390.0],"props":{"Text":"[Skip]"}}
 {"bounds":[1315.0,370.0,1347.0,390.0],"props":{"Text":"[Next]"}}

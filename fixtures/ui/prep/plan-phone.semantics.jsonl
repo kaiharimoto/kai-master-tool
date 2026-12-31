@@ -26,16 +26,39 @@
 {"bounds":[42.0,1549.0,149.0,1591.0],"props":{"Text":"[Players]"}}
 {"bounds":[191.0,1549.0,1038.0,1591.0],"props":{"Text":"[expected]"}}
 {"bounds":[42.0,1617.0,1038.0,1743.0],"props":{"EditableText":"96"}}
-{"bounds":[42.0,1769.0,170.0,1811.0],"props":{"Text":"[The field]"}}
-{"bounds":[212.0,1769.0,1038.0,1811.0],"props":{"Text":"[a web on Format]"}}
-{"bounds":[42.0,1837.0,1038.0,1963.0],"props":{"ContentDescription":"[field]"}}
-{"bounds":[42.0,1874.0,338.0,1927.0],"props":{"Text":"[Winter Regional…]"}}
-{"bounds":[42.0,1989.0,340.0,2031.0],"props":{"Text":"[The rest of the room]"}}
-{"bounds":[382.0,1989.0,1038.0,2073.0],"props":{"Text":"[the share no deck of the web stands for, and your match win against it]"}}
-{"bounds":[42.0,2099.0,294.0,2225.0],"props":{"EditableText":"10"}}
-{"bounds":[315.0,2136.0,596.0,2189.0],"props":{"Text":"[% of the room, at]"}}
-{"bounds":[617.0,2099.0,869.0,2225.0],"props":{"EditableText":"45"}}
-{"bounds":[42.0,2246.0,253.0,2253.0],"props":{"Text":"[% match win]"}}
+{"bounds":[42.0,1769.0,544.0,1822.0],"props":{"Text":"[7 rounds of Swiss, then Top 8.]"}}
+{"bounds":[42.0,1848.0,1038.0,1954.0],"props":{"Text":"[6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
+{"bounds":[42.0,1980.0,170.0,2022.0],"props":{"Text":"[The field]"}}
+{"bounds":[212.0,1980.0,1038.0,2022.0],"props":{"Text":"[45% of the room not said yet]"}}
+{"bounds":[42.0,2064.0,249.0,2117.0],"props":{"Text":"[Marsh Choir]"}}
+{"bounds":[42.0,2117.0,197.0,2159.0],"props":{"Text":"[with its list]"}}
+{"bounds":[851.0,2048.0,977.0,2174.0],"props":{"EditableText":"30"}}
+{"bounds":[1009.0,2085.0,1038.0,2138.0],"props":{"Text":"[%]"}}
+{"bounds":[42.0,2216.0,246.0,2253.0],"props":{"Text":"[Glass Heron]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[with its list]"}}
+{"bounds":[851.0,2200.0,977.0,2253.0],"props":{"EditableText":"15"}}
+{"bounds":[1009.0,2237.0,1038.0,2253.0],"props":{"Text":"[%]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Tin Orchard, the list from the winter regional and a name long enough to wrap]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[with its list]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"EditableText":""}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[%]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Quiet Harbour]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[with its list]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[0]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"EditableText":""}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[%]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[A deck you expect, by its name]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"EditableText":""}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Kept on Format as]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"ContentDescription":"[field]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Winter Regional…]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Everyone else]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[their share of the room, and your match win against them]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"EditableText":"10"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[% of the room, at]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"EditableText":"45"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[% match win]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[The clock]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[§V.B: an unfinished match is a loss for both]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Leave the clock out]"}}
@@ -60,10 +83,11 @@
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Its games stay in the log.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Your odds at this event]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[54%]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[33%–71% · 11 games]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[to win a match · 33%–71% · 11 practice games]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Practise next: 5 Game 1s going first against Lantern Parade (−3 points of width).]"}}
-{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[10% of the room is decks the web does not hold, at 45%.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Practise to get better: going second against Glass Heron, where you are 0–2.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Practise to know your chances: 5 Game 1s going first against Lantern Parade.]"}}
+{"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[10% of the room is decks you have not named, at 45%.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Rounds are read as independent at one rate, which pairing by record is not quite: a planning number.]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Countdown]"}}
 {"bounds":[0.0,0.0,0.0,0.0],"props":{"Text":"[Settle the Main Deck]"}}

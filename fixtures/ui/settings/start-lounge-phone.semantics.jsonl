@@ -146,7 +146,8 @@
 {"bounds":[42.0,949.0,777.0,1075.0],"props":{"EditableText":""}}
 {"bounds":[42.0,1154.0,368.0,1207.0],"props":{"Text":"[Keep this passcode]"}}
 {"bounds":[431.0,1154.0,519.0,1207.0],"props":{"Text":"[Later]"}}
-{"bounds":[42.0,1285.0,1038.0,1444.0],"props":{"Text":"[The address friends open and Cloudflare's tunnel are in Settings › Lounge hosting; docs/LOUNGE.md walks through them. Open it from Duel › New duel › The Lounge.]"}}
-{"bounds":[43.0,1566.0,126.0,1619.0],"props":{"Text":"[Back]"}}
-{"bounds":[755.0,1566.0,828.0,1619.0],"props":{"Text":"[Skip]"}}
-{"bounds":[896.0,1566.0,978.0,1619.0],"props":{"Text":"[Next]"}}
+{"bounds":[42.0,1285.0,1038.0,1444.0],"props":{"Text":"[The address friends open and Cloudflare's tunnel are in Settings › Sharing & integrations › Lounge hosting. Open the Lounge from Duel › New duel › The Lounge.]"}}
+{"bounds":[42.0,1523.0,407.0,1576.0],"props":{"Text":"[The steps, one by one]"}}
+{"bounds":[43.0,1734.0,126.0,1787.0],"props":{"Text":"[Back]"}}
+{"bounds":[755.0,1734.0,828.0,1787.0],"props":{"Text":"[Skip]"}}
+{"bounds":[896.0,1734.0,978.0,1787.0],"props":{"Text":"[Next]"}}
