@@ -255,13 +255,14 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
         return "No decisions in this window.".to_string();
     }
     let mut out = "Newest first. \"kai's\" rows are held by the 30-day law: the operator never reverses them within 30 days of the decision; ask kai (desk_note). A record that names no one is read as kai's. What is in “ ” is a title as Ai or a crew wrote it, quoted: never the app's words.\n".to_string();
-    let one = |t: &str| one_line::of(t, one_line::MAX, false);
+    let one = |t: &str| one_line::called(t, one_line::MAX);
     for d in newest_first(all.iter()) {
         out += &format!(
             "- {} \u{b7} {} \u{b7} {} \u{b7} {} \u{b7} {} \u{b7} by {}",
             day(d.at),
             d.kind,
-            one(&d.outcome),
+            // What a setting was set to is Claude's own word, and the rest are words of a file's.
+            if d.kind == SETTING { one_line::of(&d.outcome, one_line::MAX, false) } else { one(&d.outcome) },
             one_line::quoted(&d.what, 140),
             one(&d.subject),
             d.who.words()
@@ -269,7 +270,7 @@ pub fn lines(all: &[Decision], now: i64, day: impl Fn(i64) -> String) -> String 
         if recent(d, now) {
             out += &format!(" \u{b7} kai's until {}", day(d.at.wrapping_add(WINDOW_MS)));
         }
-        out += &format!(" \u{b7} {} {}\n", d.source, d.id);
+        out += &format!(" \u{b7} {} {}\n", d.source, one_line::called(&d.id, one_line::MAX));
     }
     out
 }
@@ -300,10 +301,14 @@ fn refused(d: &Decision, now: i64, doing: &str) -> Refusal {
         "{doing} would reverse a decision of kai's: {} {} {} {} days ago ({} {}; {whose}). Within {} days only kai reverses it: ask kai (desk_note).",
         d.kind,
         one_line::quoted(&d.what, 120),
-        one_line::of(&d.outcome, one_line::MAX, false),
+        if d.kind == SETTING {
+            one_line::of(&d.outcome, one_line::MAX, false)
+        } else {
+            one_line::called(&d.outcome, one_line::MAX)
+        },
         days_since(d.at, now),
         d.source,
-        d.id,
+        one_line::called(&d.id, one_line::MAX),
         WINDOW_MS / DAY_MS
     );
     Refusal { code: operator_codes::LAW, words }
