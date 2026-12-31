@@ -666,3 +666,5 @@ after 5ecd12d4a3 on this tree alone; critic A reads it with that one.
 **03:55 UTC**: critic A's yes to 108 and B477 with bb91e984c5, and to 5ecd12d4a3; B477 joins only on kai's own yes, which is not given. 05225b46dd
 (one line after 5ecd12d4a3) was sent to it and not named in its answer. Left for later, with 123: in a conversation that this device did not begin,
 one carried on from a conversation that is not there could be taken to hold a report. In hand: nothing.
+**04:05 UTC**: critic A's yes to 05225b46dd. Its COULD, the same names in the law's other two refusals, is in the two commits after d420fbf545, which
+it asked not to have sent back: three kept answers change, each only by quotation marks. In hand: nothing.
