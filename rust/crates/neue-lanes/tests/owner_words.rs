@@ -17,7 +17,6 @@ const NOT_SAID: &[(&str, usize, &str)] = &[
     ("neue-android/src/asks.rs", 1, "the app's old name, which a deck's file says it was made by"),
     ("neue-core/src/ai/lab/lab_desk.rs", 1, "who a decision is by, as it is stored"),
     ("neue-core/src/ai/lab/lab_log.rs", 1, "who a decision is by, as it is stored"),
-    ("neue-core/src/duel/lounge/hosts_name.rs", 1, "the default that is stored, read as no name given"),
     ("neue-core/src/duel/effects/fx_samples.rs", 1, "a sample duel's seat, by which its answers are kept"),
     ("neue-core/src/stored/generated.rs", 2, "the default that is stored"),
     ("neue-pages/src/deck_files.rs", 1, "the app's old name, which a deck's file says it was made by"),
