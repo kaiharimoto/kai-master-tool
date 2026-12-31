@@ -194,5 +194,7 @@
   three rounds. A yes counts for the words shown and for no others; what speaks against a thing stands in the list while it is shut.
 - **`hunt/platform`**, run at `8466ba9642`: yes to B1475 (`2137ec4a98`, `f50505dac6`), B1476 (`59e99c2cf4`) and the tests of `neue-net` (`8b3b980eb8`).
   Each mend was taken out and its test fell. The merge of a sync there is reviewer A's.
+- **The Android walks' second presses** (`improve/a`): yes to `ee50ba3edb`, `22b9b96edb` and `8bfc780518` with `d326e874c7`, never the third without the
+  last. Tried on a made-up `adb` and a made-up installer; nothing on an emulator.
 - **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
