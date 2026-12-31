@@ -609,10 +609,10 @@ index 9cc0eeb8f8..1e623af635 100644
      }
  }
 diff --git a/rust/crates/neue-pages/tests/prep.rs b/rust/crates/neue-pages/tests/prep.rs
-index e30c704c09..3c060e19d2 100644
+index 5997b1c3f0..42a95dcf3e 100644
 --- a/rust/crates/neue-pages/tests/prep.rs
 +++ b/rust/crates/neue-pages/tests/prep.rs
-@@ -1698,14 +1698,6 @@ fn who_a_round_is_against_stays_while_a_plan_is_looked_up_and_a_deck_saved_elsew
+@@ -1736,14 +1736,6 @@ fn who_a_round_is_against_stays_while_a_plan_is_looked_up_and_a_deck_saved_elsew
      window.go(PageId::Siding);
      window.go(PageId::Prep);
      assert_eq!(field(&window, "prep:in:round"), "Paper Comet");

@@ -1,6 +1,6 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**Fourth version, 31 December, 12:20 UTC.** Every piece that had its reader's yes and was named by the lead by 12:07 lies on this branch, in EARLY's order, and the lead's line is in it
+**Fifth version, 31 December, 14:50 UTC. The tree is closed.** Every piece that had its reader's yes and was named by the lead by 12:29 lies on this branch, in EARLY's order, and the lead's line is in it
 (`fc173d07f9`, the newest base). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*,
 from the top.
 
@@ -52,13 +52,16 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 40 | hunt/platform's four, by themselves: `8ac5e68b70` `b092dac73d` `c3a99d4fd4` `b31126b7a5` | 9c5398b45e |
 | 41 | r76b's `b2e1879298`, `af2f90cf9e` and `9085e2ad61` | cf991f7cd1 |
 | 42 | hunt/ai's scripted night as it is now (`b46cc7f579`), and reviewer A's two small ones | 857cd71432, 7492a29702 |
+| 43 | r62-book's three tests of midnight (`6f2169cad4` `98c569873b` `612670db45`), and mends of tests found by the whole pass | b466f2b82d, 4a7d1e7f6f |
+| 44 | **The kept answers, alone** | 0d213d2ea3 |
 
 **Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
 notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
 `carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
 
-**Waits for its reader or for kai**, by hash: B477 (above); hunt/platform's `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`;
-hunt/ai's `ad285024f6`.
+**Waits for kai**: B477 (above). **Waits for the end of the last Kotlin app that syncs**: hunt/platform's merge of a sync, `303348e1b2` with its later form `8466ba9642` and `c89ee71cf8`.
+**Waits for its reader**: hunt/ai's `ad285024f6`. **Has its yes and joins after this tree**: r713's B1505 to B1515, made on this tip; hunt/platform's `2ef789125e`, `3d55a9a312` and `3cce4867be`.
+Of the referee's steps, 5 (Kotlin's players go, in `.github/` too; the lead's) and 6 (the ladder's book) wait until kai's week has ended well.
 
 **kai is asked first** before these are joined, though they lie here. Taking one out by `git revert` is not enough: later pieces wrote beside four of them. So each has
 a patch, made and built on the side, that takes out this one thing and nothing else: `git apply --3way docs/rust/handoff/r710a-sync/out-<name>.patch`, then clippy.
@@ -108,12 +111,11 @@ Kept answers and pictures move with each: after the patch they are written again
 
 ## Which tests have run
 
-- Clippy of the whole workspace is clean at the tip.
-- **At `e2f034f426`, before row 20**: all 26 parts. What fell was meant (below) or is mended: a word list, a renamed test of the operator's, places in Settings.
-- **At `7f909e2f65`**: neue-core and neue-ai pass whole. **At the tip**: the laws. The rest is run again now, in parts.
-- **Falls and is meant**, until the kept answers are written: `parity` where a piece moved a lane, `drift` (search-ratings), neue-runs' `crews_played_tests`, `lab`,
-  the pages' kept scripts (`*_asked`, `tools`), and every `*_shots` and `frame` (usability/practice writes the pictures under `fixtures/ui`, once).
+- **At `0d213d2ea3`**: clippy of the whole workspace is clean. Every lane answers as kept, and every planted change is noticed. The referee's evening and hands, twice each, as kept.
+- **The rest at that commit runs in 25 parts**; what is whole stands at the end of this page's *Still to do*.
+- **Falls and is meant** until usability/practice's one commit of pictures: every `*_shots` and `frame`.
 - **Never run here**: Windows, the Mac, Android.
+- rel-security's yes is at `2d7d7731d6`; it covers neither `4a7d1e7f6f` nor the kept answers. Reviewer A read every clash up to `e4f7477cfc`.
 
 **The lanes that move, and why**: 52 of 407, 2,626 cases of 71,714. Each kind of change was read.
 
@@ -142,10 +144,14 @@ Kept answers and pictures move with each: after the patch they are written again
 
 ## Still to do, in this order
 
-1. Every test again, in parts.
-2. The kept answers in one commit alone: the referee's steps (`docs/rust/handoff/referee/README.md` on `rust-work/r62-book`), the lanes above, the tools' and the pages'
-   answers. Then the pictures, by usability/practice.
-3. rel-security reads the commit with the line in it (`55745de2dd`). The scripted night of hunt/ai, hunt/pages' random runs and usability's walk play on it.
+1. The pictures, in one commit, by usability/practice, and the picture tests after it.
+2. The lead starts `rust.yml` on this branch. hunt/pages' random runs and usability's walk play on it.
+3. Where a piece kai is asked about goes: its patch, then the kept answers and the pictures it moves, by *how they are written* below.
+
+**How the kept answers are written**, in the root, with nothing else changed: `touch fixtures/SWITCHED`; `cargo xtask parity`, then `--lane` with each lane it names and `--write`; then
+`NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages` with `--lib builder_asked` and with the tests `lab tools siding_asked shootout_asked world_asked decks_asked format_asked prep_asked present_asked
+present_page_asked`; take `SWITCHED` away, and play all of it again without the word. `fixtures/world/desk.json` is written by nothing: its two lines of Settings were changed by hand. The evening is
+`cargo run --release -p xtask -- duel-gate --write`, 22 minutes on four threads, and only a change to how a player plays asks for it. All else took an hour.
 
 ## What order would have been better
 
