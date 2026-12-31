@@ -14,6 +14,7 @@ pub mod lounge_talk;
 pub mod lounge_wire;
 pub mod lounge_words;
 pub mod room_ai;
+pub mod room_kept;
 pub mod room_table;
 pub mod rooms;
 pub mod tunnel_token;

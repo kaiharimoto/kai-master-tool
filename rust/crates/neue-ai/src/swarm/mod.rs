@@ -9,6 +9,7 @@
 
 pub mod campaigns;
 pub mod chapters;
+mod day;
 pub mod feed;
 pub mod files;
 pub mod judge;

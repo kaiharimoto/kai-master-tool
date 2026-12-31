@@ -48,6 +48,11 @@ impl Rulebook {
         self.all = by_hand::listed(app, &self.deck);
     }
 
+    /// The list put in the place of what is known.
+    pub fn show(&mut self) {
+        self.shown = true;
+    }
+
     /// Whether the list stands in the place of what is known.
     pub fn shown(&self) -> bool {
         self.shown
@@ -220,7 +225,7 @@ fn rule(kit: &Kit, name: &str, of: &Ruled, (at, open): (usize, Option<&(String, 
             whole.is_some().then(|| press(kit, if shown { "Close" } else { "Read it" }, format!("{READ}{at}:{thing}")));
         let row = Node::row(kit.px(8.0), Bias::CENTER, std::iter::once(words).chain(read).collect());
         let Some(whole) = whole.filter(|_| shown) else { return row };
-        let mut parts = vec![row, kit.words(&came_from(&whole), false, false)];
+        let mut parts = vec![row, kit.words(&came_from(&whole, of.elsewhere.iter().any(|of| of == key)), false, false)];
         let line = |(deep, words): &(usize, String)| {
             let pad = Modifier::Padding(kit.px(12.0) * i32::try_from(*deep).unwrap_or(0), 0, 0, 0);
             kit.words(words, false, false).outside(vec![pad])
@@ -239,13 +244,14 @@ fn rule(kit: &Kit, name: &str, of: &Ruled, (at, open): (usize, Option<&(String, 
 }
 
 /// Whose a refused thing is, and what they had read.
-fn came_from(whole: &Whole) -> String {
+fn came_from(whole: &Whole, elsewhere: bool) -> String {
     let read = if whole.outside.is_empty() {
         String::new()
     } else {
         format!(", after reading outside the app: {}", whole.outside.join("; "))
     };
-    format!("{} wrote it{read}. All of it:", whole.by)
+    let says = if elsewhere { "It was refused on another device, which says: " } else { "" };
+    format!("{says}{} wrote it{read}. All of it:", whole.by)
 }
 
 fn times(r: &Refused) -> String {

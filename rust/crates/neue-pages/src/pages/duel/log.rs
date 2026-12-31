@@ -507,7 +507,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     // Kotlin's own window says it too, unless the person's own Ai is there to be asked.
     let has_none = v.duels.in_room() && !v.duels.ai_in_room();
     if has_none && roomy && (v.app.guest || !v.app.settings().ai.enabled) {
-        let words = kit.words("Ai is not in this room: kai can let it in from the room's page", false, true);
+        let host = v.app.held::<crate::lounge::client::Client>().map_or("the host", |client| client.lounge.host());
+        let words = format!("Ai is not in this room: {host} can let it in from the room's page");
+        let words = kit.words(&words, false, true);
         inside.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, kit.px(6.0), x, 0)]));
     }
     if !watching {

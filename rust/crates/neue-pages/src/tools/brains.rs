@@ -1,5 +1,6 @@
 //! A deck's brain read, checked by running it, and what the app finds in the person's own games (`AiBrainTools`).
 
+use neue_core::ai::web::one_line;
 use std::collections::HashMap;
 
 use neue_core::ai::brain::brain_checks::BrainCheck;
@@ -71,7 +72,7 @@ impl Group for Brains {
             "brain_measure" => measured(app, id).into(),
             "brain_read" => read(&items, &tool_spec::strings(i, "ids")).into(),
             _ if !insights => {
-                Answer::fail("The brain's insights are off: the person turns them on in Settings \u{203a} Ai.").into()
+                Answer::fail("The brain's insights are off: the person turns them on in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} The brain's insights.").into()
             }
             _ => looked_into(app, name, id, &items, i).into(),
         })
@@ -399,7 +400,7 @@ fn judged_decisions(app: &mut App, deck: &str) -> Vec<Mine> {
 fn misplays(app: &mut App, deck: &str) -> Vec<miners::Decision> {
     let of = |m: Mine| miners::Decision {
         phase: m.judged.phase,
-        against: m.across.map(|s| s.deck_name).unwrap_or_default(),
+        against: m.across.map(|s| one_line::joined(&s.deck_name)).unwrap_or_default(),
         mark: m.judged.mark,
         ref_: format!("{}:{}", m.replay, m.judged.at),
     };

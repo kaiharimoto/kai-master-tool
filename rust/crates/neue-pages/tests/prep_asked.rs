@@ -112,7 +112,11 @@ impl<'a> Played<'a> {
 
     /// Everything of the page there is to press but its fields and the things to bring, and whether it can be now.
     fn others(&self) -> Vec<(String, bool)> {
-        let own = |name: &str| ["prep:", "siding:"].iter().any(|of| name.starts_with(of)) && !name.starts_with(TICK);
+        // Down to the odds is the Rust app's own, and is in no script's count of them.
+        let own = |name: &str| {
+            let ours = name.starts_with(TICK) || name == "prep:down";
+            ["prep:", "siding:"].iter().any(|of| name.starts_with(of)) && !ours
+        };
         let all = self.on.window.hands.page.presses();
         let all = all.into_iter().filter(|(press, _)| own(&press.name) && !press.text && !is_field(&press.name));
         all.map(|(press, _)| (press.name.clone(), !press.off)).collect()

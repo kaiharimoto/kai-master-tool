@@ -468,6 +468,8 @@ pub enum ConflictRule {
     Questions,
     /// A deck's goals, which no Kotlin app knows: there the newer file stands.
     Goals,
+    /// What Ai wrote into a memory file by itself: every mark of either side.
+    Remembered,
 }
 
 impl ConflictRule {
@@ -502,6 +504,8 @@ pub fn rule(path: &str) -> ConflictRule {
         ConflictRule::Questions
     } else if within("ai/rules/", ".json") {
         ConflictRule::Rules
+    } else if within("ai/remembered/", ".json") {
+        ConflictRule::Remembered
     } else if ai == Some(schedules::PATH) {
         ConflictRule::Schedules
     } else if ai == Some(feedback::FILE) {

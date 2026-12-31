@@ -20,6 +20,7 @@ use neue_core::ai::goal_tools::GOAL;
 use neue_core::ai::held::{held_now, limited};
 use neue_core::ai::lab::lab_tools;
 use neue_core::ai::learn_tools;
+use neue_core::ai::lint::notice;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::memory::reflection;
@@ -236,7 +237,7 @@ impl Host {
                 }
                 // What it would change is asked of the person first, where a plan stands; and what a rule refuses is kept with where it
                 // comes from.
-                if name == question_tools::HOLD || lint::DOORS.contains(&&*name) {
+                if name == question_tools::HOLD || name == notice::DRAFT || lint::DOORS.contains(&&*name) {
                     j.caller.outside = self.told_by(app, j);
                 }
                 if name == GOAL {
@@ -1113,6 +1114,6 @@ fn asking(app: &App, spec: &ToolSpec, input: &Object, tiers: &[ToolTier], deck: 
     };
     (
         format!("Let {} go ahead? {}", super::name(app), describe(name, input)),
-        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Ai."),
+        format!("{what}.{deck} You asked to be asked first: Settings \u{203a} Assistant \u{203a} Permissions."),
     )
 }

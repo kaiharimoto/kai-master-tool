@@ -22,6 +22,7 @@ use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::memory::{memory_review, persona};
 use neue_core::ai::skills::skills;
 use neue_core::ai::text::chat_markdown::Block;
+use neue_core::ai::web::one_line;
 use neue_core::duel::matches::series::nights;
 use neue_core::kotlin;
 use neue_core::shootout::store::shootout_paths;
@@ -39,6 +40,7 @@ use super::answer::{CARD, Sheet};
 use super::apart;
 use super::cards::Names;
 use super::lazy::Lazy;
+use super::marks::{self, Standing};
 use super::review;
 use super::skill_files;
 use super::state::AiState;
@@ -65,6 +67,10 @@ const BEFORE: &str = "ai:memory:before";
 const AFTER: &str = "ai:memory:after";
 const SAVE: &str = "ai:memory:save";
 const CLOSE: &str = "ai:memory:close";
+/// What Ai wrote there by itself after a chat taken back: its place among those.
+const UNMARK: &str = "ai:memory:unmark:";
+/// The same let be.
+const LET_BE: &str = "ai:memory:let-be:";
 /// The file as the document it is: a deck's teaching notes, or the person's profile.
 const DOCUMENT: &str = "ai:memory:document";
 /// A skill's earlier texts in the place of the one in force.
@@ -231,6 +237,8 @@ pub(super) struct Memory {
     groups: Vec<(&'static str, Vec<String>)>,
     names: HashMap<String, String>,
     file: Option<File>,
+    /// What of it Ai wrote by itself after a chat, and stands.
+    marks: Vec<Standing>,
     /// Why the file open does not read.
     unread: Option<String>,
     work: Option<Work<Result<File, String>>>,
@@ -265,6 +273,7 @@ impl Memory {
             groups: Vec::new(),
             names: crate::library::names(app),
             file: None,
+            marks: Vec::new(),
             unread: None,
             work: None,
             brain: None,
@@ -286,6 +295,15 @@ impl Memory {
         memory
     }
 
+    /// The brain opened on the rules of `deck`.
+    pub fn rules(app: &App, deck: &str) -> Self {
+        let mut memory = Memory::new(app, &format!("{KNOWN}{deck}"));
+        if let Some(brain) = &mut memory.brain {
+            brain.ruled.show();
+        }
+        memory
+    }
+
     /// The file at `path` opened.
     fn turn(&mut self, app: &App, path: &str) {
         self.path = path.to_string();
@@ -299,6 +317,7 @@ impl Memory {
         self.away = away.into_iter().map(|name| format!("skills/{name}/SKILL.md")).collect();
         self.groups = app.folder.as_ref().map(|root| self.grouped(app, root)).unwrap_or_default();
         (self.typed, self.writing, self.file, self.unread, self.brain) = (None, None, None, None, None);
+        self.marks = if is_entries(&self.path) { marks::standing(app, &self.path) } else { Vec::new() };
         self.warned = false;
         self.down.set(0);
         self.work = None;
@@ -548,19 +567,80 @@ impl Memory {
         ])
     }
 
+    /// Which marks stand under which block, and those with none: what was taken out, and an entry that is not a block of its own.
+    fn marked(&self, file: &File) -> (Vec<(usize, usize)>, Vec<usize>) {
+        let blocks: Vec<usize> =
+            file.blocks.iter().enumerate().filter(|(_, b)| matches!(b, Block::Bullets(_))).map(|(at, _)| at).collect();
+        let places = if blocks.len() == file.entries() { blocks } else { Vec::new() };
+        let (mut beside, mut apart) = (Vec::new(), Vec::new());
+        for (at, (_, change)) in self.marks.iter().enumerate() {
+            let first = change.added.first().and_then(|entry| places.get(file.place(entry)?));
+            match first {
+                Some(block) => beside.push((*block, at)),
+                None => apart.push(at),
+            }
+        }
+        (beside, apart)
+    }
+
+    /// What is said of a change of Ai's own, and the way back.
+    fn mark(&self, kit: &Kit, app: &App, at: usize) -> Node {
+        let (mark, change) = &self.marks[at];
+        let day = super::directory::day(app, mark.at);
+        let took = || change.removed.iter().map(|entry| one_line::quoted(entry, 300)).collect::<Vec<_>>().join(", ");
+        let (words, back) = match (change.added.is_empty(), change.removed.is_empty()) {
+            (true, _) => (format!("Taken out after a chat on {day}: {}", took()), "Put back"),
+            (_, true) => (format!("From a chat on {day}"), "Undo"),
+            _ => (format!("From a chat on {day}, in the place of {}", took()), "Undo"),
+        };
+        let press = |words: &str, name: &str| {
+            kit.action(words, ActionStyle::default()).pressing(Press::new(format!("{name}{at}")))
+        };
+        let mut ways = vec![press(back, UNMARK)];
+        // Nothing in the file shows that it went, so it is told of until the person says that it is well so.
+        if change.added.is_empty() {
+            ways.push(press("Leave it out", LET_BE));
+        }
+        let words = kit.words(&words, false, true).weighted(1.0, false);
+        Node::row(kit.px(8.0), Bias::CENTER, std::iter::once(words).chain(ways).collect())
+    }
+
+    /// The change at `at` among the marks taken back, or let be, what is typed kept first.
+    fn unmark(&mut self, app: &mut App, at: usize, back: bool) {
+        let Some((mark, _)) = self.marks.get(at).cloned() else { return };
+        if !self.save(app) {
+            return;
+        }
+        let done = if back { marks::undo(app, &mark, &self.path) } else { marks::ends(app, &mark, &self.path) };
+        if let Err(why) = done {
+            app.note(format!("{} was left as it is: {why}", self.called(app, &self.path)));
+        }
+        self.look(app);
+    }
+
     /// The file as a document, an entry a row of a list of which only what is in sight is made.
     fn document(&self, kit: &Kit, app: &App, file: &File, size: (i32, i32)) -> Node {
-        if file.blocks.is_empty() {
+        if file.blocks.is_empty() && self.marks.is_empty() {
             let name = app.assistant();
             let words = format!("Empty: {name} writes here as it learns, or switch to Edit and write it yourself.");
             return kit.words(&words, false, true).with(Modifier::Padding(0, kit.px(8.0), 0, 0));
         }
-        let (edge, last) = (kit.px(8.0), file.blocks.len() - 1);
+        let (beside, apart) = self.marked(file);
+        let (edge, blocks) = (kit.px(8.0), file.blocks.len());
+        let last = blocks + apart.len() - 1;
         let row = |at: usize| {
             let (over, under) = (if at == 0 { edge } else { 0 }, if at == last { edge } else { 0 });
-            self.laid(kit, app, &file.blocks[at..=at], size.0).outside(vec![Modifier::Padding(0, over, 0, under)])
+            let words = |at: &usize| self.mark(kit, app, *at);
+            let of = if at < blocks {
+                let marks = beside.iter().filter(|(block, _)| *block == at).map(|(_, mark)| words(mark));
+                let entry = self.laid(kit, app, &file.blocks[at..=at], size.0);
+                Node::column(0, Bias::START, std::iter::once(entry).chain(marks).collect())
+            } else {
+                words(&apart[at - blocks])
+            };
+            of.outside(vec![Modifier::Padding(0, over, 0, under)])
         };
-        self.list.draw((kit, READING), size, (file.blocks.len(), edge), row)
+        self.list.draw((kit, READING), size, (last + 1, edge), row)
     }
 
     /// Blocks as an answer's are drawn, `width` pixels wide.
@@ -691,6 +771,14 @@ impl Dialog for Memory {
             {
                 self.turn(app, &path);
             }
+            return After::Stays;
+        }
+        if let Some(at) = name.strip_prefix(UNMARK).and_then(|at| at.parse::<usize>().ok()) {
+            self.unmark(app, at, true);
+            return After::Stays;
+        }
+        if let Some(at) = name.strip_prefix(LET_BE).and_then(|at| at.parse::<usize>().ok()) {
+            self.unmark(app, at, false);
             return After::Stays;
         }
         if name.starts_with(CARD) {

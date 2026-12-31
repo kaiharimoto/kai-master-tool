@@ -644,3 +644,38 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - It found one place about to go: *Paste* and *Add* on the wider phone were tapped 4 dp inside their upper edge. The words over them take three
   lines there too. Both are tapped in the middle now.
 - Walked in Chromium as both phones, with the page built from this tree: all of it held. Not walked in WebKit, which is not on this machine.
+
+# LATER 60: the Lounge's rooms through a crash (31 December). The form
+
+- **What is kept**: each room with a duel on, or between the games of a match, in a file of its own, `lounge/rooms/<room>.room`: the room (its
+  name, seats, score, who has watched), the names of who sits there, the match's decks, the duel's record as a replay has it, and whether its
+  result is written down. No token, no chat, nothing of Ai's talk. Sealed, with its key among the app's keys. A room without a duel is not kept.
+- **When**: after every change, by the writer that keeps the duel in play (`Saves`), away from the window: one at a time, the newest last. So a crash
+  loses the moves of the moment. A replay is kept before the room it came from is taken away.
+- **The key** is of one opening of the Lounge. Those of before stay beside it until every room found is written anew; closed, none is left.
+- **Whose**: this device's alone. `lounge/` is in no sync and no backup already. The copy made before the switch leaves the rooms out, the operator
+  opens none, and none is lent.
+- **Gone** with the duel: ended, put away, the room closed, the Lounge closed as a person closes it.
+- **At the next opening** of the Lounge, before anybody is let in: each room stands again, its players away and their seats held for fifteen
+  minutes. A friend's page knocks by itself; they type the passcode and come back to their seat by their token, which `members.json` knows by
+  its hash. A computer that sleeps meanwhile begins the fifteen anew for whoever is not back yet. The room's log says that the app was opened again and
+  when the duel was last kept, by the host's clock. A seat whose guest is known no more is empty.
+- **Ai at a seat** moves again only once somebody of the room is back: nothing is spent on an empty room.
+- **Not taken up**: a room last written over twelve hours ago, or whose duel does not fold. Its duel goes among the replays, its result, if it had
+  ended, among the records, and the person is told. A file that does not read is left as it is, and that is said.
+- **The rules** are `neue-core`'s (`duel/lounge/room_kept.rs`), tested without a file; the files are `neue-pages/src/lounge/host/kept.rs`.
+
+# The Lounge, in Rust alone (31 December). For reviewer C
+
+- **Nobody is kai who did not say so** (LATER 65): a new home has no name for its host, and the setup's Lounge step asks for one; whoever gave none is
+  "Host" in a list and "the host" in a sentence. A stored document without a name goes on as "kai". Everything a friend reads names the host.
+- `lounge_pins`' `a_page_that_is_not_let_in_asks_for_the_passcode_again` compares with Kotlin's own source: it reads our words with "kai" for "the host".
+- **An attack at a room's table** (LATER 38) offers what it comes to, as at one's own. Each side's box does its own life points and monsters, so nothing
+  is done twice; a face-down target gives none. Between two devices without the Lounge there is still none.
+- **A move without its answer for two seconds** (LATER 44) is said to be on its way, until it is answered or the line goes.
+- **How much of the other player's moves waits** (IMPROVEMENTS 121) is chosen in the room by whoever sits there, and told to the host alone. On a phone
+  the fourth choice would have no width, so they wrap there. In New duel it is still so, as in Kotlin (cut off on a desk): not changed here.
+- **Who has been at the Lounge** (IMPROVEMENTS 120): Settings, *Lounge hosting*, Guests. Let go of by two presses, decks and all, open or closed.
+  `members.json` has `at` beside each, which older versions pass over and write back without.
+- **Found on the way**: a step of the setup was met as far down as the one before it was scrolled.
+- **The evening** (`tools/lounge/evening.py`) asks for both tables back after a forced end, with the same players, to the last move.

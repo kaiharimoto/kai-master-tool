@@ -704,7 +704,7 @@ fn the_app_that_is_ended() {
         let swarm = crews::swarm(&app.host.app).expect("it runs here");
         let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
         let steps = move || vec![RouteStep::new(&on, "")];
-        spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
+        spawned(move || swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
     // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
@@ -1353,7 +1353,7 @@ fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
     let begun = spawned(move || {
         for deck in decks {
             let steps = || vec![RouteStep::new(&on, "")];
-            swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun");
+            swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun");
             // A campaign is named by the moment it was made.
             thread::sleep(Duration::from_millis(5));
         }

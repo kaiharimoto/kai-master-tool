@@ -12,7 +12,7 @@ another thing's own id.
 | --- | ---: |
 | The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 82 |
+| The Rust app opens these | 83 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -74,7 +74,7 @@ another thing's own id.
 | `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote, (Rust alone) the goal it works on, and (Rust alone) when old ones were last looked for | `neue-ai/src/crews/reviews.rs` |
 | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices, and (Rust alone) `ended-*.jsonl`: a line of each that was cleared | `neue-ai/src/crews/running.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
-| `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
+| `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal, and (Rust alone) `day-stop.json`: the amount a day at which one stops | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
 | `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, what is half written to Ai (`unsent.json`, the same in both apps), and (Rust alone) whether it is kept awake while a swarm works, which goals were set here, what the answers to its questions did, how far its nights were told, and which versions of the skills it wrote | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
@@ -111,6 +111,7 @@ another thing's own id.
 | `sync/state.json, seen.json, place.txt, copies.txt, folders.json` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `sync/kept/` | The older of two versions of a file that two devices changed | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
+| `lounge/rooms/*.room` | The duels on in the Lounge's rooms, sealed, for the next opening after a crash; gone with the duel | `neue-pages/src/lounge/host/kept.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
 | `recovered/*.ydkx` | A deck nobody had saved, as the app closed or started again | `neue-host/src/guard.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |

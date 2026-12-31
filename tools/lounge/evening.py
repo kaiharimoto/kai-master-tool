@@ -494,15 +494,22 @@ class Evening:
 
     def makes_the_rooms(self):
         """The Harbour, where watchers see only what is face-up, and the Quarry, where Ai may play: kai says both, at the window."""
-        for nth, (who, name, switch) in enumerate((("Mira", "Harbour", 1), ("Tam", "Quarry", 0))):
+        for who, name, switch in (("Mira", "Harbour", 1), ("Tam", "Quarry", 0)):
+            key = ("ai", "publicOnly")[switch]
+            rooms = self.tells(who)["lounge"].get("rooms", [])
+            if any(room["name"] == name and room.get(key) for room in rooms):
+                # It stood through the app's end, as it was set.
+                continue
             self.goes_in(who, name)
-            self.presses("Go in", nth)
+            # Only a room with a seat free is gone into; the others are watched.
+            free = [room["name"] for room in self.tells(who)["lounge"]["rooms"]
+                    if not room.get("playing") and any(not seat.get("member") and not seat.get("ai") for seat in seats(room))]
+            self.presses("Go in", free.index(name))
             # A room's switches: Ai in it, and watchers who see only what is face-up.
             if self.given.kotlin:
                 self.presses(("Ai in this room", "Watchers see only what is face-up")[switch], box=True)
             else:
                 self.presses("On", switch)
-            key = ("ai", "publicOnly")[switch]
             self.until(lambda who=who, key=key: self.room(who).get(key), f"let kai set {name}'s ways", 20)
             self.presses("Back to the lobby")
 
@@ -614,6 +621,10 @@ def lays(app, port, faster):
     kept, salt = json.loads(keys.read_text()), bytes([7] * 16)
     made = hashlib.pbkdf2_hmac("sha256", b"made-up-night", salt, 1000, 32)
     keys.write_text(json.dumps(kept | {"lounge:passcode": f"pbkdf2-sha256$1000${salt.hex()}${made.hex()}"}))
+
+
+# Who sits at which table; Ai is across from Tam.
+PLAYERS = {"Lanterns": ("Rin", "Ash"), "Harbour": ("Mira", "Noa"), "Quarry": ("Tam",)}
 
 
 def night(of, name, at, one):
@@ -949,6 +960,7 @@ def goes_and_comes(of, kindly):
     of.until(lambda: all(of.tells(who)["joined"] for who in of.here()), "had everybody's line up before the app went", 60)
     on = of.under_way()
     were = {name: of.replays(name) for name in on}
+    tables = {name: {who: of.table(who) for who in PLAYERS[name]} for name in on}
     began = time.monotonic()
     if kindly:
         of.app.closes()
@@ -965,8 +977,9 @@ def goes_and_comes(of, kindly):
         more = {file: moves for file, moves in of.replays(name).items() if file not in were[name]}
         if kindly and (len(more) != 1 or min(more.values()) <= turn):
             of.wrong(f"{name}'s duel was in turn {turn} as the app closed, and among the replays is {more}")
-        # Ended by force, what is on at a room's table is in memory alone.
-        of.saw.add(f"a room's duel cut off as the app was {'closed' if kindly else 'ended by force'} is {'among the replays' if more else 'lost'}")
+        # Ended by force, Kotlin's has it in memory alone; ours keeps it, and has the table again (`goes_on`).
+        if kindly or of.given.kotlin:
+            of.saw.add(f"a room's duel cut off as the app was {'closed' if kindly else 'ended by force'} is {'among the replays' if more else 'lost'}")
     of.says(f"cut off: {', '.join(f'{name} in turn {turn}' for name, turn in on.items())}")
     here = of.here()
     knocked = {who: of.tells(who)["knocks"] for who in here}
@@ -995,7 +1008,29 @@ def goes_and_comes(of, kindly):
         of.saw.add("a page " + (f"{'joined again by hand' if told or t['away'] else 'asked for the passcode at once'} after the app was {'closed' if kindly else 'ended by force'}"))
 
     of.each(here, finds)
+    if not kindly and not of.given.kotlin:
+        for name in on:
+            goes_on(of, name, tables[name])
     of.makes_the_rooms()
+
+
+def goes_on(of, name, tables):
+    """The table that was cut off, to its last move, before the same players; who then end it, so the evening deals the next."""
+    for who, was in tables.items():
+        def back(who=who):
+            room = of.room(who)
+            return room and room["name"] == name and any(seat.get("member") == of.tells(who)["me"] for seat in seats(room))
+        if not of.tries(f"{name} after the app was ended by force", lambda: of.until(back, f"had {who} back at the seat", 30) or True):
+            return
+        now = of.table(who)
+        if now != was:
+            of.wrong(f"{who}'s table at {name} was {was} as the app was ended by force, and is {now}")
+    of.saw.add("a room's duel cut off as the app was ended by force goes on, with the same players at it")
+    before = of.replays(name)
+    of.friends("asks", next(iter(tables)), {"t": "end"})
+    of.until(lambda: len(of.replays(name)) > len(before), f"had {name}'s duel among the replays once it was ended", 20)
+    if left := [path.name for path in (of.app.data / "lounge/rooms").glob("*") if path.stat().st_size and len(of.under_way()) == 0]:
+        of.until(lambda: not list((of.app.data / "lounge/rooms").glob("*")), f"took {left} away with the last duel", 20)
 
 
 if __name__ == "__main__":

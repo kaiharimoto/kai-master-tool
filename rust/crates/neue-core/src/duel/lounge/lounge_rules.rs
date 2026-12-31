@@ -11,7 +11,7 @@ use crate::kotlin;
 /// `HOLD_MS`: how long a dropped player's seat waits for them in a duel.
 const HOLD_MS: i64 = 3 * 60_000;
 /// `MAX_ROOMS`.
-const MAX_ROOMS: usize = 8;
+pub(super) const MAX_ROOMS: usize = 8;
 /// `MAX_MEMBERS`.
 pub const MAX_MEMBERS: usize = 16;
 /// `NICK_MAX`.
@@ -480,7 +480,7 @@ fn seat_ai(l: &Lounge, a: &SeatAi) -> Answer {
         return in_room(l, &r.id, |r| r.seats[at] = Seat::default());
     }
     if !r.ai {
-        return no("Ai is not on in this room: kai turns it on");
+        return no(format!("Ai is not on in this room: {} turns it on", l.host()));
     }
     if !s.empty() {
         return no("That seat is taken");
@@ -506,11 +506,11 @@ fn set_room(l: &Lounge, a: &SetRoom) -> Answer {
     // The room's maker chooses how many games; everything else is kai's.
     let kais = a.ai.is_some() || a.public_only.is_some() || a.legal_only.is_some() || a.ai_strength.is_some();
     if kais && !m.host {
-        return no("Only kai changes a room's settings");
+        return no(format!("Only {} changes a room's settings", l.host()));
     }
     if let Some(best_of) = a.best_of {
         if !m.host && r.by != m.id {
-            return no("Only the room's maker or kai chooses how many games");
+            return no(format!("Only the room's maker or {} chooses how many games", l.host()));
         }
         if !BEST_OF.contains(&best_of) {
             return no("A match here is one game or the best of three");
@@ -548,7 +548,7 @@ fn close(l: &Lounge, by: &str, room: &str) -> Answer {
     let m = l.member(by).ok_or(JOIN_FIRST)?;
     let r = l.room(Some(room)).ok_or(NO_ROOM)?;
     if !m.host && r.by != m.id {
-        return no("Only the room's maker or kai closes it");
+        return no(format!("Only the room's maker or {} closes it", l.host()));
     }
     if r.playing && !m.host {
         return no("A duel is on in it");
@@ -562,7 +562,7 @@ fn close(l: &Lounge, by: &str, room: &str) -> Answer {
 fn kick(l: &Lounge, by: &str, who: &str) -> Answer {
     let m = l.member(by).ok_or(JOIN_FIRST)?;
     if !m.host {
-        return no("Only kai sends people away");
+        return no(format!("Only {} sends people away", l.host()));
     }
     if who == m.id {
         return no("You cannot send yourself away");

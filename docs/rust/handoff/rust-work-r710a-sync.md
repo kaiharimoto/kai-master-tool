@@ -1,7 +1,7 @@
 # `rust-work/r710a-sync`: the joined tree, before the switch (`docs/harness/EARLY.md`)
 
-**First version, 31 December, 04:15 UTC.** Every piece that had its reader's yes lies on this branch, in EARLY's order, on the lead's line of 30 December
-(`78dc1dadc1`). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*, from the top.
+**Second version, 31 December, 05:40 UTC.** Every piece that had its reader's yes by 04:50 lies on this branch, in EARLY's order, on the lead's line of 30
+December (`b3b2d4d0e8`). It joins nothing now. Anyone can go on from this page: take the branch's tip, and do what stands under *Still to do*, from the top.
 
 ## What lies on it
 
@@ -20,13 +20,24 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 | 9 | 131, a deck's night | 65e55d222d |
 | 10 | 133, the versions of a skill and what is weak | 4947e8ab3e |
 | 11 | Mends that came after: B1448, asking under one's own name, 129's `6689d237e4`, which device wrote a skill's version | f25aa1637c |
+| 12 | What the reviewers asked of the join: a counted model's tools, a deleted deck's goals, the file of which device wrote a version | c162385cbb |
+| 13 | improve-a: B1449 and its mends, 132's last; r68a: LATER 36, 56, 67, IMPROVEMENTS 4, 21 and 108 (without what is B477's), the log of decisions | a0380e6501 |
+| 14 | r713's eleven for the keyboard and the ear, LATER 27; r64b's IMPROVEMENTS 5, 6, 13 and 16, and the report's Undo of what the app kept by itself | 6da55f489e |
+| 15 | 127's two last mends (`aff51d213e`, `30ddab1497`) with 130 | b6a373cd93 |
+| 16 | improve-a's last (LATER 40 whole, a rule found where it was made), usability's six, B950, B1454, LATER 37 and 68, a phone with large letters | ca0066d708 |
+| 17 | 122, an amount a day; the Lounge's pieces up to `655e3c6ae5` | 2a5307563d |
+| 18 | What only the build and the laws showed | f6ab07d837 |
 
-**Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); B477 (`7b42804d28`,
-`f02eaf5d8b`), until kai says yes; copies of others' pieces and notes alone.
+**Left out on purpose**: every commit of kept answers (written once, last); `6bfd48f2ab` and `7ad6fb5b5d` (mends that are here already); copies of others' pieces and
+notes alone. And **B477** (`7b42804d28`, `f02eaf5d8b`), until kai says yes. When it comes in, the half of `bb91e984c5` that was left out here comes in the same commit:
+`carries_a_report` in `ai/directory.rs`, its call in `ai/state.rs` and its test in `crews_tests.rs`. Without it outside words would get past a Keep (reviewer A).
+
+**kai is asked first** before these are joined, though they lie here: `d5389b0fa9` (the bar says that something of Ai's waits), 122 (the amount a day), and the new line
+in Prep (`2f7335e744`). Each is its own commits and can be taken out alone.
 
 ## How the clashes were settled
 
-`git log --grep "Clash at the join"` tells each in its own commit. Reviewer A read every one up to `4947e8ab3e` and said yes. The kinds:
+`git log --grep "Clash at the join"` tells each in its own commit. Reviewer A read every one up to `f6ab07d837` and said yes. The kinds:
 
 - **Lists of one kind** (stores, folders, tools, rows of the laws, `use` lines): all are kept, in the order questions, rules, goals, nights, skill versions. Twenty-two
   folders are forgotten with a deck or by Forget everything, and eleven files are kept in `ai/run`.
@@ -36,27 +47,35 @@ Each piece was picked commit by commit (`git cherry-pick -x`, so every commit na
 - **Row 39 with 131 and the line's budget**: a lent or counted model hands on both the budget it is held to and what a call cut off had cost; a seat's trace is behind a lock.
 - **129 with 131**: both had a `tests/nights.rs`; 131's is `tests/night_series.rs`.
 - **133 with 126, 127 and 132**: the list of what is weak counts the questions, the goals and the rules, which were not there when it was written.
+- **127 with 130**: a run holds a goal as this device left it, so what Claude sets anew at the desk is told to every run that holds that goal.
+- **LATER 40 with the seat beside the panel**: a chat read back is judged as itself, before anything is asked of the panel's place.
+- **122 with 130**: one function starts a campaign; Claude's has no amount a day, and the answer says that kai sets one.
 - **B1448 with 126**: undoing an entry takes its check along, one the app kept by itself too.
 
 ## Which tests have run
 
 - Clippy of the whole workspace is clean at the end of every piece and at the tip.
-- **Pass**: neue-core, neue-ai, neue-operator, neue-store, neue-pages' own (`--lib`), and the files of neue-pages that begin with a to l beside those named below.
-- **Fell and are mended, each passes by itself**: neue-runs (LEFT_HERE), xtask's `older` and `stores`, `crews_law`, `duel_combos`, `sets`.
-- **Falls, and the mend is named**: `mapper_runs` (`90f0cfaeea`).
-- **Falls until the pictures are written anew**: every `*_shots` and `frame`. Usability/practice writes the pictures under `fixtures/ui`, once, when the tree stands still.
-- **Not yet run on the tip**: neue-pages from `settings` on, `parity`, `drift`, `hurt`, the small crates. Never run here: Windows, the Mac, Android.
+- **Pass**: neue-core, neue-ai, neue-runs, neue-store; every law of neue-lanes, `hurt`, `coverage`, `stale`; `crews_law`, `person_law`, `names_law`; the pages' files of the
+  pieces that clashed. r64b ran neue-core and neue-ai whole as well.
+- **Under way**: neue-pages from *answers* to *r* (here), from *settings* to *z* (r64b), the *ai* files, neue-app and neue-operator (reviewer A).
+- **Falls and is meant**, until the kept answers are written: 36 of 407 lanes of `parity` (r64b read each and names the piece that moved it, in the list below), the
+  builder's keys (`builder_asked`, r713), `shootout_asked` (the redesigns), every `*_shots` and `frame` (usability/practice writes the pictures under `fixtures/ui`, once).
+- **Never run here**: Windows, the Mac, Android.
+
+**The lanes that move, and why.** New tools and rows: ai-catalogue, ai-tiers, crew-claims, crew-review, operator-tools, operator-inbox, operator-decisions, swarm-campaign,
+settings-catalogue, ai-words. A check's new words: ai-brain, ai-line-check, ai-playbook, ai-sleep. A title on one line: swarm-measure, ai-playbook. The same line twice
+is refused: swarm-keep. IMPROVEMENTS 5: ai-evidence. 13: crew-words. LATER 37: ai-session. The feedback line: ai-predict, operator-digest. Three exchanges that
+moved nothing: operator-channel, operator-lock. 128: swarm-rate. The referee: duel-evening, duel-hands, duel-stores, ladder-book, match-door, match-run, match-series,
+match-table, search-ladder, search-ratings, search-versions, search-worlds.
 
 ## Still to do, in this order
 
-1. Lay what has its yes since: 90f0cfaeea, ec5dccf0f5, 6b51290cd0, 77897c876e, d393f2c850, 7ac7d98beb; 0ba24b1118 bb91e984c5, 5ecd12d4a3, ef52dd3ad8,
-   b84534efec, ca7a951866 5022beb1a8, 79f8315978, 63b55900f9 5ac4717c04 08948bc362, 415d0f50d3 dd82013695 cd2fc747ad, 674ef3df77; the eleven of r713 in EARLY's
-   order; f9b64c85e2 with 90cd2e621c; and r64b's four, which r64b lays on this tip and hands over.
-2. Take in the lead's line once, when the lead names the closed base. Then three tests rel-security asked for: `better/device.json` in `ai_private` in every spelling;
-   an arrived conversation's proven write from outside is asked (B1456); and, with 122, a campaign without an amount a day says so.
-3. Every test again, in parts.
-4. The kept answers in one commit alone: the referee's steps (`docs/rust/handoff/referee/README.md` on `rust-work/r62-book`), the lanes that moved, the tools' and the pages'
+1. Take in the lead's line once, when the lead says that `aff1202fd5` holds. The merge is made and builds (three files clashed: `focus.rs`, `crews.rs`,
+   `read_back_tests.rs`), with rel-security's tests of B1452 and B1456; it is not on this branch before the lead's word.
+2. Every test again, in parts.
+3. The kept answers in one commit alone: the referee's steps (`docs/rust/handoff/referee/README.md` on `rust-work/r62-book`), the lanes above, the tools' and the pages'
    answers. Then the pictures, by usability/practice.
+4. rel-security reads the commit with the line in it. The scripted night of hunt/ai, hunt/pages' random runs and usability's walk play on it.
 
 ## What order would have been better
 

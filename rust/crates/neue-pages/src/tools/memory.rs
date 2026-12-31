@@ -377,7 +377,9 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
         None => None,
     };
     if guide.is_some() && action != "rewrite" {
-        let room = desk.caller.study.as_ref().map_or_else(|| desk.talk.room(), |study| study.room.clone());
+        // A chat read back is no run of the one on the panel, whose room is its own.
+        let run = || desk.talk.room().filter(|_| desk.caller.read_back.is_none());
+        let room = desk.caller.study.as_ref().map_or_else(run, |study| study.room.clone());
         if let Some((start, budget, label)) = room
             && let Some(why) = guide_work::refusal(start, next.used(), budget, &label)
         {
@@ -704,7 +706,8 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
     let folder = |dir: &str| prep::files(app, &format!("duel/{dir}")).into_iter().map(|(_, text)| text);
     let results: Vec<_> = folder(duel_results::FOLDER).filter_map(|text| duel_results::decode(&text)).collect();
     let reviews: Vec<_> = folder(review::FOLDER).filter_map(|text| review::decode(&text)).collect();
-    let against = s.against_id.as_deref().map(|id| (id, s.against_name.as_deref()));
+    let foe = s.against_name.as_deref().map(one_line::joined);
+    let against = s.against_id.as_deref().map(|id| (id, foe.as_deref()));
     let measured = report_measures::of(&about, &exams, &results, against, &reviews);
     let beside = if measured.is_empty() {
         " Nothing has measured how you play the deck yet, and the report says so beside your scores.".to_string()
@@ -730,7 +733,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
         started_at: s.created_at,
         deck_print: here.then(|| print(&builder.cards, &builder.deck)),
         measured,
-        against: s.against_name.clone().unwrap_or_default(),
+        against: s.against_name.as_deref().map(one_line::joined).unwrap_or_default(),
     };
     let path = session_report::path(&about);
     let kept = files::known_as(app, &path, session_report::read_or_none)?;

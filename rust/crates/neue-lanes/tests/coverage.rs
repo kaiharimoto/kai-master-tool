@@ -1570,6 +1570,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("prep/drill.rs", "is_due", "due_words says it, which the prep lane asks"),
     ("prep/prep_plan.rs", "counts", "AiSpend.on goes by it, which lounge-gate asks"),
     ("ai/web/one_line.rs", "joined", "every name told by named() goes through it, which names_told asks"),
+    ("ai/course/course.rs", "deck_or", "a course's briefs say its deck by it, which ai-course and names_told ask"),
     (
         "ai/providers/prices.rs",
         "beside",
@@ -1643,6 +1644,10 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "AWAY", "Room::absent says it"),
     ("duel/lounge/rooms.rs", "LEFT", "Room::absent says it"),
     ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/lounge/rooms.rs", "NAMELESS", "lounge_host's tests have a host who gave no name called by it"),
+    ("duel/lounge/rooms.rs", "spoken_of", "Lounge::host says it, in lounge_rules' refusals"),
+    ("duel/lounge/rooms.rs", "beginning", "lounge_host's tests have a guest told who closed the Lounge"),
+    ("duel/lounge/rooms.rs", "host", "lounge_rules' refusals name the host by it"),
     (
         "duel/lounge/lounge_auth.rs",
         "asks_again",
@@ -3967,6 +3972,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
     ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
     ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
+    ("ai/swarm/day_stop.rs", "day_stop", "../neue-core/tests/day_stop.rs"),
+    ("ai/swarm/day_stop.rs", "DayStop", "../neue-core/tests/day_stop.rs"),
     // Kotlin has it too, and its lines are held by `builder_pins`.
     ("model/unknown_card.rs", "unknown_card", "../neue-core/tests/unknown_card.rs"),
     ("ai/crew/crew_clearing.rs", "Looks", "../neue-core/tests/crew_clearing.rs"),
@@ -4029,6 +4036,9 @@ const OWN: &[(&str, &str, &str)] = &[
     ("remote/real_lists.rs", "real_lists", "../neue-core/tests/real_lists.rs"),
     ("ai/playbook/play_numbers.rs", "play_numbers", "../neue-core/tests/play_numbers.rs"),
     ("ai/check/disputed.rs", "disputed", "../neue-core/tests/disputed.rs"),
+    ("ai/memory/remembered.rs", "remembered", "../neue-core/tests/remembered.rs"),
+    ("ai/memory/remembered.rs", "Mark", "../neue-core/tests/remembered.rs"),
+    ("ai/memory/remembered.rs", "Marks", "../neue-core/tests/remembered.rs"),
     ("ai/questions/siding.rs", "siding", "../neue-core/tests/questions.rs"),
     ("ai/questions/siding.rs", "Planned", "../neue-core/tests/questions.rs"),
     ("ai/questions/siding.rs", "Copies", "../neue-core/tests/questions.rs"),
@@ -4113,6 +4123,13 @@ const OWN: &[(&str, &str, &str)] = &[
     ("ai/better/weak.rs", "Group", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Cost", "../neue-core/tests/weak.rs"),
     ("ai/better/weak.rs", "Absent", "../neue-core/tests/weak.rs"),
+    // A room of the Lounge kept through a crash: Kotlin has it in memory alone.
+    ("duel/lounge/room_kept.rs", "room_kept", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "Player", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "Cards", "../neue-core/tests/room_kept.rs"),
+    ("duel/lounge/room_kept.rs", "RoomKept", "../neue-core/tests/room_kept.rs"),
+    ("duel/battle_sent.rs", "battle_sent", "../neue-core/tests/battle_sent.rs"),
+    ("duel/battle_sent.rs", "BattleSent", "../neue-core/tests/battle_sent.rs"),
 ];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
@@ -4334,16 +4351,20 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     }
     let (own, port): (Vec<_>, Vec<_>) =
         port.into_iter().partition(|(file, _)| OWN.iter().any(|(named, _, _)| named == file));
+    // All of it at once: one gap hides no other.
+    let mut all = String::new();
     for one in own {
         let named: Vec<(&str, &str)> =
             OWN.iter().filter(|(file, _, _)| *file == one.0).map(|(file, path, _)| (*file, *path)).collect();
         let test = OWN.iter().find(|(file, _, _)| *file == one.0).expect("named").2;
         let asked = fs::read_to_string(here.join(test)).expect("the test of what is Rust's own");
         let wrong = unasked(&[one], &[], &asked, &named, &[]);
-        assert!(wrong.is_empty(), "\nof {test}:\n{}\n", wrong.join("\n"));
+        if !wrong.is_empty() {
+            all += &format!("\nof {test}:\n{}\n", wrong.join("\n"));
+        }
     }
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
-    assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
+    assert!(all.is_empty() && wrong.is_empty(), "{all}\n{}\n", wrong.join("\n"));
 
     // And the scan saw the port: a scan that read nothing would agree with everything.
     let seen: usize = port.iter().map(|(_, text)| offered(&shipped(&tokens(text))).len()).sum();

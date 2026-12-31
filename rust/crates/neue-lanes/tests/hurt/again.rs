@@ -432,6 +432,17 @@ const READERS: &[Reader] = &[
         },
     },
     Reader {
+        name: "ai/memory/remembered.rs read",
+        lanes: &[],
+        samples: &[
+            r#"{"marks":[{"id":"m-1","chat":"s-1","at":5,"wrote":["a1b2c3"],"took":["Owns two sleeves"]},{"id":"m-2","chat":"s-2","at":6,"over":true}]}"#,
+        ],
+        keeps: &[],
+        again: |t| {
+            Some(ai::memory::remembered::write(&ai::memory::remembered::read(Some(t))?).map_err(|e| e.to_string()))
+        },
+    },
+    Reader {
         name: "ai/meta/field_store.rs decode",
         lanes: &["field-store"],
         samples: &[],
@@ -727,6 +738,15 @@ const READERS: &[Reader] = &[
         again: |t| {
             let v = ai::swarm::campaign_log::read(Some(t));
             Some(lines(v.iter().map(|one| ai::swarm::campaign_log::line(one).map_err(|e| e.to_string()))))
+        },
+    },
+    Reader {
+        name: "ai/swarm/day_stop.rs read",
+        lanes: &[],
+        samples: &[r#"{"cents":2050}"#],
+        keeps: &[],
+        again: |t| {
+            Some(ai::swarm::day_stop::write(&ai::swarm::day_stop::read(Some(t)).ok()??).map_err(|e| e.to_string()))
         },
     },
     Reader {

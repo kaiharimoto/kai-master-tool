@@ -1480,6 +1480,7 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
     h.campaigns(&["anthropic"], true);
     let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
     assert!(started.contains("Started campaign c-new"), "{started}");
+    assert!(started.contains("no amount a day to stop at: kai sets one in Settings."), "{started}");
     assert!(h.note().starts_with("Claude started a Heavy Swarm campaign on "), "{}", h.note());
     let again = h.no(names::CAMPAIGN, r#"{"op":"start"}"#);
     assert!(again.contains("has a campaign already: c-new, which is running"), "{again}");

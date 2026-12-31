@@ -20,6 +20,7 @@ use neue_core::ai::eval::eval_sets;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::day_stop::DayStop;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_codec::FxCodec;
@@ -670,7 +671,10 @@ impl crews::Campaigns for Busy {
         None
     }
     fn study_line(&self, _: &str) {}
-    fn start(&self, _: &str, _: &str, _: Vec<RouteStep>, _: Vec<RouteStep>) -> Result<(), String> {
+    fn start(&self, _: (&str, &str), _: Vec<RouteStep>, _: Vec<RouteStep>, _: Option<DayStop>) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn stops_at(&self, _: &str, _: Option<DayStop>) -> Result<(), String> {
         Err(NEVER.into())
     }
     fn pause(&self, _: &str) -> Result<(), String> {

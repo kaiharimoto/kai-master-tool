@@ -1,6 +1,7 @@
 //! What Ai learned of a deck, as data (`AiLearn`): its playbook searched, read, written and checked on the written effects, the
 //! courses studied for it as a reference, and the replays kept. A course's replays held out for its exam are never shown.
 
+use neue_core::ai::web::one_line;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::task::Poll;
@@ -197,7 +198,7 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
     let name = if app.builder.deck_id.as_deref() == Some(deck) {
         named(app.builder.named())
     } else {
-        courses(app).into_iter().find(|c| c.deck_id == deck).and_then(|c| named(c.deck_name))
+        courses(app).into_iter().find(|c| c.deck_id == deck).and_then(|c| named(c.deck_or("")))
     };
     name.unwrap_or_else(|| "this deck".into())
 }
@@ -498,7 +499,7 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
     let decks: Vec<(String, String)> = library.into_iter().map(|d| (d.entry.id.clone(), d.entry.named())).collect();
     let run = against.map(|(id, s)| {
         let kept = || decks.iter().find(|(kept, _)| *kept == id).map(|(_, name)| name.clone()).unwrap_or_default();
-        let name = s.against_name.clone().unwrap_or_else(kept);
+        let name = s.against_name.as_deref().map_or_else(kept, one_line::joined);
         (id, name)
     });
     let theirs = evidence::sources(desk.proof());

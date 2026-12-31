@@ -330,6 +330,16 @@ pub fn open_brain(app: &mut App, path: &str) {
     app.open_dialog(brain);
 }
 
+/// The rules made of Ai's mistakes on `deck`, in its brain.
+pub(crate) fn open_rules(app: &mut App, deck: &str) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
+    app.with(|_: &mut Prep, _| ());
+    let brain = Memory::rules(app, deck);
+    app.open_dialog(brain);
+}
+
 /// The guide of the deck this conversation is about, read as it is written.
 fn read_guide(app: &mut App) {
     let deck = app.held::<AiState>().and_then(|ai| ai.session()).and_then(|s| s.deck_id.clone());
@@ -1035,6 +1045,8 @@ fn choose_row(app: &mut App, at: usize) {
             "Read the deck guide" => page::open(app, None),
             "Record a seminar" | "Stop seminar" => seminar::bar::toggle(app),
             "Read past seminars" => seminar::list::open(app),
+            nights::dialog::TITLE => nights::dialog::open(app),
+            tray::dialog::TITLE => tray::dialog::open(app),
             // Every tool the directory lists is above.
             _ => {}
         },

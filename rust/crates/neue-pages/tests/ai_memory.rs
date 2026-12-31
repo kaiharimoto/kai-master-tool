@@ -8,6 +8,8 @@ use common::ai::{ai, window};
 use common::place::held as held_by_another;
 use common::window::Window;
 use neue_core::ai::crew::schedules;
+use neue_core::ai::memory::memory_review::MemoryChange;
+use neue_core::ai::memory::remembered::{self, Marks};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
@@ -107,6 +109,72 @@ fn its_files_stand_by_what_they_are_and_the_one_open_reads_as_a_document() {
     let skill = file(&w, "tune-siding");
     press(&mut w, &skill);
     assert!(w.mentions("Look first."));
+}
+
+/// What Ai wrote by itself after a chat says so under its entry for as long as it stands, with its own way back; what it took out can be
+/// put back; and what the person wrote themselves, or changed since, is marked by nothing.
+#[test]
+fn what_ai_wrote_by_itself_after_a_chat_is_found_later_and_taken_back() {
+    let change = |added: &[&str], removed: &[&str]| MemoryChange {
+        path: "USER.md".into(),
+        added: added.iter().map(ToString::to_string).collect(),
+        removed: removed.iter().map(ToString::to_string).collect(),
+    };
+    let day = 86_400_000;
+    let wrote = [
+        change(&["Plays on Fridays"], &["Plays on Mondays"]),
+        change(&["Likes made-up lamps"], &[]),
+        change(&[], &["Owns two sleeves"]),
+        change(&["[Goals] Wants to win"], &[]),
+    ];
+    let marks = wrote.iter().zip(0..).map(|(change, n)| remembered::of(change, "one", (20_000 + n) * day)).collect();
+    let marks = remembered::write(&Marks { marks }).expect("written");
+    let files = [("USER.md", format!("{YOU}- Likes made-up lamps\n")), ("remembered/USER.json", marks)];
+    let files = files.each_ref().map(|(path, text)| (*path, text.as_str()));
+    let mut w = open(DESK, &files, "USER.md");
+    for line in [
+        "From a chat on 2024-10-04, in the place of \u{201c}Plays on Mondays\u{201d}",
+        "From a chat on 2024-10-05",
+        "Taken out after a chat on 2024-10-06: \u{201c}Owns two sleeves\u{201d}",
+    ] {
+        assert!(w.says(line), "{line}: {:?}", w.said());
+    }
+    assert!(!w.mentions("2024-10-07"), "changed since, it is the person's");
+    // Beside its entry, not at the end.
+    let at = |w: &Window, words: &str| {
+        let said = w.hands.page.readings();
+        said.iter().find(|r| r.value == words).map_or_else(|| panic!("{words}: {:?}", w.said()), |r| r.exact[1])
+    };
+    let lamps = at(&w, "Likes made-up lamps");
+    assert!(at(&w, "Plays on Fridays") < lamps && at(&w, "From a chat on 2024-10-05") > lamps);
+    press(&mut w, "ai:memory:unmark:0");
+    assert_eq!(
+        get(&w, "USER.md"),
+        "# About you\n\n- [Goals] Wants to win a local\n- Likes made-up lamps\n- Plays on Mondays\n"
+    );
+    assert!(!w.mentions("2024-10-04") && w.says("From a chat on 2024-10-05"), "{:?}", w.said());
+    press(&mut w, "ai:memory:unmark:1");
+    assert!(get(&w, "USER.md").ends_with("- Owns two sleeves\n"), "{}", get(&w, "USER.md"));
+    assert!(!w.mentions("Taken out"));
+    // Put back and deleted by hand later, it went by the person's own hand.
+    let text = get(&w, "USER.md").replace("- Owns two sleeves\n", "");
+    put(&w, "USER.md", &text);
+    hands::open_brain(&mut w.hands.app, "USER.md");
+    read(&mut w);
+    assert!(!w.mentions("Taken out"), "{:?}", w.said());
+}
+
+/// What was taken out is told of until the person says that it is well so, and its words go with that.
+#[test]
+fn what_ai_took_out_can_be_left_out() {
+    let gone = MemoryChange { path: "USER.md".into(), added: Vec::new(), removed: vec!["Owns two sleeves".into()] };
+    let marks = Marks::default().with(remembered::of(&gone, "one", 86_400_000 * 20_000));
+    let marks = remembered::write(&marks).expect("written");
+    let mut w = open(PHONE, &[("USER.md", YOU), ("remembered/USER.json", &marks)], "USER.md");
+    assert!(w.mentions("Taken out after a chat on 2024-10-04"), "{:?}", w.said());
+    press(&mut w, "ai:memory:let-be:0");
+    assert!(!w.mentions("Taken out") && get(&w, "USER.md") == YOU, "{:?}", w.said());
+    assert!(!get(&w, "remembered/USER.json").contains("sleeves"));
 }
 
 /// B843, as every dialog that scrolls itself does.

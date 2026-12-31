@@ -6,7 +6,8 @@
 pub(crate) mod by_hand;
 pub(crate) mod drafted;
 
-use std::cell::RefCell;
+use neue_core::ai::web::one_line;
+use std::cell::{Cell, RefCell};
 
 use neue_core::ai::brain::brain_items;
 use neue_core::ai::brain::sleep::sleep;
@@ -35,11 +36,29 @@ const UNREADABLE: &str = "This deck\u{2019}s rules could not be read, so nothing
 /// The tools whose writes are held to the rules, and so are kept with where they come from.
 pub(crate) const DOORS: [&str; 4] = ["set_siding_plan", "playbook_write", "memory", "reader_guide"];
 /// How many calls refused on this device are known for its own.
-const HERE: usize = 200;
+const HERE: usize = 2_000;
 /// How many rules whoever writes for a deck is told of.
 const TOLD: usize = 30;
 
+thread_local! {
+    /// How often a file that rules are, or are held to, was written in this window.
+    static WRITTEN: Cell<u64> = const { Cell::new(0) };
+}
+
+/// A file of Ai's is written at `path`: what was read of the rules before is out of date where it is one of theirs.
+pub(crate) fn wrote(path: &str) {
+    if path.starts_with(rule::FOLDER) || path.starts_with("playbooks/") {
+        WRITTEN.with(|n| n.set(n.get() + 1));
+    }
+}
+
+/// How often one was written: what is read at one count holds until the next.
+pub(crate) fn written() -> u64 {
+    WRITTEN.with(Cell::get)
+}
+
 /// A deck's rules and what they are held to, as they are now.
+#[derive(Debug)]
 pub(crate) struct Deck {
     id: String,
     own: Rules,
@@ -86,7 +105,11 @@ fn held(app: &App, deck: &str) -> Held {
         let text = files::read(app, &format!("{folder}/{name}"));
         let Some(s) = seminar_codec::read(text.as_deref()) else { continue };
         said.extend(s.speech.iter().map(|part| Kept {
-            name: format!("your seminar {}: \u{201c}{}\u{201d}", s.deck_name, crate::tools::units(&part.text, 80)),
+            name: format!(
+                "your seminar {}: \u{201c}{}\u{201d}",
+                one_line::joined(&s.deck_name),
+                crate::tools::units(&part.text, 80)
+            ),
             claim: claim::of_speech(&part.text),
             place: String::new(),
             when: s.started_at.saturating_add(part.from),
@@ -163,8 +186,8 @@ impl Deck {
     /// They could not be written.
     pub(crate) fn keep(&mut self, app: &App, place: &str, came: &str) -> Result<(), String> {
         let said = self.said.take();
-        // One that may come back by itself does only on the device that refused it.
-        if came.contains(BY_ITSELF) && said.iter().any(|(_, _, judged)| !judged.refused.is_empty()) {
+        // What this device refused is known for its own: what another says of who wrote a thing is that device's word.
+        if !came.is_empty() && said.iter().any(|(_, _, judged)| !judged.refused.is_empty()) {
             let _ = refused_here(app, &self.id, came);
         }
         for (every, claim, judged) in said {
@@ -224,9 +247,6 @@ pub(crate) fn in_conversation(caller: &Caller) -> bool {
     caller.agent.is_none() && caller.study.is_none() && caller.read_back.is_none()
 }
 
-/// What a call that may come back by itself says of it.
-const BY_ITSELF: &str = "\"byItself\":true";
-
 /// Where the calls refused on this device are known by their prints: a file of this device's own, which no sync brings.
 fn here(deck: &str) -> String {
     format!("{}/refused-here.json", sleep::dir(deck))
@@ -234,7 +254,7 @@ fn here(deck: &str) -> String {
 
 fn refused_here(app: &App, deck: &str, came: &str) -> Result<(), String> {
     let mut all = files::known_as(app, &here(deck), read_here)?;
-    let print = sha256::hex_text(came);
+    let print = print_here(came);
     if !all.contains(&print) {
         all.push(print);
         let over = all.len().saturating_sub(HERE);
@@ -248,9 +268,13 @@ fn read_here(text: Option<&str>) -> Option<Vec<String>> {
     text.map_or_else(|| Some(Vec::new()), |text| kotlinx::decode(text, &Config::DEFAULT).ok())
 }
 
-/// Whether `came` was refused on this device, for a rule of `deck`'s.
-fn was_here(app: &App, deck: &str, came: &str) -> bool {
-    files::known_as(app, &here(deck), read_here).is_ok_and(|all| all.contains(&sha256::hex_text(came)))
+fn print_here(came: &str) -> String {
+    sha256::hex_text(came).chars().take(24).collect()
+}
+
+/// The prints of what was refused on this device for `deck`; none where they do not read.
+fn all_here(app: &App, deck: &str) -> Vec<String> {
+    files::known_as(app, &here(deck), read_here).unwrap_or_default()
 }
 
 /// Who a call came from, for the person.
@@ -258,7 +282,7 @@ fn whose(caller: &Caller) -> &'static str {
     match caller {
         Caller { study: Some(_), .. } => "A course study",
         Caller { agent: Some(_), .. } => "An agent of a swarm",
-        Caller { operator: Some(_), .. } => "Claude at your desk",
+        Caller { operator, .. } if operator.is_some() => "Claude at your desk",
         Caller { read_back: Some(_), .. } => "Ai, reading back a chat that was over",
         Caller { within, .. } if within.in_crew => "Ai, with a swarm of its own",
         _ => "Ai, in a chat with you",

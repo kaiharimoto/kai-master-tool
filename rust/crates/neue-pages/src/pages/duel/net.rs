@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::battle::DuelBattle;
+use neue_core::duel::battle_sent::BattleSent;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::net::asked::{self, Asked};
 use neue_core::duel::net::duel_host::{self, How, LOOKS};
@@ -74,6 +75,8 @@ const WAITING: usize = 16;
 const AT_ONCE: usize = 32;
 /// `DuelNet.HELLO_MS`: how long a device that found the table has to give its code.
 const HELLO: Duration = Duration::from_secs(10);
+/// How long something asked waits before it is said to be on its way.
+const SLOW_MS: i64 = 2_000;
 /// Why whoever is at the seat, or at the door, is turned away.
 const SILENT: &str = "The table heard nothing. Join again with its code.";
 const TAKEN: &str = "A duel is in play at this table.";
@@ -133,6 +136,8 @@ pub struct Net {
     pub(super) deck: OpenDeck,
     /// The attack whose arrow stands on the host's table (`OpenDeck.attack`).
     pub(super) attack: Option<Attack>,
+    /// At a room's table, what the last attack comes to until it is done.
+    pub(super) battle: Option<BattleSent>,
     /// The guest has theirs open on their screen, and is told what is in it.
     guest_looks: bool,
     /// The log as the guest was sent it.
@@ -190,6 +195,8 @@ pub struct Net {
     /// Since when the table waits on this player, as long as its bar is on the page.
     /// Which window it is, and since when.
     waits_since: Option<(i32, i64)>,
+    /// Since when something asked of the host has not been answered, and whether that is said by now.
+    unanswered: Option<(i64, bool)>,
     /// `window`: another number for another window that a guest is told of: its time to be answered is its own.
     window: i32,
     /// The Lounge's room it is, when it is one: what is said to the host goes to the Lounge.
@@ -207,6 +214,7 @@ impl Default for Net {
             remote: None,
             deck: OpenDeck::default(),
             attack: None,
+            battle: None,
             guest_looks: false,
             lines: Vec::new(),
             remote_waiting: None,
@@ -240,6 +248,7 @@ impl Default for Net {
             sat: false,
             arrived: false,
             waits_since: None,
+            unanswered: None,
             window: 0,
             room: None,
         }
@@ -1083,6 +1092,7 @@ impl Duels {
         if self.net.guest() {
             self.net.remote = None;
             self.net.attack = None;
+            self.net.battle = None;
             self.net.deck = OpenDeck::default();
             self.net.lines = Vec::new();
             self.bottom = 0;
@@ -1188,6 +1198,31 @@ impl Duels {
         self.net.waits_since = None;
         self.respond(app, false);
         true
+    }
+
+    /// What was asked over a slow line is said to be on its way once it has waited for [`SLOW_MS`] (LATER 44). Whether that is another
+    /// thing to draw.
+    pub(super) fn says_it_is_on_its_way(&mut self) -> bool {
+        let was = self.on_its_way();
+        self.net.unanswered = self.asking().then(|| {
+            let now = self.now();
+            let (since, said) = self.net.unanswered.unwrap_or((now, false));
+            (since, said || now - since >= SLOW_MS)
+        });
+        was != self.on_its_way()
+    }
+
+    /// Whether that is said now.
+    pub(super) fn on_its_way(&self) -> bool {
+        self.net.unanswered.is_some_and(|(_, said)| said)
+    }
+
+    /// When it is looked at again, on the wall's clock.
+    pub(super) fn slow_at(&self) -> Option<i64> {
+        match self.net.unanswered {
+            Some((since, said)) => (!said).then_some(since + SLOW_MS),
+            None => self.asking().then(|| self.now()),
+        }
     }
 
     /// `asking`: something a guest asked of the host has not been answered.

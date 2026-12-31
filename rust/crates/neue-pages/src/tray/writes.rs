@@ -73,6 +73,15 @@ fn deck_of(resource: &str) -> &str {
     }
 }
 
+/// The writes that wait here as a question of the tray, each by its crew's conversation and its number there. It reads every such question: it is
+/// asked for once where many are looked for.
+pub(crate) fn asked(app: &App) -> HashSet<(String, i32)> {
+    let Some(trays) = app.held::<super::Trays>() else { return HashSet::new() };
+    let open = trays.all.iter().flat_map(|one| super::mine(app, one));
+    let of = open.filter(|q| q.does.as_ref().is_some_and(|d| d.kind == KIND)).filter_map(data);
+    of.map(|d| (d.of, d.n)).collect()
+}
+
 /// What a write is known by from now until it is decided.
 fn key(w: &CrewWrite) -> String {
     sha256::hex_text(&kotlinx::encode(w, &JSON).unwrap_or_default())

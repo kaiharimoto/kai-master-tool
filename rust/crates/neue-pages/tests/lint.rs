@@ -12,6 +12,7 @@ use neue_core::ai::lint::claim::{self, Claim, Move};
 use neue_core::ai::lint::notice;
 use neue_core::ai::lint::rule::{self, Mistake, Rules, Says};
 use neue_core::ai::lint::standing::{self, Held, Made};
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{Element, parse};
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::WebEntry;
@@ -481,7 +482,9 @@ fn what_came_by_a_sync_never_writes_itself() {
     assert!(r.w.mentions("One thing it had refused is written now."), "{:?}", r.w.said());
     let book = r.read(&format!("playbooks/{}.json", r.deck)).expect("a playbook");
     assert!(book.contains("From here") && !book.contains("From elsewhere"), "{book}");
-    assert!(r.w.has("ai:rule:read:0:0"), "it waits to be read");
+    r.press_down_the_list("ai:rule:read:0:0");
+    let says = "It was refused on another device, which says: Ai, in a chat with you wrote it. All of it:";
+    assert!(r.w.mentions(says), "{:?}", r.w.said());
 }
 
 /// No source written beside an entry turns the rule made of it off, nor lets another entry past it; and folding one into another asks the
@@ -636,9 +639,14 @@ fn no_tool_and_no_action_sets_a_rules_hand() {
     };
     assert_eq!(uses("standing::hand("), ["lint/by_hand.rs"]);
     assert_eq!(uses("standing::yes("), ["lint/by_hand.rs"]);
-    for of in ["by_hand::set(", "by_hand::put_back(", "by_hand::forget("] {
+    for of in ["by_hand::put_back(", "by_hand::forget("] {
         assert_eq!(uses(of), ["ai/memory/ruled.rs"], "{of}");
     }
+    // The person's yes or no to a question is their press on it, as the list's is: `tests/tray.rs` holds who answers one.
+    let mut sets = uses("by_hand::set(");
+    sets.sort_unstable();
+    sets.dedup();
+    assert_eq!(sets, ["ai/memory/ruled.rs", "tray/ruling.rs"]);
     assert_eq!(uses("by_hand::make("), ["ai/again.rs"]);
     assert_eq!(uses("by_hand::sided("), ["pages/siding/mod.rs"]);
     // Whose a rule is, is said by the one place that knows what happened, and no tool names it.
@@ -689,6 +697,16 @@ fn a_plan_of_ais_is_marked_wrong_on_siding() {
     r.press("again:why");
     r.w.typed("It stops them.");
     r.press("again:done");
+    // Where the rule went: the note leads there, and so does the plan it stands against, which is there still.
+    assert!(r.w.mentions("A rule stands against this plan") && !r.w.has("siding:again:1"), "{:?}", r.w.said());
+    for press in ["shell:note", "siding:rules"] {
+        r.press(press);
+        assert!(
+            r.w.mentions(&format!("Never side out {} against {FOE}", r.out)) && r.w.has("ai:rule:off:0"),
+            "{press}"
+        );
+        r.press("ai:memory:close");
+    }
     let rules = r.rules(&r.deck);
     let [(_, made)] = rules.rules.as_slice() else { panic!("{rules:?}") };
     assert_eq!((made.from.as_str(), made.mistakes[0].why.as_str()), (rule::PERSON, "It stops them."));
@@ -698,6 +716,9 @@ fn a_plan_of_ais_is_marked_wrong_on_siding() {
     assert!(said.is_error && said.content.contains("(It stops them.)"), "{}", said.content);
     // Another matchup is left to the other checks; for everyone and both turns it is not.
     assert!(!r.asked("set_siding_plan", &r.plan("Another foe", &r.out)).is_error);
+    r.press("siding:rules");
+    r.press("ai:rule:undo:0");
+    r.press("ai:memory:close");
     r.press("siding:again:1");
     r.press("again:against");
     r.press("again:turns");
@@ -865,6 +886,78 @@ fn ai_drafts_a_rule_that_waits_for_the_persons_yes() {
     let said = r.asked("rule_draft", &draft);
     assert!(said.content.contains("took this rule away before"), "{}", said.content);
     assert_eq!(r.one_rule().hand, rule::UNDONE);
+}
+
+/// A drafted rule asks for its yes among the questions, with the person's own words as why: a yes lets it refuse, a no turns it off, and
+/// what is settled in the list is asked no more.
+#[test]
+fn a_rule_ai_drafted_asks_for_its_yes() {
+    let mut r = Room::new();
+    let plan = r.plan(FOE, &r.out);
+    let wrong = "Never side that out against them.";
+    r.talks("chat", &[wrong]);
+    assert!(!r.asked("set_siding_plan", &plan).is_error);
+    let draft = |out: &str| json!({ "form": "never_move", "mistake": "siding", "against": FOE, "going": "second", "out": [out], "said": wrong });
+    let said = r.asked("rule_draft", &draft(&r.out.clone()));
+    assert!(said.content.contains("They are asked, under Your yes or no"), "{}", said.content);
+    r.asked("rule_draft", &draft(&r.out.clone()));
+    let waits = |r: &mut Room| -> Vec<String> {
+        r.w.hands.app.run(DeskAction::Palette);
+        r.settles();
+        r.w.typed("Your yes or no");
+        r.settles();
+        r.w.key("enter");
+        r.settles();
+        let all = r.w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect::<Vec<_>>();
+        all.into_iter().filter(|name| name.starts_with("tray:yes:")).collect()
+    };
+    let yes = waits(&mut r);
+    assert_eq!(yes.len(), 1, "asked once: {yes:?}");
+    let sentence =
+        format!("Never side out {} against {FOE}, going second. Shall this refuse what Ai writes from now on?", r.out);
+    assert!(r.w.mentions(&sentence) && r.w.mentions(wrong), "{:?}", r.w.said());
+    r.press(&yes[0]);
+    r.press("tray:close");
+    assert!(r.one_rule().yes > 0 && r.asked("set_siding_plan", &plan).is_error, "it refuses now");
+    // Settled in the list, another is asked no more.
+    let mut r = Room::new();
+    r.talks("chat", &[wrong]);
+    assert!(!r.asked("set_siding_plan", &plan_of(&r)).is_error);
+    r.asked("rule_draft", &draft(&r.out.clone()));
+    let no = waits(&mut r)[0].replace("tray:yes:", "tray:no:");
+    r.press(&no);
+    r.press("tray:close");
+    assert_eq!(r.one_rule().hand, rule::OFF);
+    let mut r = Room::new();
+    r.talks("chat", &[wrong]);
+    assert!(!r.asked("set_siding_plan", &plan_of(&r)).is_error);
+    r.asked("rule_draft", &draft(&r.out.clone()));
+    r.shows_rules();
+    r.press("ai:rule:yes:0");
+    r.press("ai:memory:close");
+    assert!(waits(&mut r).is_empty(), "{:?}", r.w.said());
+}
+
+fn plan_of(r: &Room) -> Value {
+    r.plan(FOE, &r.out)
+}
+
+/// The rules are found by the words a person has for them.
+#[test]
+fn the_rules_are_found_in_the_palette() {
+    let mut r = Room::new();
+    r.never_out();
+    for words in ["rule", "never again"] {
+        r.w.hands.app.run(DeskAction::Palette);
+        r.settles();
+        r.w.typed(words);
+        r.settles();
+        assert!(r.w.mentions("Rules made of its mistakes on this deck"), "{words}: {:?}", r.w.said());
+        r.w.key("enter");
+        r.settles();
+        assert!(r.w.has("ai:rule:off:0"), "{words}: {:?}", r.w.said());
+        r.press("ai:memory:close");
+    }
 }
 
 /// A mistake has to be one of Ai's that is there: a plan the person changed, an entry of theirs, words nobody wrote and words put in the

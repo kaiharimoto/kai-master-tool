@@ -561,3 +561,16 @@ question). *Taint means Keep* stands as it is until this is joined.
 - **It is said**: "the app proved it: …" with its proofs under the write, apart from the person's own Keep; the report counts them.
 - **The rest**: one question a write (kind `crew-write`, `of` its conversation and number, `key` its content), the words whole, where they are from, and before and
   after. Yes keeps it. **No undoes it**, for which `Kind` gets a row of its own; a write is one question and not one for each entry. More than thirty wait in the review as today.
+
+# LATER 68 (from 31 December): a siding plan's other wordings, and sources nobody read
+
+- **Found and not read** (`ai/playbook/siding_words.rs`): "-3 X +1 Y", "Cut 3 X", "Bring in all 3 Y", a table, a line with no colon. They are sent back with the form, for a guess at one
+  could judge what was never meant. A verb that also tells of play counts only with a number and a card of the deck that goes that way: out of the main, in from the side alone.
+- **"Take out" and "swap" are said of play too**: they count only where nothing but a turn or "you" stands before them, or a card of the side deck comes in for it. A line with no
+  colon needs a card that goes that way, or "side" (reviewer B: "you see it in 60% of hands").
+- **Let past, unread**: "Replace 3 X with 1 Y", "Remove 3 X, add 1 Y", "Drop 2 X for 1 Y", "3 X -> 1 Y", "OUT 3 X IN 1 Y"; and one plan written twice passes as two builds.
+- **Read as the form's own**: "On the play" and "On the draw" as turns.
+- **No longer sent back**: "watch out: X", "ways out: 1 X", "Most lists side out 3 X", "I side in 3 of four rounds", and a turn given twice for two builds, where each plan can be played by
+  itself. One that could be read as a single plan before still is.
+- **No sources**: "common sense", "inferred", "AI analysis", "widely known", "general knowledge #3", a guess, a judgment. "inferred from their list" is one.
+- `Held` has the main and the side deck's names. In parity `swarm-keep` alone moves, and nothing in it that was refused passes.

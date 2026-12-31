@@ -27,6 +27,7 @@ use crate::parts::{self, Writing, Wrote};
 use crate::rules;
 use crate::shell::{After, App, Dialog, Drawn, Field, Held, PageId, Stands};
 use crate::sound::Sound;
+use crate::updates;
 
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
@@ -37,6 +38,7 @@ const LATER: &str = "start:later";
 const BACK: &str = "start:back";
 const SKIP: &str = "start:skip";
 const NEXT: &str = "start:next";
+const PRIVACY: &str = "start:privacy";
 const PAST: &str = "start:past";
 const FETCH: &str = "start:fetch";
 const TYPES: &str = "start:types";
@@ -153,7 +155,6 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
         return;
     }
     let fresh = steps::is_new(&app.settings().start, &state(app));
-    app.scrolls.remove(BODY);
     let cap = app.settings().genesys_cap.to_string();
     let at = at.min(steps.len() - 1);
     let mut setup = Setup {
@@ -276,6 +277,8 @@ impl Setup {
 
     /// The step in hand met, with nothing written in it yet: only the camera's has anything to look for.
     fn meets(&mut self, app: &mut App) {
+        // Each step is met from its top, whatever the one before was scrolled to.
+        app.scrolls.remove(BODY);
         (self.sync, self.lounge) = (SyncStep::default(), LoungeStep::default());
         self.camera = (self.step() == StartStep::Record).then(|| devices::Step::new(app));
     }
@@ -439,6 +442,12 @@ impl Sheet<'_> {
         if setup.fresh && setup.at == 0 {
             parts.push(kit.title("Welcome.", false));
             parts.push(self.ink("A few choices before you start. Each one can be changed later in Settings."));
+            parts.push(self.quiet(
+                "Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of \
+                 updates from GitHub. These requests don't include your name or your deck lists, but YGOPRODeck can tell which \
+                 cards you looked at.",
+            ));
+            parts.push(self.actions(vec![self.action(PRIVACY, "Privacy", true)]));
         }
         parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3));
         parts.push(self.body(setup.step()));
@@ -779,6 +788,7 @@ impl Dialog for Setup {
                     app.with(|own: &mut Waits, _| own.0 = Some(waits));
                     return After::Closes;
                 }
+                PRIVACY => updates::privacy(app),
                 AI_OFF => {
                     hands::enable(app, false);
                     return self.next(app);

@@ -22,7 +22,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 27] = [
+const LAW: [(&str, &[&str]); 28] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     // The review's own controls, and the person's yes and no in the tray (`tray.rs` holds who gives those).
     ("engine.keep(", &[BLOCK, TRAY]),
@@ -45,6 +45,7 @@ const LAW: [(&str, &[&str]); 27] = [
     // Forget everything, asked on a card of its own.
     ("engine.forget(", &["ai/memory.rs"]),
     ("swarm.start(", &["ai/swarm/start.rs"]),
+    ("swarm.stops_at(", &["ai/swarm/amount.rs"]),
     ("swarm.reverse(", &["ai/swarm/journal.rs"]),
     ("swarm.agree(", &["ai/swarm/journal.rs"]),
     ("swarm.study_line(", &[SWARM]),
@@ -59,13 +60,14 @@ const LAW: [(&str, &[&str]); 27] = [
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 14] = [
+const HOLDS: [&str; 15] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
     "ai/crews/mod.rs",
     "ai/hands.rs",
     "ai/memory.rs",
+    "ai/swarm/amount.rs",
     "ai/swarm/journal.rs",
     // A deck that is deleted, here or on another device, ends what studies it, and decides nothing else.
     "ai/swarm/mod.rs",

@@ -13,9 +13,9 @@ use std::sync::mpsc::{Receiver, channel};
 use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
-use neue_core::board::board_card::CardPosition;
+use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{
-    ChainAdd, Chat, Concede, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Propose, Reveal, Zone,
+    Attack, ChainAdd, Chat, Concede, DuelAction, GoFirst, Lp, Move, OpeningRoll, Phase, Place, Propose, Reveal, Zone,
 };
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
@@ -244,7 +244,7 @@ const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1280, 800), 1.0);
 fn come_in(t: &mut Table, door: &Door, (form, size, density): (Form, (i32, i32), f32)) -> Browser {
     let mut b = Browser::open(door, form, size, density, HashMap::new());
     b.runs(t);
-    assert!(b.says("Type the passcode kai gave you"), "{:?}", b.said());
+    assert!(b.says("Type the passcode they gave you"), "{:?}", b.said());
     b.types("not it");
     assert!(!b.says("not it"), "the passcode is not written out");
     assert!(b.hands.page.keys_shown().iter().map(|(_, words)| *words).eq(["not it"]), "and says that it holds it");
@@ -516,7 +516,7 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
         }
         b.told(Answer::Time);
     }
-    assert!(b.says("The connection to kai's computer closed"), "{:?}", b.said());
+    assert!(b.says("The connection to the host's computer closed"), "{:?}", b.said());
     assert!(b.waits[4..].iter().sum::<i64>() >= 180_000);
     b.reaches = true;
     b.click("guest:again");
@@ -607,7 +607,7 @@ fn a_move_into_a_dead_line_is_said_to_be_lost_and_can_be_made_again() {
     draws(&mut b, &mut t);
     back(&mut b, &mut t);
     assert_eq!(held(&b), was);
-    assert!(b.says("What you did last did not reach kai's computer"), "{:?}", b.said());
+    assert!(b.says("What you did last did not reach the host's computer"), "{:?}", b.said());
     draws(&mut b, &mut t);
     assert_eq!(held(&b), was + 1, "made again: {:?}", b.said());
     pass(60_000);
@@ -972,7 +972,7 @@ fn another_passcode_since_is_asked_for_when_joining_again() {
     assert_eq!(b.client().member().map(|m| m.nick.as_str()), Some("Mira"), "with no name asked: {:?}", b.said());
     // A computer that says nothing has not asked for a passcode.
     b.told(Answer::Me(0));
-    assert!(b.says("kai's computer did not answer") && b.has("guest:again"), "{:?}", b.said());
+    assert!(b.says("The host's computer did not answer") && b.has("guest:again"), "{:?}", b.said());
 }
 
 /// What was changed in a deck is lost by no answer and by no silence.
@@ -1486,7 +1486,11 @@ fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
     b.click("decks:code");
     b.enters();
     b.runs(&mut t);
-    assert!(b.says("ydke://") && b.says("Not connected to kai's computer"), "it stays in its field: {:?}", b.said());
+    assert!(
+        b.says("ydke://") && b.says("Not connected to the host's computer"),
+        "it stays in its field: {:?}",
+        b.said()
+    );
     assert_eq!(b.sent("ydke"), 0);
     b.reaches = true;
     b.told(Answer::Time);
@@ -1566,7 +1570,7 @@ fn a_passcode_on_its_way_is_given_once() {
     let given = guest::asks(&mut b.hands.app);
     assert_eq!(given.iter().filter(|ask| matches!(ask, Asks::Enter(_))).count(), 1, "{given:?}");
     b.told(Answer::Entered(0, String::new()));
-    assert!(b.says("kai's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
+    assert!(b.says("The host's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
 }
 
 /// Each deck is asked about by itself: a yes to one is no yes to another (B961).
@@ -1617,7 +1621,7 @@ fn what_is_asked_at_the_door_is_over_the_keyboard_on_a_phone_s_side() {
     over(&mut b, ["guest:code", "guest:enter"]);
     b.hands.app.ime = 0;
     b.hands.lay_out();
-    assert!(b.says("Type the passcode kai gave you"), "said again once there is room");
+    assert!(b.says("Type the passcode they gave you"), "said again once there is room");
     b.hands.app.ime = KEYBOARD;
     for _ in 0..6 {
         b.hands.dispatch(Input::Key("backspace", false, false, false));
@@ -1959,7 +1963,7 @@ fn a_passcode_nobody_refused_stays_in_its_field() {
     let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
     b.runs(&mut t);
     b.types("made-up");
-    let silent = "kai's computer did not answer";
+    let silent = "The host's computer did not answer";
     for (status, words, says) in [
         (429, "Too many wrong passcodes: wait a little and try again", "wait a little"),
         (503, "The Lounge has no passcode set", "no passcode set"),
@@ -2223,4 +2227,92 @@ fn the_phones_walk_taps_what_it_means() {
         taps(&mut b, &lying, "duel:say");
         assert_eq!((up.len(), lying.len()), (11, 2), "each place of the table is asked for");
     }
+}
+
+/// An attack at a room's table says what it comes to by the numbers on the cards, as one at a table of one's own does: to whoever it
+/// falls on, once, with nothing to press for the other player.
+#[test]
+fn an_attack_says_what_it_comes_to_and_is_settled_by_one_press() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    mine(&mut b, DuelAction::EndTurn);
+    b.runs(&mut t);
+    let theirs = ash.update().view.seats[0].hand[0].reference;
+    let to = Place::zone(0, ZoneKind::Monster, 3);
+    let pos = Some(CardPosition::FaceUpAtk);
+    intent(&ash, DuelAction::Move(Move { uid: theirs, to, pos, how: None, over: false }));
+    intent(&ash, DuelAction::Phase(Phase { phase: DuelPhase::Battle }));
+    b.runs(&mut t);
+    let life = |b: &Browser| b.duels().state().unwrap().seats[1].lp;
+    assert!(!b.has("duel:battle:apply") && life(&b) == 8_000);
+    let attacks = |b: &mut Browser, t: &mut Table| {
+        intent(&ash, DuelAction::Attack(Attack { seat: 0, attacker: theirs, target: None }));
+        b.runs(t);
+    };
+    attacks(&mut b, &mut t);
+    let code = b.duels().state().unwrap().card(theirs).unwrap().code;
+    let atk = b.hands.app.builder.cards.by_id(CardId(code)).unwrap().atk.unwrap();
+    assert!(b.says(&format!("Apply {atk} to Mira")), "{:?}", b.said());
+    b.click("duel:battle:apply");
+    b.runs(&mut t);
+    assert_eq!(life(&b), 8_000 - atk);
+    assert!(!b.has("duel:battle:apply"), "it is done: {:?}", b.said());
+    // Let go of, it is not asked again however the table is sent.
+    attacks(&mut b, &mut t);
+    b.click("duel:battle:no");
+    intent(&ash, DuelAction::Chat(Chat { seat: 0, text: "go on".into() }));
+    b.runs(&mut t);
+    assert!(!b.has("duel:battle:apply") && life(&b) == 8_000 - atk, "{:?}", b.said());
+}
+
+/// Over a slow line what was asked is said to be on its way, once it has waited two seconds and until it is answered.
+#[test]
+fn what_waits_for_its_answer_is_said_to_be_on_its_way() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let said = |b: &Browser| b.says("That is on its way");
+    b.hears_nothing = true;
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    pass(1_900);
+    b.runs(&mut t);
+    assert!(!said(&b), "a quick line says nothing of it");
+    pass(200);
+    b.runs(&mut t);
+    assert!(said(&b), "{:?}", b.said());
+    b.hears_nothing = false;
+    b.cut(true);
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(!said(&b) && b.duels().state().unwrap().seats[1].hand.len() == 6, "{:?}", b.said());
+}
+
+/// How much of the other player's moves waits is chosen in the room by whoever has a seat, kept in their browser, and told to the
+/// host alone.
+#[test]
+fn how_much_waits_is_chosen_in_the_room() {
+    for shape in [DESK, (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, _door, mut b, ash) = seated(shape, 1);
+        assert!(b.says("When the other player moves"), "{:?}", b.said());
+        ash.told();
+        b.click("lounge:waits:3");
+        b.runs(&mut t);
+        assert_eq!(b.hands.app.settings().duel.windows, "always");
+        assert!(b.kept[guest::PREFS].contains("always"), "{:?}", b.kept);
+        b.click("lounge:ready:0");
+        b.runs(&mut t);
+        assert_eq!(b.sent(r#""windows":"always""#), 1, "{:?}", b.asked);
+        assert!(!format!("{:?}", ash.told().0).contains("always"), "the other player is not told");
+        roll(&mut t, &mut b, &ash);
+    }
+    // Who only watches has nothing that waits.
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    let ash = Friend::at(&door, 1, "Ash");
+    ash.says(&LoungeWire::Create(Create { name: "Locals".into() }));
+    b.runs(&mut t);
+    b.click("lounge:go:0");
+    b.runs(&mut t);
+    assert!(!b.says("When the other player moves"), "{:?}", b.said());
 }

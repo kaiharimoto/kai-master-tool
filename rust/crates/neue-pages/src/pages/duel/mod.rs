@@ -57,7 +57,7 @@ mod match_bar;
 mod match_dialog;
 pub mod matches;
 pub mod net;
-mod online;
+pub(crate) mod online;
 mod open_deck;
 mod opening;
 mod picking;
@@ -69,7 +69,7 @@ pub mod replays;
 pub mod reviews;
 pub(crate) use reviews::version_of;
 pub(crate) mod room;
-mod saves;
+pub(crate) mod saves;
 mod scene;
 pub mod search_seat;
 pub mod seat_calls;
@@ -711,7 +711,7 @@ impl Duel {
                 }
             }
             chrome::ATTACK_CANCEL => duels.attacking = None,
-            chrome::BATTLE_NO => duels.battle_let_go = Some(duels.turn()),
+            chrome::BATTLE_NO => duels.lets_the_battle_go(),
             chrome::BATTLE_APPLY => duels.apply_battle(app),
             around::FIRST | around::SECOND => {
                 if let Some(winner) = s.opening.as_ref().and_then(|o| o.winner) {

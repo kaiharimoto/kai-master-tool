@@ -4,6 +4,7 @@
 //! The ladder and what Ai proposes for it are [`super::ladder`]'s. Not here: simulated matches (`match_request`,
 //! `match_results`), which are the Mapper's page's. Each says so.
 
+use neue_core::ai::web::one_line;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::task::Poll;
@@ -1115,7 +1116,11 @@ fn line_of(app: &App, r: &DuelResult, ai: &str) -> String {
             || player(k),
             |s| {
                 let name = if kotlin::is_blank(&s.name) { player(k) } else { s.name.clone() };
-                let deck = if kotlin::is_blank(&s.deck_name) { String::new() } else { format!(", {}", s.deck_name) };
+                let deck = if kotlin::is_blank(&s.deck_name) {
+                    String::new()
+                } else {
+                    format!(", {}", one_line::joined(&s.deck_name))
+                };
                 format!("{name} ({}{deck})", s.player)
             },
         )

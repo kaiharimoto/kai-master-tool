@@ -61,7 +61,7 @@ const COOKIE: &str = "lounge";
 const KNOCK: Duration = Duration::from_millis(300);
 
 /// `NO_PAGE`: what a build without the page says.
-pub const NO_PAGE: &str = "The Lounge's page is not in this build of Neue. kai's released installers carry it.";
+pub const NO_PAGE: &str = "The Lounge's page is not in this build of Neue. The released installers carry it.";
 
 /// What there is of a card's picture.
 #[derive(Debug, Clone, PartialEq, Eq)]

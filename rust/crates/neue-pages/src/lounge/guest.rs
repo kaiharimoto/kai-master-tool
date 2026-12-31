@@ -27,6 +27,7 @@ use crate::desk::{Input, Outcome};
 use crate::faces::Faces;
 use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
+use crate::pages::duel::online::waits_for;
 use crate::pages::duel::room::{SIGHTS, chose_who_hears, who_hears};
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Drawn, Field, Held, Note, Page, PageId, Room, Shell};
@@ -52,7 +53,7 @@ const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
 const SEAT_GONE: &str = "You were away longer than a seat is kept, which is three minutes. If it is still free, sit down again in the Lobby.";
 const FETCHING: &str = "Fetching the cards";
 /// Said when they did not come: the page goes on without them.
-const NO_CARDS: &str = "The cards did not come from kai's computer, so their names and pictures are missing. Open Lobby or Decks to ask again.";
+const NO_CARDS: &str = "The cards did not come from the host's computer, so their names and pictures are missing. Open Lobby or Decks to ask again.";
 /// The page's own row, in dp, and a phone's second.
 const ROW: f32 = 48.0;
 const SECOND: f32 = 40.0;
@@ -398,8 +399,8 @@ impl Guest {
                 self.stage = Stage::Passcode;
                 self.writing = Some(secret(""));
             }
-            Answer::Me(_) if self.knocks.is_some() => self.gives_up("kai's computer did not answer"),
-            Answer::Me(_) => self.stage = Stage::Away("kai's computer did not answer".into()),
+            Answer::Me(_) if self.knocks.is_some() => self.gives_up("The host's computer did not answer"),
+            Answer::Me(_) => self.stage = Stage::Away("The host's computer did not answer".into()),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
                 self.wants_cards(app);
@@ -415,7 +416,7 @@ impl Guest {
                 if (status == 0 || status >= 500 || kotlin::is_blank(&words) || is_a_page(&words))
                     && words != NO_PASSCODE =>
             {
-                self.no_passcode("kai's computer did not answer".into());
+                self.no_passcode("The host's computer did not answer".into());
             }
             Answer::Entered(_, words) => self.no_passcode(words),
             Answer::Cards(text) => {
@@ -583,7 +584,7 @@ impl Guest {
             self.asks.push(Asks::Wait(pause));
         } else {
             self.tries = None;
-            self.gives_up("The connection to kai's computer closed");
+            self.gives_up("The connection to the host's computer closed");
             app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
         }
     }
@@ -676,7 +677,7 @@ impl Guest {
     fn asked(&self, kit: &Kit, short: bool) -> Node {
         let code = self.stage == Stage::Passcode;
         let (title, words) = if code {
-            ("The Lounge", "kai's duel tables. Type the passcode kai gave you.")
+            ("The Lounge", "A friend's duel tables. Type the passcode they gave you.")
         } else {
             ("Your name here", "What the others see at the table. Letters, digits and spaces, up to twenty.")
         };
@@ -698,7 +699,7 @@ impl Guest {
             if code { (COME_IN, "Come in", "Type the passcode first") } else { (JOIN, "Join", "Type a name first") };
         // Kotlin's page says nothing until the answer is here, which through a tunnel can be seconds.
         let (words, off) = if self.entering {
-            ("Coming in\u{2026}", Some("kai's computer is asked"))
+            ("Coming in\u{2026}", Some("The host's computer is asked"))
         } else {
             (words, none.then_some(why))
         };
@@ -941,8 +942,10 @@ impl Page for GuestPage {
         // Of a seat only while one of theirs is kept: a phone that slept longer had none, nor had whoever watched.
         let now = app.held::<Duels>().map_or(0, Duels::now);
         let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
-        let words =
-            format!("Reconnecting to kai's computer\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
+        let words = format!(
+            "Reconnecting to the host's computer\u{2026}{}",
+            if kept { " your seat is kept for you." } else { "" }
+        );
         let (x, y) = (kit.px(16.0), kit.px(8.0));
         let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
@@ -965,6 +968,7 @@ impl Page for GuestPage {
             match guest.lobby.chose(app, client, name) {
                 Went::Elsewhere => return false,
                 Went::Done => {}
+                Went::Waits(at) => drop(waits_for(app, at)),
                 Went::Table => guest.screen = Screen::Table,
                 Went::Decks => guest.screen = Screen::Decks,
             }

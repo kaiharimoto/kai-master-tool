@@ -181,7 +181,9 @@ fn set_setting(desk: &mut Desk<'_>, key: &str, value: &Element) -> Reply {
         let name = desk.name();
         let asked = Asked::Confirm {
             title: format!("Turn {name} off?"),
-            detail: format!("{name} and everything about it will be hidden until you turn it on again in Settings."),
+            detail: format!(
+                "{name} and everything about it will be hidden until you turn it on again in Settings \u{203a} Assistant \u{203a} Connections."
+            ),
             action: "set_setting".into(),
         };
         let (key, value) = (key.to_string(), value.clone());
