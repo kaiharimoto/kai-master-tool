@@ -904,5 +904,8 @@ questions forbidden, so *should*: where both join, take `full` out of `morning.r
 `21fad9e7e2`; orders 3 and 9 played here, both nights green. The exception for thirty questions is gone. *Should*, one line: the engine's runs
 are counted by a thread's name, "lines judged", so a new name would count none and pass; ask for at least one where a line was to be asked about.
 
+Asked by the lead, tried: without `21fad9e7e2` (reviewer B's fault) the short night of order 0 falls on both checks: 907 runs of the engine for
+3 lines where 18 are allowed, and 369 begun in one hour where 300 are. The second depends on how fast the computer is; the first does not.
+
 Expected: nothing by name. Nothing waits to be read.
 B477 is right as built and waits for kai's own yes.
