@@ -46,17 +46,27 @@ impl Above {
 }
 
 /// Where the window, `placed` on its `ground` and what stands `above` it, is another than when this was last asked; none where all of it
-/// may be. `above` is none for a page that was not painted yet, or was by somebody who did not ask.
+/// may be. `above` is none for a page that was not painted yet, or was by somebody who did not ask; `was` is then the page painted before
+/// it by the same kit, with what stood over that, where there is one.
 pub fn changed(
     ground: &mut WindowGround,
     above: &mut Option<Above>,
     (kit, material): (&Kit, Option<&MaterialSettings>),
     of: (&Shell, &App),
-    placed: &Placed,
+    (placed, was): (&Placed, Option<(&Placed, Above)>),
     size: (i32, i32),
 ) -> Option<Vec<IRect>> {
-    let before = above.take();
-    let changed = ground.changed(kit, material, size, (placed, before.is_some()));
+    let (before, page) = match (above.take(), was) {
+        (Some(above), _) => (Some(above), Some(placed)),
+        (None, Some((page, above))) => (Some(above), Some(page)),
+        (None, None) => (None, None),
+    };
+    let lights = of.1.faces.lights();
+    lights.asks();
+    let changed = ground.changed(kit, material, size, (placed, page));
+    if !ground.is_told() {
+        lights.is_not_told();
+    }
     let (now, was) = match before {
         Some(before) if before.is_as(of, placed) => (before, Vec::new()),
         before => {

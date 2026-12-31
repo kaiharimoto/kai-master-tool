@@ -141,24 +141,36 @@ impl WindowGround {
     }
 
     /// Where the window, drawn as [`Self::paint`] would draw it now, is another than it was last painted, and what it is now kept for
-    /// the next time that is asked; none where all of it may be. `same` is whether `placed` is the very page that was painted then.
+    /// the next time that is asked; none where all of it may be. `was` is the page that was painted then, `placed` itself where it is
+    /// that; none where it is not known.
     pub fn changed(
         &mut self,
         kit: &Kit,
         settings: Option<&MaterialSettings>,
         size: (i32, i32),
-        (placed, same): (&Placed, bool),
+        (placed, was): (&Placed, Option<&Placed>),
     ) -> Option<Vec<IRect>> {
         self.stands(kit, settings, size, placed);
         let tile = self.material.as_ref().and_then(|made| made.picture.as_ref());
         let before = self.painted.take();
         let stands = placed.stands_drawn(size, tile)?;
         let now = Painted { stands, tile: tile.map(|tile| tile.image.unique_id()), size };
-        let boxes = before
-            .filter(|before| same && before.tile == now.tile && before.size == now.size)
-            .and_then(|before| now.stands.changed(&before.stands));
+        let boxes = before.filter(|before| before.tile == now.tile && before.size == now.size).zip(was).and_then(
+            |(before, was)| {
+                if std::ptr::eq(was, placed) {
+                    now.stands.changed(&before.stands)
+                } else {
+                    Some(now.stands.changed_from(placed, (was, &before.stands)))
+                }
+            },
+        );
         self.painted = Some(now);
         boxes
+    }
+
+    /// Whether the page that was last asked how it stands could say.
+    pub fn is_told(&self) -> bool {
+        self.painted.is_some()
     }
 
     /// `boxes` of the window drawn, and whatever else that takes outside them, as [`Self::changed`] just found it to stand. Whether it
