@@ -268,13 +268,14 @@ impl Played<'_> {
 #[test]
 fn an_event_is_prepared_for_as_on_kotlin_s_page() {
     let asked = Asked::read("prep");
-    let told: Vec<String> =
-        asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
+    // An event is so many days off by the day its script began on.
+    let one = |script| said::in_one_day(|| difference(&mut Played::of(&asked, script), script));
+    let told: Vec<String> = asked.scripts.iter().filter_map(one).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
 }
 
 #[test]
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
     let asked = Asked::read("prep");
-    by_fingers(&asked, &[], |script| Played::of(&asked, script));
+    said::in_one_day(|| by_fingers(&asked, &[], |script| Played::of(&asked, script)));
 }

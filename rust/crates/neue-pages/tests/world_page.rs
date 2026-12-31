@@ -760,6 +760,10 @@ fn a_name_refused_is_said_and_its_dialog_stays() {
 #[test]
 fn at_rest_the_page_asks_for_its_clock_alone_and_off_it_for_nothing() {
     let mut w = desk();
+    world(&mut w, |x, _| {
+        x.clock = || 5_000_000;
+        x.desk.clock = x.clock;
+    });
     open(&mut w, &[BuiltInApp::Files, BuiltInApp::Editor]);
     w.hands.wait(2_000);
     let (mut frames, end) = (0, w.hands.clock + 600_000);

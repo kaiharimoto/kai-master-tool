@@ -703,19 +703,22 @@ fn a_budget_lowered_while_a_run_is_under_way_holds() {
         |app| app.update_settings(|s| s.lab.allowed = false),
     ];
     for lower in lowers {
-        let played = scene(given);
-        let mut w = opens(&cards, &played);
-        for step in given["steps"].as_array().expect("steps") {
-            does(&mut w, &cards, &played, step);
-            if labs(&mut w, |l, _| l.runs()) {
-                break;
+        // The next run may begin on a new day's budget, however little that is.
+        in_one_day(|| {
+            let played = scene(given);
+            let mut w = opens(&cards, &played);
+            for step in given["steps"].as_array().expect("steps") {
+                does(&mut w, &cards, &played, step);
+                if labs(&mut w, |l, _| l.runs()) {
+                    break;
+                }
             }
-        }
-        let asked = || played.0.asked.load(Ordering::SeqCst);
-        settle(&mut w, &played, |_| asked() > 0);
-        lower(&mut w.hands.app);
-        let by_then = asked();
-        settle(&mut w, &played, |w| !labs(w, |l, _| l.runs()));
-        assert!(asked() <= by_then + 1, "{} after {by_then}", asked());
+            let asked = || played.0.asked.load(Ordering::SeqCst);
+            settle(&mut w, &played, |_| asked() > 0);
+            lower(&mut w.hands.app);
+            let by_then = asked();
+            settle(&mut w, &played, |w| !labs(w, |l, _| l.runs()));
+            assert!(asked() <= by_then + 1, "{} after {by_then}", asked());
+        });
     }
 }
