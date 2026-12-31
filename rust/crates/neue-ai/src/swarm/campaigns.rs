@@ -601,7 +601,7 @@ impl Swarms {
     // ---- what it costs ----
 
     /// `spentOn(campaign, connection, used, unpriced, who)`: what a model's rounds cost, a unit's, the advisor's or the
-    /// planner's, logged for the warning line: at list prices, and said as unpriced when it cannot be.
+    /// planner's, logged with the unit it was for, where it was one, and for the warning line: at list prices, and said as unpriced when it cannot be.
     ///
     /// # Errors
     ///
@@ -612,7 +612,7 @@ impl Swarms {
         connection: &AiConnection,
         used: &Usage,
         unpriced: bool,
-        who: &str,
+        (unit, who): (&str, &str),
     ) -> Result<(), String> {
         // A unit started by hand has a log and no campaign file: its spend is logged all the same, against no line.
         let c = self.campaign(campaign);
@@ -636,6 +636,7 @@ impl Swarms {
             model: connection.model.clone(),
             dollars,
             plan,
+            unit: unit.to_string(),
             why: who.to_string(),
             ..self.entry(kinds::SPENT)
         };

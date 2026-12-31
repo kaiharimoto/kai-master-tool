@@ -203,7 +203,7 @@ impl Swarms {
                 since: self.0.crews.stops(),
                 began: &|_, _| Ok(()),
                 cut: &|on, used, unpriced| {
-                    self.say_unwritten(self.spent_on(&campaign, on, used, unpriced, "a unit stopped"));
+                    self.say_unwritten(self.spent_on(&campaign, on, used, unpriced, (&unit, "a unit stopped")));
                 },
             },
             stop,
@@ -214,7 +214,7 @@ impl Swarms {
             Err(Cut::Failed(why)) => return Ok(format!("The unit failed: {why}")),
         };
         // What it cost, in the hand campaign's log like a campaign's unit.
-        self.say_unwritten(self.spent_on(&campaign, &ran.connection, &ran.spent, ran.unpriced, "a unit"));
+        self.say_unwritten(self.spent_on(&campaign, &ran.connection, &ran.spent, ran.unpriced, (&unit, "a unit")));
         let nothing = "The unit drafted nothing.".to_string();
         let Some(ended) = ran.draft else {
             return Ok(if kotlin::is_blank(&ran.failure) { nothing } else { ran.failure });

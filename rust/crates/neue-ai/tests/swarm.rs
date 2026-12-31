@@ -1997,6 +1997,9 @@ fn a_missing_model_pauses_nothing_while_another_connection_stands() {
     assert!(over[0].why.starts_with("it refused what a unit asks of it: ") && over[0].why.contains("404"), "{over:?}");
     let spent = log(kinds::SPENT);
     assert!(spent.iter().any(|e| e.why == "a unit" && e.connection == "c-two"), "{spent:?}");
+    // Each names the unit it was for.
+    let queued: Vec<String> = log(kinds::UNIT_QUEUED).into_iter().map(|e| e.unit).collect();
+    assert!(spent.iter().filter(|e| e.why == "a unit").all(|e| queued.contains(&e.unit)), "{spent:?}");
     assert_eq!((bed.swarms.view(&c.id).state, log(kinds::PAUSED).len()), (RUNNING, 0));
     bed.swarms.stop(&c.id).expect("written");
 }
@@ -2789,6 +2792,43 @@ fn a_seminars_part_whose_unit_broke_off_is_given_again() {
         bed.swarms.stop(&c.id).expect("written");
         let first = bed.swarms.log(&c.id).into_iter().find(new).expect("a unit");
         assert_eq!(first.unit_kind == SEMINAR_READ, again, "{ends:?}, drafted {drafted}: {first:?}");
+    }
+}
+
+/// A part whose unit was paid for and then given up was tried, and is given three times like any other that broke off (LATER 71).
+#[test]
+fn a_seminars_part_that_was_paid_for_is_not_given_for_ever() {
+    let why = "failed: no connection can do it now. Tin refused it; Zinc, its key was refused";
+    for (paid, again) in [(2, true), (3, false)] {
+        let bed = bed();
+        let c = bed.campaign("deck-paid");
+        bed.brains.book(&c.deck, Vec::new());
+        let path = neue_core::ai::seminar::seminar::path(&c.deck, "s-1");
+        let text = r#"{"id":"s-1","deckId":"deck-paid","startedAt":5,"transcription":{"state":"done"},"speech":[{"from":1000,"to":4000,"text":"open with the made-up lantern"}]}"#;
+        bed.files().write(&path, Some(text)).expect("kept");
+        let mut n = 1;
+        let mut log = |e: CampaignEntry| {
+            n += 1;
+            bed.log(&c.id, &CampaignEntry { n, ..e });
+        };
+        for k in 0..4 {
+            let of =
+                |kind| CampaignEntry { unit: format!("old-{k}"), unit_kind: SEMINAR_READ.into(), ..line(0, 1, kind) };
+            log(CampaignEntry { target: "s-1#0".into(), ..of(kinds::UNIT_QUEUED) });
+            if k < paid {
+                log(CampaignEntry { unit_kind: String::new(), dollars: Some(0.2), ..of(kinds::SPENT) });
+            }
+            log(CampaignEntry { why: why.into(), ..of(kinds::UNIT_ENDED) });
+        }
+        bed.room.mind(|_, _, _| vec![answers("Nothing to draft.")]);
+        *held(&bed.room.time.0) = Some(EVENING);
+        *held(&bed.desk.night) = Some(bed.room.time.clone());
+        bed.swarms.restore();
+        let new = |e: &CampaignEntry| e.kind == kinds::UNIT_QUEUED && !e.unit.starts_with("old-");
+        until("a unit", || bed.swarms.log(&c.id).iter().any(new));
+        bed.swarms.stop(&c.id).expect("written");
+        let first = bed.swarms.log(&c.id).into_iter().find(new).expect("a unit");
+        assert_eq!(first.unit_kind == SEMINAR_READ, again, "{paid}: {first:?}");
     }
 }
 

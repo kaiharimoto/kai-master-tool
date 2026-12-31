@@ -496,7 +496,7 @@ impl Swarms {
                 since,
                 began: &began,
                 cut: &|on, used, unpriced| {
-                    self.say_unwritten(self.spent_on(&c.id, on, used, unpriced, "a unit stopped"));
+                    self.say_unwritten(self.spent_on(&c.id, on, used, unpriced, (&u.unit, "a unit stopped")));
                 },
             },
             stop,
@@ -517,7 +517,7 @@ impl Swarms {
                 return Ok(());
             }
         };
-        self.spent_on(&c.id, &ran.connection, &ran.spent, ran.unpriced, "a unit")?;
+        self.spent_on(&c.id, &ran.connection, &ran.spent, ran.unpriced, (&u.unit, "a unit"))?;
         self.after_unit(c, u, ran, low, stop)
     }
 

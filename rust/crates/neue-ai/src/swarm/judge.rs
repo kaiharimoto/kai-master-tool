@@ -458,7 +458,7 @@ impl Swarms {
         let on = pinned(on, &keeper.model);
         let run = self.verdict(d, brief, &on, stop)?;
         // Its verdict stands whatever the log says of its cost, as in Kotlin.
-        self.say_unwritten(self.spent_on(&d.campaign, &on, &run.usage, !run.priced, "the advisor"));
+        self.say_unwritten(self.spent_on(&d.campaign, &on, &run.usage, !run.priced, ("", "the advisor")));
         Ok(run)
     }
 
