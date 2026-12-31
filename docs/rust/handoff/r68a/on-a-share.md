@@ -69,7 +69,7 @@ That is worth having on any drive that travels, not on a share alone: a folder k
 
 1. **A trial, before a line of the app.** It is written: `tools/rewrite/on-a-share.py`, and the job as text beside this page, `rust-on-a-share.yml.txt`. A Windows runner shares a folder with itself; the
    app's own doors try the lock from two programs, the rename over a file being read and one kept open, a thousand saves with their time beside the same on its own disk, and the share taken away in the
-   middle of a save and brought back. Four faults are planted first and must be found, a rename in two steps among them. **Such a share is one computer**: that two computers keep each other out is still untried
+   middle of a save and brought back. Five faults are planted first and must be found, a rename in two steps among them. **Such a share is one computer**: that two computers keep each other out is still untried
    after it, and wants two machines. It shows no slow line, no other server and no Offline Files. **Tried only with a plain folder on Linux**
    (`--pretend`): what makes the share has never run.
 2. **The hold, for as long as the app lives**, and this before anything opens there: whether the lock still stands is asked at the one door all writes go through, once a write or a read there has met a line that was cut,

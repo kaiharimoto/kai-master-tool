@@ -882,3 +882,5 @@ what a file for each computer could say of it afterwards, is in `r68a/on-a-share
 planted fault), a save that never goes through is one that does not hold, and a second program that gets the folder fails the run. The page now asks for the folder held anew after a cut, and for the
 file of each computer with the opening. The lines that make a share have still never run.
 The lead has decided the terms of the opening (31 December); it waits until after the week, and the trial until critic A says yes to 307796496e.
+
+**21:50 UTC**: critic A's second reading: three small things, mended in the commit before this one, on which its yes was given beforehand. Nothing of the share itself has run.
