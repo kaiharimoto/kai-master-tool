@@ -467,26 +467,22 @@ mod tests {
     /// Every file the app writes in Ai's folder, by the function that names it: the source it is in, the name, and whether it travels. **A new one has a
     /// row here**, or the test after this falls.
     fn ais_own() -> Vec<(&'static str, String, bool)> {
-        use crate::ai::better::skill_versions;
-        use crate::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep, sleep::sleep_half};
+        use crate::ai::brain::{brain_checks, insight::hypotheses, sleep::sleep};
         use crate::ai::code::{code_package, code_reading, code_tools};
         use crate::ai::course::{course, replay_library};
-        use crate::ai::crew::{crew_awake, crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
+        use crate::ai::crew::{crew_clearing, crew_history, crew_log, crew_review, routes, schedules};
         use crate::ai::evidence::ledger;
         use crate::ai::exam::author_exam;
-        use crate::ai::goal::{asked, manager, record};
-        use crate::ai::lint::rule;
         use crate::ai::memory::ai_memory::{self, MemoryKind};
-        use crate::ai::memory::{persona, remembered};
+        use crate::ai::memory::persona;
         use crate::ai::playbook::playbook;
         use crate::ai::predict::predictions;
         use crate::ai::proposals::proposals;
-        use crate::ai::questions::{doing, tray};
         use crate::ai::remote::remote_devices;
-        use crate::ai::report::{book, night, session_report};
+        use crate::ai::report::{book, session_report};
         use crate::ai::seminar::seminar;
         use crate::ai::trace::run_trace;
-        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::day_stop, swarm::swarm_paths, unsent};
+        use crate::ai::{deck_learning, eval, feedback, skills::skills, swarm::swarm_paths, unsent};
 
         const DECK: &str = "My_Deck-2";
         let deck = Some(DECK);
@@ -531,25 +527,7 @@ mod tests {
             ("brain/sleep/sleep.rs", sleep::marks_path(DECK), true),
             ("code/code_package.rs", two(&code_package::dir(DECK), "odds.js"), true),
             ("code/code_reading.rs", code_reading::path(DECK, "odds"), true),
-            // The Rust app's own, which an older app passes by.
-            ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, deck)), true),
-            ("questions/tray.rs", tray::path(DECK), true),
-            ("lint/rule.rs", rule::path(DECK), true),
-            ("goal/record.rs", record::path(DECK), true),
-            ("report/night/report.rs", two(&night::report::dir(DECK), "1-abc.json"), true),
-            ("better/skill_versions.rs", skill_versions::path("Opening Hands", "1-abc"), true),
             // What is this device's alone.
-            ("questions/doing.rs", doing::PATH.into(), false),
-            ("goal/asked.rs", asked::PATH.into(), false),
-            ("goal/manager.rs", manager::path("conv-1"), false),
-            ("crew/crew_awake.rs", crew_awake::PATH.into(), false),
-            ("report/night/own.rs", night::own::PATH.into(), false),
-            ("report/night/own.rs", night::own::SEEN.into(), false),
-            ("report/book/chapter_past.rs", book::chapter_past::path(DECK), false),
-            ("better/skill_versions.rs", skill_versions::HERE.into(), false),
-            ("better/skill_versions.rs", skill_versions::UNREAD.into(), false),
-            ("brain/sleep/sleep_half.rs", sleep_half::path(DECK), false),
-            ("swarm/day_stop.rs", day_stop::path("c1"), false),
             ("brain/sleep/sleep.rs", sleep::sleeps_path(DECK), false),
             ("brain/sleep/sleep.rs", sleep::record_path(DECK, 1), false),
             ("brain/insight/hypotheses.rs", hypotheses::path(DECK), false),
@@ -565,6 +543,7 @@ mod tests {
             ("remote/remote_devices.rs", remote_devices::PATH.into(), false),
             ("trace/run_trace.rs", two(run_trace::FOLDER, &run_trace::file("2026-12-31")), false),
         ];
+        all.extend(this_apps_alone(DECK));
         // What the page and the runs name themselves.
         for (name, travels) in [
             ("sessions/conv-1.json", true),
@@ -580,6 +559,41 @@ mod tests {
             all.push(("", name.to_string(), travels));
         }
         all
+    }
+
+    /// Of those, what the Rust app alone writes: an older app passes it by.
+    fn this_apps_alone(deck: &str) -> Vec<(&'static str, String, bool)> {
+        use crate::ai::better::skill_versions;
+        use crate::ai::brain::sleep::sleep_half;
+        use crate::ai::crew::crew_awake;
+        use crate::ai::goal::{asked, manager, record};
+        use crate::ai::lint::rule;
+        use crate::ai::memory::ai_memory::{self, MemoryKind};
+        use crate::ai::memory::remembered;
+        use crate::ai::questions::{doing, tray};
+        use crate::ai::report::{book, night};
+        use crate::ai::swarm::day_stop;
+
+        vec![
+            ("memory/remembered.rs", remembered::path(&ai_memory::path(MemoryKind::Deck, Some(deck))), true),
+            ("questions/tray.rs", tray::path(deck), true),
+            ("lint/rule.rs", rule::path(deck), true),
+            ("goal/record.rs", record::path(deck), true),
+            ("report/night/report.rs", format!("{}/1-abc.json", night::report::dir(deck)), true),
+            ("better/skill_versions.rs", skill_versions::path("Opening Hands", "1-abc"), true),
+            // What is this device's alone.
+            ("questions/doing.rs", doing::PATH.into(), false),
+            ("goal/asked.rs", asked::PATH.into(), false),
+            ("goal/manager.rs", manager::path("conv-1"), false),
+            ("crew/crew_awake.rs", crew_awake::PATH.into(), false),
+            ("report/night/own.rs", night::own::PATH.into(), false),
+            ("report/night/own.rs", night::own::SEEN.into(), false),
+            ("report/book/chapter_past.rs", book::chapter_past::path(deck), false),
+            ("better/skill_versions.rs", skill_versions::HERE.into(), false),
+            ("better/skill_versions.rs", skill_versions::UNREAD.into(), false),
+            ("brain/sleep/sleep_half.rs", sleep_half::path(deck), false),
+            ("swarm/day_stop.rs", day_stop::path("c1"), false),
+        ]
     }
 
     /// None of what the app itself writes there is kept at home by mistake, nor sent by one.
