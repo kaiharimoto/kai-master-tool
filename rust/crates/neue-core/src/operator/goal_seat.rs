@@ -114,7 +114,7 @@ fn is_there(id: &str, goal: &Goal) -> String {
         DROPPED => " op again takes it up again.",
         _ => "",
     };
-    format!("This deck has that goal already, as {id}: it is {}.{then}", goal.state)
+    format!("This deck has that goal already, as {}: it is {}.{then}", one_line::called(id, NAME), stands(goal))
 }
 
 /// The goal `id` said anew: what Claude says nothing of stays, and stays whose it was, so that a measure of Ai's own never becomes Claude's by it.
@@ -194,6 +194,11 @@ pub fn again(book: &GoalBook, id: &str, now: i64) -> Result<GoalBook, String> {
     Ok(put(book, id, record::again(goal, CLAUDE, now)?))
 }
 
+/// Where a goal stands, in a word of this version's.
+fn stands(goal: &Goal) -> &'static str {
+    [OPEN, MET, DONE, DROPPED].into_iter().find(|s| *s == goal.state).unwrap_or("in a state this version does not know")
+}
+
 /// Who `by` is, as Claude reads it.
 fn whose(by: &str) -> &'static str {
     match by {
@@ -222,7 +227,7 @@ pub fn lines(name: &str, book: &GoalBook) -> String {
         out += &one(id, g);
     }
     if let Some(left) = &book.nothing_left {
-        out += &format!("The last run that found nothing left said: {}\n", one_line::flat(&left.why, WORDS));
+        out += &format!("The last run that found nothing left said: {}\n", one_line::quoted(&left.why, WORDS));
     }
     out
 }
@@ -238,8 +243,9 @@ fn one(id: &str, g: &Goal) -> String {
     };
     let (has, of) = judge::progress(g);
     let mut out = format!(
-        "- {id} \u{b7} {} \u{b7} set by {} \u{b7} {}\n",
-        g.state,
+        "- {} \u{b7} {} \u{b7} set by {} \u{b7} {}\n",
+        one_line::called(id, NAME),
+        stands(g),
         whose(&g.by),
         one_line::quoted(&g.words, WORDS)
     );
@@ -250,7 +256,7 @@ fn one(id: &str, g: &Goal) -> String {
         out += "  Nothing says yet what proves it: Ai is asked first.\n";
     } else {
         let one = |w: &Wanted| {
-            let about = if w.of.is_empty() { String::new() } else { format!(" on {}", one_line::flat(&w.of, NAME)) };
+            let about = if w.of.is_empty() { String::new() } else { format!(" on {}", one_line::called(&w.of, NAME)) };
             format!("{} {}{about}", w.count, judge::word(&w.kind))
         };
         let all: Vec<String> = g.proves.iter().map(one).collect();
@@ -275,14 +281,9 @@ fn one(id: &str, g: &Goal) -> String {
         out += &format!("  - {did}: {came}\n");
     }
     if let Some(e) = &g.ended {
-        out += &format!("  Over, by {}: {}\n", whose(&e.by), ending(e.by == APP, &e.why));
+        out += &format!("  Over, by {}: {}\n", whose(&e.by), one_line::quoted(&e.why, WORDS));
     }
     out
-}
-
-/// Why a goal is over: the app's own words as they are, anybody else's quoted.
-fn ending(app: bool, why: &str) -> String {
-    if app { one_line::flat(why, WORDS) } else { one_line::quoted(why, WORDS) }
 }
 
 /// What Claude is told as a run on the deck called `name` leaves its goals `next` that were `was`: one dropped, reached or waiting for the
@@ -302,16 +303,17 @@ pub fn told(name: &str, was: &GoalBook, next: &GoalBook) -> Vec<Told> {
             _ => "dropped",
         };
         let words = format!(
-            "A goal on {on} is {what}: {} ({id}, set by {}). {}",
+            "A goal on {on} is {what}: {} ({}, set by {}). {}",
             one_line::quoted(&g.words, WORDS),
+            one_line::called(id, NAME),
             whose(&g.by),
-            ending(end.by == APP, &end.why)
+            one_line::quoted(&end.why, WORDS)
         );
-        Some(Told { words, about: vec![format!("goal:{id}"), deck.clone()] })
+        Some(Told { words, about: vec![format!("goal:{}", one_line::called(id, NAME)), deck.clone()] })
     };
     let left = next.nothing_left.as_ref().filter(|left| was.nothing_left.as_ref() != Some(left));
     let left = left.map(|left| Told {
-        words: format!("A run on {on} found nothing left to do. {}", one_line::flat(&left.why, WORDS)),
+        words: format!("A run on {on} found nothing left to do. {}", one_line::quoted(&left.why, WORDS)),
         about: vec![deck.clone()],
     });
     next.goals.iter().filter_map(one).chain(left).collect()
@@ -330,12 +332,12 @@ pub fn decisions(book: &GoalBook, source: &str) -> Vec<Decision> {
     let row = |id: &str, g: &Goal, (at, outcome, by): (i64, &str, &str)| Decision {
         at,
         kind: GOAL,
-        subject: format!("goal:{}/{id}", book.deck_id),
+        subject: format!("goal:{}/{}", one_line::called(&book.deck_id, NAME), one_line::called(id, NAME)),
         what: g.words.clone(),
         outcome: outcome.to_string(),
         who: who(by),
         source: source.to_string(),
-        id: id.to_string(),
+        id: one_line::called(id, NAME),
         ops: Vec::new(),
         value: None,
         print: None,
@@ -343,7 +345,7 @@ pub fn decisions(book: &GoalBook, source: &str) -> Vec<Decision> {
     };
     let of = |(id, g): (&String, &Goal)| {
         let set = (g.by != APP).then(|| row(id, g, (g.made_at, "set", &g.by)));
-        let over = g.ended.as_ref().map(|e| row(id, g, (e.at, &g.state, &e.by)));
+        let over = g.ended.as_ref().map(|e| row(id, g, (e.at, stands(g), &e.by)));
         set.into_iter().chain(over).collect::<Vec<_>>()
     };
     book.goals.iter().flat_map(of).collect()
