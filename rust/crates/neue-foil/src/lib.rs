@@ -61,7 +61,53 @@ pub struct Place {
 /// clear: inside the print and the artwork, and beyond the card. `back` takes a place on what is drawn on to one on the card,
 /// by rows, perspective and all.
 pub fn shade(foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
-    helpers::shade(foil, back, place)
+    helpers::shade(Sheet::new(foil, back, place))
+}
+
+/// The same of as much of `place` as holds foil, and which part that is ([`trimmed`]); none where there is none.
+pub fn shade_what_there_is(foil: &Uniforms, back: &[f32; 9], place: Place) -> Option<(Place, Vec<u8>)> {
+    let whole = Sheet::new(foil, back, place);
+    let part = trimmed(&whole)?;
+    // Past its edge the foil goes on for as far as it did.
+    Some((part, helpers::shade(Sheet { place: part, ..whole })))
+}
+
+/// The part of a sheet's place that holds all the foil there is in it, with a clear row or column on every side that was cut; none where there is
+/// no foil at all. A card larger than the screen is mostly artwork, and a sheet of that is long to clear and to look through.
+fn trimmed(Sheet { back, place, near, .. }: &Sheet) -> Option<Place> {
+    let Place { at, size: (width, height) } = *place;
+    // The places with no foil that all four corners of these columns and rows lie in: none has a hollow, so all of them does.
+    let bare = |columns: &Range<usize>, rows: &Range<usize>| {
+        let mut all = u16::MAX;
+        for (column, row) in
+            [(columns.start, rows.start), (columns.end, rows.start), (columns.start, rows.end), (columns.end, rows.end)]
+        {
+            let (x, y) = ((at.0 + column as i32) as f32, (at.1 + row as i32) as f32);
+            let whole = back[6] * x + back[7] * y + back[8];
+            if whole <= 0.0 {
+                return false;
+            }
+            let on = [(back[0] * x + back[1] * y + back[2]) / whole, (back[3] * x + back[4] * y + back[5]) / whole];
+            all &= near.bare(on);
+        }
+        all != 0
+    };
+    if width == 0 || height == 0 || bare(&(0..width), &(0..height)) {
+        return None;
+    }
+    // How many of `long` there is nothing in from an end, a stretch at a time: all but one of them are cut.
+    let from_an_end = |long: usize, holds: &dyn Fn(Range<usize>) -> bool| {
+        let clear = (0..long / STRETCH).take_while(|n| holds(n * STRETCH..(n + 1) * STRETCH)).count();
+        (clear * STRETCH).saturating_sub(1)
+    };
+    let top = from_an_end(height, &|rows| bare(&(0..width), &rows));
+    let bottom =
+        height - from_an_end(height - top, &|rows| bare(&(0..width), &(height - rows.end..height - rows.start)));
+    let rows = top..bottom;
+    let left = from_an_end(width, &|columns| bare(&columns, &rows));
+    let right =
+        width - from_an_end(width - left, &|columns| bare(&(width - columns.end..width - columns.start), &rows));
+    Some(Place { at: (at.0 + left as i32, at.1 + top as i32), size: (right - left, bottom - top) })
 }
 
 /// A foil to be shaded, whole or some of its rows.
@@ -523,10 +569,29 @@ mod tests {
         out
     }
 
+    /// `place` shaded as it is cut to what holds foil, and laid where that is; a side that was cut is clear.
+    fn cut(foil: &Uniforms, back: &[f32; 9], place: Place) -> (Vec<u8>, usize) {
+        let mut out = vec![0; place.size.0 * place.size.1 * 4];
+        let Some((part, own)) = shade_what_there_is(foil, back, place) else { return (out, 0) };
+        let (left, top) = ((part.at.0 - place.at.0) as usize, (part.at.1 - place.at.1) as usize);
+        let row = part.size.0 * 4;
+        for (n, line) in own.chunks_exact(row).enumerate() {
+            let from = ((top + n) * place.size.0 + left) * 4;
+            out[from..from + row].copy_from_slice(line);
+            let ends =
+                [(left > 0).then_some(&line[..4]), (left + part.size.0 < place.size.0).then_some(&line[row - 4..])];
+            assert!(ends.into_iter().flatten().flatten().all(|byte| *byte == 0));
+        }
+        let clear = |line: &[u8]| line.iter().all(|byte| *byte == 0);
+        assert!(top == 0 || clear(&own[..row]));
+        assert!(top + part.size.1 == place.size.1 || clear(&own[own.len() - row..]));
+        (out, part.size.0 * part.size.1)
+    }
+
     /// Cards leaning every way, at every size from a small mark to one that fills the screen.
     #[test]
     fn what_is_passed_over_on_a_leaning_card_has_no_foil() {
-        let mut state = 7u32;
+        let (mut state, mut none, mut less) = (7u32, 0, 0);
         let mut of = |from: f32, to: f32| {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             from + (to - from) * ((state >> 8) as f32 / 16_777_216.0)
@@ -557,8 +622,21 @@ mod tests {
             let back = [cos, sin, off[0], -sin, cos, off[1], of(-eye, eye), of(-eye, eye), 1.0];
             let place =
                 Place { at: (of(-60.0, 5.0) as i32, of(-60.0, 5.0) as i32), size: (w as usize + 60, h as usize + 60) };
-            assert_eq!(shade(&foil, &back, place), each(&foil, &back, place), "{foil:?} {back:?} {place:?}");
+            let one = each(&foil, &back, place);
+            assert_eq!(shade(&foil, &back, place), one, "{foil:?} {back:?} {place:?}");
+            // As much of it as a window of any size shows of a card larger than that, too.
+            let part = Place {
+                at: (of(0.0, w * 0.6) as i32, of(0.0, h * 0.6) as i32),
+                size: (1 + of(0.0, w * 0.7) as usize, 1 + of(0.0, h * 0.7) as usize),
+            };
+            for (place, one) in [(place, one), (part, each(&foil, &back, part))] {
+                let (out, looked) = cut(&foil, &back, place);
+                assert_eq!(out, one, "{foil:?} {back:?} {place:?}");
+                none += usize::from(looked == 0);
+                less += usize::from(looked > 0 && looked < place.size.0 * place.size.1);
+            }
         }
+        assert!(none > 10 && less > 50, "{none} with no foil, {less} cut");
     }
 
     /// Every kind of foil, upright and leaning, at three densities: to the byte, whoever shades it and however many.
