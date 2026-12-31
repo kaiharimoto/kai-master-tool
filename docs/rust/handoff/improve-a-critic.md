@@ -882,5 +882,10 @@ reads (missed here when that one was read). `law` 19 and neue-pages `lint` 33, g
 
 By improve-a's word the joined tree has the same mend already (`025397982d`), so `32ff77abdb` falls away at the join.
 
-Expected: `hunt/ai`'s small commit on B1494. Nothing else waits.
+**r68a's evening** (read at `79f0a7d087`, on `b3ccb0b601`): the tests `5e3d25e4eb` have a yes. `6fe52b097d` with `79f0a7d087` not yet: B1498,
+B1499 and 126 are right; B1497 has a *must*: each `App::note` is added to a note that is to stay for good and starts its time anew (twelve
+notes after a crash's: one note of thirteen sentences). neue-runs' `proving_tests` 28, neue-pages' `tray` 15, `nights`, `names_told`,
+`ai_crews`, `every_press`, green.
+
+Expected: `hunt/ai`'s small commit on B1494, and r68a's on B1497. Nothing else waits.
 B477 is right as built and waits for kai's own yes.
