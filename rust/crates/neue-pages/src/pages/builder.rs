@@ -17,7 +17,7 @@ use neue_kit::tokens::tokens;
 use crate::ai;
 use crate::builder::{
     self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, HEAD_SCROLL, HEADER_SCROLL,
-    SEARCH, Scrolled,
+    SEARCH, Scrolled, Selection, TARGET, section_word,
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
@@ -349,6 +349,21 @@ impl Page for Builder {
         let Some(id) = name.strip_prefix(lists::LIST) else { return Outcome::default() };
         app.menu = lists::menu(app, id, drawn.below(name));
         Outcome::done()
+    }
+
+    fn stands(&self, app: &App) -> Option<String> {
+        let state = &app.builder;
+        Some(match state.selection.filter(|_| !state.search_focused)? {
+            Selection::InDeck(_, section, at) => format!("{TARGET}{}:{at}", section_word(section)),
+            Selection::InPool(_, at) => format!("{TARGET}pool:{at}"),
+        })
+    }
+
+    fn among(&self, app: &App) -> Option<String> {
+        let state = &app.builder;
+        // Before a word is typed or a step taken nothing has been chosen.
+        let sought = !state.query.is_empty() || state.pool_cursor > 0;
+        (state.search_focused && sought).then(|| format!("{TARGET}pool:{}", state.pool_cursor))
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {

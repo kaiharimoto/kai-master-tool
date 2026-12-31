@@ -4,8 +4,10 @@
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // The server is the test's own, and so is the program it ends.
 
 #[cfg(target_os = "linux")]
-mod plans;
+pub(crate) mod plans;
 mod talking;
+#[cfg(target_os = "linux")]
+mod whole_night_tests;
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -17,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use neue_ai::crews::cut_calls::is_cut;
 use neue_ai::remote::standing::Runs as OnPhone;
 use neue_core::ai::asked::Said;
 use neue_core::ai::chat::{AiSession, ChatTurn, Part};
@@ -40,7 +43,7 @@ use neue_kit::fonts::Fonts;
 use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine, Wish};
 use neue_pages::ai::setup::secret_name;
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, apart, hands};
 use neue_pages::desk::{Button, Input};
 use neue_pages::library;
 use neue_pages::tools::Host as Tools;
@@ -380,6 +383,11 @@ impl App {
 
     /// Opened over `root`, new or left by another, its connections at `at`.
     fn opens(root: &DataRoot, at: &str) -> Self {
+        Self::opens_on(root, at, &|_| {})
+    }
+
+    /// The same, each connection changed by `change` before anything goes on where the app was ended.
+    fn opens_on(root: &DataRoot, at: &str, change: &dyn Fn(&mut AiConnection)) -> Self {
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
         host.set_window(1400, 2400, 1.0);
         // Nothing is judged while the app has no cards.
@@ -389,7 +397,8 @@ impl App {
             kotlinx::constant(&words.to_string())
         };
         // Anthropic's address is its server's, and its version is the wire's to say.
-        let connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        let mut connections = vec![of("like", "custom", at), of("wire", "anthropic", at.trim_end_matches("/v1"))];
+        connections.iter_mut().for_each(change);
         host.app.update_settings(|s| {
             s.ai.enabled = true;
             s.ai.panel_open = true;
@@ -703,7 +712,7 @@ fn the_app_that_is_ended() {
         let swarm = crews::swarm(&app.host.app).expect("it runs here");
         let on = std::env::var(PLAN_USED).unwrap_or_else(|_| "like".into());
         let steps = move || vec![RouteStep::new(&on, "")];
-        spawned(move || swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun"));
+        spawned(move || swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun"));
         // And the person talks to Ai meanwhile.
     }
     // A campaign's app is ended once its settings are kept, however long a busy computer takes to keep them.
@@ -780,23 +789,37 @@ fn the_app_closed_after_an_answer_has_kept_it() {
     }
 }
 
-/// A conversation long in the writing is on the disk once the app has closed: its process ends right after.
+/// A conversation long in the writing is on the disk once the app has closed: its process ends right after. The app waits five seconds
+/// (`CLOSING_MS`) and no longer, so it is made as long as this machine writes well within them (B1451).
 #[test]
 fn the_app_closed_waits_for_a_slow_save() {
     let models = Models::serve(evening());
     let folder = DataRoot::scratch().expect("a folder");
     let mut app = App::opens(folder.root(), &models.at);
     app.says("How many lanterns?");
-    let mut long = app.answered();
-    app.until("it is kept", |app| app.kept().contains(&long).then_some(()));
-    long.turns.push(ChatTurn::assistant(&"lantern ".repeat(4_000_000), 1));
+    let said = app.answered();
+    app.until("it is kept", |app| app.kept().contains(&said).then_some(()));
     let talks = app.runs.window().talks.clone();
+    let (mut long, mut lanterns) = (said.clone(), 4_000_000);
+    loop {
+        long.turns.truncate(said.turns.len());
+        long.turns.push(ChatTurn::assistant(&"lantern ".repeat(lanterns), 1));
+        let begun = Instant::now();
+        talks.save(&long);
+        talks.settle();
+        if begun.elapsed() < Duration::from_secs(1) {
+            break;
+        }
+        lanterns /= 2;
+    }
+    long.turns.push(ChatTurn::assistant("And one more.", 2));
     talks.save(&long);
     assert!(!talks.settle_within(Duration::ZERO), "it takes its time");
     app.closes();
     assert!(talks.settle_within(Duration::ZERO), "nothing is on its way any more");
     let kept = folder.root().read(&format!("ai/sessions/{}.json", long.id)).expect("read");
-    assert!(kept.len() > 32_000_000, "{}", kept.len());
+    let kept = String::from_utf8(kept).expect("words");
+    assert!(kept.len() > lanterns * 8 && kept.contains("And one more."), "{}", kept.len());
 }
 
 /// One that cannot be kept as the app closes: nobody asks any more, so the log says it by itself, and before `closes` is over.
@@ -1035,21 +1058,18 @@ fn a_provider_at_its_limit_is_waited_for_at_night() {
         );
         assert!(app.runs.crews().waits(&id).is_none());
     }
-    // Another conversation opened meanwhile does not end it: it is cued once its own is in the panel again.
+    // Another conversation opened meanwhile neither ends it nor holds it up: it is cued beside that one.
     let (_home, _models, mut app, id) = begun(OVERNIGHT, &BUSY, Duration::from_millis(40));
     app.until("its wait", |app| app.runs.crews().waits(&id));
     hands::new_chat(&mut app.host.app);
-    let later = Instant::now() + Duration::from_millis(2_500);
-    while Instant::now() < later {
-        app.host.dispatch(Input::Tick);
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(app.runs.crews().budgeted(&id).is_some() && app.runs.crews().waits(&id).is_some(), "it waits on");
-    hands::open_kept(&mut app.host.app, &id);
-    app.until("its wait is over", |app| app.runs.crews().waits(&id).is_none().then_some(()));
-    // Read again before its cue is written, it is not told that the app closed (B1412).
+    app.until("the run over", |app| {
+        let logs = app.crew_logs(&id);
+        (!apart::is(&app.host.app, &id) && logs.iter().any(|crew| crew.over)).then_some(())
+    });
+    assert!(app.ai(|ai| ai.session().is_none()), "the person's own panel is as they left it");
+    // Read again where it is over, it is not told that the app closed (B1412).
     app.runs.crews().restore(&id);
-    let talk = over(&mut app, &id);
+    let talk = app.kept().into_iter().find(|talk| talk.id == id).expect("kept");
     assert_eq!(
         (cues(&talk), talk.turns.last().map(ChatTurn::text)),
         (vec![crew_carry_on::waited()], Some("There are three.".into()))
@@ -1217,8 +1237,10 @@ fn stop_at_any_moment_leaves_a_conversation_that_goes_on() {
         app.nobody_is_left_at_work();
         let kept =
             app.until("it is kept", |app| app.kept().into_iter().find(|s| s.id == talk.id && s.turns == talk.turns));
-        let crew = app.runs.crews().shown(&talk.id);
-        let spent = crew.map_or(0, |c| c.spent.input + c.spent.output);
+        // What was cut off is reckoned beside it, and no trace has it yet (LATER 39).
+        let log = app.runs.crews().of(&talk.id).entries();
+        let told = log.iter().filter(|e| e.kind == crew_log::SPENT && !is_cut(e));
+        let spent: i64 = told.map(|e| e.input + e.output).sum();
         // Rounds the person stopped are paid for too, and said so. An agent stopped as its answer comes is not charged for it.
         let (own, agents) = app.runs();
         assert_eq!(kept.usage.input + kept.usage.output, own, "{on}");
@@ -1353,7 +1375,7 @@ fn campaigns_by(app: &mut App, decks: &[String], on: &str) {
     let begun = spawned(move || {
         for deck in decks {
             let steps = || vec![RouteStep::new(&on, "")];
-            swarm.start(&deck, "Lanterns", steps(), steps()).expect("begun");
+            swarm.start((&deck, "Lanterns"), steps(), steps(), None).expect("begun");
             // A campaign is named by the moment it was made.
             thread::sleep(Duration::from_millis(5));
         }

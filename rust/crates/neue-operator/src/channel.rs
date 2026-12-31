@@ -9,6 +9,7 @@
 use std::thread;
 
 use neue_core::operator::claude_channel::{self, ChannelAsk};
+use neue_core::operator::held_questions::Told;
 use neue_core::operator::operator_inbox::{self, AI_REPLY, AI_TURN, AI_TURN_END, InboxMessage, Judged, NOTICE};
 use neue_pages::operator::{Ended, Said, Word};
 use neue_pages::shell::Note;
@@ -121,7 +122,8 @@ impl Center {
         self.answered(conversation, turn_at);
         let words = format!("Your turn in conversation {conversation} brought no answer: {why}");
         let words = Keys::new(&self.keys()).withhold(&words);
-        if self.letters().end_turn(conversation, turn_at, &words, self.at()).is_none() {
+        let changes = self.runs().map_or(0, |runs| runs.measured(conversation).changes);
+        if self.letters().end_turn(conversation, turn_at, &words, changes, self.at()).is_none() {
             // What holds until the inbox reads again is held then, and the next launch ends the turn.
             self.says(&format!("Claude at your desk: the end of a turn in {conversation} could not be kept"));
         }
@@ -190,6 +192,28 @@ impl Center {
                 center.tell(NOTICE, &words, &about);
             }
         };
+        let _ = thread::Builder::new().name("Claude's inbox".to_string()).spawn(tells);
+    }
+
+    /// What became of the questions held for the person and of the goals, told as it happened, however soon one follows another. By the
+    /// window, so on a thread of its own.
+    pub fn tells(&self, kind: &'static str, told: Vec<Told>) {
+        if told.is_empty() {
+            return;
+        }
+        held(&self.untold).extend(told.into_iter().map(|one| (kind, one)));
+        let center = self.shared();
+        let tells = move || {
+            let Some(center) = center else { return };
+            let _one_at_a_time = held(&center.telling);
+            loop {
+                // The queue is let go of before a file is written: the window waits for it.
+                let next = held(&center.untold).pop_front();
+                let Some((kind, one)) = next else { return };
+                center.tell(kind, &one.words, &one.about);
+            }
+        };
+        // Where none could be begun, the next one takes these along.
         let _ = thread::Builder::new().name("Claude's inbox".to_string()).spawn(tells);
     }
 }

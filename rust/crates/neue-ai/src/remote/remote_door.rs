@@ -76,7 +76,7 @@ impl remote_server::Desk for Its {
     }
 
     fn apply(&self, device: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
-        RemoteDesk::new(&*self.app, &*self.files).apply(device, message)
+        RemoteDesk::new(&*self.app, &*self.files).at(self.around.now()).apply(device, message)
     }
 
     fn log(&self, line: &str) {
@@ -152,8 +152,9 @@ impl RemoteDoor {
     /// As [`mail_desk::take`]'s.
     pub fn take_letters(&self) -> Result<bool, String> {
         let Its { app, files, around, through, .. } = &self.its;
-        let mut desk = RemoteDesk::new(&**app, &**files).through(through.load(Ordering::SeqCst));
-        mail_desk::take(&**files, &mut desk, || around.identity(), around.now())
+        let now = around.now();
+        let mut desk = RemoteDesk::new(&**app, &**files).through(through.load(Ordering::SeqCst)).at(now);
+        mail_desk::take(&**files, &mut desk, || around.identity(), now)
     }
 
     /// `remoteTells(whole, now)`: before each sync, and each look whether one is needed: where the desk is another than it was at the last, what

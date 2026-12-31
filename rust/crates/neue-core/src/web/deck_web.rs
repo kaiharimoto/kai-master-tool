@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `deck-web`.
 
+use crate::ai::web::one_line;
 use crate::stored::generated::{DeckWeb, WebEntry, WebLibrary};
 
 /// `WebEntry.SOURCE_TOPS`: a share taken from top cuts.
@@ -19,6 +20,12 @@ pub fn entry_of(deck_id: &str, mine: bool, share: Option<i32>) -> WebEntry {
 }
 
 impl DeckWeb {
+    /// Its name as it goes into anybody's words: one line, whatever a file or another device brought.
+    #[must_use]
+    pub fn named(&self) -> String {
+        one_line::joined(&self.name)
+    }
+
     /// `mine`: the person's decks, in the web's order.
     pub fn mine(&self) -> impl Iterator<Item = &WebEntry> {
         self.entries.iter().filter(|e| e.mine)

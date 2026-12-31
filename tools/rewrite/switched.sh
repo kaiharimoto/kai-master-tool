@@ -5,6 +5,9 @@
 #   tools/rewrite/switched.sh             says what it is, and changes nothing
 #   tools/rewrite/switched.sh --do-it     changes the working tree, and commits nothing
 #
+# It wants Kotlin's last whole games committed first (tools/rewrite/whole-games.sh, half an hour). To try it on a copy without them:
+# empty files by their names, as tools/rewrite/try-the-switch.sh lays them.
+#
 # When: the day kai's week has ended well (docs/rust/R8.md), which only kai says. What goes and what stays:
 # docs/rust/start/switch.md. It stops at the first thing that is not as it was when this was written, and
 #   git reset --hard && git clean -fd fixtures rust docs tools .github
@@ -21,7 +24,7 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 
 if [ "${1:-}" != "--do-it" ]; then
-    sed -n '2,20p' "$0"
+    sed -n '2,21p' "$0"
     exit 2
 fi
 [ -z "$(git status --porcelain)" ] || { echo "switched: the tree has changes of its own. Commit them first; if they are a run's that stopped: git reset --hard && git clean -fd fixtures rust docs tools .github" >&2; exit 1; }

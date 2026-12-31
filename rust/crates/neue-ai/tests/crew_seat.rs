@@ -4,7 +4,7 @@ mod crew_room;
 #[path = "../../neue-sound/tests/common/quick.rs"]
 mod quick;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -125,4 +125,31 @@ fn cut_short() -> Duration {
     let states: Vec<TaskState> = crew.snapshot().tasks.iter().map(|t| t.state).collect();
     assert_eq!(states, [TaskState::Cancelled, TaskState::Cancelled, TaskState::Failed]);
     took
+}
+
+/// A Stop that comes just as a cue ends by itself is over with it: whoever called for the cue has it back only once what the Stop
+/// ends has been ended, and the next cue is none of it.
+#[test]
+fn a_stop_that_comes_as_a_cue_ends_is_over_with_it() {
+    let room = Room::new();
+    let flag = || Arc::new(AtomicBool::new(false));
+    let (ending, back, late) = (flag(), flag(), flag());
+    let (began, returned, reached) = (ending.clone(), back.clone(), late.clone());
+    let ends = move || {
+        began.store(true, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(100));
+        reached.store(returned.load(Ordering::SeqCst), Ordering::SeqCst);
+    };
+    let crews = room.crews.clone();
+    let plays = move || {
+        let crews = crews.clone();
+        thread::spawn(move || crews.stop(&crew_of("m1")));
+        until("it is being ended", || ending.load(Ordering::SeqCst));
+        Ok(CueResult::default())
+    };
+    let (mut one, _) = seat(&room, 0, plays, ends);
+    let _ = one.cue("Move", &mut Table(0, Arc::default()));
+    back.store(true, Ordering::SeqCst);
+    thread::sleep(Duration::from_millis(200));
+    assert!(!late.load(Ordering::SeqCst), "a Stop outlived its cue");
 }

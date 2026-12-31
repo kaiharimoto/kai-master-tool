@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::agent_loop::ToolRunner;
+use super::chat::Usage;
 use super::code::admission::Admission;
 use super::code::code_critic::Verdict;
 use super::code::code_package::CodePackage;
@@ -185,20 +186,17 @@ pub trait Models: Send + Sync {
     }
 
     /// A conversation that is over read back for what to remember of it (`reflect`), put to the model as `asks`, a system and its
-    /// words, with the memory tools alone, which `runner` runs.
-    ///
-    /// # Errors
-    ///
-    /// It failed, in words; what was kept until then stays.
+    /// words, with the memory tools alone, which `runner` runs: what it spent, and whether it came to its end or failed, in words. What
+    /// was kept until then stays.
     fn reflect(
         &self,
         by: &Asker,
         asks: (&str, &str),
         runner: &mut dyn ToolRunner,
         ending: &Ending,
-    ) -> Option<Result<(), String>> {
+    ) -> Option<(Usage, Result<(), String>)> {
         let (_, _, _, _) = (by, asks, runner, ending);
-        Some(Err("Nothing here can read one back.".to_string()))
+        Some((Usage::default(), Err("Nothing here can read one back.".to_string())))
     }
 
     /// The video called `id` watched, with a word on what to look for.

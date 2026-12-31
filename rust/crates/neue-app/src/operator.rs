@@ -106,6 +106,7 @@ impl Operator {
             system: self.system.clone(),
             ran: i64::try_from(self.began.elapsed().as_millis()).unwrap_or(i64::MAX),
             memory: crashes::health(),
+            machine: crashes::machine(),
             tunnel: self.tunnel.runs().then(|| self.tunnel.wanting()),
         };
         self.window.answer(host, &about);

@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use neue_core::ai::chessy::chessy_crew::{GROUPS as GROUPS_SPOT, INSPECTOR};
 use neue_core::ai::meta::strategy_ratios::StrategyRatios;
+use neue_core::ai::web::one_line;
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_validator::{DeckIssue, IssueSeverity};
@@ -52,7 +53,7 @@ use crate::carry::Carry;
 use crate::chessy::crew;
 use crate::dock::{self, Sliding};
 use crate::drafting::Swatches;
-use crate::edits::History;
+use crate::edits::{Hand, History};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
 use crate::finder::{Answer, Facets, Finder, Question};
@@ -65,6 +66,7 @@ use crate::phone::{self, DockMetrics, PhoneCardSize, PoolStop};
 use crate::questions::Counted;
 use crate::rules::Checks;
 use crate::shell::{Field, Waker, keys};
+use crate::sizing::Sizing;
 use crate::zen::{self, Garden, Hewn, Stone, ZenLayer};
 use crate::{inspector, lists, panel, panes, questions, sets};
 
@@ -389,6 +391,8 @@ pub struct BuilderState {
     pub extended: Option<Object>,
     /// What undo and redo take back and put back (`DeckBuilderState`'s two stacks).
     pub history: History,
+    /// Whose the edits made now are.
+    pub(crate) hand: Hand,
     /// The card picked out, which the side column reads while no other is pointed at.
     pub selection: Option<Selection>,
     /// The card under the pointer (`NeueState.hovered`), which the side column reads first.
@@ -467,6 +471,8 @@ pub struct BuilderState {
     pub last_read: Option<CardId>,
     /// An upright phone's dock on its way.
     pub(crate) dock: Sliding,
+    /// The deck on its way to the size the wheel gave it.
+    pub(crate) sizing: Sizing,
     /// How far down a deck too tall for its room is scrolled, in pixels.
     pub deck_scroll: f32,
     /// An enlarged deck as it was last laid out, and its row: what keeps its reading row when the size changes.
@@ -515,6 +521,7 @@ pub(crate) struct Own {
     palettes_open: bool,
     last_read: Option<CardId>,
     dock: Sliding,
+    sizing: Sizing,
     deck_scroll: f32,
     deck_was: Option<(i32, deck_fit::DeckFit)>,
     zen: Rc<ZenLayer>,
@@ -532,6 +539,12 @@ impl Own {
 }
 
 impl BuilderState {
+    /// The deck's name as it goes into Ai's words: one line, whatever was typed or a file brought.
+    #[must_use]
+    pub fn named(&self) -> String {
+        one_line::joined(&self.name)
+    }
+
     /// What is this window's own put away in `other`, and the other window's in its place.
     pub(crate) fn swap_own(&mut self, other: &mut Own) {
         use std::mem::swap;
@@ -558,6 +571,7 @@ impl BuilderState {
         swap(&mut self.palettes_open, &mut other.palettes_open);
         swap(&mut self.last_read, &mut other.last_read);
         swap(&mut self.dock, &mut other.dock);
+        swap(&mut self.sizing, &mut other.sizing);
         swap(&mut self.deck_scroll, &mut other.deck_scroll);
         swap(&mut self.deck_was, &mut other.deck_was);
         swap(&mut self.zen, &mut other.zen);
@@ -611,6 +625,7 @@ impl BuilderState {
             owes: Vec::new(),
             extended: None,
             history: History::default(),
+            hand: Hand::Person,
             selection: None,
             hovered: None,
             pointed: None,
@@ -647,6 +662,7 @@ impl BuilderState {
             palettes_open: false,
             last_read: None,
             dock: Sliding::default(),
+            sizing: Sizing::default(),
             deck_scroll: 0.0,
             deck_was: None,
             zen: ZenLayer::new(),
@@ -1180,7 +1196,7 @@ impl Pieces {
     ) -> (deck_labels::LabeledFit, deck_labels::LabeledFit) {
         // The wheel's size is the desk's and a tablet's.
         let phone = state.form.phone();
-        let zoom = if phone { 1.0 } else { state.prefs.deck_zoom };
+        let zoom = if phone { 1.0 } else { state.sizing.share(state.prefs.deck_zoom) };
         let loose = self.fit(state, width, deck_height, zoom, density);
         let mut squeezed = false;
         for s in &mut self.sections {
@@ -1572,6 +1588,7 @@ fn tabs(kit: &Kit, tabs: Vec<(String, &str, Option<usize>, bool)>, side: i32, ga
         let words = if said.len() == 1 { said.remove(0) } else { Node::row(0, Bias::CENTER, said) };
         Node::stack((Bias::CENTER, Bias::CENTER), vec![words])
             .with(Modifier::FillMaxHeight)
+            .is(Is::a(What::Choice).on(active))
             .pressing(Press::new(name.clone()))
             .named(name)
             .weighted(weight, true)
@@ -2297,7 +2314,7 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
         panes_of.push(section_pane(kit, state, faces, frame, (section, section_fit, size), (of, &floats[of])));
     }
     let (above, below) = (kit.px(row_dp(state) as f32), kit.px(bottom_safe(state) as f32));
-    let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.prefs.deck_zoom) };
+    let share = if state.immersive { 0.5 } else { deck_zoom::centring(state.sizing.share(state.prefs.deck_zoom)) };
     let down = standing(share, frame.height - above - below, tall);
     let scrolled = if fit.fits { down } else { -kotlin_round(state.deck_scroll) };
     let left = Bias::CENTER.place(content_width, frame.deck_width);
@@ -2405,6 +2422,26 @@ pub(crate) const ACROSS: &str = "scroll:across:deck";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
 
+/// The words the groups' arrangement is chosen by, over the deck, or the one button of a `tight` row.
+fn arranging(kit: &Kit, state: &BuilderState, tight: bool) -> Vec<Node> {
+    // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
+    if tight {
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        vec![kit.action(state.prefs.arrangement.words(), opens).pressing(Press::new(ARRANGE).caption("Arrange"))]
+    } else {
+        // Off, every one is quiet: none is in force until the groups are.
+        let tip =
+            "As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows";
+        let options = Arrangement::ALL.into_iter().map(|a| {
+            let chosen = state.groups_on && a == state.prefs.arrangement;
+            let press = Press::new(format!("{ARRANGE}:{}", a.key()));
+            kit.chosen_word(a.words(), chosen, chosen)
+                .pressing(press.tip(tip, keys(DeskAction::GroupArrangement).as_deref()))
+        });
+        vec![Node::row(0, Bias::CENTER, options.collect())]
+    }
+}
+
 /// The deck's row (`LensRow`): Groups and its set, Foil, Extra and Side, the counts in the room left, and the
 /// arrangement.
 fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
@@ -2425,6 +2462,12 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     };
     let toggle = |name: &str, shown: bool, words: &str, tip: &str, key: Option<&str>| {
         let press = Press::new(name).caption(if shown { "Turn off" } else { "Turn on" }).tip(tip, key);
+        // Said whole, however short it is written.
+        let press = match words {
+            "Ex" => press.told("Extra"),
+            "Si" => press.told("Side"),
+            _ => press,
+        };
         kit.toggle(shown, words, true).pressing(press)
     };
     let groups = if on {
@@ -2466,22 +2509,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
             toggle(SIDE, turned(DeckSection::Side, side), side_words, &shows(side, "side"), None),
         ]);
     }
-    // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
-    let after = if tight || phone {
-        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-        vec![kit.action(state.prefs.arrangement.words(), opens).pressing(Press::new(ARRANGE).caption("Arrange"))]
-    } else {
-        // Off, every one is quiet: none is in force until the groups are.
-        let tip =
-            "As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows";
-        let options = Arrangement::ALL.into_iter().map(|a| {
-            let chosen = on && a == state.prefs.arrangement;
-            let press = Press::new(format!("{ARRANGE}:{}", a.key()));
-            kit.chosen_word(a.words(), chosen, chosen)
-                .pressing(press.tip(tip, keys(DeskAction::GroupArrangement).as_deref()))
-        });
-        vec![Node::row(0, Bias::CENTER, options.collect())]
-    };
+    let after = arranging(kit, state, tight || phone);
     // The deck's first question, the one number that moves as it is edited.
     let asked = if tight || phone { None } else { questions::headline(state) }.map(|words| {
         let tip = "Your first question: going first \u{b7} going second. Edit it over the groups";
@@ -2501,21 +2529,57 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         return lens_row(&kit.clone().with_text(scale), state, frame);
     }
     let mut items = before;
-    // A hair too little cuts no word: the row stands as it is.
-    if room < -px(8.0) && !phone {
-        // Too narrow for them all: what brings the pool and the side column back stands, and the switches run on between.
-        let shows = items.split_off(from);
-        let runs = vec![
-            Modifier::Clip,
-            Modifier::Named(ACROSS.into()),
-            Modifier::HorizontalScrolled(state.scrolled.get().row),
-        ];
-        items.push(Node::row(gap, Bias::CENTER, shows).outside(runs).weighted(1.0, true));
+    let counts = Counts::of(deck);
+    let told;
+    let foot = width - inset - after.iter().map(whole_width).sum::<i32>() - gap * after.len() as i32;
+    let cut = |room: i32| counts.cut(kit, room, foot, &covered(kit, state, frame));
+    if phone || room >= counts.least(kit) {
+        let stands = room >= counts.least(kit) && !cut(room);
+        items.push(if stands { counts.line(kit, room) } else { Node::space() }.weighted(1.0, true));
+        told = (!stands).then(|| counts.told());
     } else {
-        items.push(count_line(kit, deck, room).weighted(1.0, true));
+        let counted = switches_run(kit, state, &counts, (gap, room, cut(counts.least(kit))), items.split_off(from));
+        told = counted.told;
+        items.extend(counted.parts);
     }
     items.extend(after);
-    Node::row(gap, Bias::CENTER, items).with(Modifier::FillMaxSize).outside(row_place(kit, state, inset))
+    let row = Node::row(gap, Bias::CENTER, items).with(Modifier::FillMaxSize);
+    let row = match told {
+        Some(told) => Node::stack((Bias::START, Bias::START), vec![told, row]).with(Modifier::FillMaxSize),
+        None => row,
+    };
+    row.outside(row_place(kit, state, inset))
+}
+
+/// The switches and the counts of a row too narrow for them all, and the counts' words where they have no room.
+struct SwitchesRun {
+    parts: Vec<Node>,
+    told: Option<Node>,
+}
+
+/// Too narrow for them all: what brings the pool and the side column back stands, and the switches run on between; the
+/// counts are the deck's own word, and stand too while the switches have a little room to run in (B1406).
+fn switches_run(
+    kit: &Kit,
+    state: &BuilderState,
+    counts: &Counts,
+    (gap, room, cut): (i32, i32, bool),
+    switches: Vec<Node>,
+) -> SwitchesRun {
+    let least = counts.least(kit);
+    let whole = |n: &Node| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width + gap;
+    let left = room + switches.iter().map(whole).sum::<i32>() - least - gap;
+    let runs =
+        vec![Modifier::Clip, Modifier::Named(ACROSS.into()), Modifier::HorizontalScrolled(state.scrolled.get().row)];
+    let mut parts = vec![Node::row(gap, Bias::CENTER, switches).outside(runs).weighted(1.0, true)];
+    // At the letters' own size a window this narrow keeps its switches whole while they fit: somebody may make it wider.
+    let runs_on = room < 0 || kit.text_scale > 1.0;
+    let stands = runs_on && left >= kit.px(LEAST_RUN);
+    if stands {
+        let place = vec![Modifier::Width(least)];
+        parts.push(if cut { Node::space().outside(place) } else { counts.line(kit, least) });
+    }
+    SwitchesRun { parts, told: (!stands || cut).then(|| counts.told()) }
 }
 
 /// Where the deck's row stands: over the deck, on its edges.
@@ -2524,20 +2588,70 @@ fn row_place(kit: &Kit, state: &BuilderState, inset: i32) -> Vec<Modifier> {
     vec![Modifier::FillMaxWidth, tall, Modifier::Padding(inset, 0, inset, 0)]
 }
 
-/// The deck's counts (`CountLine`, `DeckCounts`): the longest of its forms whose words fit `room`, at its end, in Label
-/// quiet, or nothing where none does; read as words whatever is drawn.
-fn count_line(kit: &Kit, deck: &Deck, room: i32) -> Node {
-    let (main, extra, side) = (deck.main.len(), deck.extra.len(), deck.side.len());
-    let dot = " \u{b7} ";
-    let forms = [
-        format!("Main {main}{dot}Extra {extra}{dot}Side {side}"),
-        format!("Main {main}{dot}Ex {extra}{dot}Si {side}"),
-        format!("{main}{dot}{extra}{dot}{side}"),
-    ];
-    let spoken = format!("Main {main}, Extra {extra}, Side {side}");
-    let shown = forms.iter().find(|form| kit.width_of(form, Role::Label) <= room);
-    let label = shown.map(|form| kit.label(form, true).with(Modifier::Says(spoken)));
-    Node::stack((Bias::END, Bias::CENTER), label.into_iter().collect())
+/// How wide `node` stands by itself.
+fn whole_width(node: &Node) -> i32 {
+    measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width
+}
+
+/// Where along the deck's row a pane that is out over the deck begins or ends, in pixels from the row's start.
+fn covered(kit: &Kit, state: &BuilderState, frame: &Frame) -> Vec<i32> {
+    let px = |dp: i32| kit.px(dp as f32);
+    let (budget, margin) = (&frame.budget, px(pane_budget::MARGIN));
+    let pool =
+        (state.pool_out && budget.pool_layer).then(|| px(budget.pool_layer_width()) + 2 * margin - frame.deck_left);
+    let column =
+        (state.column_out && budget.column_layer).then(|| frame.deck_width - margin - px(budget.column_layer_width()));
+    pool.into_iter().chain(column).collect()
+}
+
+/// The least of the deck's switches in sight beside the counts, where the row is too narrow for both.
+const LEAST_RUN: f32 = 96.0;
+
+/// The deck's counts (`CountLine`, `DeckCounts`), in Label quiet: read as words whatever is drawn.
+struct Counts {
+    /// The longest first.
+    forms: [String; 3],
+    spoken: String,
+}
+
+impl Counts {
+    fn of(deck: &Deck) -> Self {
+        let (main, extra, side) = (deck.main.len(), deck.extra.len(), deck.side.len());
+        let dot = " \u{b7} ";
+        Counts {
+            forms: [
+                format!("Main {main}{dot}Extra {extra}{dot}Side {side}"),
+                format!("Main {main}{dot}Ex {extra}{dot}Si {side}"),
+                format!("{main}{dot}{extra}{dot}{side}"),
+            ],
+            spoken: format!("Main {main}, Extra {extra}, Side {side}"),
+        }
+    }
+
+    /// What the shortest of them asks for.
+    fn least(&self, kit: &Kit) -> i32 {
+        self.forms.last().map_or(0, |form| kit.width_of(form, Role::Label))
+    }
+
+    /// The longest of its forms whose words fit `room`, at its end.
+    fn line(&self, kit: &Kit, room: i32) -> Node {
+        let shown = self.forms.iter().find(|form| kit.width_of(form, Role::Label) <= room);
+        let label = shown.map(|form| kit.label(form, true).with(Modifier::Says(self.spoken.clone())));
+        Node::stack((Bias::END, Bias::CENTER), label.into_iter().collect())
+    }
+
+    /// Whether the line [`Counts::line`] sets in `room`, whose end is `foot` pixels along the row, stands across one of `edges`.
+    fn cut(&self, kit: &Kit, room: i32, foot: i32, edges: &[i32]) -> bool {
+        let wide =
+            self.forms.iter().map(|form| kit.width_of(form, Role::Label)).find(|wide| *wide <= room).unwrap_or(0);
+        edges.iter().any(|edge| foot - wide < *edge && *edge < foot)
+    }
+
+    /// Where there is no room for any: told to whoever hears the screen all the same.
+    fn told(&self) -> Node {
+        let edge = Node::space().with(Modifier::Width(1)).with(Modifier::FillMaxHeight);
+        edge.with(Modifier::Says(self.spoken.clone()))
+    }
 }
 
 /// The bar at the edge a card let go would stand at (`DropBar`): before or `after` the card `by` of a section whose cards rest

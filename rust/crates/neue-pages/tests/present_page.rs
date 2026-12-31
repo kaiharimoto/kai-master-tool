@@ -5,9 +5,12 @@ use neue_pages_common as common;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::window::Window;
+use common::window::{Window, painted};
+use neue_core::model::card::CardId;
 use neue_core::present::edit::present_edits;
 use neue_core::present::present_model::{Element, Para, Presentation, RunStyle, Slide};
+use neue_core::search::card_index::CardIndex;
+use neue_core::sync::sha256;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
@@ -1092,4 +1095,73 @@ fn a_slide_written_on_stands_over_a_soft_keyboard() {
         (0..3).for_each(|_| window.settled());
         assert_eq!(ends(&window), stood, "{form:?}");
     }
+}
+
+/// B1459: a slide in the list is painted again as a picture of one of its cards becomes another, and that slide alone; while no
+/// picture does, none is, however often the page is laid out.
+#[test]
+fn a_slide_shows_the_picture_its_cards_have_now() {
+    let mut window = desk();
+    window.click("present:new");
+    window.click("presentnew:structure");
+    window.click("menu:presentnew:structure:false");
+    window.click("presentnew:make");
+    waited(&mut window);
+    let paints = |window: &Window| present(window).stands.paints();
+    let seen = |window: &mut Window| {
+        (0..3).for_each(|_| window.settled());
+        sha256::hex(&painted(window.hands.size, |canvas| window.hands.page.paint(canvas)))
+    };
+    let was = seen(&mut window);
+    let before = paints(&window);
+    assert_eq!(seen(&mut window), was);
+    window.hands.app.faces.put(1, red());
+    assert_eq!(seen(&mut window), was, "no card of the deck's is the first of all");
+    assert_eq!(paints(&window), before, "nothing on a slide is another");
+
+    let deck = opened(&window).deck.clone().expect("the deck it is of");
+    window.hands.app.faces.put(deck.main[0], red());
+    assert_ne!(seen(&mut window), was, "the slides show it");
+    let once = paints(&window) - before;
+    assert!((1..=opened(&window).slides.len() as u64).contains(&once), "{once} painted");
+    seen(&mut window);
+    assert_eq!(paints(&window) - before, once, "and are kept as they are now");
+
+    // Another artwork is another picture, though both were here already.
+    let (card, art) = (deck.main[0], 900_000_999);
+    let mut cards = window.hands.app.builder.cards.cards().to_vec();
+    cards.iter_mut().filter(|c| c.id.0 == card).for_each(|c| c.alternate_ids = vec![c.id, CardId(art)]);
+    window.hands.app.builder.cards = CardIndex::build(cards).into();
+    let mut green = skia_safe::surfaces::raster_n32_premul((421, 614)).expect("a surface");
+    green.canvas().clear(skia_safe::Color::GREEN);
+    window.hands.app.faces.put(art, green.image_snapshot());
+    let was = seen(&mut window);
+    window.hands.app.update_settings(|s| s.arts.0.push((card, art)));
+    assert_ne!(seen(&mut window), was);
+
+    // One that is nowhere is a name, painted once while the slide is on screen; off it that is forgotten, and it is asked
+    // for again.
+    window.hands.app.faces = neue_pages::faces::Faces::default();
+    deck.main.iter().chain(&deck.extra).chain(&deck.side).for_each(|id| {
+        window.hands.app.faces.fail(*id);
+    });
+    seen(&mut window);
+    let before = paints(&window);
+    for _ in 0..3 {
+        seen(&mut window);
+        assert!(window.hands.app.faces.settle().contains(&card), "it stands on the slide");
+    }
+    assert!(window.hands.app.faces.failed(card));
+    assert_eq!(paints(&window), before);
+    window.hands.app.faces.settle();
+    window.hands.app.faces.settle();
+    assert!(!window.hands.app.faces.failed(card));
+    seen(&mut window);
+    assert!(paints(&window) > before, "back on it, it is asked for again");
+}
+
+fn red() -> skia_safe::Image {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((421, 614)).expect("a surface");
+    surface.canvas().clear(skia_safe::Color::RED);
+    surface.image_snapshot()
 }

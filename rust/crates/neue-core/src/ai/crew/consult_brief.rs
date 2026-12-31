@@ -2,6 +2,7 @@
 //!
 //! Parity lane: `crew-words`; [`MOST_REFS`] in `consult`'s schema, `ai-catalogue`.
 
+use crate::ai::check::disputed;
 use crate::ai::take;
 use crate::ai::web::untrusted;
 use crate::kotlin;
@@ -50,7 +51,8 @@ pub fn build(question: &str, refs: &[Ref], asker: &str) -> String {
     }
     let asker = if kotlin::is_blank(asker) { "the assistant in the person's conversation" } else { asker };
     out.push_str(&format!(
-        "## Who asks\n{asker}. You see nothing else of their conversation; answer the question as asked."
+        "## Who asks\n{asker}. You see nothing else of their conversation; answer the question as asked. {}",
+        disputed::ASKS
     ));
     out
 }

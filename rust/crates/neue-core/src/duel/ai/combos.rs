@@ -176,7 +176,7 @@ pub struct Playing<'a> {
     pub shortcuts: Option<Shortcuts>,
     /// `guess`.
     pub guess: Option<&'a mut dyn Chooser>,
-    /// `over`: a Field Spell goes over the seat's own, for a person and for Ai at their table (B1192).
+    /// `over`: a Field Spell goes over the seat's own, for a person, for Ai at their table, for the search and at a match (B1192).
     pub over: bool,
 }
 
