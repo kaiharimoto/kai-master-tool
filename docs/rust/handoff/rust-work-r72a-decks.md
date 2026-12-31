@@ -1,3 +1,18 @@
+# 31 December, on the joined tree (`3903b9609f`)
+
+1. **`docs/rust/start/` says what the joined pieces brought**, by area. A night's work (goals, the tray, rules, the report, the games of a night, what is
+   weak, a skill's versions) has a page of its own, `areas/nights.md`; ai, crews, builder, duel, kit, lounge, guide, present, world, storage and operator say theirs. Android
+   and release had nothing to add. `by-itself.md` has twelve more things that start by themselves; `CLAUDE.md` seven more laws.
+2. **`after-the-switch.sh` stopped on the joined tree**: `tests/lab.rs` named a file of `app/`. It goes through `answers::kotlin_s` now, `unnamed.txt` is
+   true again (15 names let go of, two explained), and `try-the-switch.sh` ends well.
+3. **Built by the pages alone: what was left of LATER 66**. At one screen with one seat's eyes the other player's dice, and their first or second, waited for Tab
+   unsaid. Now it says so, and one press sits there; not where Ai plays that seat. New words, two pictures: **kai sees them before it joins**.
+4. What the pages had left out is in them now, and in `proof.md` as a fourth stranger.
+5. **LATER 30 to 33 stand there as open and are built** (`phone_room.rs`). I left the rows to whoever keeps the list.
+6. Seen and not touched: where the person talks with Ai at the table and Ai does not take that seat's turns, its dice can be thrown by nobody
+   with one seat's eyes: both hands face-up, or Ai taking the seat, is the way out. Kotlin's too, by reading.
+7. Not run: the whole of `parity`, and `neue-pages` beyond `duel_dice`, `duel_shots`, `every_press`, `screen_reader`, `every_picture`, `lab`.
+
 # R7.9a, the guide's reader (`rust-work/r72a-decks`)
 
 **Done.** The reader over the window, custom homes as words and pictures, marks, the editors, Editor Suggestions, Update guide
