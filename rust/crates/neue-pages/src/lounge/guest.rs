@@ -73,6 +73,8 @@ const SEES: &str = "guest:sight:";
 const CONCEDE: &str = "guest:concede";
 const LOG: &str = "guest:log";
 
+/// Said while a dropped connection is tried again.
+const RECONNECTING: &str = "Reconnecting to the host's computer";
 /// What the host says to the older of two tabs.
 const ELSEWHERE: &str = "You joined again elsewhere";
 /// What the door says where the host has set none.
@@ -303,6 +305,8 @@ pub struct Guest {
     prefs: Option<DuelPrefs>,
     held: bool,
     conceding: bool,
+    /// What a screen reader was last told of how far in this is.
+    told: String,
 }
 
 impl Held for Guest {
@@ -334,6 +338,7 @@ impl Held for Guest {
             prefs: None,
             held: false,
             conceding: false,
+            told: String::new(),
         }
     }
 }
@@ -370,6 +375,11 @@ pub fn asks(app: &mut App) -> Vec<Asks> {
     app.with(|guest: &mut Guest, _| std::mem::take(&mut guest.asks))
 }
 
+/// Whether the table is on show, whose keys are the page's.
+pub fn at_table(app: &App) -> bool {
+    app.held::<Guest>().is_some_and(|guest| guest.stage == Stage::In && guest.screen == Screen::Table)
+}
+
 /// Its line looked at, as the script asks every [`LOOK`]: whether something of the page changed, which is as it is found dead.
 pub fn looks(app: &mut App) -> bool {
     app.with(|guest: &mut Guest, app| {
@@ -379,6 +389,7 @@ pub fn looks(app: &mut App) -> bool {
             if dead {
                 guest.asks.push(Asks::Shut);
                 guest.closed(app, 0);
+                guest.says(app);
             }
             return dead;
         }
@@ -394,6 +405,7 @@ pub fn looks(app: &mut App) -> bool {
             Looked::Dead => {
                 guest.asks.push(Asks::Shut);
                 guest.closed(app, 0);
+                guest.says(app);
                 true
             }
         }
@@ -414,6 +426,7 @@ pub fn beats(app: &mut App, text: &str) -> bool {
 pub fn answered(app: &mut App, answer: Answer) {
     app.with(|guest: &mut Guest, app| guest.answered(app, answer));
     follow(app);
+    app.with(|guest: &mut Guest, app| guest.says(app));
 }
 
 impl Guest {
@@ -633,6 +646,22 @@ impl Guest {
         self.asks.push(Asks::Shut);
         (self.open, self.opening) = (false, Opening::No);
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
+    }
+
+    /// How far in this is, said once to whoever only hears the page: nobody has the keys on it.
+    fn says(&mut self, app: &App) {
+        let now = match &self.stage {
+            _ if self.tries.is_some() => RECONNECTING.to_string(),
+            Stage::Checking => String::new(),
+            Stage::Passcode | Stage::Name => self.problem.clone().unwrap_or_default(),
+            Stage::Loading(what) => (*what).to_string(),
+            Stage::Away(why) => why.clone(),
+            Stage::In => "You are in the Lounge".to_string(),
+        };
+        if now != self.told {
+            app.says(&now);
+            self.told = now;
+        }
     }
 
     /// It says why it stopped, with the way back beside it, and knocks on by itself for as long as it may.
@@ -966,7 +995,7 @@ pub(super) fn scrolled(kit: &Kit, app: &App, name: &str, held: Node) -> Node {
 
 impl GuestPage {
     fn at_table(app: &App) -> bool {
-        app.held::<Guest>().is_some_and(|guest| guest.stage == Stage::In && guest.screen == Screen::Table)
+        at_table(app)
     }
 
     /// Something done with the page's own hands, with the friend's side of the Lounge beside it.
@@ -1025,10 +1054,7 @@ impl Page for GuestPage {
         // Of a seat only while one of theirs is kept: a phone that slept longer had none, nor had whoever watched.
         let now = app.held::<Duels>().map_or(0, Duels::now);
         let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
-        let words = format!(
-            "Reconnecting to the host's computer\u{2026}{}",
-            if kept { " your seat is kept for you." } else { "" }
-        );
+        let words = format!("{RECONNECTING}\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
         let (x, y) = (kit.px(16.0), kit.px(8.0));
         let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
