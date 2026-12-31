@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 
+use neue_core::kotlin;
 use neue_kit::reader::{Said, What};
 
 use super::app::App;
@@ -33,7 +34,7 @@ pub struct Aloud {
 impl App {
     /// `words` said to the screen reader that listens, and to nobody else.
     pub fn says(&self, words: &str) {
-        if !self.listened || words.trim().is_empty() {
+        if !self.listened || kotlin::is_blank(words) {
             return;
         }
         let aloud = &self.aloud;

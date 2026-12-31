@@ -91,6 +91,8 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     if let Some(work) = app.work.clone().or_else(|| art_library::work(app)) {
         gap(&mut after);
         let press = Press::new(WORK).caption("Settings \u{2192}").tip(&work.detail, None);
+        // Said whole in a narrow bar, where its figure stands alone.
+        let press = press.told(format!("{}, {}", work.label, work.figure));
         after.push(kit.working(if narrow { "" } else { &work.label }, Some(&work.figure)).pressing(press));
     }
     if let Some(version) = &app.update {

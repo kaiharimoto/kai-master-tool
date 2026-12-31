@@ -23,13 +23,13 @@ SEEDED = [
                         "ctrl+z", "ctrl+s"]),
     ("A menu", ["to:format", "Return", "Down", "Down", "Up", "Escape"]),
     ("The pages", ["ctrl+2", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "ctrl+4", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab"]),
-    ("Siding", ["ctrl+3", "to:New opponent", "Return", "=Marsh", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Return",
-                "to:Marsh", "to:Made-up", "Return", "Tab", "Return"]),
+    ("Siding", ["ctrl+3", "to:New opponent", "Return", "=Marsh", "Tab", "Tab", "Tab", "Return", "Tab", "Tab", "Tab",
+                "to:Made-up", "Return", "Tab", "Return", "ctrl+z"]),
     ("A game logged", ["ctrl+5", "to:New event", "Return", "Tab", "to:Practice", "Return", "Tab", "Tab", "Tab", "Tab", "Tab",
                        "Tab", "to:Marsh", "Return", "to:Going second", "Return", "to:Won", "Return", "Tab"]),
     ("A turn played", ["ctrl+7", "to:Test hand", "Return", "d", "n", "ctrl+z", "Down", "Right", "Return", "Down", "Return",
                        "slash", "=life", "Return", "Escape", "Escape", "shift+n"]),
-    ("Ai asked", ["ctrl+1", "ctrl+i", "ctrl+i", "=What do I cut?", "Return", ".4", "Tab", "Tab", "Tab", "ctrl+i"]),
+    ("Ai asked", ["ctrl+1", "ctrl+i", "=What do I cut?", "Return", ".4", "Tab", "Tab", "Tab", "ctrl+i"]),
     ("A card read", ["Right", "Return", ".1", "Tab", "Tab", "Tab", "Escape", "space", "Escape"]),
     ("The settings", ["ctrl+comma", "Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Down", "Tab", "Escape"]),
     ("The palette and the help", ["ctrl+k", "=side", "Down", "Down", "Escape", "F1", "Tab", "Escape"]),
@@ -67,8 +67,14 @@ def main():
     try:
         for title, steps in SEEDED if which == "seeded" else NEW:
             lines += ["", f"## {title}"]
+            # Out of whatever the last one left open.
+            for _ in range(2):
+                ear.does("Escape")
             for step in steps:
                 said = to(ear, step[3:]) if step.startswith("to:") else ear.does(step)
+                # The panel may stand open from before.
+                if step == "ctrl+i" and any("closed" in w for _, w in said):
+                    said += ear.does(step)
                 words = " | ".join(w for k, w in said if k == "says")
                 lines.append(f"{step:14} {words or '(nothing)'}")
                 kept.write_text("\n".join(lines) + "\n", encoding="utf-8")
