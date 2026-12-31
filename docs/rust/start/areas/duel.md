@@ -18,7 +18,7 @@ what a deck can end on.
 | `neue-core/src/duel/effects/` | The engine: scripts, chain, summons, steps |
 | `neue-core/src/duel/search/`, `mapper/`, `matches/`, `coach/` | A turn searched; end boards mapped; Ai against Ai; a review |
 | `neue-pages/src/pages/duel/duels.rs` | The duel while the app is open. Every change goes through `Duels::act` |
-| `neue-pages/src/pages/duel/mod.rs`, `around.rs`, `bar.rs` | The page; what stands round the table; the row over it with its menus |
+| `neue-pages/src/pages/duel/mod.rs`, `around.rs`, `bar.rs` | The page; what stands round the table, the opening roll's panel among it; the row over it with its menus |
 | `neue-pages/src/pages/duel/hands.rs`, `table.rs`, `wiring.rs` | The one place the table hears a press; the table drawn; its keys |
 | `neue-core/src/duel/net/net_match.rs` | A match, game after game: the score, who is ready and with what, who goes first, what is dealt |
 | `neue-pages/src/pages/duel/own_match.rs`, `net_games.rs`, `net_siding.rs` | The match at one table; at a table of two devices, and its siding |
@@ -28,7 +28,8 @@ what a deck can end on.
 
 **Whose eyes the table is drawn through** is `Duels::viewers`: both seats' or the bottom one's, by the setting `knowledge`; at a table of
 two devices always one's own; for whoever watches Ai against Ai both, and in a room of the Lounge what they chose to see of what they were sent.
-`Duels::swap` sits the person at the other seat, but not at a table of two devices, nor where Ai plays that seat.
+`Duels::swap` sits the person at the other seat, but not at a table of two devices, nor where Ai plays that seat. **With one seat's eyes something may wait
+for the other seat**: say so, and offer the way there where `Duels::sits_at_either` (`around.rs`, `across`).
 
 ## Add something a player does to a card
 

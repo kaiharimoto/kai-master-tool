@@ -70,11 +70,13 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
 - **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo test -p neue-lanes`
   takes tens of minutes: name the test files you want of it. `cargo run --release -p xtask -- parity` answers every lane in a few minutes,
   after a long first build. Ask by lane while you work, and the whole before you push.
+- **The folder `target` fills a disk**: 40 GB after some days of a few tests. `CARGO_INCREMENTAL=0` saves half of it, and what may always go is
+  `target/debug/incremental` and the test programs (files without an ending in `target/debug/deps`).
 - **Every test at once** is `tools/release/every-test.py`. `cargo test --workspace` builds 90 GB of programs before it runs one; this needs 15.
   An ordinary change does not need it here: `rust.yml` runs them all.
 - **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
   writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
-  `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
+  `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), asks whether a name can be pressed (`w.has("…")`), reads what is said (`w.says("…")`) and draws.
   A test begins `use neue_pages_common as common;`: that folder is built once, as a crate, and a new file in it is a `pub mod` of its `mod.rs`.
 - **Written, tested and called by nothing** is a fault no test here sees: five were found on 31 December 2026, a whole seat of a swarm among them.
   `tools/release/uncalled.sh` names what no program reaches, and `tools/release/uncalled-android.sh` what the desk reaches and the phone does not, by what the

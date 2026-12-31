@@ -30,6 +30,8 @@ let row = Node::row(kit.px(12.0), Bias::CENTER, vec![kit.words("Lantern Parade",
 - A press's name starts with the page's own word (`prep:`). `shell:` and `menu:` are the window's; `scroll:…` scrolls by itself.
 - **What is off says why**: `Press::new(name).unless(nothing_to_save, Some("Nothing to save"))`. A control that shows no words needs a label
   (`Press::labelled(name, "Use it at the table")`), which is its caption and its name for a screen reader.
+- **An action has room round its word**, so in a column it stands further in than the words over it. `Node::row(0, Bias::START, vec![action]).with(kit.flush_start())`
+  puts its first letter under theirs.
 - Colours come from `kit`'s tokens by what they are for. A lane or a picture test cannot tell you that a colour is wrong in High contrast:
   look.
 
