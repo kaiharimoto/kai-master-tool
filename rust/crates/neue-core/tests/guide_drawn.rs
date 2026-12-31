@@ -6,11 +6,16 @@ use std::rc::Rc;
 
 use neue_core::ai::report::book::book_charts;
 use neue_core::ai::report::book::book_grid;
-use neue_core::ai::report::book::guide_book::{self, Chart};
+use neue_core::ai::report::book::book_marks::{self, BookMarks, MarkedRun};
+use neue_core::ai::report::book::book_notes::BookNotes;
+use neue_core::ai::report::book::book_pdf::{self, Print};
+use neue_core::ai::report::book::guide_book::{self, Chart, GuideBook};
 use neue_core::ai::report::book::ink::Op;
 use neue_core::ai::report::book::pen::{BookType, Faces, Pen};
 use neue_core::kotlinx;
 use neue_core::pdf::true_type::TrueType;
+
+const BOOK: &str = include_str!("../../../../fixtures/guide-forms/book.json");
 
 fn font(name: &str) -> Rc<TrueType> {
     let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/table/src/commonMain/composeResources/font");
@@ -27,6 +32,10 @@ fn family() -> BookType {
         fallback_regular: Some(font("inter_regular")),
         fallback_medium: Some(font("inter_medium")),
     }
+}
+
+fn book() -> GuideBook {
+    guide_book::read(Some(BOOK)).expect("the made-up guide").with_ids()
 }
 
 /// A browser refuses a box less than nothing high, and says so.
@@ -47,4 +56,58 @@ fn a_bar_too_low_to_have_a_hollow_is_drawn_all_the_same() {
         }
     }
     assert!(low > 20, "{low}");
+}
+
+/// A word past the page's edge is cut off in the print.
+#[test]
+fn no_words_run_off_a_print() {
+    let (family, notes) = (family(), BookNotes::default());
+    let faces = Faces::of(&family);
+    for (n, sheet) in book_pdf::recorded(&book(), &family, &Print::plain(&notes)).expect("the pages").iter().enumerate()
+    {
+        for op in sheet.flat() {
+            if let Op::Text(t) = op {
+                let end = t.x + faces.by_weight(t.weight).width(&t.text, t.size, t.tracking);
+                assert!(end <= sheet.width, "page {}: {:?} ends at {end}", n + 1, t.text);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_word_longer_than_its_line_is_cut_and_its_card_stands_before_the_first_piece_alone() {
+    let family = family();
+    let faces = Faces::of(&family);
+    let (regular, medium) = (&faces.regular, &faces.medium);
+    let long = "Itisoneverylongwordthatnobodywouldwriteandsomebodypastes";
+    let card = |name: &str| (name == long).then(|| name.to_string());
+    let marks = BookMarks { card: Some(&card), ..BookMarks::NONE };
+    let lines = book_marks::lines(&format!("So: [[{long}]] ends."), &marks, (regular, medium), 16.0, 120.0, 0.0);
+    let mut said = String::new();
+    for run in lines.iter().flat_map(|line| &line.runs) {
+        match run {
+            MarkedRun::Words { x, text, .. } => {
+                assert!(x + regular.width(text, 16.0, 0.0) <= 120.0, "{text}");
+                said.push_str(text);
+            }
+            MarkedRun::Mark { x, .. } => {
+                assert!(*x < 0.5, "at the line's head");
+                said.push('*');
+            }
+        }
+    }
+    assert!(lines.len() > 3, "{said}");
+    assert_eq!(said, format!("So:*{long} ends."), "nothing lost, and the last piece goes on with what follows");
+}
+
+/// A phone's labels stand in a column of 52, and this one is a hair wider, or nine points in the reader's type: its end is in the
+/// gutter, not a line of its own.
+#[test]
+fn a_word_a_hair_longer_than_its_line_stands_whole() {
+    let family = family();
+    let faces = Faces::of(&family);
+    let label = |size: f32, width: f32| {
+        book_marks::lines("Monsters", &BookMarks::NONE, (&faces.medium, &faces.medium), size, width, 0.0).len()
+    };
+    assert_eq!((label(12.0, 52.0), label(14.0, 52.0), label(12.0, 40.0)), (1, 1, 2));
 }
