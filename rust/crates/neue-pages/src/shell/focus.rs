@@ -22,13 +22,16 @@ pub(super) struct Focus {
     /// Whether the keys led last: the mark is shown while they did.
     led: bool,
     /// What they were on when something opened over it, which they are on again once that is closed.
-    under: Option<Under>,
+    under: Vec<Under>,
     /// The field that had the caret when the keys were last put somewhere, or an input came. A dialog's goes on showing its own
     /// as they go on from it, so only one that has come since has taken them.
     caret: Option<String>,
     /// Whether they are on a field that took them by itself: nobody walked to it or pressed it.
     came: bool,
 }
+
+/// The most that is remembered under what is open: more than ever stands one over another.
+const DEEP: usize = 8;
 
 /// What the keys were on when something opened over it.
 #[derive(Debug)]
@@ -53,7 +56,10 @@ impl Focus {
         let there = |name: &str| stops.iter().any(|press| press.name == name);
         let (led_there, caret) = (self.led, self.caret.take());
         let on = self.on.take().map(|name| Under { name, led: led_there, caret });
-        let under = [self.under.take(), on].into_iter().flatten().find(|under| !there(&under.name));
+        let mut under = std::mem::take(&mut self.under);
+        under.extend(on);
+        under.retain(|under| !there(&under.name));
+        under.drain(..under.len().saturating_sub(DEEP));
         *self = Focus { on: Some(name.to_string()), led, under, caret: placed.caret_name(), came: false };
     }
 
@@ -64,10 +70,14 @@ impl Focus {
 
     /// What was under something that has closed: there again, with the caret where it was, so that nothing has taken the keys.
     fn back(&self, placed: &Placed) -> Option<&Under> {
+        let closed = self.on.as_ref().is_some_and(|name| !stops(placed).iter().any(|press| press.name == *name));
+        self.newest(placed).map(|at| &self.under[at]).filter(|under| closed && under.caret == placed.caret_name())
+    }
+
+    /// Which of what is under is there, the newest of them.
+    fn newest(&self, placed: &Placed) -> Option<usize> {
         let stops = stops(placed);
-        let there = |name: &str| stops.iter().any(|press| press.name == name);
-        let closed = self.on.as_ref().is_some_and(|name| !there(name));
-        self.under.as_ref().filter(|under| closed && there(&under.name) && under.caret == placed.caret_name())
+        self.under.iter().rposition(|under| stops.iter().any(|press| press.name == under.name))
     }
 
     /// The field the caret has come to since, by a key of its own or as something opened: the keys are its.
@@ -80,18 +90,23 @@ impl Focus {
     /// walked to before it is pressed no more (B1477).
     pub(super) fn follows(&mut self, placed: &Placed) {
         if self.back(placed).is_some()
-            && let Some(Under { name, led, caret }) = self.under.take()
+            && let Some(at) = self.newest(placed)
         {
-            *self = Focus { on: Some(name), led, caret, ..Focus::default() };
+            let mut under = std::mem::take(&mut self.under);
+            under.truncate(at + 1);
+            if let Some(Under { name, led, caret }) = under.pop() {
+                *self = Focus { on: Some(name), led, under, caret, came: false };
+            }
             return;
         }
         match self.taken(placed).filter(|field| self.on.as_ref() != Some(field)) {
             Some(field) => {
                 // One beside what they were on, not over it, gives them back too as it goes: Ai's box, its panel closed.
-                let beside = self.on.clone().map(|name| Under { name, led: self.led, caret: self.caret.clone() });
+                let beside = self.on.clone().filter(|name| stops(placed).iter().any(|press| press.name == *name));
+                let beside = beside.map(|name| Under { name, led: self.led, caret: self.caret.clone() });
                 self.put(placed, &field, false);
                 self.came = true;
-                self.under = self.under.take().or(beside);
+                self.under.extend(beside);
             }
             None => self.caret = placed.caret_name(),
         }
@@ -107,9 +122,8 @@ impl Focus {
     /// something opened, once that is closed.
     fn stands(&self, placed: &Placed) -> Option<String> {
         self.back(placed).map(|under| under.name.clone()).or_else(|| self.taken(placed)).or_else(|| {
-            let stops = stops(placed);
-            let mut both = [self.on.as_ref(), self.under.as_ref().map(|under| &under.name)].into_iter().flatten();
-            both.find(|name| stops.iter().any(|press| press.name == **name)).cloned()
+            let on = self.on.as_ref().filter(|name| stops(placed).iter().any(|press| press.name == **name));
+            on.or_else(|| self.newest(placed).map(|at| &self.under[at].name)).cloned()
         })
     }
 

@@ -345,3 +345,43 @@ impl Dialog for Asks {
         Some("")
     }
 }
+
+/// Ai's box took the keys beside what they were on, and a dialog opened over both: as it closes they are the box's again, and
+/// once its panel is closed too, back on what Tab was at.
+#[test]
+fn what_opened_over_a_field_gives_the_keys_back_to_the_field_first() {
+    for (field, walked) in [(false, true), (false, false), (true, false), (true, true)] {
+        let (mut w, _made) = ai::window((Form::Desk, (1920, 1080), 1.0));
+        reach(&mut w, builder::GROUPS);
+        let groups = w.hands.app.builder.groups_on;
+        w.hands.dispatch(Input::Key("i", true, false, false));
+        w.settled();
+        w.typed("how");
+        if field {
+            w.hands.app.open_dialog(Asks("first"));
+        } else {
+            w.hands.app.open_dialog(Confirm {
+                title: "Made up?".into(),
+                words: "Only this.".into(),
+                does: "Go on".into(),
+                width: 384.0,
+                deed: std::rc::Rc::new(|_| {}),
+            });
+        }
+        w.settled();
+        if walked {
+            tab(&mut w, false);
+        }
+        w.key("escape");
+        w.settled();
+        let what = format!("a field {field}, walked {walked}");
+        assert!(!w.hands.app.dialog_open(), "{what}");
+        let reads = w.hands.shell.reads_on(&w.hands.app, &w.hands.page);
+        assert_eq!(reads, w.hands.page.caret_name(), "{what}");
+        w.key("space");
+        assert_eq!(w.hands.app.builder.groups_on, groups, "{what}: a space in a message is a space");
+        w.hands.dispatch(Input::Chosen(DeskAction::AiPanel));
+        w.settled();
+        assert_eq!(w.hands.shell.focus_mark(&w.hands.page), w.hands.page.press_at(builder::GROUPS), "{what}");
+    }
+}
