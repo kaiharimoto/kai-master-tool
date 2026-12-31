@@ -80,9 +80,10 @@ On `rust-work/r67b-apps`, laid on the joined tree at `3903b9609f` (31 December, 
     window, by the matrices it is drawn with. Level it stands as Kotlin's, and the kept pictures are as they were. The strip was up to
     40 pixels on an upright phone of 1080 by 2400, and under two on a desk's window.
 - **B1580**, `a274e87793`: `builder_words` failed from its first commit on, for the button's three words were not named there.
-- **Red, and asked of the lead**: `settings_shots`, the shot `licences`, since B1560 (`7e248bea84`): Kotlin's picture has neither the row *All
-  licences* nor the two names. It may be set aside in `Shot::aside` (1056,132 to 1896,262) once the lead says so. All else in neue-pages passes.
-- Reviewer C reads B1344, B1556 and B887.
+- **`settings_shots`' shot `licences`** (`c33249cc5f`, by the lead's word): that one card is set aside in `Shot::aside`, and its every word held in
+  `settings.rs`. It goes once the studio's pictures are Rust's own. All of neue-pages passes, on Linux. After a change of a word or a row on a
+  page, all of neue-pages is run before it is called done.
+- Reviewer C reads B1344, B1556, B887 and that.
 - **Next.** Nothing is in hand. hunt/platform's B1604 (`69cd3053e3`) is read, with a yes; it has not run on Windows. Reviewer C's yes to B1587 and reviewer B's to B1103, the backup tests and
   `013ea0a861` are in, and r78a's B1589 is read, with a yes. Waiting: kai's word on B1560, B1580 and 75's sentence; B1587's test on Windows.
 
