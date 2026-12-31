@@ -183,6 +183,20 @@ asks for one where sync goes by itself, and an open desk on the phone looks ever
 The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
 ports of `store-rows`. What came after is being checked whole.
 
+
+## Where it stands, in ten lines (31 December, 04:05 UTC; first version)
+
+1. **On the line with reviewer C's yes**, for the base before kai's week: Claude's update asks for the app's own releases (8e5dbb16dd, 421beda5e0); the person's Update goes by itself on Windows and a Mac (274b3f0117, 2dfe7b4c50, 76434cb3f0) and asks once more where something goes on (3c469cef46).
+2. **In hand, first of all**: run 52897765245, `rust-update-walk` with `button` ticked, at ad3ae1157e. It alone drives *Update* by the mouse on Windows and the Macs. Until it is green nobody has seen that road through, and the week does not go out.
+3. The run before it (52891795953) fell by the walk's own mouse, mended in ad3ae1157e. Claude's update was right in it on Windows and the arm Mac, and Linux and the Android runs that had ended were green.
+4. **Also running, the lead's**: the switch trial with `-Next`, a later Rust installer over one nobody opened (52895492140), and the first start with Windows' log of a shutdown (52895494213). What falls there is mine to look at.
+5. **After the week**, with C's yes: the first start's copy, eight files at once, and its gap closed (f9b64c85e2). Its lock, b94f936441, is not read yet.
+6. B608 and LATER 13 were mended already (B547, B562); a hidden window is not built, on purpose.
+7. **Not begun, after the week**: a sentence at the start after an update that did not go on; Claude's kept installer safe from the person's own download.
+8. **For kai alone**: where people report a problem with installing Neue. Public issues until there is an address; it holds nothing up.
+9. `update-by-itself.yml` after each release: the lead starts it, and a fall is this session's.
+10. **The next step**: read 52897765245. A fault of the app goes to the lead at once; a fault of the walk is mended in `tools/rewrite/walk_press.py` or `update-walk.py`.
+
 ## Day 1 on Windows beside what a machine walks (25 December)
 
 - **Walked**: the 1.90 installer over Kotlin's by the Install button's own script, the decks and the copy made first, and the way back.
