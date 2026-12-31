@@ -4,7 +4,8 @@ Read on the joined tree, `3903b9609f`, from the code (`critic-a-pictures/words.p
 `rust/crates/neue-pages/src/` unless they begin otherwise. Nothing is changed here: each row is for whoever has the words, and what kai would see anew is shown
 to kai first. **Read so far**: the setup, the window and its menus, the builder, the library, imports, legality, Settings, most of Ai's panel (the rest
 of `ai/` past its settings, tuning and course lists was read in part), the Duel page but for its replay bar; and in the second part Present, Shootout, the Mapper, Siding,
-Format, Prep, the reader, most of the World, the Lounge, the tray, backups. **Left**: the World's library and studies, Effects, sync, the lab, seminars, the study's own window.
+Format, Prep, the reader, most of the World, the Lounge, the tray, backups. The third part is what
+was left: the World's library and studies, Effects, sync, seminars, the study's window. Of the lab only the way in was read.
 
 ## First: what will be untrue or cannot be followed
 
@@ -102,6 +103,47 @@ Format, Prep, the reader, most of the World, the Lounge, the tray, backups. **Le
 stands ("… could not be read just now, so nothing is written over it"). The second is kai's. `present/archive.rs` and `reader/editors.rs` are where it is felt: they say what failed and not what is safe.
 
 **Good**: Siding, Format's event reading, Shootout's first page and card against card, the Lounge's room, a take's bar, and every sentence of `backups.rs`.
+
+## The third part: studies, seminars, Effects, sync and the World
+
+The last pages, read at the line's tip on 31 December. The lab's words are left out: only its owner and Claude meet them.
+
+**What a stranger cannot follow**
+
+- `pages/world/taskbar.rs:182` "Nothing is raised for Ai; its cell carries it" → "Windows Ai opens stay behind yours. Its place on the taskbar shows where it is."
+- `ai/course/strip.rs:131`, `:135`, `study/exams.rs:161`, `:386`: *Sit the control*, *Stop the control*. → "Take it untaught", with the tip "The same questions with nothing learned, to see what the course
+  added". `:158` "Study it in depth" beside it is good.
+- `pages/effects/goldfish.rs:467` "touches Lantern, unknown" → "Uses Lantern, whose effect is not written".
+- `pages/effects/goldfish.rs:578`, `:582` "Its warnings are settled: the next run says so." → "Its warnings are answered. Run again to count it." and "2 open warnings: accept with why if it is right, or
+  repair it." → "2 warnings to look at. If the effect is right, say why. If not, have it repaired."
+- `pages/effects/goldfish.rs:224`, `:238`, `:615`, `:620`, `effects/coverage.rs:35`: *inert* again. "Cards with no written effect do nothing here, so the real number is this or higher." *Blank* is the
+  players' word, as said for the Mapper.
+- `ai/seminar/start.rs:34`, `ai/seminar/bar.rs:83`: "stamped on one clock", "nothing is stamped". → "is recorded together", "nothing is recorded".
+- `pages/world/app_hands.rs:338` "The state kept aside as state.prev.json" → "Starts the app afresh. What it held is kept in state.prev.json."
+- `sync/centre.rs:1378`, `:1410` "Matched Desk at 14:02" → "The same as on Desk, checked at 14:02". `:1374` "No other device has confirmed this copy yet." → "No other device has it yet."
+- `sync/items.rs:246`: "is a link, or no folder, … what it stands for would be deleted". It is right and hard. Begin with what to do: "Put the folder “guides” back in the data folder. A link stands in its
+  place, so sync has stopped: going on would delete the guides on your other devices."
+
+**Two names for one thing**
+
+| What | How it is called now | Say |
+| --- | --- | --- |
+| What turns speech into text | *speech model* (Settings, the panel, the start) · *voice model* (`seminars/mod.rs:61`, `ai/tune.rs:317`, `ai/course/strip.rs:69`, `study/watch.rs:177`) | speech model: it is the row's own name |
+| Speech made into text | *write out* (seminars) · *transcribe* (`study/watch.rs:216`) | write out |
+| A ready-made question for a deck | *instrument* · *study* · *engineered studies, as forms* (`pages/world/apps.rs:69`) | instrument, and there "Ready-made questions about your deck". *Study* is what is done with a course |
+| What the World shows | *board* · *page* (`pages/world/browser.rs:264`, `pages/world/boards.rs`) | page, where a person reads it |
+| Not writing over what was typed | *Let it go* (`world/mod.rs:279`) · *Your edit goes* (`pages/world/editor.rs:131`) | "Discard my edit" on the button: "Let it go" may mean the opposite |
+
+**Clumsy, or read twice**
+
+- `pages/world/browser.rs:279` "Its page goes; its tabs say so" → "The page is removed. A tab that shows it says so."
+- `pages/world/launcher.rs:508` "Fern goes from this world. Its runs and pages stay." → "Fern is deleted. Its runs and pages stay."
+- `pages/world/library.rs:416`, `:446` "The book would not read.", "No reports would read." → "This guide could not be read.", "The reports could not be read."
+- `effects/mod.rs:425`, `effects/goldfish.rs:255` "It could not be kept:" does not say what. "The effect was not saved:", "The end board was not saved:".
+- `ai/course/strip.rs:69`: the way to Settings stands in the middle of the sentence. "2 chapter videos have no captions. To have them heard, download the speech model in …"
+
+**Good**: every refusal of the study's (`study/mod.rs`), "it has read as many pages today as a person would", the seminar's start apart from the clock, sync's "nothing is synced over the others'", the World's
+empty desktop, and Thoughts.
 
 ## Good, and to be kept as it is
 

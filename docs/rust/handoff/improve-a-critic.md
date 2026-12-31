@@ -919,5 +919,12 @@ it names as left.
 31 December, the names: lines 1421 to 1899 of `unnamed.txt` are read whole. Five things Rust does not do, none of them a loss of anything
 stored, and four reasons mended: `critic-a-names/`.
 
-Expected: nothing by name. Nothing waits to be read.
+31 December, the day's end:
+- Yes: r68a's `0dea1523b1` (a crew Claude starts leaves what was being written). Played, and red with the box emptied.
+- Yes earlier today: LATER 55, 70, 71, 80; B1494, B1463, B1497, B1498, B1499; 126, 127; the scripted night on the joined tree.
+- The names are read (`critic-a-names/`); what came of them is B1525, B1526 and LATER 82.
+- The words are read on every page (`critic-a-words.md`, three parts). Nothing of them is in the app yet: they join after the switch.
+- Waits: B1525 and B1526 from r67b-apps, to be read first; then `unnamed.py`'s six lines, once the other readers are through.
+
+Expected: B1525 and B1526, from r67b-apps, on the line's tip.
 B477 is right as built and waits for kai's own yes.
