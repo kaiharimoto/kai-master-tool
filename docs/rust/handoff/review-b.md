@@ -192,5 +192,5 @@
   an apostrophe, is not let into their own Lounge, and the setup does not say so.
 - **LATER 69, chapters read out as a reader reads them, and one question for all that one swarm wrote**, on `rust-work/r67c`: yes at `e9277b66d5`, after
   three rounds. A yes counts for the words shown and for no others; what speaks against a thing stands in the list while it is shut.
-- **Waits for me**: nothing. The kept answers of `swarm-keep` (three, LATER 68's) are still to be written on `rust-work/r67c`, last and alone.
+- **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
 - **Not run for any of these by me**: the whole of `neue-pages`, whole parity, Windows, a Mac, Android.
