@@ -16,6 +16,8 @@ use neue_store::decks::{self, StoredDeck};
 
 use crate::crews::tests::{Room, Says};
 
+mod one_evening_tests;
+
 const DECK: &str = "deck-1";
 const GUIDE: &str = "ai/guides/deck-1.md";
 const WORKER: Writer<'static> = Writer { crew: "s", task: "t1", role: "worker" };
