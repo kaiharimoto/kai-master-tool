@@ -141,6 +141,17 @@ gone. B477 joins in the next round, whole.
 present_page_asked`; take `SWITCHED` away, and play all of it again without the word. `fixtures/world/desk.json` is written by nothing: its two lines of Settings were changed by hand. The evening is
 `cargo run --release -p xtask -- duel-gate --write`, 22 minutes on four threads, and only a change to how a player plays asks for it. All else took an hour.
 
+## The switch, tried on this tree (31 December)
+
+`tools/rewrite/switched.sh` runs on the joined tree as it is, and stops at nothing. After it: format, clippy for every target, Android's lint, notices, deps, the laws and every lane
+hold. What was found:
+
+1. **Kotlin's `EveryStoreTest` falls once a joined piece's store stands in `xtask/src/stores.txt`**, for Kotlin cannot write it. On the day the switch comes first, so the list is
+   right as `switched.sh` leaves it: **at the join after it, no row goes there**, only to `neue-store/tests/stores.txt`.
+2. **`rust.yml`'s step that holds the ladder's players to Kotlin's goes with the referee's mends**, in the commit after them and not before. Nothing in the checks plays them at Strong then.
+3. **What a piece changed under `docs/rust/start/` has to be laid at `docs/areas/` and in `CLAUDE.md`**, where the switch moves those pages.
+4. `whole-games.sh` takes 25 minutes on a machine with nothing else to do, and ten more for its folder of stores. Where Maven Central answers 429, `tools/rewrite/maven.sh` first.
+
 ## What order would have been better
 
 - **126 whole before 132 and the siding plan.** Both were built on its first half, so the tray was settled three times.
