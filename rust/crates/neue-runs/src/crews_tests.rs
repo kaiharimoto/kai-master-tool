@@ -1380,7 +1380,7 @@ fn on_the_bench(room: &mut Room) {
     assert!(library::load(app, &id));
 }
 
-const BOOK: &str = "ai/playbooks/example-scouts.json";
+const SCOUTS: &str = "ai/playbooks/example-scouts.json";
 
 /// The person writes in the playbook while an agent's line is run on the engine (B1446): the agent's write in the review is its check alone,
 /// and undone it leaves every entry of theirs.
@@ -1408,9 +1408,9 @@ fn what_the_person_writes_during_a_check_is_not_the_agents() {
     });
     on_the_bench(&mut room);
     room.root.create_dir("ai/playbooks").expect("made");
-    room.root.write(BOOK, LINE.as_bytes()).expect("written");
+    room.root.write(SCOUTS, LINE.as_bytes()).expect("written");
     let read = |room: &Room| {
-        let text = String::from_utf8(room.root.read(BOOK).expect("there")).expect("text");
+        let text = String::from_utf8(room.root.read(SCOUTS).expect("there")).expect("text");
         playbook::read(Some(&text), "example-scouts").expect("it reads")
     };
     room.says("Check the scout's line.");
@@ -1427,7 +1427,7 @@ fn what_the_person_writes_during_a_check_is_not_the_agents() {
                 r#"{{"deckId":"d","entries":[{{"id":"{id}","kind":"PRINCIPLE","title":"Theirs","body":"Wait for them."}}]}}"#
             );
             book.entries.extend(playbook::read(Some(&kept), "example-scouts").expect("it reads").entries);
-            room.root.write(BOOK, playbook::write(&book).expect("written").as_bytes()).expect("written");
+            room.root.write(SCOUTS, playbook::write(&book).expect("written").as_bytes()).expect("written");
             theirs.push(id);
         }
         None
@@ -1470,13 +1470,13 @@ fn what_the_person_writes_during_a_run_is_not_the_crews() {
         let tools = room.host.app.held::<neue_pages::tools::Host>()?;
         (tools.talk.tool.as_deref() == Some("playbook_write")).then_some(())
     });
-    assert!(room.root.read(BOOK).is_err(), "it was over within one wake of the window");
+    assert!(room.root.read(SCOUTS).is_err(), "it was over within one wake of the window");
     room.root.create_dir("ai/playbooks").expect("made");
-    room.root.write(BOOK, THEIRS.as_bytes()).expect("written");
+    room.root.write(SCOUTS, THEIRS.as_bytes()).expect("written");
     let talk = room.answered();
     start.join().expect("ended").expect("begun");
     let book = |room: &Room| {
-        let text = String::from_utf8(room.root.read(BOOK).expect("there")).expect("text");
+        let text = String::from_utf8(room.root.read(SCOUTS).expect("there")).expect("text");
         let book = playbook::read(Some(&text), "example-scouts").expect("it reads");
         book.entries.iter().map(|p| p.title.clone()).collect::<Vec<_>>()
     };
