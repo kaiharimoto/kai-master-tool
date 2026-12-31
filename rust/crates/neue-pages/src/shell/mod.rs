@@ -599,9 +599,25 @@ impl Shell {
     /// One of the desk's actions done now, whoever asks (`NeueHolders.run`): all it leads to is done with it, and a change of
     /// the deck is an edit like any other.
     pub fn act(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        self.does(app, drawn, &|app: &mut App| app.run(action), time)
+    }
+
+    /// The palette's row that says `words`, in any case (improvement 28); else the words of those that are nearest.
+    pub fn command(&self, app: &App, words: &str) -> Result<palette::Command, Vec<String>> {
+        let asked = neue_core::kotlin::trim(words).to_lowercase();
+        let rows = commands::commands(app, &self.pages, self.on, "");
+        if let Some(row) = rows.iter().find(|row| row.label.to_lowercase() == asked) {
+            return Ok(row.clone());
+        }
+        let near = |row: &&palette::Command| asked.split(' ').any(|word| word.chars().count() > 2 && row.answers(word));
+        Err(rows.iter().filter(near).map(|row| row.label.clone()).collect())
+    }
+
+    /// `deed` done with no key pressed, as one of the desk's actions is ([`Shell::act`]).
+    pub fn does(&mut self, app: &mut App, drawn: &Drawn<'_>, deed: &dyn Fn(&mut App), time: i64) -> Outcome {
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = deck(app);
-        app.run(action);
+        deed(app);
         let mut outcome = Outcome::default();
         self.follow(app, drawn, time, &mut outcome);
         outcome.redraw |= self.one_field(app);

@@ -302,10 +302,16 @@ fn prefs() -> ToolSpec {
     )
 }
 
+/// What Kotlin's `desk_action` does not say, for it cannot: the palette's commands that are no action are run by their words.
+pub const PALETTE: &str = " A command of the palette that has no such name is run by its words, e.g. Show frame times; words it does not have are answered with the nearest.";
+
 fn action() -> ToolSpec {
     operating(
         ACTION,
-        "Runs one of the app's actions by name, as kai pressing its key: the keyboard's whole table, the moves and answers that are kai's alone included (the duel table, Shootout, the World editor's Run). A move at the table is recorded as kai's, made by Claude. Refused: a World's Python, and Ai's own actions while a connection it would use is Codex. Names are DeskAction's, e.g. SAVE, GO_DUEL, DUEL_NEXT_PHASE.",
+        &format!(
+            "{}{PALETTE}",
+            "Runs one of the app's actions by name, as kai pressing its key: the keyboard's whole table, the moves and answers that are kai's alone included (the duel table, Shootout, the World editor's Run). A move at the table is recorded as kai's, made by Claude. Refused: a World's Python, and Ai's own actions while a connection it would use is Codex. Names are DeskAction's, e.g. SAVE, GO_DUEL, DUEL_NEXT_PHASE."
+        ),
         schema(|b| {
             b.string("action", "DeskShortcuts action, DUEL_COMPANION, OPEN_GUIDE (builder deck), PHONE_OPEN, PHONE_ROTATE or PHONE_CLOSE. The phone window edits the live deck.", true);
             b.string("window", "desktop (default) or phone. Open with PHONE_OPEN first. Send window=phone on later actions, desk_tree and desk_screenshot.", false);

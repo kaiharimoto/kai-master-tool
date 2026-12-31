@@ -476,6 +476,14 @@ fn a_note_and_an_action_run_as_kais_do() {
     assert!(said.starts_with("Ran GO_PREP."), "{said}");
     assert_eq!(h.host.shell.page(), PageId::Prep);
     assert!(h.no(names::ACTION, r#"{"action":"NO_SUCH"}"#).contains("No action named NO_SUCH"));
+    // A command of the palette that is no action goes by its words (improvement 28).
+    assert!(h.ok(names::ACTION, r#"{"action":"show frame times"}"#).contains("Ran \u{201c}Show frame times\u{201d}"));
+    assert!(h.ok(names::ACTION, r#"{"action":"Hide frame times"}"#).contains("Hide frame times"));
+    let near = h.no(names::ACTION, r#"{"action":"frame rate"}"#);
+    assert!(near.contains("\u{201c}Show frame times\u{201d}"), "{near}");
+    // One that is goes by its name, where the lock and the law know it.
+    let named = h.no(names::ACTION, r#"{"action":"Decks"}"#);
+    assert!(named.contains("is the action GO_DECKS"), "{named}");
     assert!(!h.host.app.at_desk, "the operator's hand is let go after the call");
     h.no(names::NOTE, "{}");
     let long = format!(r#"{{"text":"{}"}}"#, "x".repeat(700));
