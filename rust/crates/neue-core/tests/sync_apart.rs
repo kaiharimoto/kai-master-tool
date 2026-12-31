@@ -37,6 +37,8 @@ struct Device {
     sent: RefCell<Vec<i64>>,
     /// How many of the store's requests are answered before it goes away.
     left: Cell<u32>,
+    /// How many are answered before one is not, and then all of them again.
+    blip: Cell<Option<u32>>,
     now: Cell<i64>,
     /// The app ends as the next thing is deleted here: before it is, or after.
     falls: Cell<Option<bool>>,
@@ -143,6 +145,7 @@ impl Device {
             undone: RefCell::default(),
             sent: RefCell::default(),
             left: Cell::new(u32::MAX),
+            blip: Cell::default(),
             now: Cell::new(1_000),
             falls: Cell::default(),
             ends: Cell::default(),
@@ -160,6 +163,10 @@ impl Device {
     }
 
     fn asked(&self) -> Result<(), SyncError> {
+        if let Some(before) = self.blip.take() {
+            let Some(before) = before.checked_sub(1) else { return Err(SyncError::said("The store did not answer.")) };
+            self.blip.set(Some(before));
+        }
         let left = self.left.get();
         self.left.set(left.saturating_sub(1));
         if left == 0 { Err(SyncError::said("The store went away.")) } else { Ok(()) }
@@ -1404,6 +1411,54 @@ fn the_value_set_later_stands_whatever_was_made_with_the_other_since() {
             assert_eq!(tablet.holds(path), Some(of(3, 9)), "{path}, sent {sent}, the desk first {desk_first}");
         }
     }
+}
+
+/// A place that does not answer once, as it is asked when each value was set, says nothing of that: the sync ends there, and the next asks again.
+#[test]
+fn a_place_that_does_not_answer_once_as_two_values_are_weighed_weighs_neither() {
+    let of = |k: u8, n: u8| format!(r#"{{"k":{k},"n":{n}}}"#);
+    let mut cut = 0;
+    for answers in 0..40 {
+        let (desk, tablet) = two(SETTINGS, &of(1, 0));
+        both(&desk, &tablet, SETTINGS, Some(&of(2, 0)), Some(&of(1, 5)));
+        carried(&[&desk, &tablet]);
+        desk.sync().expect("a sync");
+        desk.now.set(9_000);
+        desk.put(SETTINGS, Some(&of(2, 9)));
+        desk.sync().expect("a sync");
+        tablet.now.set(7_500);
+        tablet.put(SETTINGS, Some(&of(3, 5)));
+        carried(&[&desk, &tablet]);
+        tablet.blip.set(Some(answers));
+        cut += usize::from(tablet.sync().is_err());
+        tablet.blip.set(None);
+        settled(&[&desk, &tablet]);
+        assert_eq!(tablet.holds(SETTINGS), Some(of(3, 9)), "after {answers} answers");
+    }
+    assert!(cut > 6, "{cut}");
+}
+
+/// What is made of a change not sent yet and of what came is as late as that change: another device that changed the same thing before it, unseen,
+/// was the earlier.
+#[test]
+fn a_change_first_sent_with_anothers_keeps_its_own_time() {
+    let of = |k: u8, n: u8| format!(r#"{{"k":{k},"n":{n}}}"#);
+    let all = [Device::new("Desk"), Device::new("Tablet"), Device::new("Phone")];
+    let [desk, tablet, phone] = &all;
+    desk.put(SETTINGS, Some(&of(1, 0)));
+    settled(&[desk, tablet, phone]);
+    tablet.now.set(5_000);
+    tablet.put(SETTINGS, Some(&of(1, 5)));
+    tablet.sync().expect("a sync");
+    phone.now.set(7_000);
+    phone.put(SETTINGS, Some(&of(4, 0)));
+    phone.sync().expect("a sync");
+    carry(tablet, desk, |_| true);
+    desk.now.set(9_000);
+    desk.put(SETTINGS, Some(&of(3, 0)));
+    desk.sync().expect("a sync");
+    settled(&[desk, tablet, phone]);
+    assert_eq!(phone.holds(SETTINGS), Some(of(3, 5)));
 }
 
 /// What a version was made of is told as far as it is asked for, and no list grows with every edit there ever was.

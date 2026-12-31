@@ -238,15 +238,8 @@ impl Judge<'_> {
             (Set::Now(at), Set::By(key)) => key.0 == self.me || at > key.1,
             (Set::By(key), Set::Now(at)) => !(key.0 == self.me || at > key.1),
             (Set::Now(one), Set::Now(other)) => one > other,
-            (Set::By(one), Set::By(other)) => {
-                if self.lines.past(std::slice::from_ref(&one)).contains(&other) {
-                    return true;
-                }
-                if self.lines.past(std::slice::from_ref(&other)).contains(&one) {
-                    return false;
-                }
-                (one.1, one.0) > (other.1, other.0)
-            }
+            // One that was made of the other has the later time as well.
+            (Set::By(one), Set::By(other)) => (one.1, one.0) > (other.1, other.0),
         }
     }
 
