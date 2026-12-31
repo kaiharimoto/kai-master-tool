@@ -778,3 +778,22 @@ prompt, and its notice (`remote_notices.rs`). Shown and not answerable would be 
 
 **08:44 UTC**: critic A's yes to 5e3d25e4eb, B1498, B1499 and 126 with itself; one MUST on B1497, done in the commit of this note. What passes stands beside a note that is to stay for its own time, the newest
 alone, and the staying one keeps its words, its press and its time. Three tests in `shell/notes.rs`, seen red with the words joined for good. Waits to be read again.
+
+## 31 December, 15:41 UTC: docs/harness/NEXT.md's row, on the joined tree 3903b9609f
+
+Critic A had said yes to the evening's four (08:53 UTC); they are in this tree. Of the nine IMPROVEMENTS none is left that is both open and ours to build:
+- **33 done.** Speaking was held by a test; starting a crew was right and held by none, and is now (seen red with the box emptied).
+- **40 done.** The table's cues carry "app:duel" (`cue.rs`), and what kai asks there carries nothing; `table_tests` hold both. The misplay finder reads the duel's log, where who moved stands on each entry.
+- **11 done as far as it can be.** `desk_wait` holds until the app has something to say (crew's end, stall, crash, question, Ai's own word). The webhook cannot be built: `watch_url`'s secret is sealed for
+  the artifact service, so the app could not sign, and it would send to an address Claude names.
+- **30** is a habit for pages of review, and nothing of the app's.
+- **3, half done.** An Overnight run waits for its provider, asks again every twenty minutes and goes on, up to a day (`waits_out`). Not: a week's limit, which is longer, nor any other
+  preset, which ends. **Waits for kai**: another connection for the orchestrator is another account that pays. And nobody has a real capture of a plan's week used up.
+- **2 holds, waits for kai.** All of `ai.connections` is refused to Claude. It would let Claude change `model` and `effort` of a connection that is there, all else the same to the byte; a dearer model costs more.
+- **7 holds, waits for kai.** Settings says nothing of where Claude's asking is turned off. It would say it, in one line, and `desk_note` alone would no longer be marked as destroying something.
+- **15 holds, waits for kai.** Only kai's click publishes. It would let that click name a time, with a cancel, the app open at it; `SiteLawTest`'s rule gives way by that much.
+- **37 holds, and I let it wait too.** `via: "app"` installs with no look whether the new one starts and no way back, at an hour when nobody may be there. That is more than Claude may do today. What it was for, a fault in the
+  installed script, is met by kai's own Update as before.
+- **LATER 62 is built** (322a90164f): Ai's undo says each step and whose, and stops before the person's; `ais_undo_stops_before_a_step_of_the_persons` passes. Its row in LATER.md still reads as open.
+
+Run: those tests, `claude_tests` (22), `one_evening` (8), clippy on neue-runs, `crews_law`. Nothing else, for nothing else changed. In hand: nothing.
