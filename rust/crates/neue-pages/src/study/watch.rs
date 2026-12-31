@@ -98,6 +98,8 @@ fn missing(video: &Video, played: &Played, unheard: Option<&str>, silent: bool) 
         if !played.ended && played.reached < video.duration * 0.95 {
             notes.push(format!("(Only the first {reached} of {} could be played.)", clock(ms(video.duration))));
         }
+    } else if !played.ended {
+        notes.push(format!("(Only the first {reached} was played: its player does not say how long the video is.)"));
     }
     if let Some(why) = unheard {
         notes.push(format!("({why})"));
