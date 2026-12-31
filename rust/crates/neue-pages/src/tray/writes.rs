@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::crew_review::{self, CrewWrite};
-use neue_core::ai::crew::proven_alone::{self, Here, KIND};
+use neue_core::ai::crew::proven_alone::{self, Here};
 use neue_core::ai::evidence::ledger::{self, Proof};
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::playbook::line_check;
@@ -35,6 +35,8 @@ use crate::shell::{App, Held};
 use crate::tools::learn::{self, Lines};
 use crate::tools::{odds, read_file};
 use crate::work::{Asked as Stop, Came, Work};
+
+pub(super) use neue_core::ai::crew::proven_alone::KIND;
 
 kotlinx_class! {
     /// The change as the question keeps it.
