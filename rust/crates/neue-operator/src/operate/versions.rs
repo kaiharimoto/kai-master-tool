@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::tool_spec;
 use neue_core::crash::crash_status::release_notes_book as notes;
+use neue_core::edition::THIS;
 use neue_core::json::Object;
 use neue_core::kotlinx::Map;
 use neue_core::operator::operator_log::OperatorAlive;
@@ -136,7 +137,8 @@ impl Center {
         };
         let newer = releases.newer().map_err(|why| format!("Could not ask GitHub: {why}. {last}"))?;
         let Some((update, fresh)) = newer else {
-            return Ok(format!("Up to date: {current} is the newest neue-rs-v release for this computer. {last}"));
+            let ours = THIS.track().prefix;
+            return Ok(format!("Up to date: {current} is the newest {ours} release for this computer. {last}"));
         };
         let version = update.version_name;
         let Some(asset) = update.installer else {
