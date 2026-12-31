@@ -4,7 +4,7 @@
 2. **Settings, row by row**: every switch, choice and menu row pressed at the desk and on a phone; each stores Kotlin's field and value. Only read, not pressed: the operator's rows, the agents' models, schedules, a phone paired.
 3. **Fields on the other pages**: 89 typed in and left two ways; each keeps or drops the same by both.
 4. **Android's services, notifications and hand-overs**: read against Kotlin's; nothing new beyond B1555 and B1490.
-5. **After the switch, B1495**: 9eb564a894, for the joined tree. On the line it meets the shots' own file, and its test in `world_browser` falls. Every test of neue-pages runs over it on the joined tree; the end is not in yet.
+5. **After the switch, B1495**: 9eb564a894, for the joined tree. On the line it meets the shots' own file, and its test in `world_browser` falls. On the joined tree every test of neue-pages and neue-host has run over it: one falls, `world_library`'s `a_card_named_in_a_document_opens_by_a_press_and_nothing_else_in_it_does`, which counts one press of a named card where there are two now, its picture and its name, both of the same card. The test is to say two.
 6. **After the switch, the operator's port**: Kotlin lets any port be typed, Rust offers five in a menu and keeps another that is stored. A port of one's own wants a field.
 7. **In hand**: random runs over the line's tip bc769df443. B1554 (*Show* on a saved picture, r62-book) wants a look at its note on a phone when it is pushed.
 8. **For kai to see before it joins**: on a phone "Odds 54% and rounds", "Show the list alone…", "Round 4 · 32:10", Prep opening on the day of the event (r78a); *Mute* in a take's bar (r72a).
