@@ -1,6 +1,7 @@
 # Only what changed is painted (LATER 24)
 
-The form, for its reader first (`hunt/pages`). Written 31 December by r76b. Nothing of it is on the lead's line yet.
+By r76b, 31 December. Read by `hunt/pages`, whose eight changes are in it. Points 1 to 5 are built on `rust-work/r76b`; 6 is not. Nothing of it is on the
+lead's line yet.
 
 **The rule**: the same picture to the last point. A frame that is painted whole though little changed is fine. One stale point is not.
 
@@ -23,14 +24,16 @@ So **no clip is right that cuts through something drawn**. What is right by its 
    holds rubbish, and nobody sees it. A sheet's memory is taken where it is written, so a small change costs little of it.
    Two things alone are cut to the boxes: the page's paper or Material's picture, and a ground of one opaque colour on whole pixels. Every point
    of those is what it is whatever is beside it.
-2. **Nobody says why a frame is asked for.** Each part that may be drawn otherwise with nothing laid out says what it is drawn from now, as a
-   number (`tells`): a foiled face its light, Ai's face its pose. The numbers and the boxes of the last painting are kept. A number that differs
-   makes its old box and its new one changed. So a wrong reason for a frame cannot leave a stale point; only a part that keeps silent can.
+2. **Nobody says why a frame is asked for.** Each part that may be drawn otherwise with nothing laid out says what it is drawn from now (`tells`):
+   a foiled face its light, Ai's face its pose. **It is drawn from that very answer**, so a clock or a light read twice in a frame cannot part the two. The
+   answers and the boxes of the last painting are kept. One that differs makes its old box and its new one changed. So a wrong reason for a frame cannot
+   leave a stale point; only a part that keeps silent can.
 3. **A part that has not been looked at is unknown, and a page with one is painted whole.** A `Painter` is made in one of three ways:
-   - `Painter::still(draw)`: draws from what it was made with and nothing else. The page is laid out again when that changes.
-   - `Painter::tells(draw, says)`: `says` gives the number of what it would be drawn from now.
+   - `Painter::still(draw)`: draws from what it was made with and nothing else. The page is laid out again when that changes. A law names every file that
+     makes one (`neue-kit/tests/law.rs`, `STILL`): each was read for anything it looks up as it draws.
+   - `Painter::tells(says, draw)`: `says` answers what it is drawn from now, and `draw` is given that.
    - `Painter::unknown(draw)`: anything else. Whoever writes a new one and does not think about it takes this, and loses nothing but time.
-   A `Fade`, `Layer`, `Layered` or `Over` is asked for its value as it is painted anyway, so that value is its number. A `Through`, which has the
+   A `Fade`, `Layer`, `Layered` or `Over` is asked for its value as it is painted anyway, so that value is its answer, and what is in it is changed where it was and where it is. A `Through`, which has the
    whole of its box recorded and draws it as it likes, is unknown.
 4. **How far a part reaches** is what its box is, for a face and a ground, which never leave it. For words and for any other painter it is what Skia
    says of its recorded calls, asked once and kept with the page. Where it cannot be said (a layer with perspective), it is drawn.
@@ -50,6 +53,8 @@ page laid out again (until step 6), more than half of the window changed, and wh
 - `Lights::painted` puts a face at the end of its list, by which the topmost under the pointer is found. In a frame painted in part it keeps its place.
 - `Lights::paints` counts the paintings that say which faces left the page. A frame painted in part counts none.
 - A card afloat takes its sheet's turn at every painting (`Lights::afloat`): it says another number each time.
+
+**A net under it**: once a page last painted in part has stood still for a second and a half, it is painted whole, once (`Host::heals`). The tests run without it.
 
 ## The window's own buffer
 
@@ -73,5 +78,4 @@ A frame the system itself asks for, nothing having changed, paints nothing and h
   the window would, and they are held to each other after every frame, on every page, at a desk and as a phone. A seed that fails is kept as a test.
 - **A buffer that is old**: the same run with two and three buffers in turn, and one that forgets.
 - **Planted mistakes**: a number that says nothing of a face's light, a box a pixel short, an age taken for one less, the paper left out. Each has to be noticed.
-- **Every frame is asked twice in a debug build of the tests, never in the app.**
 - Time and memory before and after by `weak_machine.rs`, the same table as in [my note](rust-work-r76b.md).
