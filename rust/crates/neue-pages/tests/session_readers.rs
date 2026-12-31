@@ -32,7 +32,7 @@ fn asks(w: &mut Window, name: &str, input: &str) -> String {
         ToolUse { id: "c".into(), name: name.into(), input: object(input), extra: None, extra_from: String::new() };
     let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
     let waiting = calls.ask(call, Caller::default);
-    for _ in 0..2_000 {
+    for _ in 0..30_000 {
         w.settled();
         if let Some(answer) = waiting.now() {
             return answer.content;

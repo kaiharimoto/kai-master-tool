@@ -1,6 +1,8 @@
 //! `CrewSeatTest`, by name: Ai vs Ai seats as tasks of their match's crew, the same isolation, and a stop from either side.
 
 mod crew_room;
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,6 +19,7 @@ use neue_core::ai::crew::crew_history;
 use neue_core::duel::matches::ai_match::{CueResult, Cut, MatchPlayer};
 use neue_core::json::Object;
 use neue_net::live::Stop;
+use quick::quick;
 
 /// Keeps every cue's words, and answers with its own seat's tool; or does as it is told.
 struct Heard {
@@ -85,6 +88,11 @@ fn each_seat_hears_only_its_own_cue_and_tools_as_a_task_of_its_matchs_crew() {
 /// that broke down has failed, with its words.
 #[test]
 fn a_cue_and_its_task_end_together() {
+    quick(Duration::from_secs(1), cut_short);
+}
+
+/// How long the cue that was stopped took.
+fn cut_short() -> Duration {
     let room = Room::new();
     let (stop, began) = (Stop::new(), Arc::new(AtomicUsize::new(0)));
     let (s, b, e) = (stop.clone(), began.clone(), stop.clone());
@@ -103,7 +111,7 @@ fn a_cue_and_its_task_end_together() {
     let calls = Arc::default();
     let result = one.cue("Move", &mut Table(0, Arc::clone(&calls))).expect("a result");
     assert_eq!(result.failed.as_deref(), Some("The check was stopped."));
-    assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+    let took = start.elapsed();
     stopper.join().expect("over");
 
     let (mut late, _) = seat(&room, 1, || Err(Cut::TimedOut), || ());
@@ -116,4 +124,5 @@ fn a_cue_and_its_task_end_together() {
     until("nobody at work", || crew.snapshot().active().next().is_none());
     let states: Vec<TaskState> = crew.snapshot().tasks.iter().map(|t| t.state).collect();
     assert_eq!(states, [TaskState::Cancelled, TaskState::Cancelled, TaskState::Failed]);
+    took
 }

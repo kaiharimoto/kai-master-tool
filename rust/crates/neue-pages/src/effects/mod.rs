@@ -138,7 +138,7 @@ impl Shelf {
         let (names, closed) = match root.list(FOLDER) {
             Ok(names) => (names, None),
             // Nothing written yet has no folder.
-            Err(_) if root.stamp(FOLDER).is_err() => (Vec::new(), None),
+            Err(_) if root.is_none(FOLDER) => (Vec::new(), None),
             Err(why) => (Vec::new(), Some(why.to_string())),
         };
         let (kept, over) = listed(&names);

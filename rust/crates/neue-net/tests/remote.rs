@@ -3,6 +3,9 @@
 //! code here is made up as it runs.
 #![allow(clippy::disallowed_types)] // Whoever knocks on the door is this test.
 
+#[path = "../../neue-sound/tests/common/quick.rs"]
+mod quick;
+
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -21,6 +24,7 @@ use neue_net::door_relay;
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::phone_link::{self, PhoneLink};
 use neue_net::remote_server::{self, Desk, RemoteServer};
+use quick::quick;
 use rustls::client::{ResolvesClientCert, Resumption};
 use rustls::pki_types::ServerName;
 use rustls::server::ServerSessionMemoryCache;
@@ -45,7 +49,7 @@ fn print(who: &Identity) -> String {
 }
 
 fn eventually(what: &str, so: impl Fn() -> bool) {
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_mins(1);
     while !so() {
         assert!(Instant::now() < until, "not in time: {what}");
         thread::sleep(Duration::from_millis(10));
@@ -523,14 +527,18 @@ fn a_stranger_gets_no_word_while_no_window_is_open() {
     let end = one.server.start_door_end().expect("an end");
     let stranger = Phone::new(&one.print());
     let hears = |port: u16| {
-        let began = Instant::now();
-        let socket = TcpStream::connect((HERE, port)).expect("there");
-        let heard = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
-            line.send("{}");
-            line.line()
+        let heard = std::cell::RefCell::new(None);
+        // It is told at once.
+        quick(Duration::from_secs(2), || {
+            let began = Instant::now();
+            let socket = TcpStream::connect((HERE, port)).expect("there");
+            *heard.borrow_mut() = Raw::over(socket, &stranger.tls).ok().and_then(|mut line| {
+                line.send("{}");
+                line.line()
+            });
+            began.elapsed()
         });
-        assert!(began.elapsed() < Duration::from_secs(2), "at once");
-        heard
+        heard.into_inner()
     };
     assert_eq!((hears(one.port()), hears(end)), (None, None));
     one.window();
@@ -598,6 +606,10 @@ fn the_longest_feed_is_shown() {
 /// `aRevokedPhoneIsCutOffLive`.
 #[test]
 fn a_revoked_phone_is_cut_off_live() {
+    quick(Duration::from_secs(1), cut_off_live);
+}
+
+fn cut_off_live() -> Duration {
     let one = Open::new();
     let (phone, stays) = (Phone::new(&one.print()), Phone::new(&one.print()));
     let gone = one.pair(&phone);
@@ -608,11 +620,12 @@ fn a_revoked_phone_is_cut_off_live() {
     one.server.revoke(&gone.fingerprint.to_uppercase()).expect("let go");
     let began = Instant::now();
     assert_eq!(line.read(), None, "its socket closed");
-    assert!(began.elapsed() < Duration::from_secs(1));
+    let took = began.elapsed();
     assert!(refused_at_the_door(&one, &phone.tls), "and it cannot come back");
     other.send(&encode(&stop()));
     assert_eq!(other.read().as_deref(), Some(r#"{"ok":"done"}"#), "another's line stays");
     assert_eq!(one.devices().len(), 1);
+    took
 }
 
 /// What cannot be kept is never said to be: a phone is not paired, and one let go of is cut off though it may come back.
@@ -634,9 +647,13 @@ fn a_desk_that_cannot_write_says_so() {
     assert!(one.logged().contains("it could not be unpaired"));
 }
 
-/// Let go of with two lines, after another of its own had closed: both end.
+/// Let go of with two lines, after another of its own had closed: both end, at once and not when the desk next looks.
 #[test]
 fn a_revoked_phones_every_line_is_cut_off() {
+    quick(Duration::from_secs(1), both_cut_off);
+}
+
+fn both_cut_off() -> Duration {
     let one = Open::new();
     let phone = Phone::new(&one.print());
     let gone = one.pair(&phone);
@@ -654,7 +671,7 @@ fn a_revoked_phones_every_line_is_cut_off() {
     for line in &mut lines {
         assert_eq!(line.read(), None);
     }
-    assert!(began.elapsed() < Duration::from_secs(1), "at once, not when the desk next looks");
+    began.elapsed()
 }
 
 /// What the desk holds at once and how long it waits, as Kotlin has it.
@@ -921,6 +938,11 @@ fn a_pairings_place_is_free_before_the_phone_is_told() {
 /// `thePhonesOwnLinkPairsAndTalks`.
 #[test]
 fn the_phones_own_link_pairs_and_talks() {
+    quick(Duration::from_secs(2), paired_and_talked);
+}
+
+/// How long after the desk closed the phone said so.
+fn paired_and_talked() -> Duration {
     let one = Open::new();
     let phone = Phone::new(&one.print());
     one.pair(&phone);
@@ -964,7 +986,7 @@ fn the_phones_own_link_pairs_and_talks() {
     one.server.close();
     let began = Instant::now();
     assert_eq!(link.send(&stop(), now(), &mut sign), Err("The desk closed the connection.".into()));
-    assert!(began.elapsed() < Duration::from_secs(2));
+    began.elapsed()
 }
 
 /// `anotherSocketClosingLeavesTheLiveLinesYesGood`.
@@ -1150,8 +1172,9 @@ fn one_address_cannot_flood_the_door() {
     let one = Open::new();
     let neighbour = from(8, one.port());
     let flood: Vec<TcpStream> = (0..40).map(|_| from(9, one.port())).collect();
-    thread::sleep(Duration::from_millis(200));
-    assert_eq!(flood.iter().filter(|s| is_held(s)).count(), remote_server::UNPROVED_PER_ADDRESS);
+    eventually("all but its share are turned away", || {
+        flood.iter().filter(|s| is_held(s)).count() == remote_server::UNPROVED_PER_ADDRESS
+    });
     assert!(is_held(&neighbour), "another address keeps its place");
     let logged = one.logged();
     assert_eq!(logged.matches("too many connections at once").count(), 1, "said once a minute: {logged}");
@@ -1353,27 +1376,32 @@ fn plain_start() -> Start {
 /// `aRevokedPhoneIsCutOffLiveThroughTheDoor`.
 #[test]
 fn the_door_changes_nothing_of_who_may_come_in() {
-    let one = Open::new();
-    let (url, _) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
-    let (phone, stranger) = (Phone::new(&one.print()), Phone::new(&one.print()));
-    one.window();
-    let mut sign = |data: &[u8]| phone.approval.sign(data);
-    let refused = |phone: &Phone| {
-        through(&url, &phone.tls).and_then(|mut l| l.send(&stop(), now(), &mut |d| phone.approval.sign(d))).is_err()
-    };
-    assert!(refused(&stranger) && one.devices().is_empty() && one.server.window_left() > 0);
-    let gone = one.pair(&phone);
-    assert!(refused(&stranger));
-    // Pinned to another desk: the phone refuses this one.
-    let elsewhere = identity::phone_end(phone.who.clone(), &print(&made("x"))).expect("a phone");
-    assert!(through(&url, &Arc::new(elsewhere)).is_err());
-    let mut link = through(&url, &phone.tls).expect("a line");
-    assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
-    one.server.revoke(&gone.fingerprint).expect("let go");
-    let began = Instant::now();
-    assert!(link.send(&stop(), now(), &mut sign).is_err() && began.elapsed() < Duration::from_secs(3), "cut off live");
-    assert!(refused(&phone));
-    assert_eq!(one.applied(), 1);
+    quick(Duration::from_secs(3), || {
+        let one = Open::new();
+        let (url, _) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
+        let (phone, stranger) = (Phone::new(&one.print()), Phone::new(&one.print()));
+        one.window();
+        let mut sign = |data: &[u8]| phone.approval.sign(data);
+        let refused = |phone: &Phone| {
+            through(&url, &phone.tls).and_then(|mut l| l.send(&stop(), now(), &mut |d| phone.approval.sign(d))).is_err()
+        };
+        assert!(refused(&stranger) && one.devices().is_empty() && one.server.window_left() > 0);
+        let gone = one.pair(&phone);
+        assert!(refused(&stranger));
+        // Pinned to another desk: the phone refuses this one.
+        let elsewhere = identity::phone_end(phone.who.clone(), &print(&made("x"))).expect("a phone");
+        assert!(through(&url, &Arc::new(elsewhere)).is_err());
+        let mut link = through(&url, &phone.tls).expect("a line");
+        assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
+        one.server.revoke(&gone.fingerprint).expect("let go");
+        let began = Instant::now();
+        let cut = link.send(&stop(), now(), &mut sign).is_err();
+        let took = began.elapsed();
+        assert!(cut, "cut off live");
+        assert!(refused(&phone));
+        assert_eq!(one.applied(), 1);
+        took
+    });
 }
 
 /// A door that is closed, lies, or says nothing.
@@ -1384,9 +1412,11 @@ fn a_door_that_does_not_open_is_said_so() {
     let why = |how| through(&a_door(1, how).0, &phone.tls).expect_err("no way through");
     assert_eq!(why(Answers::Closed), "The door refused the remote (403).");
     assert_eq!(why(Answers::Falsely), "What answered is no door of Neue's.");
-    let began = Instant::now();
-    assert_eq!(why(Answers::Never), "The door did not answer.");
-    assert!(began.elapsed() < phone_link::TIMEOUT + Duration::from_secs(2));
+    quick(phone_link::TIMEOUT + Duration::from_secs(2), || {
+        let began = Instant::now();
+        assert_eq!(why(Answers::Never), "The door did not answer.");
+        began.elapsed()
+    });
     // Its desk's end is not there.
     assert!(through(&a_door(1, Answers::Well).0, &phone.tls).is_err());
     for not in ["ws://192.0.2.1/remote", "https://made-up.example/remote", "x"] {

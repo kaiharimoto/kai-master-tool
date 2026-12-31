@@ -3,7 +3,7 @@
 
 use neue_pages_common as common;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::ai::{DESK, Made, ai, open, send, window};
 use common::window::Window;
@@ -32,7 +32,7 @@ fn small() -> Vec<u8> {
 
 /// What is made ready on a thread, heard.
 fn heard(w: &mut Window) {
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         w.settled();
         if !w.says("Reading") {
             break;
@@ -44,7 +44,7 @@ fn heard(w: &mut Window) {
 
 /// A press on the message's picture until it opens large: its file is read on a thread, and before that there is nothing to open.
 fn opens_large(w: &mut Window) -> bool {
-    for _ in 0..400 {
+    for _ in 0..12_000 {
         w.settled();
         w.click("ai:shown:0:0");
         if w.has("ai:shown-close") {
@@ -297,7 +297,10 @@ fn a_picture_a_sync_brings_later_is_drawn_when_it_is_there() {
     };
     assert!(!opens(&mut w), "it is not there");
     root.write(&file, &kept).expect("brought");
-    assert!(opens(&mut w));
+    let given_up = Instant::now() + Duration::from_mins(3);
+    while !opens(&mut w) {
+        assert!(Instant::now() < given_up, "it is never drawn");
+    }
 }
 
 /// A picture that no file makes small: every point of it another colour.

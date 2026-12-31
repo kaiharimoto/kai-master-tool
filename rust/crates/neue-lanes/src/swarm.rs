@@ -22,8 +22,9 @@ use neue_core::ai::swarm::measure::three_way;
 use neue_core::ai::swarm::plan_admit::{self, Bounds, Item};
 use neue_core::ai::swarm::rate::allocation::{self, Choice, Inputs, Planned, UnitResult};
 use neue_core::ai::swarm::rate::competency::{self, Rating, Reading};
-use neue_core::ai::swarm::rate::parts::{self, Part, Starter, WebDeck};
+use neue_core::ai::swarm::rate::parts::{self, FIELD, LINES, MATCHUP, Part, Starter, WebDeck};
 use neue_core::ai::swarm::rate::teach_back::{self, Position};
+use neue_core::ai::swarm::rests::{self, Look};
 use neue_core::ai::swarm::start_orders::{self, Row};
 use neue_core::ai::swarm::steer;
 use neue_core::ai::swarm::{check_backoff, swarm_paths, swarm_recheck};
@@ -234,7 +235,9 @@ fn recheck(input: &Value) -> Value {
 }
 
 fn campaign_constants() -> Value {
-    json!([
+    let all = [Out::Limit, Out::Spent, Out::Key, Out::Person, Out::Refused];
+    let stands = all.iter().flat_map(|a| all.iter().map(|b| json!(failover::stands(&[*a, *b]).to_string())));
+    let words = json!([
         kinds::MADE,
         kinds::CYCLE_BEGAN,
         kinds::BOARD,
@@ -266,7 +269,24 @@ fn campaign_constants() -> Value {
         Out::Spent.words(),
         Out::Key.words(),
         Out::Person.words(),
-    ])
+        Out::Refused.words(),
+        lasts(Out::Limit),
+        lasts(Out::Spent),
+        lasts(Out::Key),
+        lasts(Out::Person),
+        lasts(Out::Refused),
+        failover::waits(&[("Tin".into(), Out::Limit), ("Zinc".into(), Out::Key)]),
+        failover::nobody(&["Tin".into(), "Lead".into()], &[("Zinc".into(), Out::Spent)]),
+        format!("{} {}", failover::gave_up(&failover::nobody(&[], &[])), failover::gave_up("failed: made up")),
+        failover::stands_note("Lanterns", &[("Tin".into(), Out::Refused), ("Zinc".into(), Out::Key)]),
+    ]);
+    let Value::Array(mut words) = words else { return words };
+    words.extend(stands);
+    Value::Array(words)
+}
+
+fn lasts(out: Out) -> String {
+    out.lasts().to_string()
 }
 
 fn swarm_campaign_values() -> Value {
@@ -342,7 +362,7 @@ pub fn swarm_campaign(input: &Value) -> Value {
                     kinds.map(|(kind, n)| campaign_log::entry(n, 1, kind.as_str().expect("a kind"), "")).collect();
                 for_review::turn(&log, held)
             });
-            json!([for_review::full(held), words, turns.collect::<Vec<_>>(), for_review::WAITS])
+            json!([for_review::full(held), words, turns.collect::<Vec<_>>()])
         }
         "held" => json!(for_review::held(&drafts(input))),
         "orders" => {
@@ -495,6 +515,7 @@ fn allocate(input: &Value) -> Value {
         starved_this_cycle: cycle[1],
         planned_this_cycle: cycle[2],
         chosen_this_cycle: counts("chosen"),
+        resting: words(input, "resting"),
         ..Inputs::new(
             parts_of(input),
             ratings(input).into_iter().collect(),
@@ -503,6 +524,35 @@ fn allocate(input: &Value) -> Value {
         )
     };
     choices(&allocation::choose(&i, int(input, "lanes")))
+}
+
+fn resting(input: &Value) -> Value {
+    let (parts, log) = (parts_of(input), each::<CampaignEntry>(input, "log"));
+    let (drafts, journal) = (drafts(input), each::<JournalEntry>(input, "journal"));
+    let look = Look::new(&log, &drafts, &journal, text(input, "print"), long(input, "now"));
+    let turns: Vec<Value> =
+        rests::turns(&parts, &look).iter().map(|e| json!([e.kind, e.part, e.target, e.why, e.at])).collect();
+    let (now, waits) = (rests::now(&parts, &look), rests::waiting(&parts, &log, &drafts));
+    let runnable = words(input, "runnable");
+    let runnable: Vec<&str> = runnable.iter().map(String::as_str).collect();
+    let known = |c: &str| c.contains("Fox").then(|| c.to_uppercase());
+    let worked = parts.iter().filter(|p| [LINES, FIELD, MATCHUP].contains(&p.kind.as_str()));
+    let shown: Vec<String> = worked.map(|p| held(&rests::shown(&p.id, &log, &drafts, &known))).collect();
+    json!([
+        turns,
+        now,
+        rests::all(&parts, &now, &runnable),
+        rests::again(&now, &log, long(input, "now")),
+        rests::again(&now, &log, long(input, "now") + rests::DAY_MS),
+        rests::page(campaign::RUNNING, 20, &log),
+        rests::page(campaign::RUNNING, 1, &log),
+        rests::page(campaign::PAUSED, 20, &log),
+        waits,
+        rests::words(&waits, &now),
+        shown,
+        rests::print("deck-2", &parts),
+        rests::note("Lanterns", &now, now.len() > 1)
+    ])
 }
 
 fn board(input: &Value) -> Value {
@@ -674,6 +724,16 @@ pub fn swarm_rate(input: &Value) -> Value {
         }
         "choose" => allocate(input),
         "board" => board(input),
+        "rests" => resting(input),
+        "repeats" => {
+            let entry = |key: &str| {
+                neue_core::ai::playbook::playbook::read(Some(text(input, key)), "d1")
+                    .expect("a playbook")
+                    .entries
+                    .remove(0)
+            };
+            json!(rests::repeats(&entry("a"), &entry("b")))
+        }
         "admit" => admit(input),
         "spec" => match text(input, "name") {
             plan_admit::TOOL => spec(&plan_admit::SPEC),

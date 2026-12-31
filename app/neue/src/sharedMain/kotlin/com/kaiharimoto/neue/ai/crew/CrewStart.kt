@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai.crew
 
 import androidx.compose.foundation.layout.width
+import com.kaiharimoto.neue.remote.RemoteDesk
 import com.kaiharimoto.neue.ai.ModelPicker
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
@@ -52,7 +53,9 @@ fun CrewStartDialog(ai: AiState) {
     var brief by remember(p) { mutableStateOf(p?.brief.orEmpty()) }
     var preset by remember(p) { mutableStateOf(p?.preset?.takeIf { it in CrewForm.OFFERED } ?: RunProfile.LOOK_ONLY) }
     var kind by remember(p) { mutableStateOf(if (p?.dollars != null && p.minutes == null) RunBudget.DOLLARS else RunBudget.CLOCK) }
-    var minutes by remember(p) { mutableStateOf((p?.minutes ?: 30).toString()) }
+    // The time the person gave their last night, which Overnight begins on again.
+    val night = remember(p) { RemoteDesk.lastMinutes(ai)[RunProfile.OVERNIGHT] }
+    var minutes by remember(p) { mutableStateOf(p?.minutes?.toString() ?: CrewForm.chosen("", from = preset, to = preset, night)) }
     var dollars by remember(p) { mutableStateOf(p?.dollars?.let { Dollars.typed(it) } ?: "2") }
     var effects by remember(p) { mutableStateOf(TierPrefs.ASK) }
     var effectCards by remember(p) { mutableStateOf("") }
@@ -111,7 +114,10 @@ fun CrewStartDialog(ai: AiState) {
         Form(Modifier.fillMaxWidth()) {
             Field(brief, { brief = it }, Modifier.fillMaxWidth(), label = "What to do", placeholder = "Find the three lists that beat Labrynth most at regionals this month")
             Labelled("Start from") {
-                Choice.row(preset, CrewForm.OFFERED, ::presetName, { preset = it }, Modifier.flushStart())
+                Choice.row(preset, CrewForm.OFFERED, ::presetName, {
+                    minutes = CrewForm.chosen(minutes, from = preset, to = it, night)
+                    preset = it
+                }, Modifier.flushStart())
                 Words(presetWords(preset), quiet = true)
             }
             Labelled("Budget") {
@@ -127,7 +133,8 @@ fun CrewStartDialog(ai: AiState) {
                 (if (ai.running) why else read.refusal)?.takeIf { brief.isNotBlank() }?.let { Words(it) }
 
                 Words(
-                    "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. " +
+                    (if (preset == RunProfile.OVERNIGHT) "It goes on to the end of its minutes without asking you; then every agent writes its report and stops. "
+                    else "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. ") +
                         "What a run used is never refunded: Undo takes back what it wrote, not what it spent.",
                     quiet = true,
                 )
@@ -216,7 +223,7 @@ fun CrewStartDialog(ai: AiState) {
     }
 }
 
-private fun presetName(id: String): String = when (id) {
+internal fun presetName(id: String): String = when (id) {
     RunProfile.STUDY -> "Study this deck"
     RunProfile.FREE_HAND -> "Free hand"
     RunProfile.OVERNIGHT -> "Overnight"

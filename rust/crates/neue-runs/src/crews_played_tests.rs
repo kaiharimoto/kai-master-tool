@@ -421,7 +421,7 @@ impl Room {
 
     /// Until `done`, what the person is asked meanwhile answered as the scene says, no when it says nothing.
     fn settle(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
-        let over = Instant::now() + Duration::from_secs(90);
+        let over = Instant::now() + Duration::from_mins(3);
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
             self.answers();

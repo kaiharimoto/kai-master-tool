@@ -48,10 +48,14 @@ class Screen:
         raise NotImplementedError
 
     def sees(self, pattern, seconds=10):
-        """The last thing whose words are `pattern`, which is the one on top; None after so many seconds."""
+        """The last thing whose words are `pattern`, which is the one on top; None after so many seconds. A screen that could not be read,
+        as Android has it while something on it moves, is no screen without the thing: it is read again, for a minute at most."""
         end = time.time() + seconds
         while True:
-            found = [one for one in self.words() if re.fullmatch(pattern, one[0], re.S) and one[2][3] - one[2][1] >= 12]
+            words = self.words()
+            if not words and time.time() < end + 60:
+                continue
+            found = [one for one in words if re.fullmatch(pattern, one[0], re.S) and one[2][3] - one[2][1] >= 12]
             if found:
                 return found[-1]
             if time.time() > end:
@@ -69,8 +73,11 @@ class Screen:
             self.wait(1.2)
         return self.sees(pattern, 1)
 
-    def press(self, pattern, seconds=10, then=1.5):
+    def press(self, pattern, seconds=10, then=1.5, topmost=False):
+        """A finger on `pattern`: the last of its words, which is the one on top of the others, or the `topmost`, nearest the screen's head."""
         one = self.sees(pattern, seconds)
+        if one and topmost:
+            one = min((w for w in self.words() if re.fullmatch(pattern, w[0], re.S) and w[2][3] - w[2][1] >= 12), key=lambda w: (w[2][1], w[2][0]), default=one)
         if not one:
             raise Gone(f"no \"{pattern}\" on the screen, which has: {'; '.join(dict.fromkeys(w[:40] for w, *_ in self.words()))[:500]}")
         l, t, r, b = one[2]
@@ -110,7 +117,8 @@ class Screen:
         for _ in range(6):
             if self.sees("Later|Not now|Skip", 1):
                 self.press("Later|Not now|Skip")
-            elif self.sees("Ask .*", 0) and self.sees("Send", 0):
+            elif self.sees("Ask .*", 0) and self.sees("Send", 0) and self.size()[0] < self.size()[1]:
+                # Ai over the page, as on a phone. Beside it, on a tablet, it stands in nobody's way, and Back would leave the app.
                 self.back()
                 self.wait(1)
             else:
@@ -194,6 +202,13 @@ class Emulator(Screen):
     def picture(self, name):
         with open(f"{self.out}/{name}.png", "wb") as to:
             to.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=120).stdout)
+
+    def stands(self):
+        """Who has the screen, and what the system says ended badly: for whoever reads that a line could not go on."""
+        front = re.search(r"topResumedActivity=.*?(\S+/\S+)", self.shell("dumpsys activity activities"))
+        # Each program that ended badly, and Neue's alone said: what `adb root` ends is there too.
+        crashed = "\n".join(one for one in self.adb("logcat", "-d", "-b", "crash").split("FATAL EXCEPTION") if APP in one).strip()
+        return f"  in front: {front[1] if front else 'nobody'}; " + (f"Neue crashed: {crashed[:1200]}" if crashed else "Neue did not crash")
 
     # ---- what only a phone has
 
@@ -299,6 +314,9 @@ class StandIn(Screen):
     def picture(self, name):
         self.does(f"picture {self.out}/{name}.png")
 
+    def stands(self):
+        return f"  the stand-in {'runs' if self.app and self.app.poll() is None else 'has ended'}"
+
     def version(self):
         return self.now
 
@@ -360,6 +378,12 @@ class Six:
         except (Gone, OSError, subprocess.TimeoutExpired) as why:
             self.held(False, f"it could not go on: {why}")
             self.phone.picture(f"{n}-stopped".replace(" ", "-"))
+            self.note(self.phone.stands())
+            # What stood open over the page is put away, and Neue in front, for the next line.
+            self.phone.back()
+            self.phone.wait(2)
+            self.phone.front()
+            self.phone.wait(3)
             return False
 
     # ---- the day before
@@ -512,8 +536,14 @@ class Six:
                 phone.picture("4-asked")
                 phone.press("(?i)settings", then=3)
                 phone.press("(?i)allow from this source", then=2)
-                phone.back()
-                phone.wait(3)
+                # Back to what asked. One Back was not enough on the first run (52362788669).
+                for _ in range(4):
+                    if not phone.sees("(?i)allow from this source", 1):
+                        break
+                    phone.back()
+                    phone.wait(3)
+                if not phone.sees("(?i)update|install", 5) and phone.sees(re.escape(new), 2):
+                    phone.press(re.escape(new), then=4)
             phone.picture("4-update")
             phone.press("(?i)update|install|update anyway", 20, then=3)
             for _ in range(60):
@@ -557,14 +587,21 @@ class Six:
         self.held(bool(phone.sees("lantern", 5)), "what is typed in the search stands in it")
         phone.back()
         phone.wait(1)
-        if phone.here:
-            return self.skip("the scanner, on the stand-in")
-        rights = phone.allowed()
-        self.held(rights == set(RIGHTS), f"what was allowed is allowed still: {', '.join(sorted(rights)) or 'nothing'}")
+        if not phone.here:
+            rights = phone.allowed()
+            self.held(rights == set(RIGHTS), f"what was allowed is allowed still: {', '.join(sorted(rights)) or 'nothing'}")
         if not phone.sees("Import", 1):
-            phone.press("More")
-        phone.press("Import")
-        phone.press("Scan a QR code", then=6)
+            # The bar's own: Ai's panel, beside the page on a tablet, has one too.
+            phone.press("More", topmost=True)
+            # On a phone it is far down a list that is longer than the screen.
+            phone.reaches("Import( .*)?")
+        phone.press("Import( .*)?")
+        if phone.here:
+            self.held(bool(phone.sees("Scan a QR code( .*)?", 3)), "Import offers to scan a QR code")
+            phone.back()
+            phone.wait(1)
+            return self.skip("the scanner, on the stand-in")
+        phone.press("Scan a QR code( .*)?", then=6)
         phone.picture("6-scanner")
         asks = [words for words, *_ in phone.words() if re.search(r"(?i)allow .* to (take|record|use)", words)]
         self.held(not asks, "the scanner opens and asks for nothing" if not asks else f"it asks again: {asks[0]}")
@@ -629,7 +666,8 @@ class Six:
         phone = self.phone
         self.duel()
         phone.press("New( duel)?")
-        phone.press("Shuffle and draw", then=4)
+        # Long enough for the note of who plays the other seat to be gone: it goes by itself, call or none.
+        phone.press("Shuffle and draw", then=12)
         phone.picture("9-before")
         # But for a clock, and Ai's face, which changes by itself.
         moved = lambda: [words for words, *_ in phone.words() if not re.search(r"\d+:\d\d|Made up name, |^[(（].*[)）]|[☆♪]$", words)]
@@ -663,7 +701,12 @@ class Six:
         if not self.phone.here:
             self.line(1, self.one)
             self.line(2, self.two)
+            old = self.phone.version()
             self.line(4, self.four)
+            if self.phone.version() == old:
+                # The lines after it are the new app's: on the old one they would say nothing of it.
+                put = self.phone.adb("install", "-r", self.args.rust)
+                self.held("Success" in put, f"for the lines below, adb puts the new app over the old one: {put.strip()[-120:]}")
         for n, does in ((5, self.five), (6, self.six), (7, self.seven), (8, self.eight), (9, self.nine)):
             self.line(n, does)
         self.line("Opened again", self.ends)

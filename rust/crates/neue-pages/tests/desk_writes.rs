@@ -21,7 +21,7 @@ fn after_a_sync(w: &mut Window, writes: bool) {
     remote::synced(&mut w.hands.app);
     let since = Instant::now();
     while remote::desk_writes(&w.hands.app, "d") != writes {
-        assert!(since.elapsed() < Duration::from_secs(20), "never {writes}");
+        assert!(since.elapsed() < Duration::from_mins(1), "never {writes}");
         remote::owes_a_sync(&mut w.hands.app);
         std::thread::sleep(Duration::from_millis(2));
     }

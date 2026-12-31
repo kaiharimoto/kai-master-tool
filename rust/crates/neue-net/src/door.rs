@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
-/// How much a request may be, and how long it may take to come.
+/// How much a request may be, and how long it may take to come (`LocalHttp`, for the app's own servers).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bounds {
     /// The most bytes of its first line and headers.

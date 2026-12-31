@@ -3,7 +3,9 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use neue_core::ai::agent_loop::Spent;
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
@@ -170,6 +172,20 @@ impl Crews {
         (!open.crew.is_over()).then_some(open.crew)
     }
 
+    /// `stands`: how long what `conversation` asks the person may stand: none where it is no run of a crew that uses its whole
+    /// budget unattended, and a question waits as long as it takes.
+    #[must_use]
+    pub fn stands(&self, conversation: &str) -> Option<Duration> {
+        self.budgeted(conversation)?;
+        let unattended = self.profile_of(conversation).is_some_and(|profile| !profile.asks_near_end());
+        unattended.then(|| *held(&self.0.stands))
+    }
+
+    /// Another time for it: a test's.
+    pub fn stands_for(&self, time: Duration) {
+        *held(&self.0.stands) = time;
+    }
+
     /// `rootSpent(conversation, u, connection)`: the root's model call, counted against its crew's budget when it has one,
     /// before the root's next tool.
     ///
@@ -177,6 +193,7 @@ impl Crews {
     ///
     /// The conversation was stopped while the person was asked.
     pub fn root_spent(&self, conversation: &str, used: &Usage, on: &AiConnection, stop: &Stop) -> Result<(), Stopped> {
+        self.answers(conversation);
         self.budgeted(conversation).map_or(Ok(()), |crew| crew.root_spent(&priced(used, on), stop))
     }
 
@@ -187,6 +204,28 @@ impl Crews {
     /// The conversation was stopped while the person was asked.
     pub fn before_root_tool(&self, conversation: &str, stop: &Stop) -> Result<Option<String>, Stopped> {
         self.budgeted(conversation).map_or(Ok(None), |crew| crew.before_root_tool(stop))
+    }
+
+    /// The answer the root of `conversation` begins now, held to its crew's budget; none where it has none.
+    #[must_use]
+    pub(crate) fn holds_to_budget(&self, conversation: &str) -> Option<Spent> {
+        let mut all = held(&self.0.spent);
+        all.remove(conversation);
+        self.budgeted(conversation)?;
+        Some(all.entry(conversation.to_string()).or_default().clone())
+    }
+
+    /// A tool of `conversation`'s root was refused because its budget is spent, or could not be read ([`Self::before_root_tool`]): said by
+    /// whoever tells the root so.
+    pub fn root_refused(&self, conversation: &str) {
+        if let Some(spent) = held(&self.0.spent).get(conversation) {
+            spent.refuse();
+        }
+    }
+
+    /// Whether the answer of `conversation`'s root was ended because it asked for tools after it was told that its budget is spent.
+    pub(crate) fn ended_for_budget(&self, conversation: &str) -> bool {
+        held(&self.0.spent).get(conversation).is_some_and(Spent::ended)
     }
 
     /// `claimsOf(agent)`: what it and the one that started it claimed.
@@ -208,6 +247,8 @@ impl Crews {
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
         held(&self.0.looks).remove(conversation);
+        held(&self.0.waits).remove(conversation);
+        held(&self.0.waits_in_row).remove(conversation);
         // What the supervisor remembers of its cues is this run's.
         held(&self.0.memos).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
@@ -755,6 +796,8 @@ impl Crews {
 
     /// `stopAll()`: every crew stopped, whichever conversation began it, waiting tasks and all: Ai turned off.
     pub fn stop_all(&self) {
+        // Counted before they are looked for: a crew that begins now is either among them or finds that it was (B1407).
+        self.0.stops.fetch_add(1, Ordering::SeqCst);
         let open: Vec<(String, bool)> = held(&self.0.open)
             .iter()
             .map(|(of, open)| (of.clone(), open.crew.snapshot().active().next().is_some()))
@@ -763,6 +806,11 @@ impl Crews {
         for (of, _) in &open {
             self.stop(of);
         }
+    }
+
+    /// `stops`: how often [`Self::stop_all`] was asked: a unit begun before the last of them, whose crew came after it, does not go on.
+    pub fn stops(&self) -> u64 {
+        self.0.stops.load(Ordering::SeqCst)
     }
 
     /// `wasCutOff(conversation)`: whether [`Self::stop_all`] cut its crew off, said once: its work is not done, nor stopped by

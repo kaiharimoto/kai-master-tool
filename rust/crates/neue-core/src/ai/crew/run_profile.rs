@@ -129,6 +129,8 @@ pub const STUDY: &str = "study";
 pub const FREE_HAND: &str = "free-hand";
 /// `RunProfile.OVERNIGHT`.
 pub const OVERNIGHT: &str = "overnight";
+/// `RunProfile.CAMPAIGN`: the profile of a Heavy Swarm campaign's unit, which is no preset.
+pub const CAMPAIGN: &str = "heavy-swarm";
 /// `RunProfile.WAIT`: an agent that needs the person waits in the tray.
 pub const WAIT: &str = "wait";
 /// `RunProfile.ASSUME`: it assumes no and says so.
@@ -319,6 +321,13 @@ impl RunProfile {
     #[must_use]
     pub fn root_rounds(&self) -> i32 {
         if self.root_steps > 0 { self.root_steps } else { i32::try_from(MAX_STEPS).unwrap_or(i32::MAX) }
+    }
+
+    /// `asksNearEnd`: whether the person is asked near the end of the budget: not on Overnight nor in a campaign's
+    /// unit, which use the whole of it unattended.
+    #[must_use]
+    pub fn asks_near_end(&self) -> bool {
+        self.name != OVERNIGHT && self.name != CAMPAIGN
     }
 
     /// `narrows(other)`: true when another gives nothing this one does not.
