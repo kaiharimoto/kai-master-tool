@@ -251,3 +251,61 @@ import re, sys
 for name, text in re.findall(r"^## (\S+\.(?:sh|py|gradle)): .*?\n\n```\w+\n(.*?)\n```$", open(sys.argv[1]).read(), re.S | re.M):
     open(f"{sys.argv[2]}/{name}", "w").write(text + "\n")
 ```
+
+## Windows' own lint, on Linux
+
+Since 31 December (a helper that only the Unix tests call fell on Windows after 1.90.3's runs had begun). `cargo clippy` links nothing, so what is written in C need not be built: a script stands in for the compiler, the librarian,
+the assembler and cmake, and makes empty files. The first time takes about five minutes, then half a minute for the workspace with its tests. It says the same as *Lint (windows)*, and was seen to fall by the same fault. **To be asked with every base, and whenever a test has a `cfg` in it.**
+
+1. `rustup target add x86_64-pc-windows-msvc`, and a folder (here `$F`) with `cc`, and `bin/` in it with `cl.exe`, `lib.exe`, `ml64.exe` and `nasm`, each a link to `cc`; `ar` is one too. `bin/cmake` and `bin/ninja` say a version and end well. **No `cc` in `bin/`**: Rust links this machine's own programs with it.
+2. `winlint.sh`. The first time it ends at `whisper-rs-sys`; then `unhold.py` once (that library's bindings were made on Linux), and again.
+
+`cc`:
+
+```python
+#!/usr/bin/env python3
+# Stands in for a C compiler, a librarian or an assembler where nothing is ever linked: makes what is asked for, empty.
+import sys, os
+a = sys.argv[1:]
+for x in list(a):
+    if x.startswith('@') and os.path.exists(x[1:]):
+        a += open(x[1:], encoding='utf-8', errors='replace').read().replace('"', '').split()
+if '-E' in a or '/E' in a or '-EP' in a:
+    print('#define __clang__ 1\nclang'); sys.exit(0)
+if '--version' in a or '-v' in a:
+    print('clang version 18.0.0\nTarget: x86_64-pc-windows-msvc'); sys.exit(0)
+out = None
+for i, x in enumerate(a):
+    if x == '-o' and i + 1 < len(a): out = a[i + 1]
+    elif x.startswith(('-Fo', '/Fo')) and len(x) > 3: out = x[3:]
+    elif x == '/Fo' and i + 1 < len(a): out = a[i + 1]
+    elif x.upper().startswith(('/OUT:', '-OUT:')): out = x[5:]
+    elif x.endswith(('.lib', '.a')) and not x.startswith('-') and out is None: out = x
+if out:
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); open(out, 'ab').close()
+```
+
+`unhold.py`:
+
+```python
+import glob, re
+# The speech library's bindings were made on Linux: what they hold about sizes is not so for Windows, and nothing here is ever run.
+for p in glob.glob('/home/user/store-target/x86_64-pc-windows-msvc/debug/build/whisper-rs-sys-*/out/bindings.rs'):
+    s = open(p, encoding='utf-8').read()
+    n = re.sub(r'\["(?:Size|Alignment|Offset) of [^"]*"\]\s*\[[^;]*;', '', s)
+    n = re.sub(r'pub type ((?:whisper|ggml)_\w+) = ::std::os::raw::c_uint;', r'pub type \1 = ::std::os::raw::c_int;', n)
+    if n != s: open(p, 'w', encoding='utf-8').write(n); print('unheld', p)
+```
+
+`winlint.sh`:
+
+```bash
+#!/bin/bash
+# winlint.sh [cargo's words for what to check]: Windows' own lint, here. Nothing is linked, so what is written in C is stood in for by empty files.
+N=/tmp/claude-0/s/638655740331/scratchpad/lead; source $N/env.sh; cd $T/rust
+F=/home/user/fakecc; t=x86_64_pc_windows_msvc
+export CARGO_TARGET_DIR=/home/user/store-target CC_$t=$F/cc CXX_$t=$F/cc AR_$t=$F/ar PATH=$F/bin:$PATH CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
+export CMAKE=$F/bin/cmake CMAKE_GENERATOR=Ninja WHISPER_DONT_GENERATE_BINDINGS=1 CRATE_CC_NO_DEFAULTS=1 AWS_LC_SYS_PREBUILT_NASM=1 AWS_LC_SYS_NO_ASM=0
+cargo clippy -q --keep-going ${@:---workspace} --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+echo "winlint-ended $?"
+```
