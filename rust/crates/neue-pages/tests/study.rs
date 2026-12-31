@@ -510,7 +510,7 @@ impl WebSurface for Made {
             let most = v["stalls"].as_f64().unwrap_or(duration);
             self.time = most.min(self.time + v["step"].as_f64().expect("a step"));
         }
-        let ended = self.plays && self.time >= duration;
+        let ended = self.plays && duration > 0.0 && self.time >= duration;
         let frame = text(v, "frame").into();
         let (paused, protected) = (!self.plays, v["protected"] == true);
         // The course goes on to another page by itself, so long into it, and plays that one's.
@@ -535,11 +535,11 @@ impl WebSurface for Made {
     fn listen(&mut self, rate: f64) -> Result<String, Fault> {
         self.scene.note("played", vec![one("rate", rate)]);
         (self.time, self.plays) = (0.0, true);
-        Ok("ok".into())
+        Ok(self.page["video"]["listens"].as_str().unwrap_or("ok").into())
     }
 
     fn take_sound(&mut self) -> Result<Vec<Vec<u8>>, Fault> {
-        Ok(if self.scene.given["hears"].is_string() {
+        Ok(if self.scene.given["hears"].is_string() && self.page["video"]["listens"].is_null() {
             vec![self.page["sound"].as_str().unwrap_or("sound").as_bytes().to_vec()]
         } else {
             Vec::new()
@@ -1412,6 +1412,38 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
         let refused = if holds == "Watch." { "The video is protected (DRM)" } else { "" };
         assert!(chapter.watched && chapter.video_note.starts_with(refused), "{n}: {chapter:?}");
         assert_eq!(chapter.video_note.is_empty(), refused.is_empty(), "{n}");
+    }
+}
+
+/// A film with no sound, or whose site keeps its sound to itself, is played for its pictures.
+#[test]
+fn a_film_that_cannot_be_heard_is_watched_for_its_pictures() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let (none, kept_back) = ("No speech was heard in the video", "keeps its sound to itself");
+    for (more, holds, lacks, noted) in [
+        (json!({ "listens": "silent" }), none, "Only the first", ""),
+        (json!({ "listens": "unheard: SecurityError" }), kept_back, none, kept_back),
+    ] {
+        let mut given = given.clone();
+        given["hears"] = heard_words(0, 200, "spoken").into();
+        let page = format!("{}/two", text(&given, "start"));
+        given["site"][page.as_str()]["video"] = film(&more);
+        given["site"][page.as_str()]["video"]["frames"] = json!(["/9j/"]);
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let c = course(&mut w);
+        let root = w.hands.app.folder.clone().unwrap();
+        let kept = root.read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap();
+        let kept = String::from_utf8(kept).unwrap();
+        assert!(
+            kept.contains(holds) && !kept.contains(lacks) && kept.contains("kept from the video"),
+            "{more}: {kept}"
+        );
+        let chapter = c.chapter(2).unwrap();
+        assert!(chapter.watched && chapter.video_note.contains(noted), "{chapter:?}");
+        assert_eq!(chapter.video_note.is_empty(), noted.is_empty(), "{chapter:?}");
     }
 }
 
