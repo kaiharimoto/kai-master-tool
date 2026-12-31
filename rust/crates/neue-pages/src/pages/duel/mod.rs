@@ -39,6 +39,7 @@ pub mod brain_pairs;
 mod charts;
 mod chrome;
 mod combos;
+mod cover;
 pub mod dice;
 pub mod duels;
 mod ear;
@@ -825,6 +826,11 @@ impl Duel {
     }
 }
 
+/// Whether the table waits for its next player to take the cover off.
+fn covered(app: &App) -> bool {
+    app.held::<Duels>().is_some_and(|d| d.covered)
+}
+
 /// The replay's timeline when a point of the window is on it: left, top, right and bottom, in pixels.
 fn over_timeline(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<[f32; 4]> {
     let [left, top, right, bottom] = drawn.placed.whole(replay_bar::TIMELINE)?;
@@ -886,6 +892,9 @@ impl Page for Duel {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let duels = app.held::<Duels>();
+        if let Some(duels) = duels.filter(|d| d.covered) {
+            return around::cover(kit, duels, (room.width, room.height));
+        }
         let mut rows = Vec::new();
         let mut used = 0;
         let beside = !answering(app) && duels.is_some_and(|d| self.beside(kit, app, d, room));
@@ -914,6 +923,10 @@ impl Page for Duel {
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
+        // Under the cover nothing is done to the table, and nothing says it could be.
+        if covered(app) {
+            return Bar::Own { edge: None, items: Box::new(|_: f32| Node::space()), switches: false };
+        }
         let crowded = bar::crowded(kit, app.held::<Duels>(), room.left + room.width);
         let fit = bar::Fit { narrow, phone: false, crowded };
         let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), fit));
@@ -937,6 +950,12 @@ impl Page for Duel {
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        if covered(app) {
+            if name == around::COVER {
+                app.with(|duels: &mut Duels, _| duels.covered = false);
+            }
+            return Outcome::done();
+        }
         if asks::chose(app, name) {
             return Outcome::done();
         }
@@ -959,6 +978,16 @@ impl Page for Duel {
             return Outcome::default();
         }
         self.ahead = app.held::<Duels>().map(|d| time - d.now());
+        if covered(app) {
+            // Nothing under the cover hears a hand. Where the pointer is, it is once the cover is off.
+            self.writing = None;
+            match input {
+                Input::Moved(x, y) => self.at = Some((x, y)),
+                Input::Left => self.at = None,
+                _ => {}
+            }
+            return Outcome::default();
+        }
         let down =
             matches!(input, Input::Pressed(..)) || matches!(input, Input::Finger(f) if f.phase == FingerPhase::Down);
         // A press anywhere else lets the field go, and goes on to do what it does.
@@ -1021,6 +1050,9 @@ impl Page for Duel {
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         if !self.on || app.held::<Duels>().is_none() {
             return false;
+        }
+        if covered(app) {
+            return app.desk.caption.take().is_some();
         }
         let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
@@ -1087,7 +1119,7 @@ impl Page for Duel {
     }
 
     fn stands(&self, app: &App) -> Option<String> {
-        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys() && d.drawer.is_none())?;
+        let d = app.held::<Duels>().filter(|d| self.on && !d.covered && d.by_keys() && d.drawer.is_none())?;
         if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
             return Some(format!("{}{at}", chrome::VERB));
         }
@@ -1138,6 +1170,9 @@ impl Page for Duel {
     }
 
     fn hold(&mut self, app: &mut App, what: Hold<'_>, down: bool) -> Option<Outcome> {
+        if covered(app) {
+            return Some(Outcome::done());
+        }
         let voice = matches!(what, Hold::Key(DeskAction::DuelVoice) | Hold::Press(bar::SPEAK));
         if !voice || app.held::<Duels>().is_none() {
             return None;
@@ -1164,6 +1199,12 @@ impl Page for Duel {
     fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         if !self.on {
             return Outcome::default();
+        }
+        if covered(app) {
+            if action == DeskAction::DuelFocusAct {
+                app.with(|duels: &mut Duels, _| duels.covered = false);
+            }
+            return Outcome { handled: true, ..Outcome::done() };
         }
         match action {
             DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
