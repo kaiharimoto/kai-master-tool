@@ -13,6 +13,9 @@ use crate::shootout::{Dealt, Shootouts, Stand, View, answer_of};
 /// How far a listener has been told.
 #[derive(Default, PartialEq)]
 pub(super) struct Told {
+    /// Whether hands are being dealt, and how many were answered since that began.
+    dealing: bool,
+    answers: usize,
     /// The hand on show, in words, and how many were answered before it.
     hand: Option<(usize, String)>,
     /// What effects drew of it, yours and theirs.
@@ -77,6 +80,8 @@ impl Told {
         let marks = asking.map_or((&s.marks.tags, s.marks.decisive), |asking| (&asking.tags, asking.decisive));
         let verdict = s.teach.verdict.as_ref().filter(|_| !versus && on.is_some() && app.settings().ai.enabled);
         Told {
+            dealing: s.running() || s.compares(),
+            answers,
             hand: on.map(|on| (answers, dealt(app, on))),
             drew: on.filter(|on| on.rates()).map_or_else(Default::default, |on| {
                 (off_the_top(on.mine(drawn.0)), on.theirs(drawn.1).map(off_the_top).unwrap_or_default())
@@ -97,11 +102,9 @@ impl Told {
     fn news(&self, app: &App, s: &Shootouts, was: &Told) -> Vec<String> {
         let mut said = Vec::new();
         let on = if s.view == View::Versus { &s.versus.dealt } else { &s.dealt };
-        let answered = |told: &Told| told.hand.as_ref().map(|(answers, _)| *answers);
-        let first = was.hand.is_none() && was.asks[0].is_none();
-        let again = answered(self).is_some() && self.hand != was.hand;
-        // Said back as the next comes up; of a hand asked about, before that is asked.
-        if again && !first && was.asks[0].is_none() || self.asks[0].is_some() && was.asks[0].is_none() {
+        let again = self.hand.is_some() && self.hand != was.hand;
+        // Said back before what comes after it: the next hand, a question about this one, or Ai's own turn at the next.
+        if was.dealing && self.answers > was.answers {
             let last = s.log.as_ref().filter(|_| s.view == View::Trial);
             let last = last.and_then(|log| log.trials.iter().rev().find(|t| t.judge == PERSON));
             said.push(last.map_or_else(|| "Your answer is kept.".to_string(), |t| trial::you_said(t, alone(s))));
@@ -109,10 +112,12 @@ impl Told {
         said.extend(self.asks.iter().zip(&was.asks).filter(|(now, was)| now != was).filter_map(|(now, _)| now.clone()));
         if again {
             said.extend(self.hand.as_ref().map(|(_, words)| words.clone()));
-            if first && let Some(on) = on {
+            if !was.dealing
+                && let Some(on) = on
+            {
                 said.push(question(on.rates(), alone(s)));
             }
-        } else {
+        } else if (&self.hand, &self.asks[0]) == (&was.hand, &was.asks[0]) {
             for (whose, now, was) in [("Drew", &self.drew.0, &was.drew.0), ("They drew", &self.drew.1, &was.drew.1)] {
                 let new = now.get(was.len()..).filter(|new| !new.is_empty());
                 said.extend(new.map(|new| format!("{whose} {}.", named(app, new))));

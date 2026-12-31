@@ -3707,12 +3707,6 @@ fn a_session_can_be_judged_by_ear() {
     let mut w = desk(Some(1));
     w.hands.app.listened = true;
     w.settled();
-    let heard = |w: &mut Window, name: &str| {
-        let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
-        key(w, name);
-        let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
-        now.map(|said| said.name).collect::<Vec<_>>().join(" ")
-    };
     let cards = |w: &Window| {
         let hand = s(w).dealt.as_ref().expect("a hand").mine(0).opening;
         let name = |id: &i32| w.hands.app.builder.cards.by_id(CardId(*id)).expect("a card").name.clone();
@@ -3740,6 +3734,35 @@ fn a_session_can_be_judged_by_ear() {
     assert!(page.all().iter().any(|said| said.name.starts_with(&next_name(&w)) && said.name.ends_with(&text)));
     w.hands.app.listened = false;
     assert_eq!(heard(&mut w, "3"), "");
+}
+
+/// What whoever listens is told as `name` is pressed.
+fn heard(w: &mut Window, name: &str) -> String {
+    let was: Vec<u64> = w.hands.app.aloud.said().iter().map(|said| said.id).collect();
+    key(w, name);
+    let now = w.hands.app.aloud.said().into_iter().filter(|said| !was.contains(&said.id));
+    now.map(|said| said.name).collect::<Vec<_>>().join(" ")
+}
+
+/// A question about the hand just answered comes after what was answered, and the hand after it waits to be said until it is over; two
+/// hands to choose from are told as two.
+#[test]
+fn a_hand_that_waits_is_not_said_before_its_turn() {
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut w = judged(window, None, &Ask::of(60, View::Trial));
+    w.hands.app.listened = true;
+    w.settled();
+    assert!(s(&w).dealt.as_ref().expect("a hand").rates());
+    let said = heard(&mut w, "5");
+    let question = s(&w).asking.as_ref().expect("nobody expected that").question.clone();
+    assert_eq!(said, format!("You answered: Bricks. {question}"));
+    assert_eq!(heard(&mut w, "b"), "Bricked.");
+    let next = heard(&mut w, "enter");
+    assert!(!s(&w).dealt.as_ref().expect("a hand").rates(), "the next is two hands");
+    assert!(next.starts_with("Going ") && !next.contains("ricked") && !next.contains("answered"), "{next}");
+    assert!(next.contains("The left hand: ") && next.contains("The right hand: "), "{next}");
+    let after = heard(&mut w, "left");
+    assert!(after.starts_with("You chose the first hand. Going "), "{after}");
 }
 
 fn next_name(w: &Window) -> String {
