@@ -807,4 +807,8 @@ shown, and joins on kai's word alone.
 (`5ac4717c04`, `08948bc362`): yes to all three. Run: ai_talk, ai_crews, seminars and ai_seminar_record of neue-pages, neue-runs' crews and whole.
 LATER 55 is left for after 123, rightly.
 
+**hunt/ai, read again at 67fdaf27c6.** The five musts of the scripted night hold. Not yet, two new: 127's `aff51d213e` counts a copy as a new
+chapter once seven scattered words of 142 are changed (a changed word breaks three runs), and the first night of `b4e6511710` is not whole
+in order 11 (`NEUE_NIGHT_ORDER=11`). Orders 0 to 3 pass at the builder's, 5 here. B1448 `d1f0ca6dd7`: yes.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
