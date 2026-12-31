@@ -327,7 +327,7 @@ impl Lobby {
         }
         // Theirs alone, and kept for the next duel: nobody else is told how much waits for them.
         if mine.is_some() {
-            let waits = online::waits(kit, app, WAITS);
+            let waits = online::waits_in_a_room(kit, app, WAITS);
             parts.push(Node::column(0, Bias::START, vec![kit.label("When the other player moves", false), waits]));
         }
         if (room.playing || room.siding()) && (mine.is_some() || me.host) {

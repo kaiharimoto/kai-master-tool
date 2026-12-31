@@ -239,6 +239,8 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
                 "Local network",
                 "Ai at the tables",
                 "Port and name",
+                // Rust's own (IMPROVEMENTS 120).
+                "Guests",
             ],
         ),
         (SettingsTopic::Site, &["Your site", "Repository", "Token", "The guide that is up"]),
