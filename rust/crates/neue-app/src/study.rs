@@ -390,10 +390,11 @@ mod tests {
         let (ears, _) = ears(&root, true, words, Some(program(dir.path(), "exec tr '\\0' '\\077' < /dev/zero")));
         let halt = Halt::default();
         let stops = halt.clone();
-        let asks = std::thread::spawn(move || {
+        let stopping = move || {
             began.recv().expect("it writes out the first");
             stops.stop();
-        });
+        };
+        let asks = std::thread::Builder::new().name("who stops it".into()).spawn(stopping).expect("a thread");
         assert_eq!(ears.hears(FILM, MODEL, 1.0, &halt), (Vec::new(), Some("Stopped.".into())));
         asks.join().expect("asked");
         // One that is halted before it begins gives nothing.
