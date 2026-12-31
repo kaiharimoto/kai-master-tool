@@ -1389,18 +1389,42 @@ mod what_the_person_taught {
         let (tray, id) = held(&Tray::of("d1"), &asked, 1);
         let mine = taught::theirs(&p);
         let new = Play { body: "Never hold one back.".into(), ..mine.clone() };
-        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &[]), None, "no yes was given");
+        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &[], &|_| false), None, "no yes was given");
         let print = tray.get(&id).expect("held").print();
         let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
-        assert_eq!(taught::reworded(&tray, &["principle-1"], &mine, &[]), None, "word for word what they said yes to");
-        assert_eq!(taught::reworded(&tray, &["principle-2"], &new, &[]), None, "another entry");
+        assert_eq!(
+            taught::reworded(&tray, &["principle-1"], &mine, &[], &|_| false),
+            None,
+            "word for word what they said yes to"
+        );
+        assert_eq!(taught::reworded(&tray, &["principle-2"], &new, &[], &|_| false), None, "another entry");
         let said = |words: &str| [words.to_string()];
-        assert_eq!(taught::reworded(&tray, &["principle-1"], &new, &said("Never hold one back, please")), None);
+        assert_eq!(
+            taught::reworded(&tray, &["principle-1"], &new, &said("Never hold one back, please"), &|_| false),
+            None
+        );
         // That they wrote its title makes none of the new words theirs.
-        let again = taught::reworded(&tray, &["principle-1"], &new, &said("Hold the Lantern, always"))
+        let again = taught::reworded(&tray, &["principle-1"], &new, &said("Hold the Lantern, always"), &|_| false)
             .expect("another's words");
         assert_eq!((again.sources, again.confidence), (p.sources.clone(), Confidence::Inferred));
         assert_eq!(again.body, "Never hold one back.");
+    }
+
+    /// What they wrote themselves was theirs before any yes, and is after Ai changes the words beside it.
+    #[test]
+    fn what_was_theirs_without_a_yes_stays_theirs() {
+        let mut p = Play { confidence: Confidence::Stated, ..account() };
+        p.sources.insert(0, Source { ref_: "the person, 2026-11-01".into(), note: "Hold it.".into() });
+        let asked = Ask { does: taught::deed(&p, "d1", "print"), ..ask("You told Ai this") };
+        let (tray, id) = held(&Tray::of("d1"), &asked, 1);
+        let print = tray.get(&id).expect("held").print();
+        let tray = asking::answer(&tray, &id, &print, true, "", &DESK).expect("a yes");
+        let new = Play { body: "Never hold one back.".into(), ..taught::theirs(&p) };
+        let again = taught::reworded(&tray, &["principle-1"], &new, &[], &|_| false).expect("another's words");
+        let mut refs: Vec<&str> = again.sources.iter().map(|s| s.ref_.as_str()).collect();
+        refs.sort_unstable();
+        assert_eq!(refs, ["Ai's account of the person, 2026-12-31", "course 3", "the person, 2026-11-01"]);
+        assert_eq!(again.confidence, Confidence::Stated);
     }
 
     #[test]

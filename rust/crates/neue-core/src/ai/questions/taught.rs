@@ -102,8 +102,9 @@ pub fn undone(deed: &Deed, p: &Play) -> Option<Play> {
 
 /// `p`, written in place of the entries `was`, as Ai's account of the person again, where one of those was theirs by their yes alone and its words are
 /// others now: the yes was to the words they were shown. None where nothing of it was, or what is new in it stands in what they wrote (`said`).
+/// A source that was theirs without a yes stays theirs, whoever changes the words beside it. `is_card`: as [`playbook_edits::from_person`] takes it.
 #[must_use]
-pub fn reworded(tray: &Tray, was: &[&str], p: &Play, said: &[String]) -> Option<Play> {
+pub fn reworded(tray: &Tray, was: &[&str], p: &Play, said: &[String], is_card: &dyn Fn(&str) -> bool) -> Option<Play> {
     let yes = tray.all().filter(|q| tray.state(q) == State::Yes).filter_map(|q| q.does.as_ref());
     let yes = yes.filter(|deed| deed.kind == KIND && was.contains(&deed.of.as_str()));
     let of: Vec<(&Deed, Play)> =
@@ -112,10 +113,13 @@ pub fn reworded(tray: &Tray, was: &[&str], p: &Play, said: &[String]) -> Option<
     if of.is_empty() || of.iter().any(|(_, was)| same(&Play { id: p.id.clone(), ..was.clone() }, p)) {
         return None;
     }
+    // What the yes made theirs, and not what was before it.
+    let own = |r: &str| of.iter().flat_map(|(_, was)| &was.sources).any(|s| s.ref_ == r);
     let made: Vec<String> = of.iter().flat_map(|(_, was)| theirs(was).sources).map(|s| s.ref_).collect();
     let old = |f: fn(&Play) -> &String| of.iter().any(|(_, was)| f(was) == f(p));
     let new = |f: fn(&Play) -> &String| (!old(f)).then(|| f(p).clone());
-    let (sources, others): (Vec<_>, Vec<_>) = p.sources.iter().cloned().partition(|s| made.contains(&s.ref_));
+    let (sources, others): (Vec<_>, Vec<_>) =
+        p.sources.iter().cloned().partition(|s| made.contains(&s.ref_) && !own(&s.ref_));
     if !sources.iter().any(|s| said_by_person(&s.ref_)) {
         return None;
     }
@@ -130,11 +134,12 @@ pub fn reworded(tray: &Tray, was: &[&str], p: &Play, said: &[String]) -> Option<
         end_board: new(|p| &p.end_board),
         ..Draft::default()
     };
-    let (draft, told) = playbook_edits::from_person(&draft, said, &[]);
+    let (draft, told) = playbook_edits::from_person(&draft, said, &[], is_card);
     told?;
     let of_account = draft.sources.unwrap_or_default().into_iter().zip(sources);
     let of_account = of_account.map(|(now, was)| Source { note: was.note, ..now });
-    let confidence = if p.confidence == Confidence::Stated { Confidence::Inferred } else { p.confidence };
+    let stated = others.iter().any(|s| said_by_person(&s.ref_));
+    let confidence = if p.confidence == Confidence::Stated && !stated { Confidence::Inferred } else { p.confidence };
     Some(Play { sources: of_account.chain(others).collect(), confidence, ..p.clone() })
 }
 

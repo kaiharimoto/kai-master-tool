@@ -67,15 +67,35 @@ pub(super) fn counted(w: &[String], at: usize) -> Option<usize> {
 
 /// Whether one of `names` stands at `at`: by its first two words where it has more, one copy or many.
 fn card(w: &[String], at: usize, names: &[String], words: fn(&str) -> Vec<String>) -> bool {
-    names.iter().any(|name| {
-        let name: Vec<String> = words(&kotlin::lowercase(name)).into_iter().take(2).collect();
+    past(w, at, names, words).is_some()
+}
+
+/// Where the words after the one of `names` that stands at `at` begin; none where none does.
+fn past(w: &[String], at: usize, names: &[String], words: fn(&str) -> Vec<String>) -> Option<usize> {
+    let called = |is: &String, called: &String, last: bool| {
+        is == called || last && is.strip_suffix('s') == Some(called.as_str())
+    };
+    let ends = names.iter().filter_map(|name| {
+        let whole = words(&kotlin::lowercase(name));
+        let name: Vec<String> = whole.iter().take(2).cloned().collect();
         let there = w.get(at..at + name.len()).unwrap_or_default();
-        !name.is_empty()
+        let stands = !name.is_empty()
             && there.len() == name.len()
-            && there.iter().zip(&name).enumerate().all(|(i, (is, called))| {
-                is == called || i + 1 == name.len() && is.strip_suffix('s') == Some(called.as_str())
-            })
-    })
+            && there.iter().zip(&name).enumerate().all(|(i, (is, of))| called(is, of, i + 1 == name.len()));
+        let rest = whole.iter().enumerate().skip(2).zip(w.iter().skip(at + 2));
+        let rest = rest.take_while(|((i, of), is)| called(is, of, i + 1 == whole.len())).count();
+        stands.then_some(at + name.len() + rest)
+    });
+    ends.max()
+}
+
+/// Whether what follows a card, from `end` on, tells of a play and moves nothing between games: a graveyard, or what it is done with or before,
+/// which is no game. `plain`: nothing says that a card of the side deck comes in for it.
+fn of_play(w: &[String], end: usize, plain: bool) -> bool {
+    let is = |i: usize, of: &[&str]| w.get(i).is_some_and(|w| of.contains(&w.as_str()));
+    (end..w.len()).any(|i| is(i, &["graveyard", "graveyards", "gy"]))
+        || plain && is(end, &["with"]) && is(end + 1, &["the"])
+        || plain && is(end, &["before"]) && !is(end + 1, &["game", "games", "duel", "round", "siding"])
 }
 
 /// Whether `w` at `i` says what others side, and not what the reader does.
@@ -110,8 +130,12 @@ pub(super) fn moved(text: &str, of: Moves<'_>, words: fn(&str) -> Vec<String>) -
                 _ => return false,
             };
             let barred = of_others(&w, i) || w[i.saturating_sub(4)..i].iter().any(|b| NEVER.contains(&b.as_str()));
+            // "Cut" and "board" are said of a list alone.
+            let told = play || w[i] == "bring";
+            let plays = |end: usize| of_play(&w, end, told && !beside(&w, from, of.side, words));
             let plain = || w[..i].iter().all(|w| PLAIN.contains(&w.as_str())) || beside(&w, from, of.side, words);
-            !barred && counted(&w, from).is_some_and(|at| card(&w, at, names, words)) && (!play || plain())
+            let end = counted(&w, from).and_then(|at| past(&w, at, names, words));
+            !barred && end.is_some_and(|end| !plays(end)) && (!play || plain())
         })
     };
     text.split(['.', ';', '!', '?', '\n']).find(moves).map(|s| kotlin::trim(s).to_string())
