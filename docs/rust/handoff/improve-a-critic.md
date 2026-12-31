@@ -959,5 +959,9 @@ NO yet: `5fa3be33c2`, the trial of a data folder on a share (B1601). It can take
 standing; a rename in two steps and a folder held twice by two ways both pass. Six musts, with r68a. "Only with the lock held" is not
 enough for two computers: it holds at opening only, and Offline Files gives each a lock of its own.
 
-Expected: B1601's trial mended; usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
+**21:55 UTC.** YES: release-prep/security `99fd244554` with `a6cd01a364`, `45bf6ab0a0`; r68a's trial on a share as `e03e49a520` (two readings,
+every point met; its Windows lines have never run, and it says nothing of two computers); usability `02ed336058`, `753208ebcf`, `73520bc281`
+(read, not run), `027c8590b5`, `2c3d0bc9fa`. NOT YET: usability `7f5b406c8d`, by one sentence on the part of the room nobody has said.
+
+Expected: usability's sentence in Prep's odds; what comes back on B1584's patch.
 B477 is right as built and waits for kai's own yes.
