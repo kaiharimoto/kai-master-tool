@@ -12,9 +12,11 @@ use neue_core::ai::course::web_surface::{Fault, Judge, Loaded, Received, Video, 
 use neue_core::ai::voice::pcm;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::kotlin;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_net::browser::{self, Asked, Browser, Launch, STOPPED, finder};
 use neue_net::live::Stop;
 use neue_pages::library::now;
+use neue_pages::places;
 use neue_pages::study::halt::{Also, Halt};
 use neue_pages::study::ways::{Model, Wanted, Ways};
 use neue_profile::DataRoot;
@@ -34,8 +36,13 @@ const SILENT: f64 = 0.004;
 /// What the voice model is told of what it will hear.
 const HINT: &str = "A Yu-Gi-Oh! deck guide";
 /// `VideoListening.missing(model)`.
-const NO_MODEL: &str = "To listen to a course's videos, download the voice model first (Settings \u{203a} Voice).";
 const NO_FFMPEG: &str = "A course's videos cannot be listened to: FFmpeg, which comes with the app, is not beside it. Install the app again.";
+
+/// Kotlin's sentence, with the place the model is downloaded at as Settings has it.
+fn no_model() -> String {
+    let at = places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice");
+    format!("To listen to a course's videos, download the voice model first ({at}).")
+}
 
 /// What a video is listened to with (`VideoListening.jvm.kt`).
 pub struct Ears {
@@ -57,7 +64,7 @@ impl Ears {
         if self.ffmpeg.is_none() {
             return Some(NO_FFMPEG.into());
         }
-        self.models.needs(model).then(|| NO_MODEL.into())
+        self.models.needs(model).then(|| no_model())
     }
 
     /// What is said in the recording, and why that is not all of it, where it is not: an hour's words are not thrown away for its last minute.
@@ -260,11 +267,11 @@ impl Ways for Desk {
     }
 
     fn deaf(&self, model: &str) -> Option<String> {
-        self.ears.as_ref().map_or_else(|| Some(NO_MODEL.into()), |ears| ears.missing(VoiceModel::of(Some(model))))
+        self.ears.as_ref().map_or_else(|| Some(no_model()), |ears| ears.missing(VoiceModel::of(Some(model))))
     }
 
     fn transcribe(&self, sound: &[u8], model: &str, rate: f64, halt: &Halt) -> (Vec<Line>, Option<String>) {
-        let Some(ears) = &self.ears else { return (Vec::new(), Some(NO_MODEL.into())) };
+        let Some(ears) = &self.ears else { return (Vec::new(), Some(no_model())) };
         ears.hears(sound, VoiceModel::of(Some(model)), rate, halt)
     }
 
@@ -409,10 +416,14 @@ mod tests {
         let (dir, root) = folder();
         let ffmpeg = || Some(program(dir.path(), "exit 0"));
         let (none, _) = ears(&root, false, Says::default(), ffmpeg());
-        assert_eq!(
-            none.missing(MODEL).as_deref(),
-            Some("To listen to a course's videos, download the voice model first (Settings \u{203a} Voice).")
-        );
+        let place = "Assistant \u{203a} Voice & teaching \u{203a} Seminar speech model";
+        let said = |place| {
+            format!("To listen to a course's videos, download the voice model first (Settings \u{203a} {place}).")
+        };
+        assert_eq!(none.missing(MODEL), Some(said(place)), "where Settings has it");
+        places::as_the_studio(true);
+        assert_eq!(none.missing(MODEL), Some(said("Voice")), "and else as Kotlin says it");
+        places::as_the_studio(false);
         assert!(none.hears(FILM, MODEL, 1.0, &Halt::default()).1.is_some());
         let (whole, _) = ears(&root, true, Says::default(), ffmpeg());
         assert_eq!(whole.missing(MODEL), None);
