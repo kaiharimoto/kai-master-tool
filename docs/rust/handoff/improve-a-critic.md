@@ -843,4 +843,9 @@ So of the "one must each" above only hunt/ai's two are open.
 **r68a, read at 04d84391fb.** IMPROVEMENTS 89 to 92 and 94: yes (`3175e1ae7f`, `680b782747`, `206a9a8b37`, `d63f1d828a`). IMPROVEMENTS 28
 `04d84391fb`: not yet: a command of the palette that changes a setting is not asked of the 30-day law, nor kept as Claude's.
 
+**Read by 06:10 UTC on 31 December.** r68a: IMPROVEMENTS 28 (`04d84391fb` with `9fe9dbae21`), 24 (`4764adf0db`) and 27 (`17b05e7a85`): yes.
+r710a-sync: `c162385cbb`: yes; the law of what lanes ask is green at its tip `f6ab07d837`. improve/a's kept answers `ba94a8894c`: every moved case
+compared and rightly moved; one must of words in `brain_items.rs` ("its steps and end board engine, checked"), and with it 132 is whole. Later:
+22 clean drafts of `swarm-keep` are refused by G7 since; its mutants are caught all the same (102 of 103 seen).
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
