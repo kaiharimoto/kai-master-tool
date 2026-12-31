@@ -1,0 +1,221 @@
+From bbee919849f2eeeff5262a72bccd1a26dde6b33e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 17:55:01 +0000
+Subject: [PATCH] Let a summary Ai asked for go with the answer it was asked in
+ (B1533)
+
+Stopped or failed, the answer left it waiting, and whatever conversation answered next was summed up. It is kept with the conversation it was asked in now, and a Stop lets it go.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mRxU5fRjrGU6aaTYAA
+---
+ rust/crates/neue-pages/src/ai/joined.rs  |  6 ++-
+ rust/crates/neue-pages/src/ai/state.rs   | 30 ++++++++---
+ rust/crates/neue-runs/src/crews_tests.rs |  7 +++
+ rust/crates/neue-runs/src/tools_tests.rs | 65 ++++++++++++++++++++++++
+ 4 files changed, 99 insertions(+), 9 deletions(-)
+
+diff --git a/rust/crates/neue-pages/src/ai/joined.rs b/rust/crates/neue-pages/src/ai/joined.rs
+index fbf1dcafd3..03ee2dffa4 100644
+--- a/rust/crates/neue-pages/src/ai/joined.rs
++++ b/rust/crates/neue-pages/src/ai/joined.rs
+@@ -4,7 +4,7 @@
+ use neue_core::ai::asked::Said;
+ 
+ use super::run::{Answer, Asked};
+-use super::state::{AiState, Ask, Compact};
++use super::state::{AiState, Ask};
+ use crate::shell::{App, Field};
+ use crate::tools::Host;
+ use crate::world::Worlds;
+@@ -89,7 +89,9 @@ fn takes(app: &mut App, turned: bool) -> bool {
+             ai.live.activity.extend(activity);
+         }
+         ai.todos = todos;
+-        ai.compacts = compact.map(Compact).or(ai.compacts.take());
++        if let Some(focus) = compact {
++            ai.compacts_after(focus);
++        }
+         ai.renamed = renamed.or(ai.renamed.take());
+         if let Some(words) = filled {
+             // Told now, and again as the lesson ends, whose conversation is then no longer on screen.
+diff --git a/rust/crates/neue-pages/src/ai/state.rs b/rust/crates/neue-pages/src/ai/state.rs
+index 3c6b240d34..03532e29ec 100644
+--- a/rust/crates/neue-pages/src/ai/state.rs
++++ b/rust/crates/neue-pages/src/ai/state.rs
+@@ -164,8 +164,13 @@ pub struct Standing {
+     pub notice: Option<String>,
+ }
+ 
+-/// A summary asked for, and what it must keep, in the words of whoever asked.
+-pub(super) struct Compact(pub Option<String>);
++/// A summary asked for while an answer was on its way.
++struct Compact {
++    /// The conversation it was asked in: it sums up no other.
++    of: String,
++    /// What it must keep, in the words of whoever asked.
++    focus: Option<String>,
++}
+ 
+ /// Which of the panel's fields has the keys.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -305,8 +310,9 @@ pub struct AiState {
+     pub(crate) stopped: Option<String>,
+     /// What the run under way is to do, and how many messages were summed up as it began.
+     does: (Work, i32),
+-    /// A summary asked for while it answered (`pendingCompact`), and what it must keep: made once the answer is done.
+-    pub(super) compacts: Option<Compact>,
++    /// A summary asked for while it answered (`pendingCompact`), and what it must keep: made once the answer is done, and gone
++    /// with one that is stopped or fails.
++    compacts: Option<Compact>,
+     /// The connection it is answered on and its setting, as they were when it began.
+     answers_on: Option<(String, String)>,
+     /// Conversations whose run was stopped where Claude had spoken, for Claude to be told of; without its words once
+@@ -1044,6 +1050,7 @@ impl AiState {
+ 
+     fn left(&mut self, left: Option<AiSession>) {
+         let Some(id) = self.answering.take() else { return };
++        self.compacts = None;
+         self.ended(true);
+         self.passed.push(Passed::Stopped);
+         if let Some(left) = left.filter(|s| s.id == id) {
+@@ -1211,8 +1218,9 @@ impl AiState {
+                         "There was not enough to summarise yet.".to_string()
+                     });
+                 }
+-                if let Some(Compact(focus)) = self.compacts.take().filter(|_| !failed) {
+-                    self.compacts_now(app, focus);
++                let on = self.session.as_ref().map(|s| s.id.clone());
++                if let Some(asked) = self.compacts.take().filter(|asked| !failed && Some(&asked.of) == on.as_ref()) {
++                    self.compacts_now(app, asked.focus);
+                 }
+                 if failed {
+                     self.queue_to_box();
+@@ -1357,10 +1365,18 @@ impl AiState {
+         None
+     }
+ 
++    /// The start of the conversation that is answered is to be summed up once its answer is done. Where none is, whoever asked was stopped,
++    /// and it is nobody's.
++    pub(super) fn compacts_after(&mut self, focus: Option<String>) {
++        if let Some(of) = self.answering.clone() {
++            self.compacts = Some(Compact { of, focus });
++        }
++    }
++
+     /// `compactNow(focus)`: the start of the conversation summed up, once an answer under way is done.
+     pub(super) fn compacts_now(&mut self, app: &mut App, focus: Option<String>) {
+         if self.running() {
+-            self.compacts = Some(Compact(focus));
++            self.compacts_after(focus);
+             return;
+         }
+         let connection = app.settings().ai.connection().cloned();
+diff --git a/rust/crates/neue-runs/src/crews_tests.rs b/rust/crates/neue-runs/src/crews_tests.rs
+index 2640a69a90..64bc53e802 100644
+--- a/rust/crates/neue-runs/src/crews_tests.rs
++++ b/rust/crates/neue-runs/src/crews_tests.rs
+@@ -73,6 +73,8 @@ pub enum Says {
+     Words(&'static str),
+     Calls(&'static str, &'static str),
+     Both([(&'static str, &'static str); 2]),
++    /// The request is refused, and the answer fails.
++    Refused,
+ }
+ 
+ /// A call as a server streams it, the `at`th of its round.
+@@ -118,6 +120,11 @@ fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
+                     Says::Calls(name, input) => {
+                         format!(r#"{{"tool_calls":[{}]}}"#, called(0, body.len(), (name, input)))
+                     }
++                    Says::Refused => {
++                        let no = "HTTP/1.1 400 Bad Request\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}";
++                        let _ = who.write_all(no.as_bytes());
++                        return heard.lock().expect("held").push(body);
++                    }
+                     Says::Both([one, two]) => {
+                         let (one, two) = (called(0, body.len(), one), called(1, body.len(), two));
+                         format!(r#"{{"tool_calls":[{one},{two}]}}"#)
+diff --git a/rust/crates/neue-runs/src/tools_tests.rs b/rust/crates/neue-runs/src/tools_tests.rs
+index a5a94c778a..3922d139cc 100644
+--- a/rust/crates/neue-runs/src/tools_tests.rs
++++ b/rust/crates/neue-runs/src/tools_tests.rs
+@@ -10,6 +10,7 @@ use std::time::Duration;
+ 
+ use neue_core::ai::asked::Said;
+ use neue_core::ai::chat::{AiSession, MODE_DUEL, MODE_MATCH, MODE_PRINCIPLES, Part, Role, ToolResult, ToolUse};
++use neue_core::ai::compaction::SUMMARY_ASK;
+ use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED, OFF};
+ use neue_core::json;
+ use neue_core::kotlinx;
+@@ -492,3 +493,67 @@ fn a_summary_keeps_the_guide_beside_it() {
+     let last = asked.lock().expect("held").last().cloned().expect("asked");
+     assert!(last.contains("They spoke of lamps.") && last.contains("Hang four before anything."), "{last}");
+ }
++
++/// A summary Ai asked for is made once its answer is done, and in no other conversation; an answer that was stopped, or failed, takes it along
++/// (B1533).
++#[test]
++fn a_summary_ai_asked_for_goes_with_the_answer_it_was_asked_in() {
++    for case in ["done", "stopped", "stopped, and the same", "failed", "failed, and the same", "off"] {
++        let (same, stopped) = (case == "done" || case.ends_with("same"), case.starts_with("stopped") || case == "off");
++        let (mut room, asked) = Room::new(move |body| {
++            if body.contains(&SUMMARY_ASK[..24]) {
++                return Says::Words("A summary.");
++            }
++            if !body.contains("Go on") || body.contains("Seven") {
++                return Says::Words("So.");
++            }
++            match heard(body) {
++                0 => Says::Calls("compact", r#"{"focus":"lamps"}"#),
++                _ if stopped => PAGE,
++                _ if case.starts_with("failed") => Says::Refused,
++                _ => Says::Words("Done."),
++            }
++        });
++        tiers(&mut room, ALLOW, ALLOW, ALLOW);
++        for (at, words) in ["One", "Two", "Three", "Four", "Five", "Six"].into_iter().enumerate() {
++            room.says(words);
++            room.until("an answer", |room| (room.answered().turns.len() == 2 * at + 2).then_some(()));
++        }
++        let first = room.talk();
++        let (reads, go) = slow_web(&mut room);
++        if !same {
++            room.host.app.with(|ai: &mut AiState, _| ai.show(None));
++        }
++        room.says("Go on");
++        if stopped {
++            room.until("a tool at work", |_| reads.load(Ordering::Acquire).then_some(()));
++            if case == "off" {
++                room.host.app.update_settings(|s| s.ai.enabled = false);
++                room.host.dispatch(Input::Tick);
++                room.host.app.update_settings(|s| s.ai.enabled = true);
++            } else {
++                hands::stops(&mut room.host.app);
++            }
++            let _ = go.send(());
++        }
++        let quiet = |room: &mut Room| {
++            for _ in 0..60 {
++                room.host.dispatch(Input::Tick);
++                thread::sleep(Duration::from_millis(3));
++            }
++            room.until("it is over", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
++        };
++        quiet(&mut room);
++        if !same {
++            room.host.app.with(|ai: &mut AiState, _| ai.show(first));
++        }
++        if case != "done" {
++            room.says("Seven");
++            quiet(&mut room);
++            assert_eq!(room.talk().and_then(|talk| Some(talk.turns.last()?.text())).as_deref(), Some("So."), "{case}");
++        }
++        let sums = asked.lock().expect("held").iter().filter(|body| body.contains(&SUMMARY_ASK[..24])).count();
++        let summed = room.talk().expect("it").summarized;
++        assert_eq!((sums, summed > 0), if case == "done" { (1, true) } else { (0, false) }, "{case}");
++    }
++}
+-- 
+2.43.0
+
