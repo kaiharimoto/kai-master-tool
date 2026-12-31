@@ -702,14 +702,7 @@ impl Duels {
         self.net.guest_looks = false;
         let host_name = self.net.host_seat.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let token = self.net.guest_token.clone().unwrap_or_default();
-        self.net.say(&Wire::Welcome(Welcome {
-            seat: 1,
-            token,
-            host_name,
-            proto: duel_wire::PROTO,
-            looks: true,
-            matches: true,
-        }));
+        self.net.say(&Wire::Welcome(Welcome { seat: 1, token, host_name, proto: duel_wire::PROTO, looks: true }));
         // Both were ready, and only the line was down.
         if !self.next_game(app) {
             self.send_update(app, None);
@@ -1020,7 +1013,6 @@ impl Duels {
                 self.net.sat = true;
                 self.net.arrived = true;
                 self.net.deck.tells = welcome.looks;
-                self.net.games.offers(welcome.matches);
                 self.looks_again();
             }
             Wire::Update(update) => self.shown_by_the_host(update),
