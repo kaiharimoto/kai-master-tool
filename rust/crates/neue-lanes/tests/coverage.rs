@@ -2324,6 +2324,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "FAILED", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "SPENT", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
+    (
+        "ai/crew/crew_carry_on.rs",
+        "UNSAID",
+        "Kotlin knows no such end; neue-ai's crews and a restart of neue-runs' night play it",
+    ),
     ("ai/crew/crew_carry_on.rs", "UNREACHED", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "ended_there", "said where an answer was ended for its budget, which neue-runs plays"),

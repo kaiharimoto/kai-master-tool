@@ -30,6 +30,9 @@ pub const SILENT: &str = "its provider did not answer for a day";
 /// `CrewCarryOn.UNREACHED`.
 pub const UNREACHED: &str = "its connection was removed while it waited for the provider";
 
+/// It was begun, and the app closed before its conversation had a word.
+pub const UNSAID: &str = "the app closed before it was asked for anything";
+
 /// `CrewCarryOn.WAITED`: what the root is cued with after such a wait. It is none of the cues that are counted.
 #[must_use]
 pub fn waited() -> String {

@@ -1114,6 +1114,34 @@ fn a_crew_cut_off_in_the_night_is_taken_up_at_launch() {
     assert_eq!(taken(), 1, "once a run of the app");
 }
 
+/// The app closed after a swarm was begun and before a word stood in its conversation: it goes on with nothing, so it ends as the app opens, once,
+/// and the person is told that it was not begun, under every profile there is.
+#[test]
+fn a_swarm_the_app_closed_on_before_a_word_was_said_ends_and_is_told() {
+    for id in run_profile::PRESETS {
+        let mut room = Room::new();
+        room.mind(|_, _, _| panic!("nobody is asked"));
+        *held(&room.time.0) = Some(5_000_000);
+        let profile = crew_log::line(&CrewEntry {
+            seq: 1,
+            text: kotlinx::encode(&preset(id), &NUL).expect("written"),
+            ..CrewEntry::new(4_000_000, "supervisor", crew_log::PROFILE)
+        });
+        room.put("s-new/log-4000000.jsonl", &(profile.expect("a line") + "\n"));
+        room.again();
+        room.crews.reopen();
+        let log = room.read("s-new/log-4000000.jsonl").expect("its log");
+        let was = crew_fold::fold(&crew_log::read(&log), true);
+        assert!(was.over, "{id}: {log}");
+        assert_eq!(was.over_why.as_deref(), Some("the app closed before it was asked for anything"));
+        let told = held(&room.desk.notes).iter().filter(|n| n.contains("was not begun")).count();
+        assert_eq!(told, 1, "{id}");
+        room.again();
+        room.crews.reopen();
+        assert_eq!(room.read("s-new/log-4000000.jsonl"), Some(log), "and not again");
+    }
+}
+
 /// A conversation deleted while its crew is worked out for the panel, wherever that has got to: it is not shown again, as if somebody
 /// still worked for it.
 #[test]

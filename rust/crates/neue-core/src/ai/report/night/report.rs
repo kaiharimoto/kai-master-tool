@@ -324,6 +324,7 @@ pub fn is_reason(why: &str) -> bool {
         crew_carry_on::SPENT,
         crew_carry_on::SILENT,
         crew_carry_on::UNREACHED,
+        crew_carry_on::UNSAID,
     ];
     own.contains(&why) || crew_carry_on::is_short(why) || judge::is_over(why)
 }

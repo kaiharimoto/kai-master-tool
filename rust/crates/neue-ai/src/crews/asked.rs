@@ -10,7 +10,7 @@ use neue_core::ai::agent_loop::Spent;
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
-use neue_core::ai::crew::crew_carry_on::STOPPED;
+use neue_core::ai::crew::crew_carry_on::{STOPPED, UNSAID};
 use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
@@ -524,6 +524,19 @@ impl Crews {
         true
     }
 
+    /// The run of `conversation` was begun, and the app closed before anything was said in it: there is nothing it could go on with, and its
+    /// clock would run for nobody. It ends, and the person, who pressed Start, is told.
+    fn ends_unsaid(&self, conversation: &str) {
+        let _ = self.of(conversation);
+        self.root_done(conversation, Some(UNSAID));
+        self.0.app.event(&format!("crew {conversation} ended at launch: {UNSAID}"));
+        let words = format!("swarm {conversation} was not begun: {UNSAID}");
+        self.0.app.tell(kind::NOTICE, &words, &[format!("crew:{conversation}")]);
+        self.0.app.note(
+            "The swarm you started was not begun: the app closed before it was asked for anything. Start it again.",
+        );
+    }
+
     /// `reopen(now)`: at launch, every crew started under a profile whose newest log is not over, begun within
     /// [`REOPEN_WINDOW_MS`], is restored, so that an update or a crash in the night never leaves one dead until the person
     /// opens its conversation. Once a run of the app.
@@ -547,6 +560,14 @@ impl Crews {
             // And one is not done whose root the app closed on before anybody looked at what comes after its answer.
             let of_root = |kind: &str| kind == crew_log::ROOT_BUSY || kind == crew_log::ROOT_IDLE;
             let looked = log.iter().rfind(|e| of_root(&e.kind)).is_none_or(|e| e.kind == crew_log::ROOT_IDLE);
+            if !was.over
+                && was.profile.is_some()
+                && was.tasks.is_empty()
+                && !self.reviews().outside().is_kept(&conversation)
+            {
+                self.ends_unsaid(&conversation);
+                continue;
+            }
             if was.over || was.profile.is_none() || !(unfinished || night || !looked) || self.has(&conversation) {
                 continue;
             }
