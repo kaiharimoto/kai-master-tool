@@ -101,7 +101,7 @@ index 9cc0eeb8f8..f768cd0ab4 100644
  #[test]
  fn what_a_tap_sides_is_read_to_its_end_with_large_letters() {
 diff --git a/rust/crates/neue-pages/tests/prep_asked.rs b/rust/crates/neue-pages/tests/prep_asked.rs
-index ca865b4f1a..4ec403c4be 100644
+index ab4e2b3bea..ed43cd023d 100644
 --- a/rust/crates/neue-pages/tests/prep_asked.rs
 +++ b/rust/crates/neue-pages/tests/prep_asked.rs
 @@ -112,10 +112,9 @@ impl<'a> Played<'a> {

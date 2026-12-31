@@ -893,10 +893,10 @@ index e2263f51d2..bc8d1a50b0 100644
      }
      fn pause(&self, _: &str) -> Result<(), String> {
 diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
-index 7bf1eaed82..71b3c2d3be 100644
+index e04dfadf07..7bc915b795 100644
 --- a/rust/crates/neue-lanes/tests/coverage.rs
 +++ b/rust/crates/neue-lanes/tests/coverage.rs
-@@ -3994,8 +3994,6 @@ const OWN: &[(&str, &str, &str)] = &[
+@@ -3996,8 +3996,6 @@ const OWN: &[(&str, &str, &str)] = &[
      ("ai/crew/knowledge_reach.rs", "KnowledgeReach", "../neue-core/tests/knowledge_reach.rs"),
      ("ai/crew/crew_clearing.rs", "crew_clearing", "../neue-core/tests/crew_clearing.rs"),
      ("ai/brain/sleep/sleep_half.rs", "sleep_half", "../neue-core/tests/sleep_half.rs"),
@@ -949,10 +949,10 @@ index 51b1132e1d..8b5ee4814b 100644
  fn asks_no_shell(runs: &dyn CampaignRuns, c: Option<&Campaign>, what: &str) -> Result<(), String> {
      let all = runs.providers(c);
 diff --git a/rust/crates/neue-operator/tests/operate.rs b/rust/crates/neue-operator/tests/operate.rs
-index 7b623bf8dc..bac9a2492e 100644
+index a0bfedc9fd..e3dffcfe62 100644
 --- a/rust/crates/neue-operator/tests/operate.rs
 +++ b/rust/crates/neue-operator/tests/operate.rs
-@@ -1703,7 +1703,6 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
+@@ -1706,7 +1706,6 @@ fn desk_campaign_works_a_campaign_in_claudes_own_name() {
      h.campaigns(&["anthropic"], true);
      let started = h.ok(names::CAMPAIGN, r#"{"op":"start","why":"The field moved."}"#);
      assert!(started.contains("Started campaign c-new"), "{started}");
@@ -961,10 +961,10 @@ index 7b623bf8dc..bac9a2492e 100644
      let again = h.no(names::CAMPAIGN, r#"{"op":"start"}"#);
      assert!(again.contains("has a campaign already: c-new, which is running"), "{again}");
 diff --git a/rust/crates/neue-pages/src/ai/crews/mod.rs b/rust/crates/neue-pages/src/ai/crews/mod.rs
-index 4a236020f1..a18cf80b45 100644
+index 35ad472a80..0719da5f53 100644
 --- a/rust/crates/neue-pages/src/ai/crews/mod.rs
 +++ b/rust/crates/neue-pages/src/ai/crews/mod.rs
-@@ -26,7 +26,6 @@ use neue_core::ai::crew::routes::Resolved;
+@@ -27,7 +27,6 @@ use neue_core::ai::crew::routes::Resolved;
  use neue_core::ai::crew::schedules::Schedule;
  use neue_core::ai::report::night::taking::Read as NightsRead;
  use neue_core::ai::swarm::campaign::RouteStep;
@@ -972,7 +972,7 @@ index 4a236020f1..a18cf80b45 100644
  use neue_core::duel::matches::ai_match::MatchPlayer;
  use neue_core::stored::generated::AiConnection;
  
-@@ -342,25 +341,12 @@ pub trait Campaigns: Send + Sync {
+@@ -343,25 +342,12 @@ pub trait Campaigns: Send + Sync {
      fn awake_why(&self) -> Option<String>;
      /// `studyLine(deck, "")`: one unit on the deck, started by the person.
      fn study_line(&self, deck: &str);
@@ -1524,7 +1524,7 @@ index 4f0b31eb16..ccd0171fc4 100644
  
      fn pause(&self, id: &str) -> Result<(), String> {
 diff --git a/rust/crates/neue-pages/tests/crews_law.rs b/rust/crates/neue-pages/tests/crews_law.rs
-index fff3a7040b..7b68463158 100644
+index 1f134bcbd1..4fca4283c0 100644
 --- a/rust/crates/neue-pages/tests/crews_law.rs
 +++ b/rust/crates/neue-pages/tests/crews_law.rs
 @@ -22,7 +22,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";

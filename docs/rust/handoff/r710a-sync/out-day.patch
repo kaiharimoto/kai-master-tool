@@ -1,8 +1,8 @@
 diff --git a/docs/rust/BUGS.md b/docs/rust/BUGS.md
-index a37ea5503f..6ed0762fa2 100644
+index 60051d9641..a1880a1fca 100644
 --- a/docs/rust/BUGS.md
 +++ b/docs/rust/BUGS.md
-@@ -1467,5 +1467,3 @@ These need odd input, or are only words.
+@@ -1477,5 +1477,3 @@ These need odd input, or are only words.
  | The window of one of a World's apps closed while the disk refused its state: what it held since the last write was gone with it, without a word (B1299). | `neue-pages/src/world/apps.rs` | 26 December, Rust: it is kept until the disk takes it, is named at the close where it was not, and an app opened again meanwhile goes on with it. Kotlin loses it still: nothing there tries a refused write again. Test: `an_app_closed_while_the_disk_refuses_keeps_its_state_until_it_is_taken` |
  | Where the soft keyboard leaves little, a number of the pool's filters was typed half seen or unseen: on a tablet lying down at 200 % letters, on a small phone upright (360 × 640) and on a phone lying down with 130 dp left; a group's name there too. On the small phone at 200 % the filters had no height at all, keyboard or none. And the box of the duel's log, low in its column on a phone lying down, lay under the keyboard (B1342). In Kotlin the filters' share is the same by reading; not tried there. | `neue-pages/src/builder.rs`, `pages/builder.rs`, `pages/duel/mod.rs`, `shell/page.rs` | 26 December, Rust alone: filters with less than a line of their own scroll with the search over them as one, the tabs of a phone lying down give up their room while there is less than a line under them, and the page is raised for the log. The filter typed in was never brought into sight, for the shell knew it by half its name; now it does. Not tried on a phone. Tests: `what_is_typed_on_the_builder_is_seen_over_the_keyboard`, `the_log_is_written_in_over_the_keyboard_of_a_phone_lying_down`, and the law over every page on a small phone and at 200 % as well |
  | A list drawn on, away from the field that is typed in, was drawn back to it by a soft keyboard that only changed its height, as for a row of suggestions (B1343). Rust alone. | `neue-pages/src/shell/mod.rs` (`follow_field`) | 26 December, Rust: it stays where it was read; a keyboard that comes up still shows the field. Test: `a_page_is_read_away_from_the_field_typed_in_whatever_its_boxes_show` |
@@ -35,7 +35,7 @@ index 53e2d98fb0..34d664a099 100644
 -   4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are the commit after. No real phone was tried.
 +10. **hunt/pages says yes** to the four (31 December, 04:15 UTC), and asked for one mend and three tests: the commit after them, with the reader. "Odds 54% and rounds" is kai's to see, asked of the lead. Nothing else is in hand.
 diff --git a/rust/crates/neue-host/src/lib.rs b/rust/crates/neue-host/src/lib.rs
-index ceb27eed03..b96682a3cd 100644
+index 32cf502d5b..d31f3f6a58 100644
 --- a/rust/crates/neue-host/src/lib.rs
 +++ b/rust/crates/neue-host/src/lib.rs
 @@ -68,7 +68,7 @@ use neue_pages::above::{self, Above};
@@ -69,7 +69,7 @@ index ceb27eed03..b96682a3cd 100644
      /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
      frame: Duration,
      /// Whether the system said how long that is.
-@@ -409,10 +403,8 @@ impl Host {
+@@ -411,10 +405,8 @@ impl Host {
              copying: false,
              pressed: None,
              focused: true,
@@ -80,7 +80,7 @@ index ceb27eed03..b96682a3cd 100644
              frame: Duration::from_secs_f64(1.0 / 60.0),
              told_frames: false,
              metered: None,
-@@ -446,7 +438,6 @@ impl Host {
+@@ -450,7 +442,6 @@ impl Host {
          std::mem::swap(&mut self.companion, &mut other.companion);
          std::mem::swap(&mut self.pressed, &mut other.pressed);
          std::mem::swap(&mut self.shown, &mut other.shown);
@@ -88,7 +88,7 @@ index ceb27eed03..b96682a3cd 100644
          std::mem::swap(&mut self.wanted, &mut other.wanted);
          self.other = Some(other);
          true
-@@ -483,7 +474,6 @@ impl Host {
+@@ -487,7 +478,6 @@ impl Host {
                      companion: None,
                      pressed: None,
                      shown: None,
@@ -96,7 +96,7 @@ index ceb27eed03..b96682a3cd 100644
                      wanted: Vec::new(),
                  }));
              }
-@@ -619,15 +609,14 @@ impl Host {
+@@ -623,15 +613,14 @@ impl Host {
  
      /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
      /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
@@ -114,7 +114,7 @@ index ceb27eed03..b96682a3cd 100644
      }
  
      /// The pointer over the window.
-@@ -788,38 +777,6 @@ impl Host {
+@@ -792,38 +781,6 @@ impl Host {
          next
      }
  
@@ -153,7 +153,7 @@ index ceb27eed03..b96682a3cd 100644
      /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
      /// 16:9, else as [`Host::chosen_way`] has it.
      pub fn orientation(&self) -> ScreenOrientation {
-@@ -2111,7 +2068,6 @@ impl Host {
+@@ -2130,7 +2087,6 @@ impl Host {
              self.hears();
          }
          let companion = self.companion_tick();
@@ -161,7 +161,7 @@ index ceb27eed03..b96682a3cd 100644
          let again = self.asks_again();
          // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
          if open {
-@@ -2149,7 +2105,6 @@ impl Host {
+@@ -2168,7 +2124,6 @@ impl Host {
              .chain(self.keep_at)
              .chain(beside)
              .chain(companion)
@@ -169,7 +169,7 @@ index ceb27eed03..b96682a3cd 100644
              .chain(again)
              .chain(meter)
              .chain(heals)
-@@ -2172,8 +2127,7 @@ impl Host {
+@@ -2191,8 +2146,7 @@ impl Host {
          let step = self.ground.due(nanos(now), moves).map(|due| Duration::from_nanos(due.unsigned_abs()));
          let next = self.shell.wakes(&self.app, now);
          let next = next.map(|at| Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
@@ -895,7 +895,7 @@ index b85b27f73a..4fd70b8386 100644
  pub fn start(app: &mut App) {
      app.with(|_: &mut Prep, _| ());
 diff --git a/rust/crates/neue-pages/src/shell/app.rs b/rust/crates/neue-pages/src/shell/app.rs
-index 6f78c1899d..763e280d53 100644
+index d792636f77..e3a58c03cc 100644
 --- a/rust/crates/neue-pages/src/shell/app.rs
 +++ b/rust/crates/neue-pages/src/shell/app.rs
 @@ -145,8 +145,6 @@ pub struct App {
@@ -1060,7 +1060,7 @@ index e30c704c09..c0737ae850 100644
      let mut other = window.deck(&window.ids()[1]);
      (other.entry.id, other.entry.name) = ("new".into(), "Kept elsewhere".into());
 diff --git a/rust/crates/neue-pages/tests/prep_asked.rs b/rust/crates/neue-pages/tests/prep_asked.rs
-index ca865b4f1a..d4735d785a 100644
+index ab4e2b3bea..64564998b3 100644
 --- a/rust/crates/neue-pages/tests/prep_asked.rs
 +++ b/rust/crates/neue-pages/tests/prep_asked.rs
 @@ -114,19 +114,12 @@ impl<'a> Played<'a> {
