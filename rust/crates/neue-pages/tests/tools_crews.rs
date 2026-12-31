@@ -845,6 +845,20 @@ impl Group for OnTheWay {
                     if left == 0 { std::task::Poll::Ready(turns(app)) } else { std::task::Poll::Pending }
                 }))
             }
+            "while it waits" => {
+                let mut left = 3;
+                Reply::Waits(Box::new(move |app| {
+                    left -= 1;
+                    match left {
+                        0 => std::task::Poll::Ready(Answer::ok("It is turned.", "Turned").into()),
+                        1 => {
+                            drop(turns(app));
+                            std::task::Poll::Pending
+                        }
+                        _ => std::task::Poll::Pending,
+                    }
+                }))
+            }
             "as it writes" => Reply::Writes(Box::new(turns)),
             "once it is said" => Reply::Asks(asked, Box::new(|desk, _| turns(desk.app))),
             "and then asks" => {
@@ -867,8 +881,16 @@ fn a_setting_changed_on_the_way_is_held_to_the_law_too() {
     let mut u = real(Double::default()).free();
     u.host(|h| h.join(Box::new(OnTheWay)));
     let zen = |u: &Under| u.w.hands.app.settings().auto_zen;
-    let hows = ["at once", "after a while", "as it writes", "once it is said", "and then asks", "and breaks down"];
-    for (n, way) in hows.into_iter().enumerate() {
+    let hows = [
+        "at once",
+        "after a while",
+        "as it writes",
+        "once it is said",
+        "while it waits",
+        "and then asks",
+        "and breaks down",
+    ];
+    for way in hows {
         let input = format!(r#"{{"query":"{way}"}}"#);
         for refuses in [true, false] {
             if !refuses && way == "and then asks" {
@@ -889,12 +911,11 @@ fn a_setting_changed_on_the_way_is_held_to_the_law_too() {
             assert_eq!(said.is_error, refuses || way == "and breaks down", "{way}: {}", said.content);
             if refuses {
                 let first = "The person's within thirty days. Put back as it was: autoZen.";
-                let rest = [
-                    " The rest of it stands: Three were found.",
-                    " It went no further;",
-                    " It broke down too: it fell",
-                ];
-                let rest = rest[n.saturating_sub(3)];
+                let rest = match way {
+                    "while it waits" | "and then asks" => " It went no further;",
+                    "and breaks down" => " It broke down too: it fell",
+                    _ => " The rest of it stands: Three were found.",
+                };
                 assert!(said.content.starts_with(&format!("{first}{rest}")), "{way}: {}", said.content);
             }
         }
