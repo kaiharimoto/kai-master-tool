@@ -840,4 +840,7 @@ So of the "one must each" above only hunt/ai's two are open.
 
 **improve/a's `205bfbabc0`** (usability's points on 132): yes. Only 132's kept answers are to come.
 
+**r68a, read at 04d84391fb.** IMPROVEMENTS 89 to 92 and 94: yes (`3175e1ae7f`, `680b782747`, `206a9a8b37`, `d63f1d828a`). IMPROVEMENTS 28
+`04d84391fb`: not yet: a command of the palette that changes a setting is not asked of the 30-day law, nor kept as Claude's.
+
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
