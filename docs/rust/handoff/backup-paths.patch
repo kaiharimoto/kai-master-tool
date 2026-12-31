@@ -1,4 +1,4 @@
-From e7ce2ea9c431acf07fbf29187ae6a58e13506134 Mon Sep 17 00:00:00 2001
+From b9ee50943ec8b003563d93d3a1632005eaf6791d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Thu, 31 Dec 2026 07:16:59 +0000
 Subject: [PATCH] A backup's names step aside from Kotlin's for the reasons
@@ -30,7 +30,7 @@ index 9037f558f8..8388a65130 100644
          lane: "stored-docs",
          file: BAN_STORE,
 diff --git a/rust/crates/neue-lanes/src/stored.rs b/rust/crates/neue-lanes/src/stored.rs
-index 5c37dabc03..08a6628ea7 100644
+index 5c37dabc03..4348330745 100644
 --- a/rust/crates/neue-lanes/src/stored.rs
 +++ b/rust/crates/neue-lanes/src/stored.rs
 @@ -123,12 +123,32 @@ fn kotlins_private(rel: &str) -> bool {
@@ -52,9 +52,9 @@ index 5c37dabc03..08a6628ea7 100644
 +    match rel.split_once('/') {
 +        Some((folder, file)) => {
 +            let ours = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == ' ';
-+            folder.ends_with(' ')
++            folder.ends_with(' ') && FOLDERS.contains(&letters(folder).as_str())
 +                || !folder.chars().all(ours)
-+                || folder == "sessions" && letters(file).starts_with("seat-")
++                || letters(folder) == "sessions" && letters(file).starts_with("seat-")
 +        }
 +        None => FOLDERS.contains(&letters(rel).as_str()) || letters(rel).starts_with("credentials."),
 +    }
