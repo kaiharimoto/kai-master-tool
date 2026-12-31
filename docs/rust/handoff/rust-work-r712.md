@@ -716,25 +716,29 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
   without a network. All of it passed here in Chromium. `rust.yml` needs no new line. In Firefox and WebKit the new parts are not run yet.
 - **One thing to know**: after half a minute without a network the page tries every fifteen seconds, or at once when it is looked at.
 
-# B1474: a friend whom Safari forgot (31 December). The form
+# B1474: a friend whom Safari forgot (31 December). Built, with reviewer C's four changes to the form
 
 - **What happens**: Safari, on iPhone, iPad and Mac, deletes everything a site's script kept once seven days of using it pass without a visit
   (webkit.org/tracking-prevention). The page keeps the friend's token so. They come back as somebody new, and their decks at the host are out of reach.
 - **The way out**: the door itself sets the same token as a cookie, which that rule leaves alone. The page's own copy stays, and goes first.
 - **Set**: once somebody is in, the page sends its token to `POST /api/keep`; the door answers with the cookie and keeps nothing. Only from a browser that
-  has shown the passcode, only as JSON, and only with this door's own `Origin`, as the passcode is taken.
-- **What it is**: `lounge_me`; `HttpOnly`, so no script reads it, ours neither; `SameSite=Strict`; this host alone, with no `Domain`; `Secure` through
+  has shown the passcode, only as JSON of 128 bytes at the most, only with this door's own `Origin`, and only what is written as our tokens are, since
+  it goes into a line of the answer's head.
+- **What it is**: `lounge_me`, and through the tunnel `__Host-lounge_me`, which no other site of the domain can set; `HttpOnly`; `SameSite=Strict`; this host alone, with no `Domain`; `Secure` through
   the tunnel, as the passcode's is; ninety days from the last visit.
 - **Read** in one place: as a socket is opened, the door hands it to the Lounge beside the connection. It counts only where the page's own hello has no
-  token. `/api/me` says whether one came, never which, so the page does not ask a name of somebody who has one; their name comes from the host.
-- **A stolen one** gives what the token gives now: that friend's seat, name and decks, and only behind the passcode. It is harder to steal than today's,
-  which a script can read. The host's list keeps its hash alone, as now. It is in no log and in no answer.
+  token. `/api/me` says whether the host knows whoever it names (`X-Lounge-Known`), never who: known, no name is asked, and theirs comes from the host;
+  unknown, it is, and the next `/api/keep` writes the new token over the old. A hello with neither a known token nor a name is refused.
+- **A stolen one** gives what the token gives now: that friend's seat, name and decks, and only behind the passcode. It is no harder to steal than today's,
+  since the welcome hands the token to the page as before, only longer lived. The host's list keeps its hash alone, as now. It is in no log.
 - **At a changed passcode** nothing of it changes: everybody types the new one, and is who they were. That is so today.
-- **Gone**: let go of from the host's list, its hash is gone and it opens nobody; the door then takes the cookie back. A Lounge closed for good cannot tell
+- **Gone**: let go of from the host's list, its hash is gone and it names nobody. A Lounge closed for good cannot tell
   a browser anything: the cookie means nothing by then, and goes after its ninety days, or with the site's data.
 - **A page of before** never sends its token, and an app of before has no `/api/keep`: both go on as they are. Kotlin's app is not changed.
 - **Tests**: the door's (who may ask, the cookie's words, plain on the local network); the Lounge's (a hello without a token but with a cookie, one with
-  both, one let go of); the page's (no name asked); and the walk, with the page's storage emptied between two visits.
+  both, one nobody knows, one let go of); the page's (no name asked, at a changed passcode too); and the phones' walk, with the page's storage emptied
+  between two visits. Eight planted mistakes, each caught. The page is 4,496,079 bytes as sent. In Safari itself it is not tried: nothing here can wait
+  its seven days.
 - **For `docs/release/privacy.md`** (the lead's): "A friend's browser keeps a cookie that says the passcode was given, for thirty days; a number the
   host's computer knows them by, in the page's storage and in a cookie, for ninety days after their last visit; their nickname; and how they like the
   table. Only the host's computer is sent them. Clearing the site's data takes them away, and the host can let a guest go."
