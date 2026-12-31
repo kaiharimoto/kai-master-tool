@@ -200,6 +200,9 @@ pub(crate) struct Asks {
 
 /// What they ask the person now, each in its own conversation, where it is answered.
 pub(crate) fn asks(app: &App) -> Vec<Asks> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
     let one = |one: &Apart| {
         let what = match one.ai.asked()? {
             Asked::Question { question, .. } => question.clone(),

@@ -352,6 +352,7 @@ fn what_is_this_devices_own_never_leaves_it() {
         "crashes/x.json",
         "duel/current.json",
         "duel/logged.txt",
+        "duel/net/seat-7.txt",
         "present/p/takes/t.json",
         "world/w/.py/ygo.py",
         "fxcache/x",

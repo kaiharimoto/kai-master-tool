@@ -183,10 +183,11 @@ pub fn restorable(path: &str) -> Option<&str> {
 }
 
 /// Whether the file `rel`, below the duel's folder, travels: not what this device has on its table and has written down of it, nor
-/// anything in a folder by the name of one, which would stand in its place.
+/// anything in a folder by the name of one, which would stand in its place; nor what a table between two devices keeps.
 #[must_use]
 pub fn duel_syncs(rel: &str) -> bool {
     !rel.split('/').any(|name| matches!(&*told(name), "current.json" | "logged.txt"))
+        && of_a_table(&format!("duel/{rel}")) != Some(OfTable::Seats)
 }
 
 /// `TakePaths.syncs`: whether `rel`, below Present's folder, is anything but a take.
@@ -428,6 +429,9 @@ mod tests {
         }
         for name in spellings("current.json") {
             assert!(!duel_syncs(&name) && !duel_syncs(&format!("{name}/x")), "{name}");
+        }
+        for name in spellings("net") {
+            assert!(!duel_syncs(&format!("{name}/seat-7.txt")), "{name}");
         }
         for folder in spellings("takes") {
             refused(&format!("present/show/{folder}/t.json"));
