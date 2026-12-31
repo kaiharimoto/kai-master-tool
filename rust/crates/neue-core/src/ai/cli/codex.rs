@@ -14,6 +14,11 @@ use crate::kotlin;
 /// `CodexCli.TOKEN_ENV`: where it reads the server's token.
 pub const TOKEN_ENV: &str = "NEUE_MCP_TOKEN";
 
+/// How it says that it refused a call by itself: one of about 0.120 does whatever it is told.
+const REFUSED: [&str; 2] = ["user cancelled MCP tool call", "MCP tool call requires approval"];
+/// What the person is told of it then.
+const TOO_OLD: &str = "This version of Codex refuses the app's tools. Update Codex to 0.140 or later.";
+
 /// How it says that the plan's limit is met: its own error's words, never the model's.
 const LIMIT: &str = "hit your usage limit";
 
@@ -51,6 +56,9 @@ impl CodexRun<'_> {
             format!("mcp_servers.{MCP_NAME}.url={}", self.mcp_url),
             format!("mcp_servers.{MCP_NAME}.bearer_token_env_var={TOKEN_ENV}"),
             format!("mcp_servers.{MCP_NAME}.tool_timeout_sec=1800"),
+            // Codex refuses by itself every tool that is not marked as only reading, where it may ask nobody (B1624). For the app's own server
+            // that is the app's to judge: its tiers and the person's yes come before anything a call does. For this server's tools alone.
+            format!("mcp_servers.{MCP_NAME}.default_tools_approval_mode=approve"),
         ];
         if !kotlin::is_blank(self.effort) {
             config.push(format!("model_reasoning_effort={}", self.effort));
@@ -91,6 +99,8 @@ pub struct CodexStream {
     steps: usize,
     rounds: usize,
     answers: Vec<String>,
+    /// It refused one of the app's tools by itself, and that was said.
+    refuses: bool,
 }
 
 fn failed(message: &str, auth: bool) -> BackendEvent {
@@ -141,6 +151,13 @@ impl CodexStream {
                         let of = |key| item.get(key).and_then(Element::as_object);
                         let answered = of("result").map(|result| texts(result.get("content")));
                         let failed = of("error").and_then(|e| str(e, "message")).map(str::to_string);
+                        let refused = |why: &String| REFUSED.iter().any(|words| why.starts_with(words));
+                        if str(item, "server") == Some(MCP_NAME)
+                            && failed.as_ref().is_some_and(refused)
+                            && !std::mem::replace(&mut self.refuses, true)
+                        {
+                            out.push(BackendEvent::Status(TOO_OLD.to_string()));
+                        }
                         self.answers.extend(answered.or(failed));
                     }
                     self.item(item, done, &mut out);

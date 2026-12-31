@@ -18,6 +18,8 @@ use neue_ai::private_folders;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Spent, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Role, Text, ToolResult};
 use neue_core::ai::queued::Queued;
+use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
+use neue_core::json::Object;
 use neue_net::live::Stop;
 use quick::quick;
 
@@ -509,6 +511,41 @@ fn a_picture_goes_to_claude_code_in_its_words_and_to_codex_as_a_file_of_ais() {
     let args = one.args();
     let given: Vec<_> = args.iter().filter_map(|a| a.strip_prefix("--image=")).collect();
     assert_eq!(given, [want.as_str()]);
+}
+
+/// Codex's own gate is open for the tools of the app's own server and for nothing else, in every kind of run: it is in its read-only sandbox,
+/// asks nobody, and no other server's tools are named (B1624). One too old for it says that it refused, and the person hears it once.
+#[test]
+fn codex_is_let_at_the_apps_own_tools_and_at_nothing_else() {
+    let web = || ToolSpec::new("web_search", "", Object::default(), ToolGroup::App);
+    let kinds: [&dyn Fn(&mut TurnRequest); 5] = [
+        &|_| {},
+        &|asks| asks.resume = Some("t1".into()),
+        &|asks| (asks.tools, asks.server_web) = (vec![web()], true),
+        &|asks| (asks.model, asks.effort) = ("made-up-3".into(), "high".into()),
+        &|asks| asks.max_turns = Some(3),
+    ];
+    let says = r#"out {"type":"thread.started","thread_id":"t1"}"#;
+    for kind in kinds {
+        let mut asks = request("x");
+        kind(&mut asks);
+        let mut one = One::codex(&["args args", says]);
+        let _ = one.turn(&asks);
+        let args = one.args();
+        let gates: Vec<&str> =
+            args.iter().map(String::as_str).filter(|a| a.contains("approv") || a.contains("bypass")).collect();
+        assert_eq!(gates, ["approval_policy=never", "mcp_servers.neue.default_tools_approval_mode=approve"]);
+        assert_eq!(after(&args, "-s").as_deref(), Some("read-only"));
+        assert!(
+            args.iter().filter(|a| a.contains("mcp_servers.")).all(|a| a.starts_with("mcp_servers.neue.")),
+            "{args:?}"
+        );
+    }
+    let refused = r#"out {"type":"item.completed","item":{"type":"mcp_tool_call","server":"neue","tool":"edit_deck","result":null,"error":{"message":"user cancelled MCP tool call"},"status":"failed"}}"#;
+    let events = One::codex(&[says, refused, refused, "exit 1"]).turn(&request("x"));
+    let told =
+        events.iter().filter(|e| matches!(e, BackendEvent::Status(why) if why.contains("Update Codex to 0.140")));
+    assert_eq!(told.count(), 1, "{events:?}");
 }
 
 #[test]
