@@ -128,6 +128,8 @@ pub(super) struct Live {
     /// The tool that runs, by its name, for its face.
     pub tool: Option<String>,
     pub status: Option<String>,
+    /// It said something the person is still to read once it is over.
+    noticed: bool,
     memo: RefCell<MarkdownMemo>,
     read: RefCell<(usize, Rc<Vec<Block>>)>,
 }
@@ -1404,9 +1406,12 @@ impl AiState {
                     let chat = self.session.as_ref().is_some_and(|s| s.mode == MODE_CHAT);
                     self.passed.push(Passed::Answered { chat });
                 }
+                let noticed = self.live.noticed;
                 self.over();
+                // What the run said of it itself stands: it knows whether there was too little, or it was not made whole.
                 if let (Work::Summary(_), before) = &self.does
                     && !failed
+                    && !noticed
                 {
                     let now = self.session.as_ref().map_or(0, |s| s.summarized);
                     self.notice = Some(if now > *before {
@@ -1500,7 +1505,10 @@ impl AiState {
             }
             // One of nothing says that the last is over.
             AgentEvent::Status(words) => live.status = Some(words).filter(|words| !kotlin::is_blank(words)),
-            AgentEvent::Notice(words) => self.notice = Some(words),
+            AgentEvent::Notice(words) => {
+                live.noticed = true;
+                self.notice = Some(words);
+            }
             AgentEvent::Retrying => live.reasoning = String::new(),
             AgentEvent::Appended(turn) => {
                 if turn.role == Role::Assistant {
