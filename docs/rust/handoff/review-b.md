@@ -188,8 +188,8 @@
 - **B1458** on `rust-work/r72a-decks`: yes at `6df38011d1`, its test run with the mend and without. B1459 is reviewer A's.
 - **B1460** on `rust-work/r72a-decks`: yes at `3c8cf14c47`, its test run with the mend and without; it rests whatever is opened over it on the way.
 - **`rust-work/r67b-apps`**, all of it: yes at `fcd245b03e`. IMPROVEMENTS 107 (as `rust-work/r712` says it: a new install has no name, a stored one stays), B950,
-  B1454, LATER 37 and LATER 74. Its lanes and pictures wait to be written. To mend before strangers use it: a host whose name has a mark in it, such as
-  an apostrophe, is not let into their own Lounge, and the setup does not say so.
+  B1454, LATER 37 and LATER 74. Its lanes and pictures wait to be written. A host whose name has a mark in it was not let into
+  their own Lounge; mended in `c3c0b0996f`, yes. What stands after it on the branch (Claude's hand on the settings) is not read by me.
 - **LATER 69, chapters read out as a reader reads them, and one question for all that one swarm wrote**, on `rust-work/r67c`: yes at `e9277b66d5`, after
   three rounds. A yes counts for the words shown and for no others; what speaks against a thing stands in the list while it is shut.
 - **Waits for me**: nothing. The kept answers of `swarm-keep` on `rust-work/r67c` have a yes too, `a4e086dfa3`: three cases, each refused as before with a sharper reason.
