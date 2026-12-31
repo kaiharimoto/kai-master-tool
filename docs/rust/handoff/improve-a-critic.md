@@ -943,5 +943,8 @@ device the devices can end holding different decks. The probes are in `critic-a-
   hunt/ai's `ddce01383c`, `a7ef43dfff`, `d07c21df4c`, `17eefe7aaf`.
 - Back once: usability's `0c8b85eeb4` (three small mends of words); hunt/ai's `e1b0a10f97` (it can end a swarm that is just being started).
 
-Expected: `0c8b85eeb4` and `e1b0a10f97` mended; usability's last commit, of kept answers and pictures; r68a's first half of B1236, after the week.
+- Yes, 18:55 UTC: reviewer C's `4426cd8d29` (B1554), for the week. hunt/ai's `e1b0a10f97` with `f312e157f4`. r68a's `459e529fa9`, `a09b33f4ea`,
+  `2a5262fc91`, `84cf62241e`; what B1469 does not know yet ("When you Special Summon", "a Special Summoned monster") is told to r68a.
+
+Expected: usability's `0c8b85eeb4` mended, and its last commit, of kept answers and pictures.
 B477 is right as built and waits for kai's own yes.
