@@ -120,7 +120,7 @@ fn the_log_and_a_crash_are_said_in_one_time() {
     *desk.zone.lock().expect("the clock") = |_| -5 * 3_600_000;
     let of = |version: &str| format!("2026-12-21 02:00:00  started \u{b7} Neue Master Tool {version} \u{b7} here\n");
     desk.write("logs/neue.1.log", of("1.90.3"));
-    desk.write("logs/neue.log", format!("2026-12-21 02:30:00  goes on\n2026-12-21 02:31:00  closed\n{}", of("2.0.1")));
+    desk.write("logs/neue.log", format!("2026-12-21 02:30:00  goes on\n2026-12-21 02:31:00  closed\n{}", of("2.1.0")));
     let tools = tools(&desk);
     let said = |input: &str| ask(&tools, names::LOG, input).content;
     let log = said("{}");

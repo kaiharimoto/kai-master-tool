@@ -103,7 +103,7 @@ pub fn began(session: &str) -> Option<i64> {
 pub type Zone = fn(i64) -> i64;
 
 /// The first version whose stamps are the person's own time: the first released with this.
-const LOCAL_SINCE: (u32, u32, u32) = (2, 0, 1);
+const LOCAL_SINCE: (u32, u32, u32) = (2, 1, 0);
 /// The Rust app's first versions beside Kotlin's, whose own numbers never came so far.
 const BESIDE: (u32, u32, u32) = (1, 90, 0);
 
@@ -417,17 +417,17 @@ mod tests {
 
     #[test]
     fn whose_stamps_are_utcs_is_told_by_the_version() {
-        for utc in ["0.0.7", "0.12.0", "1.90.0", "1.90.3", "2.0.0"] {
+        for utc in ["0.0.7", "0.12.0", "1.90.0", "1.90.3", "2.0.0", "2.0.1", "2.0.99"] {
             assert!(in_utc(utc), "{utc}");
         }
-        for here in ["1.3.9", "1.4.99", "1.89.9", "2.0.1", "2.1.0", "3.0.0", "0.0.0", "", "2.0", "2.0.0-made-up"] {
+        for here in ["1.3.9", "1.4.99", "1.89.9", "2.1.0", "2.1.1", "3.0.0", "0.0.0", "", "2.0", "2.0.0-made-up"] {
             assert!(!in_utc(here), "{here}");
         }
     }
 
     #[test]
     fn a_stamp_is_the_moment_it_was_in_summer_and_in_winter_and_over_the_change() {
-        let new = Stamps::of("2.0.1", PLACE);
+        let new = Stamps::of("2.1.0", PLACE);
         let read = |stamp: &str, by: i64| new.moment(stamp, by).map(super::stamp);
         assert_eq!(read("2026-01-10 08:00:00", i64::MAX).as_deref(), Some("2026-01-10 13:00:00"));
         assert_eq!(read("2026-07-10 08:00:00", i64::MAX).as_deref(), Some("2026-07-10 12:00:00"));
@@ -445,7 +445,7 @@ mod tests {
     fn a_line_is_the_persons_own_time() {
         let (_dir, root) = root();
         let from = now();
-        let log = Log::started(root, "Neue Master Tool 2.0.1 \u{b7} here", |_| -5 * HOUR);
+        let log = Log::started(root, "Neue Master Tool 2.1.0 \u{b7} here", |_| -5 * HOUR);
         log.event("said");
         let to = now();
         for line in log.last_lines() {
@@ -464,7 +464,7 @@ mod tests {
                     2026-12-21 02:00:00  started \u{b7} Neue (Rust preview) 1.90.3 \u{b7} two\n\
                     2026-12-21 02:01:00  said\nno stamp\n\
                     2026-12-21 03:00:00  started \u{b7} Neue Master Tool 2.0.0 \u{b7} three\n\
-                    2026-12-20 23:00:00  started \u{b7} Neue Master Tool 2.0.1 \u{b7} four";
+                    2026-12-20 23:00:00  started \u{b7} Neue Master Tool 2.1.0 \u{b7} four";
         let times = |before: Option<&str>| {
             let read = all_here(text, before, PLACE);
             read.lines().map(|line| line.get(8..16).unwrap_or("-").to_string()).collect::<Vec<_>>()
@@ -473,7 +473,7 @@ mod tests {
         assert_eq!(times(None)[1..], rest);
         assert_eq!(times(None)[0], "20 11:59", "not known: as it is");
         assert_eq!(times(Some("1.90.3"))[0], "20 06:59");
-        assert_eq!(last_version(text).as_deref(), Some("2.0.1"));
+        assert_eq!(last_version(text).as_deref(), Some("2.1.0"));
         assert_eq!(last_version("2026-12-20 12:00:00  said"), None);
     }
 
@@ -485,7 +485,7 @@ mod tests {
         for n in 0..300 {
             first.event(&format!("minute {n}"));
         }
-        let last = Log::started(root, "Neue Master Tool 2.0.1 \u{b7} here", |_| 0).previous.expect("a run");
+        let last = Log::started(root, "Neue Master Tool 2.1.0 \u{b7} here", |_| 0).previous.expect("a run");
         assert_eq!(last.lines.len(), crash_journal::LOG_LINES);
         assert_eq!(crash::version_of(&last.lines).as_deref(), Some("1.90.3"));
         assert!(last.lines[1].ends_with("minute 101") && last.lines[199].ends_with("minute 299"), "{:?}", last.lines);
