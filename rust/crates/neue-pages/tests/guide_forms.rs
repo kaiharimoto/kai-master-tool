@@ -55,11 +55,12 @@ impl Reading {
         panic!("{kind:?} was not made")
     }
 
-    /// Every line a listener comes to, from the guide's title to its end.
+    /// Every line a listener comes to, from the guide's title to its end, with each hand's answer asked for and each stepper walked.
     fn heard(&mut self) -> Vec<String> {
         self.hands.app.listened = true;
         let (mut all, mut last) = (Vec::<String>::new(), Vec::<String>::new());
         let mut down = -1;
+        let mut pressed = std::collections::HashSet::new();
         for _ in 0..2_000 {
             for _ in 0..3 {
                 self.hands.lay_out();
@@ -75,29 +76,32 @@ impl Reading {
             };
             let now: Vec<String> = book.all().iter().skip(1).map(line).collect();
             let at = self.hands.app.scrolled(LIST);
-            if now == last && at == down {
-                return all;
-            }
+            let same = now == last && at == down;
             all.extend(now.iter().filter(|line| !last.contains(line)).cloned());
             (last, down) = (now, at);
+            let shows =
+                book.all().into_iter().filter(|s| !s.off && (s.name == "Next step" || s.name == "Show the answer"));
+            let more = shows.filter(|s| matches!(&s.does, Does::Press(does) if pressed.insert(does.clone())));
+            if let Some(does) = more.map(|s| s.does.clone()).next() {
+                self.hands.dispatch(Input::Asked(&does, neue_pages::desk::Ask::Press));
+                continue;
+            }
+            if same {
+                return all;
+            }
             self.hands.dispatch(Input::Asked(&Does::Scrolls(LIST.into()), neue_pages::desk::Ask::On));
         }
         panic!("the guide has no end");
     }
 }
 
-/// A desk's window and a phone's say every word of the guide to who listens, but for what a press shows: a stepper's later frames and a
-/// hand's answer.
+/// A desk's window and a phone's say every word of the guide to who listens.
 #[test]
 fn the_reader_says_every_word_of_a_guide() {
     let windows = [(Form::Desk, (1920, 1080), 1.0), (Form::Phone { tall: true }, (1080, 2400), 3.0)];
     for (form, size, density) in windows {
-        let mut reading = Reading::new(form, size, density);
-        let mut left = unsaid(&reading.heard().join("\n"));
-        left.retain(|words| !words.starts_with("Frame number"));
-        let pressed =
-            ["The Lantern is up.", "The Heron joins it.", "Lantern first, then set both.", "Set two and wait."];
-        assert_eq!(left, pressed);
+        let heard = Reading::new(form, size, density).heard();
+        assert_eq!(unsaid(&heard.join("\n")), Vec::<String>::new());
     }
 }
 
