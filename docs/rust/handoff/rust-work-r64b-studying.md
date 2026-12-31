@@ -573,9 +573,14 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
 
 - **neue-core**: 4,103 planted; 3,536 noticed by the lanes, 471 not, 24 never reached. `tests/course_small.rs` (034beeab8b) holds 104 more. What is left and was read is nearly all the
   same answer another way: a check made twice, a word of the log, a bound that no text comes to. It was read by eye and not proved.
-- **neue-pages' study**: 1,000 of 3,850, chosen by seed 64, each asked of six tests at most; about half got through. The 58 that would do harm were asked of every test: 18 were
-  noticed, 40 not, and eleven of those are held now (an exam that outlives its deck or Ai, a chapter on another site or that is a replay, a study that goes on without Ai, a replay
-  from another page). **Not done**: the other 2,850, and the rest of what got through, which was looked over by its line alone.
+- **neue-pages' study**: 3,850 planted. The first 1,000 were drawn by chance; of the other 2,850 the 1,681 that change what is done were tried, and those that change only a word, a
+  number by one, the log or an order were left out. Each was asked of ten tests, and what got through of every test that comes by it: 488 got through of these and 93 were never
+  reached. All were read by their line. About 45 that would cost a person something are held now: an exam that outlives its deck or Ai, a chapter or replay from elsewhere, a study
+  without Ai, notes of another chapter or none, words changed under the notes that cite them, the end of a video's sound, a part of the playbook or the guide cut short, the notes
+  of a first part, a replay with no notes, captions that come late, and what the review says was changed.
+- **What is left** is mostly the same answer another way (a chapter's part always adds to its notes, whatever it asks; an address judged twice), the words of a tool's answer, and a
+  few bounds nobody comes near. It was read and not proved.
+- The pages' tool is ten times as quick where `settle` in the copy's `tests/study.rs` gives up after 12 seconds: a mistake that hangs waits out its two minutes otherwise.
 - **One fault found by it** (b4b3dc998b): captions that roll were cut by letters, so "So" and then "Some lamps" was kept as "me lamps". In Kotlin too.
 - `MISTAKES_TESTS=study,ai_course` before `pages.py build` builds those tests alone: all of them together do not fit this machine's disk.
 - Known and left: an address like `/add2cart` (a digit between small letters) is not known as one that buys. The study opens only links of the course's own site.
@@ -584,7 +589,7 @@ neue-lanes and neue-pages that read these files, clippy over the crates touched,
 
 1. B1518 is on the line to d3761c2b24, B1583 at 643a9fcb7f; both read.
 2. On this branch, laid on the joined tree at 7a9864973a: B1518 again, the badly behaved courses (reviewer B: yes to 3011bc4a74), and after that b589b29bec, b4b3dc998b, 034beeab8b,
-   279946781d and the study's tests, which wait for a reading.
+   279946781d and the study's tests. Reviewer B: yes to 034beeab8b, 279946781d and 64b08cef15; f9caf6c8d8, f9dce22bed and the last one wait.
 3. Before the join, kai sees the sentences on a video that was not heard (0a8bb8a4d8).
 4. LATER 51 and the seminar that hears nothing were in the joined tree already.
 5. Not run here: the whole of parity, the whole suite on this tree, Windows, a Mac, a real course.
