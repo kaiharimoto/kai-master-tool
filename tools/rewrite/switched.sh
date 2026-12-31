@@ -115,6 +115,7 @@ edit(RUST,
 
       # The only whole games there are, as Kotlin last played them.
       - name: The whole games that are kept
+        if: ${{ !cancelled() }}
         run: |
           for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt; do
             mkdir -p "$RUNNER_TEMP/whole/${file%/*}"
