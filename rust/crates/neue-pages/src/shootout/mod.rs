@@ -584,13 +584,13 @@ fn dealt_from(app: &App, deck: &str, opponent: Option<&str>) -> Option<DealtFrom
     let none = [None, None];
     let (mine, theirs) = them.map_or((none.clone(), none), |them| (plans(app, me, them), plans(app, them, me)));
     Some(DealtFrom {
-        name: me.entry.name.clone(),
+        name: me.entry.named(),
         deck: webs::deck_of(app, me).clone(),
         groups,
-        opponent: them.map(|t| (t.entry.id.clone(), t.entry.name.clone(), webs::deck_of(app, t).clone())),
+        opponent: them.map(|t| (t.entry.id.clone(), t.entry.named(), webs::deck_of(app, t).clone())),
         mine,
         theirs,
-        others: others.iter().map(|o| (o.entry.id.clone(), o.entry.name.clone())).collect(),
+        others: others.iter().map(|o| (o.entry.id.clone(), o.entry.named())).collect(),
         target,
         pool: Pool::of(app),
     })

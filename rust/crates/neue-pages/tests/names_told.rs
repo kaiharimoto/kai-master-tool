@@ -5,9 +5,16 @@ use neue_pages_common as common;
 use std::time::Duration;
 
 use common::window::Window;
-use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::chat::{SESSION_JSON, ToolResult, ToolUse};
+use neue_core::ai::course::course::Course;
+use neue_core::ai::exam::exam_brief;
+use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
+use neue_core::duel::ai::duel_guide;
+use neue_core::duel::matches::match_prompt::{self, Playing};
+use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::json::{Element, parse};
+use neue_core::kotlinx;
 use neue_pages::builder::Form;
 use neue_pages::tools::{Caller, Host};
 use neue_pages::webs::Webs;
@@ -131,4 +138,33 @@ fn a_guides_and_a_groups_names_are_told_on_one_line() {
         DeckGroups { groups: vec![group], assignments: vec![(id, "g".into())], ..DeckGroups::default() };
     let said = asked(&mut w, "similar_cards", &json!({ "group": two("Starters") })).content;
     assert!(said.contains("the group Starters 9. [x] Another"), "{said}");
+}
+
+/// What is told beside the tools: an effect asked for, a course, a deck that joins a web, a duel's guide and a match's seat.
+#[test]
+fn a_name_is_one_line_wherever_else_it_is_told() {
+    let mut w = desk();
+    w.keep("deck-1", TWO, &[0, 1], None);
+    assert!(neue_pages::library::load(&mut w.hands.app, "deck-1"));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/decks").expect("made");
+    root.write("ai/decks/deck-1.md", b"- Hold the first card.\n").expect("written");
+    let web = w.hands.app.with(|webs: &mut Webs, app| webs.create(app, "Field"));
+    w.hands.app.with(|webs: &mut Webs, app| webs.add_from_library(app, &web, "deck-1")).expect("it joins");
+    let notes = root.read(&format!("ai/webs/{web}.md")).expect("its notes");
+    let notes = String::from_utf8(notes).expect("text");
+    assert!(notes.contains(&format!("- [{ONE}] Hold the first card.")), "{notes}");
+    assert_eq!(notes.lines().filter(|line| line.starts_with("- ")).count(), 1, "one entry is one: {notes}");
+    let course = |deck: &str| -> Course {
+        let text = json!({ "id": "c-1", "start": "https://example.org/a-course", "deckName": deck }).to_string();
+        kotlinx::decode(&text, &SESSION_JSON).expect("a course")
+    };
+    assert_eq!((course(TWO).deck_or("the deck"), course("").deck_or("the deck")), (ONE.into(), "the deck".into()));
+    let guide = duel_guide::block(TWO, "It opens.", &[], false, 4_000, 4_000);
+    assert!(guide.contains(ONE) && !guide.contains(TWO), "{guide}");
+    let who = Playing { name: "Ai", seat: 1, seat_name: TWO, deck_name: TWO, guide: "", against: None };
+    let said = match_prompt::system(&who, &MatchRules::default());
+    assert!(said.contains(ONE) && !said.contains(TWO), "{said}");
+    assert!(!exam_brief::system("Ai", "", TWO, "", false).contains(TWO));
+    assert!(!ai_memory::title(MemoryKind::Guide, TWO).contains('\n'));
 }

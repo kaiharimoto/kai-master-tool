@@ -1,10 +1,13 @@
 //! A deck's, a web's and a group's name goes into Ai's words by `named()`, which is one line, and never as it is stored: what a file or another
-//! device brought is kept as it came (B1449). Read out of the source, so that a new place cannot forget it.
+//! device brought is kept as it came (B1449). Read out of the source of what answers Ai's tools, its studies, its effects and its lab, so that
+//! a new place there cannot forget it; a page may show a name as it is stored, and what a page hands to Ai is held by `names_told` alone. What
+//! is told in the core (a memory's title, a duel's guide, a match's prompt, a course's briefs) puts it on one line there.
 
 use std::path::{Path, PathBuf};
 
 /// Where Ai is told of them.
-const TOLD: [&str; 2] = ["neue-pages/src/tools", "neue-pages/src/study"];
+const TOLD: [&str; 4] =
+    ["neue-pages/src/tools", "neue-pages/src/study", "neue-pages/src/effects", "neue-pages/src/lab"];
 /// What reads the name as it is stored, a line each, and why it may.
 const STORED: [(&str, &str); 2] = [
     // Ai's new name, on one line already, in its place.
@@ -26,13 +29,16 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 /// Whether `line` reads the name of a deck, a web or a group as it is stored.
 fn raw(line: &str) -> bool {
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    ["entry", "builder", "state", "web", "w", "group", "g", "deck", "of"].iter().any(|of| {
-        let field = format!("{of}.name");
-        line.match_indices(&field).any(|(at, _)| {
+    let read = |field: &str, whole: bool| {
+        line.match_indices(field).any(|(at, _)| {
             let after = line[at + field.len()..].chars().next();
-            !line[..at].ends_with(word) && !after.is_some_and(|c| word(c) || c == '(')
+            let inside = whole && line[..at].ends_with(word) || after.is_some_and(|c| word(c) || c == '(');
+            !inside
         })
-    })
+    };
+    let own = ["entry", "builder", "state", "web", "w", "group", "g", "deck", "of"];
+    own.iter().any(|of| read(&format!("{of}.name"), true))
+        || [".deck_name", ".against_name"].iter().any(|f| read(f, false))
 }
 
 #[test]
@@ -45,8 +51,12 @@ fn a_name_is_told_on_one_line() {
     assert!(files.len() > 40, "{} files", files.len());
     // What of that is another thing's name.
     let other = [
-        "one_line::joined(&group.name)",
-        "one_line::joined(&deck.name)",
+        // On one line since it was taken in: a conversation's, Shootout's and the lab's; and only asked whether there is one.
+        "stood.deck_name",
+        "(on.path(), on.deck_name, on.opponent_name)",
+        "snap.deck_name",
+        "p.deck_name",
+        "kotlin::is_blank(&s.deck_name)",
         // Handed in as `named()` gave it, and a package of Ai's code.
         "o.put(\"name\", Element::string(of.name));",
         "name: of.name,",
@@ -62,7 +72,7 @@ fn a_name_is_told_on_one_line() {
         for line in text.lines().map(neue_core::kotlin::trim).filter(|l| !l.starts_with("//") && raw(l)) {
             if let Some(at) = STORED.iter().position(|(of, words)| own.ends_with(of) && *words == line) {
                 seen.push(at);
-            } else if !other.iter().any(|words| line.contains(words)) {
+            } else if !other.iter().any(|words| line.contains(words)) && !line.contains("one_line::joined") {
                 wrong.push(format!("{own}: {line}"));
             }
         }

@@ -2,6 +2,7 @@
 //! second seat, no one; or a table over the network ([`super::online`]). The Lounge's own dialog is
 //! opened from here. Ai against Ai is not here yet.
 
+use neue_core::ai::web::one_line;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -79,7 +80,7 @@ pub(crate) fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) ->
         main: codes(&deck.main),
         extra: codes(&deck.extra),
         deck_id: id,
-        deck_name: called.strip_suffix(BUILDERS).unwrap_or(called).to_string(),
+        deck_name: one_line::joined(called.strip_suffix(BUILDERS).unwrap_or(called)),
     }
 }
 

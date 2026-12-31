@@ -1,5 +1,6 @@
 //! A deck's brain read, checked by running it, and what the app finds in the person's own games (`AiBrainTools`).
 
+use neue_core::ai::web::one_line;
 use std::collections::HashMap;
 
 use neue_core::ai::brain::brain_checks::BrainCheck;
@@ -399,7 +400,7 @@ fn judged_decisions(app: &mut App, deck: &str) -> Vec<Mine> {
 fn misplays(app: &mut App, deck: &str) -> Vec<miners::Decision> {
     let of = |m: Mine| miners::Decision {
         phase: m.judged.phase,
-        against: m.across.map(|s| s.deck_name).unwrap_or_default(),
+        against: m.across.map(|s| one_line::joined(&s.deck_name)).unwrap_or_default(),
         mark: m.judged.mark,
         ref_: format!("{}:{}", m.replay, m.judged.at),
     };
