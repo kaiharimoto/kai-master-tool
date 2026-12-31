@@ -671,8 +671,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-mcp",
         file: SERVER,
-        from: "seen != list_print(&tool_list(tools))",
-        to: "seen == list_print(&tool_list(tools))",
+        from: "seen != list_print(&tool_list(tools, self.said.every_hint))",
+        to: "seen == list_print(&tool_list(tools, self.said.every_hint))",
         what: "told when nothing changed",
     },
     Mutant {

@@ -447,14 +447,16 @@ fn goal() -> ToolSpec {
     )
 }
 
+/// `desk_note` says something and changes nothing, so that it is the one of these that is not marked as destructive (IMPROVEMENTS 7).
 fn note() -> ToolSpec {
-    operating(
+    let spec = operating(
         NOTE,
         "Puts a note in the app from Claude (\"Claude: …\"), shown as the app's notes are and kept in this server's log: how Claude advises the owner in the app itself.",
         schema(|b| {
             b.string("text", "What to say, briefly.", true);
         }),
-    )
+    );
+    ToolSpec { destructive: false, ..spec }
 }
 
 fn update() -> ToolSpec {

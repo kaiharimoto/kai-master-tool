@@ -114,6 +114,7 @@ pub fn start(desk: Arc<dyn Desk>, port: u16) -> Result<Server, String> {
         pictures: true,
         icons: icons::all(),
         sessions: true,
+        every_hint: true,
     };
     let inner = Arc::new(Inner {
         tools: Tools::new(Arc::clone(&desk), Arc::clone(&over)),
