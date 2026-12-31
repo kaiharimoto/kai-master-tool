@@ -2300,16 +2300,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_carry_on.rs", "STOPPED", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "FAILED", "next answers with it, which crew-words asks"),
     ("ai/crew/crew_carry_on.rs", "SPENT", "next answers with it, which crew-words asks"),
-    (
-        "ai/better/skill_versions.rs",
-        "LONGEST",
-        "what comes of a version from elsewhere is held to it, which neue-pages' skill_files tries",
-    ),
-    (
-        "ai/better/skill_versions.rs",
-        "MOST",
-        "what comes of a version from elsewhere is held to it, which neue-pages' skill_files tries",
-    ),
     ("ai/crew/crew_carry_on.rs", "WAIT_MS", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "UNREACHED", "a night waits for its provider by it, which neue-runs plays"),
     ("ai/crew/crew_carry_on.rs", "WAITS_MOST", "a night waits for its provider by it, which neue-runs plays"),
@@ -3813,7 +3803,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "questions",
         "sync_engine::joined joins two trays with it, which neue-core's questions asks",
     ),
-    ("ai/playbook/playbook.rs", "on_lines", "playbook_search gives every entry out by it; neue-core's playbook_told"),
     ("siding/deck_siding.rs", "beside", "Webs::in_use asks it, which neue-pages' siding_second asks"),
     ("siding/side_coverage.rs", "second_words", "words says it, which neue-pages' siding_second asks"),
     (
