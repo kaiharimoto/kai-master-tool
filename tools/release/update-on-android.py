@@ -320,6 +320,8 @@ class Emulated(day_six.Emulator):
         self.wait(3)
         # Room for all of the walk: what a key's field said early on is looked for at the end.
         self.adb("logcat", "-G", "16M")
+        # The walk types as a keyboard plugged in does; the soft one is to come up beside it, as it does for a finger.
+        self.shell("settings put secure show_ime_with_hard_keyboard 1")
         self.trusts(trust)
         for there, here in ((443, self.port), (MODEL, MODEL)):
             if self.adb("reverse", f"tcp:{there}", f"tcp:{here}").strip() not in ("", str(there)):

@@ -162,6 +162,27 @@ fn fingers_are_heard_before_the_clock() {
     assert!(clock < at("if heard { Duration::ZERO } else { next }"));
 }
 
+/// Whoever presses a field is asked about its soft keyboard: a finger, a mouse, and a screen reader, whose press comes once the keys were
+/// looked after and so has them looked after again (B1447).
+#[test]
+fn a_field_wants_its_keyboard_whoever_presses_it() {
+    let shell = shell();
+    let of = |from: &str, to: &str| {
+        let body = shell.split(from).nth(1).unwrap_or_else(|| panic!("{from}"));
+        body[..body.find(to).unwrap_or_else(|| panic!("{to}"))].to_string()
+    };
+    let mouse = of("fn mouse(&mut self,", " fn ");
+    assert!(
+        mouse.find("self.host.dispatch(input)").expect("dispatched")
+            < mouse.find("self.pressed();").expect("asked about")
+    );
+    let reader = of("for asked in reader::asked() {", " fn ");
+    let at = |line: &str| reader.find(line).unwrap_or_else(|| panic!("{line}"));
+    assert!(at("asked_by_reader") < at("self.pressed();") && at("self.pressed();") < at("self.follow_keys();"));
+    // The finger's, the mouse's and the reader's.
+    assert_eq!(shell.matches("self.pressed();").count(), 3);
+}
+
 /// A document the person picked is opened to be cut first: some places keep the end of a longer old file after the new one's, and an
 /// exported deck then holds the old one's last cards (B509). Kotlin's `DocumentsWrittenWholeTest`.
 #[test]

@@ -1161,7 +1161,7 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// What a finger pressed on the companion or the window, said; a field pressed asks for the keyboard again.
+    /// What a finger, a mouse or a screen reader pressed on the companion or the window, said; a field pressed asks for the keyboard again.
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
             say_walk(TOUCH, || format!("pressed {name}"));
@@ -1214,6 +1214,7 @@ impl Shell {
         if !matches!(input, Input::Moved(..)) {
             say(TOUCH, &format!("mouse {input:?}: {outcome:?}"));
         }
+        self.pressed();
         InputStatus::Handled
     }
 
@@ -1627,6 +1628,9 @@ impl Shell {
         for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);
             say(TOUCH, &format!("a screen reader's {:?}: {outcome:?}", asked.action));
+            // A field pressed so wants its keyboard as under a finger, though nothing on the page changes by it (B1447).
+            self.pressed();
+            self.follow_keys();
         }
     }
 
