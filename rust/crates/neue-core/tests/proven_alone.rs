@@ -271,3 +271,14 @@ fn a_write_is_parted_and_nothing_of_it_is_lost() {
     let decided = [CrewWrite { state: "undone".into(), ..w }];
     assert_eq!(proven_alone::part(&decided, 1, &[OWN.to_string()], "so"), decided);
 }
+
+/// One the app had kept and the person took back is known for that, and for nothing else: a no to one that waited is another thing.
+#[test]
+fn what_was_taken_back_is_known_for_it() {
+    let of = |state: &str, why: &str| CrewWrite { state: state.into(), why: why.into(), ..write(&[OWN]) };
+    let proved = format!("{}again", proven_alone::PROVED);
+    assert!(proven_alone::taken_back(&of("undone", proven_alone::TAKEN)));
+    for other in [of("undone", ""), of("undone", &proved), of("kept", proven_alone::TAKEN), of("pending", "")] {
+        assert!(!proven_alone::taken_back(&other), "{other:?}");
+    }
+}
