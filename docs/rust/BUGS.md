@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 68.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 67.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -87,7 +87,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1430** A guide in the reader is drawn, and a screen reader is told its buttons and the titles of its chapters alone
 - **B1453** In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at…
 - **B1454** (Rust alone) In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page
-- **B1460** (Rust alone) The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there
 - **B1462** (Rust alone) A seat of Ai against Ai is no task of a swarm
 - **B1465** (Rust alone) On a tablet or a phone a finger held on a control does not show what it is called
 - **B1470** In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off
@@ -1043,7 +1042,6 @@ These need odd input, or are only words.
 | B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Open in Kotlin alone, left there; mended in Rust. [More](bugs/B792.md) |
 | B1453 | In a room of the Lounge that is not held to legal decks, a deck with over 60 cards in the Main Deck, over 15 in the Extra, or an Extra Deck card in the Main passes at the table and can never be sided: in a best of three the match stops after game 1, and ending it is the way out. | `core/duel/lounge` `LoungeMatch.check`; `neue-core/src/duel/lounge/`, `neue-pages/src/lounge/host.rs` | Open in both. Read by reviewer C, not run. After the switch, with B176 |
 | B1454 | In the setup a finger that comes down on Sync's row of servers or places moves neither the row nor the page. The Mapper's two rows of the phone were named the same way, as if they ran down. | The setup's dialog and the phone's Mapper | Open in Rust alone. Mended on rust-work/r67b-apps, for after the switch |
-| B1460 | The wheel over the deck makes its cards larger or smaller in a jump, where Kotlin's glide there. | `neue-pages/src/`, `deck_zoom::approach`, which nothing calls | Open in Rust alone. By r72a-decks |
 | B1462 | A seat of Ai against Ai is no task of a swarm: it does not stand in the swarm's log nor in what `desk_runs` lists, takes no place in the lanes, and a swarm's *Stop* does not end it; the match's own does. The match is played the same, and a restart waits for it. | `neue-ai/src/crews/seat.rs`, `CrewSeat`, which nothing builds; `neue-pages/src/pages/duel/matches.rs` | Open in Rust alone. For after the switch, by r72a-decks |
 | B1465 | On a tablet or a phone a finger held on a control does not show what it is called. In Kotlin its words stand clear of the finger until a second and a half after the lift, which presses nothing. By reading. | `neue-android`, `neue-pages/src/shell/pointer.rs`; Kotlin's `Overlays.android.kt`, `PlatformTip` | Open in Rust alone. For after the switch, by r72a-decks |
 | B1470 | In *New duel*, of the four choices of *Response windows* the fourth, "Every move waits", has no width on a phone and cannot be chosen, and at a desk it is cut off. | `neue-pages/src/pages/duel/online.rs`; `duel/DuelOnline.kt` | Open in both. Small. After the switch (r712): four pictures of `duel` move with it |
@@ -1069,6 +1067,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| The wheel over the deck gave its cards their new size in one jump, where Kotlin's close on it in about a fifth of a second (B1460). `deck_zoom::approach` was held to Kotlin's by a lane, and nothing called it. | `neue-pages/src/sizing.rs`; `sizing.rs`, three tests | 31 December, Rust alone |
 | Where the cards' originals are on the disk, *Export* in Present could give up after ten seconds with "Some slide artwork did not load", and Ai's look at a slide come without its picture (B1472): both waited for a card's small picture as well, which nobody asks for once the original is drawn. And where the small ones were here, what was written out could be drawn from them alone, softer than on screen. Kotlin waits for whichever it draws, the original first. | `neue-pages/src/present/stand.rs`, `faces.rs` (`sharpens`), `pages/present/export.rs`; `present_out.rs`, `an_export_waits_for_no_small_picture_where_the_originals_are_here`, `an_export_is_drawn_from_the_originals` | 31 December, Rust alone |
 | Present kept each slide's picture for as long as its presentation was the same. A card's picture that came, was sharpened or was changed for another artwork since then did not show on it until the presentation was edited, or the app opened again (B1459). `Stands::forget` was to do it, and nothing called it. Kotlin draws the cards anew by itself. | `neue-pages/src/present/stand.rs` (`Worn`), `faces.rs` (`print`); `present_page.rs`, `a_slide_shows_the_picture_its_cards_have_now` | 31 December, Rust alone |
 | When Ai asks something while its answer is under way on the page *World*, its figure there does not show that it waits for the person, and the notice "Ai is waiting on you" does not come. The question itself stands in Ai's panel. (B1458) | `neue-pages/src/world/desk.rs`, `Worlds::waiting`, which nothing calls | 31 December, Rust alone |
