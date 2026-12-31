@@ -26,7 +26,7 @@ kai reads only the other page.
 | Line 6, or not begun | Nothing: the new link and the new number from the start |
 | Line 7 or 8, the files | Lines 7 and 8 from the new link, and the two 1.90.2 files out of `Neue week`. The old Neue's file from line 9 stays |
 | Boxes 10 to 14, half way | The same; then box 16, which takes both folders away, and 10 to 15 from the start. The program is so never unpacked over the older one |
-| Line 15: both files given to us | Lines 7 and 8 only. **The two files stand**, so long as `git diff --stat fc173d07f9 <1.90.3's commit> -- rust/crates/neue-store rust/crates/neue-core/src/stored rust/crates/neue-profile` shows nothing. Where it shows something, box 16 and 10 to 15 again |
+| Line 15: both files given to us | Lines 7 and 8 only. **The two files stand**, so long as `git diff --stat fc173d07f9 <1.90.3's commit> -- rust/crates/neue-store rust/crates/neue-core/src rust/crates/neue-profile` (the check reads some forty kinds of file with `neue-core`'s own readers) shows nothing. Where it shows something, box 16 and 10 to 15 again |
 | Lines 17 to 21 | Nothing. After more than a day, or a change of decks, 18, 20 and 21 once more |
 | Day 1: 1.90.2 is on the PC | Close Neue, open the new `.msi` over it, and day 1's lines 3 to 7. Nothing is removed first. No copy is made and nobody says "This is the new Neue" again; a backup "Before 1.90.3 (from 1.90.2)" is |
 
@@ -37,11 +37,12 @@ kai reads only the other page.
 | It says | It means | We |
 | --- | --- | --- |
 | `nothing lost of the database, the backups and the files read as data` | Good | Go on |
-| `nothing lost, but reading moved N stored values…` | A value was outside what the app allows, and is read as the nearest that it does. The lines `settings X: … m moved:` name each place, never the value | Hold each place against the port's own rules (`sanitised()`, lane `stored-docs`; [R2](../rust/R2.md), point 5 of its list). Each one found there: good. **One that is not: day 1 waits.** Half an hour |
+| `nothing lost, but reading moved N stored values…` | A value was outside what the app allows, and is read as the nearest that it does. The lines `settings X: … m moved:`, and `<a kind>: <key> (in N)` for files, name each place, never the value | Hold each place against the port's own rules (`sanitised()`, lane `stored-docs`; [R2](../rust/R2.md), point 5 of its list). Each one found there: good. **One that is not: day 1 waits.** Half an hour |
 | `lost`, and lines under it | Something would not come back: which deck by its number, and which part; which key of the settings | **Day 1 waits.** Made again with a made-up row of that shape, mended in `neue-core` or `neue-store`, and a new 1.90 as above. kai makes the check again with it, boxes 11 to 15 |
 | under `lost`: `<a kind>: N of M do not read` | Files of Ai's, of a duel, of Present and the like that the new app cannot read. They would be moved byte for byte and never written over, but would not be seen | **Day 1 waits until we know whether the old Neue reads them.** The check names no file. Which one it is, the same program finds on the copy: the folder's files taken out of `neue-copy` one after another, by a box we write for kai. One the old app cannot read either is no fault of the move |
-| under `lost`: `backup …: does not read`, `did not restore`, or a file `left` | An old backup was cut off long ago, or is no backup | No fault of the move: a folder is moved whole, read or not. kai is told which file. Only where the newest backup is the one, kai makes a new *Export* first |
-| `the check did not run: …` | It was given Neue's own folder, or the copy has no library | Box 10 again |
+| under `lost`: `backup …: does not read`, `did not restore`, `N decks said, M back`, or a file `left` | An old backup was cut off long ago, or is no backup | No fault of the move: a folder is moved whole, read or not. kai is told which file. Only where the newest backup is the one, kai makes a new *Export* first |
+| `the check did not run: …` | The copy has no library, or it does not open | Boxes 10 and 13 again, with Neue closed |
+| `… is the Kotlin app's own data folder, or inside or round it` | It was given Neue's own folder, and has read nothing | Boxes 10 and 13 again, as they stand on the page |
 
 **kai's box shows no line at all where something stands under `lost`**, whatever it is: the page says to go on with 14 and 15 then, and that is right.
 `not read as data yet` lists files the check only counts. That is no loss: `neue-move.txt` compares them byte by byte.
@@ -53,6 +54,7 @@ kai reads only the other page.
 | `each of them is as it was; the folder you gave was only read` | Go on. A line before it, that a write not finished was settled on the copy, is good too |
 | no room | It has made a second copy beside the first. Make room, and box 14 again |
 | `N of M files did not come back as they were`, or `the database did not come back as it was kept` | **Day 1 waits.** First look whether a backup program or a cloud's client was at `neue-copy`: boxes 10 and 14 again. The same twice is a fault in `neue-store/src/adopt.rs`: mend as above, with `power-cut.sh` and `first-start.sh` here (minutes) before the runs |
+| any other `move-check: …`: a file in use, one that cannot be read, `N files to keep, M kept`, a link | The copy was not still, or not whole. Neue closed and box 10 again (its *FAILED* must be 0), then 14. The same words twice: **day 1 waits**, the words name the file or the count, and I make it again here |
 
 Both good: the lead tells kai so, with the three numbers. That is the yes for day 1.
 
