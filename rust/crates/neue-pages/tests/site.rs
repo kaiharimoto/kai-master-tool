@@ -74,7 +74,7 @@ impl Http for GitHub {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None });
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None, on: None });
         if let Some((end, status)) = kept.wrong
             && format!("{} {path}", request.method).ends_with(end)
         {
