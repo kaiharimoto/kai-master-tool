@@ -163,7 +163,7 @@ the deck changed while a lesson is kept.
 **The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.
 
-## Where this stands, 31 December, 05:30 UTC
+## Where this stands, 31 December, 06:30 UTC
 
 **Yes**, each told to its builder and the lead:
 
@@ -171,17 +171,18 @@ the deck changed while a lesson is kept.
 - usability/practice: 411082aa2b, 12042b57eb, 4a87f724fe with 7c330afc7b, d5389b0fa9 (alone), 381f167b4c, 73db8f366c. The rest of that branch is reviewer C's.
 - hunt/pages to 9657302655, but `7ad73a1464`. r72a-decks: 9a7809d7ff, 6712a28ed5.
 - r62-book: 1480c4dd45, 8254ffa2c4, 0bd9ac6607, ebb00c8fc9, 05f8f63417, 0fceac1b97, 0dea0c1cdb.
-- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e: every clash. 133's two parts are in it and wait for rel-security's yes. Whole and green there:
-  neue-core, neue-ai, neue-store, neue-net. **Not run there**: neue-app, neue-operator, neue-runs, neue-pages. What came after 4947e8ab3e is not read.
+- r710a-sync's joined tree, 97da9ae1c4..4947e8ab3e and f25aa1637c..f6ab07d837: every clash. 133's two parts are in it and wait for rel-security's yes; B477 and
+  `carries_a_report` must come in one commit. Run by me: at 4947e8ab3e neue-core, neue-ai, neue-store, neue-net; at f6ab07d837 neue-operator, neue-app and
+  neue-pages' `ai_` files without the pictures. All green but `ai_skills`, which falls once in ten: its `read` waits for the skill's text and not for its versions.
+- r72a-decks d585e54068 with 43035c87ba (B1462). hunt/platform 2137ec4a98 (B1475).
 
 **Not yet**, with its builder:
 
 - **r62-book** 9ba75f5836: a version the person took back can be put back by a later run with nobody asked, and two devices' lists do not join though it says so.
   56d2c2fd76: a question with too many words is refused only after seconds, on the window's thread. `lab`, `guide-writer` and `ai-words` are red there; its builder
   is asked whether that is the answers to be made anew and nothing else.
-- **r72a-decks** d585e54068 (B1462): a Stop as a cue ends can reach the next cue and end the match. A yes with that mended.
 - **hunt/platform** 303348e1b2, a sync's merge: the design is sound between new apps. Beside an older app the plays that newly lose something are to be told by their kind,
-  and played with Kotlin's own engine. 2137ec4a98 (B1475) reads right; its run is on its way.
+  and played with Kotlin's own engine. Five of eight faults planted in it pass its tests (B1005, B1007, B1009, `own_first`, the line `join` writes first).
 
 **Read by me and not run**: r72a-decks 3c8cf14c47 (B1460), which is reviewer B's.
 
