@@ -449,3 +449,26 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     its clock moves it a second at a time (`pass`), and `sleeps` is the lid.
   - A budget by the day asks `IsoDate.counts` (`prep_plan::counts`), never whether two days are the same.
   - Whatever waits until a moment of the wall clock asks too whether that moment is further off than it was ever put.
+
+# The next jobs (from 31 December; `docs/harness/EARLY.md`, "The next jobs")
+
+129 is done and in no commit after "Begin again from the lead's line" (717a70e88e): take it by its commits, up to `6689d237e4`. Critic A and security said yes to it; `usability/practice` draws its page anew.
+
+Looked at first, then built where it still held. No reader has said yes to these yet; reviewer B is asked.
+
+- **16, two siding plans for one opponent** (b531344744). Writing and reading one plan was mended on 25 December (B23). What was left: a second plan kept from before counted in the
+  coverage, was drilled, checked, practised, printed and shown on a slide. Now `Webs::in_use` leaves it out of those, and the coverage, `side_coverage` and `get_siding` say that it is there. Nothing is
+  merged or taken away: the person removes it on Siding. No new field, and the file is not written for it, so a Kotlin app reads what it read.
+- **5, Ai's own odds and the playbook** (f24b43d753). Two causes: every number of an entry was asked for again whenever the entry was changed, and the rates the app measured of the deck's lines counted in
+  the guide and not here. `play_numbers::judge` is the one rule for a write and for a unit's draft: a sentence that stood keeps its number while the entry is about the same thing and whoever's it was still says so. A
+  refusal says where the number did stand: another model's word, or Ai's own code, neither of which proves it.
+- **13, a dispute with the advisor** (8afb3d3ebd, `ai/check/disputed.rs`). The advisor ends with `Disputed: <claim>` for each. The guide's notes, its book and the playbook refuse such a claim until a tool was run on it, whoever
+  is right. Matched by words, three of five: another wording gets by, so it is a rail and no wall. The fact-check has the conversation's deck before it. *Not built*: "UNSURE in a write is listed in the
+  review", for the check reads answers and never a write.
+- **6, lists that are no decks** (85968c5ec7, `remote/real_lists.rs`). A size no deck may have, neither event nor placement, or the same cards by the same named player at the same event twice: left out, with how many and
+  why, in Ai's tools. The Format page says it only where nothing is left. More than three of a card is the banlist check's, as before. No real page of the site was read: which of these its spam was is not known.
+  The made-up lists in `fixtures/tools/meta.json` and `limits.json` were filled up to 40 cards for it.
+- **14, a crew that ends after one chapter**: nothing built. 1 and 127 keep it going while its plan or its goals are open. The review pass before the end is not there.
+
+**Kept answers** are the last commit but for this note (c601d9b4f1): three lanes, 26 answers, and three of Ai's conversations. **Tried**: the whole of parity (407 lanes, these 26 alone differed), all of neue-runs, clippy over
+the five crates touched. **No mistakes were planted** in these four but those the lanes have.
