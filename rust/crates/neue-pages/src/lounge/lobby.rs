@@ -18,6 +18,7 @@ use neue_kit::press::Press;
 use super::client::Client;
 use crate::desk::Input;
 use crate::faces::Slot;
+use crate::pages::duel::online;
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Field};
 
@@ -37,6 +38,7 @@ const SIT: &str = "lounge:sit:";
 const STAND: &str = "lounge:stand";
 const READY: &str = "lounge:ready:";
 const SWAP: &str = "lounge:swap";
+const WAITS: &str = "lounge:waits:";
 const SWAP_NO: &str = "lounge:swap:no";
 const SWAP_YES: &str = "lounge:swap:yes";
 const END: &str = "lounge:end";
@@ -80,6 +82,8 @@ pub enum Went {
     Table,
     /// The member's decks are.
     Decks,
+    /// How much of the other player's moves waits is, by its place among them.
+    Waits(usize),
     /// It was none of the lobby's.
     Elsewhere,
 }
@@ -320,6 +324,11 @@ impl Lobby {
                 parts.push(ready_rows(kit, client, &room.seats[mine], room.legal_only));
             }
             _ => {}
+        }
+        // Theirs alone, and kept for the next duel: nobody else is told how much waits for them.
+        if mine.is_some() {
+            let waits = online::waits(kit, app, WAITS);
+            parts.push(Node::column(0, Bias::START, vec![kit.label("When the other player moves", false), waits]));
         }
         if (room.playing || room.siding()) && (mine.is_some() || me.host) {
             let of_match = room.siding() || room.score.as_ref().is_some_and(|m| m.best_of > 1 && !m.over());
@@ -677,7 +686,9 @@ impl Lobby {
             }
             SIDED => client.siding.as_ref().map(|siding| self.sides_out(siding)),
             _ => {
-                if let Some(i) = at(GO) {
+                if let Some(i) = at(WAITS) {
+                    return Went::Waits(i);
+                } else if let Some(i) = at(GO) {
                     client.lounge.rooms.get(i).map(|r| LoungeWire::Enter(Enter { room: Some(r.id.clone()) }))
                 } else if let Some(i) = at(TAKE) {
                     let me = client.me.as_deref().unwrap_or_default();

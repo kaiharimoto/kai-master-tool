@@ -166,14 +166,27 @@ fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
         .iter()
         .enumerate()
         .map(|(i, words)| kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}"))));
-    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
+    // What does not fit a phone's width goes on to another line.
+    Node::flow_across(0, Bias::CENTER, 0, words.collect()).outside(vec![kit.flush_start()])
+}
+
+/// How much of the other player's moves waits for this one, to choose from; each is called `name` and its place.
+pub(crate) fn waits(kit: &Kit, app: &App, name: &str) -> Node {
+    let now = WAITS.iter().position(|(key, _)| *key == app.settings().duel.windows).unwrap_or(WAITS.len());
+    choices(kit, name, now, &WAITS.map(|(_, words)| words.to_string()))
+}
+
+/// The one at a place chosen. Whether there is one there.
+pub(crate) fn waits_for(app: &mut App, at: usize) -> bool {
+    let Some((key, _)) = WAITS.get(at) else { return false };
+    app.update_settings(|s| s.duel.windows = (*key).to_string());
+    true
 }
 
 /// `OnlineSetup`: a table opened, its code to share; or the code of one typed.
 pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     let settings = &app.settings().duel;
     let quiet = |words: &str| kit.words(words, false, true);
-    let waits = WAITS.iter().position(|(key, _)| *key == settings.windows).unwrap_or(WAITS.len());
     let after = PASSES.iter().position(|s| *s == settings.auto_pass).unwrap_or(PASSES.len());
     let words = PASSES.map(|s| if s == 0 { "Never".to_string() } else { format!("{s} s") });
     let mut parts = vec![
@@ -181,7 +194,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
             kit,
             "Response windows",
             vec![
-                choices(kit, WINDOWS, waits, &WAITS.map(|(_, words)| words.to_string())),
+                waits(kit, app, WINDOWS),
                 quiet(
                     "When the other player's move opens a window, the table holds for your Respond or Pass. Chat, pings \
                      and Thinking never wait.",
@@ -261,8 +274,7 @@ fn shared(kit: &Kit, code: &str, status: Option<&str>) -> Node {
 /// A choice of the dialog's part made; whether it was one of these.
 pub(super) fn chose_setup(app: &mut App, name: &str) -> bool {
     let at = |from: &str| name.strip_prefix(from).and_then(|i| i.parse::<usize>().ok());
-    if let Some((key, _)) = at(WINDOWS).and_then(|i| WAITS.get(i)) {
-        app.update_settings(|s| s.duel.windows = (*key).to_string());
+    if at(WINDOWS).is_some_and(|i| waits_for(app, i)) {
     } else if let Some(after) = at(AFTER).and_then(|i| PASSES.get(i)) {
         app.update_settings(|s| s.duel.auto_pass = *after);
     } else {

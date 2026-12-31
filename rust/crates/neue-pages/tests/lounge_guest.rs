@@ -2287,3 +2287,32 @@ fn what_waits_for_its_answer_is_said_to_be_on_its_way() {
     b.runs(&mut t);
     assert!(!said(&b) && b.duels().state().unwrap().seats[1].hand.len() == 6, "{:?}", b.said());
 }
+
+/// How much of the other player's moves waits is chosen in the room by whoever has a seat, kept in their browser, and told to the
+/// host alone.
+#[test]
+fn how_much_waits_is_chosen_in_the_room() {
+    for shape in [DESK, (Form::Phone { tall: true }, (1080, 2400), 2.625)] {
+        let (mut t, _door, mut b, ash) = seated(shape, 1);
+        assert!(b.says("When the other player moves"), "{:?}", b.said());
+        ash.told();
+        b.click("lounge:waits:3");
+        b.runs(&mut t);
+        assert_eq!(b.hands.app.settings().duel.windows, "always");
+        assert!(b.kept[guest::PREFS].contains("always"), "{:?}", b.kept);
+        b.click("lounge:ready:0");
+        b.runs(&mut t);
+        assert_eq!(b.sent(r#""windows":"always""#), 1, "{:?}", b.asked);
+        assert!(!format!("{:?}", ash.told().0).contains("always"), "the other player is not told");
+        roll(&mut t, &mut b, &ash);
+    }
+    // Who only watches has nothing that waits.
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    let ash = Friend::at(&door, 1, "Ash");
+    ash.says(&LoungeWire::Create(Create { name: "Locals".into() }));
+    b.runs(&mut t);
+    b.click("lounge:go:0");
+    b.runs(&mut t);
+    assert!(!b.says("When the other player moves"), "{:?}", b.said());
+}

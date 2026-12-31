@@ -27,6 +27,7 @@ use crate::desk::{Input, Outcome};
 use crate::faces::Faces;
 use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
+use crate::pages::duel::online::waits_for;
 use crate::pages::duel::room::{SIGHTS, chose_who_hears, who_hears};
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Drawn, Field, Held, Note, Page, PageId, Room, Shell};
@@ -967,6 +968,7 @@ impl Page for GuestPage {
             match guest.lobby.chose(app, client, name) {
                 Went::Elsewhere => return false,
                 Went::Done => {}
+                Went::Waits(at) => drop(waits_for(app, at)),
                 Went::Table => guest.screen = Screen::Table,
                 Went::Decks => guest.screen = Screen::Decks,
             }
