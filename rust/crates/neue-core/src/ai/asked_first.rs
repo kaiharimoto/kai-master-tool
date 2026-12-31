@@ -106,15 +106,10 @@ fn op(o: &Object, here: &Here<'_>) -> Option<String> {
 
 fn value(e: &Element, here: &Here<'_>) -> String {
     match e {
-        Element::Array(all) => {
-            let one = |e: &Element| match e {
-                Element::Object(o) => op(o, here).unwrap_or_else(|| json::to_text(e)),
-                other => other.content().map_or_else(|| json::to_text(other), ToString::to_string),
-            };
-            all.iter().map(one).collect::<Vec<_>>().join("; ")
-        }
+        Element::Array(all) => all.iter().map(|e| value(e, here)).collect::<Vec<_>>().join("; "),
+        Element::Object(o) => op(o, here).unwrap_or_else(|| json::to_text(e)),
         Element::Null => String::new(),
-        other => other.content().map_or_else(|| json::to_text(other), ToString::to_string),
+        Element::Primitive { content, .. } => content.clone(),
     }
 }
 
@@ -148,13 +143,58 @@ fn secret(key: &str) -> bool {
     SECRET.iter().any(|secret| key.contains(&format!("_{secret}_")))
 }
 
+/// What a card says of a call.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Said {
+    /// A line for each thing it was given, what is long cut in its middle.
+    pub lines: Vec<String>,
+    /// All of it, where anything of it was cut or found no room: a list has a line for each of its things then.
+    pub whole: Option<Vec<String>>,
+}
+
+/// The most of one thing that is shown even then: more at once is nobody's to read, and would hold up the window.
+const WHOLE: usize = 100_000;
+
 /// What a call of `name` with `input` would do, a line each: the tool's own fields in its own order, then whatever else came with it. `held` are the
 /// person's own keys, of which none is shown.
 #[must_use]
-pub fn lines(name: &str, input: &Object, held: &[String], here: &Here<'_>) -> Vec<String> {
+pub fn said(name: &str, input: &Object, held: &[String], here: &Here<'_>) -> Said {
+    let (rows, cut) = rows(name, input, held, here, false);
+    let mut room = ALL;
+    let fits = rows.iter().take_while(|(label, said)| {
+        let long = kotlin::length(label) + kotlin::length(said) + 3;
+        let fits = long <= room;
+        room = room.saturating_sub(long);
+        fits
+    });
+    let fits = fits.count();
+    let in_lines =
+        |rows: &[(String, String)]| rows.iter().map(|(label, said)| format!("{label}: {said}")).collect::<Vec<_>>();
+    let mut lines = in_lines(&rows[..fits]);
+    let left = &rows[fits..];
+    if !left.is_empty() {
+        // The tool's own by name, and however many came beside them by their number: a name of the call's own could fill the line.
+        let mine = |label: &&String| !label.starts_with('\u{201c}');
+        let mut names: Vec<String> = left.iter().map(|(label, _)| label).filter(mine).cloned().collect();
+        let theirs = left.len() - names.len();
+        names.extend((theirs > 0).then(|| format!("{theirs} that are not fields of this tool")));
+        lines.push(format!("Not shown for want of room: {}", names.join(", ")));
+    }
+    let whole = (cut || fits < rows.len()).then(|| in_lines(&self::rows(name, input, held, here, true).0));
+    Said { lines, whole }
+}
+
+/// What each thing is called and what is said of it, and whether any was cut; `whole` where nothing is to be.
+fn rows(name: &str, input: &Object, held: &[String], here: &Here<'_>, whole: bool) -> (Vec<(String, String)>, bool) {
     let back = |text: String| withheld::keys(&text, held);
+    let cut = std::cell::Cell::new(false);
     let quoted = |text: String, most: usize, least: usize| {
-        if kotlin::is_blank(&text) { NOTHING.to_string() } else { shown(&text, most, least) }
+        if kotlin::is_blank(&text) {
+            return NOTHING.to_string();
+        }
+        let most = if whole { WHOLE } else { most };
+        cut.set(cut.get() || kotlin::length(&one_line::flat(&text, usize::MAX)) > most);
+        shown(&text, most, least)
     };
     let own = fields_of(name);
     let mut out: Vec<(String, String)> = Vec::new();
@@ -174,10 +214,22 @@ pub fn lines(name: &str, input: &Object, held: &[String], here: &Here<'_>) -> Ve
     }
     for (key, v) in fields {
         let mine = own.contains(&key);
-        let label = called(key, mine);
+        let mut label = called(key, mine);
         if mine && secret(key) {
             out.push((label, "held back".into()));
             continue;
+        }
+        if let Element::Array(all) = v
+            && all.len() > 1
+        {
+            let n = all.len();
+            label = if mine && key == "ops" { format!("{n} changes") } else { format!("{label}, {n} entries") };
+            if whole {
+                let one =
+                    |(at, e): (usize, &Element)| format!("\n{}. {}", at + 1, quoted(back(value(e, here)), WHOLE, 0));
+                out.push((label, all.iter().enumerate().map(one).collect::<Vec<_>>().concat()));
+                continue;
+            }
         }
         let text = back(value(v, here));
         let (most, least) = match key {
@@ -187,22 +239,5 @@ pub fn lines(name: &str, input: &Object, held: &[String], here: &Here<'_>) -> Ve
         };
         out.push((label, quoted(text, most, least)));
     }
-    let mut room = ALL;
-    let fits = out.iter().take_while(|(label, said)| {
-        let long = kotlin::length(label) + kotlin::length(said) + 3;
-        let fits = long <= room;
-        room = room.saturating_sub(long);
-        fits
-    });
-    let (fits, all) = (fits.count(), out.len());
-    let mut lines: Vec<String> = out[..fits].iter().map(|(label, said)| format!("{label}: {said}")).collect();
-    if fits < all {
-        // The tool's own by name, and however many came beside them by their number: a name of the call's own could fill the line.
-        let theirs = out[fits..].iter().filter(|(label, _)| label.starts_with('\u{201c}')).count();
-        let mut left: Vec<String> =
-            out[fits..].iter().map(|(label, _)| label.clone()).filter(|label| !label.starts_with('\u{201c}')).collect();
-        left.extend((theirs > 0).then(|| format!("{theirs} that are not fields of this tool")));
-        lines.push(format!("Not shown for want of room: {}", left.join(", ")));
-    }
-    lines
+    (out, cut.get())
 }

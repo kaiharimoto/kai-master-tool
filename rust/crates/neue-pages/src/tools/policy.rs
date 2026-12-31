@@ -39,6 +39,7 @@ use neue_core::ai::{ai_settings, asked_first};
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::sync::sha256;
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 use neue_store::secrets::Secrets;
@@ -93,6 +94,8 @@ struct About {
     deck: Option<String>,
     name: String,
     place: [Option<String>; 3],
+    /// The print of the file that it would run.
+    runs: Option<String>,
 }
 
 /// A call, with what the policy found of it.
@@ -223,6 +226,9 @@ impl Host {
                 }
                 if !self.still_about(app, j) {
                     return no(MOVED_ON);
+                }
+                if let Some(why) = changed_since(app, j) {
+                    return no(why);
                 }
                 self.lists(app, j, spec)
             }
@@ -560,10 +566,13 @@ impl Host {
             return Next::Step(Step::Judge(At::Open));
         }
         let input = &j.input;
-        let (title, detail) = if tool_tiers::deletes(spec, Some(input)) {
+        let (title, detail, whole) = if tool_tiers::deletes(spec, Some(input)) {
             match consequence(app, spec, input) {
-                Ok(words) if NAMED.contains(&name) => words,
-                Ok((title, detail)) => (title, self.said_of(app, j).join("\n") + "\n" + &detail),
+                Ok((title, detail)) if NAMED.contains(&name) => (title, detail, None),
+                Ok((title, detail)) => {
+                    let said = self.said_of(app, j);
+                    (title, card(None, &said.lines, &detail), said.whole.map(|all| card(None, &all, &detail)))
+                }
                 Err(why) => return Next::Step(Step::Replied(super::Reply::Threw(why))),
             }
         } else {
@@ -571,14 +580,24 @@ impl Host {
             self.question(app, spec, j, &tiers)
         };
         j.about = Some(self.about(app, j));
-        self.put(j, (title, detail), At::Yes, None)
+        self.put(j, (title, detail, whole), At::Yes, None)
     }
 
     /// The person asked, or whoever answers for an agent, which never takes the panel's card.
-    fn put(&mut self, j: &Judged, (title, detail): (String, String), yes: At, no: Option<At>) -> Next {
+    fn put(
+        &mut self,
+        j: &Judged,
+        (title, detail, whole): (String, String, Option<String>),
+        yes: At,
+        no: Option<At>,
+    ) -> Next {
         let name = j.call.name.as_str();
         let Some(agent) = &j.caller.agent else {
-            return Next::Ask(Asked::Confirm { title, detail, action: name.to_string() }, yes, no);
+            return Next::Ask(
+                Asked::Confirm { title, detail, action: name.to_string(), whole: whole.unwrap_or_default() },
+                yes,
+                no,
+            );
         };
         let mut asks = self.crews.ask(agent, name, &title, &detail);
         Next::Wait(Box::new(move |app| {
@@ -722,7 +741,8 @@ impl Host {
             duel.filter(|_| on(scope_targets::DUEL)),
             shown.filter(|_| on(scope_targets::PRESENT)),
         ];
-        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place }
+        let runs = file_of(j).map(|path| print_of(app, path));
+        About { targets, deck: app.builder.deck_id.clone(), name: app.builder.named(), place, runs }
     }
 
     /// Whether that is still what it was when the person was asked. A deck with no id yet that was saved meanwhile is the same.
@@ -743,20 +763,28 @@ impl Host {
     }
 
     /// `asking`: what the person is asked before a change or a reach outside the app.
-    fn question(&self, app: &mut App, spec: &ToolSpec, j: &Judged, tiers: &[ToolTier]) -> (String, String) {
+    fn question(
+        &self,
+        app: &mut App,
+        spec: &ToolSpec,
+        j: &Judged,
+        tiers: &[ToolTier],
+    ) -> (String, String, Option<String>) {
         let deck =
             self.deck_asked(app, j).map(|name| format!(" The deck is \u{201c}{name}\u{201d}.")).unwrap_or_default();
         let (title, detail) = asking(app, spec, &j.input, tiers, &deck);
         // Nobody sees it at work, so its card says what it comes of, and what it would keep.
         let of = j.caller.read_back.as_ref().map(|back| read_back_of(&back.session));
         let said = self.said_of(app, j);
-        (title, of.into_iter().chain(said).chain([detail]).collect::<Vec<_>>().join("\n"))
+        let whole = said.whole.map(|all| card(of.as_deref(), &all, &detail));
+        (title, card(of.as_deref(), &said.lines, &detail), whole)
     }
 
     /// What the card says that the call would do: made of the very input that runs once the person has said yes.
-    fn said_of(&self, app: &mut App, j: &Judged) -> Vec<String> {
+    fn said_of(&self, app: &mut App, j: &Judged) -> asked_first::Said {
         if self.keeps_to_itself(app) {
-            return vec!["What it is about stays its own: it may name a card of its hand.".to_string()];
+            let only = "What it is about stays its own: it may name a card of its hand.".to_string();
+            return asked_first::Said { lines: vec![only], whole: None };
         }
         let app = &*app;
         let held = app.held::<AiState>().and_then(|ai| ai.secrets.as_ref()).map(Secrets::values).unwrap_or_default();
@@ -776,7 +804,15 @@ impl Host {
             Resolved::Found { card, count, explicit, .. } => Some((card.name.clone(), explicit.then_some(count))),
             Resolved::Unknown { .. } => None,
         };
-        asked_first::lines(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card })
+        let mut said = asked_first::said(&j.call.name, &j.input, &held, &asked_first::Here { now: &now, card: &card });
+        if let Some(path) = file_of(j) {
+            let long = match app.held::<Worlds>().and_then(|w| w.peek(path)) {
+                Some(text) => format!("The file now: {} characters", kotlin::length(&text)),
+                None => "The file now: not there, or not one that can be read".to_string(),
+            };
+            said.whole.iter_mut().chain([&mut said.lines]).for_each(|lines| lines.push(long.clone()));
+        }
+        said
     }
 
     /// `deckAsked`: the deck a change is about, by name: the call names none and it is the open one, or it names it.
@@ -1039,6 +1075,32 @@ impl Judges {
 }
 
 /// What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before.
+/// The file of the open world that `j` would run by its name.
+fn file_of(j: &Judged) -> Option<&str> {
+    tool_spec::string(&j.input, "path").filter(|_| j.call.name == "world_run")
+}
+
+/// What `path` holds, by its print, and with a script of Python the other ones that it can bring in.
+fn print_of(app: &App, path: &str) -> String {
+    let Some(w) = app.held::<Worlds>() else { return String::new() };
+    let is_py = |path: &str| std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("py"));
+    let beside = w.files.iter().map(String::as_str).filter(|other| is_py(path) && is_py(other) && *other != path);
+    let one = |path: &str| w.peek(path).map(|text| sha256::hex_text(&text)).unwrap_or_default();
+    std::iter::once(path).chain(beside).flat_map(|path| [path.to_string(), one(path)]).collect::<Vec<_>>().join("\n")
+}
+
+/// Why a yes to running a file no longer counts: it is not what it was when the person was asked.
+fn changed_since(app: &App, j: &Judged) -> Option<String> {
+    let (path, was) = file_of(j).zip(j.about.as_ref()?.runs.as_ref())?;
+    (print_of(app, path) != *was)
+        .then(|| format!("{} changed since this was asked. Ask again.", one_line::quoted(path, 160)))
+}
+
+/// A card's words: what it comes of, what it would do a line each, and what the person allowed.
+fn card(of: Option<&str>, lines: &[String], detail: &str) -> String {
+    of.into_iter().chain(lines.iter().map(String::as_str)).chain([detail]).collect::<Vec<_>>().join("\n")
+}
+
 const MOVED_ON: &str = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted.";
 
 /// `scope()`: the memory scope now: the open deck's, its web's, or the web on show; on Present, the deck the open talk is of.

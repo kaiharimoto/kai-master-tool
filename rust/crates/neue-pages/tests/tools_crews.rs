@@ -902,7 +902,12 @@ impl Group for OnTheWay {
             app.update_settings(|s| s.auto_zen = !s.auto_zen);
             Answer::ok("Three were found.", "Found").into()
         }
-        let asked = Asked::Confirm { title: "Sure?".into(), detail: String::new(), action: "search_cards".into() };
+        let asked = Asked::Confirm {
+            title: "Sure?".into(),
+            detail: String::new(),
+            action: "search_cards".into(),
+            whole: String::new(),
+        };
         Some(match i.get("query").and_then(Element::content).expect("how") {
             "at once" => turns(desk.app),
             "after a while" => {

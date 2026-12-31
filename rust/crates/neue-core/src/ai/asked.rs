@@ -14,6 +14,8 @@ pub enum Asked {
         detail: String,
         /// The tool that asks.
         action: String,
+        /// All that it was given, where `detail` cut any of it; empty where that is all.
+        whole: String,
     },
     /// `Question`: a question of Ai's (`ask_user`).
     Question {
