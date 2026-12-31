@@ -989,8 +989,9 @@ public final class NeueActivity extends GameActivity {
 
     /** The photo, turned upright as it is decoded ({@code faces::decode}); none taken, put away. It is kept nowhere here. */
     private void photographed(boolean taken) {
+        File file = null;
         try {
-            File file = photoFile();
+            file = photoFile();
             byte[] bytes = null;
             if (taken && file.length() > 0) {
                 try (InputStream in = new FileInputStream(file)) {
@@ -1005,13 +1006,15 @@ public final class NeueActivity extends GameActivity {
             if (bytes != null) {
                 Rust.picked(PHOTO, "photo.jpg", bytes);
             }
-            if (file.exists() && !file.delete()) {
-                Say.line(ASK, "the photo was not deleted");
-            }
         } catch (IOException e) {
             Rust.answered(PHOTO, FAILED, "photo.jpg", "the photo could not be read");
         } catch (OutOfMemoryError e) {
             Rust.answered(PHOTO, TOO_LARGE, "", NO_MEMORY);
+        } finally {
+            // However it went: none stays here.
+            if (file != null && file.exists() && !file.delete()) {
+                Say.line(ASK, "the photo was not deleted");
+            }
         }
     }
 
