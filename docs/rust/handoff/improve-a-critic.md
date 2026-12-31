@@ -789,5 +789,7 @@ The musts are with its builder, what it shows of the app is with the lead.
 **B1448 (`d1f0ca6dd7`): yes**, with `bb952116be` of the night.
 
 **r68a's IMPROVEMENTS 108 (`0ba24b1118`) and B477 (`7b42804d28`, `f02eaf5d8b`): one small must each, then yes.**
+**kai has not said yes to B477**: whether the person goes on in a scheduled run's conversation is still kai's to answer. It is built and read to be
+shown, and joins on kai's word alone.
 
 Expected: r68a's two mends, the night's five musts and the repeated chapter (`hunt/ai`), B1449 and improve-a's kept answers (`improve/a`).
