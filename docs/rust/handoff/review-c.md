@@ -469,5 +469,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
     (`hunt/platform` `8676888f6`), both run here.
 32. `r712` (`fff305f4b` to `5e31bface`) and `r713` (`b3d278eac` to `57398848a`) have each built the Lounge's page for a screen reader. Read both; the lead
     says which one stands. No name of a card its seat may not see in either, by reading.
-33. Mistakes planted in the Lounge's host (`lounge/host.rs`, `host/ai.rs`), 8 of 26 so far: 6 fell. Two got through and want a test: a watcher keeps the old
-    table after the room's rule on hands changes, and a guest's or Ai's game counts for a deck of the library.
+33. 26 mistakes planted in the Lounge's host (`lounge/host.rs`, `host/ai.rs`), each alone: 17 fell. Six tests are new or longer here, and five of the
+    nine others fall by them: a guest's or Ai's game counted for a deck of the library, a Deck laid open still open in the next duel, one who has sided
+    asked again, a private answer told to the room as thinking, and Ai let out of a room still playing there. Four are left, two of them changing nothing: the lines that
+    send the table again as a room's rule changes (`push` does it already), and the room's talk, whose sight is guarded twice. A closed room's talk
+    is only kept in memory. That moves nobody saw do not count as made has no test.
+34. B1587 (`57dcf9a7c`, r67b-apps): yes by reading; it touches B1554's *Show*, and its Windows test was not run. `r713` at `a1d7838eb` (B1562, B1565,
+    B1465) and `r712` at `4503225bd` (B1578): yes by reading, then `lounge_guest`, `fingers`, `by_keys` and `neue-guest`'s own passed here.
+35. B1564 (`d5836a2c7`): yes, run on the joined tree, whose kept answers it needs. `r62-book` `e7fe18c24` to `2af02d9f1` (where a chapter's earlier versions
+    stand): yes by reading, not run.
+36. Small, not built: at one table, "goes second" pressed for whoever chooses stays pressed if the game's end is taken back and the other player then
+    loses (`own_match.rs`, `second`). The dialog shows it.
