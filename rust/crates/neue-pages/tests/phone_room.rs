@@ -7,6 +7,7 @@ use neue_pages_common as common;
 
 use common::decks::{settle, shots_of};
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Property, Reading};
 use neue_pages::builder::Form;
@@ -150,6 +151,8 @@ fn what_a_search_finds_is_seen_over_the_keyboard_of_a_phone_lying_down() {
             // What is found over the bar's place is pressed there.
             let middle = w.hands.page.press_at("field:search").expect("it takes the finger");
             assert!(middle[1] < 96.0, "{at}: it stands in the bar's place: {middle:?}");
+            // The deck's name is not there to be renamed unseen, nor to be read.
+            assert!(!w.has("action:deck-name"), "{at}");
             // The keyboard gone, the deck's name is back and the pool under the bar.
             w.hands.app.ime = 0;
             still(&mut w);
@@ -281,11 +284,53 @@ fn what_a_tap_sides_is_read_to_its_end_with_large_letters() {
             let hints: Vec<_> = all.iter().filter(|r| r.value.starts_with("tap to ")).collect();
             assert!(hints.len() >= 2, "{wide} x{letters}: {hints:?}");
             for hint in hints {
-                let (across, high) = (hint.exact[2] - hint.exact[0], hint.exact[3] - hint.exact[1]);
-                let lines = (high / kit.density / kit.text_scale / 20.0).round().max(1.0);
-                let asks = kit.width_of(&hint.value, Role::Text) as f32;
-                assert!(across * lines + 1.0 >= asks, "{wide} x{letters}: {} in {across} of {asks}", hint.value);
+                // Under its title it has as many lines as it asks for; beside it, one.
+                let lines = hint.exact[3] - hint.exact[1] > 40.0 * letters * 1.5;
+                assert!(lines || whole(&kit, hint, Role::Text, 20.0), "{wide} x{letters}: {hint:?}");
             }
         }
+    }
+}
+
+/// *Filters…* opened while the pool's lines are folded away, all of them or some, has them back in sight.
+#[test]
+fn the_pool_s_lines_come_back_for_its_filters() {
+    for size in LYING {
+        for all in [false, true] {
+            let mut w = phone(size, 1.0, PageId::Builder);
+            let foot = w.hands.size.1 as f32;
+            let x = w.hands.page.whole("card:pool:0").map(|r| f32::midpoint(r[0], r[2])).expect("a card");
+            drag(&mut w, (x, foot - 20.0), if all { 60.0 } else { foot - 60.0 });
+            assert!(w.hands.app.builder.pool_lift > 0.0, "{size:?}: they fold away");
+            if all {
+                w.hands.dispatch(Input::Chosen(DeskAction::ToggleFilters));
+            } else {
+                w.tap("pool:filters");
+            }
+            still(&mut w);
+            assert!(w.hands.app.builder.prefs.filters_open, "{size:?} {all}");
+            assert!(w.hands.app.builder.pool_lift.abs() < 0.5, "{size:?} {all}: they are in sight");
+        }
+    }
+}
+
+/// Few cards found are drawn up no further than they are to be seen for: the lines over them stay.
+#[test]
+fn the_pool_s_lines_stay_over_few_cards() {
+    for size in LYING {
+        let mut w = phone(size, 1.0, PageId::Builder);
+        w.tap("field:search");
+        w.typed("lantern");
+        still(&mut w);
+        assert_eq!(w.hands.app.builder.results().0.len(), 1, "{size:?}: one is found");
+        let foot = w.hands.size.1 as f32;
+        let x = w.hands.page.whole("card:pool:0").map(|r| f32::midpoint(r[0], r[2])).expect("a card");
+        drag(&mut w, (x, foot - 20.0), 60.0);
+        let (lift, card) = (w.hands.app.builder.pool_lift, w.hands.page.whole("card:pool:0").expect("it"));
+        assert!(
+            lift.abs() < 0.5 || card[3] >= foot - 40.0,
+            "{size:?}: {lift} up, and the card ends at {} of {foot}",
+            card[3]
+        );
     }
 }

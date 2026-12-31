@@ -57,5 +57,5 @@ On the lead's line of e79cc72105. The code is 8ab33809b9, 7a1d035e1a, 487675fbff
 6. **B182:** the top of an event's plan has a line to its odds, on any phone. Duel in the tabs is on `usability/practice`.
 7. **B1371 is mended already** (28 December, `keeping.rs`); its open row in BUGS.md is stale. At the largest letters with no installer the whole dialog scrolls.
 8. **B1437 is left, by my judgement:** it wants an Android 16 device with a real keyboard to show no letter is lost. The way would be to tell the input method where the caret stands, not to start it again (`NeueActivity.java`, `typing.rs`).
-9. **Held by** `neue-pages/tests/phone_room.rs`, nine tests, at 320, 360 and 412 dp. `prep_asked` leaves the new line out of its scripts' count.
-10. **Next:** hunt/pages reads it; no yes yet. Nothing is in hand.
+9. **Held by** `neue-pages/tests/phone_room.rs`, eleven tests, at 320, 360 and 412 dp. `prep_asked` leaves the new line out of its scripts' count.
+10. **hunt/pages says yes** to the four (31 December, 04:15 UTC), and asked for one mend and three tests: the commit after them, with the reader. "Odds 54% and rounds" is kai's to see, asked of the lead. Nothing else is in hand.
