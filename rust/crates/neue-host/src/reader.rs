@@ -60,6 +60,9 @@ pub fn standing(mut told: TreeUpdate, (x, y): (i32, i32)) -> TreeUpdate {
     told
 }
 
+/// Whether a dialog is told its words. Orca puts them together by itself without the title, and says them again where they are told.
+const DESCRIBES: bool = cfg!(windows);
+
 fn role(said: &Said) -> Role {
     match said.what {
         _ if said.id == PAGE => Role::Window,
@@ -134,8 +137,8 @@ fn told(said: &Said, title: &str, written: Option<&Written>, nodes: &mut Vec<(No
     if let Some(more) = &said.more {
         node.set_description(more.as_str());
     }
-    if said.what == What::Dialog && said.more.is_none() {
-        // Its own words: a reader would put them together of whatever stands in it, its title again among them (B1515).
+    if DESCRIBES && said.what == What::Dialog && said.more.is_none() {
+        // Its own words: NVDA would put them together of whatever stands in it, its title again among them (B1515).
         let words = said.words();
         if !words.is_empty() {
             node.set_description(words);

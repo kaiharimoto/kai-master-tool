@@ -483,6 +483,9 @@ fn a_field_that_is_written_in_keeps_its_name() {
     let mut w = Walker(w);
     w.0.hands.app.listened = true;
     w.0.settled();
+    // From a card the arrows picked, which has the keys no more.
+    w.key("right");
+    assert_eq!(w.stands_on(), "Made-up Lantern");
     w.chord("i", true, false);
     assert_eq!(w.stands_on(), "Ask Ai");
     w.typed("What does the deck want?");
@@ -510,6 +513,13 @@ fn a_long_dialog_says_what_it_is_for() {
     w.0.settled();
     assert!(says(&w).ends_with("reaches every shortcut by name."), "{}", says(&w));
     assert!(w.hears("Command palette"), "each key is there to be read");
+    assert!(
+        w.told().len() < 200,
+        "and no more of them than are in view, or a reader is seconds about it: {}",
+        w.told().len()
+    );
+    w.key("pagedown");
+    assert!(!w.hears("Command palette"), "the next are told as they come into view");
     w.key("escape");
     neue_pages::start::show(&mut w.0.hands.app, StartStep::ENTRIES.to_vec(), 0);
     w.0.settled();

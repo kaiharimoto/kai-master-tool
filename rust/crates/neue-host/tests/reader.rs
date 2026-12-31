@@ -357,8 +357,16 @@ fn a_dialog_describes_itself_without_its_title() {
     host.dispatch(Input::Chosen(DeskAction::Help));
     let page = host.telling().expect("the help");
     let (_, dialog) = found(&page, Role::Dialog, "Keyboard and mouse");
-    let says = dialog.description().expect("its words");
-    assert!(says.starts_with("Every shortcut in Neue Master Tool") && !says.contains("Keyboard and mouse"), "{says}");
+    // On Windows alone: Orca puts the words together by itself, without the title, and would say them twice.
+    if cfg!(windows) {
+        let says = dialog.description().expect("its words");
+        assert!(
+            says.starts_with("Every shortcut in Neue Master Tool") && !says.contains("Keyboard and mouse"),
+            "{says}"
+        );
+    } else {
+        assert_eq!(dialog.description(), None);
+    }
 }
 
 /// A note is said whole, its words first (B1513): the action in it was live words of its own, and which of the two came first was
