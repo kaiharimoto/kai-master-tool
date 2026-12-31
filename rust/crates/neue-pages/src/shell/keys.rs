@@ -10,10 +10,11 @@ use neue_core::input::key_chord::KeyChord;
 use super::Shell;
 use super::app::App;
 use super::commands;
-use super::dialog::{After, Dialog};
+use super::dialog::{self, After, Dialog};
 use super::help::Help;
 use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
+use super::pointer::scroll;
 use super::rail::turned_by;
 use crate::ai::hands;
 use crate::chessy::stage;
@@ -34,6 +35,29 @@ fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) ->
 /// Whether a field of Ai's panel has the keys, and nothing stands over it that has them first.
 fn ai_is_written_in(app: &App) -> bool {
     !app.overlaid() && app.desk.viewing.is_none() && hands::field(app).is_some()
+}
+
+/// How far a line is, in dp, where the keys scroll a dialog.
+const LINE: f32 = 40.0;
+
+/// `key` moving the newest dialog's words where there are more than its room holds: a line, a page but for a line, or to an end
+/// (B1506). Whether they moved. A field in it has these keys for itself.
+fn scrolls_a_dialog(app: &mut App, drawn: &Drawn<'_>, key: &str) -> bool {
+    if app.top_dialog().is_none_or(|dialog| dialog.field().is_some()) {
+        return false;
+    }
+    let Some((list, [_, top, _, foot])) = drawn.placed.wholes(dialog::SCROLLS).pop() else { return false };
+    let (line, all) = (LINE * drawn.density, drawn.placed.scroll(&list).map_or(0.0, |(_, most)| most as f32));
+    let by = match key {
+        "up" => -line,
+        "down" => line,
+        "pageup" => line - (foot - top),
+        "pagedown" => (foot - top) - line,
+        "home" => -all,
+        "end" => all,
+        _ => return false,
+    };
+    scroll(app, drawn, &list, by)
 }
 
 impl Shell {
@@ -163,7 +187,8 @@ impl Shell {
                 (if dialog.over() { After::Closes } else { After::Stays }, took)
             })
         {
-            return if took { Outcome::done() } else { Outcome::default() };
+            let moves = !took && !(ctrl || shift || alt) && scrolls_a_dialog(app, drawn, key);
+            return if took || moves { Outcome::done() } else { Outcome::default() };
         }
         // A key of what is written in Ai's panel is a letter of it, whatever the page beside it does by that key: it is not taken,
         // and comes again as the words it types.
