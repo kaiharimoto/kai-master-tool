@@ -765,9 +765,7 @@ impl Running {
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
         if budget > 0 {
             let mut model = self.counted(&mut *model, (crews.as_ref(), &session.id, &connection));
-            if self.summarised(&connection, &mut model, &*desk, &tools, budget, None)? {
-                self.shared.tell(AgentEvent::Notice(UNSUMMED.to_string()))?;
-            }
+            self.summarised(&connection, &mut model, &*desk, &tools, budget, None)?;
         }
         // Set once: the same advisor on every later request of the conversation.
         let answered = session.turns.iter().any(|t| t.role == Role::Assistant);
@@ -975,6 +973,9 @@ impl Running {
             return ControlFlow::Continue(false);
         };
         let Some(summary) = self.summary(&session, connection, model, (from, cut), forced, forced.is_none())? else {
+            if forced.is_none() {
+                self.shared.tell(AgentEvent::Notice(UNSUMMED.to_string()))?;
+            }
             return ControlFlow::Continue(true);
         };
         let standing = desk.standing(&session);
