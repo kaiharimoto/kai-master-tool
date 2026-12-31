@@ -266,6 +266,23 @@ fn a_match_under_way_is_not_cut_short_and_one_that_is_over_holds_nothing_up() {
     assert!(desk.minute(9_000), "over, it holds nothing up");
 }
 
+/// The person's own Update, which closes the app by a script's leave: a deck nobody saved, with Auto save off, is kept first and the next
+/// start names it, as by any other close.
+#[test]
+fn an_update_keeps_the_deck_nobody_saved() {
+    let mut desk = desk();
+    desk.host.set_system(Box::new(Stands { by_itself: true }));
+    desk.host.app.builder.prefs.auto_save = false;
+    desk.host.app.builder.name = "Lantern".into();
+    desk.host.app.builder.dirty = true;
+    desk.host.app.asked.push(neue_pages::menus::Ask::OpenInstaller("made-up-9.9.9.msi".into()));
+    desk.host.answer_asks();
+    assert_eq!(desk.host.leaving(), Some(neue_host::Leaves::HandedOver));
+    let kept = desk.root.files("recovered").expect("the folder");
+    assert!(kept.len() == 1 && kept[0].starts_with("recovered/Lantern 20"), "{kept:?}");
+    assert_eq!(desk.host.leaving(), None, "once");
+}
+
 /// The installer of a newer version, half here: started again now, the app would leave it there.
 #[test]
 fn an_installer_on_its_way_is_not_cut_short() {
@@ -437,7 +454,11 @@ fn minutes_that_waited_together_end_it_once() {
 }
 
 /// A system whose dialogs stand until the test says how they ended.
-struct Stands;
+#[derive(Default)]
+struct Stands {
+    /// An installer is put over the app by a script.
+    by_itself: bool,
+}
 
 impl System for Stands {
     fn keep(&mut self, _: &str, _: std::path::PathBuf) {}
@@ -465,7 +486,7 @@ impl System for Stands {
         Ok(None)
     }
     fn install(&mut self, _: &std::path::Path) -> Result<Installs, String> {
-        Ok(Installs::ByHand)
+        Ok(if self.by_itself { Installs::ByItself } else { Installs::ByHand })
     }
     fn show(&mut self, _: &DataRoot, _: &str) -> Result<(), String> {
         Ok(())
@@ -475,7 +496,7 @@ impl System for Stands {
 #[test]
 fn whoever_is_choosing_a_file_is_there() {
     let mut desk = desk();
-    desk.host.set_system(Box::new(Stands));
+    desk.host.set_system(Box::new(Stands::default()));
     desk.host.app.asked.push(Ask::ImportFile);
     desk.host.answer_asks();
     desk.left_for(11);
