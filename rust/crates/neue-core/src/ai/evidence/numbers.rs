@@ -76,10 +76,10 @@ fn number(text: &str) -> f64 {
 pub fn answer<'a>(tool: &str, content: &'a str) -> &'a str {
     match content.rsplit_once('=') {
         Some((sum, answer)) if tool == "calculate" => {
-            if calc::works(kotlin::trim(sum)) {
-                answer
-            } else {
+            if calc::bare(kotlin::trim(sum)) {
                 ""
+            } else {
+                answer
             }
         }
         _ => content,

@@ -23,13 +23,14 @@ fn a_number_said_back_proves_nothing() {
     for bare in ["62", "0.62", "62%", "(62)", "-(-0.62)", "round(0.62, 2)", "max(0.62)", "min(0.7, 0.62)"] {
         let value = calc::eval(bare).expect("it reads");
         let content = format!("{bare} = {}", calc::format(value));
-        assert!(!calc::works(bare), "{bare}");
+        assert!(calc::bare(bare), "{bare}");
         assert!(refused("It is there in 62 % of hands.", &[sum(&content)]), "{content}");
     }
     for works in ["31/50", "1 - 0.38", "0.31*2", "2^-1", "C(40,5)", "sqrt(0.4)", "round(31/50, 2)", "max(0.1, 31/50)"] {
-        assert!(calc::works(works), "{works}");
+        assert!(!calc::bare(works), "{works}");
     }
-    assert!(!calc::works("62 +") && !calc::works(""), "what does not read works nothing out");
+    // As the operator keeps a sum with a key in it.
+    assert_eq!(answer("calculate", "12.5 + 0 * [withheld] = 12.5"), " 12.5");
 }
 
 /// The numbers somebody put into a sum are theirs: its answer is the app's.
