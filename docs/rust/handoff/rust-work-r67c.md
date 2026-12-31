@@ -572,3 +572,13 @@ question). *Taint means Keep* stands as it is until this is joined.
   itself. One that could be read as a single plan before still is.
 - **No sources**: "common sense", "inferred", "AI analysis", "widely known", "general knowledge #3", a guess, a judgment. "inferred from their list" is one.
 - `Held` has the main and the side deck's names. In parity `swarm-keep` alone moves, and nothing in it that was refused passes.
+
+# LATER 69 (from 31 December): what the person taught, known as theirs
+
+- **Without spaces** (`ai/playbook/spoken.rs`): in Japanese, Chinese or Thai their words are found by their letters, in order, six of them or as much as that
+  (a word in Latin letters beside them counts two). Words with spaces are found as before: three, whole.
+- **In Ai's own words** no code can tell a fair account from another, so they are asked (`ai/questions/taught.rs`, `tray/taught.rs`; kind `taught`): the whole entry
+  under the app's quotation marks. Yes makes the source "the person" and *inferred* *stated*; no leaves it Ai's account; either is taken back while the entry stands.
+- **Asked only** of a write in a turn of the person's own, by no agent, study or schedule and after nothing read outside; three a write at most. An entry that then says
+  another thing, or is gone, takes its question with it. A yes is to the words: what stands is what was read out.
+- **Left**: an entry that came by a merge or by Sleep is not asked about; Korean has spaces and is found by whole words, so an ending changed is an account.

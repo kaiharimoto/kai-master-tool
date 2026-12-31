@@ -500,6 +500,19 @@ fn reader<'a>(desk: &'a Desk<'_>, of: &str, book: &Playbook) -> Result<Reader<'a
     Ok(Reader { app, near, decks, theirs, run })
 }
 
+/// What `playbook_write` adds where the person is asked about an account of them it has `changed` in the deck `of`.
+///
+/// Only they can say whether it is fair, and only while they are there is it worth asking. What came after reading outside waits for them in the
+/// review whole, and what another's work wrote is not what they told anybody.
+fn asked(desk: &mut Desk<'_>, of: &str, changed: &[String]) -> &'static str {
+    let theirs = if desk.caller.for_the_person && desk.caller.outside.is_empty() { changed } else { &[] };
+    let by = super::questions::asker(desk);
+    if crate::tray::taught::asks(desk.app, of, theirs, &by) == 0 {
+        return "";
+    }
+    "\nThey are asked, where they have it before them, whether that account is what they told you. Go on meanwhile."
+}
+
 fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
     let no = |why: &str| Ok(Answer::fail(why));
     let Some(stored) = kept(desk.app, of) else { return no(UNREADABLE) };
@@ -606,7 +619,7 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object, unit: Unit<'_>) -> Said {
         [one] => one.clone(),
         _ => format!("Playbook: {} entries written", out.changed.len()),
     };
-    Ok(Answer::ok(said, did))
+    Ok(Answer::ok(said + asked(desk, of, &out.changed), did))
 }
 
 /// A unit's write: drafted, never saved, and what its numbers rest on kept with the draft.

@@ -5,7 +5,7 @@ use neue_core::ai::questions::cards;
 use neue_core::ai::questions::reading::Reading;
 use neue_core::ai::questions::tray::{self, Question};
 
-use super::writes;
+use super::{taught, writes};
 use crate::shell::App;
 
 /// What a no does.
@@ -34,15 +34,18 @@ pub(crate) struct Kind {
 }
 
 /// Every kind this version knows.
-const KINDS: &[Kind] = &[Kind {
-    name: writes::KIND,
-    says: writes::shows,
-    does: writes::does,
-    undoes: writes::undoes,
-    refuses: Some(writes::refuses),
-    elsewhere: writes::elsewhere,
-    lasting: true,
-}];
+const KINDS: &[Kind] = &[
+    Kind {
+        name: writes::KIND,
+        says: writes::shows,
+        does: writes::does,
+        undoes: writes::undoes,
+        refuses: Some(writes::refuses),
+        elsewhere: writes::elsewhere,
+        lasting: true,
+    },
+    taught::ROW,
+];
 
 /// Their names, for the test that holds every row.
 #[cfg(test)]
