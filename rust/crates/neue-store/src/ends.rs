@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
@@ -642,4 +642,45 @@ fn a_copy_waited_for_while_the_app_is_open_is_not_looked_at_again() {
     assert_eq!(root.read(super::UNSETTLED).expect("the other"), b"backups/before-1.3.2\t4");
     root.write("backups/last-version.txt", b"2.0.0").expect("used here");
     goes_back(folder, "waited for later");
+}
+
+/// A disk that never answers holds the first start no longer than it was given, or an update would take the app for one that does not open.
+#[test]
+fn a_disk_that_never_answers_is_not_waited_for() {
+    let (over, never) = std::sync::mpsc::channel::<()>();
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_millis(200);
+        super::asked_by(until, &Watch::default(), move || {
+            let _ = never.recv();
+        });
+        let _ = tell.send(Instant::now() >= until);
+    });
+    assert_eq!(told.recv_timeout(Duration::from_secs(30)), Ok(true), "it waits on, or it did not wait at all");
+    drop(over);
+}
+
+/// Several copies put on the list and taken from it at once: each line is there, or gone, whoever wrote last.
+#[test]
+fn the_list_of_copies_is_written_by_one_at_a_time() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = dir.path();
+    fs::create_dir_all(folder.join("backups")).expect("made");
+    let places: Vec<String> = (0..8).map(|n| format!("{}1.0.{n}", super::KEPT)).collect();
+    let all = |done: Option<usize>| {
+        let together = std::sync::Barrier::new(places.len());
+        std::thread::scope(|threads| {
+            for place in &places {
+                threads.spawn(|| {
+                    together.wait();
+                    super::relist(folder, place, done).expect("written");
+                });
+            }
+        });
+        super::unsettled(folder).len()
+    };
+    for _ in 0..5 {
+        assert_eq!(all(Some(3)), places.len());
+        assert_eq!(all(None), 0);
+    }
 }

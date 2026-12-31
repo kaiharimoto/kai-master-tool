@@ -349,9 +349,17 @@ fn written_together(within: &Path, until: Instant, watch: &Watch) {
     let begun = Instant::now();
     let until = begun + until.saturating_duration_since(begun) / 2;
     let Ok(folder) = fs::File::open(within) else { return };
+    asked_by(until, watch, move || {
+        let _ = rustix::fs::syncfs(&folder);
+    });
+}
+
+/// The system asked by `ask`, in a thread of its own: its answer is waited for no longer than `until`, nor once `watch` is told to stop.
+#[cfg(any(target_os = "linux", test))]
+fn asked_by(until: Instant, watch: &Watch, ask: impl FnOnce() + Send + 'static) {
     let (tell, done) = std::sync::mpsc::channel();
     let run = move || {
-        let _ = rustix::fs::syncfs(&folder);
+        ask();
         let _ = tell.send(());
     };
     if std::thread::Builder::new().name("written together".into()).spawn(run).is_err() {
