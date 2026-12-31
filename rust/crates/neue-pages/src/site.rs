@@ -5,6 +5,9 @@
 //! GitHub is asked on a thread of its own. What it wrote is told to the window as it goes, so a guide half put up is known for
 //! the app's when it is put up again.
 //!
+//! The guide of a deck whose list came whole from `YGOPRODeck` waits for a second yes ([`Whole`]), whichever press it goes up by: they ask
+//! that their lists are not put up elsewhere. A yes is to that deck's list as it stood, and is asked for again once that changed.
+//!
 //! What may be up is always known for up, so that it can be taken down (B426): a guide is written down as it is sent and no
 //! sooner, one that will not come down is never forgotten, and one whose deck another device deleted is said (B678).
 
@@ -18,6 +21,7 @@ use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::ai::report::book::guide_review::{self, Against};
 use neue_core::ai::report::reader_guide;
+use neue_core::ai::web::one_line;
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_core::site::site_publish::{self, SiteState};
@@ -79,6 +83,38 @@ struct Asking {
     foreign_problem: Option<String>,
 }
 
+/// A deck whose list came whole from `YGOPRODeck`, and the yes it waits for.
+struct Came {
+    deck: String,
+    /// What a yes is to ([`SiteState::allowed`]).
+    list: String,
+    /// What its own notes say of where it came from.
+    line: String,
+    /// How many cards were changed since.
+    changed: i32,
+}
+
+impl Came {
+    /// None for a deck whose notes say nothing of it.
+    fn of(app: &App, deck: &str, stored: &neue_store::decks::StoredDeck) -> Option<Self> {
+        let said = kotlin::trim(&stored.entry.notes).strip_prefix(crate::tools::meta::FROM)?;
+        // Its address stands before the dash, and says nothing to a reader.
+        let said = said.split_once(" \u{2014} ").map_or("", |(_, said)| said);
+        let list = &stored.entry.deck;
+        let each = [&list.main, &list.extra, &list.side].map(|section| {
+            let mut ids: Vec<i32> = section.iter().map(|id| id.0).collect();
+            ids.sort_unstable();
+            format!("{ids:?}")
+        });
+        Some(Came {
+            deck: deck.to_string(),
+            list: format!("{deck} {}", sha256::hex(each.join("\n").as_bytes())),
+            line: one_line::joined(said).chars().take(300).collect::<String>().trim_end_matches('.').to_string(),
+            changed: crate::library::changed_since_it_came(app, deck, list),
+        })
+    }
+}
+
 /// How the guide that is up stands to the one that is kept.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stands {
@@ -99,6 +135,8 @@ pub struct Site {
     secrets: Option<Secrets>,
     reach: Option<Arc<dyn Reach>>,
     asking: Option<Asking>,
+    /// The deck the person is asked about once more.
+    came: Option<Came>,
     turns: u64,
     /// What is under way, in words.
     working: Option<&'static str>,
@@ -124,6 +162,7 @@ impl Held for Site {
             secrets: None,
             reach: None,
             asking: None,
+            came: None,
             turns: 0,
             working: None,
             said: None,
@@ -239,7 +278,7 @@ impl Site {
         })
     }
 
-    fn publish(&mut self, app: &App, deck: &str) {
+    fn publish(&mut self, app: &mut App, deck: &str) {
         if !self.known(app) {
             self.said = Some(UNREAD.to_string());
             return;
@@ -255,6 +294,11 @@ impl Site {
                 return;
             }
         };
+        if let Some(came) = Came::of(app, deck, &stored).filter(|came| came.list != self.state.allowed) {
+            self.came = Some(came);
+            app.open_dialog(Whole);
+            return;
+        }
         // A deck that came back goes up as any other: this press is the later word.
         self.gone.retain(|gone| gone != deck);
         self.gone_elsewhere.retain(|gone| gone != deck);
@@ -532,7 +576,7 @@ impl Errand {
         self.upload(page.as_bytes(), site_publish::TAKE_DOWN, site_publish::PAGE, None)?;
         let hash = sha256::hex(page.as_bytes());
         self.keep(|state| {
-            (state.deck, state.title) = (String::new(), String::new());
+            (state.deck, state.title, state.allowed) = (String::new(), String::new(), String::new());
             (state.published_at, state.book_at, state.page_hash) = (now, 0, hash);
         });
         let icon = self.put_mark();
@@ -867,5 +911,62 @@ impl Dialog for Publish {
 
     fn put_away(&mut self, app: &mut App) {
         app.with(|site: &mut Site, _| site.asking = None);
+    }
+}
+
+const NO: &str = "site:not-whole";
+const ALL_THE_SAME: &str = "site:whole";
+
+/// Asked before a list that came whole from `YGOPRODeck` goes up, by the reader's Publish or by Settings' Update.
+struct Whole;
+
+impl Dialog for Whole {
+    fn title(&self, _: &App) -> String {
+        "Publish a list from YGOPRODeck?".to_string()
+    }
+
+    fn width(&self) -> f32 {
+        520.0
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        let came = app.held::<Site>()?.came.as_ref()?;
+        let from = if came.line.is_empty() { String::new() } else { format!(": {}", came.line) };
+        let mut said = vec![
+            format!("This deck came from YGOPRODeck{from}."),
+            "YGOPRODeck asks that its deck lists are not put up on other sites. They ask apps not to, and may shut out one that \
+             does. Neue would then get no cards and no pictures from there."
+                .to_string(),
+            "The guide shows the whole list to anyone with the address. Publish it only if this is your own deck, or if they \
+             have said yes."
+                .to_string(),
+        ];
+        match came.changed {
+            0 => {}
+            1 => said.push("You have changed 1 card since.".to_string()),
+            n => said.push(format!("You have changed {n} cards since.")),
+        }
+        let said = said.iter().map(|words| kit.words(words, false, false)).collect();
+        Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, said))
+    }
+
+    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+        // Neither is the one to press.
+        let action = |words, name| kit.action(words, ActionStyle::default()).pressing(Press::new(name));
+        vec![action("Cancel", NO), action("Publish all the same", ALL_THE_SAME)]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        app.with(|site: &mut Site, app| {
+            let Some(came) = site.came.take().filter(|_| name == ALL_THE_SAME) else { return };
+            let state = SiteState { allowed: came.list, ..site.state.clone() };
+            site.save(app, state);
+            site.publish(app, &came.deck);
+        });
+        After::Closes
+    }
+
+    fn put_away(&mut self, app: &mut App) {
+        app.with(|site: &mut Site, _| site.came = None);
     }
 }

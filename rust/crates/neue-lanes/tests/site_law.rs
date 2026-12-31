@@ -127,6 +127,8 @@ fn each_way_up_and_down_is_one_press() {
         ("site::take_down(", "pages/settings/site.rs"),
         ("site.publish(app, &asking.deck)", "src/site.rs"),
         ("site.publish(app, &deck)", "src/site.rs"),
+        // The second yes, to a list that came whole from YGOPRODeck.
+        ("site.publish(app, &came.deck)", "src/site.rs"),
     ] {
         let places = asked(word);
         assert!(places.len() == 1 && places[0].ends_with(place), "{word}: {places:?}");
