@@ -60,13 +60,26 @@ impl Ears {
         self.models.needs(model).then(|| NO_MODEL.into())
     }
 
-    fn hears(&self, webm: &[u8], model: VoiceModel, rate: f64, halt: &Halt) -> Result<Vec<Line>, String> {
+    /// What is said in the recording, and why that is not all of it, where it is not: an hour's words are not thrown away for its last minute.
+    fn hears(&self, webm: &[u8], model: VoiceModel, rate: f64, halt: &Halt) -> (Vec<Line>, Option<String>) {
+        let mut out = Vec::new();
+        let why = self.hears_into(&mut out, webm, (model, rate), halt).err();
+        (out, why)
+    }
+
+    fn hears_into(
+        &self,
+        out: &mut Vec<Line>,
+        webm: &[u8],
+        (model, rate): (VoiceModel, f64),
+        halt: &Halt,
+    ) -> Result<(), String> {
         let file = self.models.whole(model)?;
         let mut sound = self.ffmpeg.as_ref().ok_or(NO_FFMPEG)?.hears(webm.to_vec(), PIECE)?;
         // Let go of as the study halts, in the middle of a piece too. A turn at nobody's microphone: the person's own is not touched.
         let (hold, turn) = Mic::default().take(Owner::Ai).map_err(|_| "It cannot listen now.")?;
         let _halts = halt.also(Box::new(move || drop(hold)));
-        let (mut out, mut at) = (Vec::new(), 0);
+        let mut at = 0;
         while let Some(piece) = sound.next(&|| !halt.stopped())? {
             if level(&piece) > SILENT {
                 let clip = Clip { samples: &piece, hints: HINT, command: false };
@@ -77,7 +90,7 @@ impl Ears {
             }
             at += piece.len();
         }
-        Ok(out)
+        Ok(())
     }
 }
 
@@ -250,8 +263,9 @@ impl Ways for Desk {
         self.ears.as_ref().map_or_else(|| Some(NO_MODEL.into()), |ears| ears.missing(VoiceModel::of(Some(model))))
     }
 
-    fn transcribe(&self, sound: &[u8], model: &str, rate: f64, halt: &Halt) -> Result<Vec<Line>, String> {
-        self.ears.as_ref().ok_or(NO_MODEL)?.hears(sound, VoiceModel::of(Some(model)), rate, halt)
+    fn transcribe(&self, sound: &[u8], model: &str, rate: f64, halt: &Halt) -> (Vec<Line>, Option<String>) {
+        let Some(ears) = &self.ears else { return (Vec::new(), Some(NO_MODEL.into())) };
+        ears.hears(sound, VoiceModel::of(Some(model)), rate, halt)
     }
 
     fn event(&self, words: &str) {
@@ -297,7 +311,9 @@ mod tests {
             assert!(file.ends_with("voice/ggml-tiny.en.bin") && !any && !clip.command);
             if let Some(waits) = &self.waits {
                 waits.lock().unwrap().send(()).unwrap();
+                let until = std::time::Instant::now() + Duration::from_secs(20);
                 while !asked.gone() {
+                    assert!(std::time::Instant::now() < until, "nobody told it to stop");
                     std::thread::sleep(Duration::from_millis(5));
                 }
                 return Err("Stopped.".into());
@@ -349,7 +365,8 @@ mod tests {
         let quiet = format!("head -c {} /dev/zero", PIECE * 4);
         let lines = format!("cat > /dev/null; {}; {quiet}; {}", loud(28), loud(57));
         let (ears, says) = ears(&root, true, Says::default(), Some(program(dir.path(), &lines)));
-        let heard = ears.hears(FILM, MODEL, 1.5, &Halt::default()).expect("heard");
+        let (heard, why) = ears.hears(FILM, MODEL, 1.5, &Halt::default());
+        assert_eq!(why, None);
         // Each at its moment in the video, which played at one and a half: 0, 56, 84 and 112 seconds of sound. The second said was blank.
         let heard: Vec<_> = heard.iter().map(|l| (l.at_ms, l.text.as_str())).collect();
         assert_eq!(heard, [(0, "Words 1."), (126_000, "Words 3."), (168_000, "Words 4.")]);
@@ -370,11 +387,21 @@ mod tests {
             began.recv().expect("it writes out the first");
             stops.stop();
         });
-        assert_eq!(ears.hears(FILM, MODEL, 1.0, &halt), Err("Stopped.".into()));
+        assert_eq!(ears.hears(FILM, MODEL, 1.0, &halt), (Vec::new(), Some("Stopped.".into())));
         asks.join().expect("asked");
         // One that is halted before it begins gives nothing.
         let (ears, _) = super::tests::ears(&root, true, Says::default(), Some(program(dir.path(), "exec sleep 300")));
-        assert_eq!(ears.hears(FILM, MODEL, 1.0, &halt), Err("It is no longer wanted.".into()));
+        assert_eq!(ears.hears(FILM, MODEL, 1.0, &halt), (Vec::new(), Some("It is no longer wanted.".into())));
+    }
+
+    #[test]
+    fn what_was_heard_before_it_broke_off_is_kept() {
+        let (dir, root) = folder();
+        let lines = format!("cat > /dev/null; head -c {} /dev/zero | tr '\\0' '\\077'; exit 1", PIECE * 4);
+        let (ears, _) = ears(&root, true, Says::default(), Some(program(dir.path(), &lines)));
+        let (heard, why) = ears.hears(FILM, MODEL, 1.5, &Halt::default());
+        assert_eq!(heard.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["Words 1."]);
+        assert!(why.is_some_and(|why| why.starts_with("The video's sound could not be read: ")));
     }
 
     #[test]
@@ -386,13 +413,13 @@ mod tests {
             none.missing(MODEL).as_deref(),
             Some("To listen to a course's videos, download the voice model first (Settings \u{203a} Voice).")
         );
-        assert!(none.hears(FILM, MODEL, 1.0, &Halt::default()).is_err());
+        assert!(none.hears(FILM, MODEL, 1.0, &Halt::default()).1.is_some());
         let (whole, _) = ears(&root, true, Says::default(), ffmpeg());
         assert_eq!(whole.missing(MODEL), None);
         assert!(whole.missing(VoiceModel::Base).is_some(), "another model than the one that is there");
         let (alone, _) = ears(&root, true, Says::default(), None);
         assert!(alone.missing(MODEL).is_some_and(|why| why.contains("FFmpeg")));
-        assert!(alone.hears(FILM, MODEL, 1.0, &Halt::default()).is_err());
+        assert!(alone.hears(FILM, MODEL, 1.0, &Halt::default()).1.is_some());
         let old = Ears { cannot: || Some("This computer's processor is too old for it."), ..whole };
         assert!(old.missing(MODEL).is_some_and(|why| why.ends_with("too old for it.")));
     }
@@ -447,10 +474,10 @@ mod tests {
         };
         assert_eq!(ears.missing(MODEL), None);
         let film = std::fs::read(given("NEUE_VIDEO")).expect("read");
-        let heard = ears.hears(&film, MODEL, 1.5, &Halt::default()).expect("heard");
+        let (heard, why) = ears.hears(&film, MODEL, 1.5, &Halt::default());
         for line in &heard {
             println!("{} ms: {}", line.at_ms, line.text);
         }
-        assert!(!heard.is_empty());
+        assert!(!heard.is_empty() && why.is_none(), "{why:?}");
     }
 }

@@ -36,8 +36,8 @@ const SCENE: f64 = 0.08;
 
 /// `Watched`: what became of a chapter's video.
 pub(super) enum Watched {
-    /// Its transcript and pictures, with the page's words: the chapter's text.
-    Done(String),
+    /// Its transcript and pictures, with the page's words: the chapter's text; and why its sound was not heard whole, or nothing.
+    Done(String, String),
     /// It cannot be heard on this computer yet.
     Waiting(String),
     /// It cannot be watched at all.
@@ -225,17 +225,18 @@ impl Engine {
         }
         let mut unheard = None;
         if listen && !played.sound.is_empty() {
-            match self.written_out(chapter, &spot, &played)? {
-                Ok(heard) if heard.words() > said.words() => said = heard,
-                Ok(_) => {}
-                // Sound that does not read is this one video's, and no reason to play it again and again: it is said, and the study goes on.
-                // A voice model that is gone or damaged is the person's to put back.
-                Err(why) => {
-                    if let Some(deaf) = self.ways.deaf(&self.voice()) {
-                        return Ok(Watched::Waiting(deaf));
-                    }
-                    unheard = Some(why);
+            let (heard, why) = self.written_out(chapter, &spot, &played)?;
+            // Sound that does not read is no reason to play it again: it is said, and the study goes on. A voice model gone is the person's.
+            if let Some(why) = why {
+                if heard.words() == 0
+                    && let Some(deaf) = self.ways.deaf(&self.voice())
+                {
+                    return Ok(Watched::Waiting(deaf));
                 }
+                unheard = Some(why);
+            }
+            if heard.words() > said.words() {
+                said = heard;
             }
         }
         // Gone before anything was heard or seen: tried again, and not taken for watched.
@@ -244,13 +245,10 @@ impl Engine {
         }
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {
-            return Ok(Watched::Failed(if let Some(why) = unheard {
-                why
-            } else if started == "ok" {
-                "Nothing could be heard or seen in the video.".into()
-            } else {
-                format!("The video would not play: {started}")
-            }));
+            return Ok(Watched::Failed(unheard.unwrap_or_else(|| match started.as_str() {
+                "ok" => "Nothing could be heard or seen in the video.".into(),
+                _ => format!("The video would not play: {started}"),
+            })));
         }
         let short = video.duration > 0.0 && !played.ended && played.reached < video.duration * 0.95;
         let mut out = said.render(&chapter.title);
@@ -276,34 +274,44 @@ impl Engine {
         if chapters::words(page_words) > 20 {
             out += &format!("\n## On the page\n\n{page_words}");
         }
-        Ok(Watched::Done(out))
+        Ok(Watched::Done(out, unheard.unwrap_or_default()))
     }
 
-    /// What was said in the sound that was played, or why it could not be written out.
+    /// What was said in the sound that was played, and why that is not all of it, where it is not. One of which nothing was had is written
+    /// out once more, for the sound is in hand and what went wrong may have been the computer's and soon over.
     fn written_out(
         &self,
         chapter: &Chapter,
         spot: &str,
         played: &Played,
-    ) -> Result<Result<Transcript, String>, Trouble> {
+    ) -> Result<(Transcript, Option<String>), Trouble> {
         let n = chapter.n;
         let title = format!("Listening to chapter {n}: {}", chapter.title);
         self.line(&title);
         self.reads(&title, "Transcribing the video's sound on this computer\u{2026}", spot);
         let (kb, at) = (played.sound.len() / 1024, clock(ms(played.reached)));
         self.event(&format!("transcribing chapter {n}: {kb} KB of sound, {at} played"));
-        let lines = if played.sound.len() > SOUND {
-            Err("The video's sound could not be read: the page gave more of it than any video has.".into())
-        } else {
-            self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt())
-        };
-        self.rest(0)?;
-        let heard = lines.map(|lines| Transcript::of(&lines, LINE));
-        match &heard {
-            Ok(heard) => self.event(&format!("transcribed chapter {n}: {} words", heard.words())),
-            Err(why) => self.event(&format!("chapter {n} was not transcribed: {why}")),
+        if played.sound.len() > SOUND {
+            let why = "The video's sound could not be read: the page gave more of it than any video has.";
+            return Ok((Transcript::of(&[], LINE), Some(why.into())));
         }
-        Ok(heard)
+        let writes = || {
+            let (lines, why) = self.ways.transcribe(&played.sound, &self.voice(), WATCH_RATE, &self.halt());
+            self.rest(0)?;
+            let heard = Transcript::of(&lines, LINE);
+            let end = why.as_ref().map_or_else(String::new, |why| format!(", and then not: {why}"));
+            self.event(&format!("transcribed chapter {n}: {} words{end}", heard.words()));
+            // What was heard before it broke off is kept, and said to be no more than that.
+            let until = heard.lines.iter().map(|l| l.at_ms).max().map(clock);
+            let ends = until.map(|until| format!("What was heard ends soon after {until}. ")).unwrap_or_default();
+            Ok((heard, why.map(|why| ends + &why)))
+        };
+        let first = writes()?;
+        if first.1.is_none() || first.0.words() > 0 || self.ways.deaf(&self.voice()).is_some() {
+            return Ok(first);
+        }
+        self.rest(5_000)?;
+        writes()
     }
 
     /// The video played whole, its pictures put on the disk as it goes, and its sound kept when it is `listen`ed to.
@@ -434,7 +442,7 @@ impl Engine {
             ..seen.clone()
         };
         match watched {
-            Watched::Done(text) => {
+            Watched::Done(text, video_note) => {
                 self.overwrite(&path, &text)?;
                 // Noted before without its video: noted again, and the playbook and guide made again after.
                 let again = Course { distil_depth: now.distil_depth.min(DEPTH - 1), ..now.renoted() };
@@ -444,7 +452,7 @@ impl Engine {
                     words: many(chapters::words(&text)),
                     error: String::new(),
                     watched: true,
-                    video_note: String::new(),
+                    video_note,
                     depth: 0,
                     noted_through: 0,
                     notes_mark: -1,
