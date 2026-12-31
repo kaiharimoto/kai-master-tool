@@ -15,7 +15,7 @@ use crate::kotlinx_class;
 /// The shape's version. One written by a later app is read by nobody here, and never written over.
 const VERSION: i32 = 1;
 /// The folder under `<data>/ai/`.
-pub const FOLDER: &str = "chapters";
+pub(crate) const FOLDER: &str = "chapters";
 /// So many versions of a chapter are kept.
 pub const MOST: usize = 5;
 /// Small mends within so long of the last version kept are one with it: ten of them would push out what is worth keeping.
