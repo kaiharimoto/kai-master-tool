@@ -244,7 +244,7 @@ impl Crews {
         self.start_schedules();
         Ok(ok(
             format!(
-                "Set: {}, on this computer while the app is open, each run a new conversation. It is listed in Settings \u{203a} Ai \u{203a} Schedules, where the person pauses or deletes it.",
+                "Set: {}, on this computer while the app is open, each run a new conversation. It is listed in Settings \u{203a} Assistant \u{203a} Runs & usage \u{203a} Schedules, where the person pauses or deletes it.",
                 core::rhythm_words(every)
             ),
             "Set a schedule",

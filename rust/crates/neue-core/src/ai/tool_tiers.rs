@@ -348,7 +348,7 @@ pub fn switch_refusal(from: Option<&AiConnection>, to: &AiConnection) -> Option<
     } else {
         let name = if kotlin::is_blank(&to.label) { &to.provider } else { &to.label };
         Some(format!(
-            "{name} may do more than this connection in Settings \u{203a} Ai, so only the person switches to it."
+            "{name} may do more than this connection in Settings \u{203a} Assistant \u{203a} Permissions, so only the person switches to it."
         ))
     }
 }
@@ -380,7 +380,7 @@ pub fn off_words(
         ""
     };
     format!(
-        "{} is turned off {} in Settings \u{203a} Ai, so {} does not run{why}. {OFF_TAIL}",
+        "{} is turned off {} in Settings \u{203a} Assistant \u{203a} Permissions, so {} does not run{why}. {OFF_TAIL}",
         tier.words(),
         if ceiling { "for this connection" } else { "for Ai" },
         spec.name

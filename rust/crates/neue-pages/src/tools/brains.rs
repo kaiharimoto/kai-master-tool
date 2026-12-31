@@ -64,7 +64,7 @@ impl Group for Brains {
             "brain_measure" => measured(app, id).into(),
             "brain_read" => read(&items, &tool_spec::strings(i, "ids")).into(),
             _ if !insights => {
-                Answer::fail("The brain's insights are off: the person turns them on in Settings \u{203a} Ai.").into()
+                Answer::fail("The brain's insights are off: the person turns them on in Settings \u{203a} Assistant \u{203a} Studies & memory \u{203a} The brain's insights.").into()
             }
             _ => looked_into(app, name, id, &items, i).into(),
         })

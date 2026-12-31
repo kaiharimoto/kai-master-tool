@@ -998,7 +998,8 @@ pub fn follow(app: &mut App) -> bool {
 }
 
 /// Said after a restore where Ai was connected and here it is not.
-const CONNECT: &str = "Connect Ai again in Settings: a backup does not bring that";
+const CONNECT: &str =
+    "Connect Ai again in Settings \u{203a} Assistant \u{203a} Connections: a backup does not bring that";
 
 /// Whether the settings of a restore are on their way into the library, or there and not yet heard of: what the window holds of them is
 /// the older, and an app that closes now does not write it over them.

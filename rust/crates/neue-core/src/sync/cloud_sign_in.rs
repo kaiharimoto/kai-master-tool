@@ -189,7 +189,10 @@ fn tokens(
         refused => {
             let why = refused.as_ref().map(|o| field(o, "error")).transpose()?.flatten();
             return Err(SyncError::said(if why == Some("invalid_grant") {
-                format!("{} has signed this device out. Sign in again in Settings › Sync.", cloud.label)
+                format!(
+                    "{} has signed this device out. Sign in again in Settings › Data & offline › Device sync.",
+                    cloud.label
+                )
             } else {
                 let status = answer.status.to_string();
                 format!("{} would not sign in ({}).", cloud.label, why.unwrap_or(&status))
