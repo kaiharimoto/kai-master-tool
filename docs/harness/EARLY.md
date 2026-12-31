@@ -169,6 +169,8 @@ hunt/platform: B1586 at `49badce110`, with the sync's merge; tests alone `7e2752
 
 **21:33 UTC.** Reviewer C yes to r713's `7baefb22c9` and `861a60a2ec` (B1611) and to r67b-apps' `4683a861fe` (B1630) and `09e50c59e0`. The panel says *Shift Space* and F1 does not: its row goes into F1's table with r713's keys (B1614), on this tree alone, and into the kept answers with the last commit of them.
 
+**21:36 UTC.** Critic A yes to *Your site*'s question (`99fd244554` with `a6cd01a364`: kai's 30) and to `45bf6ab0a0` (B1633). It reads r68a's mended trial next, then usability's `02ed336058` and `2c3d0bc9fa`.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
