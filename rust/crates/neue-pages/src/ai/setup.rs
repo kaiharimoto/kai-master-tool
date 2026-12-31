@@ -174,6 +174,8 @@ pub(super) struct Wizard {
     /// The key being typed is shown as it is.
     shown: bool,
     held: Option<Key>,
+    /// A key typed here was let go of as the setup was put away: said where it is asked for again.
+    gone: bool,
     /// The host the key given here is for: the one the address said as it was given, or the one it was sent to. It is let go
     /// rather than sent to another.
     key_for: Option<String>,
@@ -323,18 +325,13 @@ impl Wizard {
         self.shown = false;
     }
 
-    /// The setup is put away: the key given waits in hand, as Kotlin has it, shown nowhere, until the app closes, Ai is turned
-    /// off or another provider is chosen. What went wrong with it is old news when it is opened again.
-    fn rests(&mut self) {
-        self.hold();
-        (self.message, self.aside, self.unreached) = (None, None, false);
-    }
-
     /// No key stays in the setup, and it is asked for again if it is needed.
     fn forget_key(&mut self) {
+        let typed = self.held.as_ref().map_or(!self.key.text().is_empty(), |held| held.from.is_none());
         let had = self.held.take().is_some() || !self.key.text().is_empty();
         self.key = no_key();
         self.shown = false;
+        self.gone |= typed;
         if had && self.steps().contains(&SetupStep::Key) {
             self.go(SetupStep::Key);
         }
@@ -397,7 +394,9 @@ pub(super) fn put_away(app: &mut App) {
         ai.wizard_open = false;
         ai.wizard.work = None;
         ai.wizard.then_writes = None;
-        ai.wizard.rests();
+        ai.wizard.forget_key();
+        // What went wrong with it is old news when the setup is opened again.
+        (ai.wizard.message, ai.wizard.aside, ai.wizard.unreached) = (None, None, false);
         if matches!(ai.writing, Some(Writing::Setup(_))) {
             ai.writing = None;
         }
@@ -649,7 +648,7 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
         w.work = None;
     }
     match line {
-        Line::Key => (w.held, w.key_for) = (None, w.host()),
+        Line::Key => (w.held, w.key_for, w.gone) = (None, w.host(), false),
         Line::Address => {
             let address = w.address.text().to_string();
             let known = providers::COMPATIBLE_PRESETS.iter().find(|p| p.base_url == address);

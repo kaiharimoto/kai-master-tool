@@ -503,6 +503,9 @@ impl Sheet<'_> {
             lines.push(self.flush(self.action(&format!("Use the key in {name}"), FROM_ENV, PLAIN)));
         }
         lines.push(self.key_field("Paste it here"));
+        if w.gone && w.held.is_none() {
+            lines.push(self.words("The key you gave was let go of as this was closed. Paste it again."));
+        }
         if let Some(held) = &w.held {
             lines.push(self.words(&match &held.from {
                 Some(from) => {
