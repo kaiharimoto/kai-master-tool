@@ -206,6 +206,8 @@ hunt/platform: B1586 at `49badce110`, with the sync's merge; tests alone `7e2752
 
 **22:16 UTC.** Reviewer A: yes to hunt/ai's `836c1521a3`, `22aa2041af` and `37534186ed` with `ac70b58d7d` and `ffe92e59db`: ten planted mistakes caught, the two evenings that wavered played 16 times each under load without a fall, and nothing can wait for ever after a Stop. One line wanted with the next: `Lines::last` looks at its time before each line.
 
+**22:20 UTC.** `as_left` is the test's own fault and older than any branch here (it falls on `3903b9609f` too): Chessy's pictures arrive once, seven to eight seconds after the window opens in an unoptimised build, and that asks for one frame. Mended in r72a-decks' `9b849f73ae`, the test alone: the lead's yes; r710a-sync takes it with its next round.
+
 **The Lounge's page by ear was built twice.** r713's stands (only for a friend who asks; the passcode stays a password field), with r712's names of buttons, headings and "Further up" / "Further down" laid onto it by r713. Reviewer C reads it after.
 **The quicker first copy is not known to be quicker on Windows** (soak 53011554685: 96 s for 20,000 files, the old one 38 to 56, one machine each). It goes into no release until `rust-soak` with `first_start` on release-prep/installs, which tries 1, 2, 4 and 8 at once in turn, has said how many.
 Wanting a reader: hunt/duel's `85ee7a8373` and `3b46e4c2ba` (B1573; release-prep/installs), r67b-apps' `7e248bea84` (B1560; reviewer B, kai sees its picture first), r713's `2fead3b184` and what stands before `30a66fcf27` (B1562; reviewer C and hunt/pages), r64b's `e74d7ba9dc` (reviewer B).
