@@ -37,6 +37,9 @@ const NO_PLANNER: &str = "no plan this cycle: no connection that decides can be 
 
 /// How many units of a part may wait for a connection that is out before no more is queued for it.
 const MOST_WAIT: usize = 3;
+/// How long a campaign waits for the app's cards before the person is told.
+const NO_CARDS_MS: i64 = 5 * 60_000;
+
 /// Told apart where the system gave no random number.
 static UNITS: AtomicU64 = AtomicU64::new(0);
 
@@ -71,11 +74,31 @@ impl Swarms {
         Ok(())
     }
 
+    /// Whether `c` waits for the app's cards, which are read a moment after it opens. Where they do not come, for the first start had no
+    /// network, the person is told once (LATER 70): a campaign that does nothing says nothing else.
+    fn waits_for_the_cards(&self, c: &Campaign) -> bool {
+        let mut waits = held(&self.0.campaigns.no_cards);
+        if !self.no_cards() {
+            waits.remove(&c.id);
+            return false;
+        }
+        let (since, told) = waits.entry(c.id.clone()).or_insert_with(|| (self.now(), false));
+        if !*told && self.now().wrapping_sub(*since) >= NO_CARDS_MS {
+            *told = true;
+            self.0.home.note(&format!("campaign {}: waits, for the app has no cards", c.id));
+            self.0.home.tells(&format!(
+                "{} waits: the app has no cards yet. They come with a network: \u{201c}Refresh the card pool\u{201d} in the palette asks for them again.",
+                c.name
+            ));
+        }
+        true
+    }
+
     /// `tick(scope, c, v)`.
     pub(super) fn tick<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), Cut> {
         // Nothing is rated, checked or paid for by cards that are not there: every checked line would read as stale, its part's
         // rating stay low after, and what was written wait all the same.
-        if self.quiet(c) || self.no_cards() {
+        if self.quiet(c) || self.waits_for_the_cards(c) {
             return Ok(());
         }
         self.review_turn(c)?;

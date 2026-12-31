@@ -64,6 +64,8 @@ pub(crate) struct Campaigns {
     at_work: AtomicUsize,
     /// Connections out, to when they may be tried again, and why.
     pub out_until: Mutex<BTreeMap<String, (i64, Out)>>,
+    /// Since when each campaign waits for the app's cards, and whether the person was told.
+    pub no_cards: Mutex<BTreeMap<String, (i64, bool)>>,
     /// When each connection began to stay busy, until a unit on it ends otherwise.
     pub busy_since: Mutex<BTreeMap<String, i64>>,
     pub cycle: Mutex<BTreeMap<String, CycleRead>>,
