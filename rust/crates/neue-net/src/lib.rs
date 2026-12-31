@@ -213,26 +213,66 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, Miss
     if !allowed(url) {
         return Err(NetError::Refused(url.to_string()).into());
     }
-    let (mut bytes, mut wait) = (Vec::new(), None);
-    let status = asked(url, None, &mut wait, &mut |_, piece| {
+    let (mut bytes, mut said) = (Vec::new(), Said::default());
+    let status = asked(url, (None, None), &mut said, &mut |_, piece| {
         bytes.extend_from_slice(piece);
         on_bytes(i64::try_from(bytes.len()).unwrap_or(i64::MAX));
         Ok(())
     })
-    .map_err(|why| Missed { why, wait })?;
+    .map_err(|why| Missed { why, wait: said.wait })?;
     Ok(Answer { status, bytes })
+}
+
+/// What is at an address, and when it says that last changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    /// It.
+    pub bytes: Vec<u8>,
+    /// The server's own word for when; none where it gave none.
+    pub when: Option<String>,
+}
+
+/// The bytes at `url`, if it is allowed, and when the server says it last changed them; none where it has not changed them since
+/// `since`, that same word of its own from another time.
+///
+/// # Errors
+///
+/// Nobody answered, or with an error.
+pub fn newer(url: &str, since: Option<&str>) -> Result<Option<Changed>, NetError> {
+    if !allowed(url) {
+        return Err(NetError::Refused(url.to_string()));
+    }
+    let (mut bytes, mut said) = (Vec::new(), Said::default());
+    let took = asked(url, (None, since), &mut said, &mut |_, piece| {
+        bytes.extend_from_slice(piece);
+        Ok(())
+    });
+    match took {
+        Ok(_) => Ok(Some(Changed { bytes, when: said.modified })),
+        Err(NetError::Status(304)) => Ok(None),
+        Err(why) => Err(why),
+    }
+}
+
+/// What a server says beside its answer.
+#[derive(Debug, Default)]
+struct Said {
+    /// How long it asks to be left alone, with an error.
+    wait: Option<Duration>,
+    /// When what it answered with last changed (`Last-Modified`).
+    modified: Option<String>,
 }
 
 /// The one request every other is made through, by `agent`, of an address its caller has judged ([`allowed`],
 /// [`releases::installer`], [`speech::model`]): each piece of the answer, unpacked where it came packed and `most` bytes of it
-/// then, handed to `on_piece` with the byte of the file it begins at. `from`: an installer's, and asked for from that byte on. An
-/// error's `Retry-After` is put in `wait`.
+/// then, handed to `on_piece` with the byte of the file it begins at. `from`: an installer's, and asked for from that byte on;
+/// `since`: only where it changed after. What the server says beside it is put in `said`.
 fn asked_by(
     agent: &Agent,
     most: u64,
     url: &str,
-    from: Option<u64>,
-    wait: &mut Option<Duration>,
+    (from, since): (Option<u64>, Option<&str>),
+    said: &mut Said,
     on_piece: OnPiece<'_>,
 ) -> Result<u16, NetError> {
     let mut request = agent.get(url).config().http_status_as_error(false).build();
@@ -242,6 +282,9 @@ fn asked_by(
     }
     if let Some(from) = from.filter(|from| *from > 0) {
         request = request.header("Range", format!("bytes={from}-"));
+    }
+    if let Some(since) = since {
+        request = request.header("If-Modified-Since", since);
     }
     let response = request.call().map_err(|e| NetError::Failed(live::words(&e, url)))?;
     let status = response.status().as_u16();
@@ -254,9 +297,10 @@ fn asked_by(
     // Nothing reads a page of an error as a pool.
     if !response.status().is_success() {
         let ms = wait_ms(header("retry-after").as_deref()).and_then(|ms| u64::try_from(ms).ok());
-        *wait = ms.map(Duration::from_millis);
+        said.wait = ms.map(Duration::from_millis);
         return Err(NetError::Status(status));
     }
+    said.modified = header("last-modified");
     let mut at = match from {
         None => 0,
         Some(from) => download::begins(from, status, header("content-range").as_deref())
@@ -275,9 +319,14 @@ fn asked_by(
 }
 
 /// The same by the agent all but a speech model is asked by.
-fn asked(url: &str, from: Option<u64>, wait: &mut Option<Duration>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+fn asked(
+    url: &str,
+    (from, since): (Option<u64>, Option<&str>),
+    said: &mut Said,
+    on_piece: OnPiece<'_>,
+) -> Result<u16, NetError> {
     let most = if from.is_some() { download::MOST } else { MOST };
-    asked_by(agent(), most, url, from, wait, on_piece)
+    asked_by(agent(), most, url, (from, since), said, on_piece)
 }
 
 /// How many times a request for words is sent on at the most.
