@@ -74,4 +74,4 @@ Read, and driven in the drawn app at 360 × 740 and 740 × 360; no real phone. T
 5. **Left:** the opponent chosen is lost where the system ends the app, and there is no bye. Both want something new stored in Prep: for the day the way back is
    closed, by the lead's word.
 6. **Held by** `prep.rs`, `phone_room.rs`, `neue-host/tests/{killed,companion}.rs`. Whose yes: hunt/pages, for 38db567d80 and
-   4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are the commit after. No real phone was tried.
+   4c76970d8e (31 December, 06:44 UTC). The tests it asked for, and a desk that says the end once it is looked at, are 6ca9a087d1, with its yes too (07:31). No real phone was tried.
